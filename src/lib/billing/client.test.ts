@@ -46,6 +46,7 @@ describe("billing client", () => {
          [403, { code: "billing_disabled" }, { status: "refused", code: "billing_disabled" }],
          [409, { code: "already_entitled", current: "lifetime" }, { status: "refused", code: "already_entitled" }],
          [409, { code: "subscription_active" }, { status: "refused", code: "subscription_active" }],
+         [409, { code: "manual_grant_exists" }, { status: "refused", code: "manual_grant_exists" }],
          [422, { code: "validation_error" }, { status: "refused", code: "validation_error" }],
          [409, { code: "something_new" }, { status: "refused", code: "unknown" }],
          [503, { code: "billing_unavailable" }, { status: "unavailable", cause: "upstream" }],

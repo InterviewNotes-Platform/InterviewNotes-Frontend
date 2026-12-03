@@ -80,6 +80,7 @@ describe("CheckoutPanel", () => {
       ["billing off", { status: "refused", code: "billing_disabled" }, CHECKOUT_COPY.disabled, null],
       ["already entitled", { status: "refused", code: "already_entitled" }, CHECKOUT_COPY.entitled, "/tracks"],
       ["subscription active", { status: "refused", code: "subscription_active" }, CHECKOUT_COPY.subscription, "/tracks"],
+      ["manual access", { status: "refused", code: "manual_grant_exists" }, CHECKOUT_COPY.manual, null],
       ["a refused request", { status: "refused", code: "validation_error" }, CHECKOUT_COPY.unavailable, null],
       ["an upstream failure", { status: "unavailable", cause: "upstream" }, CHECKOUT_COPY.unavailable, null],
       ["an unsafe URL", { status: "unavailable", cause: "malformed" }, CHECKOUT_COPY.invalid, null],

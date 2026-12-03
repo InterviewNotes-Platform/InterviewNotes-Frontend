@@ -14,7 +14,7 @@ type View =
    | { kind: "idle" }
    | { kind: "starting" }
    | { kind: "redirecting" }
-   | { kind: "failed"; reason: "signIn" | "disabled" | "entitled" | "subscription" | "unavailable" | "ambiguous" | "invalid" | "notConfigured" };
+   | { kind: "failed"; reason: "signIn" | "disabled" | "entitled" | "subscription" | "manual" | "unavailable" | "ambiguous" | "invalid" | "notConfigured" };
 
 interface Props {
    apiUrl: string | null;
@@ -100,7 +100,7 @@ function reasonOf(result: Awaited<ReturnType<BillingClient["startCheckout"]>>): 
       case "unauthenticated":
          return "signIn";
       case "refused":
-         return result.code === "billing_disabled" ? "disabled" : result.code === "already_entitled" ? "entitled" : result.code === "subscription_active" ? "subscription" : "unavailable";
+         return result.code === "billing_disabled" ? "disabled" : result.code === "already_entitled" ? "entitled" : result.code === "subscription_active" ? "subscription" : result.code === "manual_grant_exists" ? "manual" : "unavailable";
       case "unavailable":
          return result.cause === "timeout" || result.cause === "transport" ? "ambiguous" : result.cause === "malformed" ? "invalid" : "unavailable";
       default:

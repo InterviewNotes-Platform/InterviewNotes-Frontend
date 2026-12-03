@@ -15,7 +15,7 @@ export interface BillingStatus {
 }
 
 /** The 4xx codes `POST /me/billing/checkout` documents (§6.1); anything else is "unknown". */
-export type CheckoutRefusal = "billing_disabled" | "already_entitled" | "subscription_active" | "validation_error" | "billing_unavailable" | "unknown";
+export type CheckoutRefusal = "billing_disabled" | "already_entitled" | "subscription_active" | "validation_error" | "billing_unavailable" | "manual_grant_exists" | "unknown";
 
 export type BillingResult<T> =
    | { status: "ok"; data: T }
