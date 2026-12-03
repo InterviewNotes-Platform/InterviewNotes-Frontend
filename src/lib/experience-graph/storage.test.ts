@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SAMPLE_GRAPH } from "./fixture";
 import { readSaved, STORAGE_KEY, STORAGE_SCHEMA, writeSaved } from "./storage";
 
@@ -46,5 +46,17 @@ describe("lab storage", () => {
         };
         expect(readSaved(blocked)).toBeNull();
         expect(() => writeSaved(SAMPLE_GRAPH, blocked)).not.toThrow();
+    });
+
+    it("runs without persistence when the browser blocks localStorage itself", () => {
+        const spy = vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+            throw new Error("SecurityError");
+        });
+        try {
+            expect(readSaved()).toBeNull();
+            expect(() => writeSaved(SAMPLE_GRAPH)).not.toThrow();
+        } finally {
+            spy.mockRestore();
+        }
     });
 });

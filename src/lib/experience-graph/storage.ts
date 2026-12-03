@@ -26,8 +26,11 @@ function isGraph(value: unknown): value is ExperienceGraph {
 }
 
 /** The saved graph, or null when nothing valid is saved; an old schema or a corrupt payload is discarded. */
-export function readSaved(storage: Pick<Storage, "getItem" | "removeItem"> = window.localStorage): ExperienceGraph | null {
+export function readSaved(store?: Pick<Storage, "getItem" | "removeItem">): ExperienceGraph | null {
+    let storage: Pick<Storage, "getItem" | "removeItem"> | undefined;
     try {
+        // Reading `window.localStorage` itself throws when the browser blocks storage.
+        storage = store ?? window.localStorage;
         const raw = storage.getItem(STORAGE_KEY);
         if (!raw) return null;
         const parsed = JSON.parse(raw) as { schema?: unknown; graph?: unknown };
@@ -36,7 +39,7 @@ export function readSaved(storage: Pick<Storage, "getItem" | "removeItem"> = win
         return null;
     } catch {
         try {
-            storage.removeItem(STORAGE_KEY);
+            storage?.removeItem(STORAGE_KEY);
         } catch {
             // Storage is blocked; the lab runs in memory.
         }
@@ -44,9 +47,9 @@ export function readSaved(storage: Pick<Storage, "getItem" | "removeItem"> = win
     }
 }
 
-export function writeSaved(graph: ExperienceGraph, storage: Pick<Storage, "setItem"> = window.localStorage) {
+export function writeSaved(graph: ExperienceGraph, store?: Pick<Storage, "setItem">) {
     try {
-        storage.setItem(STORAGE_KEY, JSON.stringify({ schema: STORAGE_SCHEMA, graph }));
+        (store ?? window.localStorage).setItem(STORAGE_KEY, JSON.stringify({ schema: STORAGE_SCHEMA, graph }));
     } catch {
         // Not persisted (blocked or full); the in-memory graph still works.
     }
