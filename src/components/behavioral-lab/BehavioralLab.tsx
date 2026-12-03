@@ -197,8 +197,8 @@ export function BehavioralLab({ initialView }: { initialView: LabView }) {
                 </fieldset>
 
                 {stale.length ? (
-                    <section id="stale-review" aria-labelledby="stale-h" className="mt-6 rounded-lg border border-amber-600/60 bg-card p-4">
-                        <h2 id="stale-h" className="text-sm font-semibold">
+                    <section id="stale-review" aria-labelledby="stale-h" className="mt-6 scroll-mt-20 rounded-lg border border-amber-600/60 bg-card p-4">
+                        <h2 id="stale-h" tabIndex={-1} className="text-sm font-semibold">
                             {stale.length} stor{stale.length === 1 ? "y uses" : "ies use"} a fact you corrected
                         </h2>
                         <p className="mt-1 text-xs text-muted-foreground">The stories were not changed. Reread each against the corrected fact, edit it if needed, then save it as reviewed.</p>

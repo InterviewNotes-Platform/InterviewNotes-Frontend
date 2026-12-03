@@ -1,9 +1,9 @@
 "use client";
 
 import { CircleCheck, Plus } from "lucide-react";
-import { useId, useState } from "react";
+import { type MouseEvent, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { claimsOf, evidenceFor, isGrounded, storiesOf } from "@/lib/experience-graph/derive";
+import { claimsOf, evidenceFor, isGrounded, isStale, storiesOf } from "@/lib/experience-graph/derive";
 import { fakeCaptureProvider } from "@/lib/experience-graph/fake-provider";
 import type { Claim, Experience, ExperienceGraph } from "@/lib/experience-graph/types";
 import type { LabActions } from "./BehavioralLab";
@@ -106,7 +106,7 @@ function ExperienceCard({ experience: e, lens, actions }: { experience: Experien
                 {claims.map((c) =>
                     c.status === "confirmed" ? (
                         <li key={c.id}>
-                            <ConfirmedFact claim={c} uses={graph.stories.filter((st) => st.claimIds.includes(c.id)).length} onCorrect={(text) => correct(c.id, text)} />
+                            <ConfirmedFact claim={c} uses={graph.stories.filter((st) => st.claimIds.includes(c.id) && isStale(graph, st)).length} onCorrect={(text) => correct(c.id, text)} />
                         </li>
                     ) : (
                         <li key={c.id}>
@@ -164,6 +164,14 @@ function ExperienceCard({ experience: e, lens, actions }: { experience: Experien
     );
 }
 
+function goToReview(e: MouseEvent<HTMLAnchorElement>) {
+    const banner = document.getElementById("stale-review");
+    if (!banner) return;
+    e.preventDefault();
+    banner.scrollIntoView({ block: "start" });
+    document.getElementById("stale-h")?.focus({ preventScroll: true });
+}
+
 /** A confirmed fact can be corrected; the stories that use it are then flagged for review, not rewritten. */
 function ConfirmedFact({ claim, uses, onCorrect }: { claim: Claim; uses: number; onCorrect: (text: string) => void }) {
     const [editing, setEditing] = useState(false);
@@ -214,13 +222,13 @@ function ConfirmedFact({ claim, uses, onCorrect }: { claim: Claim; uses: number;
                     uses ? (
                         <>
                             Correction saved. {uses} stor{uses === 1 ? "y uses" : "ies use"} this fact and {uses === 1 ? "needs" : "need"} review;{" "}
-                            <a href="#stale-review" className="underline">
+                            <a href="#stale-review" className="underline" onClick={goToReview}>
                                 review now
                             </a>
                             .
                         </>
                     ) : (
-                        "Correction saved."
+                        "Correction saved. No story using this fact is waiting for review."
                     )
                 ) : null}
             </p>
