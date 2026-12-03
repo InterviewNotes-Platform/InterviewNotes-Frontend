@@ -3,7 +3,7 @@
 import { Check, PencilLine, X } from "lucide-react";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
-import type { Claim, Provenance } from "@/lib/experience-graph/types";
+import type { Claim, ClaimKind, Provenance } from "@/lib/experience-graph/types";
 
 export const PROVENANCE_LABEL: Record<Provenance, string> = {
     manual: "You wrote this",
@@ -17,8 +17,13 @@ export const PROVENANCE_LABEL: Record<Provenance, string> = {
  * One suggested fact awaiting the user's decision. Nothing a suggestion says counts until the user confirms it, as written
  * or edited; rejecting removes it from every view.
  */
-export function ClaimCard({ claim, onDecide }: { claim: Claim; onDecide: (status: "confirmed" | "rejected", text?: string) => void }) {
+const isOutcome = (kind: ClaimKind) => kind === "result" || kind === "metric";
+
+export function ClaimCard({ claim, onDecide }: { claim: Claim; onDecide: (status: "confirmed" | "rejected", text?: string, kind?: ClaimKind) => void }) {
     const [editing, setEditing] = useState(false);
+    // The suggested kind is a guess; the user decides whether the fact is an outcome, which is what grounds a story.
+    const [outcome, setOutcome] = useState(isOutcome(claim.kind));
+    const kind: ClaimKind = outcome === isOutcome(claim.kind) ? claim.kind : outcome ? "result" : "action";
     const [draft, setDraft] = useState(claim.text);
     const id = useId();
     return (
@@ -45,14 +50,18 @@ export function ClaimCard({ claim, onDecide }: { claim: Claim; onDecide: (status
                 </p>
             )}
             {claim.sourceExcerpt ? <p className="mt-1 text-xs text-muted-foreground">Your words: {claim.sourceExcerpt}</p> : null}
+            <label className="mt-2 flex items-start gap-2 text-xs">
+                <input type="checkbox" checked={outcome} onChange={(e) => setOutcome(e.target.checked)} className="mt-0.5" />
+                This is a result or measured outcome
+            </label>
             <div className="mt-2 flex flex-wrap gap-2">
                 {editing ? (
-                    <Button size="sm" onClick={() => onDecide("confirmed", draft)} disabled={!draft.trim()}>
+                    <Button size="sm" onClick={() => onDecide("confirmed", draft, kind)} disabled={!draft.trim()}>
                         <Check aria-hidden /> Save and confirm
                     </Button>
                 ) : (
                     <>
-                        <Button size="sm" onClick={() => onDecide("confirmed")} aria-label={`Confirm: ${claim.text}`}>
+                        <Button size="sm" onClick={() => onDecide("confirmed", undefined, kind)} aria-label={`Confirm: ${claim.text}`}>
                             <Check aria-hidden /> Confirm
                         </Button>
                         <Button size="sm" variant="outline" onClick={() => setEditing(true)} aria-label={`Edit: ${claim.text}`}>

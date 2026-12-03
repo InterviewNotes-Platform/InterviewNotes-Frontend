@@ -8,7 +8,7 @@ import { acceptMapping, correctClaim, markReviewed, pendingClaims, setClaimStatu
 import { applyCapture, type CaptureSuggestion } from "@/lib/experience-graph/fake-provider";
 import { SAMPLE_GRAPH } from "@/lib/experience-graph/fixture";
 import { readSaved, STORAGE_KEY, writeSaved } from "@/lib/experience-graph/storage";
-import type { Claim, ExperienceGraph, Story } from "@/lib/experience-graph/types";
+import type { Claim, ClaimKind, ExperienceGraph, Story } from "@/lib/experience-graph/types";
 import { CareerTimeline } from "./CareerTimeline";
 import { InterviewMission } from "./InterviewMission";
 import { StoryGraph } from "./StoryGraph";
@@ -25,7 +25,7 @@ const TABS: readonly { id: LabView; label: string; blurb: string }[] = [
 /** Shared state and actions every direction uses, so one confirmation shows up in all three views. */
 export interface LabActions {
     graph: ExperienceGraph;
-    decide: (claimId: string, status: "confirmed" | "rejected", text?: string) => void;
+    decide: (claimId: string, status: "confirmed" | "rejected", text?: string, kind?: ClaimKind) => void;
     accept: (storyId: string, competencyId: string) => void;
     addStory: (story: Story) => void;
     addClaim: (claim: Claim) => void;
@@ -139,7 +139,7 @@ export function BehavioralLab({ initialView }: { initialView: LabView }) {
 
     const actions: LabActions = {
         graph,
-        decide: (id, status, text) => setGraph((g) => setClaimStatus(g, id, status, text)),
+        decide: (id, status, text, kind) => setGraph((g) => setClaimStatus(g, id, status, text, kind)),
         accept: (s, c) => setGraph((g) => acceptMapping(g, s, c)),
         addStory: (story) => setGraph((g) => ({ ...g, stories: [...g.stories, story] })),
         addClaim: (claim) => setGraph((g) => ({ ...g, claims: [...g.claims, claim] })),

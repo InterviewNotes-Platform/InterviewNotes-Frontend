@@ -136,7 +136,7 @@ function Detail({ id, graph, decide, accept, compIds }: Pick<LabActions, "graph"
                 <h2 className="font-semibold">{exp.title}</h2>
                 <ul className="mt-3 space-y-2 text-sm">
                     {claimsOf(graph, exp.id).map((c) => (
-                        <li key={c.id}>{c.status === "confirmed" ? `✓ ${c.text}` : <ClaimCard claim={c} onDecide={(s, t) => decide(c.id, s, t)} />}</li>
+                        <li key={c.id}>{c.status === "confirmed" ? `✓ ${c.text}` : <ClaimCard claim={c} onDecide={(s, t, k) => decide(c.id, s, t, k)} />}</li>
                     ))}
                 </ul>
             </>
@@ -166,7 +166,7 @@ function Detail({ id, graph, decide, accept, compIds }: Pick<LabActions, "graph"
                     <ul className="mt-3 space-y-2">
                         {pending.map((c) => (
                             <li key={c.id}>
-                                <ClaimCard claim={c} onDecide={(s, t) => decide(c.id, s, t)} />
+                                <ClaimCard claim={c} onDecide={(s, t, k) => decide(c.id, s, t, k)} />
                             </li>
                         ))}
                     </ul>

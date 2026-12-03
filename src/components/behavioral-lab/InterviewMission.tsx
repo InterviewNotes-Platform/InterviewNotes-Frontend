@@ -71,7 +71,7 @@ export function InterviewMission({ graph, decide, addClaim }: LabActions) {
                             <ul className="mt-2 space-y-2">
                                 {pending.map((c) => (
                                     <li key={c.id}>
-                                        <ClaimCard claim={c} onDecide={(st, t) => decide(c.id, st, t)} />
+                                        <ClaimCard claim={c} onDecide={(st, t, k) => decide(c.id, st, t, k)} />
                                     </li>
                                 ))}
                             </ul>

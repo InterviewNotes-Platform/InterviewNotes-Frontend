@@ -110,7 +110,7 @@ function ExperienceCard({ experience: e, lens, actions }: { experience: Experien
                         </li>
                     ) : (
                         <li key={c.id}>
-                            <ClaimCard claim={c} onDecide={(s, t) => decide(c.id, s, t)} />
+                            <ClaimCard claim={c} onDecide={(s, t, k) => decide(c.id, s, t, k)} />
                         </li>
                     )
                 )}

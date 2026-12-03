@@ -63,4 +63,13 @@ describe("offline capture provider", () => {
         });
         expect(more.claims.map((c) => c.kind)).toEqual(["action", "action"]);
     });
+
+    it("lets the user decide whether a fact is an outcome, whatever the guess", () => {
+        const s = fakeCaptureProvider.suggest({ experienceId: "x-outage", text: "I spoke at Black Hat 2023. I passed the security audit.", confidential: false, seed: "k" });
+        let g = applyCapture(SAMPLE_GRAPH, s);
+        g = setClaimStatus(g, s.claims[0].id, "confirmed", undefined, "action");
+        g = setClaimStatus(g, s.claims[1].id, "confirmed", undefined, "result");
+        expect(g.claims.filter((c) => s.claims.some((x) => x.id === c.id)).map((c) => c.kind)).toEqual(["action", "result"]);
+        expect(isGrounded(g, g.stories.at(-1)!)).toBe(true);
+    });
 });

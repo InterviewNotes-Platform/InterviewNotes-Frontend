@@ -1,4 +1,4 @@
-import type { Claim, ExperienceGraph, MissionTarget, Story } from "./types";
+import type { Claim, ExperienceGraph, MissionTarget, Story, ClaimKind } from "./types";
 
 export type Coverage = "covered" | "thin" | "gap";
 
@@ -91,10 +91,10 @@ export function evidenceFor(graph: ExperienceGraph, criterionId: string): Claim[
     return crit.claimIds.map((id) => graph.claims.find((c) => c.id === id)).filter((c): c is Claim => !!c && c.status === "confirmed");
 }
 
-export function setClaimStatus(graph: ExperienceGraph, claimId: string, status: "confirmed" | "rejected", text?: string): ExperienceGraph {
+export function setClaimStatus(graph: ExperienceGraph, claimId: string, status: "confirmed" | "rejected", text?: string, kind?: ClaimKind): ExperienceGraph {
     return {
         ...graph,
-        claims: graph.claims.map((c) => (c.id === claimId ? { ...c, status, text: text?.trim() ? text.trim() : c.text } : c)),
+        claims: graph.claims.map((c) => (c.id === claimId ? { ...c, status, text: text?.trim() ? text.trim() : c.text, kind: kind ?? c.kind } : c)),
         // A rejected suggestion was never a fact, so no story keeps relying on it.
         stories: status === "rejected" ? graph.stories.map((st) => (st.claimIds.includes(claimId) ? { ...st, claimIds: st.claimIds.filter((id) => id !== claimId) } : st)) : graph.stories,
     };
