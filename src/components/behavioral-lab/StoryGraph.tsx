@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { actionOf, claimsOf, coverageOf, isGrounded, isStale, neighbours, openFacts, resultOf, storiesFor } from "@/lib/experience-graph/derive";
-import type { Framework } from "@/lib/experience-graph/types";
+import type { Framework, Story } from "@/lib/experience-graph/types";
+import { Textarea } from "@/components/ui/textarea";
 import type { LabActions } from "./BehavioralLab";
 import { ClaimCard, CoverageBadge } from "./ClaimCard";
 
@@ -15,7 +16,7 @@ const COL_X = [0, 36, 72];
 const COL_W = 28;
 
 /** Direction C: the connections are the spine. Experiences → stories → competencies, with a detail panel for the selection. */
-export function StoryGraph({ graph, decide, accept }: LabActions) {
+export function StoryGraph({ graph, decide, accept, editStory }: LabActions) {
     const [filter, setFilter] = useState<Filter>("amazon_lp");
     const [selected, setSelected] = useState<string | null>("s-dualwrite");
 
@@ -118,13 +119,13 @@ export function StoryGraph({ graph, decide, accept }: LabActions) {
             </div>
 
             <aside aria-label="Selection details" aria-live="polite" className="rounded-lg border border-border bg-card p-4 lg:sticky lg:top-20 lg:self-start">
-                <Detail id={selected} graph={graph} decide={decide} accept={accept} compIds={compIds} />
+                <Detail editStory={editStory} id={selected} graph={graph} decide={decide} accept={accept} compIds={compIds} />
             </aside>
         </div>
     );
 }
 
-function Detail({ id, graph, decide, accept, compIds }: Pick<LabActions, "graph" | "decide" | "accept"> & { id: string | null; compIds: Set<string> }) {
+function Detail({ id, graph, decide, accept, editStory, compIds }: Pick<LabActions, "graph" | "decide" | "accept" | "editStory"> & { id: string | null; compIds: Set<string> }) {
     if (!id) return <p className="text-sm text-muted-foreground">Select an experience, story or competency to see its connections.</p>;
     const exp = graph.experiences.find((e) => e.id === id);
     const story = graph.stories.find((s) => s.id === id);
@@ -148,20 +149,13 @@ function Detail({ id, graph, decide, accept, compIds }: Pick<LabActions, "graph"
             <>
                 <p className="text-xs text-muted-foreground">Story · {isStale(graph, story) ? "needs review after a correction" : isGrounded(graph, story) ? "ready to tell" : "needs confirmed facts"}</p>
                 <h2 className="font-semibold">{story.title}</h2>
-                <dl className="mt-3 space-y-2 text-sm">
-                    <div>
-                        <dt className="font-medium">Situation</dt>
-                        <dd className="text-muted-foreground">{story.situation || "—"}</dd>
-                    </div>
-                    <div>
-                        <dt className="font-medium">Action</dt>
-                        <dd className="text-muted-foreground">{actionOf(graph, story) ?? "—"}</dd>
-                    </div>
-                    <div>
-                        <dt className="font-medium">Result</dt>
-                        <dd className="text-muted-foreground">{resultOf(graph, story) ?? "Awaiting a confirmed result."}</dd>
-                    </div>
-                </dl>
+                {story.p7 ? (
+                    <p className="mt-2 rounded-md border border-border bg-muted/40 p-2 text-xs">
+                        Existing P7 story, unchanged. Its {story.p7.answers} saved answer{story.p7.answers === 1 ? "" : "s"} still link to it; the
+                        graph links to experiences and facts are added beside it.
+                    </p>
+                ) : null}
+                <StoryBody key={story.id} story={story} action={actionOf(graph, story)} result={resultOf(graph, story)} onSave={(edit) => editStory(story.id, edit)} />
                 {pending.length ? (
                     <ul className="mt-3 space-y-2">
                         {pending.map((c) => (
@@ -212,6 +206,74 @@ function Detail({ id, graph, decide, accept, compIds }: Pick<LabActions, "graph"
         );
     }
     return null;
+}
+
+function StoryBody({
+    story,
+    action,
+    result,
+    onSave,
+}: {
+    story: Story;
+    action: string | null;
+    result: string | null;
+    onSave: (edit: Pick<Story, "title" | "situation" | "action">) => void;
+}) {
+    const [editing, setEditing] = useState(false);
+    const [draft, setDraft] = useState({ title: story.title, situation: story.situation, action: story.action });
+    if (editing)
+        return (
+            <form
+                className="mt-3 space-y-2"
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    onSave(draft);
+                    setEditing(false);
+                }}
+            >
+                {(["title", "situation", "action"] as const).map((field) => (
+                    <label key={field} className="block text-xs font-medium capitalize">
+                        {field}
+                        <Textarea className="mt-1" rows={field === "title" ? 1 : 2} value={draft[field]} onChange={(e) => setDraft({ ...draft, [field]: e.target.value })} />
+                    </label>
+                ))}
+                <p className="text-xs text-muted-foreground">The result comes from this story&apos;s confirmed facts; correct a fact to change it.</p>
+                <div className="flex gap-2">
+                    <Button size="sm" type="submit">
+                        Save story
+                    </Button>
+                    <Button size="sm" variant="ghost" type="button" onClick={() => setEditing(false)}>
+                        Cancel
+                    </Button>
+                </div>
+            </form>
+        );
+    return (
+        <>
+            <dl className="mt-3 space-y-2 text-sm">
+                <div>
+                    <dt className="font-medium">Situation</dt>
+                    <dd className="text-muted-foreground">{story.situation || "—"}</dd>
+                </div>
+                <div>
+                    <dt className="font-medium">Action</dt>
+                    <dd className="text-muted-foreground">{action ?? "—"}</dd>
+                </div>
+                <div>
+                    <dt className="font-medium">Result</dt>
+                    <dd className="text-muted-foreground">{result ?? "Awaiting a confirmed result."}</dd>
+                </div>
+            </dl>
+            <Button
+                size="sm"
+                variant="outline"
+                className="mt-2"
+                onClick={() => (setDraft({ title: story.title, situation: story.situation, action: story.action }), setEditing(true))}
+            >
+                Edit story
+            </Button>
+        </>
+    );
 }
 
 function needsLabel(open: number) {

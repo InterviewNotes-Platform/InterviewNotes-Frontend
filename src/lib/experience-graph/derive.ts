@@ -177,3 +177,13 @@ export function markReviewed(graph: ExperienceGraph, storyId: string): Experienc
         ),
     };
 }
+
+/** Edits the story's own wording. The result is not edited here: it comes from the story's confirmed facts. */
+export function editStory(graph: ExperienceGraph, storyId: string, edit: Pick<Story, "title" | "situation" | "action">): ExperienceGraph {
+    return {
+        ...graph,
+        stories: graph.stories.map((s) =>
+            s.id === storyId ? { ...s, title: edit.title.trim() || s.title, situation: edit.situation.trim(), action: edit.action.trim() } : s,
+        ),
+    };
+}

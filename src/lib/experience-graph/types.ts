@@ -63,6 +63,8 @@ export interface Story {
     action: string;
     result: string;
     lastRehearsedOn: string | null;
+    /** Set when the story is an existing P7 Story Bank row: Level 1 links it into the graph and never rewrites it. */
+    p7?: { answers: number };
 }
 
 export interface StoryMapping {

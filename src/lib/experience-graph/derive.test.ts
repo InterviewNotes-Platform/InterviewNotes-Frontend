@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionOf, storiesFor, acceptMapping, coverageOf, evidenceFor, isGrounded, missionPlan, neighbours, openFacts, pendingClaims, resultOf, setClaimStatus, storiesOf, correctClaim, staleStories, markReviewed } from "./derive";
+import { actionOf, editStory, storiesFor, acceptMapping, coverageOf, evidenceFor, isGrounded, missionPlan, neighbours, openFacts, pendingClaims, resultOf, setClaimStatus, storiesOf, correctClaim, staleStories, markReviewed } from "./derive";
 import { SAMPLE_GRAPH, SAMPLE_TODAY } from "./fixture";
 
 const story = (id: string) => SAMPLE_GRAPH.stories.find((s) => s.id === id)!;
@@ -118,5 +118,23 @@ describe("experience graph derivations", () => {
         const reviewed = staleStories(corrected).reduce((acc, s) => markReviewed(acc, s.id), corrected);
         expect(storiesFor(reviewed, cid).length).toBe(before);
         expect(coverageOf(reviewed, cid)).toBe(coverageOf(g, cid));
+    });
+
+    it("edits a story's own wording without touching its facts, pins or P7 link", () => {
+        const before = SAMPLE_GRAPH.stories.find((s) => s.id === "s-rollback")!;
+        const g = editStory(SAMPLE_GRAPH, "s-rollback", { title: "Rollback call", situation: "New situation.", action: "New action." });
+        const after = g.stories.find((s) => s.id === "s-rollback")!;
+        expect(after).toEqual({ ...before, title: "Rollback call", situation: "New situation.", action: "New action." });
+        expect(g.claims).toBe(SAMPLE_GRAPH.claims);
+    });
+
+    it("keeps an existing P7 story's row and answers unchanged through confirm, correct and review", () => {
+        const p7 = SAMPLE_GRAPH.stories.find((s) => s.p7)!;
+        let g = setClaimStatus(SAMPLE_GRAPH, "c2", "confirmed");
+        g = correctClaim(g, "c2", "A corrected fictional outcome.");
+        g = markReviewed(g, p7.id);
+        const after = g.stories.find((s) => s.id === p7.id)!;
+        // toEqual ignores the undefined pins; everything else on the P7 row must be byte-for-byte unchanged.
+        expect({ ...after, claimVersions: undefined }).toEqual(p7);
     });
 });

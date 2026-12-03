@@ -4,7 +4,7 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { PageContainer } from "@/components/layout/PageContainer";
-import { acceptMapping, correctClaim, markReviewed, pendingClaims, setClaimStatus, staleStories } from "@/lib/experience-graph/derive";
+import { acceptMapping, correctClaim, editStory, markReviewed, pendingClaims, setClaimStatus, staleStories } from "@/lib/experience-graph/derive";
 import { applyCapture, type CaptureSuggestion } from "@/lib/experience-graph/fake-provider";
 import { SAMPLE_GRAPH } from "@/lib/experience-graph/fixture";
 import { readSaved, STORAGE_KEY, writeSaved } from "@/lib/experience-graph/storage";
@@ -28,6 +28,7 @@ export interface LabActions {
     decide: (claimId: string, status: "confirmed" | "rejected", text?: string, kind?: ClaimKind) => void;
     accept: (storyId: string, competencyId: string) => void;
     addStory: (story: Story) => void;
+    editStory: (storyId: string, edit: Pick<Story, "title" | "situation" | "action">) => void;
     addClaim: (claim: Claim) => void;
     correct: (claimId: string, text: string) => void;
     capture: (suggestion: CaptureSuggestion) => void;
@@ -142,6 +143,7 @@ export function BehavioralLab({ initialView }: { initialView: LabView }) {
         decide: (id, status, text, kind) => setGraph((g) => setClaimStatus(g, id, status, text, kind)),
         accept: (s, c) => setGraph((g) => acceptMapping(g, s, c)),
         addStory: (story) => setGraph((g) => ({ ...g, stories: [...g.stories, story] })),
+        editStory: (id, edit) => setGraph((g) => editStory(g, id, edit)),
         addClaim: (claim) => setGraph((g) => ({ ...g, claims: [...g.claims, claim] })),
         correct: (id, text) => setGraph((g) => correctClaim(g, id, text)),
         capture: (suggestion) => setGraph((g) => applyCapture(g, suggestion)),
