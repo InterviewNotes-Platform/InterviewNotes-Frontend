@@ -164,14 +164,10 @@ function ExperienceCard({ experience: e, lens, actions }: { experience: Experien
     );
 }
 
+// The link navigates natively (history, Back scroll restoration, new-tab clicks); this only moves focus to the banner.
 function goToReview(e: MouseEvent<HTMLAnchorElement>) {
-    const banner = document.getElementById("stale-review");
-    // Modified clicks keep the browser's own behaviour (new tab or window).
-    if (!banner || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    window.history.pushState(null, "", "#stale-review");
-    banner.scrollIntoView({ block: "start" });
-    document.getElementById("stale-h")?.focus({ preventScroll: true });
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    requestAnimationFrame(() => document.getElementById("stale-h")?.focus({ preventScroll: true }));
 }
 
 /** A confirmed fact can be corrected; the stories that use it are then flagged for review, not rewritten. */
