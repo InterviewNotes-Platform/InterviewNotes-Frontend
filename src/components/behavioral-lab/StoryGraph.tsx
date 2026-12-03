@@ -24,7 +24,7 @@ export function StoryGraph({ graph, decide, accept }: LabActions) {
     const maps = graph.mappings.filter((m) => compIds.has(m.competencyId));
     const columns = [
         graph.experiences.map((e) => ({ id: e.id, label: e.title, meta: e.organization })),
-        graph.stories.map((s) => ({ id: s.id, label: s.title, meta: isGrounded(graph, s) ? "Ready" : `Needs ${openFacts(graph, s).length || "a result"} fact${openFacts(graph, s).length === 1 ? "" : "s"}` })),
+        graph.stories.map((s) => ({ id: s.id, label: s.title, meta: isGrounded(graph, s) ? "Ready" : needsLabel(openFacts(graph, s).length) })),
         comps.map((c) => ({ id: c.id, label: c.label, meta: coverageOf(graph, c.id) })),
     ];
     const pos = new Map<string, { col: number; y: number }>();
@@ -212,4 +212,8 @@ function Detail({ id, graph, decide, accept, compIds }: Pick<LabActions, "graph"
         );
     }
     return null;
+}
+
+function needsLabel(open: number) {
+    return open ? `Needs ${open} fact${open === 1 ? "" : "s"}` : "Needs a confirmed result";
 }
