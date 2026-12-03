@@ -31,12 +31,21 @@ export function openFacts(graph: ExperienceGraph, story: Story): Claim[] {
         .filter((c): c is Claim => !!c && c.status === "suggested");
 }
 
-export function storiesFor(graph: ExperienceGraph, competencyId: string, { groundedOnly = true } = {}): Story[] {
-    const ids = new Set(graph.mappings.filter((m) => m.competencyId === competencyId && m.accepted).map((m) => m.storyId));
-    return graph.stories.filter((s) => ids.has(s.id) && (!groundedOnly || isGrounded(graph, s)));
+/** A story is stale when a fact it uses was corrected after the story was last reviewed. */
+export function isStale(graph: ExperienceGraph, story: Story): boolean {
+    return story.claimIds.some((id) => {
+        const claim = graph.claims.find((c) => c.id === id);
+        return !!claim && (claim.version ?? 1) > (story.claimVersions?.[id] ?? 1);
+    });
 }
 
-/** Two grounded stories cover a competency (an interviewer often asks a follow-up); one is thin; none is a gap. */
+/** Stories that count for a competency: accepted mapping, grounded, and not awaiting review after a correction. */
+export function storiesFor(graph: ExperienceGraph, competencyId: string, { groundedOnly = true } = {}): Story[] {
+    const ids = new Set(graph.mappings.filter((m) => m.competencyId === competencyId && m.accepted).map((m) => m.storyId));
+    return graph.stories.filter((s) => ids.has(s.id) && (!groundedOnly || (isGrounded(graph, s) && !isStale(graph, s))));
+}
+
+/** Two current grounded stories cover a competency (an interviewer often asks a follow-up); one is thin; none is a gap. */
 export function coverageOf(graph: ExperienceGraph, competencyId: string): Coverage {
     const n = storiesFor(graph, competencyId).length;
     return n >= 2 ? "covered" : n === 1 ? "thin" : "gap";
@@ -156,12 +165,7 @@ export function correctClaim(graph: ExperienceGraph, claimId: string, text: stri
 
 /** Stories that use a fact corrected since the story last pinned it. */
 export function staleStories(graph: ExperienceGraph): Story[] {
-    return graph.stories.filter((s) =>
-        s.claimIds.some((id) => {
-            const claim = graph.claims.find((c) => c.id === id);
-            return !!claim && versionOf(claim) > (s.claimVersions?.[id] ?? 1);
-        }),
-    );
+    return graph.stories.filter((s) => isStale(graph, s));
 }
 
 /** The user has reread the story against its current facts: pin them again. */

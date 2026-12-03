@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionOf, acceptMapping, coverageOf, evidenceFor, isGrounded, missionPlan, neighbours, openFacts, pendingClaims, resultOf, setClaimStatus, storiesOf, correctClaim, staleStories, markReviewed } from "./derive";
+import { actionOf, storiesFor, acceptMapping, coverageOf, evidenceFor, isGrounded, missionPlan, neighbours, openFacts, pendingClaims, resultOf, setClaimStatus, storiesOf, correctClaim, staleStories, markReviewed } from "./derive";
 import { SAMPLE_GRAPH, SAMPLE_TODAY } from "./fixture";
 
 const story = (id: string) => SAMPLE_GRAPH.stories.find((s) => s.id === id)!;
@@ -102,5 +102,21 @@ describe("experience graph derivations", () => {
         expect(resultOf(corrected, story(corrected)) ?? "").not.toContain("corrected fictional");
         const reviewed = markReviewed(corrected, "s-rollback");
         expect(resultOf(reviewed, story(reviewed))).toContain("A corrected fictional outcome.");
+    });
+
+    it("drops a story from coverage while it awaits review after a correction, and restores it once reviewed", () => {
+        const g = SAMPLE_GRAPH;
+        const cid = g.competencies.map((c) => c.id).find((id) => storiesFor(g, id).length > 0)!;
+        const story = storiesFor(g, cid)[0];
+        const fact = story.claimIds[0];
+        const before = storiesFor(g, cid).length;
+        const corrected = correctClaim(g, fact, `${g.claims.find((c) => c.id === fact)!.text} (corrected)`);
+        const stillCounting = storiesFor(corrected, cid);
+        expect(stillCounting.map((s) => s.id)).not.toContain(story.id);
+        expect(stillCounting.length).toBe(before - storiesFor(g, cid).filter((s) => s.claimIds.includes(fact)).length);
+        expect(coverageOf(corrected, cid)).toBe(stillCounting.length >= 2 ? "covered" : stillCounting.length === 1 ? "thin" : "gap");
+        const reviewed = staleStories(corrected).reduce((acc, s) => markReviewed(acc, s.id), corrected);
+        expect(storiesFor(reviewed, cid).length).toBe(before);
+        expect(coverageOf(reviewed, cid)).toBe(coverageOf(g, cid));
     });
 });
