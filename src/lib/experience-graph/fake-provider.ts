@@ -25,7 +25,7 @@ export interface CaptureSuggestion {
     mappings: StoryMapping[];
 }
 
-const RESULT = /\b(reduced|increased|improved|cut|saved|grew|launched|shipped|fixed|resolved|recovered|lowered|raised|won|succeeded|delivered|passed)\b/i;
+const RESULT = /\b(reduced|increased|improved|cut|saved|grew|launched|shipped|fixed|resolved|recovered|lowered|raised|won|succeeded|delivered)\b/i;
 const HINTS: readonly [RegExp, string][] = [
     [/\b(owned|on-call|took over|took ownership|end to end)\b/i, "alp-ownership"],
     [/\b(disagree|disagreed|pushed back|objected)\b/i, "alp-have-backbone-disagree-and-commit"],
@@ -37,7 +37,7 @@ const HINTS: readonly [RegExp, string][] = [
 function kindOf(sentence: string): ClaimKind {
     // A year or a month is a date, not a measured outcome.
     const undated = sentence
-        .replace(/\b(in|since|from|until|during|early|mid|late|[A-Z][a-z]{2,8})\s+(19|20)\d{2}\b(?!\s*[a-z%$])/g, "")
+        .replace(/\b(in|since|from|until|during|early|mid|late|jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(tember)?|oct(ober)?|nov(ember)?|dec(ember)?)\s+(19|20)\d{2}\b/gi, "")
         .replace(/\b(19|20)\d{2}\s*[-–]\s*(19|20)?\d{2}\b/g, "")
         .replace(/\b(Q[1-4]|H[12])\b/g, "");
     if (/\d/.test(undated)) return "metric";
