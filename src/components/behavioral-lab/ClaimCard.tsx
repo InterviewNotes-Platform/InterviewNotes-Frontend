@@ -23,7 +23,9 @@ export function ClaimCard({ claim, onDecide }: { claim: Claim; onDecide: (status
     const id = useId();
     return (
         <div className="rounded-lg border border-dashed border-[var(--primary-text)]/60 bg-card p-3" aria-labelledby={`${id}-t`} role="group">
-            <p className="text-xs font-medium uppercase tracking-wide text-[var(--primary-text)]">Unconfirmed · {PROVENANCE_LABEL[claim.provenance]}</p>
+            <p className="text-xs font-medium uppercase tracking-wide text-[var(--primary-text)]">Unconfirmed · {PROVENANCE_LABEL[claim.provenance]}
+                {claim.sensitivity === "confidential" ? " · Confidential" : ""}
+            </p>
             {editing ? (
                 <>
                     <label htmlFor={`${id}-e`} className="sr-only">

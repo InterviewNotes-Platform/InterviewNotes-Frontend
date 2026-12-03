@@ -24,6 +24,8 @@ export interface Claim {
     /** Bumped by each correction of a confirmed fact; absent means 1. */
     version?: number;
     provenance: Provenance;
+    /** `confidential` facts carry a warning wherever they are shown; absent means `normal`. */
+    sensitivity?: "normal" | "confidential";
     /** The user's own words a suggestion was drawn from, shown beside it for confirmation. */
     sourceExcerpt?: string;
 }

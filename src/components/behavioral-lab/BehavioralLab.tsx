@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { acceptMapping, correctClaim, markReviewed, pendingClaims, setClaimStatus, staleStories } from "@/lib/experience-graph/derive";
+import { applyCapture, type CaptureSuggestion } from "@/lib/experience-graph/fake-provider";
 import { SAMPLE_GRAPH } from "@/lib/experience-graph/fixture";
 import type { Claim, ExperienceGraph, Story } from "@/lib/experience-graph/types";
 import { CareerTimeline } from "./CareerTimeline";
@@ -28,6 +29,7 @@ export interface LabActions {
     addStory: (story: Story) => void;
     addClaim: (claim: Claim) => void;
     correct: (claimId: string, text: string) => void;
+    capture: (suggestion: CaptureSuggestion) => void;
 }
 
 /** Synthetic lab state survives a reload in this browser only; it never leaves the device. */
@@ -159,6 +161,7 @@ export function BehavioralLab({ initialView }: { initialView: LabView }) {
         addStory: (story) => setGraph((g) => ({ ...g, stories: [...g.stories, story] })),
         addClaim: (claim) => setGraph((g) => ({ ...g, claims: [...g.claims, claim] })),
         correct: (id, text) => setGraph((g) => correctClaim(g, id, text)),
+        capture: (suggestion) => setGraph((g) => applyCapture(g, suggestion)),
     };
     const stale = staleStories(graph);
     const pending = pendingClaims(graph).length;

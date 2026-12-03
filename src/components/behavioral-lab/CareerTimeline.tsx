@@ -4,7 +4,8 @@ import { CircleCheck, Plus } from "lucide-react";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { claimsOf, evidenceFor, isGrounded, storiesOf } from "@/lib/experience-graph/derive";
-import type { Claim, Experience } from "@/lib/experience-graph/types";
+import { fakeCaptureProvider } from "@/lib/experience-graph/fake-provider";
+import type { Claim, Experience, ExperienceGraph } from "@/lib/experience-graph/types";
 import type { LabActions } from "./BehavioralLab";
 import { ClaimCard } from "./ClaimCard";
 
@@ -15,7 +16,7 @@ const KIND_LABEL: Record<Experience["kind"], string> = { role: "Role", project: 
 const fmt = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
 
 /** Direction A: the career is the spine. Experiences sit on a year-grouped timeline; stories grow out of each one. */
-export function CareerTimeline({ graph, decide, addStory, correct }: LabActions) {
+export function CareerTimeline({ graph, decide, addStory, correct, capture }: LabActions) {
     const [lens, setLens] = useState<Lens>("outside");
     const years = [...new Set(graph.experiences.map((e) => e.startedOn.slice(0, 4)))].sort().reverse();
 
@@ -74,24 +75,7 @@ export function CareerTimeline({ graph, decide, addStory, correct }: LabActions)
                         </ul>
                     </div>
                 ) : (
-                    <div className="rounded-lg border border-border bg-card p-4">
-                        <h2 className="font-semibold">Capture an experience</h2>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                            Talk it through with the assistant or type it yourself. Either way you review every suggested fact before it is saved.
-                        </p>
-                        <div className="mt-3 flex flex-col gap-2">
-                            <Button variant="outline" disabled title="Prototype: no AI provider is called">
-                                Talk it through (AI)
-                            </Button>
-                            <Button variant="outline" disabled title="Prototype: manual capture form not built">
-                                Write it myself
-                            </Button>
-                            <Button variant="outline" disabled title="Prototype: résumé text import not built">
-                                Import résumé text
-                            </Button>
-                        </div>
-                        <p className="mt-2 text-xs text-muted-foreground">Disabled in the lab: nothing is sent to any provider.</p>
-                    </div>
+                    <CapturePanel graph={graph} capture={capture} />
                 )}
             </aside>
         </div>
@@ -219,6 +203,66 @@ function ConfirmedFact({ claim, onCorrect }: { claim: Claim; onCorrect: (text: s
             <Button size="sm" variant="ghost" className="h-auto min-h-8 px-2 text-xs" onClick={() => (setDraft(claim.text), setEditing(true))} aria-label={`Correct: ${claim.text}`}>
                 Correct
             </Button>
+        </div>
+    );
+}
+
+/**
+ * The working capture slice: the user's own words go to the offline sample assistant, which returns them as
+ * unconfirmed facts plus a draft story and unaccepted mappings. Nothing leaves the browser.
+ */
+function CapturePanel({ graph, capture }: { graph: ExperienceGraph; capture: LabActions["capture"] }) {
+    const [experienceId, setExperienceId] = useState(graph.experiences[0]?.id ?? "");
+    const [text, setText] = useState("");
+    const [confidential, setConfidential] = useState(false);
+    const [status, setStatus] = useState("");
+    const id = useId();
+    return (
+        <div className="rounded-lg border border-border bg-card p-4">
+            <h2 className="font-semibold">Capture an experience</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Describe what happened in your own words. Each sentence comes back as a fact for you to confirm, edit or reject.</p>
+            <form
+                className="mt-3 space-y-3"
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    const suggestion = fakeCaptureProvider.suggest({ experienceId, text, confidential, seed: String(Date.now()) });
+                    if (!suggestion.claims.length) {
+                        setStatus("Write at least one full sentence first.");
+                        return;
+                    }
+                    capture(suggestion);
+                    setText("");
+                    setStatus(
+                        `${suggestion.claims.length} fact${suggestion.claims.length === 1 ? "" : "s"} suggested below, unconfirmed. A draft story with ${suggestion.mappings.length} suggested mapping${suggestion.mappings.length === 1 ? "" : "s"} is in Story Graph.`
+                    );
+                }}
+            >
+                <label htmlFor={`${id}-x`} className="block text-xs font-medium">
+                    Experience
+                </label>
+                <select id={`${id}-x`} value={experienceId} onChange={(e) => setExperienceId(e.target.value)} className="min-h-9 w-full rounded-md border border-border bg-background px-2 text-sm">
+                    {graph.experiences.map((x) => (
+                        <option key={x.id} value={x.id}>
+                            {x.title}
+                        </option>
+                    ))}
+                </select>
+                <label htmlFor={`${id}-t`} className="block text-xs font-medium">
+                    What happened
+                </label>
+                <textarea id={`${id}-t`} rows={4} value={text} onChange={(e) => setText(e.target.value)} className="w-full rounded-md border border-border bg-background p-2 text-sm" />
+                <label className="flex items-start gap-2 text-xs">
+                    <input type="checkbox" checked={confidential} onChange={(e) => setConfidential(e.target.checked)} className="mt-0.5" />
+                    Contains confidential employer detail
+                </label>
+                <Button type="submit" variant="outline" disabled={!text.trim()}>
+                    Suggest facts
+                </Button>
+            </form>
+            <p role="status" className="mt-2 text-xs text-muted-foreground">
+                {status}
+            </p>
+            <p className="mt-2 text-xs text-muted-foreground">Offline sample assistant: it only splits your sentences, so it cannot add anything you did not write. No AI provider is called.</p>
         </div>
     );
 }
