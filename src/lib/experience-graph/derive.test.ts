@@ -29,7 +29,7 @@ describe("experience graph derivations", () => {
     });
 
     it("counts only grounded stories with accepted mappings toward coverage", () => {
-        expect(coverageOf(SAMPLE_GRAPH, "alp-have-backbone")).toBe("thin");
+        expect(coverageOf(SAMPLE_GRAPH, "alp-have-backbone-disagree-and-commit")).toBe("thin");
         expect(coverageOf(SAMPLE_GRAPH, "alp-dive-deep")).toBe("gap");
         const g = setClaimStatus(SAMPLE_GRAPH, "c7", "confirmed");
         expect(coverageOf(g, "alp-dive-deep")).toBe("thin");
@@ -52,7 +52,7 @@ describe("experience graph derivations", () => {
 
     it("finds neighbours across the three layers", () => {
         const n = neighbours(SAMPLE_GRAPH, "s-dualwrite");
-        expect([...n].sort()).toEqual(["alp-deliver-results", "alp-have-backbone", "g-leadership", "s-dualwrite", "x-migration"].sort());
+        expect([...n].sort()).toEqual(["alp-deliver-results", "alp-have-backbone-disagree-and-commit", "googleyness-leadership-without-authority", "s-dualwrite", "x-migration"].sort());
         expect(neighbours(SAMPLE_GRAPH, "x-intern").has("alp-customer-obsession")).toBe(true);
     });
 
