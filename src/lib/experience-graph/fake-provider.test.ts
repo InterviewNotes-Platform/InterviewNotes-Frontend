@@ -50,4 +50,10 @@ describe("offline capture provider", () => {
         for (const c of s.claims.slice(1)) g = setClaimStatus(g, c.id, "confirmed");
         expect(isGrounded(g, g.stories.at(-1)!)).toBe(true);
     });
+
+    it("tells dates from counts", () => {
+        const text = "We handled 2000 requests per minute. I led the migration in 2023. Joined the team in March 2022. I ran it 2021-2023.";
+        const s = fakeCaptureProvider.suggest({ experienceId: "x-outage", text, confidential: false, seed: "t" });
+        expect(s.claims.map((c) => c.kind)).toEqual(["metric", "action", "responsibility", "action"]);
+    });
 });

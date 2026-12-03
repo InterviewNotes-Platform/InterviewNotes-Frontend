@@ -28,7 +28,7 @@ export interface CaptureSuggestion {
 const RESULT = /\b(reduced|increased|improved|cut|saved|grew|launched|shipped|fixed|resolved|recovered|lowered|raised)\b/i;
 const HINTS: readonly [RegExp, string][] = [
     [/\b(owned|on-call|took over|took ownership|end to end)\b/i, "alp-ownership"],
-    [/\b(disagree|disagreed|pushed back|objected)\b/i, "alp-have-backbone"],
+    [/\b(disagree|disagreed|pushed back|objected)\b/i, "alp-have-backbone-disagree-and-commit"],
     [/\b(root cause|dug into|investigated|traced|data)\b/i, "alp-dive-deep"],
     [/\b(customer|user|merchant)s?\b/i, "alp-customer-obsession"],
     [/\b(rolled back|quickly|same day|within hours)\b/i, "alp-bias-for-action"],
@@ -36,7 +36,10 @@ const HINTS: readonly [RegExp, string][] = [
 
 function kindOf(sentence: string): ClaimKind {
     // A year or a month is a date, not a measured outcome.
-    const undated = sentence.replace(/\b(19|20)\d{2}\b/g, "").replace(/\b(Q[1-4]|H[12])\b/g, "");
+    const undated = sentence
+        .replace(/\b(in|since|from|until|during|early|mid|late|[A-Z][a-z]{2,8})\s+(19|20)\d{2}\b(?!\s*[a-z%$])/g, "")
+        .replace(/\b(19|20)\d{2}\s*[-–]\s*(19|20)?\d{2}\b/g, "")
+        .replace(/\b(Q[1-4]|H[12])\b/g, "");
     if (/\d/.test(undated)) return "metric";
     if (RESULT.test(sentence)) return "result";
     if (/^(i|we)\b/i.test(sentence)) return "action";
