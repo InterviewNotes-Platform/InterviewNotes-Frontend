@@ -1,0 +1,169 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import type { BillingClient } from "@/lib/billing/client";
+import type { BillingStatus } from "@/lib/billing/types";
+import { useBillingClient } from "@/lib/billing/useBillingClient";
+import { PRICING_HREF, TRACKS_ENTRY } from "@/lib/primary-navigation";
+
+type View =
+   | { kind: "loading" }
+   | { kind: "notConfigured" }
+   | { kind: "signIn" }
+   | { kind: "unavailable" }
+   | { kind: "ready"; status: BillingStatus };
+
+interface Props {
+   apiUrl: string | null;
+   client?: BillingClient;
+}
+
+const linkClass = "inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-4";
+const buttonLinkClass = "inline-flex min-h-11 items-center rounded-md bg-primary px-5 text-sm font-medium text-primary-foreground";
+
+function formatDate(value: string | null): string | null {
+   if (!value) return null;
+   const date = new Date(value);
+   if (Number.isNaN(date.getTime())) return null;
+   return new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: "UTC" }).format(date);
+}
+
+function planName(plan: BillingStatus["plan"]): string {
+   if (plan === "annual") return "Annual";
+   if (plan === "three_year") return "3-year";
+   if (plan === "lifetime") return "Lifetime";
+   if (plan === "manual") return "Manual Premium";
+   return "No paid plan";
+}
+
+function stateText(status: BillingStatus): { title: string; body: string } {
+   const activeUntil = formatDate(status.active_until);
+   const graceUntil = formatDate(status.grace_until);
+   switch (status.state) {
+      case "manual":
+         return { title: "Premium is active", body: "InterviewNotes has provided Premium on this account." };
+      case "active":
+         return {
+            title: "Premium is active",
+            body: status.renews && activeUntil ? `Your Annual plan renews automatically. The current paid period ends ${activeUntil}.` : activeUntil ? `Your paid access ends ${activeUntil}.` : "Your Premium access does not have an end date.",
+         };
+      case "canceling":
+         return { title: "Cancellation is scheduled", body: activeUntil ? `Premium stays active until ${activeUntil}. The plan does not renew after that date.` : "Premium stays active until the end of the paid period. The plan does not renew." };
+      case "past_due":
+         return { title: "A renewal payment needs attention", body: graceUntil ? `The latest renewal payment is not confirmed. Premium stays active during the grace period until ${graceUntil}. If you received a secure payment-update link from the payment provider, use it; never send card details by email.` : "The latest renewal payment is not confirmed. Never send card details by email." };
+      case "pending":
+         return { title: "A payment is being confirmed", body: "Premium appears here only after InterviewNotes confirms the payment." };
+      case "failed":
+         return { title: "The payment did not complete", body: "Premium is not active. You can choose a plan again from Pricing." };
+      case "expired":
+         return { title: "Premium has ended", body: "Your paid access period has ended." };
+      case "refunded":
+         return { title: "Premium has ended", body: "A processed refund ended this billing grant." };
+      default:
+         return { title: "Premium is not active", body: status.purchase_enabled ? "This account does not currently include Premium." : "Purchase is not available right now. Nothing is for sale in this environment." };
+   }
+}
+
+function managementText(status: BillingStatus): string {
+   if (status.plan === "annual" && status.state === "active" && status.renews) {
+      return "Cancellation stops the next renewal; Premium stays active to the end of the paid period. Self-service billing management is not enabled in this environment.";
+   }
+   if (status.plan === "annual" && status.state === "canceling") return "The Annual subscription is already set not to renew. No further cancellation action is needed.";
+   if (status.plan === "annual" && status.state === "past_due") return "The Annual subscription is in its renewal recovery period. Self-service payment-method management is not enabled in this environment.";
+   if (status.plan === "three_year" || status.plan === "lifetime") return "This plan is a one-time payment and does not renew, so there is no renewal to cancel.";
+   if (status.plan === "manual") return "This Premium grant is managed by InterviewNotes, not by a checkout subscription.";
+   return "No active subscription is available to manage.";
+}
+
+export function BillingStatusPanel({ apiUrl, client: injected }: Props) {
+   const client = useBillingClient(apiUrl, injected);
+   const [view, setView] = useState<View>(client ? { kind: "loading" } : { kind: "notConfigured" });
+   const [attempt, setAttempt] = useState(0);
+   const heading = useRef<HTMLHeadingElement>(null);
+   const reload = () => {
+      setView({ kind: "loading" });
+      setAttempt((count) => count + 1);
+   };
+
+   useEffect(() => {
+      if (!client) return;
+      let active = true;
+      void client.getStatus().then((result) => {
+         if (!active) return;
+         if (result.status === "ok") setView({ kind: "ready", status: result.data });
+         else if (result.status === "unauthenticated") setView({ kind: "signIn" });
+         else setView({ kind: "unavailable" });
+      });
+      return () => {
+         active = false;
+      };
+   }, [client, attempt]);
+
+   useEffect(() => {
+      if (view.kind !== "loading") heading.current?.focus();
+   }, [view.kind]);
+
+   if (view.kind === "notConfigured") return <Shell heading="Billing status is not available" body="Billing status is not set up in this environment." />;
+   if (view.kind === "signIn") {
+      return <Shell heading="Sign in to see billing" body="Your billing status belongs to your signed-in account." actions={<Link href="/login?redirect=%2Faccount%2Fbilling" className={buttonLinkClass}>Sign in</Link>} />;
+   }
+   if (view.kind === "unavailable") {
+      return <Shell heading="Billing status is temporarily unavailable" body="We could not read your billing status. This does not say whether a payment completed." actions={<Button type="button" onClick={reload} className="min-h-11 px-5">Try again</Button>} />;
+   }
+   if (view.kind === "loading") return <Shell heading="Billing" body="Reading your billing status…" live />;
+
+   const status = view.status;
+   const state = stateText(status);
+   return (
+      <div data-billing-status={status.state} className="flex max-w-2xl flex-col gap-8">
+         <header>
+            <p className="m-0 text-xs font-semibold tracking-[0.12em] text-premium uppercase">Account</p>
+            <h1 ref={heading} tabIndex={-1} className="m-0 mt-3 text-title text-balance outline-none">Billing</h1>
+         </header>
+         <section aria-labelledby="plan-state" className="rounded-lg border border-border bg-surface p-5">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+               <div>
+                  <h2 id="plan-state" className="m-0 text-section">{state.title}</h2>
+                  <p className="mt-2 mb-0 text-body text-pretty text-muted-foreground">{state.body}</p>
+               </div>
+               <dl className="m-0 grid min-w-40 grid-cols-1 gap-2 text-sm">
+                  <div>
+                     <dt className="text-muted-foreground">Plan</dt>
+                     <dd className="m-0 font-medium text-foreground">{planName(status.plan)}</dd>
+                  </div>
+                  <div>
+                     <dt className="text-muted-foreground">Premium</dt>
+                     <dd className="m-0 font-medium text-foreground">{status.premium ? "Active" : "Not active"}</dd>
+                  </div>
+               </dl>
+            </div>
+         </section>
+         <section aria-labelledby="manage-billing" className="flex flex-col gap-3">
+            <h2 id="manage-billing" className="m-0 text-section">Cancellation and billing management</h2>
+            <p className="m-0 text-body text-pretty text-muted-foreground">{managementText(status)}</p>
+            <p className="m-0 text-supporting text-muted-foreground">InterviewNotes never shows or stores card numbers here.</p>
+         </section>
+         <div className="flex flex-wrap items-center gap-4">
+            {status.premium && <Link href={TRACKS_ENTRY} className={buttonLinkClass}>Continue reading</Link>}
+            {!status.premium && status.purchase_enabled && <Link href={PRICING_HREF} className={buttonLinkClass}>See plans</Link>}
+            <Button type="button" variant="outline" onClick={reload} className="min-h-11 px-5">Refresh status</Button>
+            <Link href={PRICING_HREF} className={linkClass}>Pricing</Link>
+         </div>
+      </div>
+   );
+}
+
+function Shell({ heading, body, actions, live = false }: { heading: string; body: string; actions?: ReactNode; live?: boolean }) {
+   return (
+      <div className="flex max-w-2xl flex-col gap-4">
+         <header>
+            <p className="m-0 text-xs font-semibold tracking-[0.12em] text-premium uppercase">Account</p>
+            <h1 className="m-0 mt-3 text-title text-balance">{heading}</h1>
+         </header>
+         <p role={live ? "status" : undefined} aria-live={live ? "polite" : undefined} className="m-0 text-body text-pretty text-muted-foreground">{body}</p>
+         {actions && <div className="flex flex-wrap items-center gap-4">{actions}</div>}
+      </div>
+   );
+}

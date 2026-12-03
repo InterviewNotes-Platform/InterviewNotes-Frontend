@@ -1,0 +1,110 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { BillingStatusPanel } from "./BillingStatusPanel";
+import type { BillingClient } from "@/lib/billing/client";
+import type { BillingResult, BillingStatus } from "@/lib/billing/types";
+
+const base: BillingStatus = {
+   premium: false,
+   source: "none",
+   plan: null,
+   state: "none",
+   active_until: null,
+   grace_until: null,
+   renews: false,
+   purchase_enabled: true,
+};
+
+function setup(result: BillingResult<BillingStatus>) {
+   const getStatus = vi.fn(async () => result);
+   const client = { getStatus, confirm: vi.fn(), startCheckout: vi.fn() } as unknown as BillingClient;
+   render(<BillingStatusPanel apiUrl="https://api.example.com" client={client} />);
+   return { getStatus };
+}
+
+const ok = (changes: Partial<BillingStatus>): BillingResult<BillingStatus> => ({ status: "ok", data: { ...base, ...changes } });
+const heading = () => screen.getByRole("heading", { level: 1 });
+
+describe("BillingStatusPanel", () => {
+   it("shows an active annual plan with renewal and cancellation terms", async () => {
+      setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", active_until: "2027-11-10T09:30:00Z", renews: true }));
+      await waitFor(() => expect(heading()).toHaveTextContent("Billing"));
+      expect(screen.getByText("Premium is active")).toBeInTheDocument();
+      expect(screen.getByText(/renews automatically/)).toHaveTextContent("November 10, 2027");
+      expect(screen.getByText(/Cancellation stops the next renewal/)).toBeInTheDocument();
+      expect(screen.getByText(/never shows or stores card numbers/)).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Continue reading" })).toHaveAttribute("href", "/tracks");
+   });
+
+   it("shows scheduled cancellation without asking for another cancellation", async () => {
+      setup(ok({ premium: true, source: "stripe", plan: "annual", state: "canceling", active_until: "2027-01-05T00:00:00Z" }));
+      await waitFor(() => expect(screen.getByText("Cancellation is scheduled")).toBeInTheDocument());
+      expect(screen.getByText(/stays active until January 5, 2027/)).toBeInTheDocument();
+      expect(screen.getByText(/already set not to renew/)).toBeInTheDocument();
+   });
+
+   it("shows failed renewal as needing attention with the grace date and no card request", async () => {
+      setup(ok({ premium: true, source: "stripe", plan: "annual", state: "past_due", active_until: "2027-01-05T00:00:00Z", grace_until: "2027-01-12T00:00:00Z" }));
+      await waitFor(() => expect(screen.getByText("A renewal payment needs attention")).toBeInTheDocument());
+      expect(screen.getByText(/until January 12, 2027/)).toBeInTheDocument();
+      expect(document.body.textContent).toMatch(/never send card details by email/i);
+      expect(screen.getByText(/renewal recovery period/)).toBeInTheDocument();
+   });
+
+   it.each<[Partial<BillingStatus>, string, string]>([
+      [{ plan: "three_year", state: "active", premium: true, source: "stripe", active_until: "2029-01-01T00:00:00Z" }, "one-time payment and does not renew", "Your paid access ends January 1, 2029."],
+      [{ plan: "lifetime", state: "active", premium: true, source: "stripe" }, "one-time payment and does not renew", "Your Premium access does not have an end date."],
+      [{ plan: "manual", state: "manual", premium: true, source: "manual" }, "managed by InterviewNotes", "InterviewNotes has provided Premium on this account."],
+   ])("explains the non-subscription plan correctly", async (changes, management, body) => {
+      setup(ok(changes));
+      await waitFor(() => expect(screen.getByText(body)).toBeInTheDocument());
+      expect(screen.getByText(new RegExp(management, "i"))).toBeInTheDocument();
+   });
+
+   it("shows pending, failed, expired, refunded and none without implying success", async () => {
+      const cases: [BillingStatus["state"], string, boolean][] = [
+         ["pending", "A payment is being confirmed", false],
+         ["failed", "The payment did not complete", false],
+         ["expired", "Premium has ended", false],
+         ["refunded", "Premium has ended", false],
+         ["none", "Premium is not active", true],
+      ];
+      for (const [state, text, action] of cases) {
+         document.body.innerHTML = "";
+         setup(ok({ state, source: state === "none" ? "none" : "stripe" }));
+         await waitFor(() => expect(screen.getByText(text)).toBeInTheDocument());
+         expect(document.body.textContent).not.toMatch(/Premium is active/i);
+         if (action) expect(screen.getByRole("link", { name: "See plans" })).toHaveAttribute("href", "/pricing");
+      }
+   });
+
+   it("hides the purchase action when the backend says purchase is off", async () => {
+      setup(ok({ purchase_enabled: false }));
+      await waitFor(() => expect(screen.getByText(/Nothing is for sale/)).toBeInTheDocument());
+      expect(screen.queryByRole("link", { name: "See plans" })).toBeNull();
+   });
+
+   it("asks a signed-out reader to sign in", async () => {
+      setup({ status: "unauthenticated" });
+      await waitFor(() => expect(heading()).toHaveTextContent("Sign in to see billing"));
+      expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login?redirect=%2Faccount%2Fbilling");
+   });
+
+   it("does not treat malformed or upstream failure as a payment state and can retry", async () => {
+      const getStatus = vi.fn()
+         .mockResolvedValueOnce({ status: "unavailable", cause: "malformed" } as BillingResult<BillingStatus>)
+         .mockResolvedValueOnce(ok({ premium: true, source: "stripe", plan: "lifetime", state: "active" }));
+      const client = { getStatus, confirm: vi.fn(), startCheckout: vi.fn() } as unknown as BillingClient;
+      render(<BillingStatusPanel apiUrl="https://api.example.com" client={client} />);
+      await waitFor(() => expect(heading()).toHaveTextContent("temporarily unavailable"));
+      expect(document.body.textContent).not.toMatch(/payment did not complete|Premium is active/i);
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await waitFor(() => expect(screen.getByText("Premium is active")).toBeInTheDocument());
+      expect(getStatus).toHaveBeenCalledTimes(2);
+   });
+
+   it("without a public API URL it makes no request", () => {
+      render(<BillingStatusPanel apiUrl={null} />);
+      expect(heading()).toHaveTextContent("Billing status is not available");
+   });
+});
