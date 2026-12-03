@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { actionOf, claimsOf, coverageOf, isGrounded, isStale, neighbours, openFacts, resultOf, storiesFor } from "@/lib/experience-graph/derive";
 import type { Framework, Story } from "@/lib/experience-graph/types";
@@ -221,14 +221,28 @@ function StoryBody({
 }) {
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState({ title: story.title, situation: story.situation, action: story.action });
+    const form = useRef<HTMLFormElement>(null);
+    const editButton = useRef<HTMLButtonElement>(null);
+    const toggled = useRef(false);
+    // Move focus into the form on open and back to "Edit story" on save or cancel, not on first render.
+    useEffect(() => {
+        if (!toggled.current) return;
+        if (editing) form.current?.querySelector("textarea")?.focus();
+        else editButton.current?.focus();
+    }, [editing]);
+    const toggle = (open: boolean) => {
+        toggled.current = true;
+        setEditing(open);
+    };
     if (editing)
         return (
             <form
+                ref={form}
                 className="mt-3 space-y-2"
                 onSubmit={(e) => {
                     e.preventDefault();
                     onSave(draft);
-                    setEditing(false);
+                    toggle(false);
                 }}
             >
                 {(["title", "situation", "action"] as const).map((field) => (
@@ -242,7 +256,7 @@ function StoryBody({
                     <Button size="sm" type="submit">
                         Save story
                     </Button>
-                    <Button size="sm" variant="ghost" type="button" onClick={() => setEditing(false)}>
+                    <Button size="sm" variant="ghost" type="button" onClick={() => toggle(false)}>
                         Cancel
                     </Button>
                 </div>
@@ -265,10 +279,11 @@ function StoryBody({
                 </div>
             </dl>
             <Button
+                ref={editButton}
                 size="sm"
                 variant="outline"
                 className="mt-2"
-                onClick={() => (setDraft({ title: story.title, situation: story.situation, action: story.action }), setEditing(true))}
+                onClick={() => (setDraft({ title: story.title, situation: story.situation, action: story.action }), toggle(true))}
             >
                 Edit story
             </Button>

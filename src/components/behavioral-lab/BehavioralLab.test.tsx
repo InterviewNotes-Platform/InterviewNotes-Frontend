@@ -79,8 +79,10 @@ describe("Behavioral lab", () => {
         fireEvent.click(screen.getByRole("button", { name: /Calling the rollback during a failover/ }));
         const details = within(screen.getByRole("complementary", { name: "Selection details" }));
         fireEvent.click(details.getByRole("button", { name: "Edit story" }));
+        expect(details.getByLabelText(/title/i)).toHaveFocus();
         fireEvent.change(details.getByLabelText(/situation/i), { target: { value: "Edited in the Story Graph." } });
         fireEvent.click(details.getByRole("button", { name: "Save story" }));
+        expect(details.getByRole("button", { name: "Edit story" })).toHaveFocus();
 
         fireEvent.click(screen.getAllByRole("button", { name: "Save and mark reviewed" })[0]);
         expect(readSaved()!.stories.find((s) => s.id === "s-rollback")!.situation).toBe("Edited in the Story Graph.");
