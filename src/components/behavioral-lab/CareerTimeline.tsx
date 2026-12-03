@@ -106,7 +106,7 @@ function ExperienceCard({ experience: e, lens, actions }: { experience: Experien
                 {claims.map((c) =>
                     c.status === "confirmed" ? (
                         <li key={c.id}>
-                            <ConfirmedFact claim={c} onCorrect={(text) => correct(c.id, text)} />
+                            <ConfirmedFact claim={c} uses={graph.stories.filter((st) => st.claimIds.includes(c.id)).length} onCorrect={(text) => correct(c.id, text)} />
                         </li>
                     ) : (
                         <li key={c.id}>
@@ -165,8 +165,9 @@ function ExperienceCard({ experience: e, lens, actions }: { experience: Experien
 }
 
 /** A confirmed fact can be corrected; the stories that use it are then flagged for review, not rewritten. */
-function ConfirmedFact({ claim, onCorrect }: { claim: Claim; onCorrect: (text: string) => void }) {
+function ConfirmedFact({ claim, uses, onCorrect }: { claim: Claim; uses: number; onCorrect: (text: string) => void }) {
     const [editing, setEditing] = useState(false);
+    const [saved, setSaved] = useState(false);
     const [draft, setDraft] = useState(claim.text);
     const id = useId();
     if (editing)
@@ -175,7 +176,10 @@ function ConfirmedFact({ claim, onCorrect }: { claim: Claim; onCorrect: (text: s
                 className="space-y-2"
                 onSubmit={(e) => {
                     e.preventDefault();
-                    onCorrect(draft);
+                    if (draft.trim() !== claim.text) {
+                        onCorrect(draft);
+                        setSaved(true);
+                    }
                     setEditing(false);
                 }}
             >
@@ -194,7 +198,8 @@ function ConfirmedFact({ claim, onCorrect }: { claim: Claim; onCorrect: (text: s
             </form>
         );
     return (
-        <div className="flex gap-2 text-sm">
+        <div className="text-sm">
+        <div className="flex gap-2">
             <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
             <span className="flex-1">
                 <span className="sr-only">Confirmed: </span>
@@ -203,6 +208,22 @@ function ConfirmedFact({ claim, onCorrect }: { claim: Claim; onCorrect: (text: s
             <Button size="sm" variant="ghost" className="h-auto min-h-8 px-2 text-xs" onClick={() => (setDraft(claim.text), setEditing(true))} aria-label={`Correct: ${claim.text}`}>
                 Correct
             </Button>
+        </div>
+            <p aria-live="polite" className="mt-1 text-xs text-muted-foreground">
+                {saved ? (
+                    uses ? (
+                        <>
+                            Correction saved. {uses} stor{uses === 1 ? "y uses" : "ies use"} this fact and {uses === 1 ? "needs" : "need"} review;{" "}
+                            <a href="#stale-review" className="underline">
+                                review now
+                            </a>
+                            .
+                        </>
+                    ) : (
+                        "Correction saved."
+                    )
+                ) : null}
+            </p>
         </div>
     );
 }

@@ -56,6 +56,8 @@ describe("Behavioral lab", () => {
 
         const banner = screen.getByRole("heading", { name: /a fact you corrected/ });
         expect(banner).toBeInTheDocument();
+        expect(screen.getByText(/Correction saved\. \d+ stor/)).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "review now" })).toHaveAttribute("href", "#stale-review");
         expect(readSaved()!.stories).toEqual(SAMPLE_GRAPH.stories);
 
         // The fact feeds more than one story; each is reviewed on its own.
