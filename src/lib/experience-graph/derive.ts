@@ -130,6 +130,15 @@ export function resultOf(graph: ExperienceGraph, story: Story): string | null {
     return facts.length ? facts.map((c) => c.text).join(" ") : null;
 }
 
+/** The story's written action, or else its confirmed action facts; suggested facts are never shown as the story. */
+export function actionOf(graph: ExperienceGraph, story: Story): string | null {
+    if (story.action.trim()) return story.action;
+    const facts = story.claimIds
+        .map((id) => graph.claims.find((c) => c.id === id))
+        .filter((c): c is Claim => !!c && c.status === "confirmed" && c.kind === "action");
+    return facts.length ? facts.map((c) => c.text).join(" ") : null;
+}
+
 const versionOf = (claim: Claim) => claim.version ?? 1;
 
 /** Correcting a confirmed fact bumps its version; stories built on the older version become stale, never rewritten. */

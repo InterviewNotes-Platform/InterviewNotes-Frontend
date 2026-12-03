@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { claimsOf, coverageOf, isGrounded, neighbours, openFacts, resultOf, storiesFor } from "@/lib/experience-graph/derive";
+import { actionOf, claimsOf, coverageOf, isGrounded, neighbours, openFacts, resultOf, storiesFor } from "@/lib/experience-graph/derive";
 import type { Framework } from "@/lib/experience-graph/types";
 import type { LabActions } from "./BehavioralLab";
 import { ClaimCard, CoverageBadge } from "./ClaimCard";
@@ -155,7 +155,7 @@ function Detail({ id, graph, decide, accept, compIds }: Pick<LabActions, "graph"
                     </div>
                     <div>
                         <dt className="font-medium">Action</dt>
-                        <dd className="text-muted-foreground">{story.action || "—"}</dd>
+                        <dd className="text-muted-foreground">{actionOf(graph, story) ?? "—"}</dd>
                     </div>
                     <div>
                         <dt className="font-medium">Result</dt>
