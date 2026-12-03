@@ -127,7 +127,7 @@ function ExperienceCard({ experience: e, lens, actions }: { experience: Experien
                     <ul className="mt-2 flex flex-wrap gap-2">
                         {stories.map((s) => (
                             <li key={s.id} className="rounded-full border border-border px-3 py-1 text-xs">
-                                {s.title} · {isGrounded(graph, s) ? "ready" : "needs facts"}
+                                {s.title} · {isStale(graph, s) ? "needs review" : isGrounded(graph, s) ? "ready" : "needs facts"}
                             </li>
                         ))}
                     </ul>

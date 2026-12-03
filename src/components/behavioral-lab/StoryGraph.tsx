@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { actionOf, claimsOf, coverageOf, isGrounded, neighbours, openFacts, resultOf, storiesFor } from "@/lib/experience-graph/derive";
+import { actionOf, claimsOf, coverageOf, isGrounded, isStale, neighbours, openFacts, resultOf, storiesFor } from "@/lib/experience-graph/derive";
 import type { Framework } from "@/lib/experience-graph/types";
 import type { LabActions } from "./BehavioralLab";
 import { ClaimCard, CoverageBadge } from "./ClaimCard";
@@ -24,7 +24,7 @@ export function StoryGraph({ graph, decide, accept }: LabActions) {
     const maps = graph.mappings.filter((m) => compIds.has(m.competencyId));
     const columns = [
         graph.experiences.map((e) => ({ id: e.id, label: e.title, meta: e.organization })),
-        graph.stories.map((s) => ({ id: s.id, label: s.title, meta: isGrounded(graph, s) ? "Ready" : needsLabel(openFacts(graph, s).length) })),
+        graph.stories.map((s) => ({ id: s.id, label: s.title, meta: isStale(graph, s) ? "Needs review" : isGrounded(graph, s) ? "Ready" : needsLabel(openFacts(graph, s).length) })),
         comps.map((c) => ({ id: c.id, label: c.label, meta: coverageOf(graph, c.id) })),
     ];
     const pos = new Map<string, { col: number; y: number }>();
@@ -146,7 +146,7 @@ function Detail({ id, graph, decide, accept, compIds }: Pick<LabActions, "graph"
         const suggested = graph.mappings.filter((m) => m.storyId === story.id && !m.accepted && compIds.has(m.competencyId));
         return (
             <>
-                <p className="text-xs text-muted-foreground">Story · {isGrounded(graph, story) ? "ready to tell" : "needs confirmed facts"}</p>
+                <p className="text-xs text-muted-foreground">Story · {isStale(graph, story) ? "needs review after a correction" : isGrounded(graph, story) ? "ready to tell" : "needs confirmed facts"}</p>
                 <h2 className="font-semibold">{story.title}</h2>
                 <dl className="mt-3 space-y-2 text-sm">
                     <div>
@@ -194,7 +194,7 @@ function Detail({ id, graph, decide, accept, compIds }: Pick<LabActions, "graph"
                 </div>
                 <h3 className="mt-3 text-sm font-medium">Stories</h3>
                 <ul className="mt-1 list-disc pl-5 text-sm">
-                    {stories.length ? stories.map((s) => <li key={s.id}>{s.title}{isGrounded(graph, s) ? "" : " (needs facts)"}</li>) : <li>None yet</li>}
+                    {stories.length ? stories.map((s) => <li key={s.id}>{s.title}{isStale(graph, s) ? " (needs review)" : isGrounded(graph, s) ? "" : " (needs facts)"}</li>) : <li>None yet</li>}
                 </ul>
                 {qs.length ? (
                     <>
