@@ -4,7 +4,7 @@ import { CircleCheck, Plus } from "lucide-react";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { claimsOf, evidenceFor, isGrounded, storiesOf } from "@/lib/experience-graph/derive";
-import type { Experience } from "@/lib/experience-graph/types";
+import type { Claim, Experience } from "@/lib/experience-graph/types";
 import type { LabActions } from "./BehavioralLab";
 import { ClaimCard } from "./ClaimCard";
 
@@ -15,7 +15,7 @@ const KIND_LABEL: Record<Experience["kind"], string> = { role: "Role", project: 
 const fmt = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
 
 /** Direction A: the career is the spine. Experiences sit on a year-grouped timeline; stories grow out of each one. */
-export function CareerTimeline({ graph, decide, addStory }: LabActions) {
+export function CareerTimeline({ graph, decide, addStory, correct }: LabActions) {
     const [lens, setLens] = useState<Lens>("outside");
     const years = [...new Set(graph.experiences.map((e) => e.startedOn.slice(0, 4)))].sort().reverse();
 
@@ -45,7 +45,7 @@ export function CareerTimeline({ graph, decide, addStory }: LabActions) {
                                     .map((e) => (
                                         <li key={e.id} className="relative">
                                             <span aria-hidden className="absolute -left-[1.85rem] top-2 size-3 rounded-full border-2 border-[var(--primary-text)] bg-background" />
-                                            <ExperienceCard experience={e} lens={lens} actions={{ graph, decide, addStory }} />
+                                            <ExperienceCard experience={e} lens={lens} actions={{ graph, decide, addStory, correct }} />
                                         </li>
                                     ))}
                             </ol>
@@ -98,8 +98,8 @@ export function CareerTimeline({ graph, decide, addStory }: LabActions) {
     );
 }
 
-function ExperienceCard({ experience: e, lens, actions }: { experience: Experience; lens: Lens; actions: Pick<LabActions, "graph" | "decide" | "addStory"> }) {
-    const { graph, decide, addStory } = actions;
+function ExperienceCard({ experience: e, lens, actions }: { experience: Experience; lens: Lens; actions: Pick<LabActions, "graph" | "decide" | "addStory" | "correct"> }) {
+    const { graph, decide, addStory, correct } = actions;
     const claims = claimsOf(graph, e.id);
     const stories = storiesOf(graph, e.id);
     const [adding, setAdding] = useState(false);
@@ -121,12 +121,8 @@ function ExperienceCard({ experience: e, lens, actions }: { experience: Experien
             <ul className="mt-2 space-y-2">
                 {claims.map((c) =>
                     c.status === "confirmed" ? (
-                        <li key={c.id} className="flex gap-2 text-sm">
-                            <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
-                            <span>
-                                <span className="sr-only">Confirmed: </span>
-                                {c.text}
-                            </span>
+                        <li key={c.id}>
+                            <ConfirmedFact claim={c} onCorrect={(text) => correct(c.id, text)} />
                         </li>
                     ) : (
                         <li key={c.id}>
@@ -181,5 +177,48 @@ function ExperienceCard({ experience: e, lens, actions }: { experience: Experien
                 </>
             )}
         </article>
+    );
+}
+
+/** A confirmed fact can be corrected; the stories that use it are then flagged for review, not rewritten. */
+function ConfirmedFact({ claim, onCorrect }: { claim: Claim; onCorrect: (text: string) => void }) {
+    const [editing, setEditing] = useState(false);
+    const [draft, setDraft] = useState(claim.text);
+    const id = useId();
+    if (editing)
+        return (
+            <form
+                className="space-y-2"
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    onCorrect(draft);
+                    setEditing(false);
+                }}
+            >
+                <label htmlFor={id} className="block text-xs font-medium">
+                    Correct this fact
+                </label>
+                <textarea id={id} rows={2} value={draft} onChange={(e) => setDraft(e.target.value)} className="w-full rounded-md border border-border bg-background p-2 text-sm" />
+                <div className="flex gap-2">
+                    <Button size="sm" type="submit" disabled={!draft.trim()}>
+                        Save correction
+                    </Button>
+                    <Button size="sm" variant="ghost" type="button" onClick={() => (setDraft(claim.text), setEditing(false))}>
+                        Cancel
+                    </Button>
+                </div>
+            </form>
+        );
+    return (
+        <div className="flex gap-2 text-sm">
+            <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+            <span className="flex-1">
+                <span className="sr-only">Confirmed: </span>
+                {claim.text}
+            </span>
+            <Button size="sm" variant="ghost" className="h-auto min-h-8 px-2 text-xs" onClick={() => setEditing(true)} aria-label={`Correct: ${claim.text}`}>
+                Correct
+            </Button>
+        </div>
     );
 }

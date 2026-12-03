@@ -1,8 +1,9 @@
 "use client";
 
-import { type KeyboardEvent, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { PageContainer } from "@/components/layout/PageContainer";
-import { acceptMapping, pendingClaims, setClaimStatus } from "@/lib/experience-graph/derive";
+import { acceptMapping, correctClaim, markReviewed, pendingClaims, setClaimStatus, staleStories } from "@/lib/experience-graph/derive";
 import { SAMPLE_GRAPH } from "@/lib/experience-graph/fixture";
 import type { Claim, ExperienceGraph, Story } from "@/lib/experience-graph/types";
 import { CareerTimeline } from "./CareerTimeline";
@@ -25,11 +26,54 @@ export interface LabActions {
     accept: (storyId: string, competencyId: string) => void;
     addStory: (story: Story) => void;
     addClaim: (claim: Claim) => void;
+    correct: (claimId: string, text: string) => void;
 }
+
+/** Synthetic lab state survives a reload in this browser only; it never leaves the device. */
+const STORAGE_KEY = "behavioral-lab:v1";
+const HISTORY_LIMIT = 20;
+
+const PERSONAS: readonly { id: string; label: string; view: LabView; journey: string }[] = [
+    { id: "active", label: "Interviewing soon", view: "mission", journey: "Pick the interview, confirm the facts it needs, rehearse, then debrief." },
+    { id: "continuous", label: "Staying ready", view: "timeline", journey: "Add what happened this month, confirm it, and keep stories current." },
+    { id: "promotion", label: "Going for promotion", view: "timeline", journey: "Switch to the Inside lens and see which ladder criteria have confirmed evidence." },
+];
 
 export function BehavioralLab({ initialView }: { initialView: LabView }) {
     const [view, setView] = useState<LabView>(initialView);
-    const [graph, setGraph] = useState<ExperienceGraph>(SAMPLE_GRAPH);
+    const [graph, setGraphState] = useState<ExperienceGraph>(SAMPLE_GRAPH);
+    const [history, setHistory] = useState<ExperienceGraph[]>([]);
+    const [persona, setPersona] = useState<string | null>(null);
+    const loaded = useRef(false);
+
+    useEffect(() => {
+        try {
+            const saved = window.localStorage.getItem(STORAGE_KEY);
+            // eslint-disable-next-line react-hooks/set-state-in-effect -- restoring browser-only state after hydration
+            if (saved) setGraphState(JSON.parse(saved) as ExperienceGraph);
+        } catch {
+            window.localStorage.removeItem(STORAGE_KEY);
+        }
+        loaded.current = true;
+    }, []);
+    useEffect(() => {
+        if (loaded.current) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(graph));
+    }, [graph]);
+
+    const setGraph = (update: (g: ExperienceGraph) => ExperienceGraph) => {
+        setHistory((h) => [...h.slice(-(HISTORY_LIMIT - 1)), graph]);
+        setGraphState(update(graph));
+    };
+    const undo = () => {
+        const previous = history.at(-1);
+        if (!previous) return;
+        setHistory((h) => h.slice(0, -1));
+        setGraphState(previous);
+    };
+    const reset = () => {
+        setHistory([]);
+        setGraphState(SAMPLE_GRAPH);
+    };
     const tabs = useRef<(HTMLButtonElement | null)[]>([]);
 
     const select = (next: LabView) => {
@@ -53,7 +97,9 @@ export function BehavioralLab({ initialView }: { initialView: LabView }) {
         accept: (s, c) => setGraph((g) => acceptMapping(g, s, c)),
         addStory: (story) => setGraph((g) => ({ ...g, stories: [...g.stories, story] })),
         addClaim: (claim) => setGraph((g) => ({ ...g, claims: [...g.claims, claim] })),
+        correct: (id, text) => setGraph((g) => correctClaim(g, id, text)),
     };
+    const stale = staleStories(graph);
     const pending = pendingClaims(graph).length;
     const active = TABS.find((t) => t.id === view)!;
 
@@ -61,7 +107,7 @@ export function BehavioralLab({ initialView }: { initialView: LabView }) {
         <div data-prepare className="min-h-[calc(100vh-4rem)]">
             <PageContainer as="main" className="py-8 md:py-12">
                 <p className="mb-3 inline-flex rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-muted-foreground">
-                    Sample data · prototype · nothing here is saved or sent
+                    Sample data · prototype · kept only in this browser, never sent
                 </p>
                 <h1 className="text-title font-semibold tracking-tight">Behavioral V2 lab</h1>
                 <p className="mt-2 max-w-2xl text-body text-muted-foreground">
@@ -71,6 +117,56 @@ export function BehavioralLab({ initialView }: { initialView: LabView }) {
                 <p className="mt-2 text-sm" aria-live="polite">
                     <span className="font-medium">{pending}</span> suggested fact{pending === 1 ? "" : "s"} waiting for your confirmation.
                 </p>
+
+                <div className="mt-3 flex flex-wrap gap-2">
+                    <Button size="sm" variant="outline" onClick={undo} disabled={!history.length}>
+                        Undo last change
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={reset}>
+                        Reset sample
+                    </Button>
+                </div>
+
+                <fieldset className="mt-6">
+                    <legend className="text-sm font-medium">What brings you here?</legend>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                        {PERSONAS.map((p) => (
+                            <label key={p.id} className={`cursor-pointer rounded-full border px-3 py-1.5 text-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[var(--ring)] ${persona === p.id ? "border-[var(--primary-text)] bg-card" : "border-border"}`}>
+                                <input
+                                    type="radio"
+                                    name="persona"
+                                    className="sr-only"
+                                    checked={persona === p.id}
+                                    onChange={() => {
+                                        setPersona(p.id);
+                                        select(p.view);
+                                    }}
+                                />
+                                {p.label}
+                            </label>
+                        ))}
+                    </div>
+                    {persona ? <p className="mt-2 text-sm text-muted-foreground">{PERSONAS.find((p) => p.id === persona)!.journey}</p> : null}
+                </fieldset>
+
+                {stale.length ? (
+                    <section aria-labelledby="stale-h" className="mt-6 rounded-lg border border-amber-600/60 bg-card p-4">
+                        <h2 id="stale-h" className="text-sm font-semibold">
+                            {stale.length} stor{stale.length === 1 ? "y uses" : "ies use"} a fact you corrected
+                        </h2>
+                        <p className="mt-1 text-xs text-muted-foreground">The stories were not changed. Reread each against the corrected fact, edit it if needed, then mark it reviewed.</p>
+                        <ul className="mt-2 space-y-2">
+                            {stale.map((st) => (
+                                <li key={st.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                                    <span>{st.title}</span>
+                                    <Button size="sm" variant="outline" onClick={() => setGraph((g) => markReviewed(g, st.id))}>
+                                        Mark reviewed
+                                    </Button>
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
+                ) : null}
 
                 <div role="tablist" aria-label="Prototype directions" className="mt-6 flex flex-wrap gap-x-6 border-b border-border">
                     {TABS.map((t, i) => (

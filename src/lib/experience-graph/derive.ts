@@ -58,7 +58,11 @@ export function missionPlan(graph: ExperienceGraph, target: MissionTarget, today
     const relevant = new Set(
         target.competencyIds.flatMap((c) => graph.mappings.filter((m) => m.competencyId === c).map((m) => m.storyId))
     );
-    const pending = graph.stories.filter((s) => relevant.has(s.id)).flatMap((s) => openFacts(graph, s));
+    // Facts the target's stories wait on, plus debrief facts no story uses yet.
+    const pending = [
+        ...graph.stories.filter((s) => relevant.has(s.id)).flatMap((s) => openFacts(graph, s)),
+        ...pendingClaims(graph).filter((c) => c.provenance === "debrief"),
+    ];
     const uniquePending = [...new Map(pending.map((c) => [c.id, c])).values()];
     steps.push({ id: "confirm", label: `Confirm ${uniquePending.length} suggested fact${uniquePending.length === 1 ? "" : "s"}`, done: uniquePending.length === 0 });
     for (const cid of target.competencyIds) {
@@ -73,7 +77,7 @@ export function missionPlan(graph: ExperienceGraph, target: MissionTarget, today
     steps.push({ id: "rehearse", label: `Rehearse ${stale.length} stor${stale.length === 1 ? "y" : "ies"} not practised in 14 days`, done: stale.length === 0 });
     const covered = target.competencyIds.filter((c) => coverageOf(graph, c) === "covered").length;
     const thin = target.competencyIds.filter((c) => coverageOf(graph, c) === "thin").length;
-    return { steps, covered, thin, total: target.competencyIds.length, daysLeft: daysBetween(today, target.interviewOn) };
+    return { steps, pending: uniquePending, covered, thin, total: target.competencyIds.length, daysLeft: daysBetween(today, target.interviewOn) };
 }
 
 export function daysBetween(from: string, to: string): number {
@@ -122,4 +126,35 @@ export function resultOf(graph: ExperienceGraph, story: Story): string | null {
         .map((id) => graph.claims.find((c) => c.id === id))
         .filter((c): c is Claim => !!c && c.status === "confirmed" && (c.kind === "result" || c.kind === "metric"));
     return facts.length ? facts.map((c) => c.text).join(" ") : null;
+}
+
+const versionOf = (claim: Claim) => claim.version ?? 1;
+
+/** Correcting a confirmed fact bumps its version; stories built on the older version become stale, never rewritten. */
+export function correctClaim(graph: ExperienceGraph, claimId: string, text: string): ExperienceGraph {
+    const next = text.trim();
+    return {
+        ...graph,
+        claims: graph.claims.map((c) => (c.id === claimId && next && next !== c.text ? { ...c, text: next, version: versionOf(c) + 1 } : c)),
+    };
+}
+
+/** Stories that use a fact corrected since the story last pinned it. */
+export function staleStories(graph: ExperienceGraph): Story[] {
+    return graph.stories.filter((s) =>
+        s.claimIds.some((id) => {
+            const claim = graph.claims.find((c) => c.id === id);
+            return !!claim && versionOf(claim) > (s.claimVersions?.[id] ?? 1);
+        }),
+    );
+}
+
+/** The user has reread the story against its current facts: pin them again. */
+export function markReviewed(graph: ExperienceGraph, storyId: string): ExperienceGraph {
+    return {
+        ...graph,
+        stories: graph.stories.map((s) =>
+            s.id === storyId ? { ...s, claimVersions: Object.fromEntries(s.claimIds.map((id) => [id, versionOf(graph.claims.find((c) => c.id === id) ?? ({} as Claim))])) } : s,
+        ),
+    };
 }

@@ -21,6 +21,8 @@ export interface Claim {
     kind: ClaimKind;
     text: string;
     status: ClaimStatus;
+    /** Bumped by each correction of a confirmed fact; absent means 1. */
+    version?: number;
     provenance: Provenance;
     /** The user's own words a suggestion was drawn from, shown beside it for confirmation. */
     sourceExcerpt?: string;
@@ -52,6 +54,8 @@ export interface Story {
     /** A story may draw on more than one experience, and one experience may feed many stories. */
     experienceIds: string[];
     claimIds: string[];
+    /** The fact versions the story was last reviewed against; absent means 1. */
+    claimVersions?: Record<string, number>;
     situation: string;
     action: string;
     result: string;

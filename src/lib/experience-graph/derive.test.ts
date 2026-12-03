@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acceptMapping, coverageOf, evidenceFor, isGrounded, missionPlan, neighbours, openFacts, pendingClaims, resultOf, setClaimStatus, storiesOf } from "./derive";
+import { acceptMapping, coverageOf, evidenceFor, isGrounded, missionPlan, neighbours, openFacts, pendingClaims, resultOf, setClaimStatus, storiesOf, correctClaim, staleStories, markReviewed } from "./derive";
 import { SAMPLE_GRAPH, SAMPLE_TODAY } from "./fixture";
 
 const story = (id: string) => SAMPLE_GRAPH.stories.find((s) => s.id === id)!;
@@ -62,5 +62,24 @@ describe("experience graph derivations", () => {
         const g = setClaimStatus(SAMPLE_GRAPH, "c7", "confirmed", "Reduced nightly reconciliation from 3 h to 2 h.");
         expect(resultOf(g, recon(g))).toBe("Reduced nightly reconciliation from 3 h to 2 h.");
         expect(resultOf(setClaimStatus(SAMPLE_GRAPH, "c7", "rejected"), recon(SAMPLE_GRAPH))).toBeNull();
+    });
+
+    it("marks every story using a corrected fact stale without rewriting it, until the user reviews it", () => {
+        const g = correctClaim(SAMPLE_GRAPH, "c4", "Led the ledger migration's dual-write design.");
+        const before = SAMPLE_GRAPH.stories.filter((s) => s.claimIds.includes("c4"));
+        expect(staleStories(SAMPLE_GRAPH)).toEqual([]);
+        expect(staleStories(g).map((s) => s.id)).toEqual(before.map((s) => s.id));
+        expect(g.stories).toEqual(SAMPLE_GRAPH.stories);
+        expect(correctClaim(SAMPLE_GRAPH, "c4", "  ")).toEqual(SAMPLE_GRAPH);
+        const reviewed = markReviewed(g, before[0].id);
+        expect(staleStories(reviewed).map((s) => s.id)).toEqual(before.slice(1).map((s) => s.id));
+    });
+
+    it("keeps the mission's confirm step open while a debrief fact waits, even if no story uses it", () => {
+        const mission = SAMPLE_GRAPH.missions[0];
+        const g = { ...SAMPLE_GRAPH, claims: [...SAMPLE_GRAPH.claims, { id: "c-new", experienceId: "x-payments", kind: "result" as const, text: "x", status: "suggested" as const, provenance: "debrief" as const }] };
+        const plan = missionPlan(g, mission, SAMPLE_TODAY);
+        expect(plan.pending.map((c) => c.id)).toContain("c-new");
+        expect(plan.steps.find((s) => s.id === "confirm")!.done).toBe(false);
     });
 });

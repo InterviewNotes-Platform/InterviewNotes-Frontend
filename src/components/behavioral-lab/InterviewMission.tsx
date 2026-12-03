@@ -3,7 +3,7 @@
 import { CircleCheck, Circle } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { coverageOf, missionPlan, openFacts, pendingClaims, resultOf, storiesFor } from "@/lib/experience-graph/derive";
+import { coverageOf, missionPlan, resultOf, storiesFor } from "@/lib/experience-graph/derive";
 import { SAMPLE_TODAY } from "@/lib/experience-graph/fixture";
 import type { LabActions } from "./BehavioralLab";
 import { ClaimCard, CoverageBadge } from "./ClaimCard";
@@ -13,10 +13,7 @@ export function InterviewMission({ graph, decide, addClaim }: LabActions) {
     const [missionId, setMissionId] = useState(graph.missions[0].id);
     const mission = graph.missions.find((m) => m.id === missionId)!;
     const plan = missionPlan(graph, mission, SAMPLE_TODAY);
-    const relevant = graph.stories.filter((s) => graph.mappings.some((m) => m.storyId === s.id && mission.competencyIds.includes(m.competencyId)));
-    // Facts the stories wait on, plus anything the debrief added that no story uses yet.
-    const debriefed = pendingClaims(graph).filter((c) => c.provenance === "debrief");
-    const pending = [...new Map([...relevant.flatMap((s) => openFacts(graph, s)), ...debriefed].map((c) => [c.id, c])).values()];
+    const pending = plan.pending;
 
     return (
         <div className="space-y-8">
@@ -161,16 +158,18 @@ function MockAndDebrief({ graph, addClaim, missionId }: Pick<LabActions, "graph"
                         <Button size="sm" disabled={!answer.trim()} onClick={() => setPhase("debrief")}>
                             Finish and debrief
                         </Button>
-                        <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => {
-                                setAnswer("");
-                                setQi((i) => i + 1);
-                            }}
-                        >
-                            Another question
-                        </Button>
+                        {questions.length > 1 ? (
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => {
+                                    setAnswer("");
+                                    setQi((i) => i + 1);
+                                }}
+                            >
+                                Another question
+                            </Button>
+                        ) : null}
                     </div>
                 </>
             ) : phase === "debrief" ? (
