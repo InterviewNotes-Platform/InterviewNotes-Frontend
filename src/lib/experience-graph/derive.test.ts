@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acceptMapping, coverageOf, evidenceFor, isGrounded, missionPlan, neighbours, openFacts, pendingClaims, resultOf, setClaimStatus, storiesOf, correctClaim, staleStories, markReviewed } from "./derive";
+import { actionOf, acceptMapping, coverageOf, evidenceFor, isGrounded, missionPlan, neighbours, openFacts, pendingClaims, resultOf, setClaimStatus, storiesOf, correctClaim, staleStories, markReviewed } from "./derive";
 import { SAMPLE_GRAPH, SAMPLE_TODAY } from "./fixture";
 
 const story = (id: string) => SAMPLE_GRAPH.stories.find((s) => s.id === id)!;
@@ -81,5 +81,15 @@ describe("experience graph derivations", () => {
         const plan = missionPlan(g, mission, SAMPLE_TODAY);
         expect(plan.pending.map((c) => c.id)).toContain("c-new");
         expect(plan.steps.find((s) => s.id === "confirm")!.done).toBe(false);
+    });
+
+    it("does not show a corrected action fact as the story until the story is reviewed", () => {
+        const g = { ...SAMPLE_GRAPH, stories: SAMPLE_GRAPH.stories.map((s) => (s.claimIds.includes("c1") ? { ...s, action: "" } : s)) };
+        const before = actionOf(g, g.stories.find((s) => s.claimIds.includes("c1"))!);
+        expect(before).toContain("I paged the database team");
+        const corrected = correctClaim(g, "c1", "I paged the database team and rolled back the pool change.");
+        expect(actionOf(corrected, corrected.stories.find((s) => s.claimIds.includes("c1"))!) ?? "").not.toContain("rolled back the pool change");
+        const reviewed = markReviewed(corrected, corrected.stories.find((s) => s.claimIds.includes("c1"))!.id);
+        expect(actionOf(reviewed, reviewed.stories.find((s) => s.claimIds.includes("c1"))!)).toContain("rolled back the pool change");
     });
 });

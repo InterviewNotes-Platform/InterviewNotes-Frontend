@@ -130,12 +130,13 @@ export function resultOf(graph: ExperienceGraph, story: Story): string | null {
     return facts.length ? facts.map((c) => c.text).join(" ") : null;
 }
 
-/** The story's written action, or else its confirmed action facts; suggested facts are never shown as the story. */
+/** The story's written action, or else its confirmed, reviewed action facts; suggested facts are never shown as the story. */
 export function actionOf(graph: ExperienceGraph, story: Story): string | null {
     if (story.action.trim()) return story.action;
     const facts = story.claimIds
         .map((id) => graph.claims.find((c) => c.id === id))
-        .filter((c): c is Claim => !!c && c.status === "confirmed" && c.kind === "action");
+        // A fact corrected since the story was reviewed is not shown as the story until the user reviews it.
+        .filter((c): c is Claim => !!c && c.status === "confirmed" && c.kind === "action" && (c.version ?? 1) <= (story.claimVersions?.[c.id] ?? 1));
     return facts.length ? facts.map((c) => c.text).join(" ") : null;
 }
 
