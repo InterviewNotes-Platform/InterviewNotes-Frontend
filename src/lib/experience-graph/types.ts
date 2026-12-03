@@ -2,7 +2,8 @@
  * Prototype-only shape of the Behavioral V2 Experience Graph (specs `behavioral-v2/spec.md`). One owner-scoped graph:
  * experiences hold the user's factual claims; stories are built from confirmed claims; mappings link stories to
  * competencies and to stable P7 question identities. Inside (promotion evidence) and Outside (interview readiness) are
- * lenses over the same records, not separate stores. Nothing here is persisted or sent anywhere.
+ * lenses over the same records, not separate stores. Nothing is sent anywhere; the lab saves its synthetic graph in
+ * this browser only (`storage.ts`).
  */
 
 export type ExperienceKind = "role" | "project" | "incident" | "initiative" | "learning";

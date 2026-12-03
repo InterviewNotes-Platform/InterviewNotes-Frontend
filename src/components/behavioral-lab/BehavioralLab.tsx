@@ -7,6 +7,7 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { acceptMapping, correctClaim, markReviewed, pendingClaims, setClaimStatus, staleStories } from "@/lib/experience-graph/derive";
 import { applyCapture, type CaptureSuggestion } from "@/lib/experience-graph/fake-provider";
 import { SAMPLE_GRAPH } from "@/lib/experience-graph/fixture";
+import { readSaved, STORAGE_KEY, writeSaved } from "@/lib/experience-graph/storage";
 import type { Claim, ExperienceGraph, Story } from "@/lib/experience-graph/types";
 import { CareerTimeline } from "./CareerTimeline";
 import { InterviewMission } from "./InterviewMission";
@@ -33,7 +34,7 @@ export interface LabActions {
 }
 
 /** Synthetic lab state survives a reload in this browser only; it never leaves the device. */
-const STORAGE_KEY = "behavioral-lab:v1";
+/** Undo is in memory only (lost on reload); the product keeps durable claim revisions instead. */
 const HISTORY_LIMIT = 20;
 
 const PERSONAS: readonly { id: string; label: string; view: LabView; journey: string }[] = [
@@ -41,24 +42,6 @@ const PERSONAS: readonly { id: string; label: string; view: LabView; journey: st
     { id: "continuous", label: "Staying ready", view: "timeline", journey: "Add what happened this month, confirm it, and keep stories current." },
     { id: "promotion", label: "Going for promotion", view: "timeline", journey: "Switch to the Inside lens and see which ladder criteria have confirmed evidence." },
 ];
-
-/** Storage can be blocked or full; the lab then simply runs without persistence. */
-function readSaved(): ExperienceGraph | null {
-    try {
-        const saved = window.localStorage.getItem(STORAGE_KEY);
-        return saved ? (JSON.parse(saved) as ExperienceGraph) : null;
-    } catch {
-        return null;
-    }
-}
-
-function writeSaved(graph: ExperienceGraph) {
-    try {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(graph));
-    } catch {
-        // Not persisted; the in-memory graph still works.
-    }
-}
 
 function StaleStory({ graph, story, onSave }: { graph: ExperienceGraph; story: Story; onSave: (situation: string, action: string) => void }) {
     const [situation, setSituation] = useState(story.situation);
