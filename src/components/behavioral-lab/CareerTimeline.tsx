@@ -166,8 +166,10 @@ function ExperienceCard({ experience: e, lens, actions }: { experience: Experien
 
 function goToReview(e: MouseEvent<HTMLAnchorElement>) {
     const banner = document.getElementById("stale-review");
-    if (!banner) return;
+    // Modified clicks keep the browser's own behaviour (new tab or window).
+    if (!banner || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
+    window.history.pushState(null, "", "#stale-review");
     banner.scrollIntoView({ block: "start" });
     document.getElementById("stale-h")?.focus({ preventScroll: true });
 }
