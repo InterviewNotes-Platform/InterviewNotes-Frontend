@@ -90,6 +90,31 @@ const GOOGLE_GROUPS: readonly CollectionGroup[] = [
    { title: "Responsible impact, integrity, and judgment", questions: ["googleyness-responsible-impact-integrity-01", "googleyness-responsible-impact-integrity-02", "googleyness-responsible-impact-integrity-03"] },
 ];
 
+/*
+ * ML Stories (specs `ml-ai-curriculum/integration/ml-stories-collection.md`, proposed with MLC): the six T7 Lessons
+ * and their 17 authored `##` question identifiers, in Track and source order. Until the Lessons are cataloged and
+ * published, their read fails and the collection is hidden, never shown empty.
+ */
+const ML_STORIES_LESSONS: readonly CollectionLesson[] = [
+   { content_id: "lesson.model-won-offline-lost-online", slug: "model-won-offline-lost-online", level: null },
+   { content_id: "lesson.metric-and-launch-disagreements", slug: "metric-and-launch-disagreements", level: null },
+   { content_id: "lesson.ml-incidents-you-owned", slug: "ml-incidents-you-owned", level: null },
+   { content_id: "lesson.research-to-production-handoffs", slug: "research-to-production-handoffs", level: null },
+   { content_id: "lesson.responsible-ai-decisions", slug: "responsible-ai-decisions", level: null },
+   { content_id: "lesson.leading-ml-platform-direction", slug: "leading-ml-platform-direction", level: null },
+];
+
+const ML_STORIES_MANIFEST = {
+   "lesson.model-won-offline-lost-online": [
+      "offline-win-online-loss", "keep-or-stop-a-model-launch", "offline-metric-misled", "changing-model-evaluation-practice",
+   ],
+   "lesson.metric-and-launch-disagreements": ["ml-launch-disagreement", "conflicting-model-metrics", "agreeing-model-launch-criteria"],
+   "lesson.ml-incidents-you-owned": ["ml-incident-handled", "silent-model-failure", "preventing-ml-incidents"],
+   "lesson.research-to-production-handoffs": ["prototype-to-production", "handoff-went-badly", "declining-a-result"],
+   "lesson.responsible-ai-decisions": ["uneven-model-performance", "pushing-back-on-launch"],
+   "lesson.leading-ml-platform-direction": ["setting-ml-direction", "reversing-ml-direction"],
+};
+
 const manifestOf = (groups: readonly CollectionGroup[]) => groups.flatMap(({ questions }) => questions);
 
 export const COLLECTIONS: readonly Collection[] = [
@@ -125,6 +150,17 @@ export const COLLECTIONS: readonly Collection[] = [
       grouped: true,
       manifest: { "lesson.googleyness-and-leadership": manifestOf(GOOGLE_GROUPS) },
       groups: { "lesson.googleyness-and-leadership": GOOGLE_GROUPS },
+   },
+   {
+      id: "ml-stories",
+      title: "ML and AI Behavioral Stories",
+      short: "ML stories",
+      unit: { one: "lesson", many: "lessons" },
+      lessons: ML_STORIES_LESSONS,
+      levelFilter: false,
+      grouped: false,
+      manifest: ML_STORIES_MANIFEST,
+      groups: {},
    },
 ];
 
