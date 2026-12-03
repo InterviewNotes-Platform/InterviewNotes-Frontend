@@ -1,4 +1,4 @@
-import type { ItemNavigation as ItemNavigationData } from "@/lib/catalog/navigation";
+import type { ItemNavigationCore as ItemNavigationData } from "@/lib/catalog/navigation";
 import { cn } from "@/lib/utils";
 import { RelatedContent } from "./RelatedContent";
 import { AlternateTracks, TrackPrevNext } from "./TrackContext";

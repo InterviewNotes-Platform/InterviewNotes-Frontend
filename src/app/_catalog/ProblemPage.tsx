@@ -10,7 +10,7 @@ import { PracticeEntry } from "@/components/practice-workspace/PracticeEntry";
 import { ProblemSplit } from "@/components/problem/ProblemSplit";
 import { ReaderControls } from "@/components/prepare/reader/ReaderControls";
 import { RevealProvider } from "@/components/problem/RevealProvider";
-import type { ItemNavigation } from "@/lib/catalog/navigation";
+import type { ItemNavigationCore } from "@/lib/catalog/navigation";
 import { WITHHELD_NOTE } from "@/lib/catalog/positionCopy";
 import { problemRelations } from "@/lib/catalog/problem";
 import { targetedSeniorities } from "@/lib/catalog/practiceEntry";
@@ -26,7 +26,7 @@ import { WithheldNote } from "./ItemContent";
  * reveal closed, then what it connects to. Nothing is fetched here, so a locked Problem (which never reaches this page) loads
  * no body, Track or relations. The home Track's contents (A-5) are the reader shell's rail, sidebar and Track sheet (P8-T26).
  */
-export function ProblemPage({ item, navigation, stayOnDeployment }: { item: CatalogItem; navigation: ItemNavigation | null; stayOnDeployment: boolean }) {
+export function ProblemPage({ item, navigation, stayOnDeployment }: { item: CatalogItem; navigation: ItemNavigationCore | null; stayOnDeployment: boolean }) {
    const composition = composeProblem(item);
    const { interview, review, neutral } = composition;
    const phases = [...interview, ...review, ...(neutral ? [neutral] : [])];

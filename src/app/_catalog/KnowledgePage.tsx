@@ -11,7 +11,7 @@ import { LessonReaderFrame } from "@/components/lesson/LessonReaderFrame";
 import "@/components/lesson/lesson-reader.css";
 import { KNOWLEDGE_SCRATCH_KEY, KNOWLEDGE_SCRATCH_OPEN_KEY } from "@/components/lesson/pins";
 import { bandsOf, knowledgeRelations, readingBands, sectionHeading } from "@/lib/catalog/knowledge";
-import type { ItemNavigation } from "@/lib/catalog/navigation";
+import type { ItemNavigationCore } from "@/lib/catalog/navigation";
 import type { CatalogItem, CatalogSection } from "@/lib/catalog/types";
 import { WithheldNote } from "./ItemContent";
 
@@ -35,7 +35,7 @@ export function knowledgeTools(item: CatalogItem) {
  * what it connects to. Everything is the item the API released and its relations; nothing is fetched here, so a locked entry
  * (which never reaches this page) loads no body, no outline and no relations.
  */
-export function KnowledgePage({ item, navigation, stayOnDeployment }: { item: CatalogItem; navigation: ItemNavigation | null; stayOnDeployment: boolean }) {
+export function KnowledgePage({ item, navigation, stayOnDeployment }: { item: CatalogItem; navigation: ItemNavigationCore | null; stayOnDeployment: boolean }) {
    const all = readingBands(item.sections);
    const bands = all.filter(({ sections }) => sections.length > 0);
    const related = navigation ? knowledgeRelations(navigation.relations, item.id) : null;

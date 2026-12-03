@@ -24,6 +24,7 @@ vi.mock("next/link", async () => {
    };
 });
 
+import { resolveRsc } from "@/test/renderRsc";
 import { CatalogItemPage } from "./CatalogItemPage";
 
 const entry = (id: string, over = {}) => {
@@ -64,7 +65,7 @@ const RELATIONS = {
 };
 const RELATED = { id: "lesson.item", relations: RELATIONS, placements: [{ track: "home", module: "m1", position: 1, primary: true }] };
 
-const show = async (slug = "item", type: "lesson" | "knowledge" | "problem" = "lesson") => render(await CatalogItemPage({ type, slug }));
+const show = async (slug = "item", type: "lesson" | "knowledge" | "problem" = "lesson") => render(await resolveRsc(await CatalogItemPage({ type, slug })));
 const heading = (name: string, level?: number) => screen.getByRole("heading", { name, ...(level ? { level } : {}) });
 /** Ids on body headings; the page's own group ids contain `_`, which a heading slug cannot. */
 const bodyHeadingIds = () => [...document.querySelectorAll("h1[id], h2[id], h3[id], h4[id]")].map((element) => element.id).filter((id) => !id.includes("_"));
