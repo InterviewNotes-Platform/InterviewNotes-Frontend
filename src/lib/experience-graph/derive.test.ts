@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acceptMapping, coverageOf, evidenceFor, isGrounded, missionPlan, neighbours, openFacts, pendingClaims, setClaimStatus, storiesOf } from "./derive";
+import { acceptMapping, coverageOf, evidenceFor, isGrounded, missionPlan, neighbours, openFacts, pendingClaims, resultOf, setClaimStatus, storiesOf } from "./derive";
 import { SAMPLE_GRAPH, SAMPLE_TODAY } from "./fixture";
 
 const story = (id: string) => SAMPLE_GRAPH.stories.find((s) => s.id === id)!;
@@ -54,5 +54,13 @@ describe("experience graph derivations", () => {
         const n = neighbours(SAMPLE_GRAPH, "s-dualwrite");
         expect([...n].sort()).toEqual(["alp-deliver-results", "alp-have-backbone", "g-leadership", "s-dualwrite", "x-migration"].sort());
         expect(neighbours(SAMPLE_GRAPH, "x-intern").has("alp-customer-obsession")).toBe(true);
+    });
+
+    it("states a story's result only from its confirmed result and metric facts", () => {
+        const recon = (g: typeof SAMPLE_GRAPH) => g.stories.find((s) => s.id === "s-recon")!;
+        expect(resultOf(SAMPLE_GRAPH, recon(SAMPLE_GRAPH))).toBeNull();
+        const g = setClaimStatus(SAMPLE_GRAPH, "c7", "confirmed", "Reduced nightly reconciliation from 3 h to 2 h.");
+        expect(resultOf(g, recon(g))).toBe("Reduced nightly reconciliation from 3 h to 2 h.");
+        expect(resultOf(setClaimStatus(SAMPLE_GRAPH, "c7", "rejected"), recon(SAMPLE_GRAPH))).toBeNull();
     });
 });

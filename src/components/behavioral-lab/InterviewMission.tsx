@@ -3,7 +3,7 @@
 import { CircleCheck, Circle } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { coverageOf, missionPlan, openFacts, storiesFor } from "@/lib/experience-graph/derive";
+import { coverageOf, missionPlan, openFacts, pendingClaims, resultOf, storiesFor } from "@/lib/experience-graph/derive";
 import { SAMPLE_TODAY } from "@/lib/experience-graph/fixture";
 import type { LabActions } from "./BehavioralLab";
 import { ClaimCard, CoverageBadge } from "./ClaimCard";
@@ -14,7 +14,9 @@ export function InterviewMission({ graph, decide, addClaim }: LabActions) {
     const mission = graph.missions.find((m) => m.id === missionId)!;
     const plan = missionPlan(graph, mission, SAMPLE_TODAY);
     const relevant = graph.stories.filter((s) => graph.mappings.some((m) => m.storyId === s.id && mission.competencyIds.includes(m.competencyId)));
-    const pending = [...new Map(relevant.flatMap((s) => openFacts(graph, s)).map((c) => [c.id, c])).values()];
+    // Facts the stories wait on, plus anything the debrief added that no story uses yet.
+    const debriefed = pendingClaims(graph).filter((c) => c.provenance === "debrief");
+    const pending = [...new Map([...relevant.flatMap((s) => openFacts(graph, s)), ...debriefed].map((c) => [c.id, c])).values()];
 
     return (
         <div className="space-y-8">
@@ -99,7 +101,7 @@ export function InterviewMission({ graph, decide, addClaim }: LabActions) {
 
                 <div className="space-y-6">
                     <PrepSheet {...{ graph, decide, addClaim }} missionId={missionId} />
-                    <MockAndDebrief graph={graph} addClaim={addClaim} missionId={missionId} />
+                    <MockAndDebrief key={missionId} graph={graph} addClaim={addClaim} missionId={missionId} />
                 </div>
             </div>
         </div>
@@ -120,7 +122,7 @@ function PrepSheet({ graph, missionId }: Pick<LabActions, "graph" | "decide" | "
                     return (
                         <div key={cid}>
                             <dt className="font-medium">{graph.competencies.find((c) => c.id === cid)!.label}</dt>
-                            <dd className="text-muted-foreground">{s ? `${s.title}: ${s.result}` : "—"}</dd>
+                            <dd className="text-muted-foreground">{s ? `${s.title}: ${resultOf(graph, s)}` : "—"}</dd>
                         </div>
                     );
                 })}
@@ -135,6 +137,7 @@ function MockAndDebrief({ graph, addClaim, missionId }: Pick<LabActions, "graph"
     const [qi, setQi] = useState(0);
     const [answer, setAnswer] = useState("");
     const [newFact, setNewFact] = useState("");
+    const [factExperience, setFactExperience] = useState(graph.experiences[0].id);
     const [phase, setPhase] = useState<"answer" | "debrief" | "saved">("answer");
     const q = questions[qi % Math.max(questions.length, 1)];
     if (!q) return null;
@@ -158,7 +161,14 @@ function MockAndDebrief({ graph, addClaim, missionId }: Pick<LabActions, "graph"
                         <Button size="sm" disabled={!answer.trim()} onClick={() => setPhase("debrief")}>
                             Finish and debrief
                         </Button>
-                        <Button size="sm" variant="ghost" onClick={() => setQi((i) => i + 1)}>
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                                setAnswer("");
+                                setQi((i) => i + 1);
+                            }}
+                        >
                             Another question
                         </Button>
                     </div>
@@ -169,8 +179,7 @@ function MockAndDebrief({ graph, addClaim, missionId }: Pick<LabActions, "graph"
                     onSubmit={(e) => {
                         e.preventDefault();
                         if (newFact.trim()) {
-                            const exp = graph.experiences[0].id;
-                            addClaim({ id: `c-${Date.now()}`, experienceId: exp, kind: "result", text: newFact.trim(), status: "suggested", provenance: "debrief" });
+                            addClaim({ id: `c-${Date.now()}`, experienceId: factExperience, kind: "result", text: newFact.trim(), status: "suggested", provenance: "debrief" });
                         }
                         setPhase("saved");
                     }}
@@ -180,6 +189,16 @@ function MockAndDebrief({ graph, addClaim, missionId }: Pick<LabActions, "graph"
                         New fact (optional)
                     </label>
                     <input id="debrief-fact" value={newFact} onChange={(e) => setNewFact(e.target.value)} className="min-h-9 w-full rounded-md border border-border bg-background px-2 text-sm" />
+                    <label htmlFor="debrief-experience" className="block text-xs font-medium">
+                        Which experience is it about?
+                    </label>
+                    <select id="debrief-experience" value={factExperience} onChange={(e) => setFactExperience(e.target.value)} className="min-h-9 w-full rounded-md border border-border bg-background px-2 text-sm">
+                        {graph.experiences.map((x) => (
+                            <option key={x.id} value={x.id}>
+                                {x.title}
+                            </option>
+                        ))}
+                    </select>
                     <Button size="sm" type="submit">
                         Save debrief
                     </Button>

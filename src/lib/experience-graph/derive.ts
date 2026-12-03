@@ -115,3 +115,11 @@ export function neighbours(graph: ExperienceGraph, nodeId: string): Set<string> 
     }
     return out;
 }
+
+/** A story's result is what its confirmed result and metric facts say; nothing else may stand in for one. */
+export function resultOf(graph: ExperienceGraph, story: Story): string | null {
+    const facts = story.claimIds
+        .map((id) => graph.claims.find((c) => c.id === id))
+        .filter((c): c is Claim => !!c && c.status === "confirmed" && (c.kind === "result" || c.kind === "metric"));
+    return facts.length ? facts.map((c) => c.text).join(" ") : null;
+}
