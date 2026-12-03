@@ -2,6 +2,7 @@
 
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { acceptMapping, correctClaim, markReviewed, pendingClaims, setClaimStatus, staleStories } from "@/lib/experience-graph/derive";
 import { SAMPLE_GRAPH } from "@/lib/experience-graph/fixture";
@@ -39,26 +40,86 @@ const PERSONAS: readonly { id: string; label: string; view: LabView; journey: st
     { id: "promotion", label: "Going for promotion", view: "timeline", journey: "Switch to the Inside lens and see which ladder criteria have confirmed evidence." },
 ];
 
+/** Storage can be blocked or full; the lab then simply runs without persistence. */
+function readSaved(): ExperienceGraph | null {
+    try {
+        const saved = window.localStorage.getItem(STORAGE_KEY);
+        return saved ? (JSON.parse(saved) as ExperienceGraph) : null;
+    } catch {
+        return null;
+    }
+}
+
+function writeSaved(graph: ExperienceGraph) {
+    try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(graph));
+    } catch {
+        // Not persisted; the in-memory graph still works.
+    }
+}
+
+function StaleStory({ graph, story, onSave }: { graph: ExperienceGraph; story: Story; onSave: (situation: string, action: string) => void }) {
+    const [situation, setSituation] = useState(story.situation);
+    const [action, setAction] = useState(story.action);
+    const corrected = graph.claims.filter((c) => story.claimIds.includes(c.id) && (c.version ?? 1) > (story.claimVersions?.[c.id] ?? 1));
+    return (
+        <li className="rounded-md border border-border p-3 text-sm">
+            <p className="font-medium">{story.title}</p>
+            <p className="mt-1 text-xs text-muted-foreground">Corrected fact{corrected.length === 1 ? "" : "s"}:</p>
+            <ul className="list-disc pl-5 text-xs">
+                {corrected.map((c) => (
+                    <li key={c.id}>{c.text}</li>
+                ))}
+            </ul>
+            <form
+                className="mt-2 space-y-2"
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    onSave(situation, action);
+                }}
+            >
+                <label className="block text-xs font-medium">
+                    Situation
+                    <Textarea className="mt-1" rows={2} value={situation} onChange={(e) => setSituation(e.target.value)} />
+                </label>
+                <label className="block text-xs font-medium">
+                    Action
+                    <Textarea className="mt-1" rows={2} value={action} onChange={(e) => setAction(e.target.value)} />
+                </label>
+                <Button size="sm" variant="outline" type="submit">
+                    Save and mark reviewed
+                </Button>
+            </form>
+        </li>
+    );
+}
+
 export function BehavioralLab({ initialView }: { initialView: LabView }) {
     const [view, setView] = useState<LabView>(initialView);
     const [graph, setGraphState] = useState<ExperienceGraph>(SAMPLE_GRAPH);
     const [history, setHistory] = useState<ExperienceGraph[]>([]);
     const [persona, setPersona] = useState<string | null>(null);
-    const loaded = useRef(false);
+    const [restored, setRestored] = useState(false);
 
     useEffect(() => {
-        try {
-            const saved = window.localStorage.getItem(STORAGE_KEY);
-            // eslint-disable-next-line react-hooks/set-state-in-effect -- restoring browser-only state after hydration
-            if (saved) setGraphState(JSON.parse(saved) as ExperienceGraph);
-        } catch {
-            window.localStorage.removeItem(STORAGE_KEY);
-        }
-        loaded.current = true;
+        const saved = readSaved();
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- restoring browser-only state after hydration
+        if (saved) setGraphState(saved);
+        setRestored(true);
+        // Another open lab tab saved: adopt its graph rather than overwrite it on the next edit here.
+        const onStorage = (e: StorageEvent) => {
+            if (e.key !== STORAGE_KEY) return;
+            const next = readSaved();
+            setGraphState(next ?? SAMPLE_GRAPH);
+            setHistory([]);
+        };
+        window.addEventListener("storage", onStorage);
+        return () => window.removeEventListener("storage", onStorage);
     }, []);
     useEffect(() => {
-        if (loaded.current) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(graph));
-    }, [graph]);
+        // Only after the restore has rendered, so the sample never overwrites saved state.
+        if (restored) writeSaved(graph);
+    }, [graph, restored]);
 
     const setGraph = (update: (g: ExperienceGraph) => ExperienceGraph) => {
         setHistory((h) => [...h.slice(-(HISTORY_LIMIT - 1)), graph]);
@@ -154,15 +215,17 @@ export function BehavioralLab({ initialView }: { initialView: LabView }) {
                         <h2 id="stale-h" className="text-sm font-semibold">
                             {stale.length} stor{stale.length === 1 ? "y uses" : "ies use"} a fact you corrected
                         </h2>
-                        <p className="mt-1 text-xs text-muted-foreground">The stories were not changed. Reread each against the corrected fact, edit it if needed, then mark it reviewed.</p>
+                        <p className="mt-1 text-xs text-muted-foreground">The stories were not changed. Reread each against the corrected fact, edit it if needed, then save it as reviewed.</p>
                         <ul className="mt-2 space-y-2">
                             {stale.map((st) => (
-                                <li key={st.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                                    <span>{st.title}</span>
-                                    <Button size="sm" variant="outline" onClick={() => setGraph((g) => markReviewed(g, st.id))}>
-                                        Mark reviewed
-                                    </Button>
-                                </li>
+                                <StaleStory
+                                    key={st.id}
+                                    graph={graph}
+                                    story={st}
+                                    onSave={(situation, action) =>
+                                        setGraph((g) => markReviewed({ ...g, stories: g.stories.map((x) => (x.id === st.id ? { ...x, situation, action } : x)) }, st.id))
+                                    }
+                                />
                             ))}
                         </ul>
                     </section>
