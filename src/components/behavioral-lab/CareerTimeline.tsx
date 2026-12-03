@@ -216,7 +216,7 @@ function ConfirmedFact({ claim, onCorrect }: { claim: Claim; onCorrect: (text: s
                 <span className="sr-only">Confirmed: </span>
                 {claim.text}
             </span>
-            <Button size="sm" variant="ghost" className="h-auto min-h-8 px-2 text-xs" onClick={() => setEditing(true)} aria-label={`Correct: ${claim.text}`}>
+            <Button size="sm" variant="ghost" className="h-auto min-h-8 px-2 text-xs" onClick={() => (setDraft(claim.text), setEditing(true))} aria-label={`Correct: ${claim.text}`}>
                 Correct
             </Button>
         </div>
