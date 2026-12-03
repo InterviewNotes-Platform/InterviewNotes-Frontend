@@ -115,11 +115,14 @@ function PrepSheet({ graph, missionId }: Pick<LabActions, "graph" | "decide" | "
             <p className="mt-1 text-xs text-muted-foreground">Built only from confirmed facts.</p>
             <dl className="mt-3 space-y-2 text-sm">
                 {mission.competencyIds.map((cid) => {
-                    const s = storiesFor(graph, cid)[0];
+                    // A story whose outcome was corrected and is awaiting review has no outcome to print yet.
+                    const entry = storiesFor(graph, cid)
+                        .map((st) => ({ st, result: resultOf(graph, st) }))
+                        .find((x) => x.result);
                     return (
                         <div key={cid}>
                             <dt className="font-medium">{graph.competencies.find((c) => c.id === cid)!.label}</dt>
-                            <dd className="text-muted-foreground">{s ? `${s.title}: ${resultOf(graph, s)}` : "—"}</dd>
+                            <dd className="text-muted-foreground">{entry ? `${entry.st.title}: ${entry.result}` : "—"}</dd>
                         </div>
                     );
                 })}
