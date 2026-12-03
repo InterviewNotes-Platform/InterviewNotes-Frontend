@@ -35,4 +35,19 @@ describe("offline capture provider", () => {
     it("suggests nothing from empty input", () => {
         expect(fakeCaptureProvider.suggest({ experienceId: "x-outage", text: "  ", confidential: false, seed: "t" })).toEqual({ claims: [], story: null, mappings: [] });
     });
+
+    it("treats a year as a date, keeps short sentences and copies no wording into the draft story", () => {
+        const s = fakeCaptureProvider.suggest({ experienceId: "x-outage", text: "I led the migration in 2023. We won.", confidential: false, seed: "t" });
+        expect(s.claims.map((c) => [c.text, c.kind])).toEqual([["I led the migration in 2023.", "action"], ["We won.", "action"]]);
+        expect(s.story!.action).toBe("");
+        expect(s.story!.title).toBe("Draft story from your capture");
+    });
+
+    it("lets a captured story ground once a rejected suggestion is dropped", () => {
+        const s = fakeCaptureProvider.suggest({ experienceId: "x-outage", text: TEXT, confidential: false, seed: "t" });
+        let g = applyCapture(SAMPLE_GRAPH, s);
+        g = setClaimStatus(g, s.claims[0].id, "rejected");
+        for (const c of s.claims.slice(1)) g = setClaimStatus(g, c.id, "confirmed");
+        expect(isGrounded(g, g.stories.at(-1)!)).toBe(true);
+    });
 });

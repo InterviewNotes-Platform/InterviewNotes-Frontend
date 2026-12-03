@@ -35,7 +35,9 @@ const HINTS: readonly [RegExp, string][] = [
 ];
 
 function kindOf(sentence: string): ClaimKind {
-    if (/\d/.test(sentence)) return "metric";
+    // A year or a month is a date, not a measured outcome.
+    const undated = sentence.replace(/\b(19|20)\d{2}\b/g, "").replace(/\b(Q[1-4]|H[12])\b/g, "");
+    if (/\d/.test(undated)) return "metric";
     if (RESULT.test(sentence)) return "result";
     if (/^(i|we)\b/i.test(sentence)) return "action";
     return "responsibility";
@@ -45,7 +47,7 @@ export function sentences(text: string): string[] {
     return text
         .split(/(?<=[.!?])\s+|\n+/)
         .map((s) => s.trim())
-        .filter((s) => s.length >= 8);
+        .filter((s) => s.length > 0);
 }
 
 export const fakeCaptureProvider: CaptureProvider = {
@@ -64,11 +66,12 @@ export const fakeCaptureProvider: CaptureProvider = {
         if (!claims.length) return { claims, story: null, mappings: [] };
         const story: Story = {
             id: `s-${seed}`,
-            title: claims[0].text.slice(0, 60),
+            // No wording is copied from unconfirmed facts; the story reads its facts from the graph.
+            title: "Draft story from your capture",
             experienceIds: [experienceId],
             claimIds: claims.map((c) => c.id),
             situation: "",
-            action: claims.filter((c) => c.kind === "action").map((c) => c.text).join(" "),
+            action: "",
             result: "",
             lastRehearsedOn: null,
         };
