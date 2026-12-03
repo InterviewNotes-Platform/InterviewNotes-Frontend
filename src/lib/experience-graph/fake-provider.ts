@@ -25,7 +25,7 @@ export interface CaptureSuggestion {
     mappings: StoryMapping[];
 }
 
-const RESULT = /\b(reduced|increased|improved|cut|saved|grew|launched|shipped|fixed|resolved|recovered|lowered|raised)\b/i;
+const RESULT = /\b(reduced|increased|improved|cut|saved|grew|launched|shipped|fixed|resolved|recovered|lowered|raised|won|succeeded|delivered|passed)\b/i;
 const HINTS: readonly [RegExp, string][] = [
     [/\b(owned|on-call|took over|took ownership|end to end)\b/i, "alp-ownership"],
     [/\b(disagree|disagreed|pushed back|objected)\b/i, "alp-have-backbone-disagree-and-commit"],

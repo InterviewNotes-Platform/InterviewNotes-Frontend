@@ -38,7 +38,7 @@ describe("offline capture provider", () => {
 
     it("treats a year as a date, keeps short sentences and copies no wording into the draft story", () => {
         const s = fakeCaptureProvider.suggest({ experienceId: "x-outage", text: "I led the migration in 2023. We won.", confidential: false, seed: "t" });
-        expect(s.claims.map((c) => [c.text, c.kind])).toEqual([["I led the migration in 2023.", "action"], ["We won.", "action"]]);
+        expect(s.claims.map((c) => [c.text, c.kind])).toEqual([["I led the migration in 2023.", "action"], ["We won.", "result"]]);
         expect(s.story!.action).toBe("");
         expect(s.story!.title).toBe("Draft story from your capture");
     });
