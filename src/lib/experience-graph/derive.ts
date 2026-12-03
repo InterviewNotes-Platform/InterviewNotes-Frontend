@@ -1,0 +1,117 @@
+import type { Claim, ExperienceGraph, MissionTarget, Story } from "./types";
+
+export type Coverage = "covered" | "thin" | "gap";
+
+export function claimsOf(graph: ExperienceGraph, experienceId: string): Claim[] {
+    return graph.claims.filter((c) => c.experienceId === experienceId && c.status !== "rejected");
+}
+
+export function pendingClaims(graph: ExperienceGraph): Claim[] {
+    return graph.claims.filter((c) => c.status === "suggested");
+}
+
+export function storiesOf(graph: ExperienceGraph, experienceId: string): Story[] {
+    return graph.stories.filter((s) => s.experienceIds.includes(experienceId));
+}
+
+/**
+ * A story is grounded only when every claim it uses is confirmed and at least one confirmed claim states a result.
+ * Ungrounded stories can still be drafted and rehearsed, but never count toward coverage or readiness.
+ */
+export function isGrounded(graph: ExperienceGraph, story: Story): boolean {
+    const used = story.claimIds.map((id) => graph.claims.find((c) => c.id === id));
+    if (used.length === 0 || used.some((c) => !c || c.status !== "confirmed")) return false;
+    return used.some((c) => c!.kind === "result" || c!.kind === "metric");
+}
+
+/** The open facts a story still needs: its unconfirmed claims, in story order. */
+export function openFacts(graph: ExperienceGraph, story: Story): Claim[] {
+    return story.claimIds
+        .map((id) => graph.claims.find((c) => c.id === id))
+        .filter((c): c is Claim => !!c && c.status === "suggested");
+}
+
+export function storiesFor(graph: ExperienceGraph, competencyId: string, { groundedOnly = true } = {}): Story[] {
+    const ids = new Set(graph.mappings.filter((m) => m.competencyId === competencyId && m.accepted).map((m) => m.storyId));
+    return graph.stories.filter((s) => ids.has(s.id) && (!groundedOnly || isGrounded(graph, s)));
+}
+
+/** Two grounded stories cover a competency (an interviewer often asks a follow-up); one is thin; none is a gap. */
+export function coverageOf(graph: ExperienceGraph, competencyId: string): Coverage {
+    const n = storiesFor(graph, competencyId).length;
+    return n >= 2 ? "covered" : n === 1 ? "thin" : "gap";
+}
+
+export interface MissionStep {
+    id: string;
+    label: string;
+    done: boolean;
+    competencyId?: string;
+}
+
+/**
+ * The mission checklist is derived, not stored: confirm pending facts first, then close gaps, then rehearse.
+ * Readiness is coverage of the target's competencies, a statement about preparation, never a score of the person.
+ */
+export function missionPlan(graph: ExperienceGraph, target: MissionTarget, today: string) {
+    const steps: MissionStep[] = [];
+    const relevant = new Set(
+        target.competencyIds.flatMap((c) => graph.mappings.filter((m) => m.competencyId === c).map((m) => m.storyId))
+    );
+    const pending = graph.stories.filter((s) => relevant.has(s.id)).flatMap((s) => openFacts(graph, s));
+    const uniquePending = [...new Map(pending.map((c) => [c.id, c])).values()];
+    steps.push({ id: "confirm", label: `Confirm ${uniquePending.length} suggested fact${uniquePending.length === 1 ? "" : "s"}`, done: uniquePending.length === 0 });
+    for (const cid of target.competencyIds) {
+        const cov = coverageOf(graph, cid);
+        const label = graph.competencies.find((c) => c.id === cid)?.label ?? cid;
+        if (cov !== "covered") steps.push({ id: `gap-${cid}`, label: `${cov === "gap" ? "Find a story" : "Add a second story"} for ${label}`, done: false, competencyId: cid });
+    }
+    const stale = target.competencyIds
+        .flatMap((c) => storiesFor(graph, c))
+        .filter((s, i, all) => all.indexOf(s) === i)
+        .filter((s) => !s.lastRehearsedOn || daysBetween(s.lastRehearsedOn, today) > 14);
+    steps.push({ id: "rehearse", label: `Rehearse ${stale.length} stor${stale.length === 1 ? "y" : "ies"} not practised in 14 days`, done: stale.length === 0 });
+    const covered = target.competencyIds.filter((c) => coverageOf(graph, c) === "covered").length;
+    const thin = target.competencyIds.filter((c) => coverageOf(graph, c) === "thin").length;
+    return { steps, covered, thin, total: target.competencyIds.length, daysLeft: daysBetween(today, target.interviewOn) };
+}
+
+export function daysBetween(from: string, to: string): number {
+    return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+}
+
+/** Inside lens: a ladder criterion counts as evidenced only by confirmed claims. */
+export function evidenceFor(graph: ExperienceGraph, criterionId: string): Claim[] {
+    const crit = graph.ladder.find((l) => l.id === criterionId);
+    if (!crit) return [];
+    return crit.claimIds.map((id) => graph.claims.find((c) => c.id === id)).filter((c): c is Claim => !!c && c.status === "confirmed");
+}
+
+export function setClaimStatus(graph: ExperienceGraph, claimId: string, status: "confirmed" | "rejected", text?: string): ExperienceGraph {
+    return {
+        ...graph,
+        claims: graph.claims.map((c) => (c.id === claimId ? { ...c, status, text: text?.trim() ? text.trim() : c.text } : c)),
+    };
+}
+
+export function acceptMapping(graph: ExperienceGraph, storyId: string, competencyId: string): ExperienceGraph {
+    return {
+        ...graph,
+        mappings: graph.mappings.map((m) => (m.storyId === storyId && m.competencyId === competencyId ? { ...m, accepted: true } : m)),
+    };
+}
+
+/** Neighbours of a node across the experience → story → competency layers, for the graph view's highlight. */
+export function neighbours(graph: ExperienceGraph, nodeId: string): Set<string> {
+    const out = new Set<string>([nodeId]);
+    for (const s of graph.stories) {
+        const maps = graph.mappings.filter((m) => m.storyId === s.id);
+        const touches = s.id === nodeId || s.experienceIds.includes(nodeId) || maps.some((m) => m.competencyId === nodeId);
+        if (!touches) continue;
+        out.add(s.id);
+        if (s.id === nodeId || maps.some((m) => m.competencyId === nodeId)) s.experienceIds.forEach((e) => out.add(e));
+        if (s.id === nodeId || s.experienceIds.includes(nodeId)) maps.forEach((m) => out.add(m.competencyId));
+        if (maps.some((m) => m.competencyId === nodeId)) out.add(nodeId);
+    }
+    return out;
+}

@@ -1,0 +1,185 @@
+"use client";
+
+import { CircleCheck, Plus } from "lucide-react";
+import { useId, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { claimsOf, evidenceFor, isGrounded, storiesOf } from "@/lib/experience-graph/derive";
+import type { Experience } from "@/lib/experience-graph/types";
+import type { LabActions } from "./BehavioralLab";
+import { ClaimCard } from "./ClaimCard";
+
+type Lens = "outside" | "inside";
+
+const KIND_LABEL: Record<Experience["kind"], string> = { role: "Role", project: "Project", incident: "Incident", initiative: "Initiative", learning: "Learning" };
+
+const fmt = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+
+/** Direction A: the career is the spine. Experiences sit on a year-grouped timeline; stories grow out of each one. */
+export function CareerTimeline({ graph, decide, addStory }: LabActions) {
+    const [lens, setLens] = useState<Lens>("outside");
+    const years = [...new Set(graph.experiences.map((e) => e.startedOn.slice(0, 4)))].sort().reverse();
+
+    return (
+        <div className="grid gap-8 lg:grid-cols-[1fr_18rem]">
+            <div>
+                <fieldset className="mb-6">
+                    <legend className="text-sm font-medium">Lens</legend>
+                    <div className="mt-2 inline-flex rounded-md border border-border p-0.5">
+                        {(["outside", "inside"] as const).map((l) => (
+                            <label key={l} className={`cursor-pointer rounded px-3 py-1.5 text-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[var(--ring)] ${lens === l ? "bg-surface font-medium" : "text-muted-foreground"}`}>
+                                <input type="radio" name="lens" value={l} checked={lens === l} onChange={() => setLens(l)} className="sr-only" />
+                                {l === "outside" ? "Outside · interviews" : "Inside · promotion"}
+                            </label>
+                        ))}
+                    </div>
+                </fieldset>
+
+                <ol className="space-y-10">
+                    {years.map((year) => (
+                        <li key={year}>
+                            <h2 className="text-lg font-semibold">{year}</h2>
+                            <ol className="mt-4 space-y-6 border-l border-border pl-6">
+                                {graph.experiences
+                                    .filter((e) => e.startedOn.startsWith(year))
+                                    .sort((a, b) => b.startedOn.localeCompare(a.startedOn))
+                                    .map((e) => (
+                                        <li key={e.id} className="relative">
+                                            <span aria-hidden className="absolute -left-[1.85rem] top-2 size-3 rounded-full border-2 border-[var(--primary-text)] bg-background" />
+                                            <ExperienceCard experience={e} lens={lens} actions={{ graph, decide, addStory }} />
+                                        </li>
+                                    ))}
+                            </ol>
+                        </li>
+                    ))}
+                </ol>
+            </div>
+
+            <aside aria-label={lens === "inside" ? "Promotion criteria" : "Capture"} className="space-y-4 lg:sticky lg:top-20 lg:self-start">
+                {lens === "inside" ? (
+                    <div className="rounded-lg border border-border bg-card p-4">
+                        <h2 className="font-semibold">Your promotion criteria</h2>
+                        <p className="mt-1 text-xs text-muted-foreground">Entered by you. Only confirmed facts count as evidence.</p>
+                        <ul className="mt-3 space-y-3">
+                            {graph.ladder.map((l) => {
+                                const n = evidenceFor(graph, l.id).length;
+                                return (
+                                    <li key={l.id} className="text-sm">
+                                        <p>{l.label}</p>
+                                        <p className="text-xs text-muted-foreground">
+                                            {n} confirmed fact{n === 1 ? "" : "s"} · {l.claimIds.length - n} waiting
+                                        </p>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    </div>
+                ) : (
+                    <div className="rounded-lg border border-border bg-card p-4">
+                        <h2 className="font-semibold">Capture an experience</h2>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                            Talk it through with the assistant or type it yourself. Either way you review every suggested fact before it is saved.
+                        </p>
+                        <div className="mt-3 flex flex-col gap-2">
+                            <Button variant="outline" disabled title="Prototype: no AI provider is called">
+                                Talk it through (AI)
+                            </Button>
+                            <Button variant="outline" disabled title="Prototype: manual capture form not built">
+                                Write it myself
+                            </Button>
+                            <Button variant="outline" disabled title="Prototype: résumé text import not built">
+                                Import résumé text
+                            </Button>
+                        </div>
+                        <p className="mt-2 text-xs text-muted-foreground">Disabled in the lab: nothing is sent to any provider.</p>
+                    </div>
+                )}
+            </aside>
+        </div>
+    );
+}
+
+function ExperienceCard({ experience: e, lens, actions }: { experience: Experience; lens: Lens; actions: Pick<LabActions, "graph" | "decide" | "addStory"> }) {
+    const { graph, decide, addStory } = actions;
+    const claims = claimsOf(graph, e.id);
+    const stories = storiesOf(graph, e.id);
+    const [adding, setAdding] = useState(false);
+    const [title, setTitle] = useState("");
+    const id = useId();
+    const criteria = graph.ladder.filter((l) => l.claimIds.some((c) => claims.some((k) => k.id === c && k.status === "confirmed")));
+
+    return (
+        <article aria-labelledby={`${id}-h`} className="rounded-lg border border-border bg-card p-4">
+            <p className="text-xs text-muted-foreground">
+                {KIND_LABEL[e.kind]} · {e.organization} · {fmt(e.startedOn)} – {e.endedOn ? fmt(e.endedOn) : "now"}
+            </p>
+            <h3 id={`${id}-h`} className="mt-1 font-semibold">
+                {e.title}
+            </h3>
+            <p className="mt-1 text-sm text-muted-foreground">{e.summary}</p>
+
+            <h4 className="mt-4 text-sm font-medium">Facts</h4>
+            <ul className="mt-2 space-y-2">
+                {claims.map((c) =>
+                    c.status === "confirmed" ? (
+                        <li key={c.id} className="flex gap-2 text-sm">
+                            <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                            <span>
+                                <span className="sr-only">Confirmed: </span>
+                                {c.text}
+                            </span>
+                        </li>
+                    ) : (
+                        <li key={c.id}>
+                            <ClaimCard claim={c} onDecide={(s, t) => decide(c.id, s, t)} />
+                        </li>
+                    )
+                )}
+            </ul>
+
+            {lens === "inside" ? (
+                <p className="mt-4 text-sm">
+                    <span className="font-medium">Evidence for: </span>
+                    {criteria.length ? criteria.map((c) => c.label).join("; ") : <span className="text-muted-foreground">no promotion criterion yet</span>}
+                </p>
+            ) : (
+                <>
+                    <h4 className="mt-4 text-sm font-medium">Stories from this experience ({stories.length})</h4>
+                    <ul className="mt-2 flex flex-wrap gap-2">
+                        {stories.map((s) => (
+                            <li key={s.id} className="rounded-full border border-border px-3 py-1 text-xs">
+                                {s.title} · {isGrounded(graph, s) ? "ready" : "needs facts"}
+                            </li>
+                        ))}
+                    </ul>
+                    {adding ? (
+                        <form
+                            className="mt-3 flex flex-wrap items-end gap-2"
+                            onSubmit={(ev) => {
+                                ev.preventDefault();
+                                if (!title.trim()) return;
+                                addStory({ id: `s-${Date.now()}`, title: title.trim(), experienceIds: [e.id], claimIds: [], situation: "", action: "", result: "", lastRehearsedOn: null });
+                                setTitle("");
+                                setAdding(false);
+                            }}
+                        >
+                            <label className="flex flex-col text-xs font-medium">
+                                Story title
+                                <input autoFocus value={title} onChange={(ev) => setTitle(ev.target.value)} className="mt-1 min-h-9 rounded-md border border-border bg-background px-2 text-sm font-normal" />
+                            </label>
+                            <Button size="sm" type="submit">
+                                Add draft story
+                            </Button>
+                            <Button size="sm" variant="ghost" type="button" onClick={() => setAdding(false)}>
+                                Cancel
+                            </Button>
+                        </form>
+                    ) : (
+                        <Button size="sm" variant="outline" className="mt-3" onClick={() => setAdding(true)}>
+                            <Plus aria-hidden /> Another story from this experience
+                        </Button>
+                    )}
+                </>
+            )}
+        </article>
+    );
+}

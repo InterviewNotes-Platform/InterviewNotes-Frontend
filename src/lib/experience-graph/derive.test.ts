@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import { acceptMapping, coverageOf, evidenceFor, isGrounded, missionPlan, neighbours, openFacts, pendingClaims, setClaimStatus, storiesOf } from "./derive";
+import { SAMPLE_GRAPH, SAMPLE_TODAY } from "./fixture";
+
+const story = (id: string) => SAMPLE_GRAPH.stories.find((s) => s.id === id)!;
+
+describe("experience graph derivations", () => {
+    it("lets one experience feed several stories", () => {
+        expect(storiesOf(SAMPLE_GRAPH, "x-outage").map((s) => s.id)).toEqual(["s-rollback", "s-postmortem"]);
+    });
+
+    it("never treats a suggested claim as a fact", () => {
+        expect(isGrounded(SAMPLE_GRAPH, story("s-rollback"))).toBe(false);
+        expect(openFacts(SAMPLE_GRAPH, story("s-rollback")).map((c) => c.id)).toEqual(["c2"]);
+        const confirmed = setClaimStatus(SAMPLE_GRAPH, "c2", "confirmed");
+        expect(isGrounded(confirmed, story("s-rollback"))).toBe(true);
+    });
+
+    it("requires a confirmed result or metric to ground a story", () => {
+        expect(isGrounded(SAMPLE_GRAPH, story("s-postmortem"))).toBe(false);
+        expect(isGrounded(SAMPLE_GRAPH, story("s-dualwrite"))).toBe(true);
+    });
+
+    it("keeps the user's edit when confirming and drops a rejected claim from pending", () => {
+        const g = setClaimStatus(SAMPLE_GRAPH, "c7", "confirmed", "  Reduced nightly reconciliation from 3 h to 2 h. ");
+        expect(g.claims.find((c) => c.id === "c7")!.text).toBe("Reduced nightly reconciliation from 3 h to 2 h.");
+        const r = setClaimStatus(SAMPLE_GRAPH, "c7", "rejected");
+        expect(pendingClaims(r).map((c) => c.id)).not.toContain("c7");
+    });
+
+    it("counts only grounded stories with accepted mappings toward coverage", () => {
+        expect(coverageOf(SAMPLE_GRAPH, "alp-have-backbone")).toBe("thin");
+        expect(coverageOf(SAMPLE_GRAPH, "alp-dive-deep")).toBe("gap");
+        const g = setClaimStatus(SAMPLE_GRAPH, "c7", "confirmed");
+        expect(coverageOf(g, "alp-dive-deep")).toBe("thin");
+        expect(coverageOf(SAMPLE_GRAPH, "alp-deliver-results")).toBe("thin");
+        expect(coverageOf(acceptMapping(SAMPLE_GRAPH, "s-managers", "alp-deliver-results"), "alp-deliver-results")).toBe("covered");
+    });
+
+    it("derives a mission checklist from pending facts, gaps and stale rehearsal", () => {
+        const plan = missionPlan(SAMPLE_GRAPH, SAMPLE_GRAPH.missions[0], SAMPLE_TODAY);
+        expect(plan.daysLeft).toBe(14);
+        expect(plan.total).toBe(6);
+        expect(plan.steps[0]).toMatchObject({ id: "confirm", done: false });
+        expect(plan.steps.some((s) => s.id === "gap-alp-dive-deep")).toBe(true);
+        expect(plan.steps.at(-1)!.id).toBe("rehearse");
+    });
+
+    it("evidences an Inside-lens criterion only with confirmed claims", () => {
+        expect(evidenceFor(SAMPLE_GRAPH, "l-ops").map((c) => c.id)).toEqual(["c3"]);
+    });
+
+    it("finds neighbours across the three layers", () => {
+        const n = neighbours(SAMPLE_GRAPH, "s-dualwrite");
+        expect([...n].sort()).toEqual(["alp-deliver-results", "alp-have-backbone", "g-leadership", "s-dualwrite", "x-migration"].sort());
+        expect(neighbours(SAMPLE_GRAPH, "x-intern").has("alp-customer-obsession")).toBe(true);
+    });
+});
