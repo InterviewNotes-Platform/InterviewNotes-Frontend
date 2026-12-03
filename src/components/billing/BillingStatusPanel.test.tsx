@@ -71,10 +71,12 @@ describe("BillingStatusPanel", () => {
       ];
       for (const [state, text, action] of cases) {
          document.body.innerHTML = "";
+         if (action) vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
          setup(ok({ state, source: state === "none" ? "none" : "stripe" }));
          await waitFor(() => expect(screen.getByText(text)).toBeInTheDocument());
          expect(document.body.textContent).not.toMatch(/Premium is active/i);
          if (action) expect(screen.getByRole("link", { name: "See plans" })).toHaveAttribute("href", "/pricing");
+         vi.unstubAllEnvs();
       }
    });
 

@@ -7,6 +7,7 @@ import type { BillingClient } from "@/lib/billing/client";
 import type { BillingStatus } from "@/lib/billing/types";
 import { useBillingClient } from "@/lib/billing/useBillingClient";
 import { PRICING_HREF, TRACKS_ENTRY } from "@/lib/primary-navigation";
+import { purchaseEnabled } from "@/lib/purchase-flag";
 
 type View =
    | { kind: "loading" }
@@ -102,6 +103,14 @@ export function BillingStatusPanel({ apiUrl, client: injected }: Props) {
    }, [client, attempt]);
 
    useEffect(() => {
+      const changed = (event: StorageEvent) => {
+         if (event.key?.includes("auth-token")) reload();
+      };
+      window.addEventListener("storage", changed);
+      return () => window.removeEventListener("storage", changed);
+   }, []);
+
+   useEffect(() => {
       if (view.kind !== "loading") heading.current?.focus();
    }, [view.kind]);
 
@@ -147,7 +156,7 @@ export function BillingStatusPanel({ apiUrl, client: injected }: Props) {
          </section>
          <div className="flex flex-wrap items-center gap-4">
             {status.premium && <Link href={TRACKS_ENTRY} className={buttonLinkClass}>Continue reading</Link>}
-            {!status.premium && status.purchase_enabled && <Link href={PRICING_HREF} className={buttonLinkClass}>See plans</Link>}
+            {!status.premium && status.purchase_enabled && purchaseEnabled() && <Link href={PRICING_HREF} className={buttonLinkClass}>See plans</Link>}
             <Button type="button" variant="outline" onClick={reload} className="min-h-11 px-5">Refresh status</Button>
             <Link href={PRICING_HREF} className={linkClass}>Pricing</Link>
          </div>
