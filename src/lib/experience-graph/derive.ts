@@ -123,21 +123,24 @@ export function neighbours(graph: ExperienceGraph, nodeId: string): Set<string> 
 }
 
 /** A story's result is what its confirmed result and metric facts say; nothing else may stand in for one. */
-export function resultOf(graph: ExperienceGraph, story: Story): string | null {
+// A fact corrected since the story was reviewed is not shown as the story until the user reviews it.
+function reviewedFacts(graph: ExperienceGraph, story: Story, kinds: ClaimKind[]): string | null {
     const facts = story.claimIds
         .map((id) => graph.claims.find((c) => c.id === id))
-        .filter((c): c is Claim => !!c && c.status === "confirmed" && (c.kind === "result" || c.kind === "metric"));
+        .filter(
+            (c): c is Claim =>
+                !!c && c.status === "confirmed" && kinds.includes(c.kind) && (c.version ?? 1) <= (story.claimVersions?.[c.id] ?? 1),
+        );
     return facts.length ? facts.map((c) => c.text).join(" ") : null;
+}
+
+export function resultOf(graph: ExperienceGraph, story: Story): string | null {
+    return reviewedFacts(graph, story, ["result", "metric"]);
 }
 
 /** The story's written action, or else its confirmed, reviewed action facts; suggested facts are never shown as the story. */
 export function actionOf(graph: ExperienceGraph, story: Story): string | null {
-    if (story.action.trim()) return story.action;
-    const facts = story.claimIds
-        .map((id) => graph.claims.find((c) => c.id === id))
-        // A fact corrected since the story was reviewed is not shown as the story until the user reviews it.
-        .filter((c): c is Claim => !!c && c.status === "confirmed" && c.kind === "action" && (c.version ?? 1) <= (story.claimVersions?.[c.id] ?? 1));
-    return facts.length ? facts.map((c) => c.text).join(" ") : null;
+    return story.action.trim() ? story.action : reviewedFacts(graph, story, ["action"]);
 }
 
 const versionOf = (claim: Claim) => claim.version ?? 1;

@@ -92,4 +92,15 @@ describe("experience graph derivations", () => {
         const reviewed = markReviewed(corrected, corrected.stories.find((s) => s.claimIds.includes("c1"))!.id);
         expect(actionOf(reviewed, reviewed.stories.find((s) => s.claimIds.includes("c1"))!)).toContain("rolled back the pool change");
     });
+
+    it("does not show a corrected result fact as the story's result until the story is reviewed", () => {
+        const g = setClaimStatus(SAMPLE_GRAPH, "c2", "confirmed");
+        const story = (x: typeof g) => x.stories.find((s) => s.id === "s-rollback")!;
+        const before = resultOf(g, story(g));
+        expect(before).not.toBeNull();
+        const corrected = correctClaim(g, "c2", "A corrected fictional outcome.");
+        expect(resultOf(corrected, story(corrected)) ?? "").not.toContain("corrected fictional");
+        const reviewed = markReviewed(corrected, "s-rollback");
+        expect(resultOf(reviewed, story(reviewed))).toContain("A corrected fictional outcome.");
+    });
 });
