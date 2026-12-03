@@ -95,6 +95,8 @@ export function setClaimStatus(graph: ExperienceGraph, claimId: string, status: 
     return {
         ...graph,
         claims: graph.claims.map((c) => (c.id === claimId ? { ...c, status, text: text?.trim() ? text.trim() : c.text } : c)),
+        // A rejected suggestion was never a fact, so no story keeps relying on it.
+        stories: status === "rejected" ? graph.stories.map((st) => (st.claimIds.includes(claimId) ? { ...st, claimIds: st.claimIds.filter((id) => id !== claimId) } : st)) : graph.stories,
     };
 }
 
