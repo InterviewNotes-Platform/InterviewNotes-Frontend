@@ -82,7 +82,8 @@ describe("/prepare access", () => {
             mocks.loadItemTitles.mockResolvedValue({ "lesson.a": "Lesson A" });
             vi.stubEnv("NEXT_PUBLIC_API_URL", "https://api.example.test");
             render(await PreparePage());
-            expect(screen.getByText('workspace https://api.example.test {"lesson.a":"Lesson A"}')).toBeInTheDocument();
+            expect(screen.getByText(/^workspace https:\/\/api\.example\.test/)).toBeInTheDocument();
+            await expect(mocks.seen.mock.calls[0][0].titles).resolves.toEqual({ "lesson.a": "Lesson A" });
             expect(mocks.getUser).toHaveBeenCalledTimes(1);
         });
 
@@ -96,6 +97,13 @@ describe("/prepare access", () => {
             ]);
             // Titles are the one read the page makes; the counts come from the registry.
             expect(mocks.loadItemTitles).toHaveBeenCalledTimes(1);
+        });
+
+        it("renders the workspace before the titles are read, and hands it no titles when the read fails", async () => {
+            mocks.loadItemTitles.mockRejectedValue(new Error("boom"));
+            render(await PreparePage());
+            expect(screen.getByText(/^workspace/)).toBeInTheDocument();
+            await expect(mocks.seen.mock.calls[0][0].titles).resolves.toBeNull();
         });
 
         it("reads no titles for a signed-out visitor", async () => {

@@ -16,11 +16,13 @@ import { createAiClient, type AiClient } from "@/components/prepare/ai/aiClient"
 import { createConsentClient, type ConsentClient } from "@/components/prepare/ai/consent/consentClient";
 import { createPrepClient, type PrepClient } from "@/lib/prep/client";
 import { answerHref } from "@/lib/prep/links";
+import type { CollectionsRead } from "@/lib/prep/collections";
 import type { CatalogQuestion } from "@/lib/prep/questions";
 import { relateToCatalog } from "@/lib/prep/relation";
 import type { Answer, AnswerStatus, FieldIssue, PrepResult, TargetLevel } from "@/lib/prep/types";
 import { PREPARE_HREF, PREPARE_NEW_HREF } from "@/lib/primary-navigation";
 import { createClient } from "@/lib/supabase/client";
+import { useSettled } from "@/hooks/use-settled";
 import { cn } from "@/lib/utils";
 import { LinkedStories } from "@/components/prepare/stories/LinkedStories";
 import { TagInput } from "@/components/prepare/stories/TagInput";
@@ -69,6 +71,8 @@ interface Props {
    catalog: readonly CatalogQuestion<TargetLevel | null>[] | null;
    /** Lessons whose questions could not be read: an answer on one of them is shown with no relation, never as removed. */
    unreadable?: readonly string[];
+   /** The page's catalog read, still in flight: the answer loads beside it and the form waits only for whichever is later. */
+   catalogRead?: Promise<CollectionsRead>;
    getAccessToken?: () => Promise<string | null>;
    fetch?: typeof fetch;
 }
@@ -95,11 +99,12 @@ function loadFailure(result: PrepResult<Answer>): Load {
    }
 }
 
-export function AnswerEditor({ apiUrl, answerId, catalog, unreadable = NONE, getAccessToken = sessionToken, fetch: fetchImpl }: Props) {
+export function AnswerEditor({ apiUrl, answerId, catalog, unreadable = NONE, catalogRead, getAccessToken = sessionToken, fetch: fetchImpl }: Props) {
    const [load, setLoad] = useState<Load>(apiUrl ? { phase: "loading" } : { phase: "failed", message: "The preparation service is not configured for this environment.", retry: false });
    const [slow, setSlow] = useState(false);
    const [attempt, setAttempt] = useState(0);
    const [deleted, setDeleted] = useState<"deleted" | "missing" | null>(null);
+   const streamed = useSettled<CollectionsRead | null>(catalogRead ?? null);
    const client = useMemo(
       () => (apiUrl ? createPrepClient({ baseUrl: apiUrl, getAccessToken, fetch: fetchImpl }) : null),
       [apiUrl, getAccessToken, fetchImpl]
@@ -129,6 +134,11 @@ export function AnswerEditor({ apiUrl, answerId, catalog, unreadable = NONE, get
    const signInHref = `/login?redirect=${encodeURIComponent(answerHref(answerId))}`;
 
    if (deleted) return <AnswerDeleted outcome={deleted} />;
+   if (load.phase === "ready" && client && catalogRead) {
+      if (!streamed.settled || !streamed.value) return <Loading />;
+      const { questions, unreadable: missing } = streamed.value;
+      return <AnswerForm initial={load.answer} client={client} catalog={questions} unreadable={missing} ai={ai} signInHref={signInHref} onDeleted={setDeleted} />;
+   }
    if (load.phase === "ready" && client) return <AnswerForm initial={load.answer} client={client} catalog={catalog} unreadable={unreadable} ai={ai} signInHref={signInHref} onDeleted={setDeleted} />;
    return (
       <div className="space-y-4">
@@ -206,6 +216,17 @@ function AnswerDeleted({ outcome }: { outcome: "deleted" | "missing" }) {
 function issueText(issues: FieldIssue[], field: string): string | undefined {
    const found = issues.find((issue) => issue.field === field);
    return found && REASONS[found.reason];
+}
+
+function Loading() {
+   return (
+      <div className="space-y-4">
+         <BackLink />
+         <p role="status" className="text-body text-muted-foreground">
+            Loading your answer…
+         </p>
+      </div>
+   );
 }
 
 interface FormProps {
