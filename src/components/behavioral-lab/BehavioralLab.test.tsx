@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SAMPLE_GRAPH } from "@/lib/experience-graph/fixture";
 import { readSaved } from "@/lib/experience-graph/storage";
@@ -67,5 +67,22 @@ describe("Behavioral lab", () => {
 
         fireEvent.click(screen.getByRole("button", { name: "Undo last change" }));
         expect(screen.getByRole("heading", { name: /a fact you corrected/ })).toBeInTheDocument();
+    });
+
+    it("saving a review keeps a story edit made elsewhere while the review was open", () => {
+        render(<BehavioralLab initialView="timeline" />);
+        fireEvent.click(screen.getAllByRole("button", { name: `Correct: ${FACT}` })[0]);
+        fireEvent.change(screen.getByLabelText("Correct this fact"), { target: { value: "I paged the database team and rolled back the pool change." } });
+        fireEvent.click(screen.getByRole("button", { name: "Save correction" }));
+
+        fireEvent.click(screen.getByRole("tab", { name: "Story Graph" }));
+        fireEvent.click(screen.getByRole("button", { name: /Calling the rollback during a failover/ }));
+        const details = within(screen.getByRole("complementary", { name: "Selection details" }));
+        fireEvent.click(details.getByRole("button", { name: "Edit story" }));
+        fireEvent.change(details.getByLabelText(/situation/i), { target: { value: "Edited in the Story Graph." } });
+        fireEvent.click(details.getByRole("button", { name: "Save story" }));
+
+        fireEvent.click(screen.getAllByRole("button", { name: "Save and mark reviewed" })[0]);
+        expect(readSaved()!.stories.find((s) => s.id === "s-rollback")!.situation).toBe("Edited in the Story Graph.");
     });
 });

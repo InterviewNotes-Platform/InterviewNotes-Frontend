@@ -44,7 +44,8 @@ const PERSONAS: readonly { id: string; label: string; view: LabView; journey: st
     { id: "promotion", label: "Going for promotion", view: "timeline", journey: "Switch to the Inside lens and see which ladder criteria have confirmed evidence." },
 ];
 
-function StaleStory({ graph, story, onSave }: { graph: ExperienceGraph; story: Story; onSave: (situation: string, action: string) => void }) {
+function StaleStory({ graph, story, onSave }: { graph: ExperienceGraph; story: Story; onSave: (edit: Partial<Pick<Story, "situation" | "action">>) => void }) {
+    const [initial] = useState({ situation: story.situation, action: story.action });
     const [situation, setSituation] = useState(story.situation);
     const [action, setAction] = useState(story.action);
     const corrected = graph.claims.filter((c) => story.claimIds.includes(c.id) && (c.version ?? 1) > (story.claimVersions?.[c.id] ?? 1));
@@ -61,7 +62,11 @@ function StaleStory({ graph, story, onSave }: { graph: ExperienceGraph; story: S
                 className="mt-2 space-y-2"
                 onSubmit={(e) => {
                     e.preventDefault();
-                    onSave(situation, action);
+                    // Only fields edited here are written, so an edit saved elsewhere meanwhile is kept.
+                    onSave({
+                        ...(situation !== initial.situation && { situation }),
+                        ...(action !== initial.action && { action }),
+                    });
                 }}
             >
                 <label className="block text-xs font-medium">
@@ -210,8 +215,8 @@ export function BehavioralLab({ initialView }: { initialView: LabView }) {
                                     key={st.id}
                                     graph={graph}
                                     story={st}
-                                    onSave={(situation, action) =>
-                                        setGraph((g) => markReviewed({ ...g, stories: g.stories.map((x) => (x.id === st.id ? { ...x, situation, action } : x)) }, st.id))
+                                    onSave={(edit) =>
+                                        setGraph((g) => markReviewed({ ...g, stories: g.stories.map((x) => (x.id === st.id ? { ...x, ...edit } : x)) }, st.id))
                                     }
                                 />
                             ))}
