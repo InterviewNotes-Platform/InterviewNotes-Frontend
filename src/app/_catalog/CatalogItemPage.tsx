@@ -20,7 +20,7 @@ import { KnowledgePage, knowledgeTools } from "./KnowledgePage";
 import { LessonClose, LessonPage, lessonTools, StreamedLessonClose } from "./LessonPage";
 import { PreviewMarker, withPreviewRobots } from "./PreviewMarker";
 import { ProblemPage } from "./ProblemPage";
-import { LazyProblemPage } from "../../components/catalog/lazy/LazyProblemPage";
+import { LazyProblemPage } from "@/components/lazy-experiment/LazyProblemPage";
 import { lazyChunksConfig } from "@/lib/lazy-chunks-flag";
 
 export async function catalogItemMetadata(type: CatalogItemType, slug: string): Promise<Metadata> {

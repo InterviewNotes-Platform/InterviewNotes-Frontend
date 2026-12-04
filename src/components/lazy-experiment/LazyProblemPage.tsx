@@ -7,6 +7,12 @@ import { createClient } from "@/lib/supabase/client";
 import { ProblemPage } from "@/app/_catalog/ProblemPage";
 
 /**
+ * EXPERIMENT TOOLING, not catalog presentation: this client component deliberately lives outside `components/catalog`
+ * because the catalog boundary guards (correctly) keep every catalog source server-rendered — and this experiment's
+ * entire purpose is to measure the alternative. It exists only behind the local `CATALOG_LAZY_CHUNKS` flag; with the
+ * flag unset it is never imported by any rendered page. If the experiment is rejected, this file is deleted; if it is
+ * ever adopted, the boundary guards must be renegotiated explicitly, not weakened by accretion.
+ *
  * The browser half of the lazy-chunk experiment (contract v1): the server has already painted the small first payload
  * — the frame, challenge-first — and this loader reads the remaining section groups straight from the API, each read
  * re-authorized there and pinned to the manifest's content version. `progressive` reads one chunk at a time in spine
