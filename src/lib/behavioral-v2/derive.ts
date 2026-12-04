@@ -32,8 +32,10 @@ export function linkedClaims(graph: Graph, storyId: string): { claim: Claim; pin
       });
 }
 
-/** BV2-I3: every linked claim confirmed, and at least one is a result or metric. */
+/** BV2-I3: every linked claim confirmed, and at least one is a result or metric. The server's answer wins when present. */
 export function isGrounded(graph: Graph, storyId: string): boolean {
+   const server = graph.server?.stories[storyId];
+   if (server) return server.grounded;
    const linked = linkedClaims(graph, storyId);
    return (
       linked.length > 0 &&
@@ -44,6 +46,7 @@ export function isGrounded(graph: Graph, storyId: string): boolean {
 
 /** What stands between a story and grounded, in the user's words. Empty when grounded. */
 export function groundingGaps(graph: Graph, storyId: string): string[] {
+   if (isGrounded(graph, storyId)) return [];
    const linked = linkedClaims(graph, storyId);
    if (linked.length === 0) return ["Link at least one confirmed fact."];
    const gaps: string[] = [];
@@ -52,11 +55,15 @@ export function groundingGaps(graph: Graph, storyId: string): string[] {
    if (!linked.some(({ claim }) => claim.status === "confirmed" && (claim.kind === "result" || claim.kind === "metric"))) {
       gaps.push("Add a confirmed result or metric.");
    }
-   return gaps;
+   return gaps.length ? gaps : ["Not counted as grounded by the service yet. Reload to check again."];
 }
 
 /** A linked claim changed after the story last pinned it (correction staleness, spec §2). */
-export const isStale = (graph: Graph, storyId: string) => linkedClaims(graph, storyId).some(({ claim, pinned }) => claim.version > pinned);
+export const isStale = (graph: Graph, storyId: string) =>
+   graph.server?.stories[storyId]?.stale ?? linkedClaims(graph, storyId).some(({ claim, pinned }) => claim.version > pinned);
+
+const serverCoverage = (graph: Graph, c: Pick<Competency, "framework" | "id">) =>
+   graph.server?.coverage.find((row) => row.framework === c.framework && row.competency_id === c.id);
 
 export const experiencesOfStory = (graph: Graph, storyId: string) => {
    const experiences = byId(graph.experiences);
@@ -75,6 +82,8 @@ export const mappingKey = (m: Pick<CompetencyMapping, "framework" | "competency_
 
 /** Grounded, not stale stories with an accepted mapping to the competency. Suggested mappings never count (BV2-I5). */
 export function storiesFor(graph: Graph, competency: Pick<Competency, "framework" | "id">): Story[] {
+   const row = serverCoverage(graph, competency);
+   if (row) return graph.stories.filter((s) => row.story_ids.includes(s.id));
    const ids = new Set(
       graph.mappings
          .filter((m) => m.accepted && m.framework === competency.framework && m.competency_id === competency.id)
@@ -84,6 +93,8 @@ export function storiesFor(graph: Graph, competency: Pick<Competency, "framework
 }
 
 export function coverageOf(graph: Graph, competency: Pick<Competency, "framework" | "id">): Coverage {
+   const row = serverCoverage(graph, competency);
+   if (row) return row.status;
    const n = storiesFor(graph, competency).length;
    return n >= 2 ? "covered" : n === 1 ? "thin" : "gap";
 }

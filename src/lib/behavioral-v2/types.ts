@@ -85,6 +85,8 @@ export type Graph = {
    story_claims: StoryClaim[];
    mappings: CompetencyMapping[];
    story_questions: StoryQuestion[];
+   /** What the backend computed, when the graph came from `GET /graph`. It is the authority over the UI's derivation. */
+   server?: { stories: Record<string, { stale: boolean; grounded: boolean }>; coverage: CoverageOut[] };
 };
 
 export type ExperienceCreate = {

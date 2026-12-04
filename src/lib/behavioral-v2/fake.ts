@@ -325,8 +325,8 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
    }
 
    function exportDocument() {
-      const { stories, mappings, ...rest } = graph;
-      const v2 = { ...rest, competency_mappings: mappings, claim_revisions: revisions };
+      const { experiences, claims, story_experiences, story_claims, story_questions, stories, mappings } = graph;
+      const v2 = { experiences, claims, story_experiences, story_claims, competency_mappings: mappings, story_questions, claim_revisions: revisions };
       const nonEmpty = Object.values(v2).some((rows) => rows.length);
       return { format_version: nonEmpty ? 2 : 1, exported_at: now(), preference: null, stories, answers: [], links: [], ai_consent: [], ...(nonEmpty && { behavioral_v2: v2 }) };
    }

@@ -1,7 +1,6 @@
 /**
  * Between `GET /me/prep/graph` (`GraphOut`) and the flat working `Graph`. The backend's `stale`, `grounded` and
- * `coverage` are not copied: the UI derives them from the same rows with the same rules (derive.ts), and a test holds
- * the two to agree on the backend sample.
+ * `coverage` travel as `Graph.server` and win over the UI's own derivation (derive.ts), which only fills gaps.
  */
 import type { Story } from "@/lib/prep/types";
 
@@ -21,6 +20,10 @@ export function toGraph(out: GraphOut, stories: readonly Story[]): Graph {
       ),
       mappings: rows.flatMap((s) => s?.mappings.map((m) => ({ ...m, story_id: s.story_id })) ?? []),
       story_questions: rows.flatMap((s) => s?.questions.map((q) => ({ ...q, story_id: s.story_id })) ?? []),
+      server: {
+         stories: Object.fromEntries(out.stories.map((s) => [s.story_id, { stale: s.stale, grounded: s.grounded }])),
+         coverage: out.coverage,
+      },
    };
 }
 

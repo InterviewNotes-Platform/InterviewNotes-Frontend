@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { captureSuggestions, suggestMappings } from "./capture";
 import graphOutSample from "./graphout-sample.json";
 import { createBehavioralClient } from "./client";
-import { coverageOf, deletionImpact, isGrounded, isStale, prepFacts, readiness } from "./derive";
+import { coverageOf, deletionImpact, groundingGaps, isGrounded, isStale, prepFacts, readiness } from "./derive";
 import { createFakeBehavioralApi } from "./fake";
 import { sampleGraph } from "./fixture";
 import { GENERAL_COMPETENCIES, stemOf } from "./competencies";
@@ -155,6 +155,21 @@ describe("Behavioral V2 client over the fake", () => {
       expect(isStale(g, story.id)).toBe(out.stale);
       expect(isGrounded(g, story.id)).toBe(out.grounded);
       expect(coverageOf(g, { framework: "amazon_lp", id: "alp-ownership" })).toBe(graphOutSample.coverage[0].status);
+
+      expect(groundingGaps(g, story.id)).toEqual([]);
+
+      // The server is the authority: where it disagrees with what the rows would derive, the UI shows the server's answer.
+      const disagree = structuredClone(graphOutSample);
+      disagree.stories[0].grounded = false;
+      disagree.stories[0].stale = false;
+      disagree.coverage[0] = { ...disagree.coverage[0], status: "thin", story_ids: [story.id] as never[] };
+      fetch.mockImplementationOnce(async () => respond(disagree));
+      const d = ok(await client.getGraph());
+      expect(isGrounded(d, story.id)).toBe(false);
+      expect(isStale(d, story.id)).toBe(false);
+      expect(groundingGaps(d, story.id)).toEqual(["Not counted as grounded by the service yet. Reload to check again."]);
+      expect(coverageOf(d, { framework: "amazon_lp", id: "alp-ownership" })).toBe("thin");
+      expect(readiness(d, [{ framework: "amazon_lp", id: "alp-ownership", label: "Ownership" }], "amazon_lp").rows[0].stories.map((x) => x.id)).toEqual([story.id]);
 
       const tz = structuredClone(graphOutSample);
       tz.experiences[0].claims[0].confirmed_at = "2026-12-04T10:40:27.590338+00:00";
