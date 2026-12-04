@@ -6,6 +6,37 @@ import type { CatalogItem, CatalogLazyItem, CatalogSection } from "@/lib/catalog
 import { createClient } from "@/lib/supabase/client";
 import { ProblemPage } from "@/app/_catalog/ProblemPage";
 
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+const isString = (value: unknown): value is string => typeof value === "string";
+
+/** Exactly the server client's `isBody`/`isLink`/`isSection` rules, duplicated for a browser bundle. */
+function isBodyShape(value: unknown): boolean {
+   return isRecord(value) && value.format === "markdown@1" && isString(value.text);
+}
+
+function isLinkShape(value: unknown): boolean {
+   return (
+      isRecord(value) &&
+      typeof value.withheld === "boolean" &&
+      (value.target === null || isString(value.target)) &&
+      (value.target === null) === value.withheld
+   );
+}
+
+function isSectionShape(value: unknown): value is CatalogSection {
+   return (
+      isRecord(value) &&
+      isString(value.id) &&
+      isString(value.type) &&
+      (value.title === null || isString(value.title)) &&
+      isBodyShape(value.body) &&
+      (value.spine_position === undefined || value.spine_position === null || isString(value.spine_position)) &&
+      (value.link === undefined || value.link === null || isLinkShape(value.link)) &&
+      (value.dimension === undefined || value.dimension === null || isString(value.dimension))
+   );
+}
+
 /**
  * EXPERIMENT TOOLING, not catalog presentation: this client component deliberately lives outside `components/catalog`
  * because the catalog boundary guards (correctly) keep every catalog source server-rendered — and this experiment's
@@ -79,21 +110,9 @@ export function LazyProblemPage({
             // the same shape rules the server client applies (isLazyChunk), repeated here because the browser read
             // cannot import the server-only module.
             if (chunk.id !== chunkId || !Array.isArray(chunk.sections)) return "failed";
-            const sections = chunk.sections as Record<string, unknown>[];
-            const valid = sections.every(
-               (section) =>
-                  typeof section === "object" &&
-                  section !== null &&
-                  typeof section.id === "string" &&
-                  typeof section.type === "string" &&
-                  typeof section.body === "object" &&
-                  section.body !== null &&
-                  typeof (section.body as Record<string, unknown>).format === "string" &&
-                  typeof (section.body as Record<string, unknown>).text === "string"
-            );
-            if (!valid) return "failed";
+            if (!(chunk.sections as unknown[]).every(isSectionShape)) return "failed";
             if (!cancelled) {
-               setArrived((previous) => ({ ...previous, [chunkId]: sections as unknown as CatalogSection[] }));
+               setArrived((previous) => ({ ...previous, [chunkId]: chunk.sections as CatalogSection[] }));
                performance.mark(`lazy-chunk-${chunkId}`);
                // The stage and reveal owners follow a fragment once per navigation event; content that arrives after
                // mount is a new chance for the destination to exist, so they are asked to follow it again.

@@ -94,4 +94,20 @@ describe("LazyProblemPage", () => {
       // Both reads were in flight together: the second started before the first answered.
       expect(fetchMock).toHaveBeenCalledTimes(2);
    });
+
+   it("rejects a chunk whose section body is not markdown@1", async () => {
+      const bad = { id: "design", type: "prompt", title: null, body: { format: "html", text: "x" } };
+      fetchMock.mockImplementation((url: string) => (url.includes("design") ? reply(200, { id: "design", sections: [bad] }) : reply(200, { id: "depth_and_trade_offs", sections: [section("deep")] })));
+      render(<LazyProblemPage {...props} />);
+      await waitFor(() => expect(screen.getByRole("status").textContent).toContain("could not be loaded"));
+      expect(screen.getByTestId("sections").textContent).toBe("prompt");
+   });
+
+   it("rejects a chunk with a malformed link or missing title field shape", async () => {
+      const badLink = { id: "design", type: "prompt", title: null, link: { target: "knowledge.x", withheld: true }, body: { format: "markdown@1", text: "x" } };
+      fetchMock.mockImplementation((url: string) => (url.includes("design") ? reply(200, { id: "design", sections: [badLink] }) : reply(200, { id: "depth_and_trade_offs", sections: [section("deep")] })));
+      render(<LazyProblemPage {...props} />);
+      await waitFor(() => expect(screen.getByRole("status").textContent).toContain("could not be loaded"));
+      expect(screen.getByTestId("sections").textContent).toBe("prompt");
+   });
 });
