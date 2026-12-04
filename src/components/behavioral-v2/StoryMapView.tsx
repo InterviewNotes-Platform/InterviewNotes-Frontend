@@ -196,6 +196,25 @@ function StoryDetail({ story, graph, client, actions, competencies, questions, q
                            <button type="button" className="underline underline-offset-4 hover:text-foreground" onClick={() => onOpenExperience(x.id)}>
                               {x.title}
                            </button>
+                           {linked.some(({ claim }) => claim.experience_id === x.id) ? null : (
+                              <>
+                                 {" "}
+                                 <button
+                                    type="button"
+                                    className="text-xs underline underline-offset-4 hover:text-foreground"
+                                    disabled={actions.busy}
+                                    aria-label={`Detach experience: ${x.title}`}
+                                    onClick={() =>
+                                       void actions.run(
+                                          () => client.setStoryGraph(story.id, { experience_ids: [...experienceIds].filter((e) => e !== x.id), claim_ids: [...linkedIds] }),
+                                          "Experience detached from the story.",
+                                       )
+                                    }
+                                 >
+                                    (detach)
+                                 </button>
+                              </>
+                           )}
                         </span>
                      ))}
                   </>

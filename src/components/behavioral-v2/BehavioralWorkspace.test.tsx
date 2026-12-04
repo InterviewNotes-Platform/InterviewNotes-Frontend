@@ -136,6 +136,22 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(within(sheet).getByText(/Negotiated the vendor contract/)).toBeInTheDocument();
    });
 
+   it("links evidence from another experience and can detach that experience once no fact from it is linked", async () => {
+      const api = mount(sampleGraph());
+      await click(await screen.findByRole("tab", { name: /Story map/ }));
+      await click(screen.getByRole("button", { name: /Sample: Fraud vendor/ }));
+      const story = () => screen.getByRole("article", { name: "Sample: Fraud vendor negotiation" });
+      type(within(story()).getByLabelText("Link a fact"), "clm-s1");
+      await click(within(story()).getByRole("button", { name: "Link fact" }));
+      const links = () => api.snapshot().story_experiences.filter((l) => l.story_id === "sty-sample-vendor").map((l) => l.experience_id);
+      expect(links()).toContain("exp-sample-migration");
+      expect(within(story()).queryByRole("button", { name: "Detach experience: Sample: Queue migration" })).toBeNull();
+
+      await click(within(story()).getByRole("button", { name: /Unlink: I owned the cut-over plan/ }));
+      await click(within(story()).getByRole("button", { name: "Detach experience: Sample: Queue migration" }));
+      expect(links()).toEqual(["exp-sample-platform"]);
+   });
+
    it("moves between views with arrow keys and keeps one tab in the tab order", async () => {
       mount(sampleGraph());
       const timeline = await screen.findByRole("tab", { name: /Timeline/ });
