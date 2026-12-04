@@ -260,6 +260,22 @@ describe("a Lesson's relations", () => {
       expect(screen.getAllByRole("heading", { name: "Practice" })).toHaveLength(1);
    });
 
+   it("renders the Practice and Next navigation without the enrichment, degraded only in its detail (R-24)", async () => {
+      // The no-JavaScript reader is owed the public navigation the close carries: every Practice link, title, access
+      // mark and the placement/prerequisite relevance, and the Next Lesson's link. Only the shared-Knowledge clause,
+      // metadata the relations never carried, and the Next summary wait for the enrichment.
+      const { LessonClose } = await import("./LessonPage");
+      const { loadItemNavigationCore } = await import("@/lib/catalog/navigation");
+      const navigation = await loadItemNavigationCore("lesson", "item");
+      render(<LessonClose item={LESSON} navigation={navigation!} enrichment={null} />);
+      const practice = screen.getByRole("region", { name: "Practice" });
+      expect(within(practice).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/problems/one", "/problems/two"]);
+      expect(within(practice).getByText("Premium")).toBeInTheDocument();
+      expect(within(practice).getAllByRole("listitem")[0].textContent).toContain("Builds on this lesson");
+      const next = screen.getByRole("navigation", { name: "Next in Home Track" });
+      expect(within(next).getByRole("link")).toHaveAttribute("href", "/lessons/after");
+   });
+
    it("keeps other Problems quiet, below, and never in both places", async () => {
       await show();
       const quiet = screen.getByRole("region", { name: "Related Problems" });

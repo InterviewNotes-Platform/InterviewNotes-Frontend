@@ -15,7 +15,7 @@ import { ReaderControls } from "@/components/prepare/reader/ReaderControls";
 import { lessonPosition } from "@/lib/catalog/curriculum";
 import { isLevelChoiceTrack, levelsOf } from "@/lib/catalog/levelChoice";
 import { contentsOf, knowledgeSupport, lessonRelations, prerequisitesOf, type ContentsEntry } from "@/lib/catalog/lesson";
-import { practiceCandidates } from "@/lib/catalog/practiceStep";
+import { practiceCandidates, practiceRow } from "@/lib/catalog/practiceStep";
 import type { ItemEnrichment, ItemNavigationCore } from "@/lib/catalog/navigation";
 import { catalogEntryHref } from "@/lib/catalog/routes";
 import type { CatalogItem, CatalogOutlineEntry } from "@/lib/catalog/types";
@@ -68,9 +68,14 @@ export function LessonClose({ item, navigation, enrichment }: { item: CatalogIte
    const { home, levels } = levelData(navigation);
    // Another level is offered once, in Other levels; a Next Lesson is offered once, in the close.
    const offeredLessons = levels ? levels.map(({ id }) => id) : home?.nextLesson ? [home.nextLesson.id] : [];
-   // The Practice ids are the candidates the enrichment reads detail for, decided by the core data alone (the same
-   // pure computation the enrichment loader runs), so the exclusion here never waits for those reads.
-   const practiceIds = practiceCandidates(home?.track ?? null, navigation.id, navigation.relations, prerequisitesOf(navigation.relations).map(({ entry }) => entry.id)).map(({ id }) => id);
+   // The Practice candidates are decided by the core data alone (the same pure computation the enrichment loader
+   // runs), so neither the exclusion nor the rows themselves ever wait for the enrichment's reads: without it the
+   // rows render degraded — every link, title, access mark and the placement/prerequisite relevance, missing only
+   // the shared-Knowledge clause and any metadata the relations never carried (R-24). Nothing a reader without
+   // JavaScript is owed is held back.
+   const candidates = practiceCandidates(home?.track ?? null, navigation.id, navigation.relations, prerequisitesOf(navigation.relations).map(({ entry }) => entry.id));
+   const practiceIds = candidates.map(({ id }) => id);
+   const practiceRows = enrichment?.practice ?? candidates.map((candidate) => practiceRow(candidate, null, null));
    const related = lessonRelations(navigation.relations, [...offeredLessons, ...practiceIds]);
    const { blocks } = lessonContents(item);
    // The summaries the body offers in context are not repeated in Related Knowledge (S-KNW-6).
@@ -91,7 +96,7 @@ export function LessonClose({ item, navigation, enrichment }: { item: CatalogIte
                )
             ) : null}
             <RelationGroup id="lesson_related_knowledge" label="Related Knowledge" rows={related.knowledge} withSummary summaryOffered={offered} />
-            <PracticeTransition problems={enrichment?.practice ?? []} />
+            <PracticeTransition problems={practiceRows} />
             <RelationGroup id="lesson_related_problems" label="Related Problems" rows={related.problems} />
             {home ? <CurriculumBlock placement={{ ...home, previousLesson: null }} position={position} /> : null}
             {home && !levels ? <PreviousInTrack placement={home} /> : null}
