@@ -110,4 +110,50 @@ describe("LazyProblemPage", () => {
       await waitFor(() => expect(screen.getByRole("status").textContent).toContain("could not be loaded"));
       expect(screen.getByTestId("sections").textContent).toBe("prompt");
    });
+
+   describe("onopen variant", () => {
+      let observers: { callback: IntersectionObserverCallback; elements: Element[] }[];
+      class MockIntersectionObserver {
+         constructor(callback: IntersectionObserverCallback) {
+            observers.push({ callback, elements: [] });
+         }
+         observe(element: Element) {
+            observers[observers.length - 1]?.elements.push(element);
+         }
+         unobserve() {}
+         disconnect() {}
+      }
+      const intersect = () => {
+         for (const observer of observers) {
+            observer.callback([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+         }
+      };
+
+      beforeEach(() => {
+         observers = [];
+         vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+      });
+
+      it("reads nothing until the reader's progress reaches the end of the content", async () => {
+         fetchMock.mockImplementation((url: string) => reply(200, { id: url.split("/chunks/")[1].split("?")[0], sections: [section("extra")] }));
+         render(<LazyProblemPage {...props} variant="onopen" />);
+         // Mounted and settled — and not a single chunk has been asked for.
+         await new Promise((resolve) => setTimeout(resolve, 50));
+         expect(fetchMock).not.toHaveBeenCalled();
+         expect(screen.getByTestId("sections").textContent).toBe("prompt");
+         // Reaching the end of the rendered content asks for the first chunk, in spine order.
+         intersect();
+         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+         expect(fetchMock.mock.calls[0][0]).toContain("/chunks/design?");
+      });
+
+      it("loads everything at once when the reader arrives through a deep link", async () => {
+         const originalHash = window.location.hash;
+         window.location.hash = "#design";
+         fetchMock.mockImplementation((url: string) => reply(200, { id: url.split("/chunks/")[1].split("?")[0], sections: [section("extra")] }));
+         render(<LazyProblemPage {...props} variant="onopen" />);
+         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+         window.location.hash = originalHash;
+      });
+   });
 });

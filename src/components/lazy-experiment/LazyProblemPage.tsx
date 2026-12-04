@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ItemNavigationCore } from "@/lib/catalog/navigation";
 import type { CatalogItem, CatalogLazyItem, CatalogSection } from "@/lib/catalog/types";
 import { createClient } from "@/lib/supabase/client";
@@ -67,11 +67,12 @@ export function LazyProblemPage({
    navigation: ItemNavigationCore | null;
    stayOnDeployment: boolean;
    apiUrl: string;
-   variant: "progressive" | "prefetch";
+   variant: "progressive" | "prefetch" | "onopen";
 }) {
    // By chunk id, so a fast later chunk never overtakes a slower earlier one in the composition.
    const [arrived, setArrived] = useState<Record<string, CatalogSection[]>>({});
    const [outcome, setOutcome] = useState<"loading" | "complete" | "stale" | "failed">(manifest.chunks.length === 0 ? "complete" : "loading");
+   const sentinelRef = useRef<HTMLDivElement>(null);
 
    useEffect(() => {
       // No one-shot guard: in development Strict Mode discards the first run, and a blocked replacement would leave
@@ -129,6 +130,60 @@ export function LazyProblemPage({
          setOutcome(state);
          performance.mark(`lazy-chunks-${state}`);
       };
+
+      if (variant === "onopen") {
+         // True on-demand retrieval: nothing is read until the reader's own progress asks for it. A sentinel at the
+         // end of the rendered content is watched; while it is visible the next spine-order chunk is read, one at a
+         // time, so a reader who never scrolls never pays for — and the server never serves — a single chunk. A
+         // reader who reads to the bottom gets the same content as the eager variants, just later and only as fast
+         // as they scroll. Two exceptions load everything at once, because demand cannot be located: a deep link
+         // (the destination may live in any chunk) and printing is explicitly NOT handled — print stays a documented
+         // regression of this experiment.
+         const queue = manifest.chunks.map(({ id }) => id);
+         const requested = new Set<string>();
+         let stopped = false;
+         const loadNext = async (): Promise<void> => {
+            if (stopped || cancelled) return;
+            const id = queue.find((candidate) => !requested.has(candidate));
+            if (!id) return finish("complete");
+            requested.add(id);
+            const result = await readChunk(id);
+            if (result === "stale" || result === "failed") {
+               stopped = true;
+               return finish(result);
+            }
+         };
+         if (window.location.hash) {
+            void (async () => {
+               const results = await Promise.all(manifest.chunks.map(({ id }) => readChunk(id)));
+               finish(results.includes("stale") ? "stale" : results.some((result) => result === "failed") ? "failed" : "complete");
+            })();
+            return () => {
+               cancelled = true;
+            };
+         }
+         const sentinel = sentinelRef.current;
+         if (!sentinel || typeof IntersectionObserver === "undefined") return;
+         let busy = false;
+         const observer = new IntersectionObserver((entries) => {
+            if (!entries.some((entry) => entry.isIntersecting) || busy) return;
+            busy = true;
+            void loadNext().finally(() => {
+               busy = false;
+               // Content grew while the sentinel was already visible: the observer will not fire again for a
+               // continuous intersection, so re-check whether the reader is still at the end.
+               if (!cancelled && !stopped && sentinel.getBoundingClientRect().top < window.innerHeight) {
+                  observer.unobserve(sentinel);
+                  observer.observe(sentinel);
+               }
+            });
+         });
+         observer.observe(sentinel);
+         return () => {
+            cancelled = true;
+            observer.disconnect();
+         };
+      }
 
       (async () => {
          if (variant === "prefetch") {
@@ -188,6 +243,7 @@ export function LazyProblemPage({
             </p>
          ) : null}
          <ProblemPage item={item} navigation={navigation} stayOnDeployment={stayOnDeployment} />
+         <div ref={sentinelRef} aria-hidden="true" data-lazy-sentinel="" />
       </div>
    );
 }
