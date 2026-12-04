@@ -174,7 +174,7 @@ function StoryDetail({ story, graph, client, actions, competencies, questions, q
    const experiences = experiencesOfStory(graph, story.id);
    const linkedIds = new Set(linked.map(({ claim }) => claim.id));
    const experienceIds = new Set(experiences.map((x) => x.id));
-   const candidates = graph.claims.filter((c) => c.status !== "rejected" && !linkedIds.has(c.id) && (experienceIds.size === 0 || experienceIds.has(c.experience_id)));
+   const candidates = graph.claims.filter((c) => c.status === "confirmed" && !linkedIds.has(c.id) && (experienceIds.size === 0 || experienceIds.has(c.experience_id)));
    const [claimToLink, setClaimToLink] = useState("");
    const [confirmDelete, setConfirmDelete] = useState(false);
    const heading = `story-${story.id}`;
@@ -251,7 +251,7 @@ function StoryDetail({ story, graph, client, actions, competencies, questions, q
                   if (claim) void actions.run(() => client.setStoryGraph(story.id, { experience_ids: [...new Set([...experienceIds, claim.experience_id])], claim_ids: [...linkedIds, claim.id] }), "Fact linked.").then(() => setClaimToLink(""));
                }}
             >
-               <Field label="Link a fact" className="min-w-0 flex-1" description={candidates.length ? undefined : "No other facts to link. Add facts on the timeline."}>
+               <Field label="Link a fact" className="min-w-0 flex-1" description={candidates.length ? "Only confirmed facts can be linked." : "No other confirmed facts to link. Add or confirm facts on the timeline."}>
                   <select className={SELECT} value={claimToLink} onChange={(e) => setClaimToLink(e.target.value)} disabled={!candidates.length}>
                      <option value="">Choose a fact</option>
                      {candidates.map((c) => (

@@ -73,14 +73,14 @@ export const questionsOf = (graph: Graph, storyId: string) => graph.story_questi
 
 export const mappingKey = (m: Pick<CompetencyMapping, "framework" | "competency_id">) => `${m.framework}:${m.competency_id}`;
 
-/** Grounded stories with an accepted mapping to the competency. Suggested mappings never count (BV2-I5). */
+/** Grounded, not stale stories with an accepted mapping to the competency. Suggested mappings never count (BV2-I5). */
 export function storiesFor(graph: Graph, competency: Pick<Competency, "framework" | "id">): Story[] {
    const ids = new Set(
       graph.mappings
          .filter((m) => m.accepted && m.framework === competency.framework && m.competency_id === competency.id)
          .map((m) => m.story_id),
    );
-   return graph.stories.filter((s) => ids.has(s.id) && isGrounded(graph, s.id));
+   return graph.stories.filter((s) => ids.has(s.id) && isGrounded(graph, s.id) && !isStale(graph, s.id));
 }
 
 export function coverageOf(graph: Graph, competency: Pick<Competency, "framework" | "id">): Coverage {

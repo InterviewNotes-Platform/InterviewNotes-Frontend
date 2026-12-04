@@ -3,14 +3,17 @@
  * Stories, export and delete-all are the P7 routes, reached through the P7 client unchanged. Same transport rules as
  * P7: a bearer token per request, `no-store`, no cookies, typed outcomes; no environment, no state.
  *
- * §6 fixes paths and request fields, not response bodies. The graph read is checked strictly; graph writes are read
- * as accepted on any 2xx and the caller rereads the graph, so no write response shape is assumed.
+ * The graph read is `GET /graph` (checked strictly against the backend `GraphOut`) joined with the P7 story rows the
+ * editor needs. Writes are read as accepted on any 2xx and the caller rereads the graph; no write body is parsed.
  */
 import { createPrepClient, type PrepClientConfig } from "@/lib/prep/client";
-import { isRecord, readIssues } from "@/lib/prep/guards";
-import type { PrepResult } from "@/lib/prep/types";
+import { isRecord } from "@/lib/prep/guards";
+import type { FieldIssue, PrepResult } from "@/lib/prep/types";
 
-import { isGraph } from "./guards";
+import type { Story } from "@/lib/prep/types";
+
+import { isGraphOut } from "./guards";
+import { toGraph } from "./graphOut";
 import type {
    ClaimCorrection,
    ClaimCreate,
@@ -19,6 +22,7 @@ import type {
    ExperienceUpdate,
    Framework,
    Graph,
+   GraphOut,
    MappingCreate,
    QuestionCreate,
    StoryGraphInput,
@@ -30,15 +34,23 @@ export type BehavioralClientConfig = PrepClientConfig;
 
 type Reader<T> = (response: Response) => Promise<{ value: T } | null>;
 
-const graphReader: Reader<Graph> = async (response) => {
+const STORY_PAGE = 100;
+
+const graphReader: Reader<GraphOut> = async (response) => {
    try {
       const body: unknown = await response.json();
-      return isGraph(body) ? { value: body } : null;
+      return isGraphOut(body) ? { value: body } : null;
    } catch {
       return null;
    }
 };
 const accepted: Reader<void> = async () => ({ value: undefined });
+
+/** `validation_error` fields; V2 adds reasons beyond P7's (e.g. `not_confirmed`, spec §6), so any string reason is kept. */
+function readIssues(value: unknown): FieldIssue[] | null {
+   if (!Array.isArray(value) || !value.every((f) => isRecord(f) && typeof f.field === "string" && typeof f.reason === "string")) return null;
+   return value.map((f) => ({ field: f.field, reason: f.reason as FieldIssue["reason"] }));
+}
 const id = encodeURIComponent;
 
 export function createBehavioralClient(config: BehavioralClientConfig) {
@@ -103,11 +115,26 @@ export function createBehavioralClient(config: BehavioralClientConfig) {
       return result ? { status: "ok", data: result.value } : { status: "unavailable", cause: "malformed" };
    }
 
+   async function allStories(): Promise<PrepResult<Story[]>> {
+      const rows: Story[] = [];
+      for (let offset = 0; ; offset += STORY_PAGE) {
+         const page = await p7.listStories({ limit: STORY_PAGE, offset });
+         if (page.status !== "ok") return page;
+         rows.push(...page.data.items);
+         if (!page.data.items.length || rows.length >= page.data.total) return { status: "ok", data: rows };
+      }
+   }
+
    const story = (storyId: string) => `/stories/${id(storyId)}`;
    const mapping = (storyId: string, framework: Framework, competencyId: string) => `${story(storyId)}/mappings/${id(framework)}/${id(competencyId)}`;
 
    return {
-      getGraph: (): Promise<PrepResult<Graph>> => call("GET", "/graph", graphReader),
+      getGraph: async (): Promise<PrepResult<Graph>> => {
+         const [out, stories] = await Promise.all([call("GET", "/graph", graphReader), allStories()]);
+         if (out.status !== "ok") return out;
+         if (stories.status !== "ok") return stories;
+         return { status: "ok", data: toGraph(out.data, stories.data) };
+      },
 
       createExperience: (body: ExperienceCreate): Promise<PrepResult<void>> => call("POST", "/experiences", accepted, body),
       updateExperience: (experienceId: string, body: ExperienceUpdate): Promise<PrepResult<void>> =>

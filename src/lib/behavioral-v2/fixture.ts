@@ -21,8 +21,6 @@ export function sampleGraph(): Graph {
             summary: "Synthetic example role for trying the flow.",
             status: "active",
             version: 1,
-            created_at: at(0),
-            updated_at: at(0),
          },
          {
             id: "exp-sample-migration",
@@ -34,8 +32,6 @@ export function sampleGraph(): Graph {
             summary: "",
             status: "active",
             version: 1,
-            created_at: at(1),
-            updated_at: at(1),
          },
       ],
       claims: [
@@ -114,11 +110,7 @@ function claim(
       status,
       provenance,
       sensitivity,
-      source_excerpt: provenance === "manual" ? null : text,
       confirmed_at: status === "confirmed" ? at(minute) : null,
-      ai_usage_event_id: null,
       version: 1,
-      created_at: at(minute),
-      updated_at: at(minute),
    };
 }

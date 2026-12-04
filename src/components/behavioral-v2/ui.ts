@@ -40,6 +40,7 @@ const REASON: Record<string, string> = {
    invalid_format: "has the wrong format",
    invalid_value: "is not allowed",
    unknown_field: "is not accepted",
+   not_confirmed: "must be confirmed facts only",
 };
 
 /** What a failed call means for the user. A failed write is never reported as saved. */

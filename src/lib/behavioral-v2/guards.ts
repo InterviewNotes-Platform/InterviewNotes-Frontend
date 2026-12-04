@@ -9,6 +9,9 @@ import {
    SENSITIVITIES,
    type Claim,
    type CompetencyMapping,
+   type CoverageOut,
+   type GraphOut,
+   type GraphOutStory,
    type Experience,
    type Graph,
    type StoryClaim,
@@ -37,9 +40,7 @@ export function isExperience(v: unknown): v is Experience {
       (v.ended_on === null || isMonth(v.ended_on)) &&
       isString(v.summary) &&
       (v.status === "active" || v.status === "archived") &&
-      isVersion(v.version) &&
-      isString(v.created_at) &&
-      isString(v.updated_at)
+      isVersion(v.version)
    );
 }
 
@@ -54,13 +55,9 @@ export function isClaim(v: unknown): v is Claim {
       oneOf(CLAIM_STATUSES)(v.status) &&
       oneOf(PROVENANCES)(v.provenance) &&
       oneOf(SENSITIVITIES)(v.sensitivity) &&
-      isNullableString(v.source_excerpt) &&
       isNullableString(v.confirmed_at) &&
       (v.status === "confirmed") === (v.confirmed_at !== null) &&
-      isNullableString(v.ai_usage_event_id) &&
-      isVersion(v.version) &&
-      isString(v.created_at) &&
-      isString(v.updated_at)
+      isVersion(v.version)
    );
 }
 
@@ -96,6 +93,49 @@ export function isGraph(v: unknown): v is Graph {
       isArrayOf(isStoryClaim)(v.story_claims) &&
       isArrayOf(isMapping)(v.mappings) &&
       isArrayOf(isStoryQuestion)(v.story_questions)
+   );
+}
+
+const isMappingOut = (v: unknown) => isRecord(v) && isMapping({ ...v, story_id: "" });
+const isQuestionOut = (v: unknown) => isRecord(v) && isStoryQuestion({ ...v, story_id: "" });
+const isPins = (v: unknown): v is Record<string, number> => isRecord(v) && Object.values(v).every(isVersion);
+
+function isGraphOutStory(v: unknown): v is GraphOutStory {
+   return (
+      isRecord(v) &&
+      isString(v.story_id) &&
+      isString(v.title) &&
+      Array.isArray(v.experience_ids) &&
+      v.experience_ids.every(isString) &&
+      isPins(v.claim_pins) &&
+      typeof v.stale === "boolean" &&
+      typeof v.grounded === "boolean" &&
+      Array.isArray(v.mappings) &&
+      v.mappings.every(isMappingOut) &&
+      Array.isArray(v.questions) &&
+      v.questions.every(isQuestionOut)
+   );
+}
+
+const isCoverageOut = (v: unknown): v is CoverageOut =>
+   isRecord(v) &&
+   oneOf(FRAMEWORKS)(v.framework) &&
+   isString(v.competency_id) &&
+   (v.status === "covered" || v.status === "thin" || v.status === "gap") &&
+   Array.isArray(v.story_ids) &&
+   v.story_ids.every(isString);
+
+/** `GET /me/prep/graph`: every claim must sit under the experience it names. */
+export function isGraphOut(v: unknown): v is GraphOut {
+   return (
+      isRecord(v) &&
+      Array.isArray(v.experiences) &&
+      v.experiences.every((e) => {
+         const claims = isRecord(e) ? e.claims : undefined;
+         return isExperience(e) && Array.isArray(claims) && claims.every((c) => isClaim(c) && c.experience_id === e.id);
+      }) &&
+      isArrayOf(isGraphOutStory)(v.stories) &&
+      isArrayOf(isCoverageOut)(v.coverage)
    );
 }
 

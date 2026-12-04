@@ -1,0 +1,89 @@
+{
+  "experiences": [
+    {
+      "id": "a9c9196b-2009-45f2-8dda-8e079bc623a4",
+      "kind": "role",
+      "title": "Payments platform",
+      "organization": "",
+      "started_on": "2023-04",
+      "ended_on": null,
+      "summary": "",
+      "status": "active",
+      "version": 1,
+      "claims": [
+        {
+          "id": "bd4464bc-560d-459c-9153-3b20195ae26e",
+          "experience_id": "a9c9196b-2009-45f2-8dda-8e079bc623a4",
+          "kind": "action",
+          "text": "Proposed the rollback",
+          "status": "confirmed",
+          "provenance": "manual",
+          "sensitivity": "normal",
+          "confirmed_at": "2026-12-04T10:40:27.590338",
+          "version": 2
+        },
+        {
+          "id": "ef3d5b48-bbb7-4192-8df3-1c86b298994b",
+          "experience_id": "a9c9196b-2009-45f2-8dda-8e079bc623a4",
+          "kind": "metric",
+          "text": "p99 back under 400 ms",
+          "status": "confirmed",
+          "provenance": "manual",
+          "sensitivity": "normal",
+          "confirmed_at": "2026-12-04T10:40:27.585301",
+          "version": 2
+        },
+        {
+          "id": "9f0a5834-d88b-48ab-89ae-e8389acbc8ed",
+          "experience_id": "a9c9196b-2009-45f2-8dda-8e079bc623a4",
+          "kind": "scope",
+          "text": "Owned two teams",
+          "status": "rejected",
+          "provenance": "manual",
+          "sensitivity": "normal",
+          "confirmed_at": null,
+          "version": 2
+        }
+      ]
+    }
+  ],
+  "stories": [
+    {
+      "story_id": "321fbbd6-0ac6-4283-a9fe-a1c0a98c81e7",
+      "title": "Calling the rollback",
+      "experience_ids": [
+        "a9c9196b-2009-45f2-8dda-8e079bc623a4"
+      ],
+      "claim_pins": {
+        "bd4464bc-560d-459c-9153-3b20195ae26e": 2,
+        "ef3d5b48-bbb7-4192-8df3-1c86b298994b": 1
+      },
+      "stale": true,
+      "grounded": true,
+      "mappings": [
+        {
+          "framework": "amazon_lp",
+          "competency_id": "alp-ownership",
+          "strength": "primary",
+          "origin": "user",
+          "accepted": true
+        }
+      ],
+      "questions": [
+        {
+          "content_id": "lesson.behavioral-prep-sde-1",
+          "question_id": "being-stuck",
+          "question_snapshot": "Tell me about a time you were stuck."
+        }
+      ]
+    }
+  ],
+  "coverage": [
+    {
+      "framework": "amazon_lp",
+      "competency_id": "alp-ownership",
+      "status": "gap",
+      "story_ids": []
+    }
+  ]
+}

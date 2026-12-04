@@ -6,7 +6,8 @@
 import type { Story } from "@/lib/prep/types";
 
 import { COMPETENCY_ID } from "./competencies";
-import { EMPTY_GRAPH } from "./derive";
+import { EMPTY_GRAPH, coverageOf, isGrounded, isStale, mappingKey, storiesFor } from "./derive";
+import { toGraphOutRows } from "./graphOut";
 import {
    CLAIM_KINDS,
    EXPERIENCE_KINDS,
@@ -98,7 +99,6 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       const summary = text(body, "summary", 2000, false, issues) ?? "";
       if (started && ended && ended < started) issues.push({ field: "ended_on", reason: "invalid_value" });
       if (issues.length || !kind || !title || !started) return invalid(issues);
-      const t = now();
       const row: Experience = {
          id: newId("exp"),
          kind,
@@ -109,8 +109,6 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          summary,
          status: "active",
          version: 1,
-         created_at: t,
-         updated_at: t,
       };
       graph.experiences.push(row);
       return changed(201, row);
@@ -141,7 +139,6 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          ...(summary !== undefined && { summary }),
          ...(status && { status }),
          version: row.version + 1,
-         updated_at: now(),
       });
       return changed(200, row);
    }
@@ -169,7 +166,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       const kind = oneOf(body, "kind", CLAIM_KINDS, true, issues);
       const claimText = text(body, "text", 2000, true, issues);
       const sensitivity = oneOf(body, "sensitivity", SENSITIVITIES, false, issues) ?? "normal";
-      const excerpt = body.source_excerpt == null ? null : (text(body, "source_excerpt", 200, false, issues) ?? null);
+      if (body.source_excerpt != null) text(body, "source_excerpt", 200, false, issues);
       if (body.confirm !== undefined && typeof body.confirm !== "boolean") issues.push({ field: "confirm", reason: "invalid_value" });
       if (issues.length || !kind || !claimText) return invalid(issues);
       const t = now();
@@ -182,12 +179,8 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          status: confirmed ? "confirmed" : "suggested",
          provenance: "manual",
          sensitivity,
-         source_excerpt: excerpt,
          confirmed_at: confirmed ? t : null,
-         ai_usage_event_id: null,
          version: 1,
-         created_at: t,
-         updated_at: t,
       };
       graph.claims.push(row);
       return changed(201, row);
@@ -212,7 +205,6 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          text: edited ?? row.text,
          confirmed_at: decision === "confirm" ? t : null,
          version: row.version + 1,
-         updated_at: t,
       });
       // Confirming an unchanged suggestion is not a correction: no story goes stale over it.
       if (!contentChanged) for (const l of graph.story_claims) if (l.claim_id === row.id) l.claim_version = row.version;
@@ -229,7 +221,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       if (v !== row.version) return conflict(row.version);
       if (row.status !== "confirmed") return invalid([{ field: "status", reason: "invalid_value" }]);
       revisions.push({ claim_id: row.id, claim_version: row.version, kind: row.kind, text: row.text, status: row.status });
-      Object.assign(row, { text: edited, version: row.version + 1, updated_at: now() });
+      Object.assign(row, { text: edited, version: row.version + 1 });
       return changed(200, row);
    }
 
@@ -248,7 +240,6 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          status: latest.status,
          confirmed_at: latest.status === "confirmed" ? (row.confirmed_at ?? t) : null,
          version: row.version + 1,
-         updated_at: t,
       });
       return changed(200, row);
    }
@@ -295,9 +286,11 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       if (!experienceIds) issues.push({ field: "experience_ids", reason: "invalid_value" });
       if (!claimIds) issues.push({ field: "claim_ids", reason: "invalid_value" });
       if (issues.length || !experienceIds || !claimIds) return invalid(issues);
-      if (experienceIds.some((e) => !graph.experiences.some((x) => x.id === e))) return invalid([{ field: "experience_ids", reason: "invalid_value" }]);
+      if (experienceIds.some((e) => !graph.experiences.some((x) => x.id === e))) return notFound();
       const claims = claimIds.map((c) => graph.claims.find((x) => x.id === c));
-      if (claims.some((c) => !c || c.status === "rejected")) return invalid([{ field: "claim_ids", reason: "invalid_value" }]);
+      if (claims.some((c) => !c)) return notFound();
+      // R-50 (spec §6): only confirmed facts can be linked.
+      if (claims.some((c) => c!.status !== "confirmed")) return invalid([{ field: "claim_ids", reason: "not_confirmed" }]);
       const before = new Map(graph.story_claims.filter((l) => l.story_id === storyId).map((l) => [l.claim_id, l.claim_version]));
       graph.story_claims = [
          ...graph.story_claims.filter((l) => l.story_id !== storyId),
@@ -327,11 +320,30 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       return { format_version: nonEmpty ? 2 : 1, exported_at: now(), preference: null, stories, answers: [], links: [], ai_consent: [], ...(nonEmpty && { behavioral_v2: v2 }) };
    }
 
-   async function handle(method: string, path: string, body: Body): Promise<Response> {
+   /** `GET /graph` as the backend sends it, with `stale`, `grounded` and `coverage` from the shared derivations. */
+   function graphOut() {
+      const rows = toGraphOutRows(graph);
+      const mapped = new Map(graph.mappings.filter((m) => m.accepted).map((m) => [mappingKey(m), m]));
+      return {
+         ...rows,
+         stories: rows.stories.map((s) => ({ ...s, stale: isStale(graph, s.story_id), grounded: isGrounded(graph, s.story_id) })),
+         coverage: [...mapped.values()].map(({ framework, competency_id }) => {
+            const c = { framework, id: competency_id };
+            return { framework, competency_id, status: coverageOf(graph, c), story_ids: storiesFor(graph, c).map((x) => x.id) };
+         }),
+      };
+   }
+
+   async function handle(method: string, path: string, body: Body, query: URLSearchParams): Promise<Response> {
       const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
       const [a, b, c, d, e] = parts;
 
-      if (method === "GET" && a === "graph" && parts.length === 1) return json(200, graph);
+      if (method === "GET" && a === "graph" && parts.length === 1) return json(200, graphOut());
+      if (method === "GET" && a === "stories" && parts.length === 1) {
+         const limit = Number(query.get("limit") ?? 50);
+         const offset = Number(query.get("offset") ?? 0);
+         return json(200, { items: graph.stories.slice(offset, offset + limit), total: graph.stories.length, limit, offset });
+      }
       if (method === "GET" && a === "export" && parts.length === 1) return json(200, exportDocument());
       if (method === "POST" && a === "delete-all" && parts.length === 1) {
          if (body.confirm !== "delete-all") return invalid([{ field: "confirm", reason: "invalid_value" }]);
@@ -464,7 +476,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
             return invalid([{ field: "body", reason: "invalid_format" }]);
          }
       }
-      return handle((init?.method ?? "GET").toUpperCase(), url.pathname.slice(prefix.length), body);
+      return handle((init?.method ?? "GET").toUpperCase(), url.pathname.slice(prefix.length), body, url.searchParams);
    };
 
    return { fetch: fakeFetch, snapshot: () => clone(graph) };

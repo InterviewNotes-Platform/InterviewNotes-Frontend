@@ -110,12 +110,13 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(screen.getByRole("button", { name: /Sample: Fraud vendor/ }));
       const article = screen.getByRole("article", { name: "Sample: Fraud vendor negotiation" });
       expect(within(article).getByText(/Confidential · hidden from prep/)).toBeInTheDocument();
-      type(within(article).getByLabelText("Link a fact"), "clm-s4");
-      await click(within(article).getByRole("button", { name: "Link fact" }));
+      expect(within(within(article).getByLabelText("Link a fact")).queryByRole("option", { name: /Reduced on-call pages/ })).toBeNull();
       await click(screen.getByRole("tab", { name: /Timeline/ }));
       await click(screen.getByRole("button", { name: "Confirm: Reduced on-call pages for the ledger service." }));
       await click(screen.getByRole("tab", { name: /Story map/ }));
       await click(screen.getByRole("button", { name: /Sample: Fraud vendor/ }));
+      type(within(screen.getByRole("article", { name: "Sample: Fraud vendor negotiation" })).getByLabelText("Link a fact"), "clm-s4");
+      await click(within(screen.getByRole("article", { name: "Sample: Fraud vendor negotiation" })).getByRole("button", { name: "Link fact" }));
       const vendor = screen.getByRole("article", { name: "Sample: Fraud vendor negotiation" });
       type(within(vendor).getByLabelText("Competency"), "ownership");
       await click(within(vendor).getByRole("button", { name: "Map" }));

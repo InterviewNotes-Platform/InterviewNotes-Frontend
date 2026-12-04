@@ -1,7 +1,7 @@
 /**
- * Wire shapes of the Behavioral V2 Level 1 API (specs `behavioral-v2/spec.md` §2 and §6; column names as in the backend
- * candidate schema). §6 sketches paths only, so the response bodies here are this client's assumption: snake_case rows
- * as stored, without `user_id`. The story row is the P7 `prep_story` row unchanged (`Story` from `@/lib/prep/types`).
+ * Behavioral V2 Level 1 shapes (specs `behavioral-v2/spec.md` §2 and §6). `GraphOut` is the `GET /me/prep/graph` body as
+ * the backend sends it (WS4 sample, backend 1fa80b3); `Graph` is the flat working model the UI derives from, built from
+ * `GraphOut` joined with the P7 `prep_story` rows (`Story` from `@/lib/prep/types`) that the story editor needs.
  */
 import type { Story } from "@/lib/prep/types";
 
@@ -31,8 +31,6 @@ export type Experience = {
    summary: string;
    status: "active" | "archived";
    version: number;
-   created_at: string;
-   updated_at: string;
 };
 
 /** The unit of fact. Only `manual` may be created `confirmed`; `confirmed_at` is set exactly when `status` is `confirmed`. */
@@ -44,12 +42,9 @@ export type Claim = {
    status: ClaimStatus;
    provenance: Provenance;
    sensitivity: Sensitivity;
-   source_excerpt: string | null;
+   /** ISO 8601; the backend may send it with or without an offset. */
    confirmed_at: string | null;
-   ai_usage_event_id: string | null;
    version: number;
-   created_at: string;
-   updated_at: string;
 };
 
 export type StoryExperience = { story_id: string; experience_id: string };
@@ -65,7 +60,23 @@ export type CompetencyMapping = {
 };
 export type StoryQuestion = { story_id: string; content_id: string; question_id: string; question_snapshot: string };
 
-/** `GET /me/prep/graph`. */
+export type GraphOutStory = {
+   story_id: string;
+   title: string;
+   experience_ids: string[];
+   /** Claim ID → the claim version the story was last reviewed against, in link order. */
+   claim_pins: Record<string, number>;
+   stale: boolean;
+   grounded: boolean;
+   mappings: Omit<CompetencyMapping, "story_id">[];
+   questions: Omit<StoryQuestion, "story_id">[];
+};
+export type CoverageOut = { framework: Framework; competency_id: string; status: "covered" | "thin" | "gap"; story_ids: string[] };
+
+/** `GET /me/prep/graph`, as sent. */
+export type GraphOut = { experiences: (Experience & { claims: Claim[] })[]; stories: GraphOutStory[]; coverage: CoverageOut[] };
+
+/** The working model: `GraphOut` flattened, with each story's P7 row. */
 export type Graph = {
    experiences: Experience[];
    claims: Claim[];

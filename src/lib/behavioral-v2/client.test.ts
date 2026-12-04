@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { captureSuggestions, suggestMappings } from "./capture";
+import graphOutSample from "./graphout-sample.json";
 import { createBehavioralClient } from "./client";
 import { coverageOf, deletionImpact, isGrounded, isStale, prepFacts, readiness } from "./derive";
 import { createFakeBehavioralApi } from "./fake";
@@ -99,14 +100,48 @@ describe("Behavioral V2 client over the fake", () => {
       ok(await client.correctClaim("clm-s2", { expected_version: 1, text: "p99 dropped to 310 ms." }));
       g = ok(await client.getGraph());
       expect(isStale(g, "sty-sample-migration")).toBe(true);
-      ok(await client.setStoryGraph("sty-sample-migration", { experience_ids: ["exp-sample-migration"], claim_ids: [...linked, "clm-s3"] }));
+      expect(coverageOf(g, { framework: "general", id: "ownership" })).toBe("gap");
+      ok(await client.setStoryGraph("sty-sample-migration", { experience_ids: ["exp-sample-migration"], claim_ids: [...linked, "clm-s5"] }));
       expect(fetch.mock.calls.at(-1)?.[0]).toBe("http://fake.local/me/prep/stories/sty-sample-migration/graph");
       g = ok(await client.getGraph());
       expect(isStale(g, "sty-sample-migration")).toBe(true);
-      expect(isGrounded(g, "sty-sample-migration")).toBe(false);
+      expect(await client.setStoryGraph("sty-sample-migration", { experience_ids: [], claim_ids: ["clm-s3"] })).toEqual({
+         status: "invalid",
+         fields: [{ field: "claim_ids", reason: "not_confirmed" }],
+      });
+      expect((await client.setStoryGraph("sty-sample-migration", { experience_ids: [], claim_ids: ["clm-nope"] })).status).toBe("notFound");
       ok(await client.reviewStory("sty-sample-migration"));
       expect(isStale(ok(await client.getGraph()), "sty-sample-migration")).toBe(false);
       expect((await client.setStoryGraph("sty-sample-migration", { experience_ids: [], claim_ids: ["clm-s6"] })).status).toBe("invalid");
+   });
+
+   it("parses the backend GraphOut sample, joins P7 story rows, and derives the same stale/grounded/coverage", async () => {
+      const story = { ...sampleGraph().stories[0], id: graphOutSample.stories[0].story_id, title: graphOutSample.stories[0].title };
+      const respond = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+      const fetch = vi.fn(async (input: RequestInfo | URL) => {
+         const url = new URL(String(input));
+         if (url.pathname === "/me/prep/graph") return respond(graphOutSample);
+         if (url.pathname === "/me/prep/stories") return respond({ items: [story], total: 1, limit: 100, offset: 0 });
+         return new Response(null, { status: 404 });
+      });
+      const client = createBehavioralClient({ baseUrl: "https://api.test", getAccessToken: async () => "t", fetch });
+      const g = ok(await client.getGraph());
+      expect(g.claims.map((c) => c.status)).toEqual(["confirmed", "confirmed", "rejected"]);
+      expect(g.story_claims.map((l) => [l.claim_version, l.position])).toEqual([[2, 0], [1, 1]]);
+      expect(g.story_questions[0]).toMatchObject({ story_id: story.id, question_snapshot: "Tell me about a time you were stuck." });
+      const out = graphOutSample.stories[0];
+      expect(isStale(g, story.id)).toBe(out.stale);
+      expect(isGrounded(g, story.id)).toBe(out.grounded);
+      expect(coverageOf(g, { framework: "amazon_lp", id: "alp-ownership" })).toBe(graphOutSample.coverage[0].status);
+
+      const tz = structuredClone(graphOutSample);
+      tz.experiences[0].claims[0].confirmed_at = "2026-12-04T10:40:27.590338+00:00";
+      fetch.mockImplementationOnce(async () => respond(tz));
+      expect((await client.getGraph()).status).toBe("ok");
+      const moved = structuredClone(graphOutSample);
+      moved.experiences[0].claims[0].experience_id = "elsewhere";
+      fetch.mockImplementationOnce(async () => respond(moved));
+      expect(await client.getGraph()).toEqual({ status: "unavailable", cause: "malformed" });
    });
 
    it("counts only accepted mappings on grounded stories toward coverage", async () => {
