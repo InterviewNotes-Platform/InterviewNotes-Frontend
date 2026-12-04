@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { PageContainer } from "@/components/layout/PageContainer";
-import { BehavioralWorkspace, VIEWS, type View } from "@/components/behavioral-v2/BehavioralWorkspace";
+import { BehavioralWorkspace } from "@/components/behavioral-v2/BehavioralWorkspace";
+import { VIEWS, type View } from "@/components/behavioral-v2/views";
 import { behavioralCatalog } from "@/lib/behavioral-v2/catalog";
 import { behavioralV2Enabled, behavioralV2Source } from "@/lib/behavioral-v2/flag";
 import { prepEnabled } from "@/lib/prep-flag";

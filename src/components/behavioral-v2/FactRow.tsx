@@ -22,8 +22,8 @@ export function ConfidentialBadge() {
 }
 
 /**
- * One fact with its decision controls. A suggestion offers Confirm, Edit and confirm, and Not accurate; a confirmed fact
- * offers Correct (a new version: linked stories are flagged for review) and Not accurate. Nothing changes without a click.
+ * One fact with its controls. A suggestion offers Confirm, Edit and confirm, and Not accurate (`/decision`); a confirmed
+ * fact offers Correct and one-step Undo (`/correct`, `/undo`: a new version, so linked stories are flagged for review).
  */
 export function FactRow({ claim, client, actions }: { claim: Claim; client: BehavioralClient; actions: GraphActions }) {
    const [editing, setEditing] = useState(false);
@@ -32,22 +32,38 @@ export function FactRow({ claim, client, actions }: { claim: Claim; client: Beha
    const suggested = claim.status === "suggested";
    const rejected = claim.status === "rejected";
 
+   const done = () => {
+      setEditing(false);
+      requestAnimationFrame(() => {
+         const row = document.getElementById(`fact-${claim.id}`);
+         (row?.getClientRects().length ? row : document.getElementById(`exp-${claim.experience_id}-card`))?.focus();
+      });
+   };
    const decide = async (decision: "confirm" | "reject", edit?: { text: string; kind: ClaimKind }) => {
       const result = await actions.run(
-         () => client.decideClaim(claim.id, { decision, version: claim.version, ...(edit ?? {}) }),
-         decision === "reject" ? "Marked not accurate. It will not be used." : edit && claim.status === "confirmed" ? "Fact corrected. Stories using it are flagged for review." : "Fact confirmed.",
+         () => client.decideClaim(claim.id, { decision, expected_version: claim.version, ...(edit ?? {}) }),
+         decision === "reject" ? "Marked not accurate. It will not be used." : "Fact confirmed.",
       );
-      if (result.status === "ok") setEditing(false);
+      if (result.status === "ok") done();
+   };
+   const correct = async (edit: { text: string; kind: ClaimKind }) => {
+      const result = await actions.run(() => client.correctClaim(claim.id, { expected_version: claim.version, ...edit }), "Fact corrected. Stories using it are flagged for review.");
+      if (result.status === "ok") done();
+   };
+   const undo = async () => {
+      const result = await actions.run(() => client.undoClaim(claim.id, claim.version), "Last change undone. Stories using it are flagged for review.");
+      if (result.status === "invalid") actions.announce("error", "Nothing to undo: this fact has not been corrected.");
+      if (result.status === "ok") done();
    };
 
    return (
-      <li className={cn("rounded-lg border p-3", suggested ? "border-dashed border-[var(--primary-text)]/50" : "border-border", rejected && "opacity-75")}>
+      <li id={`fact-${claim.id}`} tabIndex={-1} className={cn("rounded-lg border p-3 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", suggested ? "border-dashed border-[var(--primary-text)]/50" : "border-border", rejected && "opacity-75")}>
          {editing ? (
             <form
                className="space-y-3"
                onSubmit={(event) => {
                   event.preventDefault();
-                  void decide("confirm", { text: text.trim(), kind });
+                  void (suggested ? decide("confirm", { text: text.trim(), kind }) : correct({ text: text.trim(), kind }));
                }}
             >
                <Field label="Fact, in your words" required>
@@ -87,29 +103,31 @@ export function FactRow({ claim, client, actions }: { claim: Claim; client: Beha
                   <Badge variant="secondary">{CLAIM_KIND_LABEL[claim.kind]}</Badge>
                   <Badge variant={claim.status === "confirmed" ? "default" : "outline"}>{STATUS_LABEL[claim.status]}</Badge>
                   {claim.sensitivity === "confidential" ? <ConfidentialBadge /> : null}
-                  <span className="text-muted-foreground text-xs">{claim.provenance === "manual" ? "Typed by you" : "Suggested from your notes"}</span>
+                  <span className="text-muted-foreground text-xs">{claim.provenance !== "manual" ? "Suggested, not yet yours" : suggested ? "From your notes" : "Typed by you"}</span>
                </div>
-               <div className="mt-3 flex flex-wrap gap-2">
-                  {suggested ? (
-                     <Button size="sm" disabled={actions.busy} onClick={() => void decide("confirm")} aria-label={`Confirm: ${claim.text}`}>
-                        Confirm
-                     </Button>
-                  ) : null}
-                  {rejected ? (
-                     <Button size="sm" variant="outline" disabled={actions.busy} onClick={() => void decide("confirm")} aria-label={`Confirm instead: ${claim.text}`}>
-                        Confirm instead
-                     </Button>
-                  ) : (
+               {rejected ? (
+                  <p className="text-muted-foreground mt-2 text-xs">Not used anywhere. Removed for good after 30 days.</p>
+               ) : (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                     {suggested ? (
+                        <Button size="sm" disabled={actions.busy} onClick={() => void decide("confirm")} aria-label={`Confirm: ${claim.text}`}>
+                           Confirm
+                        </Button>
+                     ) : null}
                      <Button size="sm" variant="outline" disabled={actions.busy} onClick={() => setEditing(true)} aria-label={`${suggested ? "Edit" : "Correct"}: ${claim.text}`}>
                         {suggested ? "Edit and confirm" : "Correct"}
                      </Button>
-                  )}
-                  {!rejected ? (
-                     <Button size="sm" variant="ghost" disabled={actions.busy} onClick={() => void decide("reject")} aria-label={`Not accurate: ${claim.text}`}>
-                        Not accurate
-                     </Button>
-                  ) : null}
-               </div>
+                     {suggested ? (
+                        <Button size="sm" variant="ghost" disabled={actions.busy} onClick={() => void decide("reject")} aria-label={`Not accurate: ${claim.text}`}>
+                           Not accurate
+                        </Button>
+                     ) : (
+                        <Button size="sm" variant="ghost" disabled={actions.busy} onClick={() => void undo()} aria-label={`Undo last change: ${claim.text}`}>
+                           Undo last change
+                        </Button>
+                     )}
+                  </div>
+               )}
             </>
          )}
       </li>

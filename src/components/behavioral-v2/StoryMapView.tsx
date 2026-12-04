@@ -20,7 +20,7 @@ import {
    questionsOf,
    timeline,
 } from "@/lib/behavioral-v2/derive";
-import { FRAMEWORKS, type Competency, type Framework, type Graph, type MappingInput, type QuestionOption } from "@/lib/behavioral-v2/types";
+import { FRAMEWORKS, type Competency, type Framework, type Graph, type MappingCreate, type QuestionOption } from "@/lib/behavioral-v2/types";
 import type { FieldIssue, Story } from "@/lib/prep/types";
 import { cn } from "@/lib/utils";
 import { ConfidentialBadge } from "./FactRow";
@@ -34,7 +34,6 @@ type Props = {
    competencies: readonly Competency[];
    questions: readonly QuestionOption[];
    /** The offline mapping helper runs only over the fake adapter until the AI gate is approved. */
-   suggestAvailable: boolean;
    selectedId: string | null;
    onSelect: (storyId: string | null) => void;
    draftExperienceId: string | null;
@@ -140,7 +139,7 @@ function NewStory({ graph, client, actions, draftExperienceId, onCancel, onCreat
             const result = await actions.run(() => client.createStory(createBodyOf(draft)), "Story created.");
             if (result.status === "invalid") setIssues(result.fields);
             if (result.status !== "ok") return;
-            if (experienceId) await actions.run(() => client.linkExperience(result.data.id, experienceId), "Story created from the experience.");
+            if (experienceId) await actions.run(() => client.setStoryGraph(result.data.id, { experience_ids: [experienceId], claim_ids: [] }), "Story created from the experience.");
             onCreated(result.data.id);
          }}
       >
@@ -168,7 +167,7 @@ function NewStory({ graph, client, actions, draftExperienceId, onCancel, onCreat
    );
 }
 
-function StoryDetail({ story, graph, client, actions, competencies, questions, suggestAvailable, onSelect, onOpenExperience }: Props & { story: Story }) {
+function StoryDetail({ story, graph, client, actions, competencies, questions, onSelect, onOpenExperience }: Props & { story: Story }) {
    const linked = linkedClaims(graph, story.id);
    const gaps = groundingGaps(graph, story.id);
    const experiences = experiencesOfStory(graph, story.id);
@@ -231,11 +230,11 @@ function StoryDetail({ story, graph, client, actions, competencies, questions, s
                         </div>
                         <div className="mt-2 flex flex-wrap gap-2">
                            {claim.version > pinned ? (
-                              <Button size="sm" variant="outline" disabled={actions.busy} onClick={() => void actions.run(() => client.linkClaim(story.id, claim.id), "Marked reviewed against the corrected fact.")}>
+                              <Button size="sm" variant="outline" disabled={actions.busy} onClick={() => void actions.run(() => client.reviewStory(story.id), "Marked reviewed against the corrected facts.")}>
                                  Mark reviewed
                               </Button>
                            ) : null}
-                           <Button size="sm" variant="ghost" disabled={actions.busy} onClick={() => void actions.run(() => client.unlinkClaim(story.id, claim.id), "Fact unlinked from the story.")} aria-label={`Unlink: ${claim.text}`}>
+                           <Button size="sm" variant="ghost" disabled={actions.busy} onClick={() => void actions.run(() => client.setStoryGraph(story.id, { experience_ids: [...experienceIds], claim_ids: [...linkedIds].filter((x) => x !== claim.id) }), "Fact unlinked from the story.")} aria-label={`Unlink: ${claim.text}`}>
                               Unlink
                            </Button>
                         </div>
@@ -247,7 +246,8 @@ function StoryDetail({ story, graph, client, actions, competencies, questions, s
                className="flex flex-wrap items-end gap-2"
                onSubmit={(event) => {
                   event.preventDefault();
-                  if (claimToLink) void actions.run(() => client.linkClaim(story.id, claimToLink), "Fact linked.").then(() => setClaimToLink(""));
+                  const claim = graph.claims.find((c) => c.id === claimToLink);
+                  if (claim) void actions.run(() => client.setStoryGraph(story.id, { experience_ids: [...new Set([...experienceIds, claim.experience_id])], claim_ids: [...linkedIds, claim.id] }), "Fact linked.").then(() => setClaimToLink(""));
                }}
             >
                <Field label="Link a fact" className="min-w-0 flex-1" description={candidates.length ? undefined : "No other facts to link. Add facts on the timeline."}>
@@ -268,7 +268,7 @@ function StoryDetail({ story, graph, client, actions, competencies, questions, s
             </form>
          </section>
 
-         <Mappings story={story} graph={graph} client={client} actions={actions} competencies={competencies} suggestAvailable={suggestAvailable} />
+         <Mappings story={story} graph={graph} client={client} actions={actions} competencies={competencies} />
          <Questions story={story} graph={graph} client={client} actions={actions} competencies={competencies} questions={questions} />
 
          <StoryEditor story={story} client={client} actions={actions} />
@@ -329,22 +329,15 @@ function StoryEditor({ story, client, actions }: { story: Story; client: Behavio
    );
 }
 
-function Mappings({
-   story,
-   graph,
-   client,
-   actions,
-   competencies,
-   suggestAvailable,
-}: Pick<Props, "graph" | "client" | "actions" | "competencies" | "suggestAvailable"> & { story: Story }) {
+function Mappings({ story, graph, client, actions, competencies }: Pick<Props, "graph" | "client" | "actions" | "competencies"> & { story: Story }) {
    const mappings = mappingsOf(graph, story.id);
    const label = (framework: Framework, id: string) => competencies.find((c) => c.framework === framework && c.id === id)?.label ?? id;
    const [framework, setFramework] = useState<Framework>("general");
    const [competencyId, setCompetencyId] = useState("");
+   const [hints, setHints] = useState<MappingCreate[] | null>(null);
    const taken = new Set(mappings.map(mappingKey));
    const options = competencies.filter((c) => c.framework === framework && !taken.has(mappingKey({ framework, competency_id: c.id })));
-   const put = (next: MappingInput[], message: string) => actions.run(() => client.putMappings(story.id, next), message);
-   const current = (): MappingInput[] => mappings.map(({ framework, competency_id, strength, origin, accepted }) => ({ framework, competency_id, strength, origin, accepted }));
+   const openHints = (hints ?? []).filter((h) => !taken.has(mappingKey(h)));
    const heading = `map-${story.id}`;
 
    return (
@@ -353,7 +346,7 @@ function Mappings({
             Competencies
          </h4>
          <p className="text-muted-foreground text-sm">Only accepted mappings on grounded stories count toward readiness.</p>
-         {mappings.length ? (
+         {mappings.length || openHints.length ? (
             <ul className="space-y-2">
                {mappings.map((m) => (
                   <li key={mappingKey(m)} className={cn("flex flex-wrap items-center gap-2 rounded-lg border p-2.5", m.accepted ? "border-border" : "border-dashed border-[var(--primary-text)]/50")}>
@@ -370,7 +363,7 @@ function Mappings({
                               size="sm"
                               disabled={actions.busy}
                               aria-label={`Accept mapping: ${label(m.framework, m.competency_id)}`}
-                              onClick={() => void put(current().map((x) => (mappingKey(x) === mappingKey(m) ? { ...x, accepted: true } : x)), "Mapping accepted.")}
+                              onClick={() => void actions.run(() => client.acceptMapping(story.id, m.framework, m.competency_id), "Mapping accepted.")}
                            >
                               Accept
                            </Button>
@@ -381,9 +374,33 @@ function Mappings({
                         variant="ghost"
                         disabled={actions.busy}
                         aria-label={`${m.accepted ? "Remove" : "Dismiss"} mapping: ${label(m.framework, m.competency_id)}`}
-                        onClick={() => void put(current().filter((x) => mappingKey(x) !== mappingKey(m)), m.accepted ? "Mapping removed." : "Suggestion dismissed.")}
+                        onClick={() => void actions.run(() => client.deleteMapping(story.id, m.framework, m.competency_id), m.accepted ? "Mapping removed." : "Suggestion dismissed.")}
                      >
                         {m.accepted ? "Remove" : "Dismiss"}
+                     </Button>
+                  </li>
+               ))}
+               {openHints.map((h) => (
+                  <li key={`hint-${mappingKey(h)}`} className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-[var(--primary-text)]/50 p-2.5">
+                     <span className="min-w-0 flex-1 text-sm">
+                        <span className="font-medium">{label(h.framework, h.competency_id)}</span>{" "}
+                        <span className="text-muted-foreground">· {FRAMEWORK_LABELS[h.framework]} · hint, not saved</span>
+                     </span>
+                     <Button
+                        size="sm"
+                        disabled={actions.busy}
+                        aria-label={`Accept mapping: ${label(h.framework, h.competency_id)}`}
+                        onClick={() => void actions.run(() => client.addMapping(story.id, h), "Mapping accepted.")}
+                     >
+                        Accept
+                     </Button>
+                     <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Dismiss mapping: ${label(h.framework, h.competency_id)}`}
+                        onClick={() => setHints((all) => (all ?? []).filter((x) => mappingKey(x) !== mappingKey(h)))}
+                     >
+                        Dismiss
                      </Button>
                   </li>
                ))}
@@ -394,7 +411,7 @@ function Mappings({
             onSubmit={(event) => {
                event.preventDefault();
                if (!competencyId) return;
-               void put([...current(), { framework, competency_id: competencyId, strength: "primary", origin: "user", accepted: true }], "Mapping added.").then((r) => {
+               void actions.run(() => client.addMapping(story.id, { framework, competency_id: competencyId, strength: "primary" }), "Mapping added.").then((r) => {
                   if (r.status === "ok") setCompetencyId("");
                });
             }}
@@ -429,24 +446,25 @@ function Mappings({
                Map
             </Button>
          </form>
-         {suggestAvailable ? (
-            <Button
-               size="sm"
-               variant="outline"
-               disabled={actions.busy}
-               onClick={() => {
-                  const suggestions = suggestMappings(
-                     linkedClaims(graph, story.id).map(({ claim }) => claim),
-                     competencies,
-                     taken,
-                  );
-                  if (!suggestions.length) actions.announce("status", "No suggestions from this story's confirmed, non-confidential facts.");
-                  else void put([...current(), ...suggestions], `${suggestions.length} suggested ${suggestions.length === 1 ? "mapping" : "mappings"} added. Accept the ones that fit.`);
-               }}
-            >
-               Suggest from confirmed facts
-            </Button>
-         ) : null}
+         <Button
+            size="sm"
+            variant="outline"
+            disabled={actions.busy}
+            onClick={() => {
+               const found = suggestMappings(
+                  linkedClaims(graph, story.id).map(({ claim }) => claim),
+                  competencies,
+                  taken,
+               );
+               setHints(found);
+               actions.announce(
+                  "status",
+                  found.length ? `${found.length} keyword ${found.length === 1 ? "hint" : "hints"}, not saved. Accept the ones that fit.` : "No hints from this story's confirmed, non-confidential facts.",
+               );
+            }}
+         >
+            Hint from confirmed facts
+         </Button>
       </section>
    );
 }
@@ -482,7 +500,7 @@ function Questions({
                         variant="ghost"
                         disabled={actions.busy}
                         aria-label={`Unlink question: ${q.question_snapshot}`}
-                        onClick={() => void actions.run(() => client.unlinkQuestion(story.id, q.content_id, q.question_id), "Question unlinked.")}
+                        onClick={() => void actions.run(() => client.deleteQuestion(story.id, q.content_id, q.question_id), "Question unlinked.")}
                      >
                         Unlink
                      </Button>
@@ -495,7 +513,7 @@ function Questions({
             onSubmit={(event) => {
                event.preventDefault();
                const q = options.find((o) => `${o.content_id}#${o.question_id}` === choice);
-               if (q) void actions.run(() => client.linkQuestion(story.id, q.content_id, q.question_id, q.snapshot), "Question linked.").then(() => setChoice(""));
+               if (q) void actions.run(() => client.addQuestion(story.id, { content_id: q.content_id, question_id: q.question_id, question_snapshot: q.snapshot }), "Question linked.").then(() => setChoice(""));
             }}
          >
             <Field

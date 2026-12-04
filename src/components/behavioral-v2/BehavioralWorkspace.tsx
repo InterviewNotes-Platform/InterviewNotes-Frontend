@@ -15,9 +15,8 @@ import { ReadinessView } from "./ReadinessView";
 import { StoryMapView } from "./StoryMapView";
 import { TimelineView } from "./TimelineView";
 import { useBehavioralGraph } from "./useBehavioralGraph";
+import { VIEWS, type View } from "./views";
 
-export const VIEWS = ["timeline", "stories", "readiness"] as const;
-export type View = (typeof VIEWS)[number];
 
 export const STORAGE_KEY = "interviewnotes.behavioral-v2.fake-graph.v1";
 
@@ -190,7 +189,6 @@ function Workspace({ client, source, competencies, questions, initialView = "tim
                   graph={graph}
                   client={client}
                   actions={actions}
-                  captureAvailable={source === "fake"}
                   focusExperienceId={experienceId}
                   onOpenStory={openStory}
                   onStartStory={(id) => {
@@ -208,7 +206,6 @@ function Workspace({ client, source, competencies, questions, initialView = "tim
                   actions={actions}
                   competencies={competencies}
                   questions={questions}
-                  suggestAvailable={source === "fake"}
                   selectedId={storyId}
                   onSelect={setStoryId}
                   draftExperienceId={draftExperienceId}

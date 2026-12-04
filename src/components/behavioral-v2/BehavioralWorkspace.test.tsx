@@ -38,11 +38,11 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(await screen.findByText("I owned the rollout.")).toBeInTheDocument();
       expect(api.snapshot().claims[0]).toMatchObject({ status: "confirmed", provenance: "manual" });
 
-      fireEvent.click(screen.getByText("Paste notes and get suggestions"));
-      type(screen.getByLabelText("Your notes"), "Latency dropped by 40%. We wrote the plan together.");
-      await click(screen.getByRole("button", { name: "Suggest facts" }));
-      expect(await screen.findByText(/2 suggestions added as unconfirmed/)).toBeInTheDocument();
-      expect(api.snapshot().claims.filter((c) => c.status === "suggested")).toHaveLength(2);
+      fireEvent.click(screen.getByText("Paste notes and split them into facts"));
+      type(screen.getByLabelText("Your notes"), "Latency dropped by 40%. We wrote the plan together. The team liked the new process.");
+      await click(screen.getByRole("button", { name: "Split into facts" }));
+      expect(await screen.findByText(/3 facts added as unconfirmed/)).toBeInTheDocument();
+      expect(api.snapshot().claims.filter((c) => c.status === "suggested")).toHaveLength(3);
 
       await click(screen.getByRole("button", { name: "Confirm: Latency dropped by 40%." }));
       expect(api.snapshot().claims.find((c) => c.text.startsWith("Latency"))?.status).toBe("confirmed");
@@ -52,8 +52,15 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(screen.getByRole("button", { name: "Save and confirm" }));
       expect(api.snapshot().claims.find((c) => c.text === "I wrote the plan.")?.status).toBe("confirmed");
 
-      await click(screen.getByRole("button", { name: "Not accurate: I wrote the plan." }));
-      expect(api.snapshot().claims.find((c) => c.text === "I wrote the plan.")?.status).toBe("rejected");
+      await click(screen.getByRole("button", { name: "Not accurate: The team liked the new process." }));
+      expect(api.snapshot().claims.find((c) => c.text.startsWith("The team"))?.status).toBe("rejected");
+
+      await click(screen.getByRole("button", { name: "Correct: I wrote the plan." }));
+      type(screen.getByLabelText(/Fact, in your words/), "I wrote the plan in May.");
+      await click(screen.getByRole("button", { name: "Save correction" }));
+      expect(api.snapshot().claims.find((c) => c.text === "I wrote the plan in May.")).toMatchObject({ status: "confirmed", version: 3 });
+      await click(screen.getByRole("button", { name: "Undo last change: I wrote the plan in May." }));
+      expect(api.snapshot().claims.find((c) => c.text === "I wrote the plan.")).toMatchObject({ status: "confirmed", version: 4 });
    });
 
    it("creates a P7 story from an experience, links evidence, accepts a mapping and links a question; readiness updates", async () => {
@@ -136,13 +143,12 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(window.location.search).toBe("?view=readiness");
    });
 
-   it("against the API: capture, mapping suggestions, delete-all and journal recovery are visibly disabled, never faked", async () => {
+   it("against the API: export and delete-all go to the Prepare data page; journal recovery is visibly disabled", async () => {
       mount(sampleGraph(), "api");
-      expect(await screen.findAllByRole("button", { name: "Suggest facts from notes" })).not.toHaveLength(0);
-      for (const b of screen.getAllByRole("button", { name: "Suggest facts from notes" })) expect(b).toBeDisabled();
-      expect(screen.getByRole("button", { name: "Delete all" })).toBeDisabled();
-      expect(screen.getByRole("button", { name: "Check deletion journal" })).toBeDisabled();
-      expect(screen.getByRole("button", { name: "Check deletion journal" })).toHaveAccessibleDescription(/Not available yet/);
+      expect(await screen.findByRole("link", { name: "your preparation data" })).toHaveAttribute("href", "/prepare/data");
+      expect(screen.queryByRole("button", { name: "Delete all" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Deletion journal" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Deletion journal" })).toHaveAccessibleDescription(/Not available yet/);
       expect(screen.queryByRole("button", { name: "Reset sample" })).toBeNull();
    });
 

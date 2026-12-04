@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -19,14 +19,13 @@ type Props = {
    client: BehavioralClient;
    actions: GraphActions;
    /** Offline capture runs only over the fake adapter until the AI gate (L1-T6, OB-5) is approved. */
-   captureAvailable: boolean;
    focusExperienceId: string | null;
    onOpenStory: (storyId: string) => void;
    onStartStory: (experienceId: string) => void;
 };
 
 /** Career Timeline: the long-lived memory. Experiences newest first; each holds its facts, its stories and its capture. */
-export function TimelineView({ graph, client, actions, captureAvailable, focusExperienceId, onOpenStory, onStartStory }: Props) {
+export function TimelineView({ graph, client, actions, focusExperienceId, onOpenStory, onStartStory }: Props) {
    const experiences = timeline(graph);
    return (
       <div className="space-y-6">
@@ -42,7 +41,6 @@ export function TimelineView({ graph, client, actions, captureAvailable, focusEx
                      graph={graph}
                      client={client}
                      actions={actions}
-                     captureAvailable={captureAvailable}
                      focused={focusExperienceId === experience.id}
                      onOpenStory={onOpenStory}
                      onStartStory={onStartStory}
@@ -160,7 +158,6 @@ function ExperienceCard({
    graph,
    client,
    actions,
-   captureAvailable,
    focused,
    onOpenStory,
    onStartStory,
@@ -224,7 +221,7 @@ function ExperienceCard({
                </details>
             ) : null}
             <ClaimForm experience={experience} client={client} actions={actions} />
-            {captureAvailable ? <CaptureForm experience={experience} client={client} actions={actions} /> : <CaptureGated />}
+            <CaptureForm experience={experience} client={client} actions={actions} />
          </section>
 
          <section aria-label={`Stories from ${experience.title}`} className="space-y-2">
@@ -232,8 +229,8 @@ function ExperienceCard({
             {stories.length ? (
                <ul className="flex flex-wrap gap-2">
                   {stories.map((story) => (
-                     <li key={story.id}>
-                        <Button size="sm" variant="outline" onClick={() => onOpenStory(story.id)}>
+                     <li key={story.id} className="min-w-0 max-w-full">
+                        <Button size="sm" variant="outline" className="h-auto min-h-11 max-w-full flex-wrap justify-start py-2 text-left whitespace-normal" onClick={() => onOpenStory(story.id)}>
                            {story.title}
                            <span className="text-muted-foreground text-xs">{isGrounded(graph, story.id) ? "Grounded" : "Needs evidence"}</span>
                         </Button>
@@ -292,7 +289,7 @@ function ClaimForm({ experience, client, actions }: { experience: Experience; cl
             event.preventDefault();
             if (!text.trim()) return;
             const result = await actions.run(
-               () => client.addClaim(experience.id, { kind, text: text.trim(), provenance: "manual", sensitivity: confidential ? "confidential" : "normal" }),
+               () => client.addClaim(experience.id, { kind, text: text.trim(), sensitivity: confidential ? "confidential" : "normal" }),
                "Fact added and confirmed: you typed it.",
             );
             if (result.status === "ok") {
@@ -341,16 +338,16 @@ function CaptureForm({ experience, client, actions }: { experience: Experience; 
          if (result.status !== "ok") return;
          added += 1;
       }
-      actions.announce("status", `${added} ${added === 1 ? "suggestion" : "suggestions"} added as unconfirmed. Review each one above.`);
+      actions.announce("status", `${added} ${added === 1 ? "fact" : "facts"} added as unconfirmed. Confirm each one above.`);
       setNotes("");
    };
    return (
       <details className="rounded-lg border border-dashed border-border p-3">
-         <summary className="cursor-pointer text-sm font-medium">Paste notes and get suggestions</summary>
+         <summary className="cursor-pointer text-sm font-medium">Paste notes and split them into facts</summary>
          <div className="mt-3 space-y-3">
             <Field
                label="Your notes"
-               description="Offline helper: it splits your own sentences into suggested facts. No AI service is called, nothing is made up, and nothing counts until you confirm it."
+               description="Each sentence you wrote becomes a fact to confirm. Nothing is rewritten or made up, no AI service is called, and nothing counts until you confirm it."
             >
                <Textarea value={notes} maxLength={6000} onChange={(e) => setNotes(e.target.value)} />
             </Field>
@@ -359,23 +356,9 @@ function CaptureForm({ experience, client, actions }: { experience: Experience; 
                These notes are confidential
             </label>
             <Button size="sm" variant="outline" disabled={actions.busy || !notes.trim()} onClick={() => void suggest()}>
-               Suggest facts
+               Split into facts
             </Button>
          </div>
       </details>
-   );
-}
-
-function CaptureGated() {
-   const id = useId();
-   return (
-      <div className="rounded-lg border border-dashed border-border p-3">
-         <Button size="sm" variant="outline" disabled aria-describedby={id}>
-            Suggest facts from notes
-         </Button>
-         <p id={id} className="text-muted-foreground mt-2 text-sm">
-            Not available yet: AI capture waits for its approval gate. Add facts yourself above.
-         </p>
-      </div>
    );
 }

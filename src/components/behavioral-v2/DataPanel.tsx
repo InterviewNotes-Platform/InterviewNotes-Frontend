@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -12,22 +13,21 @@ import { PANEL } from "./ui";
 type Props = { client: BehavioralClient; actions: GraphActions; source: GraphSource; onReset?: (sample: boolean) => void };
 
 /**
- * Export and delete. Export reads the graph (`GET /me/prep/graph`, spec §6). Delete-all and deletion-journal recovery need
- * the backend extensions (L1-T5, OB-9); against the API they stay visibly disabled rather than pretending to work.
+ * Export and delete-all are the P7 routes (spec §5): the export document gains a `behavioral_v2` section and delete-all
+ * removes graph rows with P7 rows. Against the API the existing Prepare data page owns them; on the local fake they run
+ * here against the fake. Deletion-journal recovery is an operator runbook (spec §6, OB-9), not a user action.
  */
 export function DataPanel({ client, actions, source, onReset }: Props) {
    const [typed, setTyped] = useState("");
-   const gated = source === "api";
-   const deleteNote = useId();
-   const restoreNote = useId();
+   const journalNote = useId();
 
    const exportJson = async () => {
-      const result = await actions.run(() => client.exportGraph(), "Export ready: behavioral-graph.json.");
+      const result = await actions.run(() => client.exportJson(), "Export ready: interviewnotes-prep-export.json.");
       if (result.status !== "ok") return;
-      const url = URL.createObjectURL(new Blob([JSON.stringify({ behavioral_v2: result.data }, null, 2)], { type: "application/json" }));
+      const url = URL.createObjectURL(new Blob([JSON.stringify(result.data, null, 2)], { type: "application/json" }));
       const link = document.createElement("a");
       link.href = url;
-      link.download = "behavioral-graph.json";
+      link.download = "interviewnotes-prep-export.json";
       link.click();
       URL.revokeObjectURL(url);
    };
@@ -37,44 +37,50 @@ export function DataPanel({ client, actions, source, onReset }: Props) {
          <h2 id="bv2-data" className="text-h4 font-semibold">
             Your data
          </h2>
-         <div className="space-y-2">
-            <h3 className="text-sm font-semibold">Export</h3>
-            <p className="text-muted-foreground text-sm">Everything on this page as JSON: experiences, facts with their status, stories, links and mappings.</p>
-            <Button size="sm" variant="outline" disabled={actions.busy} onClick={() => void exportJson()}>
-               Download JSON
-            </Button>
-         </div>
-
-         <form
-            className="space-y-2"
-            onSubmit={async (event) => {
-               event.preventDefault();
-               if (gated || typed !== "delete") return;
-               const r = await actions.run(() => client.deleteAll(), "All Behavioral V2 data on this page was deleted.");
-               if (r.status === "ok") setTyped("");
-            }}
-         >
-            <h3 className="text-sm font-semibold">Delete everything</h3>
-            <Field label='Type "delete" to confirm' className="max-w-xs" description={gated ? undefined : "Removes every experience, fact, story and mapping here."}>
-               <Input value={typed} onChange={(e) => setTyped(e.target.value)} disabled={gated} autoComplete="off" />
-            </Field>
-            <Button type="submit" size="sm" variant="destructive" disabled={gated || actions.busy || typed !== "delete"} aria-describedby={gated ? deleteNote : undefined}>
-               Delete all
-            </Button>
-            {gated ? (
-               <p id={deleteNote} className="text-muted-foreground text-sm">
-                  Not available yet: the server&apos;s delete-all does not cover this data until its extension ships.
-               </p>
-            ) : null}
-         </form>
+         {source === "api" ? (
+            <p className="text-sm">
+               Export and delete everything, including this page, from{" "}
+               <Link href="/prepare/data" className="underline underline-offset-4">
+                  your preparation data
+               </Link>
+               .
+            </p>
+         ) : (
+            <>
+               <div className="space-y-2">
+                  <h3 className="text-sm font-semibold">Export</h3>
+                  <p className="text-muted-foreground text-sm">The preparation export as JSON, with experiences, facts and their history, links and mappings in its Behavioral section.</p>
+                  <Button size="sm" variant="outline" disabled={actions.busy} onClick={() => void exportJson()}>
+                     Download JSON
+                  </Button>
+               </div>
+               <form
+                  className="space-y-2"
+                  onSubmit={async (event) => {
+                     event.preventDefault();
+                     if (typed !== "delete") return;
+                     const r = await actions.run(() => client.deleteAll(), "Everything in this local preview was deleted.");
+                     if (r.status === "ok") setTyped("");
+                  }}
+               >
+                  <h3 className="text-sm font-semibold">Delete everything</h3>
+                  <Field label='Type "delete" to confirm' className="max-w-xs" description="Removes every experience, fact, story and mapping in this preview.">
+                     <Input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
+                  </Field>
+                  <Button type="submit" size="sm" variant="destructive" disabled={actions.busy || typed !== "delete"}>
+                     Delete all
+                  </Button>
+               </form>
+            </>
+         )}
 
          <div className="space-y-2">
             <h3 className="text-sm font-semibold">Deletion and backups</h3>
-            <Button size="sm" variant="outline" disabled aria-describedby={restoreNote}>
-               Check deletion journal
+            <Button size="sm" variant="outline" disabled aria-describedby={journalNote}>
+               Deletion journal
             </Button>
-            <p id={restoreNote} className="text-muted-foreground text-sm">
-               Not available yet: making sure deleted data stays deleted after a backup restore is still being decided. Until then, real career data is not stored.
+            <p id={journalNote} className="text-muted-foreground text-sm">
+               Not available yet: the journal that keeps deleted data deleted after a backup restore waits on an owner decision. Until then, no real career data is stored.
             </p>
          </div>
 

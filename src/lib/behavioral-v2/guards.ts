@@ -9,7 +9,6 @@ import {
    SENSITIVITIES,
    type Claim,
    type CompetencyMapping,
-   type DeleteAllResult,
    type Experience,
    type Graph,
    type StoryClaim,
@@ -98,14 +97,6 @@ export function isGraph(v: unknown): v is Graph {
       isArrayOf(isMapping)(v.mappings) &&
       isArrayOf(isStoryQuestion)(v.story_questions)
    );
-}
-
-export function isMappingList(v: unknown): v is CompetencyMapping[] {
-   return isArrayOf(isMapping)(v);
-}
-
-export function isDeleteAllResult(v: unknown): v is DeleteAllResult {
-   return isRecord(v) && isRecord(v.deleted) && Object.values(v.deleted).every((n) => typeof n === "number" || typeof n === "boolean");
 }
 
 export { isStory };

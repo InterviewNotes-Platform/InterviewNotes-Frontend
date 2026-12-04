@@ -1,9 +1,9 @@
 /**
  * The offline capture and mapping stand-ins (fake provider; no model, no network). They only split and label the user's
  * own words: every suggestion's text is a verbatim sentence the user typed, so nothing is invented (BV2-I4), and every
- * suggestion is created `suggested` until the user confirms it (BV2-I1).
+ * suggestion is posted as manual capture with `confirm: false`, so it stays unconfirmed until the user confirms it (BV2-I2).
  */
-import type { ClaimCreate, ClaimKind, Competency, Claim, MappingInput } from "./types";
+import type { Claim, ClaimCreate, ClaimKind, Competency, MappingCreate } from "./types";
 
 const RESULT = /\b(reduc|increas|improv|cut|saved|grew|launch|shipp|deliver|resolv|fix|lower|raise|drop)/i;
 const METRIC = /\d/;
@@ -31,10 +31,8 @@ export function captureSuggestions(text: string, confidential: boolean): ClaimCr
    return splitSentences(text).map((sentence) => ({
       kind: kindOf(sentence),
       text: sentence,
-      provenance: "ai_capture",
       sensitivity: confidential ? "confidential" : "normal",
-      source_excerpt: sentence,
-      ai_usage_event_id: null,
+      confirm: false,
    }));
 }
 
@@ -55,10 +53,10 @@ const KEYWORDS: Record<string, RegExp> = {
 };
 
 /**
- * Suggested general-framework mappings from a story's confirmed, non-confidential facts. Suggestions arrive
- * `accepted: false` and are excluded from coverage until the user accepts them.
+ * Keyword hints for general-framework mappings from a story's confirmed, non-confidential facts. They are held by the
+ * client and saved only when the user accepts one (as the user's own mapping); server-side suggestions arrive with L1-T6.
  */
-export function suggestMappings(claims: readonly Claim[], available: readonly Competency[], existing: ReadonlySet<string>): MappingInput[] {
+export function suggestMappings(claims: readonly Claim[], available: readonly Competency[], existing: ReadonlySet<string>): MappingCreate[] {
    const text = claims
       .filter((c) => c.status === "confirmed" && c.sensitivity === "normal")
       .map((c) => c.text)
@@ -67,5 +65,5 @@ export function suggestMappings(claims: readonly Claim[], available: readonly Co
    return available
       .filter((c) => c.framework === "general" && !existing.has(`general:${c.id}`) && KEYWORDS[c.id]?.test(text))
       .slice(0, 3)
-      .map((c) => ({ framework: "general", competency_id: c.id, strength: "supporting", origin: "suggested", accepted: false }));
+      .map((c) => ({ framework: "general", competency_id: c.id, strength: "supporting" }));
 }

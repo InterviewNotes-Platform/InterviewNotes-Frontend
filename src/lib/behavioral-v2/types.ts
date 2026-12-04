@@ -3,7 +3,7 @@
  * candidate schema). §6 sketches paths only, so the response bodies here are this client's assumption: snake_case rows
  * as stored, without `user_id`. The story row is the P7 `prep_story` row unchanged (`Story` from `@/lib/prep/types`).
  */
-import type { FrameworkInput, PrepFields, Story } from "@/lib/prep/types";
+import type { Story } from "@/lib/prep/types";
 
 export const EXPERIENCE_KINDS = ["role", "project", "incident", "initiative", "learning"] as const;
 export const CLAIM_KINDS = ["responsibility", "action", "result", "metric", "scope", "lesson"] as const;
@@ -86,29 +86,32 @@ export type ExperienceCreate = {
 };
 export type ExperienceUpdate = Partial<ExperienceCreate> & { version: number; status?: "active" | "archived" };
 
-/** A manual claim is created confirmed; a suggestion (from a client-held AI or capture result) is created suggested. */
+/**
+ * `POST /me/prep/experiences/{id}/claims` (§6): manual capture, `provenance = manual`, saved `confirmed` unless
+ * `confirm: false` (a fact the user wants to review first). AI suggestions (`ai_usage_event_id`) arrive with L1-T6.
+ */
 export type ClaimCreate = {
    kind: ClaimKind;
    text: string;
-   provenance: Provenance;
    sensitivity?: Sensitivity;
    source_excerpt?: string | null;
-   ai_usage_event_id?: string | null;
+   confirm?: boolean;
 };
 
-/** The only path that sets `confirmed` (§6). `text` and `kind` are the user's edit, when they edited before confirming. */
-export type ClaimDecision = { decision: "confirm" | "reject"; version: number; text?: string; kind?: ClaimKind };
+/** `POST /me/prep/claims/{id}/decision` on a `suggested` claim only; the only path that confirms a suggestion. */
+export type ClaimDecision = { decision: "confirm" | "reject"; expected_version: number; text?: string; kind?: ClaimKind };
 
-/** A V2 story is a P7 story: the same create/update shapes. */
-export type StoryV2Create = { title: string; framework: FrameworkInput; notes?: string; year?: number | null; fields?: PrepFields; tags?: string[] };
-export type StoryV2Update = Partial<StoryV2Create> & { version: number };
+/** `POST /me/prep/claims/{id}/correct` on a confirmed fact: writes a revision and bumps `version`. */
+export type ClaimCorrection = { expected_version: number; text?: string; kind?: ClaimKind };
 
-export type MappingInput = Omit<CompetencyMapping, "story_id">;
+/** `PUT /me/prep/stories/{id}/graph`: replaces the story's experience and fact links (field names: contract question). */
+export type StoryGraphInput = { experience_ids: string[]; claim_ids: string[] };
 
-/** The `behavioral_v2` section of the P7 export document (privacy-export-delete §4). */
-export type BehavioralExport = Graph;
+/** `POST /me/prep/stories/{id}/mappings`: a mapping the owner makes, accepted at once. */
+export type MappingCreate = Pick<CompetencyMapping, "framework" | "competency_id" | "strength">;
 
-export type DeleteAllResult = { deleted: Record<string, number | boolean> };
+/** `POST /me/prep/stories/{id}/questions`. */
+export type QuestionCreate = Omit<StoryQuestion, "story_id">;
 
 /** A competency the UI can map to. IDs are stable kebab-case (spec §3); labels may be reworded. */
 export type Competency = { framework: Framework; id: string; label: string };
