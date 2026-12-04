@@ -25,6 +25,7 @@ vi.mock("next/link", async () => {
 });
 
 import { resolveRsc } from "@/test/renderRsc";
+import type { CatalogItem } from "@/lib/catalog/types";
 import { CatalogItemPage } from "./CatalogItemPage";
 
 const entry = (id: string, over = {}) => {
@@ -49,7 +50,7 @@ const LESSON = {
    headings: HEADINGS,
    sections: [],
    sections_withheld: false,
-};
+} as CatalogItem;
 const HOME = {
    id: "track.home",
    slug: "home",
