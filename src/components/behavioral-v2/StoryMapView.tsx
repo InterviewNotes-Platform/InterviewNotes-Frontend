@@ -457,12 +457,12 @@ function Mappings({ story, graph, client, actions, competencies }: Pick<Props, "
                   variant="outline"
                   disabled={actions.busy || assist.pending || !facts.length}
                   aria-describedby={`${heading}-ai`}
-                  onClick={() => void assist.suggest(story.id, story.title, facts, framework)}
+                  onClick={() => void assist.suggest(story.id, story.title, facts, framework, taken)}
                >
-                  {assist.pending ? "Suggesting…" : `Suggest ${FRAMEWORK_LABELS[framework]} with AI`}
+                  {assist.pending ? "Suggesting…" : "Suggest mappings with AI"}
                </Button>
                <span id={`${heading}-ai`} className="text-muted-foreground text-xs">
-                  {facts.length ? "Reads only this story's confirmed facts. Suggestions are saved unaccepted." : "Link a confirmed fact first; AI reads confirmed facts only."}
+                  {facts.length ? `For ${FRAMEWORK_LABELS[framework]}, the framework chosen below. Reads only this story's confirmed facts; suggestions are saved unaccepted.` : "Link a confirmed fact first; AI reads confirmed facts only."}
                </span>
             </div>
             <AiError message={assist.error} />

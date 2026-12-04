@@ -303,13 +303,14 @@ export function useMappingAssist(client: BehavioralClient, actions: GraphActions
    const ai = useAiCall();
    const [rationale, setRationale] = useState<Record<string, string>>({});
    const [missing, setMissing] = useState<string[]>([]);
-   const suggest = async (storyId: string, title: string, facts: ClaimContext[], framework: Framework) => {
+   const suggest = async (storyId: string, title: string, facts: ClaimContext[], framework: Framework, taken: Set<string>) => {
       setMissing([]);
       const result = await ai.call("map", () => client.ai.mapCompetencies({ title, claims: facts.slice(0, MAX_CONTEXT), frameworks: [framework] }));
       if (!result) return;
       setMissing(result.missing);
       const notes: Record<string, string> = {};
-      for (const m of result.mappings) {
+      const fresh = result.mappings.filter((m) => !taken.has(`${m.framework}:${m.competency_id}`));
+      for (const m of fresh) {
          const r = await actions.run(() => client.addMapping(storyId, { framework: m.framework, competency_id: m.competency_id, strength: m.strength, origin: "suggested" }), "");
          if (r.status !== "ok") break;
          notes[`${m.framework}:${m.competency_id}`] = m.rationale;
@@ -317,6 +318,8 @@ export function useMappingAssist(client: BehavioralClient, actions: GraphActions
       setRationale((x) => ({ ...x, ...notes }));
       const n = Object.keys(notes).length;
       if (n) actions.announce("status", `${n} AI ${n === 1 ? "suggestion" : "suggestions"} added. Accept or dismiss each one; suggestions don't count until accepted.`);
+      else if (result.mappings.length && fresh.length === result.mappings.length) return;
+      else if (result.mappings.length) actions.announce("status", "AI suggested only competencies this story already has.");
       else if (!result.missing.length) actions.announce("status", "No competency suggestions for these facts.");
    };
    return { ...ai, rationale, missing, suggest };
