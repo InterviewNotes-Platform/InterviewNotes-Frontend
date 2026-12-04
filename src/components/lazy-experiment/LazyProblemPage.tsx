@@ -142,46 +142,81 @@ export function LazyProblemPage({
          const queue = manifest.chunks.map(({ id }) => id);
          const requested = new Set<string>();
          let stopped = false;
+         let observer: IntersectionObserver | null = null;
+
+         const finishOnopen = (state: "complete" | "stale" | "failed") => {
+            if (stopped) return;
+            stopped = true;
+            observer?.disconnect();
+            finish(state);
+         };
+
+         const loadAll = async (): Promise<void> => {
+            const remaining = queue.filter((candidate) => !requested.has(candidate));
+            for (const id of remaining) requested.add(id);
+            if (remaining.length === 0) return;
+            const results = await Promise.all(remaining.map((id) => readChunk(id)));
+            finishOnopen(results.includes("stale") ? "stale" : results.some((result) => result === "failed") ? "failed" : "complete");
+         };
+
          const loadNext = async (): Promise<void> => {
             if (stopped || cancelled) return;
             const id = queue.find((candidate) => !requested.has(candidate));
-            if (!id) return finish("complete");
+            if (!id) return finishOnopen("complete");
             requested.add(id);
             const result = await readChunk(id);
-            if (result === "stale" || result === "failed") {
-               stopped = true;
-               return finish(result);
-            }
+            if (result === "stale" || result === "failed") return finishOnopen(result);
          };
+
+         // Explicit navigation is demand too: when a fragment names a destination the rendered content does not
+         // have, it must live in an unread chunk — but which one cannot be known, so everything is read at once.
+         // The router's hash links use pushState (no hashchange); the Navigation API reports them where it exists.
+         const loadForMissingDestination = () => {
+            if (stopped) return;
+            const hash = decodeURIComponent(window.location.hash.replace(/^#/, ""));
+            if (hash && !document.getElementById(hash)) void loadAll();
+         };
+         const navigation = "navigation" in window ? (window as unknown as { navigation: EventTarget }).navigation : null;
+         if (navigation) navigation.addEventListener("currententrychange", loadForMissingDestination);
+         window.addEventListener("hashchange", loadForMissingDestination);
+
          if (window.location.hash) {
-            void (async () => {
-               const results = await Promise.all(manifest.chunks.map(({ id }) => readChunk(id)));
-               finish(results.includes("stale") ? "stale" : results.some((result) => result === "failed") ? "failed" : "complete");
-            })();
+            void loadAll();
             return () => {
                cancelled = true;
+               if (navigation) navigation.removeEventListener("currententrychange", loadForMissingDestination);
+               window.removeEventListener("hashchange", loadForMissingDestination);
             };
          }
          const sentinel = sentinelRef.current;
-         if (!sentinel || typeof IntersectionObserver === "undefined") return;
+         if (!sentinel || typeof IntersectionObserver === "undefined") {
+            return () => {
+               cancelled = true;
+               if (navigation) navigation.removeEventListener("currententrychange", loadForMissingDestination);
+               window.removeEventListener("hashchange", loadForMissingDestination);
+            };
+         }
          let busy = false;
-         const observer = new IntersectionObserver((entries) => {
-            if (!entries.some((entry) => entry.isIntersecting) || busy) return;
+         observer = new IntersectionObserver((entries) => {
+            if (!entries.some((entry) => entry.isIntersecting) || busy || stopped) return;
             busy = true;
             void loadNext().finally(() => {
                busy = false;
                // Content grew while the sentinel was already visible: the observer will not fire again for a
-               // continuous intersection, so re-check whether the reader is still at the end.
+               // continuous intersection, so re-check whether the reader is still at the end. Once every chunk
+               // is settled the observer is disconnected in finishOnopen and this re-arm never happens.
                if (!cancelled && !stopped && sentinel.getBoundingClientRect().top < window.innerHeight) {
-                  observer.unobserve(sentinel);
-                  observer.observe(sentinel);
+                  observer?.unobserve(sentinel);
+                  observer?.observe(sentinel);
                }
             });
          });
          observer.observe(sentinel);
          return () => {
             cancelled = true;
-            observer.disconnect();
+            observer?.disconnect();
+            if (navigation) navigation.removeEventListener("currententrychange", loadForMissingDestination);
+            window.removeEventListener("hashchange", loadForMissingDestination);
          };
       }
 
