@@ -244,7 +244,7 @@ function isLazyItem(value: unknown): value is CatalogLazyItem {
    return (
       typeof item.sections_withheld === "boolean" &&
       (item.spine === null || (Array.isArray(item.spine) && item.spine.every(isSpineEntry))) &&
-      isString(item.initial_chunk) &&
+      (item.initial_chunk === null || isString(item.initial_chunk)) &&
       isString(item.content_version) &&
       Array.isArray(item.initial_sections) &&
       item.initial_sections.every(isSection) &&

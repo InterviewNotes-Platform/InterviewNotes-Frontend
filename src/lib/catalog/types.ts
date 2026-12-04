@@ -163,7 +163,7 @@ export interface CatalogLazyChunkRef {
 export interface CatalogLazyItem extends CatalogMeta {
    sections_withheld: boolean;
    spine: CatalogSpineEntry[] | null;
-   initial_chunk: string;
+   initial_chunk: string | null;
    initial_sections: CatalogSection[];
    chunks: CatalogLazyChunkRef[];
    content_version: string;
