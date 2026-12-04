@@ -115,6 +115,28 @@ describe("Behavioral V2 client over the fake", () => {
       expect((await client.setStoryGraph("sty-sample-migration", { experience_ids: [], claim_ids: ["clm-s6"] })).status).toBe("invalid");
    });
 
+   it("fake: new IDs skip ones a reloaded graph already holds; history survives a reload and leaves with its experience", async () => {
+      const seen: { revisions: unknown[] }[] = [];
+      const first = createFakeBehavioralApi({ initial: sampleGraph(), onChange: (_g, revisions) => seen.push({ revisions }) });
+      const c1 = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: first.fetch });
+      ok(await c1.createExperience({ kind: "role", title: "Role", started_on: "2024-01" }));
+      const made = first.snapshot().experiences.find((e) => e.title === "Role")!;
+      ok(await c1.correctClaim("clm-s1", { expected_version: 1, text: "B" }));
+
+      const reloaded = createFakeBehavioralApi({ initial: first.snapshot(), initialRevisions: seen.at(-1)!.revisions as never });
+      const c2 = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: reloaded.fetch });
+      ok(await c2.createExperience({ kind: "role", title: "Role 2", started_on: "2024-02" }));
+      expect(new Set(reloaded.snapshot().experiences.map((e) => e.id)).size).toBe(reloaded.snapshot().experiences.length);
+      expect(reloaded.snapshot().experiences.find((e) => e.title === "Role 2")?.id).not.toBe(made.id);
+      ok(await c2.undoClaim("clm-s1", 2));
+      expect(reloaded.snapshot().claims.find((c) => c.id === "clm-s1")?.text).toBe("I owned the cut-over plan and ran the dual-write rollout.");
+
+      ok(await c2.correctClaim("clm-s1", { expected_version: 3, text: "C" }));
+      ok(await c2.deleteExperience("exp-sample-migration"));
+      const doc = ok(await c2.exportJson()) as unknown as { behavioral_v2: { claim_revisions: { claim_id: string }[] } };
+      expect(doc.behavioral_v2.claim_revisions.filter((r) => r.claim_id === "clm-s1")).toEqual([]);
+   });
+
    it("parses the backend GraphOut sample, joins P7 story rows, and derives the same stale/grounded/coverage", async () => {
       const story = { ...sampleGraph().stories[0], id: graphOutSample.stories[0].story_id, title: graphOutSample.stories[0].title };
       const respond = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });

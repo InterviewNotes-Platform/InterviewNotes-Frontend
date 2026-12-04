@@ -174,7 +174,8 @@ function StoryDetail({ story, graph, client, actions, competencies, questions, q
    const experiences = experiencesOfStory(graph, story.id);
    const linkedIds = new Set(linked.map(({ claim }) => claim.id));
    const experienceIds = new Set(experiences.map((x) => x.id));
-   const candidates = graph.claims.filter((c) => c.status === "confirmed" && !linkedIds.has(c.id) && (experienceIds.size === 0 || experienceIds.has(c.experience_id)));
+   // Any confirmed fact can be linked; linking one from another experience adds that experience to the story.
+   const candidates = graph.claims.filter((c) => c.status === "confirmed" && !linkedIds.has(c.id));
    const [claimToLink, setClaimToLink] = useState("");
    const [confirmDelete, setConfirmDelete] = useState(false);
    const heading = `story-${story.id}`;

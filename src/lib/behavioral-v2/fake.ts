@@ -20,13 +20,16 @@ import {
 
 type Body = Record<string, unknown>;
 type Issue = { field: string; reason: string };
+export type ClaimRevision = { claim_id: string; claim_version: number; kind: Claim["kind"]; text: string; status: Claim["status"] };
 
 export type FakeApiOptions = {
    initial?: Graph;
    /** Deterministic clock; defaults to a fixed start that advances one second per write. */
    now?: () => string;
    /** Called with a copy after every successful write (development persistence). */
-   onChange?: (graph: Graph) => void;
+   onChange?: (graph: Graph, revisions: ClaimRevision[]) => void;
+   /** Claim history from an earlier run, so undo and export survive a reload. */
+   initialRevisions?: ClaimRevision[];
 };
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -34,11 +37,18 @@ const clone = (g: Graph): Graph => structuredClone(g);
 
 export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
    let graph = clone(options.initial ?? EMPTY_GRAPH);
-   let revisions: { claim_id: string; claim_version: number; kind: Claim["kind"]; text: string; status: Claim["status"] }[] = [];
+   let revisions: ClaimRevision[] = structuredClone(options.initialRevisions ?? []);
    let tick = 0;
    let seq = 0;
    const now = options.now ?? (() => new Date(Date.UTC(2026, 0, 6, 9, 0, tick++)).toISOString());
-   const newId = (prefix: string) => `${prefix}-${(++seq).toString().padStart(4, "0")}`;
+   /** Skips IDs already in the graph: a reloaded graph keeps the IDs an earlier fake handed out. */
+   const newId = (prefix: string) => {
+      const taken = new Set([...graph.experiences, ...graph.claims, ...graph.stories].map((r) => r.id));
+      let id: string;
+      do id = `${prefix}-${(++seq).toString().padStart(4, "0")}`;
+      while (taken.has(id));
+      return id;
+   };
 
    const json = (status: number, body?: unknown) =>
       new Response(body === undefined ? null : JSON.stringify(body), {
@@ -49,7 +59,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
    const conflict = (current: number) => json(409, { code: "version_conflict", current_version: current });
    const notFound = () => json(404, { code: "not_found" });
    const changed = (status: number, body?: unknown) => {
-      options.onChange?.(clone(graph));
+      options.onChange?.(clone(graph), structuredClone(revisions));
       return json(status, body);
    };
 
@@ -152,6 +162,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          story_claims: graph.story_claims.filter((l) => !claims.has(l.claim_id)),
          story_experiences: graph.story_experiences.filter((l) => l.experience_id !== experienceId),
       };
+      revisions = revisions.filter((r) => !claims.has(r.claim_id));
       return changed(204);
    }
 

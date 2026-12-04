@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { captureSuggestions } from "@/lib/behavioral-v2/capture";
+import { captureSuggestions, MAX_CAPTURE, splitSegments } from "@/lib/behavioral-v2/capture";
 import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import { claimsOf, deletionImpact, isGrounded, storiesOfExperience, timeline } from "@/lib/behavioral-v2/derive";
 import { CLAIM_KINDS, EXPERIENCE_KINDS, type ClaimKind, type Experience, type ExperienceKind, type Graph } from "@/lib/behavioral-v2/types";
@@ -333,13 +333,27 @@ function CaptureForm({ experience, client, actions }: { experience: Experience; 
          return;
       }
       let added = 0;
+      let failed = false;
       for (const body of suggestions) {
          const result = await actions.run(() => client.addClaim(experience.id, body), "");
-         if (result.status !== "ok") return;
+         if (result.status !== "ok") {
+            failed = true;
+            break;
+         }
          added += 1;
       }
-      actions.announce("status", `${added} ${added === 1 ? "fact" : "facts"} added as unconfirmed. Confirm each one above.`);
-      setNotes("");
+      // Leave whatever was not saved in the box, so nothing is lost and a retry does not duplicate saved facts.
+      const saved = suggestions.slice(0, added).map((s) => s.text);
+      const left = splitSegments(notes).filter((s) => {
+         const i = saved.indexOf(s);
+         if (i < 0) return true;
+         saved.splice(i, 1);
+         return false;
+      });
+      setNotes(left.join("\n"));
+      if (failed) return;
+      const rest = left.length ? ` ${left.length} ${left.length === 1 ? "piece was" : "pieces were"} not added and ${left.length === 1 ? "is" : "are"} still in the box (up to ${MAX_CAPTURE} facts at a time, 8 or more characters each).` : "";
+      actions.announce("status", `${added} ${added === 1 ? "fact" : "facts"} added as unconfirmed. Confirm each one above.${rest}`);
    };
    return (
       <details className="rounded-lg border border-dashed border-border p-3">

@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { createBehavioralClient, type BehavioralClient } from "@/lib/behavioral-v2/client";
 import { EMPTY_GRAPH, isGrounded, pendingClaims, readiness } from "@/lib/behavioral-v2/derive";
-import { createFakeBehavioralApi } from "@/lib/behavioral-v2/fake";
+import { createFakeBehavioralApi, type ClaimRevision } from "@/lib/behavioral-v2/fake";
 import { sampleGraph } from "@/lib/behavioral-v2/fixture";
 import type { GraphSource } from "@/lib/behavioral-v2/flag";
 import { isGraph } from "@/lib/behavioral-v2/guards";
@@ -49,17 +49,33 @@ function storedGraph(): Graph | null {
    }
 }
 
-function persist(graph: Graph) {
+const REVISIONS_KEY = `${STORAGE_KEY}:revisions`;
+
+function storedRevisions(): ClaimRevision[] {
+   try {
+      const raw = window.localStorage.getItem(REVISIONS_KEY);
+      const parsed: unknown = raw ? JSON.parse(raw) : [];
+      const ok =
+         Array.isArray(parsed) &&
+         parsed.every((r) => typeof r?.claim_id === "string" && Number.isInteger(r?.claim_version) && typeof r?.text === "string" && typeof r?.kind === "string" && typeof r?.status === "string");
+      return ok ? parsed : [];
+   } catch {
+      return [];
+   }
+}
+
+function persist(graph: Graph, revisions: ClaimRevision[] = []) {
    try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(graph));
+      window.localStorage.setItem(REVISIONS_KEY, JSON.stringify(revisions));
    } catch {
       // Storage blocked: the fake keeps working in memory for this tab.
    }
 }
 
 /** A local fake client: the real client over the in-browser fake, persisted to this browser only. */
-function fakeClient(initial: Graph): BehavioralClient {
-   const api = createFakeBehavioralApi({ initial, onChange: persist });
+function fakeClient(initial: Graph, initialRevisions: ClaimRevision[] = []): BehavioralClient {
+   const api = createFakeBehavioralApi({ initial, initialRevisions, onChange: persist });
    return createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "local-fake", fetch: api.fetch });
 }
 
@@ -69,7 +85,8 @@ export function BehavioralWorkspace(props: Props) {
    const [client, setClient] = useState<BehavioralClient | null>(() => {
       if (props.fetch) return createBehavioralClient({ baseUrl: apiUrl ?? "http://fake.local", getAccessToken: props.getAccessToken ?? (async () => "test"), fetch: props.fetch });
       if (source === "api") return apiUrl ? createBehavioralClient({ baseUrl: apiUrl, getAccessToken: props.getAccessToken ?? sessionToken }) : null;
-      return fakeClient((typeof window !== "undefined" && storedGraph()) || sampleGraph());
+      const stored = typeof window !== "undefined" ? storedGraph() : null;
+      return stored ? fakeClient(stored, storedRevisions()) : fakeClient(sampleGraph());
    });
 
    if (!client) {

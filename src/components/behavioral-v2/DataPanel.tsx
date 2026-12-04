@@ -19,6 +19,7 @@ type Props = { client: BehavioralClient; actions: GraphActions; source: GraphSou
  */
 export function DataPanel({ client, actions, source, onReset }: Props) {
    const [typed, setTyped] = useState("");
+   const [resetTo, setResetTo] = useState<"sample" | "empty" | null>(null);
    const journalNote = useId();
 
    const exportJson = async () => {
@@ -88,14 +89,30 @@ export function DataPanel({ client, actions, source, onReset }: Props) {
             <div className="space-y-2 border-t border-border pt-4">
                <h3 className="text-sm font-semibold">Local sample</h3>
                <p className="text-muted-foreground text-sm">This page runs on a local fake: data stays in this browser and is synthetic unless you type your own.</p>
-               <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="outline" onClick={() => onReset(true)}>
-                     Reset sample
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => onReset(false)}>
-                     Start empty
-                  </Button>
-               </div>
+               {resetTo ? (
+                  <div className="space-y-2">
+                     <p className="text-sm">
+                        {resetTo === "sample" ? "Reset to the sample?" : "Start empty?"} This replaces everything saved in this browser, including facts and stories you typed.
+                     </p>
+                     <div className="flex flex-wrap gap-2">
+                        <Button size="sm" variant="outline" onClick={() => onReset(resetTo === "sample")}>
+                           {resetTo === "sample" ? "Replace with sample" : "Erase and start empty"}
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => setResetTo(null)}>
+                           Cancel
+                        </Button>
+                     </div>
+                  </div>
+               ) : (
+                  <div className="flex flex-wrap gap-2">
+                     <Button size="sm" variant="outline" onClick={() => setResetTo("sample")}>
+                        Reset sample
+                     </Button>
+                     <Button size="sm" variant="ghost" onClick={() => setResetTo("empty")}>
+                        Start empty
+                     </Button>
+                  </div>
+               )}
             </div>
          ) : null}
       </section>

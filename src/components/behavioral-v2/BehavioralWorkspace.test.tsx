@@ -44,6 +44,13 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(await screen.findByText(/3 facts added as unconfirmed/)).toBeInTheDocument();
       expect(api.snapshot().claims.filter((c) => c.status === "suggested")).toHaveLength(3);
 
+      const many = Array.from({ length: 14 }, (_, i) => `Sentence number ${i + 1} here.`).join(" ");
+      type(screen.getByLabelText("Your notes"), `${many} Ok.`);
+      await click(screen.getByRole("button", { name: "Split into facts" }));
+      expect(await screen.findByText(/12 facts added as unconfirmed\. Confirm each one above\. 3 pieces were not added/)).toBeInTheDocument();
+      expect(screen.getByLabelText("Your notes")).toHaveValue("Sentence number 13 here.\nSentence number 14 here.\nOk.");
+      type(screen.getByLabelText("Your notes"), "");
+
       await click(screen.getByRole("button", { name: "Confirm: Latency dropped by 40%." }));
       expect(api.snapshot().claims.find((c) => c.text.startsWith("Latency"))?.status).toBe("confirmed");
 

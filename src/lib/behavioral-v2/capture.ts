@@ -18,12 +18,20 @@ export function kindOf(sentence: string): ClaimKind {
    return "action";
 }
 
-export function splitSentences(text: string): string[] {
+export const MAX_CAPTURE = 12;
+
+/** Every non-empty piece of the paste, in order, including ones too short to become a fact. */
+export function splitSegments(text: string): string[] {
    return text
       .split(/(?<=[.!?])\s+|\n+/)
       .map((s) => s.trim())
+      .filter(Boolean);
+}
+
+export function splitSentences(text: string): string[] {
+   return splitSegments(text)
       .filter((s) => s.length >= 8)
-      .slice(0, 12);
+      .slice(0, MAX_CAPTURE);
 }
 
 /** Suggested claims from pasted notes. Confidential is the user's choice for the whole paste. */
