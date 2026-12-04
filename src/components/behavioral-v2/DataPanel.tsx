@@ -77,11 +77,9 @@ export function DataPanel({ client, actions, source, onReset }: Props) {
 
          <div className="space-y-2">
             <h3 className="text-sm font-semibold">Deletion and backups</h3>
-            <Button size="sm" variant="outline" disabled aria-describedby={journalNote}>
-               Deletion journal
-            </Button>
             <p id={journalNote} className="text-muted-foreground text-sm">
-               Not available yet: the journal that keeps deleted data deleted after a backup restore waits on an owner decision. Until then, no real career data is stored.
+               When you delete something, a deletion journal keeps it deleted even if a backup is later restored. The design is approved and the service side is built,
+               but it is not running yet, so this preview stores no real career data. Restores are handled by our operators; there is nothing for you to do here.
             </p>
          </div>
 

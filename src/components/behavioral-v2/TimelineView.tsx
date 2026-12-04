@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { CaptureAssist } from "./AiAssist";
 import { captureSuggestions, MAX_CAPTURE, splitSegments } from "@/lib/behavioral-v2/capture";
 import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import { claimsOf, deletionImpact, isGrounded, storiesOfExperience, timeline } from "@/lib/behavioral-v2/derive";
@@ -361,7 +362,7 @@ function CaptureForm({ experience, client, actions }: { experience: Experience; 
          <div className="mt-3 space-y-3">
             <Field
                label="Your notes"
-               description="Each sentence you wrote becomes a fact to confirm. Nothing is rewritten or made up, no AI service is called, and nothing counts until you confirm it."
+               description="Split into facts keeps each sentence you wrote as a fact to confirm, with no AI. Suggest facts with AI sends only these notes and saves nothing until you choose. Nothing counts until you confirm it."
             >
                <Textarea value={notes} maxLength={6000} onChange={(e) => setNotes(e.target.value)} />
             </Field>
@@ -372,6 +373,7 @@ function CaptureForm({ experience, client, actions }: { experience: Experience; 
             <Button size="sm" variant="outline" disabled={actions.busy || !notes.trim()} onClick={() => void suggest()}>
                Split into facts
             </Button>
+            <CaptureAssist experience={experience} client={client} actions={actions} notes={notes} confidential={confidential} />
          </div>
       </details>
    );

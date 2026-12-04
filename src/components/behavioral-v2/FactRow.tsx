@@ -98,8 +98,15 @@ export function FactRow({ claim, client, actions }: { claim: Claim; client: Beha
                   <Badge variant="secondary">{CLAIM_KIND_LABEL[claim.kind]}</Badge>
                   <Badge variant={claim.status === "confirmed" ? "default" : "outline"}>{STATUS_LABEL[claim.status]}</Badge>
                   {claim.sensitivity === "confidential" ? <ConfidentialBadge /> : null}
-                  <span className="text-muted-foreground text-xs">{claim.provenance !== "manual" ? "Suggested, not yet yours" : suggested ? "From your notes" : "Typed by you"}</span>
+                  <span className="text-muted-foreground text-xs">
+                     {claim.provenance === "ai_capture" ? (suggested ? "AI suggestion, not yet yours" : "AI suggestion you confirmed") : claim.provenance !== "manual" ? "Suggested, not yet yours" : suggested ? "From your notes" : "Typed by you"}
+                  </span>
                </div>
+               {claim.source_excerpt ? (
+                  <blockquote className="text-muted-foreground mt-2 border-l-2 border-border pl-3 text-sm">
+                     <span className="sr-only">From your notes: </span>“{claim.source_excerpt}”
+                  </blockquote>
+               ) : null}
                {rejected ? (
                   <p className="text-muted-foreground mt-2 text-xs">Not used anywhere. Removed for good after 30 days.</p>
                ) : (

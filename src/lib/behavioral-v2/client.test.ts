@@ -91,7 +91,7 @@ describe("Behavioral V2 client over the fake", () => {
       const find = () => api.snapshot().mappings.filter((m) => m.story_id === story && m.competency_id === "alp-dive-deep");
       expect(find()).toEqual([expect.objectContaining({ origin: "suggested", accepted: false })]);
       ok(await client.addMapping(story, { framework: "amazon_lp", competency_id: "alp-dive-deep", strength: "primary", origin: "suggested" }));
-      expect(find()).toEqual([expect.objectContaining({ origin: "suggested", accepted: false, strength: "supporting" })]);
+      expect(find()).toEqual([expect.objectContaining({ origin: "suggested", accepted: false, strength: "primary" })]);
       ok(await client.acceptMapping(story, "amazon_lp", "alp-dive-deep"));
       expect(find()[0].accepted).toBe(true);
    });

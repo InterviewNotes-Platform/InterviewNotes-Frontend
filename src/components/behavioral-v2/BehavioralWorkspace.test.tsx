@@ -185,8 +185,8 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       mount(sampleGraph(), "api");
       expect(await screen.findByRole("link", { name: "your preparation data" })).toHaveAttribute("href", "/prepare/data");
       expect(screen.queryByRole("button", { name: "Delete all" })).toBeNull();
-      expect(screen.getByRole("button", { name: "Deletion journal" })).toBeDisabled();
-      expect(screen.getByRole("button", { name: "Deletion journal" })).toHaveAccessibleDescription(/Not available yet/);
+      expect(screen.queryByRole("button", { name: /Deletion journal/i })).toBeNull();
+      expect(screen.getByText(/deletion journal keeps it deleted/)).toHaveTextContent(/not running yet.*nothing for you to do here/);
       expect(screen.queryByRole("button", { name: "Reset sample" })).toBeNull();
    });
 

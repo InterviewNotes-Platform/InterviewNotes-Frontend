@@ -6,6 +6,7 @@
 import type { Story } from "@/lib/prep/types";
 
 import { COMPETENCY_ID } from "./competencies";
+import { fakeCapture, fakeMapping, fakeStoryDraft } from "./fakeAi";
 import { EMPTY_GRAPH, coverageOf, isGrounded, isStale, mappingKey, storiesFor } from "./derive";
 import { toGraphOutRows } from "./graphOut";
 import {
@@ -28,6 +29,8 @@ export type FakeApiOptions = {
    now?: () => string;
    /** Called with a copy after every successful write (development persistence). */
    onChange?: (graph: Graph, revisions: ClaimRevision[]) => void;
+   /** Answers an AI action with this error instead of a suggestion (tests and the preview's error states). */
+   aiFailure?: (route: string | undefined) => { status: number; body: unknown } | null;
    /** Claim history from an earlier run, so undo and export survive a reload. */
    initialRevisions?: ClaimRevision[];
 };
@@ -179,9 +182,10 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       const provenance = oneOf(body, "provenance", ["manual", "ai_capture"] as const, false, issues) ?? "manual";
       const sensitivity = oneOf(body, "sensitivity", SENSITIVITIES, false, issues) ?? "normal";
       const excerpt = body.source_excerpt == null ? null : text(body, "source_excerpt", 200, true, issues);
-      if (provenance === "manual" && body.source_excerpt != null) issues.push({ field: "source_excerpt", reason: "invalid_value" });
+      // Both post-back refusals name the whole body (backend `3f5fdc7` exchanges 11 and 12).
+      if (provenance === "manual" && body.source_excerpt != null) issues.push({ field: "body", reason: "invalid_value" });
       if (body.confirm !== undefined && typeof body.confirm !== "boolean") issues.push({ field: "confirm", reason: "invalid_value" });
-      if (provenance === "ai_capture" && body.confirm === true) issues.push({ field: "confirm", reason: "invalid_value" });
+      if (provenance === "ai_capture" && body.confirm === true) issues.push({ field: "body", reason: "invalid_value" });
       if (issues.length || !kind || !claimText) return invalid(issues);
       const t = now();
       const confirmed = provenance === "manual" && body.confirm !== false;
@@ -324,7 +328,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       const cid = typeof body.competency_id === "string" && COMPETENCY_ID.test(body.competency_id) ? body.competency_id : null;
       if (!cid) issues.push({ field: "competency_id", reason: "invalid_format" });
       const origin = oneOf(body, "origin", ["user", "suggested"] as const, false, issues) ?? "user";
-      const strength = oneOf(body, "strength", ["primary", "supporting"] as const, origin === "user", issues) ?? "supporting";
+      const strength = oneOf(body, "strength", ["primary", "supporting"] as const, origin === "user", issues) ?? "primary";
       if (issues.length || !framework || !cid) return invalid(issues);
       const existing = graph.mappings.find((m) => m.story_id === storyId && m.framework === framework && m.competency_id === cid);
       if (origin === "suggested") {
@@ -332,9 +336,11 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          graph.mappings.push({ story_id: storyId, framework, competency_id: cid, strength, origin, accepted: false });
          return changed(201, graph.mappings.at(-1));
       }
-      if (existing) Object.assign(existing, { strength, origin: "user", accepted: true });
+      // A user post onto a suggestion accepts it and keeps its origin (backend `3f5fdc7` exchange 19).
+      const accepting = existing && !existing.accepted;
+      if (existing) Object.assign(existing, { strength, accepted: true });
       else graph.mappings.push({ story_id: storyId, framework, competency_id: cid, strength, origin: "user", accepted: true });
-      return changed(existing ? 200 : 201, existing ?? graph.mappings.at(-1));
+      return changed(existing && !accepting ? 200 : 201, existing ?? graph.mappings.at(-1));
    }
 
    function exportDocument() {
@@ -376,6 +382,14 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          graph = clone(EMPTY_GRAPH);
          revisions = [];
          return changed(200, { deleted });
+      }
+
+      if (a === "ai" && method === "POST" && parts.length === 2) {
+         const failure = options.aiFailure?.(b);
+         if (failure) return json(failure.status, failure.body);
+         const result = b === "capture" ? fakeCapture(body) : b === "story-from-claims" ? fakeStoryDraft(body) : b === "map-competencies" ? fakeMapping(body) : null;
+         if (!result) return notFound();
+         return "issues" in result ? invalid(result.issues) : json(200, result.ok);
       }
 
       if (a === "experiences") {

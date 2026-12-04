@@ -23,6 +23,7 @@ import {
 import { FRAMEWORKS, type Competency, type Framework, type Graph, type MappingCreate, type QuestionOption } from "@/lib/behavioral-v2/types";
 import type { FieldIssue, Story } from "@/lib/prep/types";
 import { cn } from "@/lib/utils";
+import { AiError, aiContextOf, Missing, StoryDraftAssist, useMappingAssist } from "./AiAssist";
 import { ConfidentialBadge } from "./FactRow";
 import type { GraphActions } from "./useBehavioralGraph";
 import { CLAIM_KIND_LABEL, PANEL, SELECT } from "./ui";
@@ -47,6 +48,7 @@ type Props = {
 export function StoryMapView(props: Props) {
    const { graph, selectedId, onSelect, filter, onClearFilter, draftExperienceId } = props;
    const [creating, setCreating] = useState(draftExperienceId !== null);
+   const [drafting, setDrafting] = useState(false);
    const stories = filter
       ? graph.stories.filter((s) => mappingsOf(graph, s.id).some((m) => m.framework === filter.framework && m.competency_id === filter.id))
       : graph.stories;
@@ -57,9 +59,14 @@ export function StoryMapView(props: Props) {
          <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
                <h3 className="text-h4 font-semibold">Stories</h3>
-               <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
-                  New story
-               </Button>
+               <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" onClick={() => setDrafting(true)}>
+                     Draft with AI
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
+                     New story
+                  </Button>
+               </div>
             </div>
             {filter ? (
                <p className="flex flex-wrap items-center gap-2 text-sm">
@@ -103,6 +110,18 @@ export function StoryMapView(props: Props) {
             )}
          </div>
          <div className="min-w-0 space-y-6">
+            {drafting ? (
+               <StoryDraftAssist
+                  graph={graph}
+                  client={props.client}
+                  actions={props.actions}
+                  onCancel={() => setDrafting(false)}
+                  onCreated={(id) => {
+                     setDrafting(false);
+                     onSelect(id);
+                  }}
+               />
+            ) : null}
             {creating ? (
                <NewStory
                   {...props}
@@ -113,9 +132,9 @@ export function StoryMapView(props: Props) {
                   }}
                />
             ) : null}
-            {selected ? (
+            {selected && !drafting ? (
                <StoryDetail key={`${selected.id}-${selected.version}`} story={selected} {...props} />
-            ) : creating ? null : (
+            ) : creating || drafting ? null : (
                <p className={PANEL}>Choose a story to see its evidence and mappings.</p>
             )}
          </div>
@@ -359,6 +378,8 @@ function Mappings({ story, graph, client, actions, competencies }: Pick<Props, "
    const options = competencies.filter((c) => c.framework === framework && !taken.has(mappingKey({ framework, competency_id: c.id })));
    const openHints = (hints ?? []).filter((h) => !taken.has(mappingKey(h)));
    const heading = `map-${story.id}`;
+   const assist = useMappingAssist(client, actions);
+   const facts = aiContextOf(linkedClaims(graph, story.id).map((l) => l.claim));
 
    return (
       <section aria-labelledby={heading} className={`${PANEL} space-y-3`}>
@@ -373,6 +394,9 @@ function Mappings({ story, graph, client, actions, competencies }: Pick<Props, "
                      <span className="min-w-0 flex-1 text-sm">
                         <span className="font-medium">{label(m.framework, m.competency_id)}</span>{" "}
                         <span className="text-muted-foreground">· {FRAMEWORK_LABELS[m.framework]} · {m.strength}</span>
+                        {!m.accepted && assist.rationale[mappingKey(m)] ? (
+                           <span className="text-muted-foreground block text-xs break-words">Why: {assist.rationale[mappingKey(m)]}</span>
+                        ) : null}
                      </span>
                      {m.accepted ? (
                         <Badge>Accepted</Badge>
@@ -426,6 +450,24 @@ function Mappings({ story, graph, client, actions, competencies }: Pick<Props, "
                ))}
             </ul>
          ) : null}
+         <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+               <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={actions.busy || assist.pending || !facts.length}
+                  aria-describedby={`${heading}-ai`}
+                  onClick={() => void assist.suggest(story.id, story.title, facts, framework)}
+               >
+                  {assist.pending ? "Suggesting…" : `Suggest ${FRAMEWORK_LABELS[framework]} with AI`}
+               </Button>
+               <span id={`${heading}-ai`} className="text-muted-foreground text-xs">
+                  {facts.length ? "Reads only this story's confirmed facts. Suggestions are saved unaccepted." : "Link a confirmed fact first; AI reads confirmed facts only."}
+               </span>
+            </div>
+            <AiError message={assist.error} />
+            <Missing heading="Missing for a mapping" items={assist.missing} />
+         </div>
          <form
             className="grid gap-2 md:grid-cols-[12rem_1fr_auto] md:items-end"
             onSubmit={(event) => {

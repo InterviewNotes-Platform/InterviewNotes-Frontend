@@ -12,6 +12,7 @@ import type { FieldIssue, PrepResult } from "@/lib/prep/types";
 
 import type { Story } from "@/lib/prep/types";
 
+import { createBehavioralAiClient } from "./ai";
 import { isGraphOut } from "./guards";
 import { toGraph } from "./graphOut";
 import type {
@@ -129,6 +130,8 @@ export function createBehavioralClient(config: BehavioralClientConfig) {
    const mapping = (storyId: string, framework: Framework, competencyId: string) => `${story(storyId)}/mappings/${id(framework)}/${id(competencyId)}`;
 
    return {
+      /** The three stateless AI actions; their suggestions are saved only through the write routes below. */
+      ai: createBehavioralAiClient(config),
       getGraph: async (): Promise<PrepResult<Graph>> => {
          const [out, stories] = await Promise.all([call("GET", "/graph", graphReader), allStories()]);
          if (out.status !== "ok") return out;
