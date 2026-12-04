@@ -245,6 +245,7 @@ function isLazyItem(value: unknown): value is CatalogLazyItem {
       typeof item.sections_withheld === "boolean" &&
       (item.spine === null || (Array.isArray(item.spine) && item.spine.every(isSpineEntry))) &&
       isString(item.initial_chunk) &&
+      isString(item.content_version) &&
       Array.isArray(item.initial_sections) &&
       item.initial_sections.every(isSection) &&
       Array.isArray(item.chunks) &&
@@ -363,10 +364,12 @@ export function getCatalogLazyItem(
 export function getCatalogLazyChunk(
    type: CatalogItemType,
    slug: string,
-   chunkId: string
+   chunkId: string,
+   contentVersion: string
 ): Promise<CatalogResult<CatalogLazyChunk>> {
+   const version = encodeURIComponent(contentVersion);
    return request(
-      `${itemPath(type, slug)}/chunks/${encodeURIComponent(chunkId)}`,
+      `${itemPath(type, slug)}/chunks/${encodeURIComponent(chunkId)}?version=${version}`,
       isLazyChunk,
       true
    );

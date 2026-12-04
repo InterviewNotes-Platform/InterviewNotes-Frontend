@@ -166,6 +166,7 @@ export interface CatalogLazyItem extends CatalogMeta {
    initial_chunk: string;
    initial_sections: CatalogSection[];
    chunks: CatalogLazyChunkRef[];
+   content_version: string;
 }
 
 /** One authorized lazy section group, re-checked by the API on every retrieval. */

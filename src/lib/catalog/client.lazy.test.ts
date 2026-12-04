@@ -33,6 +33,7 @@ const MANIFEST = {
    initial_chunk: "frame",
    initial_sections: [SECTION],
    chunks: [{ id: "design", section_ids: ["design"] }],
+   content_version: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
 };
 
 function reply(status: number, body: unknown = {}) {
@@ -68,8 +69,8 @@ describe("lazy catalog experiment client", () => {
    it("returns a valid chunk and encodes its id", async () => {
       const chunk = { id: "design", sections: [SECTION] };
       fetchMock.mockResolvedValue(reply(200, chunk));
-      expect(await getCatalogLazyChunk("problem", "split", "design/depth")).toEqual({ status: "ok", data: chunk });
-      expect(fetchMock.mock.calls[0][0]).toBe("https://api.test/catalog/items/problem/split/chunks/design%2Fdepth");
+      expect(await getCatalogLazyChunk("problem", "split", "design/depth", "version token")).toEqual({ status: "ok", data: chunk });
+      expect(fetchMock.mock.calls[0][0]).toBe("https://api.test/catalog/items/problem/split/chunks/design%2Fdepth?version=version%20token");
    });
 
    it("rejects a malformed manifest rather than rendering unnamed sections", async () => {
@@ -79,6 +80,6 @@ describe("lazy catalog experiment client", () => {
 
    it("maps a withheld or unknown chunk 404 to notFound", async () => {
       fetchMock.mockResolvedValue(reply(404, { detail: "Chunk not found" }));
-      expect(await getCatalogLazyChunk("problem", "split", "reference_solution")).toEqual({ status: "notFound" });
+      expect(await getCatalogLazyChunk("problem", "split", "reference_solution", "version")).toEqual({ status: "notFound" });
    });
 });
