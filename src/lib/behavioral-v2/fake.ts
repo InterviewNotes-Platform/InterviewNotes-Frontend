@@ -85,6 +85,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       issues.push({ field, reason: "invalid_format" });
       return undefined;
    }
+   const expected = (body: Body) => (typeof body.expected_version === "number" && Number.isInteger(body.expected_version) ? body.expected_version : null);
    const version = (body: Body) => (typeof body.version === "number" && Number.isInteger(body.version) ? body.version : null);
 
    function createExperience(body: Body) {
@@ -116,8 +117,8 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
    }
 
    function updateExperience(row: Experience, body: Body) {
-      const v = version(body);
-      if (v === null) return invalid([{ field: "version", reason: "required" }]);
+      const v = expected(body);
+      if (v === null) return invalid([{ field: "expected_version", reason: "required" }]);
       if (v !== row.version) return conflict(row.version);
       const issues: Issue[] = [];
       const kind = oneOf(body, "kind", EXPERIENCE_KINDS, false, issues);
@@ -157,7 +158,6 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       return changed(204);
    }
 
-   const expected = (body: Body) => (typeof body.expected_version === "number" && Number.isInteger(body.expected_version) ? body.expected_version : null);
    const unknownFields = (body: Body, allowed: readonly string[]): Issue[] =>
       Object.keys(body)
          .filter((k) => !allowed.includes(k))
@@ -307,7 +307,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          ...claims.map((c, position) => ({ story_id: storyId, claim_id: c!.id, claim_version: before.get(c!.id) ?? c!.version, position })),
       ];
       graph.story_experiences = [...graph.story_experiences.filter((l) => l.story_id !== storyId), ...experienceIds.map((experience_id) => ({ story_id: storyId, experience_id }))];
-      return changed(200, { experience_ids: experienceIds, claim_ids: claimIds });
+      return changed(204);
    }
 
    function addMapping(storyId: string, body: Body) {
@@ -324,9 +324,9 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
    }
 
    function exportDocument() {
-      const { stories, ...rest } = graph;
-      const v2 = { ...rest, claim_revisions: revisions };
-      const nonEmpty = Object.values(rest).some((rows) => rows.length);
+      const { stories, mappings, ...rest } = graph;
+      const v2 = { ...rest, competency_mappings: mappings, claim_revisions: revisions };
+      const nonEmpty = Object.values(v2).some((rows) => rows.length);
       return { format_version: nonEmpty ? 2 : 1, exported_at: now(), preference: null, stories, answers: [], links: [], ai_consent: [], ...(nonEmpty && { behavioral_v2: v2 }) };
    }
 
@@ -338,8 +338,8 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       if (method === "GET" && a === "export" && parts.length === 1) return json(200, exportDocument());
       if (method === "POST" && a === "delete-all" && parts.length === 1) {
          if (body.confirm !== "delete-all") return invalid([{ field: "confirm", reason: "invalid_value" }]);
-         const { stories, ...rest } = graph;
-         const deleted = { stories: stories.length, answers: 0, links: 0, preference: false, behavioral_v2: Object.fromEntries(Object.entries(rest).map(([k, rows]) => [k, rows.length])) };
+         // P7 counts only for now (WS4 answer Q8); graph rows go in the same transaction.
+         const deleted = { stories: graph.stories.length, answers: 0, links: 0, preference: false };
          graph = clone(EMPTY_GRAPH);
          revisions = [];
          return changed(200, { deleted });
@@ -413,7 +413,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
             for (const l of graph.story_claims) {
                if (l.story_id === story.id) l.claim_version = graph.claims.find((x) => x.id === l.claim_id)?.version ?? l.claim_version;
             }
-            return changed(200, { story_id: story.id });
+            return changed(204);
          }
          if (c === "mappings") {
             if (parts.length === 3 && method === "POST") return addMapping(story.id, body);
@@ -437,7 +437,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
                const snapshot = text(body, "question_snapshot", 2000, true, issues);
                if (issues.length || !contentId || !questionId || !snapshot) return invalid(issues);
                const existing = graph.story_questions.find((q) => q.story_id === story.id && q.content_id === contentId && q.question_id === questionId);
-               if (existing) return json(200, existing);
+               if (existing) return json(201, existing);
                const row = { story_id: story.id, content_id: contentId, question_id: questionId, question_snapshot: snapshot };
                graph.story_questions.push(row);
                return changed(201, row);

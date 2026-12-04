@@ -26,6 +26,8 @@ type Props = {
    apiUrl: string | null;
    competencies: readonly Competency[];
    questions: readonly QuestionOption[];
+   /** False when catalog questions could not be read; they are then not offered. */
+   questionsReadable?: boolean;
    initialView?: View;
    /** Test seams: a token reader and a `fetch` (normally the fake's) to drive the real client. */
    getAccessToken?: () => Promise<string | null>;
@@ -92,7 +94,7 @@ export function BehavioralWorkspace(props: Props) {
    );
 }
 
-function Workspace({ client, source, competencies, questions, initialView = "timeline", onReset }: Props & { client: BehavioralClient; onReset?: (sample: boolean) => void }) {
+function Workspace({ client, source, competencies, questions, questionsReadable = true, initialView = "timeline", onReset }: Props & { client: BehavioralClient; onReset?: (sample: boolean) => void }) {
    const { graph, loadError, notice, busy, run, announce } = useBehavioralGraph(client);
    const actions = useMemo(() => ({ run, busy, announce }), [run, busy, announce]);
    const [view, setView] = useState<View>(initialView);
@@ -206,6 +208,7 @@ function Workspace({ client, source, competencies, questions, initialView = "tim
                   actions={actions}
                   competencies={competencies}
                   questions={questions}
+                  questionsReadable={questionsReadable}
                   selectedId={storyId}
                   onSelect={setStoryId}
                   draftExperienceId={draftExperienceId}

@@ -27,7 +27,7 @@ export default async function BehavioralPage({ searchParams }: { searchParams: P
     if (source === "api" && !(await hasSession())) redirect(`/login?redirect=${encodeURIComponent(PREPARE_BEHAVIORAL_HREF)}`);
     const view = (await searchParams).view;
     const initialView: View = VIEWS.find((v) => v === view) ?? "timeline";
-    const { competencies, questions } = behavioralCatalog();
+    const { competencies, questions, questionsReadable } = await behavioralCatalog();
 
     return (
         <div data-prepare className="min-h-[calc(100vh-4rem)]">
@@ -50,6 +50,7 @@ export default async function BehavioralPage({ searchParams }: { searchParams: P
                     apiUrl={process.env.NEXT_PUBLIC_API_URL || null}
                     competencies={competencies}
                     questions={questions}
+                    questionsReadable={questionsReadable}
                     initialView={initialView}
                 />
             </PageContainer>

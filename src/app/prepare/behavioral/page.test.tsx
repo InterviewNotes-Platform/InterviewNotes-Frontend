@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ notFound: mocks.notFound, redirect: mocks.redirect }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
+vi.mock("@/lib/catalog/client", () => ({ getCatalogItem: vi.fn(async () => ({ status: "unavailable", cause: "transport" })) }));
 vi.mock("@/components/behavioral-v2/BehavioralWorkspace", () => ({
     BehavioralWorkspace: (props: { source: string; initialView: string; competencies: { framework: string; id: string }[] }) => (
         <pre data-testid="ws">{JSON.stringify({ source: props.source, view: props.initialView, ids: props.competencies.map((c) => `${c.framework}:${c.id}`) })}</pre>

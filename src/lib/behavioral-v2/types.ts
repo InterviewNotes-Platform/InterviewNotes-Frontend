@@ -84,7 +84,8 @@ export type ExperienceCreate = {
    ended_on?: string | null;
    summary?: string;
 };
-export type ExperienceUpdate = Partial<ExperienceCreate> & { version: number; status?: "active" | "archived" };
+/** `PATCH /me/prep/experiences/{id}`: optimistic concurrency by `expected_version` (WS4 answer Q3); DELETE takes none. */
+export type ExperienceUpdate = Partial<ExperienceCreate> & { expected_version: number; status?: "active" | "archived" };
 
 /**
  * `POST /me/prep/experiences/{id}/claims` (§6): manual capture, `provenance = manual`, saved `confirmed` unless

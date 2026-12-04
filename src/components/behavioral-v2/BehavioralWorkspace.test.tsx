@@ -10,7 +10,7 @@ vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ auth: { getSess
 
 const competencies = [...GENERAL_COMPETENCIES, { framework: "amazon_lp" as const, id: "alp-ownership", label: "Ownership" }];
 const questions: QuestionOption[] = [
-   { framework: "amazon_lp", competency_id: "alp-ownership", content_id: "lesson.amazon-leadership-principles", question_id: "alp-ownership-01", snapshot: "Ownership: question 1" },
+   { framework: "amazon_lp", competency_id: "alp-ownership", content_id: "lesson.amazon-leadership-principles", question_id: "alp-ownership-01", snapshot: "Tell me about a time you took on something outside your role." },
 ];
 
 function mount(initial?: Graph, source: "fake" | "api" = "fake") {
@@ -92,7 +92,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(within(article).getByRole("button", { name: "Map" }));
       type(within(article).getByLabelText("Link a question"), "lesson.amazon-leadership-principles#alp-ownership-01");
       await click(within(article).getByRole("button", { name: "Link question" }));
-      expect(api.snapshot().story_questions[0]).toMatchObject({ question_id: "alp-ownership-01", question_snapshot: "Ownership: question 1" });
+      expect(api.snapshot().story_questions[0]).toMatchObject({ question_id: "alp-ownership-01", question_snapshot: "Tell me about a time you took on something outside your role." });
 
       await click(screen.getByRole("tab", { name: /Readiness/ }));
       expect(screen.getByText(/1 covered · 0 thin · 13 gaps/)).toBeInTheDocument();

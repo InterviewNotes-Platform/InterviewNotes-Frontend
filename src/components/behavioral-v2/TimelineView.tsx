@@ -80,7 +80,7 @@ function ExperienceForm({ client, actions, existing, onDone }: { client: Behavio
       if (problems.title || problems.started || problems.ended) return;
       const body = { kind, title: title.trim(), organization: organization.trim(), started_on: started, ended_on: ended || null, summary: summary.trim() };
       const result = existing
-         ? await actions.run(() => client.updateExperience(existing.id, { ...body, version: existing.version }), "Experience updated.")
+         ? await actions.run(() => client.updateExperience(existing.id, { ...body, expected_version: existing.version }), "Experience updated.")
          : await actions.run(() => client.createExperience(body), "Experience added to your timeline.");
       if (result.status === "ok") {
          setOpen(Boolean(existing));

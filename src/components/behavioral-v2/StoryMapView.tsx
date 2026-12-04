@@ -33,6 +33,7 @@ type Props = {
    actions: GraphActions;
    competencies: readonly Competency[];
    questions: readonly QuestionOption[];
+   questionsReadable: boolean;
    /** The offline mapping helper runs only over the fake adapter until the AI gate is approved. */
    selectedId: string | null;
    onSelect: (storyId: string | null) => void;
@@ -167,7 +168,7 @@ function NewStory({ graph, client, actions, draftExperienceId, onCancel, onCreat
    );
 }
 
-function StoryDetail({ story, graph, client, actions, competencies, questions, onSelect, onOpenExperience }: Props & { story: Story }) {
+function StoryDetail({ story, graph, client, actions, competencies, questions, questionsReadable, onSelect, onOpenExperience }: Props & { story: Story }) {
    const linked = linkedClaims(graph, story.id);
    const gaps = groundingGaps(graph, story.id);
    const experiences = experiencesOfStory(graph, story.id);
@@ -269,7 +270,7 @@ function StoryDetail({ story, graph, client, actions, competencies, questions, o
          </section>
 
          <Mappings story={story} graph={graph} client={client} actions={actions} competencies={competencies} />
-         <Questions story={story} graph={graph} client={client} actions={actions} competencies={competencies} questions={questions} />
+         <Questions story={story} graph={graph} client={client} actions={actions} competencies={competencies} questions={questions} questionsReadable={questionsReadable} />
 
          <StoryEditor story={story} client={client} actions={actions} />
 
@@ -476,7 +477,8 @@ function Questions({
    actions,
    competencies,
    questions,
-}: Pick<Props, "graph" | "client" | "actions" | "competencies" | "questions"> & { story: Story }) {
+   questionsReadable,
+}: Pick<Props, "graph" | "client" | "actions" | "competencies" | "questions" | "questionsReadable"> & { story: Story }) {
    const linked = questionsOf(graph, story.id);
    const mapped = new Set(mappingsOf(graph, story.id).filter((m) => m.accepted).map(mappingKey));
    const linkedKeys = new Set(linked.map((q) => `${q.content_id}#${q.question_id}`));
@@ -519,7 +521,13 @@ function Questions({
             <Field
                label="Link a question"
                className="min-w-0 flex-1"
-               description={options.length ? "Questions from the competencies you accepted." : "Accept a competency mapping to see its questions."}
+               description={
+                  options.length
+                     ? "Questions from the competencies you accepted."
+                     : !questionsReadable
+                       ? "Catalog questions could not be loaded. Reload the page to try again."
+                       : "Accept a competency mapping to see its questions."
+               }
             >
                <select className={SELECT} value={choice} onChange={(e) => setChoice(e.target.value)} disabled={!options.length}>
                   <option value="">Choose a question</option>

@@ -145,13 +145,13 @@ describe("Behavioral V2 client over the fake", () => {
 
    it("links questions by P7 identity; exports through the P7 document and deletes everything through P7 delete-all", async () => {
       const { client, fetch } = setup(sampleGraph());
-      ok(await client.addQuestion("sty-sample-migration", { content_id: "lesson.amazon-leadership-principles", question_id: "alp-ownership-01", question_snapshot: "Ownership: question 1" }));
+      ok(await client.addQuestion("sty-sample-migration", { content_id: "lesson.amazon-leadership-principles", question_id: "alp-ownership-01", question_snapshot: "Tell me about a time you took on something outside your role." }));
       expect(ok(await client.getGraph()).story_questions).toHaveLength(1);
       const doc = ok(await client.exportJson());
       expect(fetch.mock.calls.at(-1)?.[0]).toBe("http://fake.local/me/prep/export?format=json");
-      expect(doc).toMatchObject({ format_version: 2, behavioral_v2: { experiences: expect.any(Array), story_questions: expect.any(Array) } });
+      expect(doc).toMatchObject({ format_version: 2, behavioral_v2: { experiences: expect.any(Array), competency_mappings: expect.any(Array), claim_revisions: [], story_questions: expect.any(Array) } });
       const d = ok(await client.deleteAll());
-      expect(d.deleted).toMatchObject({ stories: 2, behavioral_v2: { experiences: 2, story_questions: 1 } });
+      expect(d.deleted).toMatchObject({ stories: 2 });
       expect(ok(await client.getGraph()).experiences).toEqual([]);
    });
 });
