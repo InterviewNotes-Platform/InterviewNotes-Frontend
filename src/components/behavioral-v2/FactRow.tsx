@@ -6,10 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import type { BehavioralClient } from "@/lib/behavioral-v2/client";
-import { CLAIM_KINDS, type Claim, type ClaimKind } from "@/lib/behavioral-v2/types";
+import type { Claim } from "@/lib/behavioral-v2/types";
 import { cn } from "@/lib/utils";
 import type { GraphActions } from "./useBehavioralGraph";
-import { CLAIM_KIND_LABEL, SELECT } from "./ui";
+import { CLAIM_KIND_LABEL } from "./ui";
 
 const STATUS_LABEL: Record<Claim["status"], string> = { suggested: "Unconfirmed", confirmed: "Confirmed", rejected: "Not accurate" };
 
@@ -28,7 +28,6 @@ export function ConfidentialBadge() {
 export function FactRow({ claim, client, actions }: { claim: Claim; client: BehavioralClient; actions: GraphActions }) {
    const [editing, setEditing] = useState(false);
    const [text, setText] = useState(claim.text);
-   const [kind, setKind] = useState<ClaimKind>(claim.kind);
    const suggested = claim.status === "suggested";
    const rejected = claim.status === "rejected";
 
@@ -39,14 +38,14 @@ export function FactRow({ claim, client, actions }: { claim: Claim; client: Beha
          (row?.getClientRects().length ? row : document.getElementById(`exp-${claim.experience_id}-card`))?.focus();
       });
    };
-   const decide = async (decision: "confirm" | "reject", edit?: { text: string; kind: ClaimKind }) => {
+   const decide = async (decision: "confirm" | "reject", edit?: { text: string }) => {
       const result = await actions.run(
          () => client.decideClaim(claim.id, { decision, expected_version: claim.version, ...(edit ?? {}) }),
          decision === "reject" ? "Marked not accurate. It will not be used." : "Fact confirmed.",
       );
       if (result.status === "ok") done();
    };
-   const correct = async (edit: { text: string; kind: ClaimKind }) => {
+   const correct = async (edit: { text: string }) => {
       const result = await actions.run(() => client.correctClaim(claim.id, { expected_version: claim.version, ...edit }), "Fact corrected. Stories using it are flagged for review.");
       if (result.status === "ok") done();
    };
@@ -63,20 +62,11 @@ export function FactRow({ claim, client, actions }: { claim: Claim; client: Beha
                className="space-y-3"
                onSubmit={(event) => {
                   event.preventDefault();
-                  void (suggested ? decide("confirm", { text: text.trim(), kind }) : correct({ text: text.trim(), kind }));
+                  void (suggested ? decide("confirm", { text: text.trim() }) : correct({ text: text.trim() }));
                }}
             >
                <Field label="Fact, in your words" required>
                   <Textarea value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} className="min-h-20" />
-               </Field>
-               <Field label="Kind" className="max-w-56">
-                  <select className={SELECT} value={kind} onChange={(e) => setKind(e.target.value as ClaimKind)}>
-                     {CLAIM_KINDS.map((k) => (
-                        <option key={k} value={k}>
-                           {CLAIM_KIND_LABEL[k]}
-                        </option>
-                     ))}
-                  </select>
                </Field>
                <div className="flex flex-wrap gap-2">
                   <Button type="submit" size="sm" disabled={actions.busy || !text.trim()}>
@@ -89,7 +79,6 @@ export function FactRow({ claim, client, actions }: { claim: Claim; client: Beha
                      onClick={() => {
                         setEditing(false);
                         setText(claim.text);
-                        setKind(claim.kind);
                      }}
                   >
                      Cancel

@@ -194,23 +194,22 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
    }
 
    /** On a suggestion only: confirm (as written or edited) or reject. */
+   /** On a suggestion only: confirm (as written or with edited text) or reject. Body `{decision, expected_version, text?}`. */
    function decideClaim(row: Claim, body: Body) {
-      const issues = unknownFields(body, ["decision", "text", "kind", "expected_version"]);
+      const issues = unknownFields(body, ["decision", "text", "expected_version"]);
       const decision = oneOf(body, "decision", ["confirm", "reject"] as const, true, issues);
       const edited = text(body, "text", 2000, false, issues);
-      const kind = oneOf(body, "kind", CLAIM_KINDS, false, issues);
       const v = expected(body);
       if (v === null) issues.push({ field: "expected_version", reason: "required" });
-      if (decision === "reject" && (edited !== undefined || kind !== undefined)) issues.push({ field: "text", reason: "unknown_field" });
+      if (decision === "reject" && edited !== undefined) issues.push({ field: "text", reason: "unknown_field" });
       if (issues.length || !decision || v === null) return invalid(issues);
       if (v !== row.version) return conflict(row.version);
       if (row.status !== "suggested") return invalid([{ field: "decision", reason: "invalid_value" }]);
       const t = now();
-      const contentChanged = (edited !== undefined && edited !== row.text) || (kind !== undefined && kind !== row.kind);
+      const contentChanged = edited !== undefined && edited !== row.text;
       Object.assign(row, {
          status: decision === "confirm" ? "confirmed" : "rejected",
          text: edited ?? row.text,
-         kind: kind ?? row.kind,
          confirmed_at: decision === "confirm" ? t : null,
          version: row.version + 1,
          updated_at: t,
@@ -220,19 +219,17 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       return changed(200, row);
    }
 
-   /** A confirmed fact's correction: one revision row, version + 1; linked stories go stale (spec §2). */
+   /** A confirmed fact's correction, body `{expected_version, text}`: one revision row, version + 1; linked stories go stale (spec §2). */
    function correctClaim(row: Claim, body: Body) {
-      const issues = unknownFields(body, ["text", "kind", "expected_version"]);
-      const edited = text(body, "text", 2000, false, issues);
-      const kind = oneOf(body, "kind", CLAIM_KINDS, false, issues);
+      const issues = unknownFields(body, ["text", "expected_version"]);
+      const edited = text(body, "text", 2000, true, issues);
       const v = expected(body);
       if (v === null) issues.push({ field: "expected_version", reason: "required" });
-      if (edited === undefined && kind === undefined) issues.push({ field: "text", reason: "required" });
-      if (issues.length || v === null) return invalid(issues);
+      if (issues.length || v === null || edited === undefined) return invalid(issues);
       if (v !== row.version) return conflict(row.version);
       if (row.status !== "confirmed") return invalid([{ field: "status", reason: "invalid_value" }]);
       revisions.push({ claim_id: row.id, claim_version: row.version, kind: row.kind, text: row.text, status: row.status });
-      Object.assign(row, { text: edited ?? row.text, kind: kind ?? row.kind, version: row.version + 1, updated_at: now() });
+      Object.assign(row, { text: edited, version: row.version + 1, updated_at: now() });
       return changed(200, row);
    }
 

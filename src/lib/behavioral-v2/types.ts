@@ -100,10 +100,10 @@ export type ClaimCreate = {
 };
 
 /** `POST /me/prep/claims/{id}/decision` on a `suggested` claim only; the only path that confirms a suggestion. */
-export type ClaimDecision = { decision: "confirm" | "reject"; expected_version: number; text?: string; kind?: ClaimKind };
+export type ClaimDecision = { decision: "confirm" | "reject"; expected_version: number; text?: string };
 
 /** `POST /me/prep/claims/{id}/correct` on a confirmed fact: writes a revision and bumps `version`. */
-export type ClaimCorrection = { expected_version: number; text?: string; kind?: ClaimKind };
+export type ClaimCorrection = { expected_version: number; text: string };
 
 /** `PUT /me/prep/stories/{id}/graph`: replaces the story's experience and fact links (field names: contract question). */
 export type StoryGraphInput = { experience_ids: string[]; claim_ids: string[] };
