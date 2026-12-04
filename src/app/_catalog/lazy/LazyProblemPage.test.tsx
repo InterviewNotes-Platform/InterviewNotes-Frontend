@@ -1,0 +1,95 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { CatalogLazyItem } from "@/lib/catalog/types";
+
+const getSession = vi.fn();
+vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ auth: { getSession } }) }));
+vi.mock("../ProblemPage", () => ({
+   ProblemPage: ({ item }: { item: { sections: { id: string }[] } }) => <div data-testid="sections">{item.sections.map(({ id }) => id).join(",")}</div>,
+}));
+
+import { LazyProblemPage } from "./LazyProblemPage";
+
+const section = (id: string) => ({ id, type: "prompt", title: null, body: { format: "markdown@1", text: id } });
+
+const MANIFEST: CatalogLazyItem = {
+   id: "problem.split",
+   type: "problem",
+   slug: "split",
+   title: "Synthetic",
+   summary: "Synthetic.",
+   tags: [],
+   category: null,
+   difficulty: null,
+   level: null,
+   access: "free",
+   sections_withheld: false,
+   spine: null,
+   initial_chunk: "frame",
+   initial_sections: [section("prompt")],
+   chunks: [
+      { id: "design", section_ids: ["design"] },
+      { id: "depth_and_trade_offs", section_ids: ["deep-dive"] },
+   ],
+   content_version: "v1",
+};
+
+const fetchMock = vi.fn();
+
+const props = { manifest: MANIFEST, navigation: null, stayOnDeployment: false, apiUrl: "https://api.test", variant: "progressive" as const };
+
+beforeEach(() => {
+   vi.stubGlobal("fetch", fetchMock);
+   fetchMock.mockReset();
+   getSession.mockReset();
+   getSession.mockResolvedValue({ data: { session: { access_token: "tok" } } });
+});
+
+const reply = (status: number, body: unknown = {}) => Promise.resolve(new Response(JSON.stringify(body), { status }));
+
+describe("LazyProblemPage", () => {
+   it("reads every chunk in manifest order with the bearer token, the version pin and no cache or credentials", async () => {
+      fetchMock.mockImplementation((url: string) => reply(200, { id: url.split("/chunks/")[1].split("?")[0], sections: [section("extra")] }));
+      render(<LazyProblemPage {...props} />);
+      await waitFor(() => expect(screen.getByTestId("sections").textContent).toBe("prompt,extra,extra"));
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toBe("https://api.test/catalog/items/problem/split/chunks/design?version=v1");
+      expect(new Headers(init.headers).get("Authorization")).toBe("Bearer tok");
+      expect(init.cache).toBe("no-store");
+      expect(init.credentials).toBe("omit");
+   });
+
+   it("skips a withheld-or-unknown 404 chunk without a note and still completes", async () => {
+      fetchMock.mockImplementation((url: string) => (url.includes("design") ? reply(404) : reply(200, { id: "x", sections: [section("deep")] })));
+      render(<LazyProblemPage {...props} />);
+      await waitFor(() => expect(screen.getByTestId("sections").textContent).toBe("prompt,deep"));
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+   });
+
+   it("stops fail-closed on a 409 rather than mixing versions", async () => {
+      fetchMock.mockImplementation((url: string) => (url.includes("design") ? reply(409) : reply(200, { sections: [section("late")] })));
+      render(<LazyProblemPage {...props} />);
+      await waitFor(() => expect(screen.getByRole("status").textContent).toContain("changed while it was loading"));
+      // The first chunk answered stale, so the second is never even requested in the progressive variant.
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId("sections").textContent).toBe("prompt");
+   });
+
+   it("says when a chunk could not load instead of omitting it silently", async () => {
+      fetchMock.mockImplementation(() => Promise.reject(new Error("offline")));
+      render(<LazyProblemPage {...props} />);
+      await waitFor(() => expect(screen.getByRole("status").textContent).toContain("could not be loaded"));
+   });
+
+   it("keeps the composition in manifest order when the prefetch answers arrive out of order", async () => {
+      fetchMock.mockImplementation((url: string) =>
+         url.includes("design")
+            ? new Promise((resolve) => setTimeout(() => resolve(new Response(JSON.stringify({ sections: [section("design")] })), 30)))
+            : reply(200, { sections: [section("deep")] })
+      );
+      render(<LazyProblemPage {...props} variant="prefetch" />);
+      await waitFor(() => expect(screen.getByTestId("sections").textContent).toBe("prompt,design,deep"));
+      // Both reads were in flight together: the second started before the first answered.
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+   });
+});

@@ -2,6 +2,7 @@ import "server-only";
 
 import { cache } from "react";
 import { after } from "next/server";
+import { registerParseCounter } from "./markdownTree";
 
 /**
  * P8 hot-path timing: one JSON line per rendered catalog page, written to the function log, so the time a page spends
@@ -89,6 +90,9 @@ export function countParse(): void {
       store().parses += 1;
    } catch {}
 }
+
+// Registered into the markdown pipeline, which stays client-importable for the lazy-chunk experiment.
+registerParseCounter(countParse);
 
 /** An age class from the answer's `Date` header. A proxy, not a cache signal: see the note at the top of this file. */
 function ageOf(response: Response | null): ReadRecord["a"] {

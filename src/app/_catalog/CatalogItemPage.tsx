@@ -7,7 +7,7 @@ import { LessonHeader } from "@/components/catalog/LessonHeader";
 import { ProblemHeader } from "@/components/catalog/ProblemHeader";
 import { PageContainer, ReadingColumn } from "@/components/layout/PageContainer";
 import { ReaderShell } from "@/components/reader/ReaderShell";
-import { getCatalogItem, getCatalogItemMeta } from "@/lib/catalog/client";
+import { getCatalogItem, getCatalogItemMeta, getCatalogLazyItem } from "@/lib/catalog/client";
 import { loadItemEnrichment, loadItemNavigationCore } from "@/lib/catalog/navigation";
 import { outlineOf } from "@/lib/catalog/outline";
 import { isPreview } from "@/lib/catalog/preview";
@@ -20,6 +20,8 @@ import { KnowledgePage, knowledgeTools } from "./KnowledgePage";
 import { LessonClose, LessonPage, lessonTools, StreamedLessonClose } from "./LessonPage";
 import { PreviewMarker, withPreviewRobots } from "./PreviewMarker";
 import { ProblemPage } from "./ProblemPage";
+import { lazyChunksVariant } from "./lazy/flag";
+import { LazyProblemPage } from "./lazy/LazyProblemPage";
 
 export async function catalogItemMetadata(type: CatalogItemType, slug: string): Promise<Metadata> {
    const result = await getCatalogItemMeta(type, slug);
@@ -48,6 +50,35 @@ const SURFACE: Record<CatalogItemType, ReaderSurface> = { lesson: "paper", knowl
  */
 export async function CatalogItemPage({ type, slug }: { type: CatalogItemType; slug: string }) {
    reportRender(type);
+
+   // The lazy-chunk experiment (local flag only): a Problem is read as its small first payload, and the browser
+   // loads the remaining section groups itself. Any answer short of a readable manifest falls through to the
+   // baseline read, which resolves the same state the same way — the experiment never decides access itself.
+   if (type === "problem") {
+      const variant = lazyChunksVariant();
+      if (variant) {
+         const lazy = await getCatalogLazyItem(type, slug);
+         if (lazy.status === "ok") {
+            const navigation = await loadItemNavigationCore(type, slug);
+            const outline = navigation?.home ? outlineOf(navigation.home.track, navigation.id) : null;
+            return (
+               <>
+                  <PreviewMarker />
+                  <ReaderShell access="readable" surface={SURFACE[type]} outline={outline}>
+                     <LazyProblemPage
+                        manifest={lazy.data}
+                        navigation={navigation}
+                        stayOnDeployment={isPreview()}
+                        apiUrl={process.env.NEXT_PUBLIC_API_URL!}
+                        variant={variant}
+                     />
+                  </ReaderShell>
+               </>
+            );
+         }
+      }
+   }
+
    const result = await getCatalogItem(type, slug);
    if (result.status === "notFound") notFound();
 

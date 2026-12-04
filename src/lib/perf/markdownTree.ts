@@ -2,12 +2,19 @@ import { cache } from "react";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified, type Processor } from "unified";
-import { countParse } from "@/lib/perf/hotpath";
 import type { CatalogItem } from "@/lib/catalog/types";
 import { markdownBlocks, parseBlocks } from "@/components/catalog/blocks";
 
 const parser = unified().use(remarkParse).use(remarkGfm);
-const parse = (text: string) => (countParse(), parser.parse(text));
+// The parse count is hot-path telemetry (`hotpath.ts`, server-only); it registers itself here, so this module stays
+// importable from a client bundle — the lazy-chunk experiment renders sections in the browser. Without a registration
+// the count is simply not taken; parsing is unaffected.
+let parseCounter: () => void = () => {};
+export function registerParseCounter(count: () => void): void {
+   parseCounter = count;
+}
+
+const parse = (text: string) => (parseCounter(), parser.parse(text));
 const parsedThisRender = cache(parse);
 
 /** `BODY_PARSE_ONCE=off` restores a fresh parse at every use, with no reuse and no early parse. */
