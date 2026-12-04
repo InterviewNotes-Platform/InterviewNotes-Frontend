@@ -60,14 +60,14 @@ describe("LazyProblemPage", () => {
    });
 
    it("skips a withheld-or-unknown 404 chunk without a note and still completes", async () => {
-      fetchMock.mockImplementation((url: string) => (url.includes("design") ? reply(404) : reply(200, { id: "x", sections: [section("deep")] })));
+      fetchMock.mockImplementation((url: string) => (url.includes("design") ? reply(404) : reply(200, { id: "depth_and_trade_offs", sections: [section("deep")] })));
       render(<LazyProblemPage {...props} />);
       await waitFor(() => expect(screen.getByTestId("sections").textContent).toBe("prompt,deep"));
       expect(screen.queryByRole("status")).not.toBeInTheDocument();
    });
 
    it("stops fail-closed on a 409 rather than mixing versions", async () => {
-      fetchMock.mockImplementation((url: string) => (url.includes("design") ? reply(409) : reply(200, { sections: [section("late")] })));
+      fetchMock.mockImplementation((url: string) => (url.includes("design") ? reply(409) : reply(200, { id: "depth_and_trade_offs", sections: [section("late")] })));
       render(<LazyProblemPage {...props} />);
       await waitFor(() => expect(screen.getByRole("status").textContent).toContain("changed while it was loading"));
       // The first chunk answered stale, so the second is never even requested in the progressive variant.
@@ -85,9 +85,9 @@ describe("LazyProblemPage", () => {
       fetchMock.mockImplementation((url: string) =>
          url.includes("design")
             ? new Promise<Response>((resolve) => {
-                  setTimeout(() => resolve(new Response(JSON.stringify({ sections: [section("design")] }))), 30);
+                  setTimeout(() => resolve(new Response(JSON.stringify({ id: "design", sections: [section("design")] }))), 30);
               })
-            : reply(200, { sections: [section("deep")] })
+            : reply(200, { id: "depth_and_trade_offs", sections: [section("deep")] })
       );
       render(<LazyProblemPage {...props} variant="prefetch" />);
       await waitFor(() => expect(screen.getByTestId("sections").textContent).toBe("prompt,design,deep"));

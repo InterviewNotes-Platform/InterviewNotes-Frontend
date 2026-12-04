@@ -62,7 +62,7 @@ export function LazyProblemPage({
          const version = encodeURIComponent(manifest.content_version);
          let response: Response;
          try {
-            response = await fetch(`${apiUrl}/catalog/items/problem/${manifest.slug}/chunks/${encodeURIComponent(chunkId)}?version=${version}`, {
+            response = await fetch(`${apiUrl}/catalog/items/problem/${encodeURIComponent(manifest.slug)}/chunks/${encodeURIComponent(chunkId)}?version=${version}`, {
                headers: { Accept: "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
                cache: "no-store",
                credentials: "omit",
@@ -74,10 +74,26 @@ export function LazyProblemPage({
          if (response.status === 409) return "stale";
          if (!response.ok) return "failed";
          try {
-            const chunk = (await response.json()) as { sections?: CatalogSection[] };
-            if (!Array.isArray(chunk.sections)) return "failed";
+            const chunk = (await response.json()) as { id?: unknown; sections?: unknown };
+            // The answer is only used when it names the chunk asked for and every section carries a readable body —
+            // the same shape rules the server client applies (isLazyChunk), repeated here because the browser read
+            // cannot import the server-only module.
+            if (chunk.id !== chunkId || !Array.isArray(chunk.sections)) return "failed";
+            const sections = chunk.sections as Record<string, unknown>[];
+            const valid = sections.every(
+               (section) =>
+                  typeof section === "object" &&
+                  section !== null &&
+                  typeof section.id === "string" &&
+                  typeof section.type === "string" &&
+                  typeof section.body === "object" &&
+                  section.body !== null &&
+                  typeof (section.body as Record<string, unknown>).format === "string" &&
+                  typeof (section.body as Record<string, unknown>).text === "string"
+            );
+            if (!valid) return "failed";
             if (!cancelled) {
-               setArrived((previous) => ({ ...previous, [chunkId]: chunk.sections as CatalogSection[] }));
+               setArrived((previous) => ({ ...previous, [chunkId]: sections as unknown as CatalogSection[] }));
                performance.mark(`lazy-chunk-${chunkId}`);
                // The stage and reveal owners follow a fragment once per navigation event; content that arrives after
                // mount is a new chance for the destination to exist, so they are asked to follow it again.
