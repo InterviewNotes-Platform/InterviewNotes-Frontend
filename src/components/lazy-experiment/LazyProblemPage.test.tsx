@@ -155,5 +155,30 @@ describe("LazyProblemPage", () => {
          await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
          window.location.hash = originalHash;
       });
+
+      it("waits for an in-flight read before deciding completion when navigation escalates", async () => {
+         let slowResolve: (response: Response) => void = () => undefined;
+         fetchMock.mockImplementation((url: string) =>
+            url.includes("design")
+               ? new Promise<Response>((resolve) => {
+                     slowResolve = resolve;
+                 })
+               : reply(200, { id: "depth_and_trade_offs", sections: [section("deep")] })
+         );
+         render(<LazyProblemPage {...props} variant="onopen" />);
+         // Reader progress starts the slow first chunk; navigation escalates before it answers.
+         intersect();
+         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+         window.location.hash = "#deep-dive";
+         window.dispatchEvent(new Event("hashchange"));
+         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+         // The fast second chunk settles — but nothing may be decided while the first is in flight.
+         await new Promise((resolve) => setTimeout(resolve, 50));
+         expect(screen.queryByRole("status")).not.toBeInTheDocument();
+         // The slow first chunk then answers stale: the terminal state is stale, never complete.
+         slowResolve(new Response(JSON.stringify({ error: "stale" }), { status: 409 }));
+         await waitFor(() => expect(screen.getByRole("status").textContent).toContain("changed while it was loading"));
+         window.location.hash = "";
+      });
    });
 });

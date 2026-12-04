@@ -140,9 +140,20 @@ export function LazyProblemPage({
          // (the destination may live in any chunk) and printing is explicitly NOT handled — print stays a documented
          // regression of this experiment.
          const queue = manifest.chunks.map(({ id }) => id);
-         const requested = new Set<string>();
+         // Every chunk read is memoized by id, so completion and escalation await the reads already in flight
+         // rather than starting duplicates or — worse — finishing without them.
+         const reads = new Map<string, Promise<"ok" | "missing" | "stale" | "failed">>();
          let stopped = false;
          let observer: IntersectionObserver | null = null;
+
+         const readOnce = (id: string): Promise<"ok" | "missing" | "stale" | "failed"> => {
+            let pending = reads.get(id);
+            if (!pending) {
+               pending = readChunk(id);
+               reads.set(id, pending);
+            }
+            return pending;
+         };
 
          const finishOnopen = (state: "complete" | "stale" | "failed") => {
             if (stopped) return;
@@ -151,20 +162,27 @@ export function LazyProblemPage({
             finish(state);
          };
 
+         const evaluate = (results: ("ok" | "missing" | "stale" | "failed")[]): "complete" | "stale" | "failed" =>
+            results.includes("stale") ? "stale" : results.some((result) => result === "failed") ? "failed" : "complete";
+
          const loadAll = async (): Promise<void> => {
-            const remaining = queue.filter((candidate) => !requested.has(candidate));
-            for (const id of remaining) requested.add(id);
-            if (remaining.length === 0) return;
-            const results = await Promise.all(remaining.map((id) => readChunk(id)));
-            finishOnopen(results.includes("stale") ? "stale" : results.some((result) => result === "failed") ? "failed" : "complete");
+            observer?.disconnect();
+            // Every chunk, including any already in flight: a slow first read that later answers stale or failed
+            // must still decide the terminal state — finishing "complete" without it would mix versions silently.
+            const results = await Promise.all(queue.map((id) => readOnce(id)));
+            finishOnopen(evaluate(results));
          };
 
          const loadNext = async (): Promise<void> => {
             if (stopped || cancelled) return;
-            const id = queue.find((candidate) => !requested.has(candidate));
-            if (!id) return finishOnopen("complete");
-            requested.add(id);
-            const result = await readChunk(id);
+            const id = queue.find((candidate) => !reads.has(candidate));
+            if (!id) {
+               // Everything is at least in flight; completion is the settled outcome of all of them.
+               const results = await Promise.all(queue.map((candidate) => readOnce(candidate)));
+               return finishOnopen(evaluate(results));
+            }
+            const result = await readOnce(id);
+            if (stopped) return;
             if (result === "stale" || result === "failed") return finishOnopen(result);
          };
 
