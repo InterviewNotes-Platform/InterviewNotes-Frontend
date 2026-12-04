@@ -4,7 +4,7 @@ import type { CatalogLazyItem } from "@/lib/catalog/types";
 
 const getSession = vi.fn();
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ auth: { getSession } }) }));
-vi.mock("../ProblemPage", () => ({
+vi.mock("@/app/_catalog/ProblemPage", () => ({
    ProblemPage: ({ item }: { item: { sections: { id: string }[] } }) => <div data-testid="sections">{item.sections.map(({ id }) => id).join(",")}</div>,
 }));
 

@@ -20,8 +20,8 @@ import { KnowledgePage, knowledgeTools } from "./KnowledgePage";
 import { LessonClose, LessonPage, lessonTools, StreamedLessonClose } from "./LessonPage";
 import { PreviewMarker, withPreviewRobots } from "./PreviewMarker";
 import { ProblemPage } from "./ProblemPage";
-import { lazyChunksVariant } from "./lazy/flag";
-import { LazyProblemPage } from "./lazy/LazyProblemPage";
+import { LazyProblemPage } from "../../components/catalog/lazy/LazyProblemPage";
+import { lazyChunksConfig } from "@/lib/lazy-chunks-flag";
 
 export async function catalogItemMetadata(type: CatalogItemType, slug: string): Promise<Metadata> {
    const result = await getCatalogItemMeta(type, slug);
@@ -48,6 +48,7 @@ const SURFACE: Record<CatalogItemType, ReaderSurface> = { lesson: "paper", knowl
  * Track or related context: it keeps the public header its type uses when readable, and a notice. Both sit in the reader
  * shell, which shows Track orientation only for `access="readable"` (S-LSN-18).
  */
+
 export async function CatalogItemPage({ type, slug }: { type: CatalogItemType; slug: string }) {
    reportRender(type);
 
@@ -55,8 +56,8 @@ export async function CatalogItemPage({ type, slug }: { type: CatalogItemType; s
    // loads the remaining section groups itself. Any answer short of a readable manifest falls through to the
    // baseline read, which resolves the same state the same way — the experiment never decides access itself.
    if (type === "problem") {
-      const variant = lazyChunksVariant();
-      if (variant) {
+      const lazyConfig = lazyChunksConfig();
+      if (lazyConfig) {
          const lazy = await getCatalogLazyItem(type, slug);
          if (lazy.status === "ok") {
             const navigation = await loadItemNavigationCore(type, slug);
@@ -69,8 +70,8 @@ export async function CatalogItemPage({ type, slug }: { type: CatalogItemType; s
                         manifest={lazy.data}
                         navigation={navigation}
                         stayOnDeployment={isPreview()}
-                        apiUrl={process.env.NEXT_PUBLIC_API_URL!}
-                        variant={variant}
+                        apiUrl={lazyConfig.apiUrl}
+                        variant={lazyConfig.variant}
                      />
                   </ReaderShell>
                </>

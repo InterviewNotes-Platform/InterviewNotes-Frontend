@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ItemNavigationCore } from "@/lib/catalog/navigation";
 import type { CatalogItem, CatalogLazyItem, CatalogSection } from "@/lib/catalog/types";
 import { createClient } from "@/lib/supabase/client";
-import { ProblemPage } from "../ProblemPage";
+import { ProblemPage } from "@/app/_catalog/ProblemPage";
 
 /**
  * The browser half of the lazy-chunk experiment (contract v1): the server has already painted the small first payload
@@ -35,11 +35,10 @@ export function LazyProblemPage({
    // By chunk id, so a fast later chunk never overtakes a slower earlier one in the composition.
    const [arrived, setArrived] = useState<Record<string, CatalogSection[]>>({});
    const [outcome, setOutcome] = useState<"loading" | "complete" | "stale" | "failed">(manifest.chunks.length === 0 ? "complete" : "loading");
-   const started = useRef(false);
 
    useEffect(() => {
-      if (started.current) return;
-      started.current = true;
+      // No one-shot guard: in development Strict Mode discards the first run, and a blocked replacement would leave
+      // the page on its frame forever. A discarded run is cancelled here and simply never writes state.
       let cancelled = false;
       const pending = new Set(manifest.chunks.map(({ id }) => id));
       if (pending.size === 0) return;
@@ -74,6 +73,9 @@ export function LazyProblemPage({
             if (!cancelled) {
                setArrived((previous) => ({ ...previous, [chunkId]: chunk.sections as CatalogSection[] }));
                performance.mark(`lazy-chunk-${chunkId}`);
+               // The stage and reveal owners follow a fragment once per navigation event; content that arrives after
+               // mount is a new chance for the destination to exist, so they are asked to follow it again.
+               window.dispatchEvent(new Event("catalog:lazy-content"));
             }
             return "ok";
          } catch {

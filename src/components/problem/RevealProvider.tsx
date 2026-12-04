@@ -29,9 +29,12 @@ export function RevealProvider({ children }: { children: ReactNode }) {
       const navigation = (window as { navigation?: EventTarget }).navigation;
       const [source, event] = navigation ? [navigation, "currententrychange"] : [window, "hashchange"];
       source.addEventListener(event, later);
+      // Sections the lazy-chunk experiment inserts after mount never fire a navigation event; this is their follow.
+      window.addEventListener("catalog:lazy-content", later);
       return () => {
          window.clearTimeout(pending);
          source.removeEventListener(event, later);
+         window.removeEventListener("catalog:lazy-content", later);
       };
    }, []);
 
