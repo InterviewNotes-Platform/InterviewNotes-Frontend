@@ -1,0 +1,521 @@
+"use client";
+
+import { useState } from "react";
+import { StoryFields } from "@/components/prepare/stories/StoryFields";
+import { changesOf, createBodyOf, draftOf, emptyDraft, problemsOf, type StoryDraft } from "@/components/prepare/stories/storyDraft";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
+import { suggestMappings } from "@/lib/behavioral-v2/capture";
+import type { BehavioralClient } from "@/lib/behavioral-v2/client";
+import { FRAMEWORK_LABELS } from "@/lib/behavioral-v2/competencies";
+import {
+   experiencesOfStory,
+   groundingGaps,
+   isGrounded,
+   isStale,
+   linkedClaims,
+   mappingKey,
+   mappingsOf,
+   questionsOf,
+   timeline,
+} from "@/lib/behavioral-v2/derive";
+import { FRAMEWORKS, type Competency, type Framework, type Graph, type MappingInput, type QuestionOption } from "@/lib/behavioral-v2/types";
+import type { FieldIssue, Story } from "@/lib/prep/types";
+import { cn } from "@/lib/utils";
+import { ConfidentialBadge } from "./FactRow";
+import type { GraphActions } from "./useBehavioralGraph";
+import { CLAIM_KIND_LABEL, PANEL, SELECT } from "./ui";
+
+type Props = {
+   graph: Graph;
+   client: BehavioralClient;
+   actions: GraphActions;
+   competencies: readonly Competency[];
+   questions: readonly QuestionOption[];
+   /** The offline mapping helper runs only over the fake adapter until the AI gate is approved. */
+   suggestAvailable: boolean;
+   selectedId: string | null;
+   onSelect: (storyId: string | null) => void;
+   draftExperienceId: string | null;
+   filter: Competency | null;
+   onClearFilter: () => void;
+   onOpenExperience: (experienceId: string) => void;
+};
+
+/** Story Graph: P7 stories with the facts behind them and the competencies and questions they answer. */
+export function StoryMapView(props: Props) {
+   const { graph, selectedId, onSelect, filter, onClearFilter, draftExperienceId } = props;
+   const [creating, setCreating] = useState(draftExperienceId !== null);
+   const stories = filter
+      ? graph.stories.filter((s) => mappingsOf(graph, s.id).some((m) => m.framework === filter.framework && m.competency_id === filter.id))
+      : graph.stories;
+   const selected = graph.stories.find((s) => s.id === selectedId) ?? null;
+
+   return (
+      <div className="grid gap-6 lg:grid-cols-[minmax(16rem,22rem)_1fr]">
+         <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+               <h3 className="text-h4 font-semibold">Stories</h3>
+               <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
+                  New story
+               </Button>
+            </div>
+            {filter ? (
+               <p className="flex flex-wrap items-center gap-2 text-sm">
+                  Mapped to <strong>{filter.label}</strong>
+                  <Button size="sm" variant="link" className="px-0" onClick={onClearFilter}>
+                     Show all
+                  </Button>
+               </p>
+            ) : null}
+            {stories.length ? (
+               <ul className="space-y-2" aria-label="Stories">
+                  {stories.map((story) => {
+                     const grounded = isGrounded(graph, story.id);
+                     const stale = isStale(graph, story.id);
+                     return (
+                        <li key={story.id}>
+                           <button
+                              type="button"
+                              aria-current={story.id === selectedId ? "true" : undefined}
+                              onClick={() => onSelect(story.id)}
+                              className={cn(
+                                 "w-full rounded-lg border p-3 text-left transition-micro hover:border-primary focus-visible:ring-ring/50 focus-visible:ring-[3px] focus-visible:outline-none",
+                                 story.id === selectedId ? "border-[var(--primary-text)] bg-muted/50" : "border-border",
+                              )}
+                           >
+                              <span className="block font-medium break-words">{story.title}</span>
+                              <span className="mt-1 flex flex-wrap gap-1.5">
+                                 <Badge variant={grounded ? "default" : "outline"}>{grounded ? "Grounded" : "Needs evidence"}</Badge>
+                                 {stale ? <Badge variant="outline">Fact changed · review</Badge> : null}
+                                 <span className="text-muted-foreground text-xs">
+                                    {mappingsOf(graph, story.id).filter((m) => m.accepted).length} mapped · {questionsOf(graph, story.id).length} questions
+                                 </span>
+                              </span>
+                           </button>
+                        </li>
+                     );
+                  })}
+               </ul>
+            ) : (
+               <p className="text-muted-foreground text-sm">{filter ? "No story is mapped here yet." : "No stories yet. Start one from an experience or with New story."}</p>
+            )}
+         </div>
+         <div className="min-w-0 space-y-6">
+            {creating ? (
+               <NewStory
+                  {...props}
+                  onCancel={() => setCreating(false)}
+                  onCreated={(id) => {
+                     setCreating(false);
+                     onSelect(id);
+                  }}
+               />
+            ) : null}
+            {selected ? (
+               <StoryDetail key={`${selected.id}-${selected.version}`} story={selected} {...props} />
+            ) : creating ? null : (
+               <p className={PANEL}>Choose a story to see its evidence and mappings.</p>
+            )}
+         </div>
+      </div>
+   );
+}
+
+function NewStory({ graph, client, actions, draftExperienceId, onCancel, onCreated }: Props & { onCancel: () => void; onCreated: (id: string) => void }) {
+   const [draft, setDraft] = useState<StoryDraft>(emptyDraft);
+   const [experienceId, setExperienceId] = useState(draftExperienceId ?? "");
+   const [tried, setTried] = useState(false);
+   const [issues, setIssues] = useState<FieldIssue[]>([]);
+   const problems = tried ? problemsOf(draft) : {};
+   return (
+      <form
+         aria-label="New story"
+         className={`${PANEL} space-y-5`}
+         onSubmit={async (event) => {
+            event.preventDefault();
+            setTried(true);
+            if (Object.keys(problemsOf(draft)).length) return;
+            const result = await actions.run(() => client.createStory(createBodyOf(draft)), "Story created.");
+            if (result.status === "invalid") setIssues(result.fields);
+            if (result.status !== "ok") return;
+            if (experienceId) await actions.run(() => client.linkExperience(result.data.id, experienceId), "Story created from the experience.");
+            onCreated(result.data.id);
+         }}
+      >
+         <h3 className="text-h4 font-semibold">New story</h3>
+         <Field label="From experience" description="Optional. You choose which facts back it next.">
+            <select className={SELECT} value={experienceId} onChange={(e) => setExperienceId(e.target.value)}>
+               <option value="">None yet</option>
+               {timeline(graph).map((x) => (
+                  <option key={x.id} value={x.id}>
+                     {x.title}
+                  </option>
+               ))}
+            </select>
+         </Field>
+         <StoryFields draft={draft} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} problems={problems} issues={issues} disabled={actions.busy} />
+         <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={actions.busy}>
+               Create story
+            </Button>
+            <Button type="button" variant="ghost" onClick={onCancel}>
+               Cancel
+            </Button>
+         </div>
+      </form>
+   );
+}
+
+function StoryDetail({ story, graph, client, actions, competencies, questions, suggestAvailable, onSelect, onOpenExperience }: Props & { story: Story }) {
+   const linked = linkedClaims(graph, story.id);
+   const gaps = groundingGaps(graph, story.id);
+   const experiences = experiencesOfStory(graph, story.id);
+   const linkedIds = new Set(linked.map(({ claim }) => claim.id));
+   const experienceIds = new Set(experiences.map((x) => x.id));
+   const candidates = graph.claims.filter((c) => c.status !== "rejected" && !linkedIds.has(c.id) && (experienceIds.size === 0 || experienceIds.has(c.experience_id)));
+   const [claimToLink, setClaimToLink] = useState("");
+   const [confirmDelete, setConfirmDelete] = useState(false);
+   const heading = `story-${story.id}`;
+
+   return (
+      <article aria-labelledby={heading} className="space-y-6">
+         <header className="space-y-1">
+            <h3 id={heading} className="text-h3 font-semibold break-words">
+               {story.title}
+            </h3>
+            <p className="text-muted-foreground text-sm">
+               {experiences.length ? (
+                  <>
+                     From{" "}
+                     {experiences.map((x, i) => (
+                        <span key={x.id}>
+                           {i ? ", " : ""}
+                           <button type="button" className="underline underline-offset-4 hover:text-foreground" onClick={() => onOpenExperience(x.id)}>
+                              {x.title}
+                           </button>
+                        </span>
+                     ))}
+                  </>
+               ) : (
+                  "Not linked to an experience yet."
+               )}
+            </p>
+         </header>
+
+         <section aria-labelledby={`${heading}-evidence`} className={`${PANEL} space-y-3`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+               <h4 id={`${heading}-evidence`} className="font-semibold">
+                  Evidence
+               </h4>
+               <Badge variant={gaps.length ? "outline" : "default"}>{gaps.length ? "Needs evidence" : "Grounded"}</Badge>
+            </div>
+            {gaps.length ? (
+               <ul className="text-muted-foreground list-disc pl-5 text-sm">
+                  {gaps.map((g) => (
+                     <li key={g}>{g}</li>
+                  ))}
+               </ul>
+            ) : null}
+            {linked.length ? (
+               <ul className="space-y-2">
+                  {linked.map(({ claim, pinned }) => (
+                     <li key={claim.id} className="rounded-lg border border-border p-3">
+                        <p className="text-body">{claim.text}</p>
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                           <Badge variant="secondary">{CLAIM_KIND_LABEL[claim.kind]}</Badge>
+                           <Badge variant={claim.status === "confirmed" ? "default" : "outline"}>{claim.status === "confirmed" ? "Confirmed" : "Unconfirmed"}</Badge>
+                           {claim.sensitivity === "confidential" ? <ConfidentialBadge /> : null}
+                           {claim.version > pinned ? <Badge variant="outline">Changed since this story used it</Badge> : null}
+                        </div>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                           {claim.version > pinned ? (
+                              <Button size="sm" variant="outline" disabled={actions.busy} onClick={() => void actions.run(() => client.linkClaim(story.id, claim.id), "Marked reviewed against the corrected fact.")}>
+                                 Mark reviewed
+                              </Button>
+                           ) : null}
+                           <Button size="sm" variant="ghost" disabled={actions.busy} onClick={() => void actions.run(() => client.unlinkClaim(story.id, claim.id), "Fact unlinked from the story.")} aria-label={`Unlink: ${claim.text}`}>
+                              Unlink
+                           </Button>
+                        </div>
+                     </li>
+                  ))}
+               </ul>
+            ) : null}
+            <form
+               className="flex flex-wrap items-end gap-2"
+               onSubmit={(event) => {
+                  event.preventDefault();
+                  if (claimToLink) void actions.run(() => client.linkClaim(story.id, claimToLink), "Fact linked.").then(() => setClaimToLink(""));
+               }}
+            >
+               <Field label="Link a fact" className="min-w-0 flex-1" description={candidates.length ? undefined : "No other facts to link. Add facts on the timeline."}>
+                  <select className={SELECT} value={claimToLink} onChange={(e) => setClaimToLink(e.target.value)} disabled={!candidates.length}>
+                     <option value="">Choose a fact</option>
+                     {candidates.map((c) => (
+                        <option key={c.id} value={c.id}>
+                           {c.status === "suggested" ? "(unconfirmed) " : ""}
+                           {c.sensitivity === "confidential" ? "(confidential) " : ""}
+                           {c.text}
+                        </option>
+                     ))}
+                  </select>
+               </Field>
+               <Button type="submit" size="sm" disabled={actions.busy || !claimToLink}>
+                  Link fact
+               </Button>
+            </form>
+         </section>
+
+         <Mappings story={story} graph={graph} client={client} actions={actions} competencies={competencies} suggestAvailable={suggestAvailable} />
+         <Questions story={story} graph={graph} client={client} actions={actions} competencies={competencies} questions={questions} />
+
+         <StoryEditor story={story} client={client} actions={actions} />
+
+         <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
+            {confirmDelete ? (
+               <>
+                  <p className="text-sm">Delete this story? Its facts stay on your timeline.</p>
+                  <Button
+                     size="sm"
+                     variant="destructive"
+                     disabled={actions.busy}
+                     onClick={async () => {
+                        const r = await actions.run(() => client.deleteStory(story.id), "Story deleted.");
+                        if (r.status === "ok") onSelect(null);
+                     }}
+                  >
+                     Delete story
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>
+                     Keep
+                  </Button>
+               </>
+            ) : (
+               <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(true)}>
+                  Delete story
+               </Button>
+            )}
+         </div>
+      </article>
+   );
+}
+
+function StoryEditor({ story, client, actions }: { story: Story; client: BehavioralClient; actions: GraphActions }) {
+   const [draft, setDraft] = useState<StoryDraft>(() => draftOf(story));
+   const [tried, setTried] = useState(false);
+   const [issues, setIssues] = useState<FieldIssue[]>([]);
+   const changes = changesOf(draft, story);
+   return (
+      <details className={PANEL}>
+         <summary className="cursor-pointer font-semibold">Write the story</summary>
+         <form
+            className="mt-4 space-y-5"
+            onSubmit={async (event) => {
+               event.preventDefault();
+               setTried(true);
+               if (Object.keys(problemsOf(draft)).length || !changes) return;
+               const r = await actions.run(() => client.updateStory(story.id, { ...changes, version: story.version }), "Story saved.");
+               if (r.status === "invalid") setIssues(r.fields);
+            }}
+         >
+            <StoryFields draft={draft} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} problems={tried ? problemsOf(draft) : {}} issues={issues} disabled={actions.busy} />
+            <Button type="submit" disabled={actions.busy || !changes}>
+               Save story
+            </Button>
+         </form>
+      </details>
+   );
+}
+
+function Mappings({
+   story,
+   graph,
+   client,
+   actions,
+   competencies,
+   suggestAvailable,
+}: Pick<Props, "graph" | "client" | "actions" | "competencies" | "suggestAvailable"> & { story: Story }) {
+   const mappings = mappingsOf(graph, story.id);
+   const label = (framework: Framework, id: string) => competencies.find((c) => c.framework === framework && c.id === id)?.label ?? id;
+   const [framework, setFramework] = useState<Framework>("general");
+   const [competencyId, setCompetencyId] = useState("");
+   const taken = new Set(mappings.map(mappingKey));
+   const options = competencies.filter((c) => c.framework === framework && !taken.has(mappingKey({ framework, competency_id: c.id })));
+   const put = (next: MappingInput[], message: string) => actions.run(() => client.putMappings(story.id, next), message);
+   const current = (): MappingInput[] => mappings.map(({ framework, competency_id, strength, origin, accepted }) => ({ framework, competency_id, strength, origin, accepted }));
+   const heading = `map-${story.id}`;
+
+   return (
+      <section aria-labelledby={heading} className={`${PANEL} space-y-3`}>
+         <h4 id={heading} className="font-semibold">
+            Competencies
+         </h4>
+         <p className="text-muted-foreground text-sm">Only accepted mappings on grounded stories count toward readiness.</p>
+         {mappings.length ? (
+            <ul className="space-y-2">
+               {mappings.map((m) => (
+                  <li key={mappingKey(m)} className={cn("flex flex-wrap items-center gap-2 rounded-lg border p-2.5", m.accepted ? "border-border" : "border-dashed border-[var(--primary-text)]/50")}>
+                     <span className="min-w-0 flex-1 text-sm">
+                        <span className="font-medium">{label(m.framework, m.competency_id)}</span>{" "}
+                        <span className="text-muted-foreground">· {FRAMEWORK_LABELS[m.framework]} · {m.strength}</span>
+                     </span>
+                     {m.accepted ? (
+                        <Badge>Accepted</Badge>
+                     ) : (
+                        <>
+                           <Badge variant="outline">Suggested</Badge>
+                           <Button
+                              size="sm"
+                              disabled={actions.busy}
+                              aria-label={`Accept mapping: ${label(m.framework, m.competency_id)}`}
+                              onClick={() => void put(current().map((x) => (mappingKey(x) === mappingKey(m) ? { ...x, accepted: true } : x)), "Mapping accepted.")}
+                           >
+                              Accept
+                           </Button>
+                        </>
+                     )}
+                     <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={actions.busy}
+                        aria-label={`${m.accepted ? "Remove" : "Dismiss"} mapping: ${label(m.framework, m.competency_id)}`}
+                        onClick={() => void put(current().filter((x) => mappingKey(x) !== mappingKey(m)), m.accepted ? "Mapping removed." : "Suggestion dismissed.")}
+                     >
+                        {m.accepted ? "Remove" : "Dismiss"}
+                     </Button>
+                  </li>
+               ))}
+            </ul>
+         ) : null}
+         <form
+            className="grid gap-2 md:grid-cols-[12rem_1fr_auto] md:items-end"
+            onSubmit={(event) => {
+               event.preventDefault();
+               if (!competencyId) return;
+               void put([...current(), { framework, competency_id: competencyId, strength: "primary", origin: "user", accepted: true }], "Mapping added.").then((r) => {
+                  if (r.status === "ok") setCompetencyId("");
+               });
+            }}
+         >
+            <Field label="Framework">
+               <select
+                  className={SELECT}
+                  value={framework}
+                  onChange={(e) => {
+                     setFramework(e.target.value as Framework);
+                     setCompetencyId("");
+                  }}
+               >
+                  {FRAMEWORKS.map((f) => (
+                     <option key={f} value={f}>
+                        {FRAMEWORK_LABELS[f]}
+                     </option>
+                  ))}
+               </select>
+            </Field>
+            <Field label="Competency">
+               <select className={SELECT} value={competencyId} onChange={(e) => setCompetencyId(e.target.value)}>
+                  <option value="">Choose a competency</option>
+                  {options.map((c) => (
+                     <option key={c.id} value={c.id}>
+                        {c.label}
+                     </option>
+                  ))}
+               </select>
+            </Field>
+            <Button type="submit" size="sm" className="md:mb-0.5" disabled={actions.busy || !competencyId}>
+               Map
+            </Button>
+         </form>
+         {suggestAvailable ? (
+            <Button
+               size="sm"
+               variant="outline"
+               disabled={actions.busy}
+               onClick={() => {
+                  const suggestions = suggestMappings(
+                     linkedClaims(graph, story.id).map(({ claim }) => claim),
+                     competencies,
+                     taken,
+                  );
+                  if (!suggestions.length) actions.announce("status", "No suggestions from this story's confirmed, non-confidential facts.");
+                  else void put([...current(), ...suggestions], `${suggestions.length} suggested ${suggestions.length === 1 ? "mapping" : "mappings"} added. Accept the ones that fit.`);
+               }}
+            >
+               Suggest from confirmed facts
+            </Button>
+         ) : null}
+      </section>
+   );
+}
+
+function Questions({
+   story,
+   graph,
+   client,
+   actions,
+   competencies,
+   questions,
+}: Pick<Props, "graph" | "client" | "actions" | "competencies" | "questions"> & { story: Story }) {
+   const linked = questionsOf(graph, story.id);
+   const mapped = new Set(mappingsOf(graph, story.id).filter((m) => m.accepted).map(mappingKey));
+   const linkedKeys = new Set(linked.map((q) => `${q.content_id}#${q.question_id}`));
+   const options = questions.filter((q) => mapped.has(`${q.framework}:${q.competency_id}`) && !linkedKeys.has(`${q.content_id}#${q.question_id}`));
+   const [choice, setChoice] = useState("");
+   const heading = `q-${story.id}`;
+   const groupLabel = (q: QuestionOption) => competencies.find((c) => c.framework === q.framework && c.id === q.competency_id)?.label ?? q.competency_id;
+
+   return (
+      <section aria-labelledby={heading} className={`${PANEL} space-y-3`}>
+         <h4 id={heading} className="font-semibold">
+            Questions this story answers
+         </h4>
+         {linked.length ? (
+            <ul className="space-y-2">
+               {linked.map((q) => (
+                  <li key={`${q.content_id}#${q.question_id}`} className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-2.5">
+                     <span className="min-w-0 flex-1 text-sm">{q.question_snapshot}</span>
+                     <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={actions.busy}
+                        aria-label={`Unlink question: ${q.question_snapshot}`}
+                        onClick={() => void actions.run(() => client.unlinkQuestion(story.id, q.content_id, q.question_id), "Question unlinked.")}
+                     >
+                        Unlink
+                     </Button>
+                  </li>
+               ))}
+            </ul>
+         ) : null}
+         <form
+            className="flex flex-wrap items-end gap-2"
+            onSubmit={(event) => {
+               event.preventDefault();
+               const q = options.find((o) => `${o.content_id}#${o.question_id}` === choice);
+               if (q) void actions.run(() => client.linkQuestion(story.id, q.content_id, q.question_id, q.snapshot), "Question linked.").then(() => setChoice(""));
+            }}
+         >
+            <Field
+               label="Link a question"
+               className="min-w-0 flex-1"
+               description={options.length ? "Questions from the competencies you accepted." : "Accept a competency mapping to see its questions."}
+            >
+               <select className={SELECT} value={choice} onChange={(e) => setChoice(e.target.value)} disabled={!options.length}>
+                  <option value="">Choose a question</option>
+                  {options.map((q) => (
+                     <option key={`${q.content_id}#${q.question_id}`} value={`${q.content_id}#${q.question_id}`}>
+                        {groupLabel(q)}: {q.snapshot}
+                     </option>
+                  ))}
+               </select>
+            </Field>
+            <Button type="submit" size="sm" disabled={actions.busy || !choice}>
+               Link question
+            </Button>
+         </form>
+      </section>
+   );
+}

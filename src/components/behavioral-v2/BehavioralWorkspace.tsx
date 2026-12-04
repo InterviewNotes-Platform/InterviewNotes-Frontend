@@ -1,0 +1,240 @@
+"use client";
+
+import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { createBehavioralClient, type BehavioralClient } from "@/lib/behavioral-v2/client";
+import { EMPTY_GRAPH, isGrounded, pendingClaims, readiness } from "@/lib/behavioral-v2/derive";
+import { createFakeBehavioralApi } from "@/lib/behavioral-v2/fake";
+import { sampleGraph } from "@/lib/behavioral-v2/fixture";
+import type { GraphSource } from "@/lib/behavioral-v2/flag";
+import { isGraph } from "@/lib/behavioral-v2/guards";
+import type { Competency, Framework, Graph, QuestionOption } from "@/lib/behavioral-v2/types";
+import { createClient } from "@/lib/supabase/client";
+import { cn } from "@/lib/utils";
+import { DataPanel } from "./DataPanel";
+import { ReadinessView } from "./ReadinessView";
+import { StoryMapView } from "./StoryMapView";
+import { TimelineView } from "./TimelineView";
+import { useBehavioralGraph } from "./useBehavioralGraph";
+
+export const VIEWS = ["timeline", "stories", "readiness"] as const;
+export type View = (typeof VIEWS)[number];
+
+export const STORAGE_KEY = "interviewnotes.behavioral-v2.fake-graph.v1";
+
+type Props = {
+   source: GraphSource;
+   /** API origin for `source: "api"`; null when the environment has none. */
+   apiUrl: string | null;
+   competencies: readonly Competency[];
+   questions: readonly QuestionOption[];
+   initialView?: View;
+   /** Test seams: a token reader and a `fetch` (normally the fake's) to drive the real client. */
+   getAccessToken?: () => Promise<string | null>;
+   fetch?: typeof fetch;
+};
+
+async function sessionToken(): Promise<string | null> {
+   const { data } = await createClient().auth.getSession();
+   return data.session?.access_token ?? null;
+}
+
+function storedGraph(): Graph | null {
+   try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      const parsed: unknown = raw ? JSON.parse(raw) : null;
+      return isGraph(parsed) ? parsed : null;
+   } catch {
+      return null;
+   }
+}
+
+function persist(graph: Graph) {
+   try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(graph));
+   } catch {
+      // Storage blocked: the fake keeps working in memory for this tab.
+   }
+}
+
+/** A local fake client: the real client over the in-browser fake, persisted to this browser only. */
+function fakeClient(initial: Graph): BehavioralClient {
+   const api = createFakeBehavioralApi({ initial, onChange: persist });
+   return createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "local-fake", fetch: api.fetch });
+}
+
+export function BehavioralWorkspace(props: Props) {
+   const { source, apiUrl } = props;
+   const [generation, setGeneration] = useState(0);
+   const [client, setClient] = useState<BehavioralClient | null>(() => {
+      if (props.fetch) return createBehavioralClient({ baseUrl: apiUrl ?? "http://fake.local", getAccessToken: props.getAccessToken ?? (async () => "test"), fetch: props.fetch });
+      if (source === "api") return apiUrl ? createBehavioralClient({ baseUrl: apiUrl, getAccessToken: props.getAccessToken ?? sessionToken }) : null;
+      return fakeClient((typeof window !== "undefined" && storedGraph()) || sampleGraph());
+   });
+
+   if (!client) {
+      return <p role="alert">The preparation service is not configured for this environment.</p>;
+   }
+   return (
+      <Workspace
+         key={generation}
+         {...props}
+         client={client}
+         onReset={
+            source === "fake" && !props.fetch
+               ? (sample) => {
+                    const graph = sample ? sampleGraph() : structuredClone(EMPTY_GRAPH);
+                    persist(graph);
+                    setClient(fakeClient(graph));
+                    setGeneration((g) => g + 1);
+                 }
+               : undefined
+         }
+      />
+   );
+}
+
+function Workspace({ client, source, competencies, questions, initialView = "timeline", onReset }: Props & { client: BehavioralClient; onReset?: (sample: boolean) => void }) {
+   const { graph, loadError, notice, busy, run, announce } = useBehavioralGraph(client);
+   const actions = useMemo(() => ({ run, busy, announce }), [run, busy, announce]);
+   const [view, setView] = useState<View>(initialView);
+   const [storyId, setStoryId] = useState<string | null>(null);
+   const [experienceId, setExperienceId] = useState<string | null>(null);
+   const [draftExperienceId, setDraftExperienceId] = useState<string | null>(null);
+   const [filter, setFilter] = useState<Competency | null>(null);
+   const [framework, setFramework] = useState<Framework>("general");
+   const tabs = useRef<Record<View, HTMLButtonElement | null>>({ timeline: null, stories: null, readiness: null });
+
+   const go = useCallback((next: View) => {
+      setView(next);
+      const url = new URL(window.location.href);
+      url.searchParams.set("view", next);
+      window.history.replaceState(window.history.state, "", url);
+   }, []);
+
+   const openStory = (id: string) => {
+      setStoryId(id);
+      setFilter(null);
+      setDraftExperienceId(null);
+      go("stories");
+   };
+   const openExperience = (id: string) => {
+      setExperienceId(id);
+      go("timeline");
+      requestAnimationFrame(() => document.getElementById(`exp-${id}-card`)?.focus());
+   };
+
+   if (loadError && !graph) return <p role="alert">{loadError}</p>;
+   if (!graph) return <p role="status">Loading your experience graph…</p>;
+
+   const pending = pendingClaims(graph).length;
+   const grounded = graph.stories.filter((s) => isGrounded(graph, s.id)).length;
+   const ready = readiness(graph, competencies, framework);
+   const LABELS: Record<View, { label: string; hint: string; count: string }> = {
+      timeline: { label: "Timeline", hint: "Your experiences and facts", count: pending ? `${pending} to confirm` : `${graph.experiences.length}` },
+      stories: { label: "Story map", hint: "Stories, evidence, mappings", count: `${grounded}/${graph.stories.length} grounded` },
+      readiness: { label: "Readiness", hint: "Coverage and next steps", count: `${ready.gap} gaps` },
+   };
+
+   const onTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {
+      const i = VIEWS.indexOf(view);
+      const next =
+         event.key === "ArrowRight" ? VIEWS[(i + 1) % VIEWS.length] : event.key === "ArrowLeft" ? VIEWS[(i + VIEWS.length - 1) % VIEWS.length] : event.key === "Home" ? VIEWS[0] : event.key === "End" ? VIEWS[VIEWS.length - 1] : null;
+      if (!next) return;
+      event.preventDefault();
+      go(next);
+      tabs.current[next]?.focus();
+   };
+
+   return (
+      <div className="space-y-6">
+         <div role="tablist" aria-label="Behavioral preparation views" className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-muted/40 p-1">
+            {VIEWS.map((v) => (
+               <button
+                  key={v}
+                  ref={(el) => {
+                     tabs.current[v] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  id={`bv2-tab-${v}`}
+                  aria-selected={view === v}
+                  aria-controls={`bv2-panel-${v}`}
+                  tabIndex={view === v ? 0 : -1}
+                  onClick={() => go(v)}
+                  onKeyDown={onTabKey}
+                  className={cn(
+                     "flex min-h-11 flex-col items-start rounded-lg px-2 py-2 text-left transition-micro focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none sm:px-3",
+                     view === v ? "bg-card shadow-xs" : "text-muted-foreground hover:text-foreground",
+                  )}
+               >
+                  <span className="text-sm font-semibold">{LABELS[v].label}</span>
+                  <span className="hidden text-xs sm:block">{LABELS[v].hint}</span>
+                  <span className="text-xs">{LABELS[v].count}</span>
+               </button>
+            ))}
+         </div>
+
+         <div aria-live="polite" role="status" className={cn("min-h-6 text-sm", notice?.tone === "error" && "sr-only")}>
+            {notice?.tone === "status" ? notice.text : ""}
+         </div>
+         {notice?.tone === "error" ? (
+            <p role="alert" key={notice.seq} className="text-destructive rounded-lg border border-destructive/40 p-3 text-sm">
+               {notice.text}
+            </p>
+         ) : null}
+
+         <section role="tabpanel" id={`bv2-panel-${view}`} aria-labelledby={`bv2-tab-${view}`} tabIndex={0} className="outline-none">
+            <h2 className="sr-only">{LABELS[view].label}</h2>
+            {view === "timeline" ? (
+               <TimelineView
+                  graph={graph}
+                  client={client}
+                  actions={actions}
+                  captureAvailable={source === "fake"}
+                  focusExperienceId={experienceId}
+                  onOpenStory={openStory}
+                  onStartStory={(id) => {
+                     setStoryId(null);
+                     setFilter(null);
+                     setDraftExperienceId(id);
+                     go("stories");
+                  }}
+               />
+            ) : view === "stories" ? (
+               <StoryMapView
+                  key={draftExperienceId ?? "map"}
+                  graph={graph}
+                  client={client}
+                  actions={actions}
+                  competencies={competencies}
+                  questions={questions}
+                  suggestAvailable={source === "fake"}
+                  selectedId={storyId}
+                  onSelect={setStoryId}
+                  draftExperienceId={draftExperienceId}
+                  filter={filter}
+                  onClearFilter={() => setFilter(null)}
+                  onOpenExperience={openExperience}
+               />
+            ) : (
+               <ReadinessView
+                  graph={graph}
+                  competencies={competencies}
+                  framework={framework}
+                  onFramework={setFramework}
+                  onFindStories={(c) => {
+                     setFilter(c);
+                     setStoryId(null);
+                     setDraftExperienceId(null);
+                     go("stories");
+                  }}
+                  onReviewFacts={() => go("timeline")}
+                  onOpenStory={openStory}
+               />
+            )}
+         </section>
+
+         <DataPanel client={client} actions={actions} source={source} onReset={onReset} />
+      </div>
+   );
+}

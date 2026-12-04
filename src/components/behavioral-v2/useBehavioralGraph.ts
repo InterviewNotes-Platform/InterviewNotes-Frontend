@@ -1,0 +1,69 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import type { BehavioralClient } from "@/lib/behavioral-v2/client";
+import type { Graph } from "@/lib/behavioral-v2/types";
+import type { PrepResult } from "@/lib/prep/types";
+import { failureText } from "./ui";
+
+export type Notice = { tone: "status" | "error"; text: string; seq: number };
+
+/**
+ * The one graph every lens reads. Each write goes through the client and then re-reads the graph, so the screen always
+ * shows what the API (or the fake) holds, never an optimistic guess.
+ */
+export function useBehavioralGraph(client: BehavioralClient) {
+   const [graph, setGraph] = useState<Graph | null>(null);
+   const [loadError, setLoadError] = useState<string | null>(null);
+   const [notice, setNotice] = useState<Notice | null>(null);
+   const [busy, setBusy] = useState(false);
+
+   const reload = useCallback(async () => {
+      const result = await client.getGraph();
+      if (result.status === "ok") {
+         setGraph(result.data);
+         setLoadError(null);
+      } else {
+         setLoadError(failureText(result));
+      }
+      return result.status === "ok";
+   }, [client]);
+
+   useEffect(() => {
+      let live = true;
+      void client.getGraph().then((result) => {
+         if (!live) return;
+         if (result.status === "ok") setGraph(result.data);
+         else setLoadError(failureText(result));
+      });
+      return () => {
+         live = false;
+      };
+   }, [client]);
+
+   const announce = useCallback((tone: Notice["tone"], text: string) => setNotice((n) => ({ tone, text, seq: (n?.seq ?? 0) + 1 })), []);
+
+   const run = useCallback(
+      async <T,>(action: () => Promise<PrepResult<T>>, success: string): Promise<PrepResult<T>> => {
+         setBusy(true);
+         try {
+            const result = await action();
+            if (result.status === "ok") {
+               await reload();
+               announce("status", success);
+            } else {
+               if (result.status === "conflict") await reload();
+               announce("error", failureText(result));
+            }
+            return result;
+         } finally {
+            setBusy(false);
+         }
+      },
+      [reload, announce],
+   );
+
+   return { graph, loadError, notice, busy, run, reload, announce };
+}
+
+export type GraphActions = Pick<ReturnType<typeof useBehavioralGraph>, "run" | "busy" | "announce">;

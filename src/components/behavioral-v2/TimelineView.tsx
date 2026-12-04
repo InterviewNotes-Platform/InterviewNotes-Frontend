@@ -1,0 +1,381 @@
+"use client";
+
+import { useId, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { captureSuggestions } from "@/lib/behavioral-v2/capture";
+import type { BehavioralClient } from "@/lib/behavioral-v2/client";
+import { claimsOf, deletionImpact, isGrounded, storiesOfExperience, timeline } from "@/lib/behavioral-v2/derive";
+import { CLAIM_KINDS, EXPERIENCE_KINDS, type ClaimKind, type Experience, type ExperienceKind, type Graph } from "@/lib/behavioral-v2/types";
+import { FactRow } from "./FactRow";
+import type { GraphActions } from "./useBehavioralGraph";
+import { CLAIM_KIND_LABEL, EXPERIENCE_KIND_LABEL, PANEL, SELECT, monthLabel } from "./ui";
+
+type Props = {
+   graph: Graph;
+   client: BehavioralClient;
+   actions: GraphActions;
+   /** Offline capture runs only over the fake adapter until the AI gate (L1-T6, OB-5) is approved. */
+   captureAvailable: boolean;
+   focusExperienceId: string | null;
+   onOpenStory: (storyId: string) => void;
+   onStartStory: (experienceId: string) => void;
+};
+
+/** Career Timeline: the long-lived memory. Experiences newest first; each holds its facts, its stories and its capture. */
+export function TimelineView({ graph, client, actions, captureAvailable, focusExperienceId, onOpenStory, onStartStory }: Props) {
+   const experiences = timeline(graph);
+   return (
+      <div className="space-y-6">
+         <ExperienceForm client={client} actions={actions} />
+         {experiences.length === 0 ? (
+            <p className={PANEL}>No experiences yet. Add a role or project above; facts and stories hang off it.</p>
+         ) : (
+            <ol className="space-y-4" aria-label="Career timeline, newest first">
+               {experiences.map((experience) => (
+                  <ExperienceCard
+                     key={`${experience.id}-${experience.version}`}
+                     experience={experience}
+                     graph={graph}
+                     client={client}
+                     actions={actions}
+                     captureAvailable={captureAvailable}
+                     focused={focusExperienceId === experience.id}
+                     onOpenStory={onOpenStory}
+                     onStartStory={onStartStory}
+                  />
+               ))}
+            </ol>
+         )}
+      </div>
+   );
+}
+
+function ExperienceForm({ client, actions, existing, onDone }: { client: BehavioralClient; actions: GraphActions; existing?: Experience; onDone?: () => void }) {
+   const [open, setOpen] = useState(Boolean(existing));
+   const [kind, setKind] = useState<ExperienceKind>(existing?.kind ?? "role");
+   const [title, setTitle] = useState(existing?.title ?? "");
+   const [organization, setOrganization] = useState(existing?.organization ?? "");
+   const [started, setStarted] = useState(existing?.started_on ?? "");
+   const [ended, setEnded] = useState(existing?.ended_on ?? "");
+   const [summary, setSummary] = useState(existing?.summary ?? "");
+   const [tried, setTried] = useState(false);
+   const problems = {
+      title: title.trim() ? undefined : "Enter a title.",
+      started: /^\d{4}-\d{2}$/.test(started) ? undefined : "Enter the month it started.",
+      ended: ended && started && ended < started ? "The end can't be before the start." : undefined,
+   };
+
+   if (!open) {
+      return (
+         <Button variant="outline" onClick={() => setOpen(true)}>
+            Add an experience
+         </Button>
+      );
+   }
+
+   const submit = async () => {
+      setTried(true);
+      if (problems.title || problems.started || problems.ended) return;
+      const body = { kind, title: title.trim(), organization: organization.trim(), started_on: started, ended_on: ended || null, summary: summary.trim() };
+      const result = existing
+         ? await actions.run(() => client.updateExperience(existing.id, { ...body, version: existing.version }), "Experience updated.")
+         : await actions.run(() => client.createExperience(body), "Experience added to your timeline.");
+      if (result.status === "ok") {
+         setOpen(Boolean(existing));
+         if (!existing) {
+            setTitle("");
+            setOrganization("");
+            setStarted("");
+            setEnded("");
+            setSummary("");
+            setTried(false);
+         }
+         onDone?.();
+      }
+   };
+
+   return (
+      <form
+         className={existing ? "space-y-4" : `${PANEL} space-y-4`}
+         aria-label={existing ? `Edit ${existing.title}` : "Add an experience"}
+         onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+         }}
+      >
+         {existing ? null : <h3 className="text-h4 font-semibold">Add an experience</h3>}
+         <div className="grid gap-4 md:grid-cols-2">
+            <Field label="Title" required error={tried ? problems.title : undefined}>
+               <Input value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Backend engineer, payments" />
+            </Field>
+            <Field label="Organization" description="Your words; we never fill this in.">
+               <Input value={organization} maxLength={200} onChange={(e) => setOrganization(e.target.value)} />
+            </Field>
+            <Field label="Kind">
+               <select className={SELECT} value={kind} onChange={(e) => setKind(e.target.value as ExperienceKind)}>
+                  {EXPERIENCE_KINDS.map((k) => (
+                     <option key={k} value={k}>
+                        {EXPERIENCE_KIND_LABEL[k]}
+                     </option>
+                  ))}
+               </select>
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+               <Field label="Started" required error={tried ? problems.started : undefined}>
+                  <Input type="month" value={started} onChange={(e) => setStarted(e.target.value)} />
+               </Field>
+               <Field label="Ended" description="Empty means ongoing." error={tried ? problems.ended : undefined}>
+                  <Input type="month" value={ended} onChange={(e) => setEnded(e.target.value)} />
+               </Field>
+            </div>
+         </div>
+         <Field label="Summary" description="Optional context. Facts go below, one at a time.">
+            <Textarea value={summary} maxLength={2000} onChange={(e) => setSummary(e.target.value)} className="min-h-16" />
+         </Field>
+         <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={actions.busy}>
+               {existing ? "Save experience" : "Add to timeline"}
+            </Button>
+            <Button
+               type="button"
+               variant="ghost"
+               onClick={() => {
+                  setOpen(false);
+                  onDone?.();
+               }}
+            >
+               Cancel
+            </Button>
+         </div>
+      </form>
+   );
+}
+
+function ExperienceCard({
+   experience,
+   graph,
+   client,
+   actions,
+   captureAvailable,
+   focused,
+   onOpenStory,
+   onStartStory,
+}: Omit<Props, "focusExperienceId"> & { experience: Experience; focused: boolean }) {
+   const [editing, setEditing] = useState(false);
+   const [confirmDelete, setConfirmDelete] = useState(false);
+   const claims = claimsOf(graph, experience.id);
+   const open = claims.filter((c) => c.status !== "rejected");
+   const rejected = claims.filter((c) => c.status === "rejected");
+   const pending = claims.filter((c) => c.status === "suggested").length;
+   const stories = storiesOfExperience(graph, experience.id);
+   const impact = deletionImpact(graph, experience.id);
+   const headingId = `exp-${experience.id}`;
+
+   return (
+      <li
+         id={headingId + "-card"}
+         tabIndex={-1}
+         aria-labelledby={headingId}
+         className={`${PANEL} space-y-4 outline-none ${focused ? "ring-[3px] ring-ring/50" : ""}`}
+      >
+         <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+               <p className="text-muted-foreground text-sm">
+                  <time dateTime={experience.started_on}>{monthLabel(experience.started_on)}</time> –{" "}
+                  {experience.ended_on ? <time dateTime={experience.ended_on}>{monthLabel(experience.ended_on)}</time> : "Present"}
+                  {experience.organization ? ` · ${experience.organization}` : ""}
+               </p>
+               <h3 id={headingId} className="text-h4 font-semibold break-words">
+                  {experience.title}
+               </h3>
+               {experience.summary ? <p className="text-muted-foreground mt-1 text-sm">{experience.summary}</p> : null}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+               <Badge variant="secondary">{EXPERIENCE_KIND_LABEL[experience.kind]}</Badge>
+               {pending ? <Badge variant="outline">{pending} to confirm</Badge> : null}
+            </div>
+         </div>
+
+         {editing ? <ExperienceForm client={client} actions={actions} existing={experience} onDone={() => setEditing(false)} /> : null}
+
+         <section aria-label={`Facts for ${experience.title}`} className="space-y-3">
+            <h4 className="text-sm font-semibold">Facts</h4>
+            {open.length ? (
+               <ul className="space-y-2">
+                  {open.map((claim) => (
+                     <FactRow key={`${claim.id}-${claim.version}`} claim={claim} client={client} actions={actions} />
+                  ))}
+               </ul>
+            ) : (
+               <p className="text-muted-foreground text-sm">No facts yet. Add what you did and what changed because of it.</p>
+            )}
+            {rejected.length ? (
+               <details className="text-sm">
+                  <summary className="text-muted-foreground cursor-pointer">Marked not accurate ({rejected.length})</summary>
+                  <ul className="mt-2 space-y-2">
+                     {rejected.map((claim) => (
+                        <FactRow key={`${claim.id}-${claim.version}`} claim={claim} client={client} actions={actions} />
+                     ))}
+                  </ul>
+               </details>
+            ) : null}
+            <ClaimForm experience={experience} client={client} actions={actions} />
+            {captureAvailable ? <CaptureForm experience={experience} client={client} actions={actions} /> : <CaptureGated />}
+         </section>
+
+         <section aria-label={`Stories from ${experience.title}`} className="space-y-2">
+            <h4 className="text-sm font-semibold">Stories</h4>
+            {stories.length ? (
+               <ul className="flex flex-wrap gap-2">
+                  {stories.map((story) => (
+                     <li key={story.id}>
+                        <Button size="sm" variant="outline" onClick={() => onOpenStory(story.id)}>
+                           {story.title}
+                           <span className="text-muted-foreground text-xs">{isGrounded(graph, story.id) ? "Grounded" : "Needs evidence"}</span>
+                        </Button>
+                     </li>
+                  ))}
+               </ul>
+            ) : null}
+            <Button size="sm" variant="link" className="px-0" onClick={() => onStartStory(experience.id)}>
+               Start a story from this experience
+            </Button>
+         </section>
+
+         <div className="flex flex-wrap gap-2 border-t border-border pt-3">
+            {!editing ? (
+               <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+                  Edit details
+               </Button>
+            ) : null}
+            {confirmDelete ? (
+               <div role="group" aria-label="Confirm delete" className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm">
+                     Delete this experience and its {impact.claims} {impact.claims === 1 ? "fact" : "facts"}?{" "}
+                     {impact.stories ? `${impact.stories} ${impact.stories === 1 ? "story keeps" : "stories keep"} their text but lose these links.` : ""}
+                  </p>
+                  <Button
+                     size="sm"
+                     variant="destructive"
+                     disabled={actions.busy}
+                     onClick={() => void actions.run(() => client.deleteExperience(experience.id), "Experience deleted.")}
+                  >
+                     Delete
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>
+                     Keep
+                  </Button>
+               </div>
+            ) : (
+               <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(true)}>
+                  Delete experience
+               </Button>
+            )}
+         </div>
+      </li>
+   );
+}
+
+function ClaimForm({ experience, client, actions }: { experience: Experience; client: BehavioralClient; actions: GraphActions }) {
+   const [text, setText] = useState("");
+   const [kind, setKind] = useState<ClaimKind>("action");
+   const [confidential, setConfidential] = useState(false);
+   return (
+      <form
+         aria-label={`Add a fact to ${experience.title}`}
+         className="grid gap-3 rounded-lg bg-muted/40 p-3 md:grid-cols-[1fr_12rem]"
+         onSubmit={async (event) => {
+            event.preventDefault();
+            if (!text.trim()) return;
+            const result = await actions.run(
+               () => client.addClaim(experience.id, { kind, text: text.trim(), provenance: "manual", sensitivity: confidential ? "confidential" : "normal" }),
+               "Fact added and confirmed: you typed it.",
+            );
+            if (result.status === "ok") {
+               setText("");
+               setConfidential(false);
+            }
+         }}
+      >
+         <Field label="Add a fact" description="Facts you type yourself are saved as confirmed.">
+            <Input value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} placeholder="One thing you did or that changed" />
+         </Field>
+         <Field label="Kind">
+            <select className={SELECT} value={kind} onChange={(e) => setKind(e.target.value as ClaimKind)}>
+               {CLAIM_KINDS.map((k) => (
+                  <option key={k} value={k}>
+                     {CLAIM_KIND_LABEL[k]}
+                  </option>
+               ))}
+            </select>
+         </Field>
+         <div className="flex flex-wrap items-center gap-4 md:col-span-2">
+            <label className="flex min-h-11 items-center gap-2 text-sm">
+               <input type="checkbox" className="size-4" checked={confidential} onChange={(e) => setConfidential(e.target.checked)} />
+               Confidential (kept out of prep and suggestions)
+            </label>
+            <Button type="submit" size="sm" disabled={actions.busy || !text.trim()}>
+               Add fact
+            </Button>
+         </div>
+      </form>
+   );
+}
+
+function CaptureForm({ experience, client, actions }: { experience: Experience; client: BehavioralClient; actions: GraphActions }) {
+   const [notes, setNotes] = useState("");
+   const [confidential, setConfidential] = useState(false);
+   const suggest = async () => {
+      const suggestions = captureSuggestions(notes, confidential);
+      if (!suggestions.length) {
+         actions.announce("error", "No sentences long enough to suggest. Write a full sentence per fact.");
+         return;
+      }
+      let added = 0;
+      for (const body of suggestions) {
+         const result = await actions.run(() => client.addClaim(experience.id, body), "");
+         if (result.status !== "ok") return;
+         added += 1;
+      }
+      actions.announce("status", `${added} ${added === 1 ? "suggestion" : "suggestions"} added as unconfirmed. Review each one above.`);
+      setNotes("");
+   };
+   return (
+      <details className="rounded-lg border border-dashed border-border p-3">
+         <summary className="cursor-pointer text-sm font-medium">Paste notes and get suggestions</summary>
+         <div className="mt-3 space-y-3">
+            <Field
+               label="Your notes"
+               description="Offline helper: it splits your own sentences into suggested facts. No AI service is called, nothing is made up, and nothing counts until you confirm it."
+            >
+               <Textarea value={notes} maxLength={6000} onChange={(e) => setNotes(e.target.value)} />
+            </Field>
+            <label className="flex min-h-11 items-center gap-2 text-sm">
+               <input type="checkbox" className="size-4" checked={confidential} onChange={(e) => setConfidential(e.target.checked)} />
+               These notes are confidential
+            </label>
+            <Button size="sm" variant="outline" disabled={actions.busy || !notes.trim()} onClick={() => void suggest()}>
+               Suggest facts
+            </Button>
+         </div>
+      </details>
+   );
+}
+
+function CaptureGated() {
+   const id = useId();
+   return (
+      <div className="rounded-lg border border-dashed border-border p-3">
+         <Button size="sm" variant="outline" disabled aria-describedby={id}>
+            Suggest facts from notes
+         </Button>
+         <p id={id} className="text-muted-foreground mt-2 text-sm">
+            Not available yet: AI capture waits for its approval gate. Add facts yourself above.
+         </p>
+      </div>
+   );
+}
