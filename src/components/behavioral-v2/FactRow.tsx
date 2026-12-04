@@ -51,7 +51,13 @@ export function FactRow({ claim, client, actions }: { claim: Claim; client: Beha
    };
    const undo = async () => {
       const result = await actions.run(() => client.undoClaim(claim.id, claim.version), "Last change undone. Stories using it are flagged for review.");
-      if (result.status === "invalid") actions.announce("error", "Nothing to undo: this fact has not been corrected.");
+      if (result.status === "invalid")
+         actions.announce(
+            "error",
+            result.fields.some((f) => (f.reason as string) === "linked")
+               ? "Can't undo: a story uses this fact, and undoing would make it unconfirmed again. Unlink it from the story first."
+               : "Nothing to undo: this fact has not been corrected.",
+         );
       if (result.status === "ok") done();
    };
 

@@ -45,7 +45,7 @@ describe("Behavioral V2 client over the fake", () => {
       expect(await client.getGraph()).toEqual({ status: "unavailable", cause: "malformed" });
    });
 
-   it("saves manual facts confirmed unless confirm is false; a client cannot set status or provenance", async () => {
+   it("saves manual facts confirmed unless confirm is false; a client cannot set status", async () => {
       const { client, api } = setup();
       ok(await client.createExperience({ kind: "role", title: "Role", started_on: "2024-01" }));
       const exp = api.snapshot().experiences[0];
@@ -57,6 +57,43 @@ describe("Behavioral V2 client over the fake", () => {
       expect(held).toMatchObject({ status: "suggested", provenance: "manual", confirmed_at: null });
       const forced = await client.addClaim(exp.id, { kind: "result", text: "x", ...({ status: "confirmed", provenance: "ai_capture" } as object) });
       expect(forced.status).toBe("invalid");
+   });
+
+   it("saves ai_capture facts as suggestions with their excerpt; only /decision confirms them", async () => {
+      const { client, api } = setup();
+      ok(await client.createExperience({ kind: "role", title: "Role", started_on: "2024-01" }));
+      const exp = api.snapshot().experiences[0];
+      const quote = "we cut p99 from 900 to 300";
+      ok(await client.addClaim(exp.id, { kind: "metric", text: "p99 dropped to 300 ms.", provenance: "ai_capture", source_excerpt: quote }));
+      expect(api.snapshot().claims[0]).toMatchObject({ status: "suggested", provenance: "ai_capture", source_excerpt: quote, confirmed_at: null });
+      expect((await client.addClaim(exp.id, { kind: "metric", text: "x y", provenance: "ai_capture", confirm: true })).status).toBe("invalid");
+      expect((await client.addClaim(exp.id, { kind: "metric", text: "x y", source_excerpt: quote })).status).toBe("invalid");
+      expect((await client.addClaim(exp.id, { kind: "metric", text: "x y", provenance: "ai_capture", source_excerpt: "z".repeat(201) })).status).toBe("invalid");
+      ok(await client.addClaim(exp.id, { kind: "action", text: "Typed by hand." }));
+      expect(api.snapshot().claims[1]).toMatchObject({ status: "confirmed", provenance: "manual", source_excerpt: null });
+   });
+
+   it("refuses to undo a confirmation a story pins (422 status/linked)", async () => {
+      const { client, api } = setup(sampleGraph());
+      ok(await client.decideClaim("clm-s3", { decision: "confirm", expected_version: 1 }));
+      ok(await client.setStoryGraph("sty-sample-migration", { experience_ids: ["exp-sample-migration"], claim_ids: ["clm-s1", "clm-s2", "clm-s3"] }));
+      const refused = await client.undoClaim("clm-s3", 2);
+      expect(refused).toEqual({ status: "invalid", fields: [{ field: "status", reason: "linked" }] });
+      ok(await client.setStoryGraph("sty-sample-migration", { experience_ids: ["exp-sample-migration"], claim_ids: ["clm-s1", "clm-s2"] }));
+      ok(await client.undoClaim("clm-s3", 2));
+      expect(api.snapshot().claims.find((c) => c.id === "clm-s3")?.status).toBe("suggested");
+   });
+
+   it("saves a suggested mapping unaccepted and never overwrites an existing one", async () => {
+      const { client, api } = setup(sampleGraph());
+      const story = "sty-sample-migration";
+      ok(await client.addMapping(story, { framework: "amazon_lp", competency_id: "alp-dive-deep", origin: "suggested" }));
+      const find = () => api.snapshot().mappings.filter((m) => m.story_id === story && m.competency_id === "alp-dive-deep");
+      expect(find()).toEqual([expect.objectContaining({ origin: "suggested", accepted: false })]);
+      ok(await client.addMapping(story, { framework: "amazon_lp", competency_id: "alp-dive-deep", strength: "primary", origin: "suggested" }));
+      expect(find()).toEqual([expect.objectContaining({ origin: "suggested", accepted: false, strength: "supporting" })]);
+      ok(await client.acceptMapping(story, "amazon_lp", "alp-dive-deep"));
+      expect(find()[0].accepted).toBe(true);
    });
 
    it("decides only suggestions with expected_version; a stale version conflicts", async () => {

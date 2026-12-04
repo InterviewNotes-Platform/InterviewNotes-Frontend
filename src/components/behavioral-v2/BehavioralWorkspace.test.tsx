@@ -136,6 +136,20 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(within(sheet).getByText(/Negotiated the vendor contract/)).toBeInTheDocument();
    });
 
+   it("explains why undo is refused while a story pins the confirmed fact", async () => {
+      const api = mount(sampleGraph());
+      await click(await screen.findByRole("tab", { name: /Timeline/ }));
+      await click(screen.getByRole("button", { name: "Confirm: Reduced on-call pages for the ledger service." }));
+      await click(screen.getByRole("tab", { name: /Story map/ }));
+      await click(screen.getByRole("button", { name: /Sample: Fraud vendor/ }));
+      type(within(screen.getByRole("article", { name: "Sample: Fraud vendor negotiation" })).getByLabelText("Link a fact"), "clm-s4");
+      await click(within(screen.getByRole("article", { name: "Sample: Fraud vendor negotiation" })).getByRole("button", { name: "Link fact" }));
+      await click(screen.getByRole("tab", { name: /Timeline/ }));
+      await click(screen.getByRole("button", { name: "Undo last change: Reduced on-call pages for the ledger service." }));
+      expect(screen.getByText(/Can't undo: a story uses this fact/)).toBeInTheDocument();
+      expect(api.snapshot().claims.find((c) => c.id === "clm-s4")?.status).toBe("confirmed");
+   });
+
    it("links evidence from another experience and can detach that experience once no fact from it is linked", async () => {
       const api = mount(sampleGraph());
       await click(await screen.findByRole("tab", { name: /Story map/ }));

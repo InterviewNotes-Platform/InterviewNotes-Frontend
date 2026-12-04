@@ -45,6 +45,8 @@ export type Claim = {
    /** ISO 8601; the backend may send it with or without an offset. */
    confirmed_at: string | null;
    version: number;
+   /** The user's own words an `ai_capture` fact was drawn from; null for manual facts. Absent before backend `3f5fdc7`. */
+   source_excerpt?: string | null;
 };
 
 export type StoryExperience = { story_id: string; experience_id: string };
@@ -101,12 +103,14 @@ export type ExperienceCreate = {
 export type ExperienceUpdate = Partial<ExperienceCreate> & { expected_version: number; status?: "active" | "archived" };
 
 /**
- * `POST /me/prep/experiences/{id}/claims` (§6): manual capture, `provenance = manual`, saved `confirmed` unless
- * `confirm: false` (a fact the user wants to review first). AI suggestions (`ai_usage_event_id`) arrive with L1-T6.
+ * `POST /me/prep/experiences/{id}/claims` (§6): manual capture (default) is saved `confirmed` unless `confirm: false`.
+ * `ai_capture` posts a kept `/ai/capture` suggestion verbatim with its `source_excerpt`; it is always saved `suggested`
+ * (`confirm: true` is 422) and only `/decision` confirms it. A manual fact with an excerpt is 422.
  */
 export type ClaimCreate = {
    kind: ClaimKind;
    text: string;
+   provenance?: "manual" | "ai_capture";
    sensitivity?: Sensitivity;
    source_excerpt?: string | null;
    confirm?: boolean;
@@ -122,7 +126,14 @@ export type ClaimCorrection = { expected_version: number; text: string };
 export type StoryGraphInput = { experience_ids: string[]; claim_ids: string[] };
 
 /** `POST /me/prep/stories/{id}/mappings`: a mapping the owner makes, accepted at once. */
-export type MappingCreate = Pick<CompetencyMapping, "framework" | "competency_id" | "strength">;
+/**
+ * `origin: "user"` (default, `strength` required) saves the mapping accepted. `origin: "suggested"` saves it
+ * `accepted: false`, counted only after `/accept`, and leaves an existing mapping unchanged.
+ */
+export type MappingCreate = Pick<CompetencyMapping, "framework" | "competency_id"> & {
+   strength?: CompetencyMapping["strength"];
+   origin?: "user" | "suggested";
+};
 
 /** `POST /me/prep/stories/{id}/questions`. */
 export type QuestionCreate = Omit<StoryQuestion, "story_id">;

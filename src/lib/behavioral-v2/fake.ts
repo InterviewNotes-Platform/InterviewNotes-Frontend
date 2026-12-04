@@ -171,27 +171,31 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          .filter((k) => !allowed.includes(k))
          .map((field) => ({ field, reason: "unknown_field" }));
 
-   /** Manual capture: confirmed unless `confirm: false` (§6). Status and provenance are the server's to set. */
+   /** Manual capture is confirmed unless `confirm: false`; an `ai_capture` fact is always a suggestion (§6). */
    function addClaim(experienceId: string, body: Body) {
-      const issues = unknownFields(body, ["kind", "text", "sensitivity", "source_excerpt", "confirm"]);
+      const issues = unknownFields(body, ["kind", "text", "provenance", "sensitivity", "source_excerpt", "confirm"]);
       const kind = oneOf(body, "kind", CLAIM_KINDS, true, issues);
       const claimText = text(body, "text", 2000, true, issues);
+      const provenance = oneOf(body, "provenance", ["manual", "ai_capture"] as const, false, issues) ?? "manual";
       const sensitivity = oneOf(body, "sensitivity", SENSITIVITIES, false, issues) ?? "normal";
-      if (body.source_excerpt != null) text(body, "source_excerpt", 200, false, issues);
+      const excerpt = body.source_excerpt == null ? null : text(body, "source_excerpt", 200, true, issues);
+      if (provenance === "manual" && body.source_excerpt != null) issues.push({ field: "source_excerpt", reason: "invalid_value" });
       if (body.confirm !== undefined && typeof body.confirm !== "boolean") issues.push({ field: "confirm", reason: "invalid_value" });
+      if (provenance === "ai_capture" && body.confirm === true) issues.push({ field: "confirm", reason: "invalid_value" });
       if (issues.length || !kind || !claimText) return invalid(issues);
       const t = now();
-      const confirmed = body.confirm !== false;
+      const confirmed = provenance === "manual" && body.confirm !== false;
       const row: Claim = {
          id: newId("clm"),
          experience_id: experienceId,
          kind,
          text: claimText,
          status: confirmed ? "confirmed" : "suggested",
-         provenance: "manual",
+         provenance,
          sensitivity,
          confirmed_at: confirmed ? t : null,
          version: 1,
+         source_excerpt: excerpt ?? null,
       };
       graph.claims.push(row);
       return changed(201, row);
@@ -209,6 +213,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       if (issues.length || !decision || v === null) return invalid(issues);
       if (v !== row.version) return conflict(row.version);
       if (row.status !== "suggested") return invalid([{ field: "decision", reason: "invalid_value" }]);
+      revisions.push({ claim_id: row.id, claim_version: row.version, kind: row.kind, text: row.text, status: row.status });
       const t = now();
       const contentChanged = edited !== undefined && edited !== row.text;
       Object.assign(row, {
@@ -243,6 +248,8 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       if (v !== row.version) return conflict(row.version);
       const latest = revisions.filter((r) => r.claim_id === row.id).sort((a, b) => b.claim_version - a.claim_version)[0];
       if (!latest) return invalid([{ field: "claim", reason: "invalid_value" }]);
+      if (row.status === "confirmed" && latest.status !== "confirmed" && graph.story_claims.some((l) => l.claim_id === row.id))
+         return invalid([{ field: "status", reason: "linked" }]);
       revisions.push({ claim_id: row.id, claim_version: row.version, kind: row.kind, text: row.text, status: row.status });
       const t = now();
       Object.assign(row, {
@@ -312,13 +319,19 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
    }
 
    function addMapping(storyId: string, body: Body) {
-      const issues = unknownFields(body, ["framework", "competency_id", "strength"]);
+      const issues = unknownFields(body, ["framework", "competency_id", "strength", "origin"]);
       const framework = oneOf(body, "framework", FRAMEWORKS, true, issues);
       const cid = typeof body.competency_id === "string" && COMPETENCY_ID.test(body.competency_id) ? body.competency_id : null;
       if (!cid) issues.push({ field: "competency_id", reason: "invalid_format" });
-      const strength = oneOf(body, "strength", ["primary", "supporting"] as const, true, issues);
-      if (issues.length || !framework || !cid || !strength) return invalid(issues);
+      const origin = oneOf(body, "origin", ["user", "suggested"] as const, false, issues) ?? "user";
+      const strength = oneOf(body, "strength", ["primary", "supporting"] as const, origin === "user", issues) ?? "supporting";
+      if (issues.length || !framework || !cid) return invalid(issues);
       const existing = graph.mappings.find((m) => m.story_id === storyId && m.framework === framework && m.competency_id === cid);
+      if (origin === "suggested") {
+         if (existing) return changed(200, existing);
+         graph.mappings.push({ story_id: storyId, framework, competency_id: cid, strength, origin, accepted: false });
+         return changed(201, graph.mappings.at(-1));
+      }
       if (existing) Object.assign(existing, { strength, origin: "user", accepted: true });
       else graph.mappings.push({ story_id: storyId, framework, competency_id: cid, strength, origin: "user", accepted: true });
       return changed(existing ? 200 : 201, existing ?? graph.mappings.at(-1));

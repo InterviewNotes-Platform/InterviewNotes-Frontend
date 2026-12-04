@@ -57,7 +57,8 @@ export function isClaim(v: unknown): v is Claim {
       oneOf(SENSITIVITIES)(v.sensitivity) &&
       isNullableString(v.confirmed_at) &&
       (v.status === "confirmed") === (v.confirmed_at !== null) &&
-      isVersion(v.version)
+      isVersion(v.version) &&
+      (v.source_excerpt === undefined || isNullableString(v.source_excerpt))
    );
 }
 

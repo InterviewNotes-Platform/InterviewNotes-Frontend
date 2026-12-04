@@ -112,5 +112,6 @@ function claim(
       sensitivity,
       confirmed_at: status === "confirmed" ? at(minute) : null,
       version: 1,
+      source_excerpt: null,
    };
 }
