@@ -276,7 +276,6 @@ function StoryDetail({ story, graph, client, actions, competencies, questions, q
                      <option value="">Choose a fact</option>
                      {candidates.map((c) => (
                         <option key={c.id} value={c.id}>
-                           {c.status === "suggested" ? "(unconfirmed) " : ""}
                            {c.sensitivity === "confidential" ? "(confidential) " : ""}
                            {c.text}
                         </option>
