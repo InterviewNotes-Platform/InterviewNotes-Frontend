@@ -10,7 +10,7 @@ vi.mock("../ProblemPage", () => ({
 
 import { LazyProblemPage } from "./LazyProblemPage";
 
-const section = (id: string) => ({ id, type: "prompt", title: null, body: { format: "markdown@1", text: id } });
+const section = (id: string) => ({ id, type: "prompt", title: null, body: { format: "markdown@1" as const, text: id } });
 
 const MANIFEST: CatalogLazyItem = {
    id: "problem.split",
@@ -84,7 +84,9 @@ describe("LazyProblemPage", () => {
    it("keeps the composition in manifest order when the prefetch answers arrive out of order", async () => {
       fetchMock.mockImplementation((url: string) =>
          url.includes("design")
-            ? new Promise((resolve) => setTimeout(() => resolve(new Response(JSON.stringify({ sections: [section("design")] })), 30)))
+            ? new Promise<Response>((resolve) => {
+                  setTimeout(() => resolve(new Response(JSON.stringify({ sections: [section("design")] }))), 30);
+              })
             : reply(200, { sections: [section("deep")] })
       );
       render(<LazyProblemPage {...props} variant="prefetch" />);
