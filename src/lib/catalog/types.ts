@@ -154,6 +154,26 @@ export interface CatalogItem extends CatalogMeta {
    spine?: CatalogSpineEntry[] | null;
 }
 
+export interface CatalogLazyChunkRef {
+   id: string;
+   section_ids: string[];
+}
+
+/** The lazy-chunk experiment's small first payload: one inline authorized section group plus refs to the rest. */
+export interface CatalogLazyItem extends CatalogMeta {
+   sections_withheld: boolean;
+   spine: CatalogSpineEntry[] | null;
+   initial_chunk: string;
+   initial_sections: CatalogSection[];
+   chunks: CatalogLazyChunkRef[];
+}
+
+/** One authorized lazy section group, re-checked by the API on every retrieval. */
+export interface CatalogLazyChunk {
+   id: string;
+   sections: CatalogSection[];
+}
+
 /**
  * - `unauthenticated` premium, no session (401)
  * - `unentitled`      premium, signed in without entitlement (402)

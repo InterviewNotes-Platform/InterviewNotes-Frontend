@@ -10,6 +10,9 @@ import type {
    CatalogItemListParams,
    CatalogItemPage,
    CatalogItemType,
+   CatalogLazyChunk,
+   CatalogLazyChunkRef,
+   CatalogLazyItem,
    CatalogMeta,
    CatalogModule,
    CatalogOutlineEntry,
@@ -226,6 +229,38 @@ function isRelated(value: unknown): value is CatalogRelated {
    );
 }
 
+function isLazyChunkRef(value: unknown): value is CatalogLazyChunkRef {
+   return (
+      isRecord(value) &&
+      isString(value.id) &&
+      Array.isArray(value.section_ids) &&
+      value.section_ids.every(isString)
+   );
+}
+
+function isLazyItem(value: unknown): value is CatalogLazyItem {
+   if (!isMeta(value)) return false;
+   const item = value as unknown as Record<string, unknown>;
+   return (
+      typeof item.sections_withheld === "boolean" &&
+      (item.spine === null || (Array.isArray(item.spine) && item.spine.every(isSpineEntry))) &&
+      isString(item.initial_chunk) &&
+      Array.isArray(item.initial_sections) &&
+      item.initial_sections.every(isSection) &&
+      Array.isArray(item.chunks) &&
+      item.chunks.every(isLazyChunkRef)
+   );
+}
+
+function isLazyChunk(value: unknown): value is CatalogLazyChunk {
+   return (
+      isRecord(value) &&
+      isString(value.id) &&
+      Array.isArray(value.sections) &&
+      value.sections.every(isSection)
+   );
+}
+
 function isItem(value: unknown): value is CatalogItem {
    if (!isMeta(value)) return false;
    const item = value as unknown as Record<string, unknown>;
@@ -314,6 +349,27 @@ export function getCatalogItem(
    slug: string
 ): Promise<CatalogResult<CatalogItem>> {
    return request(itemPath(type, slug), isItem, true);
+}
+
+/** The local lazy-chunk experiment manifest; the API decides every section it names or releases. */
+export function getCatalogLazyItem(
+   type: CatalogItemType,
+   slug: string
+): Promise<CatalogResult<CatalogLazyItem>> {
+   return request(`${itemPath(type, slug)}/lazy`, isLazyItem, true);
+}
+
+/** One section group of the local lazy-chunk experiment, re-authorized by the API for every read. */
+export function getCatalogLazyChunk(
+   type: CatalogItemType,
+   slug: string,
+   chunkId: string
+): Promise<CatalogResult<CatalogLazyChunk>> {
+   return request(
+      `${itemPath(type, slug)}/chunks/${encodeURIComponent(chunkId)}`,
+      isLazyChunk,
+      true
+   );
 }
 
 /** Public metadata only: safe to show a signed-out or unentitled reader as a teaser. */
