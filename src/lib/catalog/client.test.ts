@@ -295,6 +295,14 @@ describe("getCatalogTrack outline", () => {
       expect(result.status === "ok" && result.data.modules.map((m) => m.key)).toEqual(["m2", "m1"]);
    });
 
+   it("accepts an outline entry summary and refuses a malformed one", async () => {
+      fetchMock
+         .mockResolvedValueOnce(reply(200, { ...TRACK, modules: [{ key: "m", title: "M", position: 0, items: [{ ...ENTRY, summary: "Embedded." }] }] }))
+         .mockResolvedValueOnce(reply(200, { ...TRACK, modules: [{ key: "m", title: "M", position: 0, items: [{ ...ENTRY, summary: 3 }] }] }));
+      expect((await getCatalogTrack("t")).status).toBe("ok");
+      expect(await getCatalogTrack("t")).toEqual({ status: "unavailable", cause: "malformed" });
+   });
+
    it.each<[string, unknown]>([
       ["no modules array", { ...TRACK, modules: undefined }],
       ["a module without a key", { ...TRACK, modules: [{ title: "x", position: 0, items: [] }] }],

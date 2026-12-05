@@ -54,7 +54,7 @@ describe("when M2 is on and the reader is signed in", () => {
       expect(screen.getByRole("group", { name: "Lesson actions" })).toBeInTheDocument();
       expect(complete()).toHaveAttribute("aria-pressed", "false");
       expect(bookmark()).toHaveAttribute("aria-pressed", "false");
-      expect(calls(api)).toEqual(["GET /features", `POST /item-state/${LESSON}/visit`, `GET /item-state/${LESSON}`]);
+      expect(calls(api)).toEqual(["GET /features", `POST /item-state/${LESSON}/visit`]);
    });
 
    it("shows the same two controls on a Problem", async () => {
@@ -65,7 +65,7 @@ describe("when M2 is on and the reader is signed in", () => {
    });
 
    it("keeps the buttons in place, disabled and busy, while the state loads", async () => {
-      setup({ fetch: (api) => ((input, init) => (String(input).endsWith(LESSON) ? new Promise<Response>(() => {}) : api.fetch(input, init))) as typeof fetch });
+      setup({ fetch: (api) => ((input, init) => (String(input).endsWith("/visit") ? new Promise<Response>(() => {}) : api.fetch(input, init))) as typeof fetch });
       await waitFor(() => expect(complete()).toBeInTheDocument());
       expect(complete()).toBeDisabled();
       expect(complete()).toHaveAttribute("aria-busy", "true");
@@ -194,7 +194,7 @@ describe("last visited", () => {
 describe("failures", () => {
    it("offers a retry when the item cannot be read, and the reader body stays", async () => {
       let fail = true;
-      setup({ fetch: (api) => ((input, init) => (fail && String(input).endsWith(LESSON) ? Promise.resolve(new Response("{}", { status: 500 })) : api.fetch(input, init))) as typeof fetch });
+      setup({ fetch: (api) => ((input, init) => (fail && String(input).includes(`/item-state/${LESSON}`) ? Promise.resolve(new Response("{}", { status: 500 })) : api.fetch(input, init))) as typeof fetch });
       await screen.findByText("Couldn't load your saved state.");
       expect(screen.getByText("Reader body")).toBeInTheDocument();
       fail = false;

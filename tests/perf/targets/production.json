@@ -1,0 +1,23 @@
+{
+ "name": "production",
+ "base": "https://interviewnotes.io",
+ "apiOrigins": ["https://interviewnotes-api.onrender.com"],
+ "pages": {
+  "home": "/",
+  "tracks": "/tracks",
+  "track": "/tracks/genai-system-design",
+  "lesson": "/lessons/anatomy-of-a-model-request",
+  "lessonBehavioral": "/lessons/behavioral-prep-engineering-manager",
+  "problem": "/problems/llm-attribute-extraction-pipeline",
+  "knowledge": "/knowledge",
+  "knowledgeEntry": "/knowledge/kv-cache",
+  "pricing": "/pricing",
+  "prepareSignedOut": "/prepare"
+ },
+ "navigations": [
+  { "name": "home-to-tracks", "from": "/", "click": "header nav a[href='/tracks']", "content": "h1", "profiles": ["desktop"] },
+  { "name": "tracks-to-track", "from": "/tracks", "click": "a[href='/tracks/genai-system-design']", "content": "h1" },
+  { "name": "track-to-lesson", "from": "/tracks/genai-system-design", "click": "main a[href='/lessons/anatomy-of-a-model-request']", "content": "h1" },
+  { "name": "knowledge-to-entry", "from": "/knowledge", "click": "main a[href='/knowledge/kv-cache']", "content": "h1" }
+ ]
+}

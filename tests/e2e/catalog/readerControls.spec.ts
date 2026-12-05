@@ -53,7 +53,7 @@ test.describe("signed in, M2 on", () => {
       });
    }
 
-   test("asks only the allowed routes: features once, then a visit and a read per open, and a write per press", async ({ page, request, caller }) => {
+   test("asks only the allowed routes: features once, then a visit per open, and a write per press", async ({ page, request, caller }) => {
       await reset(request, ME, LESSON);
       const before = (await log(request, caller)).length;
       await page.goto(canonical(LESSON));
@@ -61,9 +61,9 @@ test.describe("signed in, M2 on", () => {
       await complete(page).click();
       await expect(complete(page)).toHaveAttribute("aria-pressed", "true");
       const made = (await log(request, caller)).slice(before);
+      // The visit's answer is the fresh row (§15.4), so it is the read: no GET follows it.
       expect(about(made, LESSON)).toEqual([
          `POST /me/prep/item-state/${LESSON}/visit`,
-         `GET /me/prep/item-state/${LESSON}`,
          `PATCH /me/prep/item-state/${LESSON}`,
       ]);
       expect(made.every((line) => ITEM_STATE_PATH.test(line.split(" ")[1]))).toBe(true);

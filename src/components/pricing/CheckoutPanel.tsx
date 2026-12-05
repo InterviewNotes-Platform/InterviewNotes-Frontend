@@ -14,7 +14,7 @@ type View =
    | { kind: "idle" }
    | { kind: "starting" }
    | { kind: "redirecting" }
-   | { kind: "failed"; reason: "signIn" | "disabled" | "entitled" | "subscription" | "unavailable" | "ambiguous" | "invalid" | "notConfigured" };
+   | { kind: "failed"; reason: "signIn" | "disabled" | "entitled" | "subscription" | "manual" | "pending" | "unavailable" | "ambiguous" | "invalid" | "notConfigured" };
 
 interface Props {
    apiUrl: string | null;
@@ -100,7 +100,7 @@ function reasonOf(result: Awaited<ReturnType<BillingClient["startCheckout"]>>): 
       case "unauthenticated":
          return "signIn";
       case "refused":
-         return result.code === "billing_disabled" ? "disabled" : result.code === "already_entitled" ? "entitled" : result.code === "subscription_active" ? "subscription" : "unavailable";
+         return result.code === "billing_disabled" ? "disabled" : result.code === "already_entitled" ? "entitled" : result.code === "subscription_active" ? "subscription" : result.code === "manual_grant_exists" ? "manual" : result.code === "payment_pending" ? "pending" : "unavailable";
       case "unavailable":
          return result.cause === "timeout" || result.cause === "transport" ? "ambiguous" : result.cause === "malformed" ? "invalid" : "unavailable";
       default:
@@ -115,7 +115,7 @@ function messageFor(view: View, cancelled: boolean): string {
    return cancelled ? CHECKOUT_COPY.cancelled : "";
 }
 
-const linkClass = "font-medium text-foreground underline underline-offset-4";
+const linkClass = "inline-flex min-h-6 items-center font-medium text-foreground underline underline-offset-4";
 
 function Actions({ view }: { view: View }) {
    if (view.kind !== "failed") return null;

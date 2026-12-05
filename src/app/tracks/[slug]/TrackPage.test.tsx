@@ -110,6 +110,39 @@ describe("Track page", () => {
       expect(outline.queryByText(/About beta/)).not.toBeInTheDocument();
    });
 
+   it("uses summaries embedded in the outline without scanning the Lesson list", async () => {
+      const embedded = (id: string, access = "free") => ({ ...entry(id, access), summary: `Embedded ${id.split(".")[1]}.` });
+      getCatalogTrack.mockResolvedValue({
+         status: "ok",
+         data: {
+            ...TRACK,
+            modules: [
+               { key: "one", title: "First module", position: 1, items: [embedded("lesson.alpha"), embedded("problem.beta")] },
+               { key: "two", title: "Second module", position: 2, items: [embedded("lesson.gamma", "premium")] },
+            ],
+         },
+      });
+      await view();
+      expect(listCatalogItems).not.toHaveBeenCalled();
+      const outline = within(screen.getByRole("navigation", { name: "Curriculum Track outline" }));
+      expect(outline.getByText("Embedded alpha.")).toBeInTheDocument();
+      expect(outline.getByText("Embedded gamma.")).toBeInTheDocument();
+      expect(outline.queryByText("Embedded beta.")).not.toBeInTheDocument();
+   });
+
+   it("falls back to the bounded scan when any Lesson outline entry predates embedded summaries", async () => {
+      getCatalogTrack.mockResolvedValue({
+         status: "ok",
+         data: {
+            ...TRACK,
+            modules: [{ key: "one", title: "First module", position: 1, items: [{ ...entry("lesson.alpha"), summary: "Embedded alpha." }, entry("lesson.gamma")] }],
+         },
+      });
+      await view();
+      expect(listCatalogItems).toHaveBeenCalledExactlyOnceWith({ type: "lesson", track: "curriculum", limit: 100, cursor: undefined });
+      expect(screen.queryByText("Embedded alpha.")).not.toBeInTheDocument();
+   });
+
    it("follows next_cursor across pages and shows every page's summaries", async () => {
       listCatalogItems.mockResolvedValueOnce(listed(["alpha"], "lesson.alpha")).mockResolvedValueOnce(listed(["gamma"]));
       await view();
