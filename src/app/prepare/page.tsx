@@ -26,7 +26,8 @@ export default async function PreparePage() {
     // Each collection's title and counts for the start section: the same registry, so no catalog read either.
     const collections = collectionSummaries();
     // Public Lesson and Problem titles for the Continue card and bookmarks: list metadata, nothing about this learner.
-    const titles = await loadItemTitles();
+    // Not awaited: the workspace and its own reads start at once; only the Continue card and bookmarks wait for the titles.
+    const titles = loadItemTitles().catch(() => null);
 
     // The browser calls the API directly with the user's token (P7-D-009), so it needs a public base URL.
     return (

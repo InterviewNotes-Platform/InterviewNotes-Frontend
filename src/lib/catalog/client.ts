@@ -159,6 +159,7 @@ function isOutlineEntry(value: unknown): value is CatalogOutlineEntry {
       ITEM_TYPES.includes(value.type) &&
       isString(value.slug) &&
       isString(value.title) &&
+      (value.summary === undefined || isString(value.summary)) &&
       (value.access === "free" || value.access === "premium") &&
       typeof value.primary === "boolean"
    );

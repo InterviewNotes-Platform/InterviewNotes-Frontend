@@ -14,13 +14,15 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { ReaderControls } from "@/components/prepare/reader/ReaderControls";
 import { lessonPosition } from "@/lib/catalog/curriculum";
 import { isLevelChoiceTrack, levelsOf } from "@/lib/catalog/levelChoice";
-import { contentsOf, knowledgeSupport, lessonRelations, type ContentsEntry } from "@/lib/catalog/lesson";
-import type { ItemNavigation } from "@/lib/catalog/navigation";
+import { contentsOf, knowledgeSupport, lessonRelations, prerequisitesOf, type ContentsEntry } from "@/lib/catalog/lesson";
+import { practiceCandidates, practiceRow } from "@/lib/catalog/practiceStep";
+import type { ItemEnrichment, ItemNavigationCore } from "@/lib/catalog/navigation";
 import { catalogEntryHref } from "@/lib/catalog/routes";
 import type { CatalogItem, CatalogOutlineEntry } from "@/lib/catalog/types";
 import { collectionOfContent } from "@/lib/prep/collections";
 import { questionsOf } from "@/lib/prep/questions";
 import { prepApiUrl, prepEnabled } from "@/lib/prep-flag";
+import type { ReactNode } from "react";
 import { ItemContent } from "./ItemContent";
 
 /** The question sections of a collection Lesson that offer "Prepare your answer": the registry and the question source decide which, flag off offers none. */
@@ -50,24 +52,95 @@ function neighbour(entry: CatalogOutlineEntry | null): Neighbour | null {
    return entry && href ? { href, title: entry.title, premium: entry.access === "premium" } : null;
 }
 
-/**
- * A readable Lesson in the D × F v3 editorial reader (P8-T27): where it sits, the title page, what it builds on, the full
- * contents that dock into a section bar, the body with its exhibits, then the close (Next lesson or End of Track, Knowledge,
- * Practice, Problems, Back to module) and secondary context. A level-choice Track (A-9) closes with its other levels instead of
- * Next, Previous and End of Track. The home Track's contents (A-5) are the reader shell's. Everything comes from the item the
- * API released and its relations; nothing is fetched here. Rendered only for `access="readable"`, so no Track context, contents
- * or neighbours ever reach a locked page (S-LSN-18).
- */
-export function LessonPage({ item, navigation, stayOnDeployment }: { item: CatalogItem; navigation: ItemNavigation | null; stayOnDeployment: boolean }) {
-   const home = navigation?.home ?? null;
+function levelData(navigation: ItemNavigationCore) {
+   const home = navigation.home ?? null;
    const levels = home && isLevelChoiceTrack(home.track) ? levelsOf(home.track) : null;
+   return { home, levels };
+}
+
+/**
+ * Everything below the Lesson's body: the close (Next lesson or End of Track, Knowledge, Practice, Problems, Back to
+ * module) and the secondary context. A synchronous component, so it renders in the first pass with the enrichment a
+ * caller already holds, and inside the streamed boundary once the enrichment lands (P8-RSP-03) — same markup either
+ * way, the summary and the Practice rows being the only pieces the enrichment carries.
+ */
+export function LessonClose({ item, navigation, enrichment }: { item: CatalogItem; navigation: ItemNavigationCore; enrichment: ItemEnrichment | null }) {
+   const { home, levels } = levelData(navigation);
    // Another level is offered once, in Other levels; a Next Lesson is offered once, in the close.
    const offeredLessons = levels ? levels.map(({ id }) => id) : home?.nextLesson ? [home.nextLesson.id] : [];
-   const related = navigation ? lessonRelations(navigation.relations, [...offeredLessons, ...navigation.practice.map(({ id }) => id)]) : null;
-   const { blocks, contents } = lessonContents(item);
+   // The Practice candidates are decided by the core data alone (the same pure computation the enrichment loader
+   // runs), so neither the exclusion nor the rows themselves ever wait for the enrichment's reads: without it the
+   // rows render degraded — every link, title, access mark and the placement/prerequisite relevance, missing only
+   // the shared-Knowledge clause and any metadata the relations never carried (R-24). Nothing a reader without
+   // JavaScript is owed is held back.
+   const candidates = practiceCandidates(home?.track ?? null, navigation.id, navigation.relations, prerequisitesOf(navigation.relations).map(({ entry }) => entry.id));
+   const practiceIds = candidates.map(({ id }) => id);
+   const practiceRows = enrichment?.practice ?? candidates.map((candidate) => practiceRow(candidate, null, null));
+   const related = lessonRelations(navigation.relations, [...offeredLessons, ...practiceIds]);
+   const { blocks } = lessonContents(item);
    // The summaries the body offers in context are not repeated in Related Knowledge (S-KNW-6).
+   const support = knowledgeSupport(navigation.relations);
+   const offered = new Set(blocks ? knowledgeCoverage(blocks, support).offered : []);
+   const position = home ? lessonPosition(home.track, navigation.id) : null;
+
+   return (
+      <>
+         <div className="lesson-close mt-16 space-y-12 empty:hidden">
+            {home ? (
+               levels ? (
+                  <OtherLevels placement={home} currentId={navigation.id} />
+               ) : home.nextLesson ? (
+                  <NextLesson placement={home} summary={enrichment?.nextSummary ?? null} />
+               ) : (
+                  <EndOfTrack placement={home} />
+               )
+            ) : null}
+            <RelationGroup id="lesson_related_knowledge" label="Related Knowledge" rows={related.knowledge} withSummary summaryOffered={offered} />
+            <PracticeTransition problems={practiceRows} />
+            <RelationGroup id="lesson_related_problems" label="Related Problems" rows={related.problems} />
+            {home ? <CurriculumBlock placement={{ ...home, previousLesson: null }} position={position} /> : null}
+            {home && !levels ? <PreviousInTrack placement={home} /> : null}
+         </div>
+         <div className="mt-16 space-y-12 empty:hidden">
+            <RelationGroup id="lesson_related_lessons" label="Related Lessons" rows={related.lessons} withSummary />
+            <FullOutline navigation={navigation} reading currentLabel={levels ? "Current level" : undefined} className={home ? "md:hidden" : undefined} />
+            <AlternateTracks placements={navigation.alternates} />
+         </div>
+      </>
+   );
+}
+
+/** The close once the enrichment lands (P8-RSP-03): one more round trip, streamed in behind the body, never holding the page. */
+export async function StreamedLessonClose({ enrichment, ...props }: { enrichment: Promise<ItemEnrichment>; item: CatalogItem; navigation: ItemNavigationCore }) {
+   return <LessonClose {...props} enrichment={await enrichment} />;
+}
+
+/**
+ * A readable Lesson in the D × F v3 editorial reader (P8-T27): where it sits, the title page, what it builds on, the full
+ * contents that dock into a section bar, the body with its exhibits, then `belowBody` — the close and secondary context,
+ * composed by the caller. Production streams them in behind the first paint (P8-RSP-03, `StreamedLessonClose`); a caller
+ * that already holds the enrichment renders `LessonClose` itself, in the same place with the same markup. A level-choice
+ * Track (A-9) closes with its other levels instead of Next, Previous and End of Track. The home Track's contents (A-5) are
+ * the reader shell's. Everything comes from the item the API released and its relations; nothing is fetched here. Rendered
+ * only for `access="readable"`, so no Track context, contents or neighbours ever reach a locked page (S-LSN-18).
+ */
+export function LessonPage({
+   item,
+   navigation,
+   belowBody = null,
+   stayOnDeployment,
+}: {
+   item: CatalogItem;
+   navigation: ItemNavigationCore | null;
+   /** The close and secondary context (P8-RSP-03): production's streamed `LessonClose`, or nothing when there is no navigation. */
+   belowBody?: ReactNode;
+   stayOnDeployment: boolean;
+}) {
+   const home = navigation?.home ?? null;
+   const levels = home && isLevelChoiceTrack(home.track) ? levelsOf(home.track) : null;
+   const prerequisites = navigation ? prerequisitesOf(navigation.relations) : [];
+   const { contents } = lessonContents(item);
    const support = navigation ? knowledgeSupport(navigation.relations) : undefined;
-   const offered = new Set(blocks && support ? knowledgeCoverage(blocks, support).offered : []);
    const position = home && navigation ? lessonPosition(home.track, navigation.id) : null;
    const kicker = ["Lesson", position && !levels ? `Module ${position.module.index}` : null, home?.track.title].filter(Boolean).join(" · ");
    const counts = { chapters: contents.filter(({ level }) => level === 2).length, ...countExhibits(item.body?.format === "markdown@1" ? item.body.text : "") };
@@ -84,41 +157,12 @@ export function LessonPage({ item, navigation, stayOnDeployment }: { item: Catal
                ) : null}
                <LessonOpening meta={item} kicker={kicker} counts={counts} />
                {prepEnabled() ? <ReaderControls key={item.id} contentId={item.id} apiUrl={prepApiUrl()} /> : null}
-               {related ? <BuildsOn rows={related.prerequisites} /> : null}
+               {navigation ? <BuildsOn rows={prerequisites} /> : null}
             </div>
             {contents.length > 0 ? <LessonOutline entries={contents} previous={adjacent.previous} next={adjacent.next} /> : null}
             <div className="min-w-0">
                <ItemContent item={item} stayOnDeployment={stayOnDeployment} reading={{ headings: item.headings, knowledge: support, prepare: prepareLinks(item), exhibits: true }} />
-               {navigation && related ? (
-                  <div className="lesson-close mt-16 space-y-12 empty:hidden">
-                     {home ? (
-                        levels ? (
-                           <OtherLevels placement={home} currentId={navigation.id} />
-                        ) : home.nextLesson ? (
-                           <NextLesson placement={home} summary={navigation.nextSummary} />
-                        ) : (
-                           <EndOfTrack placement={home} />
-                        )
-                     ) : null}
-                     <RelationGroup id="lesson_related_knowledge" label="Related Knowledge" rows={related.knowledge} withSummary summaryOffered={offered} />
-                     <PracticeTransition problems={navigation.practice} />
-                     <RelationGroup id="lesson_related_problems" label="Related Problems" rows={related.problems} />
-                     {home ? <CurriculumBlock placement={{ ...home, previousLesson: null }} position={position} /> : null}
-                     {home && !levels ? <PreviousInTrack placement={home} /> : null}
-                  </div>
-               ) : null}
-               {navigation && related ? (
-                  <div className="mt-16 space-y-12 empty:hidden">
-                     <RelationGroup id="lesson_related_lessons" label="Related Lessons" rows={related.lessons} withSummary />
-                     <FullOutline
-                        navigation={navigation}
-                        reading
-                        currentLabel={levels ? "Current level" : undefined}
-                        className={home ? "md:hidden" : undefined}
-                     />
-                     <AlternateTracks placements={navigation.alternates} />
-                  </div>
-               ) : null}
+               {navigation ? belowBody : null}
             </div>
          </LessonReaderFrame>
       </PageContainer>

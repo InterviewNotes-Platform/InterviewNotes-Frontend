@@ -10,7 +10,7 @@ export function Footer() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
                     {/* Brand */}
                     <div className="md:col-span-1">
-                        <Link href="/" className="flex items-center gap-2 mb-4">
+                        <Link href="/" prefetch={false} className="flex items-center gap-2 mb-4">
                             <span className="text-lg font-bold">
                                 <BrandMark />
                             </span>

@@ -24,6 +24,8 @@ vi.mock("next/link", async () => {
    };
 });
 
+import { resolveRsc } from "@/test/renderRsc";
+import type { CatalogItem } from "@/lib/catalog/types";
 import { CatalogItemPage } from "./CatalogItemPage";
 
 const entry = (id: string, over = {}) => {
@@ -48,7 +50,7 @@ const LESSON = {
    headings: HEADINGS,
    sections: [],
    sections_withheld: false,
-};
+} as CatalogItem;
 const HOME = {
    id: "track.home",
    slug: "home",
@@ -64,7 +66,7 @@ const RELATIONS = {
 };
 const RELATED = { id: "lesson.item", relations: RELATIONS, placements: [{ track: "home", module: "m1", position: 1, primary: true }] };
 
-const show = async (slug = "item", type: "lesson" | "knowledge" | "problem" = "lesson") => render(await CatalogItemPage({ type, slug }));
+const show = async (slug = "item", type: "lesson" | "knowledge" | "problem" = "lesson") => render(await resolveRsc(await CatalogItemPage({ type, slug })));
 const heading = (name: string, level?: number) => screen.getByRole("heading", { name, ...(level ? { level } : {}) });
 /** Ids on body headings; the page's own group ids contain `_`, which a heading slug cannot. */
 const bodyHeadingIds = () => [...document.querySelectorAll("h1[id], h2[id], h3[id], h4[id]")].map((element) => element.id).filter((id) => !id.includes("_"));
@@ -257,6 +259,22 @@ describe("a Lesson's relations", () => {
       expect(within(practice).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/problems/one", "/problems/two"]);
       expect(within(practice).getByText("Premium")).toBeInTheDocument();
       expect(screen.getAllByRole("heading", { name: "Practice" })).toHaveLength(1);
+   });
+
+   it("renders the Practice and Next navigation without the enrichment, degraded only in its detail (R-24)", async () => {
+      // The no-JavaScript reader is owed the public navigation the close carries: every Practice link, title, access
+      // mark and the placement/prerequisite relevance, and the Next Lesson's link. Only the shared-Knowledge clause,
+      // metadata the relations never carried, and the Next summary wait for the enrichment.
+      const { LessonClose } = await import("./LessonPage");
+      const { loadItemNavigationCore } = await import("@/lib/catalog/navigation");
+      const navigation = await loadItemNavigationCore("lesson", "item");
+      render(<LessonClose item={LESSON} navigation={navigation!} enrichment={null} />);
+      const practice = screen.getByRole("region", { name: "Practice" });
+      expect(within(practice).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/problems/one", "/problems/two"]);
+      expect(within(practice).getByText("Premium")).toBeInTheDocument();
+      expect(within(practice).getAllByRole("listitem")[0].textContent).toContain("Builds on this lesson");
+      const next = screen.getByRole("navigation", { name: "Next in Home Track" });
+      expect(within(next).getByRole("link")).toHaveAttribute("href", "/lessons/after");
    });
 
    it("keeps other Problems quiet, below, and never in both places", async () => {

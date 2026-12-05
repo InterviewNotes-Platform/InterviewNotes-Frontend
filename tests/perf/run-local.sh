@@ -6,8 +6,14 @@
 set -euo pipefail
 api_ms="$1" auth_ms="$2" out="$3"; shift 3
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-free_port() { local pid; pid="$(ss -ltnpH "sport = :$1" | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2)"; [[ -z "$pid" ]] || kill "$pid"; sleep 0.5; }
-free_port 8010; free_port 54399
+# Stops a previous run's helper on the port; refuses to touch any other listener.
+free_port() {
+  local pid; pid="$(ss -ltnpH "sport = :$1" | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2 || true)"
+  [[ -n "$pid" ]] || return 0
+  if ! tr '\0' ' ' < "/proc/$pid/cmdline" | grep -q "$2"; then echo "port $1 is held by another process (pid $pid)" >&2; exit 1; fi
+  kill "$pid"; sleep 0.5
+}
+free_port 8010 latency-proxy.mjs; free_port 54399 local-auth.mjs
 PERF_PROXY_PORT=8010 PERF_PROXY_TARGET=http://127.0.0.1:8012 PERF_PROXY_LATENCY_MS="$api_ms" node "$here/latency-proxy.mjs" &
 PERF_AUTH_PORT=54399 PERF_AUTH_LATENCY_MS="$auth_ms" node "$here/local-auth.mjs" &
 sleep 1
