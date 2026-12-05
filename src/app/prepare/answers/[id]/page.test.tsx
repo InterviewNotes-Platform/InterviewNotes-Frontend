@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
     getUser: vi.fn(),
     createClient: vi.fn(),
     load: vi.fn(),
+    seen: vi.fn(),
     notFound: vi.fn(() => {
         throw new Error("NEXT_NOT_FOUND");
     }),
@@ -15,11 +16,15 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("next/navigation", () => ({ notFound: mocks.notFound, redirect: mocks.redirect }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
-vi.mock("@/lib/prep/collections", () => ({ loadAllCollectionQuestions: mocks.load }));
+vi.mock("@/lib/prep/collections", () => ({
+    COLLECTIONS: [{ lessons: [{ content_id: "lesson.a" }, { content_id: "lesson.b" }] }, { lessons: [{ content_id: "lesson.c" }] }],
+    loadAllCollectionQuestions: mocks.load,
+}));
 vi.mock("@/components/prepare/editor/AnswerEditor", () => ({
-    AnswerEditor: (props: { apiUrl: string | null; answerId: string; catalog: unknown; unreadable: unknown }) => (
-        <pre data-testid="editor">{JSON.stringify({ apiUrl: props.apiUrl, answerId: props.answerId, catalog: props.catalog, unreadable: props.unreadable })}</pre>
-    ),
+    AnswerEditor: (props: { apiUrl: string | null; answerId: string; catalogRead?: Promise<unknown> }) => {
+        mocks.seen(props);
+        return <pre data-testid="editor">{JSON.stringify({ apiUrl: props.apiUrl, answerId: props.answerId })}</pre>;
+    },
 }));
 
 import AnswerPage from "./page";
@@ -28,11 +33,13 @@ const ID = "00000000-0000-4000-8000-000000000001";
 const Q = { content_id: "lesson.behavioral-prep-sde-1", question_id: "being-stuck", level: "sde-1", text: "Tell me.", snapshot_fallback: false };
 const props = (id = ID) => ({ params: Promise.resolve({ id }) });
 const shown = () => JSON.parse(screen.getByTestId("editor").textContent ?? "{}");
+const catalogRead = () => mocks.seen.mock.calls[0][0].catalogRead;
 
 beforeEach(() => {
     mocks.getUser.mockReset().mockResolvedValue({ data: { user: { id: "u1" } } });
     mocks.createClient.mockReset().mockResolvedValue({ auth: { getUser: mocks.getUser } });
     mocks.load.mockReset().mockResolvedValue({ questions: [Q], unreadable: [] });
+    mocks.seen.mockClear();
     mocks.notFound.mockClear();
     mocks.redirect.mockClear();
 });
@@ -63,13 +70,27 @@ describe("/prepare/answers/[id] access", () => {
             vi.stubEnv("NEXT_PUBLIC_API_URL", "https://api.example.test");
             render(await AnswerPage(props()));
             expect(mocks.load).toHaveBeenCalledTimes(1);
-            expect(shown()).toEqual({ apiUrl: "https://api.example.test", answerId: ID, catalog: [Q], unreadable: [] });
+            expect(shown()).toEqual({ apiUrl: "https://api.example.test", answerId: ID });
+            await expect(catalogRead()).resolves.toEqual({ questions: [Q], unreadable: [] });
+        });
+
+        it("renders before the Lessons are read, handing the editor the read still in flight", async () => {
+            mocks.load.mockReturnValue(new Promise(() => {}));
+            render(await AnswerPage(props()));
+            expect(shown().answerId).toBe(ID);
+            expect(catalogRead()).toBeInstanceOf(Promise);
+        });
+
+        it("names every collection Lesson unreadable when the read fails outright, so no answer is shown as removed", async () => {
+            mocks.load.mockRejectedValue(new Error("boom"));
+            render(await AnswerPage(props()));
+            await expect(catalogRead()).resolves.toEqual({ questions: [], unreadable: ["lesson.a", "lesson.b", "lesson.c"] });
         });
 
         it("names the Lessons that could not be read, rather than guessing about their answers", async () => {
             mocks.load.mockResolvedValue({ questions: [Q], unreadable: ["lesson.googleyness-and-leadership"] });
             render(await AnswerPage(props()));
-            expect(shown()).toMatchObject({ catalog: [Q], unreadable: ["lesson.googleyness-and-leadership"] });
+            await expect(catalogRead()).resolves.toEqual({ questions: [Q], unreadable: ["lesson.googleyness-and-leadership"] });
         });
 
         it("passes no API origin when the environment has none", async () => {

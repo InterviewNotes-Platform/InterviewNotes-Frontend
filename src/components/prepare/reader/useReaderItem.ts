@@ -42,7 +42,7 @@ export function useReaderItem(contentId: string, api: StoryApiProps) {
    const stateRef = useRef<ItemState | null>(null);
    // Set when a note write ended without the server's answer and the re-read failed too: the next write reads first.
    const stale = useRef(false);
-   const visit = useRef<{ id: string; done: Promise<unknown> } | null>(null);
+   const visit = useRef<{ id: string; done: Promise<PrepResult<ItemState>> } | null>(null);
    const [attempt, setAttempt] = useState(0);
 
    const show = useCallback((next: ReaderView) => {
@@ -63,9 +63,17 @@ export function useReaderItem(contentId: string, api: StoryApiProps) {
          if (!(await itemStateAvailable(apiUrl, client)) || !live) return;
          show({ kind: "loading" });
          // One visit per open, kept across a repeated effect. The read waits for it: a first visit creates the row.
-         if (visit.current?.id !== contentId) visit.current = { id: contentId, done: client.recordVisit(contentId) };
-         await visit.current.done;
-         const result = await client.getItemState(contentId);
+         // The visit's own answer is the fresh row (§15.4), so it is the state: a separate read would only repeat
+         // the same row one round trip later. A failed visit answers nothing, and the read runs as it did before.
+         let issued = false;
+         if (visit.current?.id !== contentId) {
+            visit.current = { id: contentId, done: client.recordVisit(contentId) };
+            issued = true;
+         }
+         const visited = await visit.current.done;
+         // The visit's answer is the state only for the run that issued it. A re-run (a retry, a new client) happens
+         // after who knows which writes, and the row from visit time could be stale: then the read runs as before.
+         const result = issued && visited.status === "ok" ? visited : await client.getItemState(contentId);
          if (!live) return;
          show(result.status === "ok" ? { kind: "ready", state: result.data } : result.status === "unavailable" ? { kind: "failed" } : { kind: "hidden" });
       })();
