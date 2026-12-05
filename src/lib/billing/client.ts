@@ -15,7 +15,7 @@ export interface BillingClientConfig {
 const SOURCES = ["none", "manual", "stripe"];
 const PLAN_VALUES = ["manual", "annual", "three_year", "lifetime"];
 const STATES = ["none", "pending", "failed", "active", "canceling", "past_due", "expired", "refunded", "manual"];
-const REFUSALS = ["billing_disabled", "already_entitled", "subscription_active", "validation_error", "billing_unavailable", "manual_grant_exists"];
+const REFUSALS = ["billing_disabled", "already_entitled", "subscription_active", "validation_error", "billing_unavailable", "manual_grant_exists", "payment_pending"];
 const SESSION_ID = /^cs_(test|live)_[A-Za-z0-9]+$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
