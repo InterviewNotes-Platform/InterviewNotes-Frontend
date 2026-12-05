@@ -16,7 +16,7 @@ createServer((req, res) => {
    stats.byPath[key] = (stats.byPath[key] ?? 0) + 1;
    const delay = latency; // a preflight is a network round trip too
    setTimeout(() => {
-      const up = request({ host: target.hostname, port: target.port, method: req.method, path: req.url, headers: { ...req.headers, host: target.host } }, (r) => {
+      const up = request({ host: target.hostname, port: target.port, method: req.method, path: req.url, headers: { "x-preview-token": process.env.PERF_PROXY_PREVIEW_TOKEN || req.headers["x-preview-token"] || "", ...req.headers, host: target.host, ...(req.headers["x-preview-token"] || !process.env.PERF_PROXY_PREVIEW_TOKEN ? {} : { "x-preview-token": process.env.PERF_PROXY_PREVIEW_TOKEN }) } }, (r) => {
          res.writeHead(r.statusCode ?? 502, r.headers);
          r.pipe(res);
       });
