@@ -94,6 +94,7 @@ describe("/prepare access", () => {
                 { id: "behavioral", title: "General Behavioral", summary: "4 levels · 40 questions" },
                 { id: "amazon", title: "Amazon Leadership Principles", summary: "16 principles · 48 questions" },
                 { id: "google", title: "Googleyness & Leadership", summary: "6 themes · 18 questions" },
+                { id: "ml-stories", title: "ML and AI Behavioral Stories", summary: "6 lessons · 17 questions" },
             ]);
             // Titles are the one read the page makes; the counts come from the registry.
             expect(mocks.loadItemTitles).toHaveBeenCalledTimes(1);
