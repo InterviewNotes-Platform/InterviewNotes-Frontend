@@ -57,14 +57,29 @@ function TrackBody({ track, summaries }: { track: CatalogTrack; summaries: Reado
    );
 }
 
+/** Lesson summaries already carried by the bounded outline, all or none; null lets an older backend use the compatibility scan. */
+function outlineSummaries(track: CatalogTrack): ReadonlyMap<string, string> | null {
+   const summaries = new Map<string, string>();
+   for (const outlineModule of track.modules) {
+      for (const item of outlineModule.items) {
+         if (item.type !== "lesson") continue;
+         if (typeof item.summary !== "string") return null;
+         summaries.set(item.id, item.summary);
+      }
+   }
+   return summaries;
+}
+
 // Tracks are public and never gated, so unlike item pages this route sends no session.
 export default async function TrackPage({ params }: PageProps) {
    reportRender("track");
    const result = await getCatalogTrack((await params).slug);
    if (result.status === "notFound") notFound();
-   // Lesson summaries are one bounded list scan, and only when the outline has a Lesson to describe.
+   // Newer backends carry the same public summaries in the bounded outline. The bounded list scan remains only
+   // as an all-or-none compatibility fallback for an older backend, and only when the outline has a Lesson to describe.
+   const embedded = result.status === "ok" ? outlineSummaries(result.data) : null;
    const summaries =
-      result.status === "ok" && curriculumOf(result.data).counts.lesson ? await loadLessonSummaries(result.data.slug) : null;
+      embedded ?? (result.status === "ok" && curriculumOf(result.data).counts.lesson ? await loadLessonSummaries(result.data.slug) : null);
 
    // The Track is public, so the shell is "readable"; its rail shows this Track's outline with no current item (P8-T26 contract).
    const outline = result.status === "ok" ? outlineOf(result.data, "") : null;
