@@ -26,12 +26,14 @@ export interface CatalogMeta {
    access: CatalogAccess;
 }
 
-/** A Track item's public outline entry; `primary` is true when this Track is the item's home. */
+/** A Track item's public outline entry; `primary` is true when this Track is the item's home. Newer backends include its public summary. */
 export interface CatalogOutlineEntry {
    id: string;
    type: CatalogItemType;
    slug: string;
    title: string;
+   /** Public summary in the bounded Track outline; absent from an older backend. */
+   summary?: string;
    access: CatalogAccess;
    primary: boolean;
 }
