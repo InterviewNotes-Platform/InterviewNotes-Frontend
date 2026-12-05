@@ -1,0 +1,1593 @@
+{
+  "generated_from": "backend 3f5fdc7 (ws4/l1-postback, tree 0cab8a7): the real routes and guards on in-memory SQLite with the deterministic fake provider; every status and body below was returned by the route",
+  "flag": "NEXT_PUBLIC_BEHAVIORAL_V2_ENABLED stays off; backend BEHAVIORAL_V2_AI_PROVIDER defaults to off",
+  "order": "PREP_ENABLED off -> 404; BEHAVIORAL_V2_ENABLED off -> 404; no/invalid token -> 401; invalid body -> 422 validation_error; then guards in order: rollout (ai_disabled), route + kill switch + provider off + ledger on (ai_unavailable), consent (ai_consent_required), input size (ai_input_too_large), quota (ai_quota_exhausted), global budget (ai_busy, may carry Retry-After); a post-check failure (invented number/name, foreign claim ID, unrequested framework, unknown general ID, non-verbatim excerpt) retries once then answers ai_unavailable. The fake never fails its own post-check, so that case has no live exchange.",
+  "persistence": "Stateless: nothing stored, no usage event (the P7 quota gates these actions but they do not consume it). Post results back through the graph routes; see behavioral-ai-postback-contract-3f5fdc7.json.",
+  "schemas": {
+    "/me/prep/ai/capture": {
+      "request": {
+        "additionalProperties": false,
+        "description": "One capture turn: the user's own words about one experience, split into suggested facts.",
+        "properties": {
+          "experience_title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Experience Title",
+            "type": "string"
+          },
+          "organization": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Organization"
+          },
+          "text": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "experience_title",
+          "text"
+        ],
+        "title": "CaptureRequest",
+        "type": "object"
+      },
+      "response": {
+        "$defs": {
+          "CaptureResult": {
+            "additionalProperties": false,
+            "properties": {
+              "claims": {
+                "items": {
+                  "$ref": "#/$defs/SuggestedClaim"
+                },
+                "maxItems": 10,
+                "title": "Claims",
+                "type": "array"
+              },
+              "missing": {
+                "items": {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "title": "Missing",
+                "type": "array"
+              }
+            },
+            "required": [
+              "claims",
+              "missing"
+            ],
+            "title": "CaptureResult",
+            "type": "object"
+          },
+          "SuggestedClaim": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "responsibility",
+                  "action",
+                  "result",
+                  "metric",
+                  "scope",
+                  "lesson"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "text": {
+                "maxLength": 2000,
+                "minLength": 1,
+                "title": "Text",
+                "type": "string"
+              },
+              "source_excerpt": {
+                "maxLength": 200,
+                "minLength": 1,
+                "title": "Source Excerpt",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "text",
+              "source_excerpt"
+            ],
+            "title": "SuggestedClaim",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "action": {
+            "const": "capture",
+            "default": "capture",
+            "title": "Action",
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/$defs/CaptureResult"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "CaptureResponse",
+        "type": "object"
+      }
+    },
+    "/me/prep/ai/story-from-claims": {
+      "request": {
+        "$defs": {
+          "ClaimContext": {
+            "additionalProperties": false,
+            "description": "A fact the client sends from the user's graph (the client sends confirmed facts only).",
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "title": "Id",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "responsibility",
+                  "action",
+                  "result",
+                  "metric",
+                  "scope",
+                  "lesson"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "text": {
+                "maxLength": 2000,
+                "minLength": 1,
+                "title": "Text",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "text"
+            ],
+            "title": "ClaimContext",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Title"
+          },
+          "claims": {
+            "items": {
+              "$ref": "#/$defs/ClaimContext"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Claims",
+            "type": "array"
+          }
+        },
+        "required": [
+          "claims"
+        ],
+        "title": "StoryFromClaimsRequest",
+        "type": "object"
+      },
+      "response": {
+        "$defs": {
+          "StoryDraftResult": {
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "maxLength": 200,
+                "minLength": 1,
+                "title": "Title",
+                "type": "string"
+              },
+              "fields": {
+                "additionalProperties": {
+                  "maxLength": 4000,
+                  "type": "string"
+                },
+                "title": "Fields",
+                "type": "object"
+              },
+              "claim_ids": {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "title": "Claim Ids",
+                "type": "array"
+              },
+              "missing": {
+                "items": {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "title": "Missing",
+                "type": "array"
+              }
+            },
+            "required": [
+              "title",
+              "fields",
+              "claim_ids",
+              "missing"
+            ],
+            "title": "StoryDraftResult",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "action": {
+            "const": "story_draft",
+            "default": "story_draft",
+            "title": "Action",
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/$defs/StoryDraftResult"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "StoryDraftResponse",
+        "type": "object"
+      }
+    },
+    "/me/prep/ai/map-competencies": {
+      "request": {
+        "$defs": {
+          "ClaimContext": {
+            "additionalProperties": false,
+            "description": "A fact the client sends from the user's graph (the client sends confirmed facts only).",
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "title": "Id",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "responsibility",
+                  "action",
+                  "result",
+                  "metric",
+                  "scope",
+                  "lesson"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "text": {
+                "maxLength": 2000,
+                "minLength": 1,
+                "title": "Text",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "text"
+            ],
+            "title": "ClaimContext",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "claims": {
+            "items": {
+              "$ref": "#/$defs/ClaimContext"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Claims",
+            "type": "array"
+          },
+          "frameworks": {
+            "default": [
+              "general"
+            ],
+            "items": {
+              "enum": [
+                "amazon_lp",
+                "google",
+                "general"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Frameworks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "title",
+          "claims"
+        ],
+        "title": "MapCompetenciesRequest",
+        "type": "object"
+      },
+      "response": {
+        "$defs": {
+          "MapResult": {
+            "additionalProperties": false,
+            "properties": {
+              "mappings": {
+                "items": {
+                  "$ref": "#/$defs/SuggestedMapping"
+                },
+                "maxItems": 10,
+                "title": "Mappings",
+                "type": "array"
+              },
+              "missing": {
+                "items": {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "title": "Missing",
+                "type": "array"
+              }
+            },
+            "required": [
+              "mappings",
+              "missing"
+            ],
+            "title": "MapResult",
+            "type": "object"
+          },
+          "SuggestedMapping": {
+            "additionalProperties": false,
+            "properties": {
+              "framework": {
+                "enum": [
+                  "amazon_lp",
+                  "google",
+                  "general"
+                ],
+                "title": "Framework",
+                "type": "string"
+              },
+              "competency_id": {
+                "maxLength": 100,
+                "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+                "title": "Competency Id",
+                "type": "string"
+              },
+              "strength": {
+                "enum": [
+                  "primary",
+                  "supporting"
+                ],
+                "title": "Strength",
+                "type": "string"
+              },
+              "rationale": {
+                "maxLength": 500,
+                "title": "Rationale",
+                "type": "string"
+              }
+            },
+            "required": [
+              "framework",
+              "competency_id",
+              "strength",
+              "rationale"
+            ],
+            "title": "SuggestedMapping",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "action": {
+            "const": "map_competency",
+            "default": "map_competency",
+            "title": "Action",
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/$defs/MapResult"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "MapResponse",
+        "type": "object"
+      }
+    }
+  },
+  "success": {
+    "capture": {
+      "request": {
+        "method": "POST",
+        "path": "/me/prep/ai/capture",
+        "body": {
+          "experience_title": "Billing ledger migration",
+          "organization": "Northwind",
+          "text": "I owned the migration of the billing ledger to dual writes at Northwind. I partnered with the payments team on the cutover plan. Reconciliation errors dropped from 40 to 3 per week."
+        }
+      },
+      "status": 200,
+      "cache_control": "private, no-store",
+      "retry_after": null,
+      "body": {
+        "action": "capture",
+        "result": {
+          "claims": [
+            {
+              "kind": "action",
+              "text": "I owned the migration of the billing ledger to dual writes at Northwind.",
+              "source_excerpt": "I owned the migration of the billing ledger to dual writes at Northwind."
+            },
+            {
+              "kind": "action",
+              "text": "I partnered with the payments team on the cutover plan.",
+              "source_excerpt": "I partnered with the payments team on the cutover plan."
+            },
+            {
+              "kind": "metric",
+              "text": "Reconciliation errors dropped from 40 to 3 per week.",
+              "source_excerpt": "Reconciliation errors dropped from 40 to 3 per week."
+            }
+          ],
+          "missing": []
+        }
+      }
+    },
+    "story_from_claims": {
+      "request": {
+        "method": "POST",
+        "path": "/me/prep/ai/story-from-claims",
+        "body": {
+          "title": "Dual writes",
+          "claims": [
+            {
+              "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e01",
+              "kind": "responsibility",
+              "text": "I owned the billing ledger migration."
+            },
+            {
+              "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e02",
+              "kind": "action",
+              "text": "I partnered with the payments team on the cutover."
+            },
+            {
+              "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e03",
+              "kind": "metric",
+              "text": "Reconciliation errors dropped from 40 to 3 per week."
+            }
+          ]
+        }
+      },
+      "status": 200,
+      "cache_control": "private, no-store",
+      "retry_after": null,
+      "body": {
+        "action": "story_draft",
+        "result": {
+          "title": "Dual writes",
+          "fields": {
+            "situation": "",
+            "task": "I owned the billing ledger migration.",
+            "action": "I partnered with the payments team on the cutover.",
+            "result": "Reconciliation errors dropped from 40 to 3 per week."
+          },
+          "claim_ids": [
+            "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e01",
+            "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e02",
+            "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e03"
+          ],
+          "missing": [
+            "No fact covers the situation yet."
+          ]
+        }
+      }
+    },
+    "map_competencies": {
+      "request": {
+        "method": "POST",
+        "path": "/me/prep/ai/map-competencies",
+        "body": {
+          "title": "Dual writes",
+          "claims": [
+            {
+              "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e01",
+              "kind": "responsibility",
+              "text": "I owned the billing ledger migration."
+            },
+            {
+              "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e02",
+              "kind": "action",
+              "text": "I partnered with the payments team on the cutover."
+            },
+            {
+              "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e03",
+              "kind": "metric",
+              "text": "Reconciliation errors dropped from 40 to 3 per week."
+            }
+          ],
+          "frameworks": [
+            "general"
+          ]
+        }
+      },
+      "status": 200,
+      "cache_control": "private, no-store",
+      "retry_after": null,
+      "body": {
+        "action": "map_competency",
+        "result": {
+          "mappings": [
+            {
+              "framework": "general",
+              "competency_id": "ownership",
+              "strength": "primary",
+              "rationale": "A fact says \"owned\"."
+            },
+            {
+              "framework": "general",
+              "competency_id": "collaboration",
+              "strength": "supporting",
+              "rationale": "A fact says \"partnered\"."
+            }
+          ],
+          "missing": []
+        }
+      }
+    },
+    "capture_with_gaps": {
+      "request": {
+        "method": "POST",
+        "path": "/me/prep/ai/capture",
+        "body": {
+          "experience_title": "Planning",
+          "text": "Ran the weekly planning meeting."
+        }
+      },
+      "status": 200,
+      "cache_control": "private, no-store",
+      "retry_after": null,
+      "body": {
+        "action": "capture",
+        "result": {
+          "claims": [
+            {
+              "kind": "responsibility",
+              "text": "Ran the weekly planning meeting.",
+              "source_excerpt": "Ran the weekly planning meeting."
+            }
+          ],
+          "missing": [
+            "What changed because of this work, and how do you know?",
+            "What did you do yourself, in your own words?"
+          ]
+        }
+      }
+    },
+    "story_from_claims_no_title_missing_parts": {
+      "request": {
+        "method": "POST",
+        "path": "/me/prep/ai/story-from-claims",
+        "body": {
+          "claims": [
+            {
+              "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e03",
+              "kind": "metric",
+              "text": "Reconciliation errors dropped from 40 to 3 per week."
+            }
+          ]
+        }
+      },
+      "status": 200,
+      "cache_control": "private, no-store",
+      "retry_after": null,
+      "body": {
+        "action": "story_draft",
+        "result": {
+          "title": "Reconciliation errors dropped from 40 to 3 per week.",
+          "fields": {
+            "situation": "",
+            "task": "",
+            "action": "",
+            "result": "Reconciliation errors dropped from 40 to 3 per week."
+          },
+          "claim_ids": [
+            "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e03"
+          ],
+          "missing": [
+            "No fact covers the situation yet.",
+            "No fact covers the task yet.",
+            "No fact covers the action yet."
+          ]
+        }
+      }
+    },
+    "map_competencies_amazon_no_signal": {
+      "request": {
+        "method": "POST",
+        "path": "/me/prep/ai/map-competencies",
+        "body": {
+          "title": "Dual writes",
+          "claims": [
+            {
+              "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e01",
+              "kind": "responsibility",
+              "text": "I owned the billing ledger migration."
+            },
+            {
+              "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e02",
+              "kind": "action",
+              "text": "I partnered with the payments team on the cutover."
+            },
+            {
+              "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e03",
+              "kind": "metric",
+              "text": "Reconciliation errors dropped from 40 to 3 per week."
+            }
+          ],
+          "frameworks": [
+            "amazon_lp"
+          ]
+        }
+      },
+      "status": 200,
+      "cache_control": "private, no-store",
+      "retry_after": null,
+      "body": {
+        "action": "map_competency",
+        "result": {
+          "mappings": [],
+          "missing": [
+            "No fact shows a competency signal yet."
+          ]
+        }
+      }
+    }
+  },
+  "errors": {
+    "ai_consent_required (no AI consent yet)": {
+      "capture": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/capture",
+          "body": {
+            "experience_title": "Billing ledger migration",
+            "organization": "Northwind",
+            "text": "I owned the migration of the billing ledger to dual writes at Northwind. I partnered with the payments team on the cutover plan. Reconciliation errors dropped from 40 to 3 per week."
+          }
+        },
+        "status": 403,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "AI consent required",
+          "code": "ai_consent_required",
+          "document_id": "privacy-and-ai-use",
+          "required_version": "v1"
+        }
+      },
+      "story_from_claims": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/story-from-claims",
+          "body": {
+            "title": "Dual writes",
+            "claims": [
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e01",
+                "kind": "responsibility",
+                "text": "I owned the billing ledger migration."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e02",
+                "kind": "action",
+                "text": "I partnered with the payments team on the cutover."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e03",
+                "kind": "metric",
+                "text": "Reconciliation errors dropped from 40 to 3 per week."
+              }
+            ]
+          }
+        },
+        "status": 403,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "AI consent required",
+          "code": "ai_consent_required",
+          "document_id": "privacy-and-ai-use",
+          "required_version": "v1"
+        }
+      },
+      "map_competencies": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/map-competencies",
+          "body": {
+            "title": "Dual writes",
+            "claims": [
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e01",
+                "kind": "responsibility",
+                "text": "I owned the billing ledger migration."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e02",
+                "kind": "action",
+                "text": "I partnered with the payments team on the cutover."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e03",
+                "kind": "metric",
+                "text": "Reconciliation errors dropped from 40 to 3 per week."
+              }
+            ],
+            "frameworks": [
+              "general"
+            ]
+          }
+        },
+        "status": 403,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "AI consent required",
+          "code": "ai_consent_required",
+          "document_id": "privacy-and-ai-use",
+          "required_version": "v1"
+        }
+      }
+    },
+    "not_found (BEHAVIORAL_V2_ENABLED off)": {
+      "capture": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/capture",
+          "body": {
+            "experience_title": "Billing ledger migration",
+            "organization": "Northwind",
+            "text": "I owned the migration of the billing ledger to dual writes at Northwind. I partnered with the payments team on the cutover plan. Reconciliation errors dropped from 40 to 3 per week."
+          }
+        },
+        "status": 404,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "Not found",
+          "code": "not_found"
+        }
+      },
+      "story_from_claims": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/story-from-claims",
+          "body": {
+            "title": "Dual writes",
+            "claims": [
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e01",
+                "kind": "responsibility",
+                "text": "I owned the billing ledger migration."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e02",
+                "kind": "action",
+                "text": "I partnered with the payments team on the cutover."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e03",
+                "kind": "metric",
+                "text": "Reconciliation errors dropped from 40 to 3 per week."
+              }
+            ]
+          }
+        },
+        "status": 404,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "Not found",
+          "code": "not_found"
+        }
+      },
+      "map_competencies": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/map-competencies",
+          "body": {
+            "title": "Dual writes",
+            "claims": [
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e01",
+                "kind": "responsibility",
+                "text": "I owned the billing ledger migration."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e02",
+                "kind": "action",
+                "text": "I partnered with the payments team on the cutover."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e03",
+                "kind": "metric",
+                "text": "Reconciliation errors dropped from 40 to 3 per week."
+              }
+            ],
+            "frameworks": [
+              "general"
+            ]
+          }
+        },
+        "status": 404,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "Not found",
+          "code": "not_found"
+        }
+      }
+    },
+    "ai_disabled (AI_ENABLED off or rollout not admitted)": {
+      "capture": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/capture",
+          "body": {
+            "experience_title": "Billing ledger migration",
+            "organization": "Northwind",
+            "text": "I owned the migration of the billing ledger to dual writes at Northwind. I partnered with the payments team on the cutover plan. Reconciliation errors dropped from 40 to 3 per week."
+          }
+        },
+        "status": 403,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "AI is disabled",
+          "code": "ai_disabled"
+        }
+      },
+      "story_from_claims": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/story-from-claims",
+          "body": {
+            "title": "Dual writes",
+            "claims": [
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e01",
+                "kind": "responsibility",
+                "text": "I owned the billing ledger migration."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e02",
+                "kind": "action",
+                "text": "I partnered with the payments team on the cutover."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e03",
+                "kind": "metric",
+                "text": "Reconciliation errors dropped from 40 to 3 per week."
+              }
+            ]
+          }
+        },
+        "status": 403,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "AI is disabled",
+          "code": "ai_disabled"
+        }
+      },
+      "map_competencies": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/map-competencies",
+          "body": {
+            "title": "Dual writes",
+            "claims": [
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e01",
+                "kind": "responsibility",
+                "text": "I owned the billing ledger migration."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e02",
+                "kind": "action",
+                "text": "I partnered with the payments team on the cutover."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e03",
+                "kind": "metric",
+                "text": "Reconciliation errors dropped from 40 to 3 per week."
+              }
+            ],
+            "frameworks": [
+              "general"
+            ]
+          }
+        },
+        "status": 403,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "AI is disabled",
+          "code": "ai_disabled"
+        }
+      }
+    },
+    "ai_unavailable (BEHAVIORAL_V2_AI_PROVIDER off)": {
+      "capture": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/capture",
+          "body": {
+            "experience_title": "Billing ledger migration",
+            "organization": "Northwind",
+            "text": "I owned the migration of the billing ledger to dual writes at Northwind. I partnered with the payments team on the cutover plan. Reconciliation errors dropped from 40 to 3 per week."
+          }
+        },
+        "status": 503,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "AI is unavailable",
+          "code": "ai_unavailable"
+        }
+      },
+      "story_from_claims": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/story-from-claims",
+          "body": {
+            "title": "Dual writes",
+            "claims": [
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e01",
+                "kind": "responsibility",
+                "text": "I owned the billing ledger migration."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e02",
+                "kind": "action",
+                "text": "I partnered with the payments team on the cutover."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e03",
+                "kind": "metric",
+                "text": "Reconciliation errors dropped from 40 to 3 per week."
+              }
+            ]
+          }
+        },
+        "status": 503,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "AI is unavailable",
+          "code": "ai_unavailable"
+        }
+      },
+      "map_competencies": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/map-competencies",
+          "body": {
+            "title": "Dual writes",
+            "claims": [
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e01",
+                "kind": "responsibility",
+                "text": "I owned the billing ledger migration."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e02",
+                "kind": "action",
+                "text": "I partnered with the payments team on the cutover."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e03",
+                "kind": "metric",
+                "text": "Reconciliation errors dropped from 40 to 3 per week."
+              }
+            ],
+            "frameworks": [
+              "general"
+            ]
+          }
+        },
+        "status": 503,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "AI is unavailable",
+          "code": "ai_unavailable"
+        }
+      }
+    },
+    "ai_unavailable (route kill switch AI_GROQ_ENABLED off; Premium uses AI_OPENAI_ENABLED)": {
+      "capture": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/capture",
+          "body": {
+            "experience_title": "Billing ledger migration",
+            "organization": "Northwind",
+            "text": "I owned the migration of the billing ledger to dual writes at Northwind. I partnered with the payments team on the cutover plan. Reconciliation errors dropped from 40 to 3 per week."
+          }
+        },
+        "status": 503,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "AI is unavailable",
+          "code": "ai_unavailable"
+        }
+      },
+      "story_from_claims": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/story-from-claims",
+          "body": {
+            "title": "Dual writes",
+            "claims": [
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e01",
+                "kind": "responsibility",
+                "text": "I owned the billing ledger migration."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e02",
+                "kind": "action",
+                "text": "I partnered with the payments team on the cutover."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e03",
+                "kind": "metric",
+                "text": "Reconciliation errors dropped from 40 to 3 per week."
+              }
+            ]
+          }
+        },
+        "status": 503,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "AI is unavailable",
+          "code": "ai_unavailable"
+        }
+      },
+      "map_competencies": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/map-competencies",
+          "body": {
+            "title": "Dual writes",
+            "claims": [
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e01",
+                "kind": "responsibility",
+                "text": "I owned the billing ledger migration."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e02",
+                "kind": "action",
+                "text": "I partnered with the payments team on the cutover."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e03",
+                "kind": "metric",
+                "text": "Reconciliation errors dropped from 40 to 3 per week."
+              }
+            ],
+            "frameworks": [
+              "general"
+            ]
+          }
+        },
+        "status": 503,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "AI is unavailable",
+          "code": "ai_unavailable"
+        }
+      }
+    },
+    "ai_unavailable (shared AI ledger on)": {
+      "capture": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/capture",
+          "body": {
+            "experience_title": "Billing ledger migration",
+            "organization": "Northwind",
+            "text": "I owned the migration of the billing ledger to dual writes at Northwind. I partnered with the payments team on the cutover plan. Reconciliation errors dropped from 40 to 3 per week."
+          }
+        },
+        "status": 503,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "AI is unavailable",
+          "code": "ai_unavailable"
+        }
+      },
+      "story_from_claims": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/story-from-claims",
+          "body": {
+            "title": "Dual writes",
+            "claims": [
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e01",
+                "kind": "responsibility",
+                "text": "I owned the billing ledger migration."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e02",
+                "kind": "action",
+                "text": "I partnered with the payments team on the cutover."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e03",
+                "kind": "metric",
+                "text": "Reconciliation errors dropped from 40 to 3 per week."
+              }
+            ]
+          }
+        },
+        "status": 503,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "AI is unavailable",
+          "code": "ai_unavailable"
+        }
+      },
+      "map_competencies": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/map-competencies",
+          "body": {
+            "title": "Dual writes",
+            "claims": [
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e01",
+                "kind": "responsibility",
+                "text": "I owned the billing ledger migration."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e02",
+                "kind": "action",
+                "text": "I partnered with the payments team on the cutover."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e03",
+                "kind": "metric",
+                "text": "Reconciliation errors dropped from 40 to 3 per week."
+              }
+            ],
+            "frameworks": [
+              "general"
+            ]
+          }
+        },
+        "status": 503,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "AI is unavailable",
+          "code": "ai_unavailable"
+        }
+      }
+    },
+    "ai_input_too_large (request over AI_MAX_INPUT_TOKENS)": {
+      "capture": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/capture",
+          "body": {
+            "experience_title": "Billing ledger migration",
+            "organization": "Northwind",
+            "text": "I owned the migration of the billing ledger to dual writes at Northwind. I partnered with the payments team on the cutover plan. Reconciliation errors dropped from 40 to 3 per week."
+          }
+        },
+        "status": 413,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "AI input too large",
+          "code": "ai_input_too_large"
+        }
+      },
+      "story_from_claims": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/story-from-claims",
+          "body": {
+            "title": "Dual writes",
+            "claims": [
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e01",
+                "kind": "responsibility",
+                "text": "I owned the billing ledger migration."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e02",
+                "kind": "action",
+                "text": "I partnered with the payments team on the cutover."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e03",
+                "kind": "metric",
+                "text": "Reconciliation errors dropped from 40 to 3 per week."
+              }
+            ]
+          }
+        },
+        "status": 413,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "AI input too large",
+          "code": "ai_input_too_large"
+        }
+      },
+      "map_competencies": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/map-competencies",
+          "body": {
+            "title": "Dual writes",
+            "claims": [
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e01",
+                "kind": "responsibility",
+                "text": "I owned the billing ledger migration."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e02",
+                "kind": "action",
+                "text": "I partnered with the payments team on the cutover."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e03",
+                "kind": "metric",
+                "text": "Reconciliation errors dropped from 40 to 3 per week."
+              }
+            ],
+            "frameworks": [
+              "general"
+            ]
+          }
+        },
+        "status": 413,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "AI input too large",
+          "code": "ai_input_too_large"
+        }
+      }
+    },
+    "ai_busy (global budget/rate window full)": {
+      "capture": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/capture",
+          "body": {
+            "experience_title": "Billing ledger migration",
+            "organization": "Northwind",
+            "text": "I owned the migration of the billing ledger to dual writes at Northwind. I partnered with the payments team on the cutover plan. Reconciliation errors dropped from 40 to 3 per week."
+          }
+        },
+        "status": 429,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "AI is busy",
+          "code": "ai_busy"
+        }
+      },
+      "story_from_claims": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/story-from-claims",
+          "body": {
+            "title": "Dual writes",
+            "claims": [
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e01",
+                "kind": "responsibility",
+                "text": "I owned the billing ledger migration."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e02",
+                "kind": "action",
+                "text": "I partnered with the payments team on the cutover."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e03",
+                "kind": "metric",
+                "text": "Reconciliation errors dropped from 40 to 3 per week."
+              }
+            ]
+          }
+        },
+        "status": 429,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "AI is busy",
+          "code": "ai_busy"
+        }
+      },
+      "map_competencies": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/map-competencies",
+          "body": {
+            "title": "Dual writes",
+            "claims": [
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e01",
+                "kind": "responsibility",
+                "text": "I owned the billing ledger migration."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e02",
+                "kind": "action",
+                "text": "I partnered with the payments team on the cutover."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e03",
+                "kind": "metric",
+                "text": "Reconciliation errors dropped from 40 to 3 per week."
+              }
+            ],
+            "frameworks": [
+              "general"
+            ]
+          }
+        },
+        "status": 429,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "AI is busy",
+          "code": "ai_busy"
+        }
+      }
+    },
+    "ai_quota_exhausted (P7 per-user quota used up by counted P7 events)": {
+      "capture": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/capture",
+          "body": {
+            "experience_title": "Billing ledger migration",
+            "organization": "Northwind",
+            "text": "I owned the migration of the billing ledger to dual writes at Northwind. I partnered with the payments team on the cutover plan. Reconciliation errors dropped from 40 to 3 per week."
+          }
+        },
+        "status": 429,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "AI quota exhausted",
+          "code": "ai_quota_exhausted",
+          "window": "day",
+          "resets_at": "2026-12-05T00:00:00Z"
+        }
+      },
+      "story_from_claims": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/story-from-claims",
+          "body": {
+            "title": "Dual writes",
+            "claims": [
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e01",
+                "kind": "responsibility",
+                "text": "I owned the billing ledger migration."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e02",
+                "kind": "action",
+                "text": "I partnered with the payments team on the cutover."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e03",
+                "kind": "metric",
+                "text": "Reconciliation errors dropped from 40 to 3 per week."
+              }
+            ]
+          }
+        },
+        "status": 429,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "AI quota exhausted",
+          "code": "ai_quota_exhausted",
+          "window": "day",
+          "resets_at": "2026-12-05T00:00:00Z"
+        }
+      },
+      "map_competencies": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/map-competencies",
+          "body": {
+            "title": "Dual writes",
+            "claims": [
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e01",
+                "kind": "responsibility",
+                "text": "I owned the billing ledger migration."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e02",
+                "kind": "action",
+                "text": "I partnered with the payments team on the cutover."
+              },
+              {
+                "id": "0b9c6c1e-3f7a-4d8e-9a51-1d2b3c4d5e03",
+                "kind": "metric",
+                "text": "Reconciliation errors dropped from 40 to 3 per week."
+              }
+            ],
+            "frameworks": [
+              "general"
+            ]
+          }
+        },
+        "status": 429,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "AI quota exhausted",
+          "code": "ai_quota_exhausted",
+          "window": "day",
+          "resets_at": "2026-12-05T00:00:00Z"
+        }
+      }
+    },
+    "unauthenticated (no token)": {
+      "capture": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/capture"
+        },
+        "status": 401,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "Not authenticated",
+          "code": "unauthenticated"
+        }
+      },
+      "story_from_claims": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/story-from-claims"
+        },
+        "status": 401,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "Not authenticated",
+          "code": "unauthenticated"
+        }
+      },
+      "map_competencies": {
+        "request": {
+          "method": "POST",
+          "path": "/me/prep/ai/map-competencies"
+        },
+        "status": 401,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "Not authenticated",
+          "code": "unauthenticated"
+        }
+      }
+    },
+    "validation_error (invalid body)": {
+      "capture": {
+        "status": 422,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "Request validation failed",
+          "code": "validation_error",
+          "fields": [
+            {
+              "field": "experience_title",
+              "reason": "too_short"
+            }
+          ]
+        }
+      },
+      "story_from_claims": {
+        "status": 422,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "Request validation failed",
+          "code": "validation_error",
+          "fields": [
+            {
+              "field": "claims",
+              "reason": "too_short"
+            }
+          ]
+        }
+      },
+      "map_competencies": {
+        "status": 422,
+        "cache_control": "private, no-store",
+        "retry_after": null,
+        "body": {
+          "detail": "Request validation failed",
+          "code": "validation_error",
+          "fields": [
+            {
+              "field": "frameworks.0",
+              "reason": "invalid_value"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
