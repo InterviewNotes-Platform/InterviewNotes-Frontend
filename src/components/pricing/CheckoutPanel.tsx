@@ -115,7 +115,7 @@ function messageFor(view: View, cancelled: boolean): string {
    return cancelled ? CHECKOUT_COPY.cancelled : "";
 }
 
-const linkClass = "font-medium text-foreground underline underline-offset-4";
+const linkClass = "inline-flex min-h-6 items-center font-medium text-foreground underline underline-offset-4";
 
 function Actions({ view }: { view: View }) {
    if (view.kind !== "failed") return null;

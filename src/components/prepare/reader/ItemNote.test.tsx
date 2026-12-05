@@ -85,7 +85,7 @@ describe("loading the note", () => {
          mount("ada", { id });
          await ready();
          expect(field()).toHaveValue(`note for ${id}`);
-         expect(api.requests.map(({ method, path }) => `${method} ${path}`)).toEqual(["GET /features", `POST /item-state/${id}/visit`, `GET /item-state/${id}`]);
+         expect(api.requests.map(({ method, path }) => `${method} ${path}`)).toEqual(["GET /features", `POST /item-state/${id}/visit`]);
          expect(screen.getByRole("group", { name: id === LESSON ? "Lesson actions" : "Problem actions" })).toBeInTheDocument();
       });
    }
