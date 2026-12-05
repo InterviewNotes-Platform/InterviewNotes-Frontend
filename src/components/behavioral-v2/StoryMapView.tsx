@@ -132,8 +132,10 @@ export function StoryMapView(props: Props) {
                   }}
                />
             ) : null}
-            {selected && !drafting ? (
-               <StoryDetail key={`${selected.id}-${selected.version}`} story={selected} {...props} />
+            {selected ? (
+               <div hidden={drafting}>
+                  <StoryDetail key={`${selected.id}-${selected.version}`} story={selected} {...props} />
+               </div>
             ) : creating || drafting ? null : (
                <p className={PANEL}>Choose a story to see its evidence and mappings.</p>
             )}

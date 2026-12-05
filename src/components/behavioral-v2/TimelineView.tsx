@@ -362,7 +362,7 @@ function CaptureForm({ experience, client, actions }: { experience: Experience; 
          <div className="mt-3 space-y-3">
             <Field
                label="Your notes"
-               description="Split into facts keeps each sentence you wrote as a fact to confirm, with no AI. Suggest facts with AI sends only these notes and saves nothing until you choose. Nothing counts until you confirm it."
+               description="Split into facts keeps each sentence you wrote as a fact to confirm, with no AI. Suggest facts with AI sends these notes with the experience title and organization, and saves nothing until you choose. Nothing counts until you confirm it."
             >
                <Textarea value={notes} maxLength={6000} onChange={(e) => setNotes(e.target.value)} />
             </Field>

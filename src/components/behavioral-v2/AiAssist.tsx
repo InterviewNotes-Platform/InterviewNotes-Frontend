@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -61,8 +61,9 @@ export const aiContextOf = (claims: Claim[]): ClaimContext[] =>
    claims.filter((c) => c.status === "confirmed" && c.sensitivity !== "confidential").map((c) => ({ id: c.id, kind: c.kind, text: c.text }));
 
 /**
- * Capture assist: AI reads only the notes in the box, on request. Suggestions are not saved until the user ticks
- * them and saves; they are then posted as `ai_capture` facts, which stay unconfirmed until confirmed one by one.
+ * Capture assist: AI reads the notes in the box plus the experience's title and organization, on request.
+ * Suggestions are not saved until the user ticks them and saves; they are then posted as `ai_capture` facts,
+ * which stay unconfirmed until confirmed one by one.
  */
 export function CaptureAssist({
    experience,
@@ -80,12 +81,19 @@ export function CaptureAssist({
    const ai = useAiCall();
    const [result, setResult] = useState<CaptureResult | null>(null);
    const [picked, setPicked] = useState<Set<number>>(new Set());
+   const suggestButton = useRef<HTMLButtonElement>(null);
+   const confidentialNow = useRef(confidential);
    const heading = `capture-ai-${experience.id}`;
 
+   useEffect(() => {
+      confidentialNow.current = confidential;
+   }, [confidential]);
+
    const save = async () => {
-      if (!result) return;
+      if (!result || confidentialNow.current) return;
       const savedAt = new Set<number>();
       for (const i of [...picked].sort((x, y) => x - y)) {
+         if (confidentialNow.current) break;
          const s = result.claims[i];
          const r = await actions.run(() => client.addClaim(experience.id, { kind: s.kind, text: s.text, provenance: "ai_capture", source_excerpt: s.source_excerpt }), "");
          if (r.status !== "ok") break;
@@ -95,6 +103,7 @@ export function CaptureAssist({
       setPicked(new Set());
       if (n === picked.size) {
          setResult(null);
+         window.setTimeout(() => suggestButton.current?.focus(), 0);
          actions.announce("status", `${n} AI ${n === 1 ? "suggestion" : "suggestions"} saved as unconfirmed. Confirm or edit each one above; nothing counts until you do.`);
       } else {
          // Keep what was not saved on screen, so a retry does not duplicate saved facts.
@@ -106,6 +115,7 @@ export function CaptureAssist({
       <div className="space-y-3">
          <div className="flex flex-wrap items-center gap-2">
             <Button
+               ref={suggestButton}
                size="sm"
                variant="outline"
                disabled={actions.busy || ai.pending || confidential || !notes.trim()}
@@ -119,11 +129,11 @@ export function CaptureAssist({
                {ai.pending ? "Suggesting…" : "Suggest facts with AI"}
             </Button>
             <span id={`${heading}-note`} className="text-muted-foreground text-xs">
-               {confidential ? "AI help is off for confidential notes." : "Sends only the notes above. Nothing is saved until you choose."}
+               {confidential ? "AI help is off for confidential notes." : "Sends the notes above with this experience's title and organization. Nothing is saved until you choose."}
             </span>
          </div>
          <AiError message={ai.error} />
-         {result ? (
+         {result && !confidential ? (
             <section aria-labelledby={heading} className={`${PANEL} space-y-3`}>
                <h4 id={heading} className="font-semibold">
                   AI suggestions from your notes
@@ -162,7 +172,7 @@ export function CaptureAssist({
                <Missing heading="Still missing from your notes" items={result.missing} />
                <div className="flex flex-wrap gap-2">
                   {result.claims.length ? (
-                     <Button size="sm" disabled={actions.busy || !picked.size} onClick={() => void save()}>
+                     <Button size="sm" disabled={actions.busy || confidential || !picked.size} onClick={() => void save()}>
                         Save {picked.size || ""} selected as unconfirmed
                      </Button>
                   ) : null}
@@ -260,7 +270,12 @@ export function StoryDraftAssist({ graph, client, actions, onCreated, onCancel }
                </div>
             </>
          ) : (
-            <p className="text-muted-foreground text-sm">Confirm at least one fact on your timeline first. AI drafts only from confirmed facts.</p>
+            <div className="space-y-3">
+               <p className="text-muted-foreground text-sm">Confirm at least one fact on your timeline first. AI drafts only from confirmed facts.</p>
+               <Button size="sm" variant="ghost" onClick={onCancel}>
+                  Cancel
+               </Button>
+            </div>
          )}
          <AiError message={ai.error} />
          {draft ? (

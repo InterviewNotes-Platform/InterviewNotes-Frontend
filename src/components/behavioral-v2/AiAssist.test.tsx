@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import contract from "@/lib/behavioral-v2/ai-contract-sample.json";
 import { GENERAL_COMPETENCIES } from "@/lib/behavioral-v2/competencies";
@@ -52,6 +52,7 @@ describe("Behavioral AI assists over the in-browser fake (no network, no provide
       await click(boxes[2]);
       await click(within(panel).getByRole("button", { name: "Save 2 selected as unconfirmed" }));
       expect(await screen.findByText(/2 AI suggestions saved as unconfirmed/)).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByRole("button", { name: "Suggest facts with AI" })).toHaveFocus());
       const saved = api.snapshot().claims;
       expect(saved).toHaveLength(2);
       expect(saved.every((c) => c.status === "suggested" && c.provenance === "ai_capture" && c.source_excerpt === c.text)).toBe(true);
@@ -71,6 +72,43 @@ describe("Behavioral AI assists over the in-browser fake (no network, no provide
       fireEvent.click(screen.getByLabelText("These notes are confidential"));
       expect(screen.getByRole("button", { name: "Suggest facts with AI" })).toBeDisabled();
       expect(screen.getByText("AI help is off for confidential notes.")).toBeInTheDocument();
+   });
+
+   it("capture: copy names the experience metadata, and confidential notes withdraw unsaved suggestions", async () => {
+      const { api } = mount({ initial: structuredClone(EMPTY_GRAPH) });
+      await oneExperience();
+      expect(screen.getByText(/Sends the notes above with this experience's title and organization/)).toBeInTheDocument();
+      await click(screen.getByRole("button", { name: "Suggest facts with AI" }));
+      const panel = screen.getByRole("region", { name: "AI suggestions from your notes" });
+      await click(within(panel).getAllByRole("checkbox")[0]);
+
+      fireEvent.click(screen.getByLabelText("These notes are confidential"));
+      expect(screen.queryByRole("region", { name: "AI suggestions from your notes" })).toBeNull();
+      expect(screen.queryByRole("button", { name: /Save\s+selected as unconfirmed/ })).toBeNull();
+      expect(api.snapshot().claims).toHaveLength(0);
+   });
+
+   it("story draft: cancel is available without confirmed facts", async () => {
+      mount({ initial: structuredClone(EMPTY_GRAPH) });
+      await click(await screen.findByRole("tab", { name: /Story map/ }));
+      await click(screen.getByRole("button", { name: "Draft with AI" }));
+      const empty = screen.getByRole("region", { name: "Draft a story with AI" });
+      expect(within(empty).getByText(/Confirm at least one fact/)).toBeInTheDocument();
+      await click(within(empty).getByRole("button", { name: "Cancel" }));
+      expect(screen.queryByRole("region", { name: "Draft a story with AI" })).toBeNull();
+   });
+
+   it("story draft: cancelling keeps unsaved edits in the selected story", async () => {
+      mount({ initial: sampleGraph() });
+      await click(await screen.findByRole("tab", { name: /Story map/ }));
+      await click(screen.getByRole("button", { name: /Sample: Migrating checkout/ }));
+      fireEvent.click(screen.getByText("Write the story"));
+      type(screen.getByLabelText("Situation"), "Edited but not saved yet.");
+
+      await click(screen.getByRole("button", { name: "Draft with AI" }));
+      const panel = screen.getByRole("region", { name: "Draft a story with AI" });
+      await click(within(panel).getByRole("button", { name: "Cancel" }));
+      expect(screen.getByLabelText("Situation")).toHaveValue("Edited but not saved yet.");
    });
 
    it.each([
