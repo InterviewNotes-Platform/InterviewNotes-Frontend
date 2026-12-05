@@ -15,6 +15,7 @@ import type { Answer, PrepResult } from "@/lib/prep/types";
 import { PREPARE_HREF } from "@/lib/primary-navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useSessionGeneration } from "@/hooks/use-session-owner";
+import { useSettled } from "@/hooks/use-settled";
 import { Continuity } from "./Continuity";
 import type { ItemTitles } from "./itemTitles";
 
@@ -43,7 +44,7 @@ interface Props {
     /** Each collection's title and counts for the start section, from the registry; none means the section is not shown. */
     collections?: readonly Pick<CollectionSummary, "id" | "title" | "summary">[];
     /** Public Lesson and Problem titles for the Continue card and bookmarks; null when the catalog could not be read in full. */
-    titles?: ItemTitles | null;
+    titles?: ItemTitles | null | Promise<ItemTitles | null>;
     /** Tests supply these; the page uses the browser's Supabase session and `fetch`. */
     getAccessToken?: () => Promise<string | null>;
     fetch?: typeof fetch;
@@ -81,6 +82,7 @@ export function PrepareWorkspace(props: Props) {
 }
 
 function Workspace({ apiUrl, labels = {}, collections = [], titles = null, getAccessToken = sessionToken, fetch: fetchImpl }: Props) {
+    const settledTitles = useSettled(titles);
     const [state, setState] = useState<State>(apiUrl ? { phase: "loading" } : { phase: "failed", message: "The preparation service is not configured for this environment." });
     const [slow, setSlow] = useState(false);
     const [attempt, setAttempt] = useState(0);
@@ -308,7 +310,7 @@ function Workspace({ apiUrl, labels = {}, collections = [], titles = null, getAc
                 )}
             </section>
 
-            {apiUrl && client && <Continuity apiUrl={apiUrl} client={client} titles={titles} />}
+            {apiUrl && client && <Continuity apiUrl={apiUrl} client={client} titles={settledTitles.settled ? settledTitles.value : undefined} />}
         </div>
     );
 }
