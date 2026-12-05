@@ -12,6 +12,8 @@ export const CHECKOUT_COPY = {
    disabled: "Purchase is not available right now.",
    entitled: "Your account already has Premium access, so there is nothing to buy.",
    subscription: "You already have an active Annual subscription, so this plan cannot be bought right now.",
+   manual: "Your access is managed by InterviewNotes, so checkout is not available for this account right now.",
+   pending: "A payment for this plan is still being processed, so a new checkout cannot start yet. Check your Premium status again later.",
    unavailable: "Checkout is temporarily unavailable. Please try again in a few minutes.",
    ambiguous: "We could not confirm that checkout started, so we do not know whether a checkout was created. You can try again, or check your Premium status first.",
    invalid: "Checkout could not be started safely. Please try again later.",
