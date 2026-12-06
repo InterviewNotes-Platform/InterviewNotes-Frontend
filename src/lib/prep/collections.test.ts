@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -7,8 +7,8 @@ const getCatalogItem = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/catalog/client", () => ({ getCatalogItem }));
 
 import type { CatalogHeading, CatalogItem } from "@/lib/catalog/types";
-import { COLLECTIONS, collectionOfContent, collectionSummaries, findCollection, loadCollectionQuestions, workspaceLabels, type Collection } from "./collections";
-import { loadBehavioralQuestions, type CatalogQuestion } from "./questions";
+import { COLLECTIONS, collectionOfContent, collectionSummaries, findCollection, loadAllCollectionQuestions, loadCollectionQuestions, workspaceLabels, type Collection } from "./collections";
+import { BEHAVIORAL_LESSONS, loadBehavioralQuestions, type CatalogQuestion } from "./questions";
 
 /*
  * Fixtures (src/lib/prep/fixtures): the two company Lessons byte for byte from content branch feat/p7-company-collections
@@ -89,6 +89,7 @@ function serve(overrides: Record<string, unknown> = {}) {
    getCatalogItem.mockReset();
    getCatalogItem.mockImplementation(async (_type: string, slug: string) => {
       if (slug in overrides) return overrides[slug];
+      if (!existsSync(join(FIXTURES, `${slug}.md`))) return { status: "unavailable", cause: "not_found" }; // ML Stories: not yet published
       const lesson = COLLECTIONS.flatMap(({ lessons }) => lessons).find((candidate) => candidate.slug === slug)!;
       return { status: "ok", data: itemOf(slug, lesson.content_id) };
    });
@@ -117,13 +118,14 @@ function manifestDiff(questions: CatalogQuestion<null>[], contentId: string, exp
 }
 
 describe("the registry", () => {
-   it("declares exactly three collections, in picker order", () => {
+   it("declares exactly four collections, in picker order", () => {
       expect(COLLECTIONS.map(({ id, title }) => [id, title])).toEqual([
          ["behavioral", "General Behavioral"],
          ["amazon", "Amazon Leadership Principles"],
          ["google", "Googleyness & Leadership"],
+         ["ml-stories", "ML and AI Behavioral Stories"],
       ]);
-      expect(new Set(COLLECTIONS.map(({ id }) => id)).size).toBe(3);
+      expect(new Set(COLLECTIONS.map(({ id }) => id)).size).toBe(4);
    });
 
    it("lists the four Behavioral Lessons for the general collection and one Lesson for each company collection", () => {
@@ -138,7 +140,7 @@ describe("the registry", () => {
    });
 
    it("applies the level filter to the general collection only", () => {
-      expect(COLLECTIONS.map(({ id, levelFilter }) => [id, levelFilter])).toEqual([["behavioral", true], ["amazon", false], ["google", false]]);
+      expect(COLLECTIONS.map(({ id, levelFilter }) => [id, levelFilter])).toEqual([["behavioral", true], ["amazon", false], ["google", false], ["ml-stories", false]]);
       expect(COLLECTIONS.filter(({ grouped }) => grouped).map(({ id }) => id)).toEqual(["amazon", "google"]);
    });
 
@@ -154,8 +156,42 @@ describe("the registry", () => {
       expect(collectionOfContent("lesson.behavioral-prep-sde-2")?.id).toBe("behavioral");
       expect(collectionOfContent(AMAZON_ID)?.id).toBe("amazon");
       expect(collectionOfContent(GOOGLE_ID)?.id).toBe("google");
+      expect(collectionOfContent("lesson.responsible-ai-decisions")?.id).toBe("ml-stories");
       expect(collectionOfContent("lesson.unknown")).toBeUndefined();
       expect(findCollection("unknown")).toBeUndefined();
+   });
+});
+
+// The 17 pairs of specs `ml-ai-curriculum/integration/ml-stories-collection.md` §2, parsed from content `dev`.
+const ML_STORIES: [string, string[]][] = [
+   ["lesson.model-won-offline-lost-online", ["offline-win-online-loss", "keep-or-stop-a-model-launch", "offline-metric-misled", "changing-model-evaluation-practice"]],
+   ["lesson.metric-and-launch-disagreements", ["ml-launch-disagreement", "conflicting-model-metrics", "agreeing-model-launch-criteria"]],
+   ["lesson.ml-incidents-you-owned", ["ml-incident-handled", "silent-model-failure", "preventing-ml-incidents"]],
+   ["lesson.research-to-production-handoffs", ["prototype-to-production", "handoff-went-badly", "declining-a-result"]],
+   ["lesson.responsible-ai-decisions", ["uneven-model-performance", "pushing-back-on-launch"]],
+   ["lesson.leading-ml-platform-direction", ["setting-ml-direction", "reversing-ml-direction"]],
+];
+
+const ML_IDS = ML_STORIES.map(([contentId]) => contentId);
+
+describe("the ML Stories collection", () => {
+   const ml = () => findCollection("ml-stories")!;
+
+   it("holds exactly the 17 reviewed pairs of six Lessons, in Track and source order, with no level", () => {
+      expect(Object.entries(ml().manifest)).toEqual(ML_STORIES);
+      expect(Object.values(ml().manifest).flat()).toHaveLength(17);
+      expect(ml().lessons.map(({ content_id }) => content_id)).toEqual(ML_STORIES.map(([contentId]) => contentId));
+      expect(ml().lessons.every(({ level, slug, content_id }) => level === null && content_id === `lesson.${slug}`)).toBe(true);
+      expect(ml()).toMatchObject({ levelFilter: false, grouped: false, groups: {} });
+   });
+
+   it("shares no Lesson or question identifier with another collection", () => {
+      const others = COLLECTIONS.filter(({ id }) => id !== "ml-stories");
+      const otherLessons = new Set(others.flatMap(({ lessons }) => lessons.map(({ content_id }) => content_id)));
+      expect(ml().lessons.some(({ content_id }) => otherLessons.has(content_id))).toBe(false);
+      const otherIds = new Set(others.flatMap(({ manifest }) => Object.values(manifest).flat()));
+      expect(Object.values(ml().manifest).flat().some((id) => otherIds.has(id))).toBe(false);
+      expect(Object.values(ml().manifest).flat().every((id) => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(id) && id.length <= 48)).toBe(true);
    });
 });
 
@@ -308,6 +344,33 @@ describe("the general Behavioral collection is unchanged", () => {
    });
 });
 
+describe("every collection's questions, for the answer editor", () => {
+   it("holds the questions of every readable collection, so a company answer is related to its own Lesson, with one read per Lesson", async () => {
+      serve();
+      const { questions, unreadable } = await loadAllCollectionQuestions();
+      expect(unreadable).toEqual(ML_IDS); // unpublished ML Stories Lessons are named, never shown empty
+      expect(questions).toHaveLength(40 + 48 + 18);
+      const published = COLLECTIONS.filter(({ id }) => id !== "ml-stories");
+      expect(questions.map(({ question_id }) => question_id)).toEqual(published.flatMap(({ manifest }) => Object.values(manifest).flat()));
+      expect(reads()).toEqual(COLLECTIONS.flatMap(({ lessons }) => lessons.map(({ slug }) => `lesson:${slug}`)).sort());
+   });
+
+   it("names only the unreadable collection's Lessons and keeps every other collection's questions", async () => {
+      serve({ "googleyness-and-leadership": { status: "unavailable", cause: "upstream" } });
+      const { questions, unreadable } = await loadAllCollectionQuestions();
+      expect(unreadable).toEqual(["lesson.googleyness-and-leadership", ...ML_IDS]);
+      expect(questions).toHaveLength(40 + 48);
+      expect(questions.some(({ content_id }) => content_id === "lesson.googleyness-and-leadership")).toBe(false);
+   });
+
+   it("names all four General Lessons when one of them cannot be read, since that collection is read whole", async () => {
+      serve({ "behavioral-prep-sde-2": { status: "unavailable", cause: "upstream" } });
+      const { questions, unreadable } = await loadAllCollectionQuestions();
+      expect(unreadable).toEqual([...BEHAVIORAL_LESSONS.map(({ content_id }) => content_id), ...ML_IDS]);
+      expect(questions).toHaveLength(48 + 18);
+   });
+});
+
 describe("presentation fields and summaries (P8-PREP-UX-02)", () => {
    beforeEach(() => serve());
 
@@ -316,6 +379,7 @@ describe("presentation fields and summaries (P8-PREP-UX-02)", () => {
          ["behavioral", "General", "level", "levels"],
          ["amazon", "Amazon", "principle", "principles"],
          ["google", "Google", "theme", "themes"],
+         ["ml-stories", "ML stories", "lesson", "lessons"],
       ]);
    });
 
@@ -324,6 +388,7 @@ describe("presentation fields and summaries (P8-PREP-UX-02)", () => {
          { id: "behavioral", title: "General Behavioral", summary: "4 levels · 40 questions" },
          { id: "amazon", title: "Amazon Leadership Principles", summary: "16 principles · 48 questions" },
          { id: "google", title: "Googleyness & Leadership", summary: "6 themes · 18 questions" },
+         { id: "ml-stories", title: "ML and AI Behavioral Stories", summary: "6 lessons · 17 questions" },
       ]);
       expect(getCatalogItem).not.toHaveBeenCalled();
    });
@@ -361,7 +426,7 @@ describe("catalog reads", () => {
    beforeEach(() => serve());
 
    it("adds none for the workspace home: the registry is plain data", () => {
-      expect(COLLECTIONS).toHaveLength(3);
+      expect(COLLECTIONS).toHaveLength(4);
       findCollection("amazon");
       collectionOfContent(AMAZON_ID);
       expect(getCatalogItem).not.toHaveBeenCalled();

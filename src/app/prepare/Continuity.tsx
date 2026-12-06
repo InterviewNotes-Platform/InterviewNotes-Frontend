@@ -26,8 +26,8 @@ type Row = { id: string; href: string; kind: "Lesson" | "Problem"; label: string
 interface Props {
     apiUrl: string;
     client: PrepClient;
-    /** Public titles by item id, or null when the catalog could not be read in full. */
-    titles: ItemTitles | null;
+    /** Public titles by item id, null when the catalog could not be read in full, undefined while they are still arriving. */
+    titles: ItemTitles | null | undefined;
 }
 
 /** An item the catalog still names, with its route; null when the id has no route or the catalog no longer lists it (I-1). */
@@ -118,34 +118,37 @@ export function Continuity({ apiUrl, client, titles }: Props) {
     }
 
     if (!available || (recent.phase === "hidden" && bookmarks.phase === "hidden")) return null;
+    // Lists that arrive before the titles stay pending, so no row is named "title unavailable" while the titles are on their way.
+    const recentShown: Load = titles === undefined && recent.phase === "ready" ? { phase: "loading" } : recent;
+    const bookmarksShown: Load = titles === undefined && bookmarks.phase === "ready" ? { phase: "loading" } : bookmarks;
 
-    const next = recent.phase === "ready" ? recent.items.map((item) => nameOf(item, titles)).find((row) => row !== null) : undefined;
-    const marked = bookmarks.phase === "ready" ? bookmarks.items.flatMap((item) => nameOf(item, titles) ?? []) : [];
-    const more = bookmarks.phase === "ready" && bookmarks.consumed < bookmarks.total;
+    const next = recentShown.phase === "ready" ? recentShown.items.map((item) => nameOf(item, titles ?? null)).find((row) => row !== null) : undefined;
+    const marked = bookmarksShown.phase === "ready" ? bookmarksShown.items.flatMap((item) => nameOf(item, titles ?? null) ?? []) : [];
+    const more = bookmarksShown.phase === "ready" && bookmarksShown.consumed < bookmarksShown.total;
 
     return (
         <div className="grid gap-4 md:grid-cols-2">
-            {recent.phase !== "hidden" && (
+            {recentShown.phase !== "hidden" && (
                 <Panel id="continue-heading" title="Continue">
-                    {recent.phase === "loading" && <Pending />}
-                    {recent.phase === "failed" && <Failure message="We could not load where you left off." label="Try again to load Continue" onRetry={retryRecent} />}
-                    {recent.phase === "ready" &&
+                    {recentShown.phase === "loading" && <Pending />}
+                    {recentShown.phase === "failed" && <Failure message="We could not load where you left off." label="Try again to load Continue" onRetry={retryRecent} />}
+                    {recentShown.phase === "ready" &&
                         (next ? (
                             <RowLink row={next} />
                         ) : (
                             <p className="text-supporting text-muted-foreground">
-                                {recent.items.length > 0 ? "No available recently opened Lessons or Problems." : "Nothing to continue yet. A Lesson or Problem you open will appear here."}
+                                {recentShown.items.length > 0 ? "No available recently opened Lessons or Problems." : "Nothing to continue yet. A Lesson or Problem you open will appear here."}
                             </p>
                         ))}
                 </Panel>
             )}
-            {bookmarks.phase !== "hidden" && (
+            {bookmarksShown.phase !== "hidden" && (
                 <Panel id="bookmarks-heading" title="Bookmarks">
-                    {bookmarks.phase === "loading" && <Pending />}
-                    {bookmarks.phase === "failed" && <Failure message="We could not load your bookmarks." label="Try again to load bookmarks" onRetry={retryBookmarks} />}
-                    {bookmarks.phase === "ready" && marked.length === 0 && (
+                    {bookmarksShown.phase === "loading" && <Pending />}
+                    {bookmarksShown.phase === "failed" && <Failure message="We could not load your bookmarks." label="Try again to load bookmarks" onRetry={retryBookmarks} />}
+                    {bookmarksShown.phase === "ready" && marked.length === 0 && (
                         <p className="text-supporting text-muted-foreground">
-                            {bookmarks.items.length === 0
+                            {bookmarksShown.items.length === 0
                                 ? "No bookmarks yet. Bookmark a Lesson or Problem while you read and it will appear here."
                                 : more
                                   ? "None of the bookmarks loaded so far are available."
@@ -161,7 +164,7 @@ export function Continuity({ apiUrl, client, titles }: Props) {
                             ))}
                         </ul>
                     )}
-                    {bookmarks.phase === "ready" && moreState === "failed" && (
+                    {bookmarksShown.phase === "ready" && moreState === "failed" && (
                         <p role="alert" className="text-body text-foreground">
                             We could not load more bookmarks. Nothing on this page was lost; try again.
                         </p>

@@ -1,0 +1,24 @@
+{
+ "name": "local",
+ "base": "http://127.0.0.1:3100",
+ "apiOrigins": ["http://127.0.0.1:8010", "http://127.0.0.1:8011"],
+ "pages": {
+  "home": "/",
+  "tracks": "/tracks",
+  "track": "/tracks/local-synthetic-track",
+  "lesson": "/lessons/local-free-lesson",
+  "lessonPremium": "/lessons/local-premium-lesson",
+  "problem": "/problems/local-practice-problem",
+  "knowledge": "/knowledge",
+  "knowledgeEntry": "/knowledge/local-term",
+  "pricing": "/pricing",
+  "prepare": "/prepare"
+ },
+ "navigations": [
+  { "name": "home-to-tracks", "from": "/", "click": "header nav a[href='/tracks']", "content": "h1", "profiles": ["desktop"] },
+  { "name": "tracks-to-track", "from": "/tracks", "click": "a[href='/tracks/local-synthetic-track']", "content": "h1" },
+  { "name": "track-to-lesson", "from": "/tracks/local-synthetic-track", "click": "main a[href='/lessons/local-free-lesson']", "content": "h1" },
+  { "name": "prepare-to-stories", "from": "/prepare", "click": "main nav a[href='/prepare/stories']", "content": "h1" }
+ ],
+ "journeys": ["workspace", "storyBank", "storyCreate", "answerCreate", "answerOpen", "autosave", "questionSwitch", "aiDraft"]
+}

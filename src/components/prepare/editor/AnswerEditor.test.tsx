@@ -63,6 +63,19 @@ async function save() {
 const format = (label: string) => fireEvent.click(screen.getByRole("radio", { name: label }));
 
 describe("loading", () => {
+   it("reads the answer while the page's catalog read is in flight, and shows the form once both have arrived", async () => {
+      const answer = await seed();
+      let finish!: (read: { questions: CatalogQuestion[]; unreadable: string[] }) => void;
+      const catalogRead = new Promise<{ questions: CatalogQuestion[]; unreadable: string[] }>((resolve) => (finish = resolve));
+      render(<AnswerEditor apiUrl={API} answerId={answer.id} catalog={null} catalogRead={catalogRead} getAccessToken={async () => token} fetch={api.fetch} />);
+      await waitFor(() => expect(api.requests.map(({ method, path }) => `${method} ${path}`)).toEqual([`GET /answers/${answer.id}`]));
+      expect(screen.getByRole("status")).toHaveTextContent("Loading your answer…");
+      expect(screen.queryByRole("heading", { name: "Your answer" })).toBeNull();
+      await act(async () => finish({ questions: [current], unreadable: [] }));
+      await screen.findByRole("heading", { name: "Your answer" });
+      expect(screen.queryByText(/no longer in the Lesson/i)).toBeNull();
+   });
+
    it("shows Loading, then the answer read once with the user's token", async () => {
       const answer = await seed();
       render(<AnswerEditor apiUrl={API} answerId={answer.id} catalog={[current]} getAccessToken={async () => token} fetch={api.fetch} />);
@@ -122,6 +135,13 @@ describe("the question and the Lesson guidance", () => {
       expect(screen.getByText(QUESTION)).toBeInTheDocument();
       expect(screen.getByRole("note")).toHaveTextContent("no longer in the Lesson");
       expect(screen.queryByRole("link", { name: /Lesson guidance/ })).toBeNull();
+   });
+
+   it("shows no relation for an answer whose Lesson could not be read, while a readable Lesson still raises its notice", async () => {
+      await open(await seed(), { catalog: [{ ...current, text: "Describe being blocked." }], unreadable: [current.content_id] });
+      expect(screen.getByText(QUESTION)).toBeInTheDocument();
+      expect(screen.queryByRole("note")).toBeNull();
+      expect(screen.getByRole("link", { name: /Read the Lesson guidance/ })).toBeInTheDocument();
    });
 
    it("says a heading is standing in when the Lesson had no question line", async () => {

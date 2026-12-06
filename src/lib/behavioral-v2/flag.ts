@@ -1,0 +1,14 @@
+/**
+ * Behavioral V2 (specs `behavioral-v2/`): on only when the build sets `NEXT_PUBLIC_BEHAVIORAL_V2_ENABLED` to exactly
+ * "true". Default off; never set in a hosted environment until the owner approves. The literal reference lets Next inline it.
+ */
+export function behavioralV2Enabled(): boolean {
+   return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_ENABLED === "true";
+}
+
+/** Where the graph comes from: the deterministic in-browser fake (default) or the `/me/prep` API once its routes land. */
+export type GraphSource = "fake" | "api";
+
+export function behavioralV2Source(): GraphSource {
+   return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_SOURCE === "api" ? "api" : "fake";
+}

@@ -13,17 +13,30 @@ export interface TrackPlacement extends LessonNeighbours {
    track: CatalogTrack;
 }
 
-export interface ItemNavigation {
+/**
+ * What the page orientation needs: relations and Track context, loaded in the two reads after the item itself
+ * (`/related`, then the placements' Tracks). Everything above the Lesson's close comes from this alone.
+ */
+export interface ItemNavigationCore {
    id: string;
    relations: Record<string, CatalogMeta[]>;
    /** The Track chosen by `S-CUR-1`, if any. Never promoted from another placement. */
    home: TrackPlacement | null;
    alternates: TrackPlacement[];
+}
+
+/**
+ * What only the close and related sections need: the Next Lesson's summary and the Practice rows, each one more
+ * round trip after the Tracks. A page streams these in (P8-RSP-03) instead of holding the whole render for them.
+ */
+export interface ItemEnrichment {
    /** The public summary of the home Track's Next Lesson (S-CUR-8); null when there is none or its read failed. */
    nextSummary: string | null;
    /** A Lesson's Practice Problems (S-PRC-1 … 7); empty for other types and for a Lesson with none. */
    practice: PracticeRow[];
 }
+
+export interface ItemNavigation extends ItemNavigationCore, ItemEnrichment {}
 
 /** The item's place in the Track and its neighbouring Lessons across modules; null if the Track omits it. */
 export function placeInTrack(track: CatalogTrack, itemId: string): TrackPlacement | null {
@@ -60,13 +73,14 @@ async function loadPracticeRow(candidate: PracticeCandidate, lessonApplies: Cata
 }
 
 /**
- * Relations and Track context for an item the caller has already been allowed to read. Anything
- * the API does not supply (or supplies for another item) is left out, never reconstructed.
+ * Relations and Track context for an item the caller has already been allowed to read: `/related` after the item's
+ * own answer, then the placements' Tracks in parallel. Anything the API does not supply (or supplies for another
+ * item) is left out, never reconstructed.
  */
-export async function loadItemNavigation(
+export async function loadItemNavigationCore(
    type: CatalogItemType,
    slug: string
-): Promise<ItemNavigation | null> {
+): Promise<ItemNavigationCore | null> {
    const related = await getCatalogRelated(type, slug);
    if (related.status !== "ok" || related.data.id !== `${type}.${slug}`) return null;
 
@@ -81,12 +95,36 @@ export async function loadItemNavigation(
    );
    const contexts = found.filter((entry) => entry !== null);
    const home = contexts.find((entry) => entry.isHome)?.context ?? null;
-   const candidates =
-      type === "lesson" ? practiceCandidates(home?.track ?? null, id, relations, prerequisitesOf(relations).map(({ entry }) => entry.id)) : [];
+   return { id, relations, home, alternates: contexts.filter((entry) => !entry.isHome).map((entry) => entry.context) };
+}
+
+/**
+ * The close-and-related reads of a Lesson: the Next Lesson's public summary and each Practice row, in parallel.
+ * Started as soon as the core resolves and streamed in behind the page's first paint (P8-RSP-03); never started
+ * for another type, which has no enrichment to read.
+ */
+export async function loadItemEnrichment(core: ItemNavigationCore, type: CatalogItemType): Promise<ItemEnrichment> {
+   if (type !== "lesson") return { nextSummary: null, practice: [] };
+   const { id, relations, home } = core;
+   const candidates = practiceCandidates(home?.track ?? null, id, relations, prerequisitesOf(relations).map(({ entry }) => entry.id));
    const [nextSummary, practice] = await Promise.all([
       // A level-choice Track shows no Next Lesson (A-9), so its summary is not read.
-      type === "lesson" && home && !isLevelChoiceTrack(home.track) ? loadNextSummary(home.nextLesson ?? undefined) : null,
+      home && !isLevelChoiceTrack(home.track) ? loadNextSummary(home.nextLesson ?? undefined) : null,
       Promise.all(candidates.map((candidate) => loadPracticeRow(candidate, relations.applies ?? []))),
    ]);
-   return { id, relations, home, alternates: contexts.filter((entry) => !entry.isHome).map((entry) => entry.context), nextSummary, practice };
+   return { nextSummary, practice };
+}
+
+/**
+ * Relations, Track context and enrichment in one settled value, for callers that cannot stream. Same reads,
+ * same order, as `loadItemNavigationCore` then `loadItemEnrichment`.
+ */
+export async function loadItemNavigation(
+   type: CatalogItemType,
+   slug: string
+): Promise<ItemNavigation | null> {
+   const core = await loadItemNavigationCore(type, slug);
+   if (!core) return null;
+   const enrichment = await loadItemEnrichment(core, type);
+   return { ...core, ...enrichment };
 }

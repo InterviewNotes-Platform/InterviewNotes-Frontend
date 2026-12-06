@@ -244,7 +244,7 @@ describe("ItemNavigation", () => {
    });
 
    it("renders an empty, hideable wrapper, so its separator never floats under a page with no navigation", () => {
-      const { container } = render(<ItemNavigation navigation={{ id: "lesson.zeta", relations: {}, home: null, alternates: [], nextSummary: null, practice: [] }} />);
+      const { container } = render(<ItemNavigation navigation={{ id: "lesson.zeta", relations: {}, home: null, alternates: [] }} />);
       expect(container.firstElementChild).toBeEmptyDOMElement();
       expect(container.firstElementChild).toHaveClass("border-t", "empty:hidden");
    });

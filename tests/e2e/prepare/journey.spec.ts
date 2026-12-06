@@ -84,6 +84,9 @@ test.describe("signed in", () => {
       expect(await prep.answers()).toHaveLength(1);
       expect(created).toMatchObject({ content_id: "lesson.amazon-leadership-principles", status: "draft" });
       expect(created.question_id).toMatch(/^alp-have-backbone/);
+      // A company question is related to its own Lesson: no "changed" notice, and the guidance link is there.
+      await expect(page.getByRole("link", { name: /^Read the Lesson guidance/ })).toBeVisible();
+      await expect(page.getByText("The question changed in the Lesson.", { exact: false })).toHaveCount(0);
 
       // Edit: it saves on its own.
       await page.getByLabel("Situation").fill("A teammate and I disagreed about the retry policy.");
@@ -155,15 +158,38 @@ test.describe("signed in", () => {
       expect((await prep.answers()).map(({ question_id }) => question_id)).toEqual(["alp-earn-trust-01"]);
    });
 
-   test("the page-wide smooth-scrolling instance covers the workspace, as one instance across its client navigations", async ({ page, prep }) => {
+   test("a Lesson's Prepare your answer opens the editor in one click, and the same answer the next time", async ({ page, prep }) => {
+      const href = "/prepare/new?content=lesson.amazon-leadership-principles&question=alp-earn-trust-01&start=1";
+      await page.goto("/prepare");
+      await page.goto(href);
+      await expect(page).toHaveURL(/\/prepare\/answers\//);
+      const first = page.url();
+      expect((await prep.answers()).map(({ question_id }) => question_id)).toEqual(["alp-earn-trust-01"]);
+      await page.goBack();
+      await expect(page, "Back leaves the editor for the page before, not for the start link").toHaveURL(/\/prepare$/);
+      await page.goto(href);
+      await expect(page).toHaveURL(first);
+      expect(await prep.answers(), "a second visit reopens the answer instead of starting another").toHaveLength(1);
+   });
+
+   test("a link from another site never starts an answer on arrival", async ({ page, prep, baseURL }) => {
+      await page.goto("about:blank");
+      await page.setContent(`<a href="${baseURL}/prepare/new?content=lesson.amazon-leadership-principles&question=alp-earn-trust-01&start=1">go</a>`);
+      await page.getByRole("link", { name: "go" }).click();
+      await expect(page).toHaveURL(/start=1/);
+      await expect(questions(page).getByRole("radio", { checked: true })).toHaveCount(1);
+      expect(await prep.answers()).toEqual([]);
+   });
+
+   test("the workspace scrolls natively: no smooth-scrolling instance, across its client navigations", async ({ page, prep }) => {
       const instances = () => page.evaluate(() => document.querySelectorAll("html.lenis").length);
       await page.goto("/prepare");
       await expect(page.getByRole("heading", { level: 1, name: "Prepare" })).toBeVisible();
-      await expect.poll(instances).toBe(1);
+      await expect.poll(instances).toBe(0);
       await page.getByRole("region", { name: "Library" }).getByRole("link", { name: /Amazon Leadership Principles/ }).click();
       await expect(page).toHaveURL(/\/prepare\/new\?collection=amazon$/);
       await expect(grid(page)).toBeVisible();
-      await expect.poll(instances).toBe(1);
+      await expect.poll(instances).toBe(0);
       expect(await prep.answers(), "browsing the workspace starts no answer").toEqual([]);
    });
 });

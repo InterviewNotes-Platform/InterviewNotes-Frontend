@@ -1,17 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { DiagramExpand } from "./DiagramExpand";
+import { DrawDiagramNow } from "./diagramLoad";
 import { diagramName } from "./fence";
-import { showDiagram } from "./diagram-svg";
+import { showDiagram, zoomDrawing, zoomStep } from "./diagram-svg";
+import { Button } from "@/components/ui/button";
 import { TechnicalScroll } from "@/components/ui/technical-scroll";
 
 interface MermaidProps {
    /** The raw diagram source from a ```mermaid fence. */
    chart: string;
    /**
-    * Lesson reading: draw the diagram at its natural size, plain while it fits its column and, only when it does
-    * not, in a framed box that scrolls sideways. Default: the shared box that scales a wide diagram down.
+    * Lesson reading: draw the whole diagram fitted to its column (never wider than drawn), with zoom in, zoom out and
+    * reset; zoomed past the column it is framed and scrolls sideways. Default: the shared box that scales a wide diagram down.
     */
    adaptive?: boolean;
    /**
@@ -29,42 +31,44 @@ type Theme = "light" | "dark";
  * it renders into an SVG and cannot resolve CSS custom properties — so these
  * mirror the `:root` and `.dark` token values.
  */
-const PALETTE: Record<Theme, Record<string, string>> = {
+export const PALETTE: Record<Theme, Record<string, string>> = {
+   // Nodes: a tint of --primary edged in --primary; notes/secondary: --accent edged in amber; groups: --surface edged in a
+   // deepened --border; text --foreground; lines --muted-foreground; the drawing's ground is --background.
    light: {
-      primaryColor: "#dbeafe",
-      primaryTextColor: "#0f172a",
-      primaryBorderColor: "#30a2ff",
+      primaryColor: "#e7edf3",
+      primaryTextColor: "#1c1915",
+      primaryBorderColor: "#486b8f",
       secondaryColor: "#fef9e7",
-      secondaryBorderColor: "#fdb517",
-      tertiaryColor: "#e2e8f0",
-      tertiaryBorderColor: "#475569",
-      lineColor: "#475569",
-      textColor: "#0f172a",
-      background: "#f8fbff",
-      mainBkg: "#dbeafe",
-      nodeBorder: "#30a2ff",
-      clusterBkg: "#f1f5f9",
-      clusterBorder: "#cbd5e1",
-      titleColor: "#0f172a",
-      edgeLabelBackground: "#f8fbff",
+      secondaryBorderColor: "#b7791f",
+      tertiaryColor: "#f4eee3",
+      tertiaryBorderColor: "#675e53",
+      lineColor: "#675e53",
+      textColor: "#1c1915",
+      background: "#fbf8f1",
+      mainBkg: "#e7edf3",
+      nodeBorder: "#486b8f",
+      clusterBkg: "#f4eee3",
+      clusterBorder: "#cfc3ae",
+      titleColor: "#1c1915",
+      edgeLabelBackground: "#fbf8f1",
    },
    dark: {
-      primaryColor: "#1e3a5f",
-      primaryTextColor: "#f8fafc",
-      primaryBorderColor: "#5cb8ff",
+      primaryColor: "#29303a",
+      primaryTextColor: "#ece5d8",
+      primaryBorderColor: "#7f93a8",
       secondaryColor: "#422006",
       secondaryBorderColor: "#fbbf24",
-      tertiaryColor: "#1e293b",
-      tertiaryBorderColor: "#94a3b8",
-      lineColor: "#94a3b8",
-      textColor: "#f8fafc",
-      background: "#111827",
-      mainBkg: "#1e3a5f",
-      nodeBorder: "#5cb8ff",
-      clusterBkg: "#0f172a",
-      clusterBorder: "#1e293b",
-      titleColor: "#f8fafc",
-      edgeLabelBackground: "#111827",
+      tertiaryColor: "#221d17",
+      tertiaryBorderColor: "#a99d8c",
+      lineColor: "#a99d8c",
+      textColor: "#ece5d8",
+      background: "#1a1612",
+      mainBkg: "#29303a",
+      nodeBorder: "#7f93a8",
+      clusterBkg: "#221d17",
+      clusterBorder: "#4d4236",
+      titleColor: "#ece5d8",
+      edgeLabelBackground: "#1a1612",
    },
 };
 
@@ -102,11 +106,41 @@ function subscribeToTheme(onChange: () => void) {
    return () => observer.disconnect();
 }
 
+/** How far ahead of the viewport a diagram starts loading Mermaid, so it is usually drawn before the reader reaches it. */
+const LOAD_AHEAD = "600px 0px";
+
+/**
+ * True once `ref` comes within LOAD_AHEAD of the viewport, or once `now` is set. Mermaid and its layout engines are the
+ * largest script on a Lesson or Problem page, so a diagram below the fold must not load them during the page's first load.
+ */
+function useNearViewport(ref: RefObject<HTMLElement | null>, now: boolean): boolean {
+   const [near, setNear] = useState(false);
+   // Latched, so a diagram that was drawn early keeps redrawing on theme changes after `now` clears (an unpin).
+   if (now && !near) setNear(true);
+   useEffect(() => {
+      const element = ref.current;
+      if (near || !element || typeof IntersectionObserver === "undefined") return;
+      const observer = new IntersectionObserver(
+         (entries) => {
+            if (entries.some((entry) => entry.isIntersecting)) {
+               setNear(true);
+               observer.disconnect();
+            }
+         },
+         { rootMargin: LOAD_AHEAD }
+      );
+      observer.observe(element);
+      return () => observer.disconnect();
+   }, [ref, near]);
+   // Without IntersectionObserver (older browsers, tests) the diagram loads at once, as it did before.
+   return near || typeof IntersectionObserver === "undefined";
+}
+
 /**
  * Renders a Mermaid diagram client-side.
  *
- * `mermaid` is imported dynamically so its ~200 KB only loads on chapters that
- * actually contain a diagram, and never during SSR — it reaches for `document`
+ * `mermaid` is imported dynamically, only once the diagram nears the viewport, so it never loads on chapters without
+ * a diagram, stays off the first load of chapters whose diagrams sit below the fold (unless pinned), and never runs during SSR — it reaches for `document`
  * at module scope, which would crash the server render.
  *
  * Re-renders when the dark-mode class flips, because the palette is baked into
@@ -117,10 +151,12 @@ export function Mermaid({ chart, adaptive = false, figure }: MermaidProps) {
    const name = diagramName(figure ?? {});
    const containerRef = useRef<HTMLDivElement>(null);
    const [error, setError] = useState<string | null>(null);
-   const [overflows, setOverflows] = useState(false);
+   const [zoom, setZoom] = useState(1);
+   const zoomNow = useRef(1);
 
    // Null on the server and until hydrated, so the first client render matches the server HTML.
    const theme = useSyncExternalStore<Theme | null>(subscribeToTheme, currentTheme, () => null);
+   const near = useNearViewport(containerRef, useContext(DrawDiagramNow));
 
    // `useId` returns a value containing colons, which are invalid in the CSS
    // selectors Mermaid builds from the id.
@@ -130,7 +166,13 @@ export function Mermaid({ chart, adaptive = false, figure }: MermaidProps) {
    const drawExpanded = useCallback((id: string) => drawDiagram(id, chart, theme ?? "light"), [chart, theme]);
 
    useEffect(() => {
-      if (theme === null) return;
+      zoomNow.current = zoom;
+      if (adaptive) zoomDrawing(containerRef.current, zoom);
+   }, [zoom, adaptive]);
+   const zoomBy = (factor: number) => setZoom((current) => zoomStep(current, factor));
+
+   useEffect(() => {
+      if (theme === null || !near) return;
 
       let cancelled = false;
 
@@ -140,7 +182,8 @@ export function Mermaid({ chart, adaptive = false, figure }: MermaidProps) {
             if (cancelled || !containerRef.current) return;
 
             // The container's name speaks for the diagram; the drawing is not announced a second time.
-            showDiagram(containerRef.current, svg, { natural: adaptive, hidden: catalog });
+            showDiagram(containerRef.current, svg, { natural: false, hidden: catalog });
+            if (adaptive) zoomDrawing(containerRef.current, zoomNow.current);
             setError(null);
          } catch (err) {
             if (cancelled) return;
@@ -153,7 +196,7 @@ export function Mermaid({ chart, adaptive = false, figure }: MermaidProps) {
       return () => {
          cancelled = true;
       };
-   }, [chart, theme, diagramId, adaptive, catalog]);
+   }, [chart, theme, near, diagramId, adaptive, catalog]);
 
    const caption = figure?.caption ? (
       <figcaption id={adaptive ? captionId : undefined} className="mt-3 text-supporting text-pretty text-muted-foreground">
@@ -190,13 +233,19 @@ export function Mermaid({ chart, adaptive = false, figure }: MermaidProps) {
          <figure className="my-6">
             <TechnicalScroll
                label={name}
-               onScrollsChange={setOverflows}
                className="rounded-lg data-[scrolls=true]:border data-[scrolls=true]:border-border data-[scrolls=true]:p-4"
             >
                <div ref={containerRef} role="img" aria-label={name} className="[&_svg]:mx-auto [&_svg]:block [&_svg]:h-auto" />
             </TechnicalScroll>
             <DiagramExpand
-               overflows={overflows}
+               controls={
+                  <div role="group" aria-label="Zoom" className="flex items-center gap-1">
+                     <Button variant="outline" size="sm" onClick={() => zoomBy(0.8)} aria-label="Zoom out">−</Button>
+                     <span className="min-w-12 text-center text-supporting tabular-nums" aria-live="polite">{Math.round(zoom * 100)}%</span>
+                     <Button variant="outline" size="sm" onClick={() => zoomBy(1.25)} aria-label="Zoom in">+</Button>
+                     <Button variant="outline" size="sm" onClick={() => setZoom(1)}>Reset</Button>
+                  </div>
+               }
                name={name}
                caption={figure?.caption}
                captionId={figure?.caption ? captionId : undefined}

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockOverflow } from "@/test/overflow";
@@ -7,6 +7,7 @@ const svgOf = (width: number) => `<svg viewBox="0 0 ${width} 120" width="100%" s
 const render_ = vi.fn();
 vi.mock("mermaid", () => ({ default: { initialize: vi.fn(), render: (...args: unknown[]) => render_(...args) } }));
 
+import { DrawDiagramNow } from "./diagramLoad";
 import { Mermaid } from "./Mermaid";
 
 beforeEach(() => render_.mockImplementation(async () => ({ svg: svgOf(1400) })));
@@ -57,16 +58,48 @@ describe("Mermaid, scratch box", () => {
 });
 
 describe("Mermaid, adaptive", () => {
-   it("draws at the natural size Mermaid reports, so text is never scaled down to fit", async () => {
-      const measure = mockOverflow({ scrollWidth: 1400, clientWidth: 736 });
+   it("fits the whole diagram to its column and the usable viewport height, never larger than drawn", async () => {
+      const measure = mockOverflow({ scrollWidth: 736, clientWidth: 736 });
       const { container } = render(<Mermaid chart="graph LR" adaptive />);
       const svg = await drawn(container);
       measure();
-      expect(svg.style.width).toBe("1400px");
-      expect(svg.style.maxWidth).toBe("none");
+      expect(svg.style.width).toBe("100%");
+      expect(svg.style.maxWidth).toBe("min(1400px, 11.6667 * max(10rem, -16rem + 100svh))");
+      expect(screen.queryByRole("region")).not.toBeInTheDocument();
    });
 
-   it("frames a diagram that overflows its column, as a labelled, keyboard-reachable scroll region", async () => {
+   it("zooms in, out and back to the fit", async () => {
+      const { container } = render(<Mermaid chart="graph LR" adaptive />);
+      const svg = await drawn(container);
+      const zoom = screen.getByRole("group", { name: "Zoom" });
+      expect(zoom).toHaveTextContent("100%");
+
+      fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+      expect(svg.style.width).toBe("125%");
+      expect(svg.style.maxWidth).toBe("min(1750px, 14.5833 * max(10rem, -16rem + 100svh))");
+      expect(zoom).toHaveTextContent("125%");
+
+      fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
+      fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
+      expect(svg.style.width).toBe("80%");
+
+      fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+      expect(svg.style.width).toBe("100%");
+      expect(zoom).toHaveTextContent("100%");
+   });
+
+   it("keeps the zoom when the diagram is redrawn in another theme", async () => {
+      const { container } = render(<Mermaid chart="graph LR" adaptive />);
+      await drawn(container);
+      fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+      const before = render_.mock.calls.length;
+      document.documentElement.classList.add("dark");
+      await waitFor(() => expect(render_.mock.calls.length).toBeGreaterThan(before));
+      await waitFor(() => expect(container.querySelector("svg")!.style.width).toBe("125%"));
+      document.documentElement.classList.remove("dark");
+   });
+
+   it("frames a zoomed diagram that overflows its column, as a labelled, keyboard-reachable scroll region", async () => {
       const measure = mockOverflow({ scrollWidth: 1400, clientWidth: 736 });
       const { container } = render(<Mermaid chart="graph LR" adaptive />);
       await drawn(container);
@@ -87,7 +120,7 @@ describe("Mermaid, adaptive", () => {
       const svg = await drawn(container);
       measure();
 
-      expect(svg.style.width).toBe("420px");
+      expect(svg.style.width).toBe("100%");
       expect(screen.queryByRole("region")).not.toBeInTheDocument();
       expect(container.querySelector("[data-slot='technical-scroll']")).toHaveAttribute("data-scrolls", "false");
       expect(container.querySelector("[tabindex]")).toBeNull();
@@ -109,7 +142,7 @@ describe("Mermaid, adaptive", () => {
    it("uses no motion of its own", async () => {
       const { container } = render(<Mermaid chart="graph LR" adaptive />);
       await drawn(container);
-      expect(container.innerHTML).not.toMatch(/transition|animate|duration/);
+      expect(container.querySelector("[data-slot='technical-scroll']")!.outerHTML).not.toMatch(/transition|animate|duration/);
    });
 
    it("still reports a diagram it cannot draw without blanking the page", async () => {
@@ -191,5 +224,53 @@ describe("Mermaid, catalog figure", () => {
       const svg = await drawn(container);
       expect(svg).not.toHaveAttribute("aria-hidden");
       expect(container.querySelector("figure, figcaption")).toBeNull();
+   });
+});
+
+describe("Mermaid, deferred load", () => {
+   it("does not draw (or load Mermaid) until the diagram nears the viewport", async () => {
+      let notify: (entries: Partial<IntersectionObserverEntry>[]) => void = () => {};
+      const observe = vi.fn();
+      vi.stubGlobal(
+         "IntersectionObserver",
+         class {
+            constructor(callback: (entries: Partial<IntersectionObserverEntry>[]) => void) {
+               notify = callback;
+            }
+            observe = observe;
+            disconnect = vi.fn();
+         }
+      );
+      // A chart of its own: an earlier test's draw may still settle on the shared mock.
+      const chart = "graph TD; deferred";
+      const drew = () => render_.mock.calls.filter((call) => call[1] === chart).length;
+      const { container } = render(<Mermaid chart={chart} />);
+      await waitFor(() => expect(observe).toHaveBeenCalled());
+      expect(drew()).toBe(0);
+      expect(container.querySelector("svg")).toBeNull();
+
+      notify([{ isIntersecting: true }]);
+      await drawn(container);
+      expect(drew()).toBe(1);
+   });
+
+   it("draws at once where it must be drawn now (a pinned exhibit), even far from the viewport", async () => {
+      const observe = vi.fn();
+      vi.stubGlobal(
+         "IntersectionObserver",
+         class {
+            observe = observe;
+            disconnect = vi.fn();
+         }
+      );
+      const chart = "graph TD; pinned";
+      const { container } = render(
+         <DrawDiagramNow value>
+            <Mermaid chart={chart} adaptive />
+         </DrawDiagramNow>
+      );
+      await drawn(container);
+      expect(render_.mock.calls.filter((call) => call[1] === chart)).toHaveLength(1);
+      expect(observe).not.toHaveBeenCalled();
    });
 });
