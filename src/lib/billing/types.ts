@@ -17,6 +17,35 @@ export interface BillingStatus {
 /** The 4xx codes `POST /me/billing/checkout` documents (§6.1); anything else is "unknown". */
 export type CheckoutRefusal = "billing_disabled" | "already_entitled" | "subscription_active" | "validation_error" | "billing_unavailable" | "manual_grant_exists" | "payment_pending" | "unknown";
 
+/** `GET /me/billing/export`: minimal local billing history. It carries no Stripe object ID, card, amount, email, name or address. */
+export interface BillingPurchaseHistory {
+   plan: PlanKey;
+   status: "creating" | "open" | "expired" | "processing" | "failed" | "fulfilled";
+   livemode: boolean;
+   created_at: string | null;
+   updated_at: string | null;
+   paid_at: string | null;
+   access_until: string | null;
+   grace_until: string | null;
+   subscription_status: string | null;
+   cancel_at_period_end: boolean;
+   refund_state: "none" | "partial" | "full";
+   dispute_state: "none" | "open" | "won" | "lost";
+}
+
+export interface BillingExport {
+   format_version: 1;
+   exported_at: string;
+   access: {
+      source: "none" | "manual" | "stripe";
+      plan: "manual" | PlanKey | null;
+      premium: boolean;
+      active_until: string | null;
+      grace_until: string | null;
+   };
+   purchases: BillingPurchaseHistory[];
+}
+
 export type BillingResult<T> =
    | { status: "ok"; data: T }
    | { status: "unauthenticated" }

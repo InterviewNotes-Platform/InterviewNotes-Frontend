@@ -17,9 +17,11 @@ const base: BillingStatus = {
 
 function setup(result: BillingResult<BillingStatus>) {
    const getStatus = vi.fn(async () => result);
-   const client = { getStatus, confirm: vi.fn(), startCheckout: vi.fn() } as unknown as BillingClient;
+   const startPortal = vi.fn(async () => ({ status: "unavailable", cause: "upstream" }) as const);
+   const getExport = vi.fn(async () => ({ status: "unavailable", cause: "upstream" }) as const);
+   const client = { getStatus, confirm: vi.fn(), startCheckout: vi.fn(), startPortal, getExport } as unknown as BillingClient;
    render(<BillingStatusPanel apiUrl="https://api.example.com" client={client} />);
-   return { getStatus };
+   return { getStatus, startPortal, getExport };
 }
 
 const ok = (changes: Partial<BillingStatus>): BillingResult<BillingStatus> => ({ status: "ok", data: { ...base, ...changes } });
@@ -33,7 +35,26 @@ describe("BillingStatusPanel", () => {
       expect(screen.getByText(/renews automatically/)).toHaveTextContent("November 10, 2027");
       expect(screen.getByText(/Cancellation stops the next renewal/)).toBeInTheDocument();
       expect(screen.getByText(/never shows or stores card numbers/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Manage billing" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Download billing history" })).toBeInTheDocument();
       expect(screen.getByRole("link", { name: "Continue reading" })).toHaveAttribute("href", "/tracks");
+   });
+
+   it("reports a portal failure without treating it as a payment state", async () => {
+      const { startPortal } = setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Manage billing" })).toBeInTheDocument());
+      fireEvent.click(screen.getByRole("button", { name: "Manage billing" }));
+      await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Billing management is temporarily unavailable"));
+      expect(startPortal).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("Premium is active")).toBeInTheDocument();
+   });
+
+   it("reports an export failure without taking a payment action", async () => {
+      const { getExport } = setup(ok({ premium: true, source: "stripe", plan: "lifetime", state: "active" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Download billing history" })).toBeInTheDocument());
+      fireEvent.click(screen.getByRole("button", { name: "Download billing history" }));
+      await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Billing history is temporarily unavailable"));
+      expect(getExport).toHaveBeenCalledTimes(1);
    });
 
    it("shows scheduled cancellation without asking for another cancellation", async () => {

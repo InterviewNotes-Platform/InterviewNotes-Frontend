@@ -1,5 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 import {
+    BILLING_API_ORIGIN,
+    BILLING_API_PORT,
     COLD_API_ORIGIN,
     COLD_API_PORT,
     COLD_PORT,
@@ -65,6 +67,12 @@ export default defineConfig({
             reuseExistingServer: !process.env.CI,
         },
         {
+            // Browser-facing account/billing double: unlike API_URL, NEXT_PUBLIC_API_URL is intentionally callable by the browser.
+            command: `node tests/e2e/catalog/fake-api.mjs ${BILLING_API_PORT}`,
+            url: `${BILLING_API_ORIGIN}/health`,
+            reuseExistingServer: !process.env.CI,
+        },
+        {
             // A production build: Next disables Link prefetching in dev, and leak checks must see what users get.
             // The data cache outlives builds, so it is cleared to keep each run independent of the last.
             command: `rm -rf .next/cache/fetch-cache && npx next build && npx next start -p ${PORT}`,
@@ -73,6 +81,7 @@ export default defineConfig({
             timeout: 300_000,
             env: {
                 API_URL: FAKE_API_ORIGIN,
+                NEXT_PUBLIC_API_URL: BILLING_API_ORIGIN,
                 // Production holds no preview credential, whatever the machine's shell or .env.local carries.
                 CATALOG_PREVIEW_TOKEN: "",
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
