@@ -42,6 +42,7 @@ describe("CheckoutReturn", () => {
       await waitFor(() => expect(heading()).toHaveTextContent(RETURN_COPY.active.heading));
       expect(confirm).toHaveBeenCalledExactlyOnceWith(SESSION);
       expect(screen.getByRole("link", { name: "Continue reading" })).toHaveAttribute("href", "/tracks");
+      expect(screen.getByRole("link", { name: "Billing details" })).toHaveAttribute("href", "/account/billing");
    });
 
    it("moves focus to the result heading", async () => {

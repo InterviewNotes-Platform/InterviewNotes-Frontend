@@ -93,6 +93,7 @@ export function CheckoutReturn({ apiUrl, sessionId, client: injected, pollInterv
          <p role="status" aria-live="polite" className="m-0 text-body text-pretty text-muted-foreground">{copy.body}</p>
          <div className="flex flex-wrap items-center gap-4">
             {kind === "active" && <Link href={TRACKS_ENTRY} className="inline-flex min-h-11 items-center rounded-md bg-primary px-5 text-sm font-medium text-primary-foreground">Continue reading</Link>}
+            {kind === "active" && <Link href="/account/billing" className="inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-4">Billing details</Link>}
             {(kind === "unconfirmed" || kind === "unavailable" || kind === "notFound") && (
                <Button type="button" onClick={() => setAttempt((count) => count + 1)} className="min-h-11 px-5">Check again</Button>
             )}

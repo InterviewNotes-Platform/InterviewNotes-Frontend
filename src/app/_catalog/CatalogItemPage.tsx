@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { parseReleasedBodies } from "@/lib/perf/markdownTree";
 import { KnowledgeHeader } from "@/components/catalog/KnowledgeHeader";
 import { LessonHeader } from "@/components/catalog/LessonHeader";
@@ -7,7 +8,7 @@ import { ProblemHeader } from "@/components/catalog/ProblemHeader";
 import { PageContainer, ReadingColumn } from "@/components/layout/PageContainer";
 import { ReaderShell } from "@/components/reader/ReaderShell";
 import { getCatalogItem, getCatalogItemMeta } from "@/lib/catalog/client";
-import { loadItemNavigation } from "@/lib/catalog/navigation";
+import { loadItemEnrichment, loadItemNavigationCore } from "@/lib/catalog/navigation";
 import { outlineOf } from "@/lib/catalog/outline";
 import { isPreview } from "@/lib/catalog/preview";
 import { catalogHref } from "@/lib/catalog/routes";
@@ -16,7 +17,7 @@ import { reportRender } from "@/lib/perf/hotpath";
 import type { ReaderSurface } from "@/lib/reader/shellPolicy";
 import { CatalogStateNotice } from "./CatalogStateNotice";
 import { KnowledgePage, knowledgeTools } from "./KnowledgePage";
-import { LessonPage, lessonTools } from "./LessonPage";
+import { LessonClose, LessonPage, lessonTools, StreamedLessonClose } from "./LessonPage";
 import { PreviewMarker, withPreviewRobots } from "./PreviewMarker";
 import { ProblemPage } from "./ProblemPage";
 
@@ -33,8 +34,8 @@ function TeaserHeader({ type, meta }: { type: CatalogItemType; meta: CatalogMeta
    return <div className="mb-12"><ProblemHeader meta={meta} /></div>;
 }
 
-/** The composition of a readable item: each type has its own, built from the item the API released and its relations. */
-const READABLE = { lesson: LessonPage, knowledge: KnowledgePage, problem: ProblemPage } as const;
+/** The composition of a readable Knowledge entry or Problem; the Lesson's composition streams its close (P8-RSP-03) and stands apart. */
+const READABLE = { knowledge: KnowledgePage, problem: ProblemPage } as const;
 
 /** The selected design's surfaces (P8-D-072): Lesson and Knowledge on paper, Problem on the desk. */
 const SURFACE: Record<CatalogItemType, ReaderSurface> = { lesson: "paper", knowledge: "paper", problem: "desk" };
@@ -51,15 +52,40 @@ export async function CatalogItemPage({ type, slug }: { type: CatalogItemType; s
    if (result.status === "notFound") notFound();
 
    if (result.status === "ok") {
-      const Page = READABLE[type];
+      const Page = type === "lesson" ? null : READABLE[type];
       // The authorized body is parsed while the Track reads wait; `/related` still follows the item's own answer.
-      const [navigation] = await Promise.all([loadItemNavigation(type, slug), parseReleasedBodies(result.data)]);
+      const [navigation] = await Promise.all([loadItemNavigationCore(type, slug), parseReleasedBodies(result.data)]);
+      // P8-RSP-03: the close and related sections of a Lesson read one more round trip (the Next Lesson's summary,
+      // each Practice row). That read starts now but is not awaited: the page renders through the body without it
+      // and streams the sections in behind the first paint, so a reader never waits for them to start reading.
+      // The promise settles on its own for every consumer; a failure of a read inside it degrades to no detail
+      // (S-PRC-6), it does not reject.
+      const enrichment = navigation
+         ? loadItemEnrichment(navigation, type).catch((error) => {
+              // The close's detail is never worth the page: a failed enrichment degrades to no summary and no rows (S-PRC-6).
+              console.error("catalog: the item enrichment failed:", error);
+              return { nextSummary: null, practice: [] };
+           })
+         : null;
       const outline = navigation?.home ? outlineOf(navigation.home.track, navigation.id) : null;
+      // The streamed close is the Suspense boundary's late content; its fallback is the same close already settled
+      // without the summary and rows, so the whole page structure is in the first paint either way.
+      const closeProps = { item: result.data, navigation: navigation! };
+      const belowBody =
+         type === "lesson" && navigation ? (
+            <Suspense fallback={<LessonClose {...closeProps} enrichment={null} />}>
+               <StreamedLessonClose {...closeProps} enrichment={enrichment!} />
+            </Suspense>
+         ) : null;
       return (
          <>
             <PreviewMarker />
             <ReaderShell access="readable" surface={SURFACE[type]} outline={outline} expandWide={type === "lesson"} tools={type === "lesson" ? lessonTools(result.data) : type === "knowledge" ? knowledgeTools(result.data) : undefined}>
-               <Page item={result.data} navigation={navigation} stayOnDeployment={isPreview()} />
+               {type === "lesson" || Page === null ? (
+                  <LessonPage item={result.data} navigation={navigation} belowBody={belowBody} stayOnDeployment={isPreview()} />
+               ) : (
+                  <Page item={result.data} navigation={navigation} stayOnDeployment={isPreview()} />
+               )}
             </ReaderShell>
          </>
       );

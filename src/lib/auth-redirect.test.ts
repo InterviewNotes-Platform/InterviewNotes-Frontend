@@ -14,6 +14,7 @@ describe("safeRedirectPath", () => {
         "/knowledge/chunking-long-inputs",
         "/practice",
         "/pricing",
+      "/account/billing",
         "/prepare",
         "/prepare/new",
         "/prepare/data",

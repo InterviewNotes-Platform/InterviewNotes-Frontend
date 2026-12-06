@@ -93,12 +93,13 @@ describe("/prepare/new access", () => {
         describe("collections", () => {
             const opened = () => mocks.load.mock.calls.map(([collection]) => collection.id);
 
-            it("offers the three registry collections, the level filter on the general one only", async () => {
+            it("offers the four registry collections, the level filter on the general one only", async () => {
                 render(await NewAnswerPage(props()));
                 expect(shown().collections).toEqual([
                     { id: "behavioral", title: "General Behavioral", short: "General", unit: { one: "level", many: "levels" }, levelFilter: true, grouped: false },
                     { id: "amazon", title: "Amazon Leadership Principles", short: "Amazon", unit: { one: "principle", many: "principles" }, levelFilter: false, grouped: true },
                     { id: "google", title: "Googleyness & Leadership", short: "Google", unit: { one: "theme", many: "themes" }, levelFilter: false, grouped: true },
+                    { id: "ml-stories", title: "ML and AI Behavioral Stories", short: "ML stories", unit: { one: "lesson", many: "lessons" }, levelFilter: false, grouped: false },
                 ]);
             });
 

@@ -87,6 +87,18 @@ describe("Continue", () => {
         expect(link).toHaveAttribute("href", "/lessons/dynamic-batching");
     });
 
+    it("keeps Continue pending while the titles are still arriving, then names the item once they do", async () => {
+        const fake = createContinuityFake({ continuity: true, items: { ada: [{ id: LESSON, visited: "2026-11-05T10:00:00Z" }] } });
+        const token = fake.token("ada");
+        const client = createPrepClient({ baseUrl: BASE, getAccessToken: async () => token, fetch: fake.fetch });
+        const view = render(<Continuity apiUrl={BASE} client={client} titles={undefined} />);
+        await waitFor(() => expect(screen.getByRole("heading", { name: "Continue" })).toBeInTheDocument());
+        await act(async () => {});
+        expect(screen.queryByRole("link", { name: /Lesson/ })).not.toBeInTheDocument();
+        view.rerender(<Continuity apiUrl={BASE} client={client} titles={TITLES} />);
+        expect(await screen.findByRole("link", { name: TITLES[LESSON] })).toHaveAttribute("href", "/lessons/dynamic-batching");
+    });
+
     it("says nothing recent is available, not that nothing was visited, when the visited rows are no longer named", async () => {
         setup({ items: { ada: [{ id: "lesson.gone-one", visited: "2026-11-05T12:00:00Z" }] } });
         const card = within(await panel("Continue"));

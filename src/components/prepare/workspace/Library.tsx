@@ -14,7 +14,7 @@ const VOLUME =
 const collectionHref = (id: string, index: number) => (index === 0 ? PREPARE_NEW_HREF : `${PREPARE_NEW_HREF}?collection=${encodeURIComponent(id)}`);
 
 /**
- * Where to begin an answer, as a shelf of volumes (P8-PREP-UX-03): each question collection, and the Story Bank as a fourth,
+ * Where to begin an answer, as a shelf of volumes (P8-PREP-UX-03): each question collection, and then the Story Bank,
  * marked as the reader's own. What each holds comes from the registry alone, so this makes no request and reads no catalog.
  * It shows no count of the reader's answers: the list that would give one is only the newest page.
  */
@@ -26,7 +26,7 @@ export function Library({ collections }: { collections: readonly Pick<Collection
                 <h2 id="library-heading" className="mt-0 mb-1 text-subsection text-foreground">
                     Library
                 </h2>
-                <p className="text-supporting text-muted-foreground">Three question collections and your own Story Bank.</p>
+                <p className="text-supporting text-muted-foreground">Four question collections and your own Story Bank.</p>
             </div>
             <ul className="-mx-4 m-0 flex list-none snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:grid md:grid-cols-2 md:gap-5 md:overflow-visible md:px-0 xl:grid-cols-4">
                 {collections.map(({ id, title, summary }, index) => (
