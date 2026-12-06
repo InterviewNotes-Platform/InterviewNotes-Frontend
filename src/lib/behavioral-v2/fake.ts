@@ -1,0 +1,523 @@
+/**
+ * An in-memory stand-in for the Behavioral V2 routes, shaped as a `fetch` so the real client runs over it. It enforces
+ * the spec invariants it can (BV2-I1/I2 confirmation, I3 inputs, versions, owner-free single-user scope) and answers in
+ * the P7 error envelope. It is not the backend and proves nothing about it; it makes no network call.
+ */
+import type { Story } from "@/lib/prep/types";
+
+import { COMPETENCY_ID } from "./competencies";
+import { fakeCapture, fakeMapping, fakeStoryDraft } from "./fakeAi";
+import { EMPTY_GRAPH, coverageOf, isGrounded, isStale, mappingKey, storiesFor } from "./derive";
+import { toGraphOutRows } from "./graphOut";
+import {
+   CLAIM_KINDS,
+   EXPERIENCE_KINDS,
+   FRAMEWORKS,
+   SENSITIVITIES,
+   type Claim,
+   type Experience,
+   type Graph,
+} from "./types";
+
+type Body = Record<string, unknown>;
+type Issue = { field: string; reason: string };
+export type ClaimRevision = { claim_id: string; claim_version: number; kind: Claim["kind"]; text: string; status: Claim["status"] };
+
+export type FakeApiOptions = {
+   initial?: Graph;
+   /** Deterministic clock; defaults to a fixed start that advances one second per write. */
+   now?: () => string;
+   /** Called with a copy after every successful write (development persistence). */
+   onChange?: (graph: Graph, revisions: ClaimRevision[]) => void;
+   /** Answers an AI action with this error instead of a suggestion (tests and the preview's error states). */
+   aiFailure?: (route: string | undefined) => { status: number; body: unknown } | null;
+   /** Claim history from an earlier run, so undo and export survive a reload. */
+   initialRevisions?: ClaimRevision[];
+};
+
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+const clone = (g: Graph): Graph => structuredClone(g);
+
+export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
+   let graph = clone(options.initial ?? EMPTY_GRAPH);
+   let revisions: ClaimRevision[] = structuredClone(options.initialRevisions ?? []);
+   let tick = 0;
+   let seq = 0;
+   const now = options.now ?? (() => new Date(Date.UTC(2026, 0, 6, 9, 0, tick++)).toISOString());
+   /** Skips IDs already in the graph: a reloaded graph keeps the IDs an earlier fake handed out. */
+   const newId = (prefix: string) => {
+      const taken = new Set([...graph.experiences, ...graph.claims, ...graph.stories].map((r) => r.id));
+      let id: string;
+      do id = `${prefix}-${(++seq).toString().padStart(4, "0")}`;
+      while (taken.has(id));
+      return id;
+   };
+
+   const json = (status: number, body?: unknown) =>
+      new Response(body === undefined ? null : JSON.stringify(body), {
+         status,
+         headers: body === undefined ? {} : { "Content-Type": "application/json" },
+      });
+   const invalid = (fields: Issue[]) => json(422, { code: "validation_error", fields });
+   const conflict = (current: number) => json(409, { code: "version_conflict", current_version: current });
+   const notFound = () => json(404, { code: "not_found" });
+   const changed = (status: number, body?: unknown) => {
+      options.onChange?.(clone(graph), structuredClone(revisions));
+      return json(status, body);
+   };
+
+   function text(body: Body, field: string, max: number, required: boolean, issues: Issue[]): string | undefined {
+      const v = body[field];
+      if (v === undefined) {
+         if (required) issues.push({ field, reason: "required" });
+         return undefined;
+      }
+      if (typeof v !== "string") issues.push({ field, reason: "invalid_value" });
+      else if (required && !v.trim()) issues.push({ field, reason: "required" });
+      else if (v.length > max) issues.push({ field, reason: "too_long" });
+      else return v.trim();
+      return undefined;
+   }
+   function oneOf<T extends string>(body: Body, field: string, values: readonly T[], required: boolean, issues: Issue[]): T | undefined {
+      const v = body[field];
+      if (v === undefined) {
+         if (required) issues.push({ field, reason: "required" });
+         return undefined;
+      }
+      if (typeof v === "string" && (values as readonly string[]).includes(v)) return v as T;
+      issues.push({ field, reason: "invalid_value" });
+      return undefined;
+   }
+   function month(body: Body, field: string, required: boolean, issues: Issue[]): string | null | undefined {
+      const v = body[field];
+      if (v === undefined) {
+         if (required) issues.push({ field, reason: "required" });
+         return undefined;
+      }
+      if (v === null && !required) return null;
+      if (typeof v === "string" && MONTH.test(v)) return v;
+      issues.push({ field, reason: "invalid_format" });
+      return undefined;
+   }
+   const expected = (body: Body) => (typeof body.expected_version === "number" && Number.isInteger(body.expected_version) ? body.expected_version : null);
+   const version = (body: Body) => (typeof body.version === "number" && Number.isInteger(body.version) ? body.version : null);
+
+   function createExperience(body: Body) {
+      const issues: Issue[] = [];
+      const kind = oneOf(body, "kind", EXPERIENCE_KINDS, true, issues);
+      const title = text(body, "title", 200, true, issues);
+      const organization = text(body, "organization", 200, false, issues) ?? "";
+      const started = month(body, "started_on", true, issues);
+      const ended = month(body, "ended_on", false, issues) ?? null;
+      const summary = text(body, "summary", 2000, false, issues) ?? "";
+      if (started && ended && ended < started) issues.push({ field: "ended_on", reason: "invalid_value" });
+      if (issues.length || !kind || !title || !started) return invalid(issues);
+      const row: Experience = {
+         id: newId("exp"),
+         kind,
+         title,
+         organization,
+         started_on: started,
+         ended_on: ended,
+         summary,
+         status: "active",
+         version: 1,
+      };
+      graph.experiences.push(row);
+      return changed(201, row);
+   }
+
+   function updateExperience(row: Experience, body: Body) {
+      const v = expected(body);
+      if (v === null) return invalid([{ field: "expected_version", reason: "required" }]);
+      if (v !== row.version) return conflict(row.version);
+      const issues: Issue[] = [];
+      const kind = oneOf(body, "kind", EXPERIENCE_KINDS, false, issues);
+      const title = body.title === undefined ? undefined : text(body, "title", 200, true, issues);
+      const organization = text(body, "organization", 200, false, issues);
+      const started = month(body, "started_on", false, issues);
+      const ended = month(body, "ended_on", false, issues);
+      const summary = text(body, "summary", 2000, false, issues);
+      const status = oneOf(body, "status", ["active", "archived"] as const, false, issues);
+      const s = started ?? row.started_on;
+      const e = ended === undefined ? row.ended_on : ended;
+      if (e && e < s) issues.push({ field: "ended_on", reason: "invalid_value" });
+      if (issues.length) return invalid(issues);
+      Object.assign(row, {
+         ...(kind && { kind }),
+         ...(title && { title }),
+         ...(organization !== undefined && { organization }),
+         started_on: s,
+         ended_on: e,
+         ...(summary !== undefined && { summary }),
+         ...(status && { status }),
+         version: row.version + 1,
+      });
+      return changed(200, row);
+   }
+
+   function deleteExperience(experienceId: string) {
+      const claims = new Set(graph.claims.filter((c) => c.experience_id === experienceId).map((c) => c.id));
+      graph = {
+         ...graph,
+         experiences: graph.experiences.filter((e) => e.id !== experienceId),
+         claims: graph.claims.filter((c) => !claims.has(c.id)),
+         story_claims: graph.story_claims.filter((l) => !claims.has(l.claim_id)),
+         story_experiences: graph.story_experiences.filter((l) => l.experience_id !== experienceId),
+      };
+      revisions = revisions.filter((r) => !claims.has(r.claim_id));
+      return changed(204);
+   }
+
+   const unknownFields = (body: Body, allowed: readonly string[]): Issue[] =>
+      Object.keys(body)
+         .filter((k) => !allowed.includes(k))
+         .map((field) => ({ field, reason: "unknown_field" }));
+
+   /** Manual capture is confirmed unless `confirm: false`; an `ai_capture` fact is always a suggestion (§6). */
+   function addClaim(experienceId: string, body: Body) {
+      const issues = unknownFields(body, ["kind", "text", "provenance", "sensitivity", "source_excerpt", "confirm"]);
+      const kind = oneOf(body, "kind", CLAIM_KINDS, true, issues);
+      const claimText = text(body, "text", 2000, true, issues);
+      const provenance = oneOf(body, "provenance", ["manual", "ai_capture"] as const, false, issues) ?? "manual";
+      const sensitivity = oneOf(body, "sensitivity", SENSITIVITIES, false, issues) ?? "normal";
+      const excerpt = body.source_excerpt == null ? null : text(body, "source_excerpt", 200, true, issues);
+      // Both post-back refusals name the whole body (backend `3f5fdc7` exchanges 11 and 12).
+      if (provenance === "manual" && body.source_excerpt != null) issues.push({ field: "body", reason: "invalid_value" });
+      if (body.confirm !== undefined && typeof body.confirm !== "boolean") issues.push({ field: "confirm", reason: "invalid_value" });
+      if (provenance === "ai_capture" && body.confirm === true) issues.push({ field: "body", reason: "invalid_value" });
+      if (issues.length || !kind || !claimText) return invalid(issues);
+      const t = now();
+      const confirmed = provenance === "manual" && body.confirm !== false;
+      const row: Claim = {
+         id: newId("clm"),
+         experience_id: experienceId,
+         kind,
+         text: claimText,
+         status: confirmed ? "confirmed" : "suggested",
+         provenance,
+         sensitivity,
+         confirmed_at: confirmed ? t : null,
+         version: 1,
+         source_excerpt: excerpt ?? null,
+      };
+      graph.claims.push(row);
+      return changed(201, row);
+   }
+
+   /** On a suggestion only: confirm (as written or edited) or reject. */
+   /** On a suggestion only: confirm (as written or with edited text) or reject. Body `{decision, expected_version, text?}`. */
+   function decideClaim(row: Claim, body: Body) {
+      const issues = unknownFields(body, ["decision", "text", "expected_version"]);
+      const decision = oneOf(body, "decision", ["confirm", "reject"] as const, true, issues);
+      const edited = text(body, "text", 2000, false, issues);
+      const v = expected(body);
+      if (v === null) issues.push({ field: "expected_version", reason: "required" });
+      if (decision === "reject" && edited !== undefined) issues.push({ field: "text", reason: "unknown_field" });
+      if (issues.length || !decision || v === null) return invalid(issues);
+      if (v !== row.version) return conflict(row.version);
+      if (row.status !== "suggested") return invalid([{ field: "decision", reason: "invalid_value" }]);
+      revisions.push({ claim_id: row.id, claim_version: row.version, kind: row.kind, text: row.text, status: row.status });
+      const t = now();
+      const contentChanged = edited !== undefined && edited !== row.text;
+      Object.assign(row, {
+         status: decision === "confirm" ? "confirmed" : "rejected",
+         text: edited ?? row.text,
+         confirmed_at: decision === "confirm" ? t : null,
+         version: row.version + 1,
+      });
+      // Confirming an unchanged suggestion is not a correction: no story goes stale over it.
+      if (!contentChanged) for (const l of graph.story_claims) if (l.claim_id === row.id) l.claim_version = row.version;
+      return changed(200, row);
+   }
+
+   /** A confirmed fact's correction, body `{expected_version, text}`: one revision row, version + 1; linked stories go stale (spec §2). */
+   function correctClaim(row: Claim, body: Body) {
+      const issues = unknownFields(body, ["text", "expected_version"]);
+      const edited = text(body, "text", 2000, true, issues);
+      const v = expected(body);
+      if (v === null) issues.push({ field: "expected_version", reason: "required" });
+      if (issues.length || v === null || edited === undefined) return invalid(issues);
+      if (v !== row.version) return conflict(row.version);
+      if (row.status !== "confirmed") return invalid([{ field: "status", reason: "invalid_value" }]);
+      revisions.push({ claim_id: row.id, claim_version: row.version, kind: row.kind, text: row.text, status: row.status });
+      Object.assign(row, { text: edited, version: row.version + 1 });
+      return changed(200, row);
+   }
+
+   /** Swaps the fact with its latest revision (spec §2 undo semantics); 422 with no revision. */
+   function undoClaim(row: Claim, body: Body) {
+      const v = expected(body);
+      if (v === null) return invalid([{ field: "expected_version", reason: "required" }]);
+      if (v !== row.version) return conflict(row.version);
+      const latest = revisions.filter((r) => r.claim_id === row.id).sort((a, b) => b.claim_version - a.claim_version)[0];
+      if (!latest) return invalid([{ field: "claim", reason: "invalid_value" }]);
+      if (row.status === "confirmed" && latest.status !== "confirmed" && graph.story_claims.some((l) => l.claim_id === row.id))
+         return invalid([{ field: "status", reason: "linked" }]);
+      revisions.push({ claim_id: row.id, claim_version: row.version, kind: row.kind, text: row.text, status: row.status });
+      const t = now();
+      Object.assign(row, {
+         kind: latest.kind,
+         text: latest.text,
+         status: latest.status,
+         confirmed_at: latest.status === "confirmed" ? (row.confirmed_at ?? t) : null,
+         version: row.version + 1,
+      });
+      return changed(200, row);
+   }
+
+   function storyBody(body: Body, partial: boolean, issues: Issue[]) {
+      const title = body.title === undefined && partial ? undefined : text(body, "title", 200, true, issues);
+      const framework = oneOf(body, "framework", ["star", "free_form"] as const, !partial, issues);
+      const notes = text(body, "notes", 20_000, false, issues);
+      const year = body.year;
+      if (year !== undefined && year !== null && !(typeof year === "number" && Number.isInteger(year) && year >= 1900 && year <= 2100)) {
+         issues.push({ field: "year", reason: "invalid_value" });
+      }
+      const fields = body.fields;
+      if (fields !== undefined) {
+         const ok =
+            typeof fields === "object" &&
+            fields !== null &&
+            Object.entries(fields).every(([k, v]) => ["situation", "task", "action", "result"].includes(k) && typeof v === "string" && v.length <= 5000);
+         if (!ok) issues.push({ field: "fields", reason: "invalid_value" });
+      }
+      const tags = body.tags;
+      if (tags !== undefined && !(Array.isArray(tags) && tags.every((t) => typeof t === "string"))) issues.push({ field: "tags", reason: "invalid_value" });
+      return {
+         ...(title !== undefined && { title }),
+         ...(framework && { framework }),
+         ...(notes !== undefined && { notes }),
+         ...(year !== undefined && { year: year as number | null }),
+         ...(fields !== undefined && { fields: fields as Story["fields"] }),
+         ...(tags !== undefined && { tags: tags as string[] }),
+      };
+   }
+
+   const ids = (v: unknown) => (Array.isArray(v) && v.every((x) => typeof x === "string") ? [...new Set(v as string[])] : null);
+
+   /**
+    * Replaces a story's links. Each newly linked fact is pinned at its current version; a fact that stays linked keeps
+    * its pin, so editing links never marks a stale story reviewed (contract question: the spec says "each fact is pinned
+    * at its current version").
+    */
+   function setStoryGraph(storyId: string, body: Body) {
+      const issues = unknownFields(body, ["experience_ids", "claim_ids"]);
+      const experienceIds = ids(body.experience_ids);
+      const claimIds = ids(body.claim_ids);
+      if (!experienceIds) issues.push({ field: "experience_ids", reason: "invalid_value" });
+      if (!claimIds) issues.push({ field: "claim_ids", reason: "invalid_value" });
+      if (issues.length || !experienceIds || !claimIds) return invalid(issues);
+      if (experienceIds.some((e) => !graph.experiences.some((x) => x.id === e))) return notFound();
+      const claims = claimIds.map((c) => graph.claims.find((x) => x.id === c));
+      if (claims.some((c) => !c)) return notFound();
+      // R-50 (spec §6): only confirmed facts can be linked.
+      if (claims.some((c) => c!.status !== "confirmed")) return invalid([{ field: "claim_ids", reason: "not_confirmed" }]);
+      const before = new Map(graph.story_claims.filter((l) => l.story_id === storyId).map((l) => [l.claim_id, l.claim_version]));
+      graph.story_claims = [
+         ...graph.story_claims.filter((l) => l.story_id !== storyId),
+         ...claims.map((c, position) => ({ story_id: storyId, claim_id: c!.id, claim_version: before.get(c!.id) ?? c!.version, position })),
+      ];
+      graph.story_experiences = [...graph.story_experiences.filter((l) => l.story_id !== storyId), ...experienceIds.map((experience_id) => ({ story_id: storyId, experience_id }))];
+      return changed(204);
+   }
+
+   function addMapping(storyId: string, body: Body) {
+      const issues = unknownFields(body, ["framework", "competency_id", "strength", "origin"]);
+      const framework = oneOf(body, "framework", FRAMEWORKS, true, issues);
+      const cid = typeof body.competency_id === "string" && COMPETENCY_ID.test(body.competency_id) ? body.competency_id : null;
+      if (!cid) issues.push({ field: "competency_id", reason: "invalid_format" });
+      const origin = oneOf(body, "origin", ["user", "suggested"] as const, false, issues) ?? "user";
+      const strength = oneOf(body, "strength", ["primary", "supporting"] as const, origin === "user", issues) ?? "primary";
+      if (issues.length || !framework || !cid) return invalid(issues);
+      const existing = graph.mappings.find((m) => m.story_id === storyId && m.framework === framework && m.competency_id === cid);
+      if (origin === "suggested") {
+         if (existing) return changed(200, existing);
+         graph.mappings.push({ story_id: storyId, framework, competency_id: cid, strength, origin, accepted: false });
+         return changed(201, graph.mappings.at(-1));
+      }
+      // A user post onto a suggestion accepts it and keeps its origin (backend `3f5fdc7` exchange 19).
+      const accepting = existing && !existing.accepted;
+      if (existing) Object.assign(existing, { strength, accepted: true });
+      else graph.mappings.push({ story_id: storyId, framework, competency_id: cid, strength, origin: "user", accepted: true });
+      return changed(existing && !accepting ? 200 : 201, existing ?? graph.mappings.at(-1));
+   }
+
+   function exportDocument() {
+      const { experiences, claims, story_experiences, story_claims, story_questions, stories, mappings } = graph;
+      const v2 = { experiences, claims, story_experiences, story_claims, competency_mappings: mappings, story_questions, claim_revisions: revisions };
+      const nonEmpty = Object.values(v2).some((rows) => rows.length);
+      return { format_version: nonEmpty ? 2 : 1, exported_at: now(), preference: null, stories, answers: [], links: [], ai_consent: [], ...(nonEmpty && { behavioral_v2: v2 }) };
+   }
+
+   /** `GET /graph` as the backend sends it, with `stale`, `grounded` and `coverage` from the shared derivations. */
+   function graphOut() {
+      const rows = toGraphOutRows(graph);
+      const mapped = new Map(graph.mappings.filter((m) => m.accepted).map((m) => [mappingKey(m), m]));
+      return {
+         ...rows,
+         stories: rows.stories.map((s) => ({ ...s, stale: isStale(graph, s.story_id), grounded: isGrounded(graph, s.story_id) })),
+         coverage: [...mapped.values()].map(({ framework, competency_id }) => {
+            const c = { framework, id: competency_id };
+            return { framework, competency_id, status: coverageOf(graph, c), story_ids: storiesFor(graph, c).map((x) => x.id) };
+         }),
+      };
+   }
+
+   async function handle(method: string, path: string, body: Body, query: URLSearchParams): Promise<Response> {
+      const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
+      const [a, b, c, d, e] = parts;
+
+      if (method === "GET" && a === "graph" && parts.length === 1) return json(200, graphOut());
+      if (method === "GET" && a === "stories" && parts.length === 1) {
+         const limit = Number(query.get("limit") ?? 50);
+         const offset = Number(query.get("offset") ?? 0);
+         return json(200, { items: graph.stories.slice(offset, offset + limit), total: graph.stories.length, limit, offset });
+      }
+      if (method === "GET" && a === "export" && parts.length === 1) return json(200, exportDocument());
+      if (method === "POST" && a === "delete-all" && parts.length === 1) {
+         if (body.confirm !== "delete-all") return invalid([{ field: "confirm", reason: "invalid_value" }]);
+         // P7 counts only for now (WS4 answer Q8); graph rows go in the same transaction.
+         const deleted = { stories: graph.stories.length, answers: 0, links: 0, preference: false };
+         graph = clone(EMPTY_GRAPH);
+         revisions = [];
+         return changed(200, { deleted });
+      }
+
+      if (a === "ai" && method === "POST" && parts.length === 2) {
+         const failure = options.aiFailure?.(b);
+         if (failure) return json(failure.status, failure.body);
+         const result = b === "capture" ? fakeCapture(body) : b === "story-from-claims" ? fakeStoryDraft(body) : b === "map-competencies" ? fakeMapping(body) : null;
+         if (!result) return notFound();
+         return "issues" in result ? invalid(result.issues) : json(200, result.ok);
+      }
+
+      if (a === "experiences") {
+         if (parts.length === 1 && method === "POST") return createExperience(body);
+         const row = graph.experiences.find((x) => x.id === b);
+         if (!row) return notFound();
+         if (parts.length === 2 && method === "PATCH") return updateExperience(row, body);
+         if (parts.length === 2 && method === "DELETE") return deleteExperience(row.id);
+         if (parts.length === 3 && c === "claims" && method === "POST") return addClaim(row.id, body);
+      }
+
+      if (a === "claims" && parts.length === 3 && method === "POST") {
+         const row = graph.claims.find((x) => x.id === b);
+         if (!row) return notFound();
+         if (c === "decision") return decideClaim(row, body);
+         if (c === "correct") return correctClaim(row, body);
+         if (c === "undo") return undoClaim(row, body);
+      }
+
+      if (a === "stories") {
+         if (parts.length === 1 && method === "POST") {
+            const issues: Issue[] = [];
+            const fields = storyBody(body, false, issues);
+            if (issues.length) return invalid(issues);
+            const t = now();
+            const row: Story = {
+               id: newId("sty"),
+               title: fields.title ?? "",
+               framework: fields.framework ?? "star",
+               notes: fields.notes ?? "",
+               year: fields.year ?? null,
+               fields: fields.fields ?? {},
+               tags: fields.tags ?? [],
+               answer_ids: [],
+               created_at: t,
+               updated_at: t,
+               version: 1,
+            };
+            graph.stories.push(row);
+            return changed(201, row);
+         }
+         const story = graph.stories.find((s) => s.id === b);
+         if (!story) return notFound();
+         if (parts.length === 2 && method === "PATCH") {
+            const v = version(body);
+            if (v === null) return invalid([{ field: "version", reason: "required" }]);
+            if (v !== story.version) return conflict(story.version);
+            const issues: Issue[] = [];
+            const fields = storyBody(body, true, issues);
+            if (!Object.keys(fields).length) issues.push({ field: "body", reason: "required" });
+            if (issues.length) return invalid(issues);
+            Object.assign(story, fields, { version: story.version + 1, updated_at: now() });
+            return changed(200, story);
+         }
+         if (parts.length === 2 && method === "DELETE") {
+            graph = {
+               ...graph,
+               stories: graph.stories.filter((s) => s.id !== story.id),
+               story_claims: graph.story_claims.filter((l) => l.story_id !== story.id),
+               story_experiences: graph.story_experiences.filter((l) => l.story_id !== story.id),
+               mappings: graph.mappings.filter((m) => m.story_id !== story.id),
+               story_questions: graph.story_questions.filter((q) => q.story_id !== story.id),
+            };
+            return changed(204);
+         }
+         if (c === "graph" && parts.length === 3 && method === "PUT") return setStoryGraph(story.id, body);
+         if (c === "review" && parts.length === 3 && method === "POST") {
+            for (const l of graph.story_claims) {
+               if (l.story_id === story.id) l.claim_version = graph.claims.find((x) => x.id === l.claim_id)?.version ?? l.claim_version;
+            }
+            return changed(204);
+         }
+         if (c === "mappings") {
+            if (parts.length === 3 && method === "POST") return addMapping(story.id, body);
+            const row = graph.mappings.find((m) => m.story_id === story.id && m.framework === d && m.competency_id === e);
+            if (!row) return notFound();
+            if (parts.length === 6 && parts[5] === "accept" && method === "POST") {
+               row.accepted = true;
+               return changed(200, row);
+            }
+            if (parts.length === 5 && method === "DELETE") {
+               graph.mappings = graph.mappings.filter((m) => m !== row);
+               return changed(204);
+            }
+         }
+         if (c === "questions") {
+            if (parts.length === 3 && method === "POST") {
+               const issues = unknownFields(body, ["content_id", "question_id", "question_snapshot"]);
+               const contentId = text(body, "content_id", 200, true, issues);
+               const questionId = typeof body.question_id === "string" && COMPETENCY_ID.test(body.question_id) ? body.question_id : null;
+               if (!questionId) issues.push({ field: "question_id", reason: "invalid_format" });
+               const snapshot = text(body, "question_snapshot", 2000, true, issues);
+               if (issues.length || !contentId || !questionId || !snapshot) return invalid(issues);
+               const existing = graph.story_questions.find((q) => q.story_id === story.id && q.content_id === contentId && q.question_id === questionId);
+               if (existing) return json(201, existing);
+               const row = { story_id: story.id, content_id: contentId, question_id: questionId, question_snapshot: snapshot };
+               graph.story_questions.push(row);
+               return changed(201, row);
+            }
+            if (parts.length === 5 && method === "DELETE") {
+               const before = graph.story_questions.length;
+               graph.story_questions = graph.story_questions.filter((q) => !(q.story_id === story.id && q.content_id === d && q.question_id === e));
+               return graph.story_questions.length === before ? notFound() : changed(204);
+            }
+         }
+      }
+      return notFound();
+   }
+
+   const fakeFetch: typeof fetch = async (input, init) => {
+      const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, "http://fake.local");
+      const prefix = "/me/prep";
+      if (!url.pathname.startsWith(prefix)) return notFound();
+      const headers = new Headers(init?.headers);
+      if (!headers.get("Authorization")?.startsWith("Bearer ")) return json(401, { code: "unauthenticated" });
+      let body: Body = {};
+      if (typeof init?.body === "string") {
+         try {
+            const parsed: unknown = JSON.parse(init.body);
+            if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) body = parsed as Body;
+         } catch {
+            return invalid([{ field: "body", reason: "invalid_format" }]);
+         }
+      }
+      return handle((init?.method ?? "GET").toUpperCase(), url.pathname.slice(prefix.length), body, url.searchParams);
+   };
+
+   return { fetch: fakeFetch, snapshot: () => clone(graph) };
+}
+
+export type FakeBehavioralApi = ReturnType<typeof createFakeBehavioralApi>;

@@ -1,0 +1,289 @@
+import { describe, expect, it, vi } from "vitest";
+import { captureSuggestions, suggestMappings } from "./capture";
+import graphOutSample from "./graphout-sample.json";
+import { createBehavioralClient } from "./client";
+import { coverageOf, deletionImpact, groundingGaps, isGrounded, isStale, prepFacts, readiness } from "./derive";
+import { createFakeBehavioralApi } from "./fake";
+import { sampleGraph } from "./fixture";
+import { GENERAL_COMPETENCIES, stemOf } from "./competencies";
+import type { Graph } from "./types";
+
+function setup(initial?: Graph) {
+   const api = createFakeBehavioralApi({ initial });
+   const fetch = vi.fn(api.fetch);
+   const client = createBehavioralClient({ baseUrl: "http://fake.local/", getAccessToken: async () => "t", fetch });
+   return { api, client, fetch };
+}
+const ok = <T,>(r: { status: string; data?: T }): T => {
+   expect(r.status).toBe("ok");
+   return r.data as T;
+};
+
+describe("Behavioral V2 client over the fake", () => {
+   it("sends a bearer token to /me/prep paths with no-store and no cookies; never calls the network", async () => {
+      const real = vi.spyOn(globalThis, "fetch");
+      const { client, fetch } = setup();
+      ok(await client.getGraph());
+      const [url, init] = fetch.mock.calls[0];
+      expect(url).toBe("http://fake.local/me/prep/graph");
+      expect(init).toMatchObject({ method: "GET", cache: "no-store", credentials: "omit" });
+      expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer t");
+      expect(real).not.toHaveBeenCalled();
+      real.mockRestore();
+   });
+
+   it("sends nothing without a token", async () => {
+      const api = createFakeBehavioralApi();
+      const fetch = vi.fn(api.fetch);
+      const client = createBehavioralClient({ baseUrl: "http://x", getAccessToken: async () => null, fetch });
+      expect(await client.getGraph()).toEqual({ status: "unauthenticated" });
+      expect(fetch).not.toHaveBeenCalled();
+   });
+
+   it("treats a malformed body as unavailable, not success", async () => {
+      const client = createBehavioralClient({ baseUrl: "http://x", getAccessToken: async () => "t", fetch: async () => new Response(JSON.stringify({ experiences: "no" }), { status: 200 }) });
+      expect(await client.getGraph()).toEqual({ status: "unavailable", cause: "malformed" });
+   });
+
+   it("saves manual facts confirmed unless confirm is false; a client cannot set status", async () => {
+      const { client, api } = setup();
+      ok(await client.createExperience({ kind: "role", title: "Role", started_on: "2024-01" }));
+      const exp = api.snapshot().experiences[0];
+      ok(await client.addClaim(exp.id, { kind: "action", text: "I did a thing." }));
+      ok(await client.addClaim(exp.id, { kind: "result", text: "It got faster.", confirm: false }));
+      const [manual, held] = api.snapshot().claims;
+      expect(manual).toMatchObject({ status: "confirmed", provenance: "manual" });
+      expect(manual.confirmed_at).not.toBeNull();
+      expect(held).toMatchObject({ status: "suggested", provenance: "manual", confirmed_at: null });
+      const forced = await client.addClaim(exp.id, { kind: "result", text: "x", ...({ status: "confirmed", provenance: "ai_capture" } as object) });
+      expect(forced.status).toBe("invalid");
+   });
+
+   it("saves ai_capture facts as suggestions with their excerpt; only /decision confirms them", async () => {
+      const { client, api } = setup();
+      ok(await client.createExperience({ kind: "role", title: "Role", started_on: "2024-01" }));
+      const exp = api.snapshot().experiences[0];
+      const quote = "we cut p99 from 900 to 300";
+      ok(await client.addClaim(exp.id, { kind: "metric", text: "p99 dropped to 300 ms.", provenance: "ai_capture", source_excerpt: quote }));
+      expect(api.snapshot().claims[0]).toMatchObject({ status: "suggested", provenance: "ai_capture", source_excerpt: quote, confirmed_at: null });
+      expect((await client.addClaim(exp.id, { kind: "metric", text: "x y", provenance: "ai_capture", confirm: true })).status).toBe("invalid");
+      expect((await client.addClaim(exp.id, { kind: "metric", text: "x y", source_excerpt: quote })).status).toBe("invalid");
+      expect((await client.addClaim(exp.id, { kind: "metric", text: "x y", provenance: "ai_capture", source_excerpt: "z".repeat(201) })).status).toBe("invalid");
+      ok(await client.addClaim(exp.id, { kind: "action", text: "Typed by hand." }));
+      expect(api.snapshot().claims[1]).toMatchObject({ status: "confirmed", provenance: "manual", source_excerpt: null });
+   });
+
+   it("refuses to undo a confirmation a story pins (422 status/linked)", async () => {
+      const { client, api } = setup(sampleGraph());
+      ok(await client.decideClaim("clm-s3", { decision: "confirm", expected_version: 1 }));
+      ok(await client.setStoryGraph("sty-sample-migration", { experience_ids: ["exp-sample-migration"], claim_ids: ["clm-s1", "clm-s2", "clm-s3"] }));
+      const refused = await client.undoClaim("clm-s3", 2);
+      expect(refused).toEqual({ status: "invalid", fields: [{ field: "status", reason: "linked" }] });
+      ok(await client.setStoryGraph("sty-sample-migration", { experience_ids: ["exp-sample-migration"], claim_ids: ["clm-s1", "clm-s2"] }));
+      ok(await client.undoClaim("clm-s3", 2));
+      expect(api.snapshot().claims.find((c) => c.id === "clm-s3")?.status).toBe("suggested");
+   });
+
+   it("saves a suggested mapping unaccepted and never overwrites an existing one", async () => {
+      const { client, api } = setup(sampleGraph());
+      const story = "sty-sample-migration";
+      ok(await client.addMapping(story, { framework: "amazon_lp", competency_id: "alp-dive-deep", origin: "suggested" }));
+      const find = () => api.snapshot().mappings.filter((m) => m.story_id === story && m.competency_id === "alp-dive-deep");
+      expect(find()).toEqual([expect.objectContaining({ origin: "suggested", accepted: false })]);
+      ok(await client.addMapping(story, { framework: "amazon_lp", competency_id: "alp-dive-deep", strength: "primary", origin: "suggested" }));
+      expect(find()).toEqual([expect.objectContaining({ origin: "suggested", accepted: false, strength: "primary" })]);
+      ok(await client.acceptMapping(story, "amazon_lp", "alp-dive-deep"));
+      expect(find()[0].accepted).toBe(true);
+   });
+
+   it("decides only suggestions with expected_version; a stale version conflicts", async () => {
+      const { client, api, fetch } = setup(sampleGraph());
+      ok(await client.decideClaim("clm-s3", { decision: "confirm", expected_version: 1, text: "Edited text." }));
+      expect(JSON.parse(String(fetch.mock.calls.at(-1)?.[1]?.body))).toEqual({ decision: "confirm", expected_version: 1, text: "Edited text." });
+      expect(fetch.mock.calls.at(-1)?.[0]).toBe("http://fake.local/me/prep/claims/clm-s3/decision");
+      expect(api.snapshot().claims.find((c) => c.id === "clm-s3")).toMatchObject({ status: "confirmed", text: "Edited text.", version: 2 });
+      expect(await client.decideClaim("clm-s3", { decision: "reject", expected_version: 1 })).toEqual({ status: "conflict", currentVersion: 2 });
+      expect((await client.decideClaim("clm-s3", { decision: "reject", expected_version: 2 })).status).toBe("invalid");
+      ok(await client.decideClaim("clm-s4", { decision: "reject", expected_version: 1 }));
+      expect(api.snapshot().claims.find((c) => c.id === "clm-s4")).toMatchObject({ status: "rejected", confirmed_at: null });
+   });
+
+   it("corrects a confirmed fact and undoes one step by swapping (spec §2 example)", async () => {
+      const { client, api } = setup(sampleGraph());
+      const text = () => api.snapshot().claims.find((c) => c.id === "clm-s1");
+      expect((await client.undoClaim("clm-s1", 1)).status).toBe("invalid");
+      const original = text()!.text;
+      ok(await client.correctClaim("clm-s1", { expected_version: 1, text: "B" }));
+      expect(text()).toMatchObject({ text: "B", version: 2 });
+      ok(await client.undoClaim("clm-s1", 2));
+      expect(text()).toMatchObject({ text: original, version: 3, status: "confirmed" });
+      ok(await client.undoClaim("clm-s1", 3));
+      expect(text()).toMatchObject({ text: "B", version: 4 });
+      expect((await client.correctClaim("clm-s3", { expected_version: 1, text: "x" })).status).toBe("invalid");
+   });
+
+   it("validates experiences", async () => {
+      const { client } = setup();
+      const r = await client.createExperience({ kind: "role", title: " ", started_on: "2024-13" });
+      expect(r).toEqual({ status: "invalid", fields: [{ field: "title", reason: "required" }, { field: "started_on", reason: "invalid_format" }] });
+   });
+
+   it("grounds a story only on confirmed facts with a result; a corrected fact makes it stale until reviewed", async () => {
+      const { client, fetch } = setup(sampleGraph());
+      let g = ok(await client.getGraph());
+      expect(isGrounded(g, "sty-sample-migration")).toBe(true);
+      expect(isGrounded(g, "sty-sample-vendor")).toBe(false);
+      const linked = g.story_claims.filter((l) => l.story_id === "sty-sample-migration").map((l) => l.claim_id);
+      ok(await client.correctClaim("clm-s2", { expected_version: 1, text: "p99 dropped to 310 ms." }));
+      g = ok(await client.getGraph());
+      expect(isStale(g, "sty-sample-migration")).toBe(true);
+      expect(coverageOf(g, { framework: "general", id: "ownership" })).toBe("gap");
+      ok(await client.setStoryGraph("sty-sample-migration", { experience_ids: ["exp-sample-migration"], claim_ids: [...linked, "clm-s5"] }));
+      expect(fetch.mock.calls.at(-1)?.[0]).toBe("http://fake.local/me/prep/stories/sty-sample-migration/graph");
+      g = ok(await client.getGraph());
+      expect(isStale(g, "sty-sample-migration")).toBe(true);
+      expect(await client.setStoryGraph("sty-sample-migration", { experience_ids: [], claim_ids: ["clm-s3"] })).toEqual({
+         status: "invalid",
+         fields: [{ field: "claim_ids", reason: "not_confirmed" }],
+      });
+      expect((await client.setStoryGraph("sty-sample-migration", { experience_ids: [], claim_ids: ["clm-nope"] })).status).toBe("notFound");
+      ok(await client.reviewStory("sty-sample-migration"));
+      expect(isStale(ok(await client.getGraph()), "sty-sample-migration")).toBe(false);
+      expect((await client.setStoryGraph("sty-sample-migration", { experience_ids: [], claim_ids: ["clm-s6"] })).status).toBe("invalid");
+   });
+
+   it("fake: new IDs skip ones a reloaded graph already holds; history survives a reload and leaves with its experience", async () => {
+      const seen: { revisions: unknown[] }[] = [];
+      const first = createFakeBehavioralApi({ initial: sampleGraph(), onChange: (_g, revisions) => seen.push({ revisions }) });
+      const c1 = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: first.fetch });
+      ok(await c1.createExperience({ kind: "role", title: "Role", started_on: "2024-01" }));
+      const made = first.snapshot().experiences.find((e) => e.title === "Role")!;
+      ok(await c1.correctClaim("clm-s1", { expected_version: 1, text: "B" }));
+
+      const reloaded = createFakeBehavioralApi({ initial: first.snapshot(), initialRevisions: seen.at(-1)!.revisions as never });
+      const c2 = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: reloaded.fetch });
+      ok(await c2.createExperience({ kind: "role", title: "Role 2", started_on: "2024-02" }));
+      expect(new Set(reloaded.snapshot().experiences.map((e) => e.id)).size).toBe(reloaded.snapshot().experiences.length);
+      expect(reloaded.snapshot().experiences.find((e) => e.title === "Role 2")?.id).not.toBe(made.id);
+      ok(await c2.undoClaim("clm-s1", 2));
+      expect(reloaded.snapshot().claims.find((c) => c.id === "clm-s1")?.text).toBe("I owned the cut-over plan and ran the dual-write rollout.");
+
+      ok(await c2.correctClaim("clm-s1", { expected_version: 3, text: "C" }));
+      ok(await c2.deleteExperience("exp-sample-migration"));
+      const doc = ok(await c2.exportJson()) as unknown as { behavioral_v2: { claim_revisions: { claim_id: string }[] } };
+      expect(doc.behavioral_v2.claim_revisions.filter((r) => r.claim_id === "clm-s1")).toEqual([]);
+   });
+
+   it("parses the backend GraphOut sample, joins P7 story rows, and derives the same stale/grounded/coverage", async () => {
+      const story = { ...sampleGraph().stories[0], id: graphOutSample.stories[0].story_id, title: graphOutSample.stories[0].title };
+      const respond = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+      const fetch = vi.fn(async (input: RequestInfo | URL) => {
+         const url = new URL(String(input));
+         if (url.pathname === "/me/prep/graph") return respond(graphOutSample);
+         if (url.pathname === "/me/prep/stories") return respond({ items: [story], total: 1, limit: 100, offset: 0 });
+         return new Response(null, { status: 404 });
+      });
+      const client = createBehavioralClient({ baseUrl: "https://api.test", getAccessToken: async () => "t", fetch });
+      const g = ok(await client.getGraph());
+      expect(g.claims.map((c) => c.status)).toEqual(["confirmed", "confirmed", "rejected"]);
+      expect(g.story_claims.map((l) => [l.claim_version, l.position])).toEqual([[2, 0], [1, 1]]);
+      expect(g.story_questions[0]).toMatchObject({ story_id: story.id, question_snapshot: "Tell me about a time you were stuck." });
+      const out = graphOutSample.stories[0];
+      expect(isStale(g, story.id)).toBe(out.stale);
+      expect(isGrounded(g, story.id)).toBe(out.grounded);
+      expect(coverageOf(g, { framework: "amazon_lp", id: "alp-ownership" })).toBe(graphOutSample.coverage[0].status);
+
+      expect(groundingGaps(g, story.id)).toEqual([]);
+
+      // The server is the authority: where it disagrees with what the rows would derive, the UI shows the server's answer.
+      const disagree = structuredClone(graphOutSample);
+      disagree.stories[0].grounded = false;
+      disagree.stories[0].stale = false;
+      disagree.coverage[0] = { ...disagree.coverage[0], status: "thin", story_ids: [story.id] as never[] };
+      fetch.mockImplementationOnce(async () => respond(disagree));
+      const d = ok(await client.getGraph());
+      expect(isGrounded(d, story.id)).toBe(false);
+      expect(isStale(d, story.id)).toBe(false);
+      expect(groundingGaps(d, story.id)).toEqual(["Not counted as grounded by the service yet. Reload to check again."]);
+      expect(coverageOf(d, { framework: "amazon_lp", id: "alp-ownership" })).toBe("thin");
+      expect(readiness(d, [{ framework: "amazon_lp", id: "alp-ownership", label: "Ownership" }], "amazon_lp").rows[0].stories.map((x) => x.id)).toEqual([story.id]);
+
+      const tz = structuredClone(graphOutSample);
+      tz.experiences[0].claims[0].confirmed_at = "2026-12-04T10:40:27.590338+00:00";
+      fetch.mockImplementationOnce(async () => respond(tz));
+      expect((await client.getGraph()).status).toBe("ok");
+      const moved = structuredClone(graphOutSample);
+      moved.experiences[0].claims[0].experience_id = "elsewhere";
+      fetch.mockImplementationOnce(async () => respond(moved));
+      expect(await client.getGraph()).toEqual({ status: "unavailable", cause: "malformed" });
+   });
+
+   it("counts only accepted mappings on grounded stories toward coverage", async () => {
+      const { client, fetch } = setup(sampleGraph());
+      const own = { framework: "general" as const, id: "ownership" };
+      const tech = { framework: "general" as const, id: "technical-judgment" };
+      let g = ok(await client.getGraph());
+      expect(coverageOf(g, own)).toBe("thin");
+      expect(coverageOf(g, tech)).toBe("gap");
+      ok(await client.acceptMapping("sty-sample-migration", "general", "technical-judgment"));
+      expect(fetch.mock.calls.at(-1)?.[0]).toBe("http://fake.local/me/prep/stories/sty-sample-migration/mappings/general/technical-judgment/accept");
+      ok(await client.addMapping("sty-sample-migration", { framework: "general", competency_id: "communication", strength: "supporting" }));
+      g = ok(await client.getGraph());
+      expect(coverageOf(g, tech)).toBe("thin");
+      expect(g.mappings.find((m) => m.competency_id === "communication")).toMatchObject({ origin: "user", accepted: true });
+      expect(readiness(g, GENERAL_COMPETENCIES, "general")).toMatchObject({ thin: 3, covered: 0 });
+      ok(await client.deleteMapping("sty-sample-migration", "general", "communication"));
+      expect((await client.addMapping("sty-sample-migration", { framework: "general", competency_id: "Ownership", strength: "primary" })).status).toBe("invalid");
+   });
+
+   it("keeps confidential facts out of prep unless asked", () => {
+      const g = sampleGraph();
+      expect(prepFacts(g, "sty-sample-vendor", false)).toEqual({ shown: [], hidden: 1 });
+      expect(prepFacts(g, "sty-sample-vendor", true).shown).toHaveLength(1);
+   });
+
+   it("deletes an experience with its facts and links; stories survive", async () => {
+      const { client } = setup(sampleGraph());
+      expect(deletionImpact(sampleGraph(), "exp-sample-migration")).toEqual({ claims: 3, stories: 1 });
+      ok(await client.deleteExperience("exp-sample-migration"));
+      const g = ok(await client.getGraph());
+      expect(g.stories).toHaveLength(2);
+      expect(g.claims.some((c) => c.experience_id === "exp-sample-migration")).toBe(false);
+      expect(g.story_claims.some((l) => l.claim_id === "clm-s1")).toBe(false);
+   });
+
+   it("links questions by P7 identity; exports through the P7 document and deletes everything through P7 delete-all", async () => {
+      const { client, fetch } = setup(sampleGraph());
+      ok(await client.addQuestion("sty-sample-migration", { content_id: "lesson.amazon-leadership-principles", question_id: "alp-ownership-01", question_snapshot: "Tell me about a time you took on something outside your role." }));
+      expect(ok(await client.getGraph()).story_questions).toHaveLength(1);
+      const doc = ok(await client.exportJson());
+      expect(fetch.mock.calls.at(-1)?.[0]).toBe("http://fake.local/me/prep/export?format=json");
+      expect(doc).toMatchObject({ format_version: 2, behavioral_v2: { experiences: expect.any(Array), competency_mappings: expect.any(Array), claim_revisions: [], story_questions: expect.any(Array) } });
+      const d = ok(await client.deleteAll());
+      expect(d.deleted).toMatchObject({ stories: 2 });
+      expect(ok(await client.getGraph()).experiences).toEqual([]);
+   });
+});
+
+describe("offline capture and mapping helpers", () => {
+   it("only splits the user's own sentences into unconfirmed suggestions", () => {
+      const s = captureSuggestions("I moved the queue. Latency dropped by 40%.\nok", true);
+      expect(s.map((x) => x.text)).toEqual(["I moved the queue.", "Latency dropped by 40%."]);
+      expect(s.every((x) => x.confirm === false && x.sensitivity === "confidential")).toBe(true);
+      expect(s[1].kind).toBe("metric");
+   });
+
+   it("hints mappings from confirmed, non-confidential facts only", () => {
+      const g = sampleGraph();
+      const claims = g.claims.filter((c) => ["clm-s1", "clm-s2", "clm-s5"].includes(c.id));
+      const out = suggestMappings(claims, GENERAL_COMPETENCIES, new Set(["general:ownership"]));
+      expect(out.length).toBeGreaterThan(0);
+      expect(out.every((m) => m.framework === "general" && m.strength === "supporting")).toBe(true);
+      expect(suggestMappings(claims.filter((c) => c.sensitivity === "confidential"), GENERAL_COMPETENCIES, new Set())).toEqual([]);
+   });
+
+   it("derives stable IDs from question stems", () => {
+      expect(stemOf(["alp-ownership-01", "alp-ownership-02"])).toBe("alp-ownership");
+      expect(stemOf(["a-01", "b-01"])).toBeNull();
+   });
+});

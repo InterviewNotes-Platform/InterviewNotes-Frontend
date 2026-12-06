@@ -1,0 +1,986 @@
+{
+  "generated_from": "backend 3f5fdc7 (ws4/l1-postback, tree 0cab8a7), by running the real routes on in-memory SQLite with the deterministic fake provider; every response below is the exact body the route returned",
+  "flag": "NEXT_PUBLIC_BEHAVIORAL_V2_ENABLED stays off; backend BEHAVIORAL_V2_ENABLED/BEHAVIORAL_V2_AI_PROVIDER default off",
+  "rules": [
+    "POST /me/prep/experiences/{id}/claims: provenance manual (default) | ai_capture; other values 422 (later levels).",
+    "source_excerpt: 1-200 chars, ai_capture only (manual + excerpt is 422); stored and returned on ClaimOut (null for manual).",
+    "ai_capture facts are always saved suggested; confirm:true is 422. Manual facts are confirmed unless confirm:false.",
+    "Model-level refusals (confirm:true on AI, excerpt on manual) answer 422 validation_error with fields [{field:'body', reason}] (see 11, 12); field-level ones name the field (13, 14).",
+    "Only POST /claims/{id}/decision confirms. Confirming with edited text keeps provenance and excerpt and records a revision; undo returns the fact to suggested (4, 5).",
+    "Undo never un-confirms a fact a story pins: 422 fields [{field:'status', reason:'linked'}] (10).",
+    "PUT /stories/{id}/graph links confirmed facts only: 422 fields [{field:'claim_ids', reason:'not_confirmed'}] (8).",
+    "Mappings: origin user (default) is accepted at once and accepts an existing suggestion keeping its origin (19); origin suggested is 201 accepted:false and counts only after accept (15, 17); a suggested post onto an existing mapping is 200 unchanged (16); declining is DELETE (20).",
+    "AI capture source_excerpt is capped at 200 and quotes the capture text verbatim (whitespace-normalised); the fake cuts at word boundaries (1).",
+    "Every response is Cache-Control: private, no-store."
+  ],
+  "schemas": {
+    "ClaimCreate": {
+      "additionalProperties": false,
+      "description": "Manual capture: the owner typed the fact, so it is saved `confirmed` (spec \u00a76) unless `confirm` is false.\n\nA client-held AI capture suggestion is posted back with `provenance: ai_capture` (and optionally the\n`source_excerpt` the result quoted). It is always saved `suggested`: `confirm: true` is refused, and only\n`POST /claims/{id}/decision` confirms it. A manual fact has no excerpt.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "responsibility",
+            "action",
+            "result",
+            "metric",
+            "scope",
+            "lesson"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "sensitivity": {
+          "default": "normal",
+          "enum": [
+            "normal",
+            "confidential"
+          ],
+          "title": "Sensitivity",
+          "type": "string"
+        },
+        "provenance": {
+          "default": "manual",
+          "enum": [
+            "manual",
+            "ai_capture"
+          ],
+          "title": "Provenance",
+          "type": "string"
+        },
+        "source_excerpt": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Excerpt"
+        },
+        "confirm": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confirm"
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "title": "ClaimCreate",
+      "type": "object"
+    },
+    "ClaimOut": {
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "experience_id": {
+          "format": "uuid",
+          "title": "Experience Id",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "status": {
+          "title": "Status",
+          "type": "string"
+        },
+        "provenance": {
+          "title": "Provenance",
+          "type": "string"
+        },
+        "source_excerpt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Source Excerpt"
+        },
+        "sensitivity": {
+          "title": "Sensitivity",
+          "type": "string"
+        },
+        "confirmed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confirmed At"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "experience_id",
+        "kind",
+        "text",
+        "status",
+        "provenance",
+        "source_excerpt",
+        "sensitivity",
+        "confirmed_at",
+        "version"
+      ],
+      "title": "ClaimOut",
+      "type": "object"
+    },
+    "ClaimDecision": {
+      "additionalProperties": false,
+      "description": "Confirm (optionally editing a suggestion's text first) or reject a suggested claim.",
+      "properties": {
+        "decision": {
+          "enum": [
+            "confirm",
+            "reject"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "expected_version": {
+          "minimum": 1,
+          "title": "Expected Version",
+          "type": "integer"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        }
+      },
+      "required": [
+        "decision",
+        "expected_version"
+      ],
+      "title": "ClaimDecision",
+      "type": "object"
+    },
+    "ClaimUndo": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_version": {
+          "minimum": 1,
+          "title": "Expected Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "expected_version"
+      ],
+      "title": "ClaimUndo",
+      "type": "object"
+    },
+    "MappingCreate": {
+      "additionalProperties": false,
+      "description": "`origin: user` is accepted at once. `origin: suggested` posts back a client-held AI mapping: saved unaccepted,\nit counts only after `accept`, and it never changes an existing mapping.",
+      "properties": {
+        "framework": {
+          "enum": [
+            "amazon_lp",
+            "google",
+            "general"
+          ],
+          "title": "Framework",
+          "type": "string"
+        },
+        "competency_id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "title": "Competency Id",
+          "type": "string"
+        },
+        "strength": {
+          "default": "primary",
+          "enum": [
+            "primary",
+            "supporting"
+          ],
+          "title": "Strength",
+          "type": "string"
+        },
+        "origin": {
+          "default": "user",
+          "enum": [
+            "user",
+            "suggested"
+          ],
+          "title": "Origin",
+          "type": "string"
+        }
+      },
+      "required": [
+        "framework",
+        "competency_id"
+      ],
+      "title": "MappingCreate",
+      "type": "object"
+    },
+    "MappingOut": {
+      "properties": {
+        "framework": {
+          "title": "Framework",
+          "type": "string"
+        },
+        "competency_id": {
+          "title": "Competency Id",
+          "type": "string"
+        },
+        "strength": {
+          "title": "Strength",
+          "type": "string"
+        },
+        "origin": {
+          "title": "Origin",
+          "type": "string"
+        },
+        "accepted": {
+          "title": "Accepted",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "framework",
+        "competency_id",
+        "strength",
+        "origin",
+        "accepted"
+      ],
+      "title": "MappingOut",
+      "type": "object"
+    },
+    "CaptureRequest": {
+      "additionalProperties": false,
+      "description": "One capture turn: the user's own words about one experience, split into suggested facts.",
+      "properties": {
+        "experience_title": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Experience Title",
+          "type": "string"
+        },
+        "organization": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Organization"
+        },
+        "text": {
+          "maxLength": 20000,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "experience_title",
+        "text"
+      ],
+      "title": "CaptureRequest",
+      "type": "object"
+    },
+    "CaptureResponse": {
+      "$defs": {
+        "CaptureResult": {
+          "additionalProperties": false,
+          "properties": {
+            "claims": {
+              "items": {
+                "$ref": "#/$defs/SuggestedClaim"
+              },
+              "maxItems": 10,
+              "title": "Claims",
+              "type": "array"
+            },
+            "missing": {
+              "items": {
+                "maxLength": 500,
+                "type": "string"
+              },
+              "maxItems": 10,
+              "title": "Missing",
+              "type": "array"
+            }
+          },
+          "required": [
+            "claims",
+            "missing"
+          ],
+          "title": "CaptureResult",
+          "type": "object"
+        },
+        "SuggestedClaim": {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "responsibility",
+                "action",
+                "result",
+                "metric",
+                "scope",
+                "lesson"
+              ],
+              "title": "Kind",
+              "type": "string"
+            },
+            "text": {
+              "maxLength": 2000,
+              "minLength": 1,
+              "title": "Text",
+              "type": "string"
+            },
+            "source_excerpt": {
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Source Excerpt",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "text",
+            "source_excerpt"
+          ],
+          "title": "SuggestedClaim",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "action": {
+          "const": "capture",
+          "default": "capture",
+          "title": "Action",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/CaptureResult"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "title": "CaptureResponse",
+      "type": "object"
+    }
+  },
+  "exchanges": {
+    "1_ai_capture": {
+      "method": "POST",
+      "path": "/me/prep/ai/capture",
+      "request": {
+        "experience_title": "Billing ledger migration",
+        "organization": "Northwind",
+        "text": "I owned the migration of the billing ledger from a single writer to dual writes with a reconciliation job that compared both stores every night and paged the on-call engineer when they disagreed for more than an hour. I partnered with the payments team on the cutover plan. Reconciliation errors dropped from 40 to 3 per week."
+      },
+      "status": 200,
+      "cache_control": "private, no-store",
+      "response": {
+        "action": "capture",
+        "result": {
+          "claims": [
+            {
+              "kind": "action",
+              "text": "I owned the migration of the billing ledger from a single writer to dual writes with a reconciliation job that compared both stores every night and paged the on-call engineer when they disagreed for more than an hour.",
+              "source_excerpt": "I owned the migration of the billing ledger from a single writer to dual writes with a reconciliation job that compared both stores every night and paged the on-call engineer when they disagreed for"
+            },
+            {
+              "kind": "action",
+              "text": "I partnered with the payments team on the cutover plan.",
+              "source_excerpt": "I partnered with the payments team on the cutover plan."
+            },
+            {
+              "kind": "metric",
+              "text": "Reconciliation errors dropped from 40 to 3 per week.",
+              "source_excerpt": "Reconciliation errors dropped from 40 to 3 per week."
+            }
+          ],
+          "missing": []
+        }
+      }
+    },
+    "2_post_back_claim_1": {
+      "method": "POST",
+      "path": "/me/prep/experiences/54c2150d-6311-4ca2-8aa5-0faaad50c480/claims",
+      "request": {
+        "kind": "action",
+        "text": "I owned the migration of the billing ledger from a single writer to dual writes with a reconciliation job that compared both stores every night and paged the on-call engineer when they disagreed for more than an hour.",
+        "source_excerpt": "I owned the migration of the billing ledger from a single writer to dual writes with a reconciliation job that compared both stores every night and paged the on-call engineer when they disagreed for",
+        "provenance": "ai_capture"
+      },
+      "status": 201,
+      "cache_control": "private, no-store",
+      "response": {
+        "id": "26cb77ae-0da0-4529-ba15-a66f1045ddad",
+        "experience_id": "54c2150d-6311-4ca2-8aa5-0faaad50c480",
+        "kind": "action",
+        "text": "I owned the migration of the billing ledger from a single writer to dual writes with a reconciliation job that compared both stores every night and paged the on-call engineer when they disagreed for more than an hour.",
+        "status": "suggested",
+        "provenance": "ai_capture",
+        "source_excerpt": "I owned the migration of the billing ledger from a single writer to dual writes with a reconciliation job that compared both stores every night and paged the on-call engineer when they disagreed for",
+        "sensitivity": "normal",
+        "confirmed_at": null,
+        "version": 1
+      }
+    },
+    "2_post_back_claim_2": {
+      "method": "POST",
+      "path": "/me/prep/experiences/54c2150d-6311-4ca2-8aa5-0faaad50c480/claims",
+      "request": {
+        "kind": "action",
+        "text": "I partnered with the payments team on the cutover plan.",
+        "source_excerpt": "I partnered with the payments team on the cutover plan.",
+        "provenance": "ai_capture"
+      },
+      "status": 201,
+      "cache_control": "private, no-store",
+      "response": {
+        "id": "87bf2a46-2a0f-48d2-88a2-0b9bde457e3c",
+        "experience_id": "54c2150d-6311-4ca2-8aa5-0faaad50c480",
+        "kind": "action",
+        "text": "I partnered with the payments team on the cutover plan.",
+        "status": "suggested",
+        "provenance": "ai_capture",
+        "source_excerpt": "I partnered with the payments team on the cutover plan.",
+        "sensitivity": "normal",
+        "confirmed_at": null,
+        "version": 1
+      }
+    },
+    "2_post_back_claim_3": {
+      "method": "POST",
+      "path": "/me/prep/experiences/54c2150d-6311-4ca2-8aa5-0faaad50c480/claims",
+      "request": {
+        "kind": "metric",
+        "text": "Reconciliation errors dropped from 40 to 3 per week.",
+        "source_excerpt": "Reconciliation errors dropped from 40 to 3 per week.",
+        "provenance": "ai_capture"
+      },
+      "status": 201,
+      "cache_control": "private, no-store",
+      "response": {
+        "id": "3ac33023-62a8-4a2a-9e78-5c73593b6c7b",
+        "experience_id": "54c2150d-6311-4ca2-8aa5-0faaad50c480",
+        "kind": "metric",
+        "text": "Reconciliation errors dropped from 40 to 3 per week.",
+        "status": "suggested",
+        "provenance": "ai_capture",
+        "source_excerpt": "Reconciliation errors dropped from 40 to 3 per week.",
+        "sensitivity": "normal",
+        "confirmed_at": null,
+        "version": 1
+      }
+    },
+    "3_manual_claim": {
+      "method": "POST",
+      "path": "/me/prep/experiences/54c2150d-6311-4ca2-8aa5-0faaad50c480/claims",
+      "request": {
+        "kind": "action",
+        "text": "Wrote the cutover runbook."
+      },
+      "status": 201,
+      "cache_control": "private, no-store",
+      "response": {
+        "id": "4a2dd3a5-75a0-4b03-a822-6635a38f8823",
+        "experience_id": "54c2150d-6311-4ca2-8aa5-0faaad50c480",
+        "kind": "action",
+        "text": "Wrote the cutover runbook.",
+        "status": "confirmed",
+        "provenance": "manual",
+        "source_excerpt": null,
+        "sensitivity": "normal",
+        "confirmed_at": "2026-12-04T12:54:35.792916",
+        "version": 1
+      }
+    },
+    "4_decision_confirm_with_edit": {
+      "method": "POST",
+      "path": "/me/prep/claims/3ac33023-62a8-4a2a-9e78-5c73593b6c7b/decision",
+      "request": {
+        "decision": "confirm",
+        "expected_version": 1,
+        "text": "Reconciliation errors dropped to 3 per week."
+      },
+      "status": 200,
+      "cache_control": "private, no-store",
+      "response": {
+        "id": "3ac33023-62a8-4a2a-9e78-5c73593b6c7b",
+        "experience_id": "54c2150d-6311-4ca2-8aa5-0faaad50c480",
+        "kind": "metric",
+        "text": "Reconciliation errors dropped to 3 per week.",
+        "status": "confirmed",
+        "provenance": "ai_capture",
+        "source_excerpt": "Reconciliation errors dropped from 40 to 3 per week.",
+        "sensitivity": "normal",
+        "confirmed_at": "2026-12-04T12:54:35.798486",
+        "version": 2
+      }
+    },
+    "5_undo_returns_suggestion": {
+      "method": "POST",
+      "path": "/me/prep/claims/3ac33023-62a8-4a2a-9e78-5c73593b6c7b/undo",
+      "request": {
+        "expected_version": 2
+      },
+      "status": 200,
+      "cache_control": "private, no-store",
+      "response": {
+        "id": "3ac33023-62a8-4a2a-9e78-5c73593b6c7b",
+        "experience_id": "54c2150d-6311-4ca2-8aa5-0faaad50c480",
+        "kind": "metric",
+        "text": "Reconciliation errors dropped from 40 to 3 per week.",
+        "status": "suggested",
+        "provenance": "ai_capture",
+        "source_excerpt": "Reconciliation errors dropped from 40 to 3 per week.",
+        "sensitivity": "normal",
+        "confirmed_at": null,
+        "version": 3
+      }
+    },
+    "6_decision_confirm": {
+      "method": "POST",
+      "path": "/me/prep/claims/3ac33023-62a8-4a2a-9e78-5c73593b6c7b/decision",
+      "request": {
+        "decision": "confirm",
+        "expected_version": 3
+      },
+      "status": 200,
+      "cache_control": "private, no-store",
+      "response": {
+        "id": "3ac33023-62a8-4a2a-9e78-5c73593b6c7b",
+        "experience_id": "54c2150d-6311-4ca2-8aa5-0faaad50c480",
+        "kind": "metric",
+        "text": "Reconciliation errors dropped from 40 to 3 per week.",
+        "status": "confirmed",
+        "provenance": "ai_capture",
+        "source_excerpt": "Reconciliation errors dropped from 40 to 3 per week.",
+        "sensitivity": "normal",
+        "confirmed_at": "2026-12-04T12:54:35.812912",
+        "version": 4
+      }
+    },
+    "7_decision_reject": {
+      "method": "POST",
+      "path": "/me/prep/claims/87bf2a46-2a0f-48d2-88a2-0b9bde457e3c/decision",
+      "request": {
+        "decision": "reject",
+        "expected_version": 1
+      },
+      "status": 200,
+      "cache_control": "private, no-store",
+      "response": {
+        "id": "87bf2a46-2a0f-48d2-88a2-0b9bde457e3c",
+        "experience_id": "54c2150d-6311-4ca2-8aa5-0faaad50c480",
+        "kind": "action",
+        "text": "I partnered with the payments team on the cutover plan.",
+        "status": "rejected",
+        "provenance": "ai_capture",
+        "source_excerpt": "I partnered with the payments team on the cutover plan.",
+        "sensitivity": "normal",
+        "confirmed_at": null,
+        "version": 2
+      }
+    },
+    "8_link_suggested_refused": {
+      "method": "PUT",
+      "path": "/me/prep/stories/b758626b-cddb-4792-ad61-02de3a187c69/graph",
+      "request": {
+        "experience_ids": [
+          "54c2150d-6311-4ca2-8aa5-0faaad50c480"
+        ],
+        "claim_ids": [
+          "26cb77ae-0da0-4529-ba15-a66f1045ddad"
+        ]
+      },
+      "status": 422,
+      "cache_control": "private, no-store",
+      "response": {
+        "detail": "Request validation failed",
+        "code": "validation_error",
+        "fields": [
+          {
+            "field": "claim_ids",
+            "reason": "not_confirmed"
+          }
+        ]
+      }
+    },
+    "9_link_confirmed": {
+      "method": "PUT",
+      "path": "/me/prep/stories/b758626b-cddb-4792-ad61-02de3a187c69/graph",
+      "request": {
+        "experience_ids": [
+          "54c2150d-6311-4ca2-8aa5-0faaad50c480"
+        ],
+        "claim_ids": [
+          "3ac33023-62a8-4a2a-9e78-5c73593b6c7b"
+        ]
+      },
+      "status": 204,
+      "cache_control": "private, no-store",
+      "response": null
+    },
+    "10_undo_linked_refused": {
+      "method": "POST",
+      "path": "/me/prep/claims/26cb77ae-0da0-4529-ba15-a66f1045ddad/undo",
+      "request": {
+        "expected_version": 2
+      },
+      "status": 422,
+      "cache_control": "private, no-store",
+      "response": {
+        "detail": "Request validation failed",
+        "code": "validation_error",
+        "fields": [
+          {
+            "field": "status",
+            "reason": "linked"
+          }
+        ]
+      }
+    },
+    "11_err_confirm_true_on_ai": {
+      "method": "POST",
+      "path": "/me/prep/experiences/54c2150d-6311-4ca2-8aa5-0faaad50c480/claims",
+      "request": {
+        "kind": "metric",
+        "text": "x",
+        "provenance": "ai_capture",
+        "confirm": true
+      },
+      "status": 422,
+      "cache_control": "private, no-store",
+      "response": {
+        "detail": "Request validation failed",
+        "code": "validation_error",
+        "fields": [
+          {
+            "field": "body",
+            "reason": "invalid_value"
+          }
+        ]
+      }
+    },
+    "12_err_excerpt_on_manual": {
+      "method": "POST",
+      "path": "/me/prep/experiences/54c2150d-6311-4ca2-8aa5-0faaad50c480/claims",
+      "request": {
+        "kind": "metric",
+        "text": "x",
+        "source_excerpt": "x"
+      },
+      "status": 422,
+      "cache_control": "private, no-store",
+      "response": {
+        "detail": "Request validation failed",
+        "code": "validation_error",
+        "fields": [
+          {
+            "field": "body",
+            "reason": "invalid_value"
+          }
+        ]
+      }
+    },
+    "13_err_later_level_provenance": {
+      "method": "POST",
+      "path": "/me/prep/experiences/54c2150d-6311-4ca2-8aa5-0faaad50c480/claims",
+      "request": {
+        "kind": "metric",
+        "text": "x",
+        "provenance": "resume_import"
+      },
+      "status": 422,
+      "cache_control": "private, no-store",
+      "response": {
+        "detail": "Request validation failed",
+        "code": "validation_error",
+        "fields": [
+          {
+            "field": "provenance",
+            "reason": "invalid_value"
+          }
+        ]
+      }
+    },
+    "14_err_excerpt_too_long": {
+      "method": "POST",
+      "path": "/me/prep/experiences/54c2150d-6311-4ca2-8aa5-0faaad50c480/claims",
+      "request": {
+        "kind": "metric",
+        "text": "x",
+        "provenance": "ai_capture",
+        "source_excerpt": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "status": 422,
+      "cache_control": "private, no-store",
+      "response": {
+        "detail": "Request validation failed",
+        "code": "validation_error",
+        "fields": [
+          {
+            "field": "source_excerpt",
+            "reason": "too_long"
+          }
+        ]
+      }
+    },
+    "15_mapping_suggested": {
+      "method": "POST",
+      "path": "/me/prep/stories/b758626b-cddb-4792-ad61-02de3a187c69/mappings",
+      "request": {
+        "framework": "general",
+        "competency_id": "ownership",
+        "origin": "suggested"
+      },
+      "status": 201,
+      "cache_control": "private, no-store",
+      "response": {
+        "framework": "general",
+        "competency_id": "ownership",
+        "strength": "primary",
+        "origin": "suggested",
+        "accepted": false
+      }
+    },
+    "16_mapping_suggested_again_unchanged": {
+      "method": "POST",
+      "path": "/me/prep/stories/b758626b-cddb-4792-ad61-02de3a187c69/mappings",
+      "request": {
+        "framework": "general",
+        "competency_id": "ownership",
+        "origin": "suggested",
+        "strength": "supporting"
+      },
+      "status": 200,
+      "cache_control": "private, no-store",
+      "response": {
+        "framework": "general",
+        "competency_id": "ownership",
+        "strength": "primary",
+        "origin": "suggested",
+        "accepted": false
+      }
+    },
+    "17_mapping_accept": {
+      "method": "POST",
+      "path": "/me/prep/stories/b758626b-cddb-4792-ad61-02de3a187c69/mappings/general/ownership/accept",
+      "request": null,
+      "status": 200,
+      "cache_control": "private, no-store",
+      "response": {
+        "framework": "general",
+        "competency_id": "ownership",
+        "strength": "primary",
+        "origin": "suggested",
+        "accepted": true
+      }
+    },
+    "18_mapping_suggested_other": {
+      "method": "POST",
+      "path": "/me/prep/stories/b758626b-cddb-4792-ad61-02de3a187c69/mappings",
+      "request": {
+        "framework": "general",
+        "competency_id": "collaboration",
+        "origin": "suggested"
+      },
+      "status": 201,
+      "cache_control": "private, no-store",
+      "response": {
+        "framework": "general",
+        "competency_id": "collaboration",
+        "strength": "primary",
+        "origin": "suggested",
+        "accepted": false
+      }
+    },
+    "19_user_post_accepts_suggestion": {
+      "method": "POST",
+      "path": "/me/prep/stories/b758626b-cddb-4792-ad61-02de3a187c69/mappings",
+      "request": {
+        "framework": "general",
+        "competency_id": "collaboration",
+        "strength": "supporting"
+      },
+      "status": 201,
+      "cache_control": "private, no-store",
+      "response": {
+        "framework": "general",
+        "competency_id": "collaboration",
+        "strength": "supporting",
+        "origin": "suggested",
+        "accepted": true
+      }
+    },
+    "20_mapping_decline_is_delete": {
+      "method": "DELETE",
+      "path": "/me/prep/stories/b758626b-cddb-4792-ad61-02de3a187c69/mappings/general/collaboration",
+      "request": null,
+      "status": 204,
+      "cache_control": "private, no-store",
+      "response": null
+    },
+    "21_graph_after": {
+      "method": "GET",
+      "path": "/me/prep/graph",
+      "request": null,
+      "status": 200,
+      "cache_control": "private, no-store",
+      "response": {
+        "experiences": [
+          {
+            "id": "54c2150d-6311-4ca2-8aa5-0faaad50c480",
+            "kind": "project",
+            "title": "Billing ledger migration",
+            "organization": "Northwind",
+            "started_on": "2024-03",
+            "ended_on": null,
+            "summary": "",
+            "status": "active",
+            "version": 1,
+            "claims": [
+              {
+                "id": "26cb77ae-0da0-4529-ba15-a66f1045ddad",
+                "experience_id": "54c2150d-6311-4ca2-8aa5-0faaad50c480",
+                "kind": "action",
+                "text": "I owned the billing ledger migration to dual writes.",
+                "status": "confirmed",
+                "provenance": "ai_capture",
+                "source_excerpt": "I owned the migration of the billing ledger from a single writer to dual writes with a reconciliation job that compared both stores every night and paged the on-call engineer when they disagreed for",
+                "sensitivity": "normal",
+                "confirmed_at": "2026-12-04T12:54:35.838105",
+                "version": 2
+              },
+              {
+                "id": "87bf2a46-2a0f-48d2-88a2-0b9bde457e3c",
+                "experience_id": "54c2150d-6311-4ca2-8aa5-0faaad50c480",
+                "kind": "action",
+                "text": "I partnered with the payments team on the cutover plan.",
+                "status": "rejected",
+                "provenance": "ai_capture",
+                "source_excerpt": "I partnered with the payments team on the cutover plan.",
+                "sensitivity": "normal",
+                "confirmed_at": null,
+                "version": 2
+              },
+              {
+                "id": "3ac33023-62a8-4a2a-9e78-5c73593b6c7b",
+                "experience_id": "54c2150d-6311-4ca2-8aa5-0faaad50c480",
+                "kind": "metric",
+                "text": "Reconciliation errors dropped from 40 to 3 per week.",
+                "status": "confirmed",
+                "provenance": "ai_capture",
+                "source_excerpt": "Reconciliation errors dropped from 40 to 3 per week.",
+                "sensitivity": "normal",
+                "confirmed_at": "2026-12-04T12:54:35.812912",
+                "version": 4
+              },
+              {
+                "id": "4a2dd3a5-75a0-4b03-a822-6635a38f8823",
+                "experience_id": "54c2150d-6311-4ca2-8aa5-0faaad50c480",
+                "kind": "action",
+                "text": "Wrote the cutover runbook.",
+                "status": "confirmed",
+                "provenance": "manual",
+                "source_excerpt": null,
+                "sensitivity": "normal",
+                "confirmed_at": "2026-12-04T12:54:35.792916",
+                "version": 1
+              }
+            ]
+          }
+        ],
+        "stories": [
+          {
+            "story_id": "b758626b-cddb-4792-ad61-02de3a187c69",
+            "title": "Dual writes",
+            "experience_ids": [
+              "54c2150d-6311-4ca2-8aa5-0faaad50c480"
+            ],
+            "claim_pins": {
+              "3ac33023-62a8-4a2a-9e78-5c73593b6c7b": 4,
+              "26cb77ae-0da0-4529-ba15-a66f1045ddad": 2
+            },
+            "stale": false,
+            "grounded": true,
+            "mappings": [
+              {
+                "framework": "general",
+                "competency_id": "ownership",
+                "strength": "primary",
+                "origin": "suggested",
+                "accepted": true
+              }
+            ],
+            "questions": []
+          }
+        ],
+        "coverage": [
+          {
+            "framework": "general",
+            "competency_id": "ownership",
+            "status": "thin",
+            "story_ids": [
+              "b758626b-cddb-4792-ad61-02de3a187c69"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

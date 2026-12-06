@@ -1,0 +1,62 @@
+import type { ClaimKind, ExperienceKind } from "@/lib/behavioral-v2/types";
+import type { PrepResult } from "@/lib/prep/types";
+
+/** A native select styled like `Input`, so Field can wire its label and description. */
+export const SELECT =
+   "border-input dark:bg-input/30 h-11 w-full min-w-0 rounded-md border bg-transparent px-3 text-base shadow-xs outline-none md:h-9 md:text-sm " +
+   "focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50";
+
+/** A card-like panel in the Prepare palette. */
+export const PANEL = "rounded-xl border border-border bg-card p-4 md:p-5";
+
+export const EXPERIENCE_KIND_LABEL: Record<ExperienceKind, string> = {
+   role: "Role",
+   project: "Project",
+   incident: "Incident",
+   initiative: "Initiative",
+   learning: "Learning",
+};
+
+export const CLAIM_KIND_LABEL: Record<ClaimKind, string> = {
+   responsibility: "Responsibility",
+   action: "Action",
+   result: "Result",
+   metric: "Metric",
+   scope: "Scope",
+   lesson: "Lesson",
+};
+
+/** `YYYY-MM` as "Mar 2024"; formatted in UTC so server and browser agree. */
+export function monthLabel(month: string | null): string {
+   if (!month) return "Present";
+   const [y, m] = month.split("-").map(Number);
+   return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+}
+
+const REASON: Record<string, string> = {
+   required: "is required",
+   too_long: "is too long",
+   too_short: "is too short",
+   invalid_format: "has the wrong format",
+   invalid_value: "is not allowed",
+   unknown_field: "is not accepted",
+   not_confirmed: "must be confirmed facts only",
+};
+
+/** What a failed call means for the user. A failed write is never reported as saved. */
+export function failureText(result: Exclude<PrepResult<unknown>, { status: "ok" }>): string {
+   switch (result.status) {
+      case "unauthenticated":
+         return "Your session has ended. Sign in again to continue; nothing was saved.";
+      case "notFound":
+         return "That item no longer exists, or this part of the service is not available yet. Nothing was saved.";
+      case "invalid":
+         return `Not saved: ${result.fields.map((f) => `${f.field} ${REASON[f.reason] ?? "was refused"}`).join("; ")}.`;
+      case "conflict":
+         return "This changed somewhere else. The latest version is loaded; review it and try again.";
+      case "unavailable":
+         return result.cause === "timeout"
+            ? "The server took too long to answer. Reload before retrying: the change may or may not have been saved."
+            : "We could not confirm the change was saved. Reload before retrying.";
+   }
+}
