@@ -38,9 +38,10 @@ export async function proxy(request: NextRequest) {
     }
   )
 
-  // Refresh the session token if expired. Must not use getSession() here
-  // as it reads from cookies (not verified). getUser() hits the Supabase API.
-  await supabase.auth.getUser()
+  // Refresh the session token if expired. Must not use getSession() here as it reads
+  // from cookies without verifying them. getClaims() verifies asymmetric JWTs locally
+  // against the cached JWKS; symmetric-key projects fall back to the Auth server.
+  await supabase.auth.getClaims()
 
   return supabaseResponse
 }
