@@ -29,7 +29,7 @@ export const PREVIEW_DIST = ".next-preview";
 export const ISOLATED_API_PORT = 3106;
 export const ISOLATED_PORT = 3107;
 /** Browser-facing account/billing API double. Unlike the server-only catalog API, the browser is expected to call it. */
-export const BILLING_API_PORT = 3118;
+export const BILLING_API_PORT = 3123;
 export const BILLING_API_ORIGIN = `http://127.0.0.1:${BILLING_API_PORT}`;
 export const ISOLATED_API_ORIGIN = `http://127.0.0.1:${ISOLATED_API_PORT}`;
 export const ISOLATED_ORIGIN = `http://localhost:${ISOLATED_PORT}`;
