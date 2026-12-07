@@ -15,13 +15,14 @@ const base: BillingStatus = {
    purchase_enabled: true,
 };
 
-function setup(result: BillingResult<BillingStatus>) {
+function setup(result: BillingResult<BillingStatus>, portalResult: BillingResult<{ portalUrl: string }> = { status: "unavailable", cause: "upstream" }) {
    const getStatus = vi.fn(async () => result);
-   const startPortal = vi.fn(async () => ({ status: "unavailable", cause: "upstream" }) as const);
+   const startPortal = vi.fn(async () => portalResult);
    const getExport = vi.fn(async () => ({ status: "unavailable", cause: "upstream" }) as const);
+   const navigate = vi.fn();
    const client = { getStatus, confirm: vi.fn(), startCheckout: vi.fn(), startPortal, getExport } as unknown as BillingClient;
-   render(<BillingStatusPanel apiUrl="https://api.example.com" client={client} />);
-   return { getStatus, startPortal, getExport };
+   render(<BillingStatusPanel apiUrl="https://api.example.com" client={client} navigate={navigate} />);
+   return { getStatus, startPortal, getExport, navigate };
 }
 
 const ok = (changes: Partial<BillingStatus>): BillingResult<BillingStatus> => ({ status: "ok", data: { ...base, ...changes } });
@@ -47,6 +48,21 @@ describe("BillingStatusPanel", () => {
       expect(screen.queryByRole("button", { name: "Manage billing" })).toBeNull();
       expect(document.body.textContent).not.toMatch(/secure billing portal hosts cancellation/i);
       expect(screen.getByText(/current paid access/)).toBeInTheDocument();
+   });
+
+   it("unlocks billing actions when the page is restored from the hosted portal", async () => {
+      setup(
+         ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true }),
+         { status: "ok", data: { portalUrl: "https://billing.stripe.com/session/bps_test_fake" } },
+      );
+      await waitFor(() => expect(screen.getByRole("button", { name: "Manage billing" })).toBeInTheDocument());
+      fireEvent.click(screen.getByRole("button", { name: "Manage billing" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Opening billing…" })).toBeDisabled());
+      const restored = new Event("pageshow") as PageTransitionEvent;
+      Object.defineProperty(restored, "persisted", { value: true });
+      window.dispatchEvent(restored);
+      await waitFor(() => expect(screen.getByRole("button", { name: "Manage billing" })).toBeEnabled());
+      expect(screen.getByRole("button", { name: "Download billing history" })).toBeEnabled();
    });
 
    it("reports a portal failure without treating it as a payment state", async () => {

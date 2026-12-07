@@ -19,10 +19,13 @@ type View =
 interface Props {
    apiUrl: string | null;
    client?: BillingClient;
+   /** Where the browser is sent; a test replaces it. */
+   navigate?: (url: string) => void;
 }
 
 const linkClass = "inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-4";
 const buttonLinkClass = "inline-flex min-h-11 items-center rounded-md bg-primary px-5 text-sm font-medium text-primary-foreground";
+const defaultNavigate = (url: string) => window.location.assign(url);
 
 function formatDate(value: string | null): string | null {
    if (!value) return null;
@@ -90,7 +93,7 @@ function actionError(action: "portal" | "export"): string {
       : "Billing history is temporarily unavailable. Try again; no payment action was taken.";
 }
 
-export function BillingStatusPanel({ apiUrl, client: injected }: Props) {
+export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaultNavigate }: Props) {
    const client = useBillingClient(apiUrl, injected);
    const [view, setView] = useState<View>(client ? { kind: "loading" } : { kind: "notConfigured" });
    const [attempt, setAttempt] = useState(0);
@@ -125,6 +128,15 @@ export function BillingStatusPanel({ apiUrl, client: injected }: Props) {
    }, []);
 
    useEffect(() => {
+      // Returning with Back from the hosted portal restores this page as it was left, so unlock it.
+      const unlock = (event: PageTransitionEvent) => {
+         if (event.persisted) setBusyAction(null);
+      };
+      window.addEventListener("pageshow", unlock);
+      return () => window.removeEventListener("pageshow", unlock);
+   }, []);
+
+   useEffect(() => {
       if (view.kind !== "loading") heading.current?.focus();
    }, [view.kind]);
 
@@ -134,7 +146,7 @@ export function BillingStatusPanel({ apiUrl, client: injected }: Props) {
       setActionMessage(null);
       const result = await client.startPortal();
       if (result.status === "ok") {
-         window.location.assign(result.data.portalUrl);
+         navigate(result.data.portalUrl);
          return; // navigation is in progress; do not arm a second portal creation
       }
       if (result.status === "notFound") setActionMessage("No Stripe billing history is available to manage for this account.");
