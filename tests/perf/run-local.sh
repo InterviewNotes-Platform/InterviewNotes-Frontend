@@ -14,12 +14,13 @@ free_port() {
   kill "$pid"; sleep 0.5
 }
 free_port 8010 latency-proxy.mjs; free_port 54399 local-auth.mjs
-PERF_PROXY_PORT=8010 PERF_PROXY_TARGET=http://127.0.0.1:8012 PERF_PROXY_LATENCY_MS="$api_ms" node "$here/latency-proxy.mjs" &
-PERF_AUTH_PORT=54399 PERF_AUTH_LATENCY_MS="$auth_ms" node "$here/local-auth.mjs" &
-sleep 1
 token="${PERF_TOKEN_FILE:-$HOME/perf-out/premium.jwt}"
-# Synthetic tokens from the backend's local catalog last an hour by default, shorter than a full matrix: mint one for 8 h.
 backend="${PERF_BACKEND_DIR:-$HOME/repos/backend}"
+jwks="$(cd "$backend" && uv run --quiet python -c "import json; from pathlib import Path; from devtools.local_catalog.identities import jwks; print(json.dumps(jwks(Path('.local-catalog').resolve())))")"
+PERF_PROXY_PORT=8010 PERF_PROXY_TARGET=http://127.0.0.1:8012 PERF_PROXY_LATENCY_MS="$api_ms" node "$here/latency-proxy.mjs" &
+PERF_AUTH_PORT=54399 PERF_AUTH_LATENCY_MS="$auth_ms" PERF_AUTH_JWKS="$jwks" node "$here/local-auth.mjs" &
+sleep 1
+# Synthetic tokens from the backend's local catalog last an hour by default, shorter than a full matrix: mint one for 8 h.
 (cd "$backend" && uv run --quiet python -c "from pathlib import Path; from devtools.local_catalog.identities import token; print(token(Path('.local-catalog').resolve(), '${PERF_IDENTITY:-premium}', ttl=28800))") > "$token.new"
 mv "$token.new" "$token"
-PERF_COOKIES="$(node "$here/cookies.mjs" "$token" "${PERF_BASE:-http://127.0.0.1:3100}")" node "$here/browser-perf.mjs" --target "$here/targets/local.json" --out "$out" "$@"
+PERF_COOKIES="$(node "$here/cookies.mjs" "$token" "${PERF_BASE:-http://127.0.0.1:3100}")" node "$here/browser-perf.mjs" --target "${PERF_TARGET:-$here/targets/local.json}" --out "$out" "$@"
