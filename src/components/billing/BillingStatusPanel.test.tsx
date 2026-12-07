@@ -40,6 +40,15 @@ describe("BillingStatusPanel", () => {
       expect(screen.getByRole("link", { name: "Continue reading" })).toHaveAttribute("href", "/tracks");
    });
 
+   it("shows a support route rather than portal claims when billing management is stopped", async () => {
+      setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true, purchase_enabled: false }));
+      await waitFor(() => expect(screen.getByText(/Billing management is temporarily stopped/)).toBeInTheDocument());
+      expect(screen.getByRole("link", { name: "Contact billing support" })).toHaveAttribute("href", "mailto:support@interviewnotes.io");
+      expect(screen.queryByRole("button", { name: "Manage billing" })).toBeNull();
+      expect(document.body.textContent).not.toMatch(/secure billing portal hosts cancellation/i);
+      expect(screen.getByText(/current paid access/)).toBeInTheDocument();
+   });
+
    it("reports a portal failure without treating it as a payment state", async () => {
       const { startPortal } = setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true }));
       await waitFor(() => expect(screen.getByRole("button", { name: "Manage billing" })).toBeInTheDocument());

@@ -68,6 +68,8 @@ function stateText(status: BillingStatus): { title: string; body: string } {
 }
 
 function managementText(status: BillingStatus): string {
+   const portalStopped = hasPortalHistory(status) && !status.purchase_enabled;
+   if (portalStopped) return "Billing management is temporarily stopped. Contact support@interviewnotes.io for cancellation, payment-method or invoice help; never send card details by email. This does not change your current paid access.";
    if (status.plan === "annual" && status.state === "active" && status.renews) {
       return "Cancellation stops the next renewal; Premium stays active to the end of the paid period. The secure billing portal hosts cancellation, payment-method and invoice actions available for this environment.";
    }
@@ -131,7 +133,13 @@ export function BillingStatusPanel({ apiUrl, client: injected }: Props) {
       setBusyAction("portal");
       setActionMessage(null);
       const result = await client.startPortal();
-      if (result.status === "ok") window.location.assign(result.data.portalUrl);
+      if (result.status === "ok") {
+         window.location.assign(result.data.portalUrl);
+         return; // navigation is in progress; do not arm a second portal creation
+      }
+      if (result.status === "notFound") setActionMessage("No Stripe billing history is available to manage for this account.");
+      else if (result.status === "unauthenticated") setActionMessage("Sign in again before managing billing. No payment action was taken.");
+      else if (result.status === "refused" && result.code === "billing_disabled") setActionMessage("Billing management is temporarily stopped. Contact support@interviewnotes.io; no payment action was taken.");
       else setActionMessage(actionError("portal"));
       setBusyAction(null);
    };
@@ -200,6 +208,9 @@ export function BillingStatusPanel({ apiUrl, client: injected }: Props) {
                   <Button type="button" onClick={() => void openPortal()} disabled={busyAction !== null} className="min-h-11 px-5">
                      {busyAction === "portal" ? "Opening billing…" : "Manage billing"}
                   </Button>
+               )}
+               {hasPortalHistory(status) && !status.purchase_enabled && (
+                  <a href="mailto:support@interviewnotes.io" className={linkClass}>Contact billing support</a>
                )}
                <Button type="button" variant="outline" onClick={() => void downloadExport()} disabled={busyAction !== null} className="min-h-11 px-5">
                   {busyAction === "export" ? "Preparing export…" : "Download billing history"}
