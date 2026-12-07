@@ -27,3 +27,20 @@ Canonical source: `specs/agent-tooling/frontend-design-policy.md`. Summary:
 - **Evidence for visual changes** in the PR: Refero references used (screen/flow IDs or URLs) and what
   was adapted; Playwright screenshots per viewport and theme; a11y and keyboard findings.
 - **Never claim Refero was used if the MCP was unavailable.** Report the blocker instead.
+
+# Validation and merging
+
+GitHub Actions does **not** run for a feature branch or a pull request into `dev`. A missing check is expected and is
+not a pass; the evidence below replaces it.
+
+- Before opening a PR, run on the committed head: `scripts/validate-commit.sh <sha>` (clean checkout, `npm ci`,
+  `npx tsc --noEmit`, `npm run test:run`, `npm run test:e2e -- --workers=2`). Put its `VALIDATION EVIDENCE` block in the PR.
+- Every merge into `dev` needs, for the same PR head SHA: passing evidence, an independent review (Devin Review plus
+  the reviewer your task requires; the author's own check does not count), and the integrator's own validation of the
+  exact merge candidate (that head merged into current `dev`), recording commits, tree, commands, results and skips. A
+  new commit voids all three; a `dev` that moved voids the integrator's run.
+- Merge with `gh pr merge <n> --merge --match-head-commit <sha>`, only if your role may merge into `dev`.
+- Hosted CI runs on PRs into `main`. Only the owner authorizes a release, merges into `main` or dispatches a hosted
+  run. Release evidence is the hosted `pull_request` run into `main`; a manual run never counts.
+- Do not add a workflow, trigger or push whose purpose is to obtain a hosted run. Never use `[skip ci]`, and never
+  weaken, skip or delete a test to make a run pass. Report a run that cannot start as unvalidated.
