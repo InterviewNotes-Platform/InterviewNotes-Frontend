@@ -9,6 +9,7 @@ name: Frontend CI
 # run could only repeat the release pull request.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
     branches: [main]
   workflow_dispatch:
     inputs:
