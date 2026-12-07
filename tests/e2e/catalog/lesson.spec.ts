@@ -1,7 +1,7 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import fixture from "./fixture.json";
 import { plainHeading } from "../../../src/lib/catalog/lesson";
-import { CANARY, FAKE_API_ORIGIN, LESSON_PREVIEW_ORIGIN, LESSON_PREVIEW_TOKEN, PREVIEW_API_ORIGIN, PREVIEW_ORIGIN, canonical, expect, expectNoCanary, item, test, track } from "./harness";
+import { CANARY, LESSON_API_ORIGIN, LESSON_ORIGIN, LESSON_PREVIEW_ORIGIN, LESSON_PREVIEW_TOKEN, PREVIEW_API_ORIGIN, PREVIEW_ORIGIN, canonical, expect, expectNoCanary, item, test, track } from "./harness";
 
 // P2-T5 Lesson reading: layout, contents, headings, relations, technical content, themes, motion and access.
 const LONG = item("lesson.p2-t5-long");
@@ -42,6 +42,8 @@ const scrollDown = async (page: Page) => {
    await expect(dock(page)).toBeVisible();
 };
 const heading = (page: Page, id: string) => page.locator(`[id="${id}"]`);
+test.use({ baseURL: LESSON_ORIGIN });
+
 const overflows = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
 const top = (locator: Locator) => locator.evaluate((element) => Math.round(element.getBoundingClientRect().top));
 /** Diagrams draw as they near the viewport (Mermaid loads lazily), so each figure is brought on screen first. */
@@ -811,7 +813,7 @@ test.describe("Track contents drawer (A-5, S6-RDR-4, S6-RDR-7)", () => {
             await expect(dialog).toHaveAccessibleName("P3 Sequence Track");
             await expect(dialog.locator('a[aria-current="page"]')).toHaveAttribute("href", path);
 
-            const reads = async () => (await (await request.get(`${FAKE_API_ORIGIN}/__catalog-log`)).json()).length;
+            const reads = async () => (await (await request.get(`${LESSON_API_ORIGIN}/__catalog-log`)).json()).length;
             const before = await reads();
             const filter = dialog.getByRole("searchbox", { name: "Filter by title" });
             await filter.fill("zzz-no-such-title");

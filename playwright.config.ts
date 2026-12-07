@@ -26,6 +26,10 @@ import {
     JOURNEY_API_PORT,
     JOURNEY_ORIGIN,
     JOURNEY_PORT,
+    LESSON_API_ORIGIN,
+    LESSON_API_PORT,
+    LESSON_ORIGIN,
+    LESSON_PORT,
     LESSON_PREVIEW_ORIGIN,
     LESSON_PREVIEW_PORT,
     LESSON_PREVIEW_TOKEN,
@@ -217,6 +221,25 @@ export default defineConfig({
                 NEXT_DIST_DIR: PREVIEW_DIST,
                 API_URL: PREVIEW_API_ORIGIN,
                 CATALOG_PREVIEW_TOKEN: EMPTY_TOKEN,
+                NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
+                NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
+                NEXT_TELEMETRY_DISABLED: "1",
+            },
+        },
+        {
+            // A private API double for lesson.spec.ts, whose server-read counts must not answer for other specs running beside it.
+            command: `node tests/e2e/catalog/fake-api.mjs ${LESSON_API_PORT}`,
+            url: `${LESSON_API_ORIGIN}/health`,
+            reuseExistingServer: !process.env.CI,
+        },
+        {
+            // The production build above, served again with `API_URL` at that private double.
+            command: `npx next start -p ${LESSON_PORT}`,
+            url: `${LESSON_ORIGIN}/login`,
+            reuseExistingServer: !process.env.CI,
+            env: {
+                API_URL: LESSON_API_ORIGIN,
+                CATALOG_PREVIEW_TOKEN: "",
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
