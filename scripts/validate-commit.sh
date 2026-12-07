@@ -7,7 +7,7 @@ root="$(git rev-parse --show-toplevel)"
 sha="$(git -C "$root" rev-parse --verify "${1:-HEAD}^{commit}")"
 tree="$(git -C "$root" rev-parse "$sha^{tree}")"
 work="$(mktemp -d)"
-log="$(mktemp "${TMPDIR:-/tmp}/validate-frontend-${sha:0:12}.XXXXXX.log")"
+log="$(mktemp "${TMPDIR:-/tmp}/validate-frontend-${sha:0:12}.XXXXXX")"
 result=FAIL
 step=checkout
 
