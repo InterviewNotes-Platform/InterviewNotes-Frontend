@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { User } from "@supabase/supabase-js";
+import type { AuthDisplayUser } from "@/hooks/use-auth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,13 +15,13 @@ import {
 import { TRACKS_ENTRY } from "@/lib/primary-navigation";
 
 interface AccountMenuProps {
-    user: User | null;
+    user: AuthDisplayUser | null;
     loading: boolean;
     onSignOut: () => void;
 }
 
 // Derive initials from name or email
-function initialsOf(user: User) {
+function initialsOf(user: AuthDisplayUser) {
     return (user.user_metadata?.full_name as string | undefined)
         ?.split(" ")
         .map((n: string) => n[0])
