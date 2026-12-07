@@ -28,6 +28,9 @@ export const PREVIEW_DIST = ".next-preview";
 /** The production build served a second time against its own API double, which no other test sends a request to. */
 export const ISOLATED_API_PORT = 3106;
 export const ISOLATED_PORT = 3107;
+/** Browser-facing account/billing API double. Unlike the server-only catalog API, the browser is expected to call it. */
+export const BILLING_API_PORT = 3123;
+export const BILLING_API_ORIGIN = `http://127.0.0.1:${BILLING_API_PORT}`;
 export const ISOLATED_API_ORIGIN = `http://127.0.0.1:${ISOLATED_API_PORT}`;
 export const ISOLATED_ORIGIN = `http://localhost:${ISOLATED_PORT}`;
 

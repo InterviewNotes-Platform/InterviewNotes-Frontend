@@ -19,10 +19,13 @@ type View =
 interface Props {
    apiUrl: string | null;
    client?: BillingClient;
+   /** Where the browser is sent; a test replaces it. */
+   navigate?: (url: string) => void;
 }
 
 const linkClass = "inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-4";
 const buttonLinkClass = "inline-flex min-h-11 items-center rounded-md bg-primary px-5 text-sm font-medium text-primary-foreground";
+const defaultNavigate = (url: string) => window.location.assign(url);
 
 function formatDate(value: string | null): string | null {
    if (!value) return null;
@@ -68,20 +71,34 @@ function stateText(status: BillingStatus): { title: string; body: string } {
 }
 
 function managementText(status: BillingStatus): string {
+   const portalStopped = hasPortalHistory(status) && !status.purchase_enabled;
+   if (portalStopped) return "Billing management is temporarily stopped. Contact support@interviewnotes.io for cancellation, payment-method or invoice help; never send card details by email. This does not change your current paid access.";
    if (status.plan === "annual" && status.state === "active" && status.renews) {
-      return "Cancellation stops the next renewal; Premium stays active to the end of the paid period. Self-service billing management is not enabled in this environment.";
+      return "Cancellation stops the next renewal; Premium stays active to the end of the paid period. The secure billing portal hosts cancellation, payment-method and invoice actions available for this environment.";
    }
-   if (status.plan === "annual" && status.state === "canceling") return "The Annual subscription is already set not to renew. No further cancellation action is needed.";
-   if (status.plan === "annual" && status.state === "past_due") return "The Annual subscription is in its renewal recovery period. Self-service payment-method management is not enabled in this environment.";
-   if (status.plan === "three_year" || status.plan === "lifetime") return "This plan is a one-time payment and does not renew, so there is no renewal to cancel.";
+   if (status.plan === "annual" && status.state === "canceling") return "The Annual subscription is already set not to renew. No further cancellation action is needed. The secure billing portal still hosts invoice history.";
+   if (status.plan === "annual" && status.state === "past_due") return "The Annual subscription is in its renewal recovery period. Use the secure billing portal for any payment-method action; never send card details by email.";
+   if (status.plan === "three_year" || status.plan === "lifetime") return "This plan is a one-time payment and does not renew, so there is no renewal to cancel. The secure billing portal hosts invoice history.";
    if (status.plan === "manual") return "This Premium grant is managed by InterviewNotes, not by a checkout subscription.";
    return "No active subscription is available to manage.";
 }
 
-export function BillingStatusPanel({ apiUrl, client: injected }: Props) {
+function hasPortalHistory(status: BillingStatus): boolean {
+   return status.source === "stripe" && (status.plan === "annual" || status.plan === "three_year" || status.plan === "lifetime");
+}
+
+function actionError(action: "portal" | "export"): string {
+   return action === "portal"
+      ? "Billing management is temporarily unavailable. This does not say whether a payment completed; try again or contact support."
+      : "Billing history is temporarily unavailable. Try again; no payment action was taken.";
+}
+
+export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaultNavigate }: Props) {
    const client = useBillingClient(apiUrl, injected);
    const [view, setView] = useState<View>(client ? { kind: "loading" } : { kind: "notConfigured" });
    const [attempt, setAttempt] = useState(0);
+   const [busyAction, setBusyAction] = useState<"portal" | "export" | null>(null);
+   const [actionMessage, setActionMessage] = useState<string | null>(null);
    const heading = useRef<HTMLHeadingElement>(null);
    const reload = () => {
       setView({ kind: "loading" });
@@ -111,8 +128,54 @@ export function BillingStatusPanel({ apiUrl, client: injected }: Props) {
    }, []);
 
    useEffect(() => {
+      // Returning with Back from the hosted portal restores this page as it was left, so unlock it.
+      const unlock = (event: PageTransitionEvent) => {
+         if (event.persisted) setBusyAction(null);
+      };
+      window.addEventListener("pageshow", unlock);
+      return () => window.removeEventListener("pageshow", unlock);
+   }, []);
+
+   useEffect(() => {
       if (view.kind !== "loading") heading.current?.focus();
    }, [view.kind]);
+
+   const openPortal = async () => {
+      if (!client || busyAction) return;
+      setBusyAction("portal");
+      setActionMessage(null);
+      const result = await client.startPortal();
+      if (result.status === "ok") {
+         navigate(result.data.portalUrl);
+         return; // navigation is in progress; do not arm a second portal creation
+      }
+      if (result.status === "notFound") setActionMessage("No Stripe billing history is available to manage for this account.");
+      else if (result.status === "unauthenticated") setActionMessage("Sign in again before managing billing. No payment action was taken.");
+      else if (result.status === "refused" && result.code === "billing_disabled") setActionMessage("Billing management is temporarily stopped. Contact support@interviewnotes.io; no payment action was taken.");
+      else setActionMessage(actionError("portal"));
+      setBusyAction(null);
+   };
+
+   const downloadExport = async () => {
+      if (!client || busyAction) return;
+      setBusyAction("export");
+      setActionMessage(null);
+      const result = await client.getExport();
+      if (result.status === "ok") {
+         const blob = new Blob([`${JSON.stringify(result.data, null, 2)}\n`], { type: "application/json" });
+         const url = URL.createObjectURL(blob);
+         const link = document.createElement("a");
+         link.href = url;
+         link.download = "interviewnotes-billing-export.json";
+         document.body.appendChild(link);
+         link.click();
+         link.remove();
+         window.setTimeout(() => URL.revokeObjectURL(url), 0);
+      } else {
+         setActionMessage(actionError("export"));
+      }
+      setBusyAction(null);
+   };
 
    if (view.kind === "notConfigured") return <Shell heading="Billing status is not available" body="Billing status is not set up in this environment." />;
    if (view.kind === "signIn") {
@@ -152,7 +215,21 @@ export function BillingStatusPanel({ apiUrl, client: injected }: Props) {
          <section aria-labelledby="manage-billing" className="flex flex-col gap-3">
             <h2 id="manage-billing" className="m-0 text-section">Cancellation and billing management</h2>
             <p className="m-0 text-body text-pretty text-muted-foreground">{managementText(status)}</p>
-            <p className="m-0 text-supporting text-muted-foreground">InterviewNotes never shows or stores card numbers here.</p>
+            <div className="flex flex-wrap items-center gap-3">
+               {hasPortalHistory(status) && status.purchase_enabled && (
+                  <Button type="button" onClick={() => void openPortal()} disabled={busyAction !== null} className="min-h-11 px-5">
+                     {busyAction === "portal" ? "Opening billing…" : "Manage billing"}
+                  </Button>
+               )}
+               {hasPortalHistory(status) && !status.purchase_enabled && (
+                  <a href="mailto:support@interviewnotes.io" className={linkClass}>Contact billing support</a>
+               )}
+               <Button type="button" variant="outline" onClick={() => void downloadExport()} disabled={busyAction !== null} className="min-h-11 px-5">
+                  {busyAction === "export" ? "Preparing export…" : "Download billing history"}
+               </Button>
+            </div>
+            {actionMessage && <p role="alert" className="m-0 text-supporting text-destructive">{actionMessage}</p>}
+            <p className="m-0 text-supporting text-muted-foreground">InterviewNotes never shows or stores card numbers here. The billing history export contains no card, payment-method, Stripe object ID, email, name, address or amount.</p>
          </section>
          <div className="flex flex-wrap items-center gap-4">
             {status.premium && <Link href={TRACKS_ENTRY} className={buttonLinkClass}>Continue reading</Link>}

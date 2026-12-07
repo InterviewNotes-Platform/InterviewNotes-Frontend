@@ -1,15 +1,27 @@
 name: Frontend CI
 
+# Release validation only. A feature branch or a pull request into `dev` runs nothing here: the author runs the same
+# commands locally first (`scripts/validate-commit.sh`, AGENTS.md).
+#   release  every head of a pull request into `main`
+#   manual   `gh workflow run frontend-ci.yml --ref <branch> -f sha=<full SHA of its head>` (once this file is on
+#            `main`; never `--ref main`). It tests the head of that branch only, and never counts as release evidence.
+# No run follows the push to `main`: the production host builds that push without waiting for GitHub checks, so such a
+# run could only repeat the release pull request.
 on:
   pull_request:
-  push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full SHA expected at the head of the branch chosen above; the run fails if it differs
+        required: false
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: frontend-ci-${{ github.ref }}
+  group: frontend-ci-${{ inputs.sha || github.ref }}
   cancel-in-progress: true
 
 # Deliberately deferred: `npm run lint` (tracked Phase 0 lint debt) and
@@ -20,6 +32,15 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      - name: Record the validated commit
+        env:
+          WANT: ${{ inputs.sha }}
+        run: |
+          got="$(git rev-parse HEAD)"
+          echo "Validated commit $got, tree $(git rev-parse 'HEAD^{tree}')" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -n "$WANT" ]; then test "$got" = "$WANT"; fi
+          # A manual run's checks attach to the head of --ref, so it may only report on that commit.
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then test "$got" = "$GITHUB_SHA"; fi
       - uses: actions/setup-node@v7
         with:
           node-version: 22

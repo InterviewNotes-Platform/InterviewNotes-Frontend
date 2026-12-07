@@ -1,5 +1,5 @@
-import { safeCheckoutUrl } from "./checkout-url";
-import type { BillingResult, BillingStatus, CheckoutRefusal, PlanKey } from "./types";
+import { safeCheckoutUrl, safePortalUrl } from "./checkout-url";
+import type { BillingExport, BillingPurchaseHistory, BillingResult, BillingStatus, CheckoutRefusal, PlanKey } from "./types";
 
 export const BILLING_TIMEOUT_MS = 30_000;
 
@@ -17,6 +17,10 @@ const PLAN_VALUES = ["manual", "annual", "three_year", "lifetime"];
 const STATES = ["none", "pending", "failed", "active", "canceling", "past_due", "expired", "refunded", "manual"];
 const REFUSALS = ["billing_disabled", "already_entitled", "subscription_active", "validation_error", "billing_unavailable", "manual_grant_exists", "payment_pending"];
 const SESSION_ID = /^cs_(test|live)_[A-Za-z0-9]+$/;
+const PAID_PLANS = ["annual", "three_year", "lifetime"];
+const PURCHASE_STATUSES = ["creating", "open", "expired", "processing", "failed", "fulfilled"];
+const REFUND_STATES = ["none", "partial", "full"];
+const DISPUTE_STATES = ["none", "open", "won", "lost"];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
    return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -41,6 +45,38 @@ export function isBillingStatus(body: unknown): body is BillingStatus {
 
 export function isSessionId(value: string | null | undefined): value is string {
    return typeof value === "string" && value.length <= 255 && SESSION_ID.test(value);
+}
+
+function isPurchaseHistory(value: unknown): value is BillingPurchaseHistory {
+   return (
+      isRecord(value) &&
+      PAID_PLANS.includes(value.plan as string) &&
+      PURCHASE_STATUSES.includes(value.status as string) &&
+      typeof value.livemode === "boolean" &&
+      nullableText(value.created_at) &&
+      nullableText(value.updated_at) &&
+      nullableText(value.paid_at) &&
+      nullableText(value.access_until) &&
+      nullableText(value.grace_until) &&
+      nullableText(value.subscription_status) &&
+      typeof value.cancel_at_period_end === "boolean" &&
+      REFUND_STATES.includes(value.refund_state as string) &&
+      DISPUTE_STATES.includes(value.dispute_state as string)
+   );
+}
+
+export function isBillingExport(body: unknown): body is BillingExport {
+   if (!isRecord(body) || body.format_version !== 1 || typeof body.exported_at !== "string" || !Array.isArray(body.purchases)) return false;
+   const access = body.access;
+   return (
+      isRecord(access) &&
+      SOURCES.includes(access.source as string) &&
+      (access.plan === null || PLAN_VALUES.includes(access.plan as string)) &&
+      typeof access.premium === "boolean" &&
+      nullableText(access.active_until) &&
+      nullableText(access.grace_until) &&
+      body.purchases.every(isPurchaseHistory)
+   );
 }
 
 /** A typed client for `/me/billing`. It sends the bearer token only, never an amount, price or URL, and stores nothing. */
@@ -102,9 +138,16 @@ export function createBillingClient(config: BillingClientConfig) {
             const url = isRecord(json) ? safeCheckoutUrl(json.checkout_url) : null;
             return url ? { checkoutUrl: url } : null;
          }),
+      /** Asks the backend to create a hosted Customer Portal session for this account. */
+      startPortal: (): Promise<BillingResult<{ portalUrl: string }>> =>
+         call("POST", "/portal", undefined, (json) => {
+            const url = isRecord(json) ? safePortalUrl(json.portal_url) : null;
+            return url ? { portalUrl: url } : null;
+         }),
       /** Asks the backend to verify the returned session with Stripe. The id selects what the backend checks; it proves nothing. */
       confirm: (sessionId: string): Promise<BillingResult<BillingStatus>> => call("POST", "/checkout/confirm", { session_id: sessionId }, status),
       getStatus: (): Promise<BillingResult<BillingStatus>> => call("GET", "/status", undefined, status),
+      getExport: (): Promise<BillingResult<BillingExport>> => call("GET", "/export", undefined, (json) => (isBillingExport(json) ? json : null)),
    };
 }
 

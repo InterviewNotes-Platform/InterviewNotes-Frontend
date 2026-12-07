@@ -86,9 +86,10 @@ export async function loadItemNavigationCore(
 
    const { id, relations, placements } = related.data;
    const chosen = homePlacement(placements);
+   const embedded = new Map((related.data.tracks ?? []).map((track) => [track.slug, track]));
    const found = await Promise.all(
       placements.map(async (placement) => {
-         const track = await loadTrack(placement.track);
+         const track = embedded.get(placement.track) ?? (await loadTrack(placement.track));
          const context = track && placeInTrack(track, id);
          return context ? { context, isHome: placement === chosen } : null;
       })

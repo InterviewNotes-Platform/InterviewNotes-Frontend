@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import type { User } from "@supabase/supabase-js";
+import type { AuthDisplayUser } from "@/hooks/use-auth";
 import { Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ModeToggle } from "@/components/ui/mode-toggle";
@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 
 interface MobileMenuProps {
     active: NavArea | null;
-    user: User | null;
+    user: AuthDisplayUser | null;
     loading: boolean;
     onSignOut: () => void;
 }

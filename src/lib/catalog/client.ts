@@ -223,7 +223,8 @@ function isRelated(value: unknown): value is CatalogRelated {
       !Array.isArray(value.relations) &&
       Object.values(value.relations).every((items) => Array.isArray(items) && items.every(isMeta)) &&
       Array.isArray(value.placements) &&
-      value.placements.every(isPlacement)
+      value.placements.every(isPlacement) &&
+      (value.tracks === undefined || (Array.isArray(value.tracks) && value.tracks.every(isTrack)))
    );
 }
 

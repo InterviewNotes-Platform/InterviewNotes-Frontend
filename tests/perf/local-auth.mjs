@@ -7,7 +7,9 @@ import { createServer } from "node:http";
 
 const port = Number(process.env.PERF_AUTH_PORT ?? 54399);
 const latency = Number(process.env.PERF_AUTH_LATENCY_MS ?? 0);
+const jwks = process.env.PERF_AUTH_JWKS ? JSON.parse(process.env.PERF_AUTH_JWKS) : null;
 let calls = 0;
+let jwksCalls = 0;
 
 function claims(req) {
    const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1];
@@ -22,8 +24,12 @@ createServer((req, res) => {
    const path = new URL(req.url, "http://x").pathname;
    const cors = { "access-control-allow-origin": req.headers.origin ?? "*", "access-control-allow-headers": "*", "access-control-allow-methods": "GET,POST,OPTIONS" };
    if (req.method === "OPTIONS") return res.writeHead(204, cors).end();
-   if (path === "/__auth-calls") return res.writeHead(200, { "content-type": "application/json", ...cors }).end(JSON.stringify({ calls }));
+   if (path === "/__auth-calls") return res.writeHead(200, { "content-type": "application/json", ...cors }).end(JSON.stringify({ calls, jwksCalls }));
    setTimeout(() => {
+      if (path === "/auth/v1/.well-known/jwks.json" && jwks) {
+         jwksCalls += 1;
+         return res.writeHead(200, { "content-type": "application/json", ...cors }).end(JSON.stringify(jwks));
+      }
       if (path === "/auth/v1/user") {
          calls += 1;
          const c = claims(req);

@@ -351,6 +351,20 @@ function billingApi(req, res, path, body) {
    if (!identityOf(req)) return respond(res, 401, { detail: "Not authenticated", code: "unauthenticated" });
    const nextStatus = () => billingBody(billing.states[Math.min(billing.reads++, billing.states.length - 1)]);
    if (req.method === "GET" && path === "/me/billing/status") return respond(res, 200, nextStatus());
+   if (req.method === "POST" && path === "/me/billing/portal") {
+      if (Object.keys(body).length !== 0) return respond(res, 422, { detail: "Invalid", code: "validation_error" });
+      if (billing.checkout === "unavailable") return respond(res, 503, { detail: "Unavailable", code: "billing_unavailable" });
+      const portalUrl = billing.checkout === "badurl" ? "https://evil.example/session" : "https://billing.stripe.com/session/bps_test_fake";
+      return respond(res, 200, { portal_url: portalUrl });
+   }
+   if (req.method === "GET" && path === "/me/billing/export") {
+      return respond(res, 200, {
+         format_version: 1,
+         exported_at: "2026-12-07T00:00:00Z",
+         access: { source: "stripe", plan: "annual", premium: true, active_until: "2027-11-10T09:30:00Z", grace_until: null },
+         purchases: [{ plan: "annual", status: "fulfilled", livemode: false, created_at: "2026-11-10T09:30:00Z", updated_at: "2026-11-10T09:30:00Z", paid_at: "2026-11-10T09:30:00Z", access_until: "2027-11-10T09:30:00Z", grace_until: null, subscription_status: "active", cancel_at_period_end: false, refund_state: "none", dispute_state: "none" }],
+      });
+   }
    if (req.method === "POST" && path === "/me/billing/checkout/confirm") {
       if (!SESSION.test(body.session_id ?? "") || body.session_id.includes("unknown")) return respond(res, 404, { detail: "Not found", code: "not_found" });
       return respond(res, 200, nextStatus());

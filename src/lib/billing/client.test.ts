@@ -1,8 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
-import { createBillingClient, isBillingStatus, isSessionId } from "./client";
-import type { BillingStatus } from "./types";
+import { createBillingClient, isBillingExport, isBillingStatus, isSessionId } from "./client";
+import type { BillingExport, BillingStatus } from "./types";
 
 const STATUS: BillingStatus = { premium: false, source: "none", plan: null, state: "none", active_until: null, grace_until: null, renews: false, purchase_enabled: true };
+const EXPORT: BillingExport = {
+   format_version: 1,
+   exported_at: "2026-12-07T00:00:00Z",
+   access: { source: "stripe", plan: "annual", premium: true, active_until: "2027-12-01T00:00:00Z", grace_until: null },
+   purchases: [{ plan: "annual", status: "fulfilled", livemode: false, created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z", paid_at: "2026-12-01T00:00:00Z", access_until: "2027-12-01T00:00:00Z", grace_until: null, subscription_status: "active", cancel_at_period_end: false, refund_state: "none", dispute_state: "none" }],
+};
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 function setup(reply: () => Response | Promise<Response>, token: string | null = "tok") {
@@ -85,6 +91,28 @@ describe("billing client", () => {
    it("treats an unknown or incomplete status as malformed, never as a state", async () => {
       for (const body of [{ ...STATUS, state: "paid" }, { ...STATUS, premium: "true" }, { ...STATUS, source: "card" }, { ...STATUS, plan: "monthly" }, { premium: true }, [], null]) {
          expect(await setup(() => json(200, body)).client.getStatus()).toEqual({ status: "unavailable", cause: "malformed" });
+      }
+   });
+
+   it("posts no body for a portal session and accepts only Stripe hosted portal URLs", async () => {
+      const portal = setup(() => json(200, { portal_url: "https://billing.stripe.com/session/bps_1" }));
+      expect(await portal.client.startPortal()).toEqual({ status: "ok", data: { portalUrl: "https://billing.stripe.com/session/bps_1" } });
+      expect(portal.fetchMock.mock.calls[0][0]).toBe("https://api.example.com/me/billing/portal");
+      expect(portal.fetchMock.mock.calls[0][1]).toMatchObject({ method: "POST", body: undefined });
+      for (const body of [{ portal_url: "https://evil.example/session" }, { portal_url: "https://checkout.stripe.com/session" }, { portal_url: 1 }]) {
+         expect(await setup(() => json(200, body)).client.startPortal()).toEqual({ status: "unavailable", cause: "malformed" });
+      }
+   });
+
+   it("gets the minimal billing export and treats an incomplete export as malformed", async () => {
+      const exported = setup(() => json(200, EXPORT));
+      expect(await exported.client.getExport()).toEqual({ status: "ok", data: EXPORT });
+      expect(exported.fetchMock.mock.calls[0][0]).toBe("https://api.example.com/me/billing/export");
+      expect(exported.fetchMock.mock.calls[0][1]).toMatchObject({ method: "GET", body: undefined });
+      expect(isBillingExport(EXPORT)).toBe(true);
+      for (const body of [{ ...EXPORT, format_version: 2 }, { ...EXPORT, purchases: [{ plan: "manual" }] }, { ...EXPORT, access: null }, null]) {
+         expect(isBillingExport(body)).toBe(false);
+         expect(await setup(() => json(200, body)).client.getExport()).toEqual({ status: "unavailable", cause: "malformed" });
       }
    });
 });

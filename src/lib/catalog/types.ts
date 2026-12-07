@@ -101,6 +101,8 @@ export interface CatalogRelated {
    id: string;
    relations: Record<string, CatalogMeta[]>;
    placements: CatalogPlacement[];
+   /** The placed Tracks' public outlines in newer backends; absent from an older backend, which the client reads one Track at a time from. */
+   tracks?: CatalogTrack[];
 }
 
 export interface CatalogBody {
