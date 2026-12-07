@@ -26,6 +26,9 @@ import {
     JOURNEY_API_PORT,
     JOURNEY_ORIGIN,
     JOURNEY_PORT,
+    LESSON_PREVIEW_ORIGIN,
+    LESSON_PREVIEW_PORT,
+    LESSON_PREVIEW_TOKEN,
     PREVIEW_API_ORIGIN,
     PREVIEW_API_PORT,
     PREVIEW_DIST,
@@ -174,7 +177,7 @@ export default defineConfig({
             command: `node tests/e2e/catalog/fake-api.mjs ${PREVIEW_API_PORT}`,
             url: `${PREVIEW_API_ORIGIN}/health`,
             reuseExistingServer: !process.env.CI,
-            env: { FAKE_API_PREVIEW_TOKEN: PREVIEW_TOKEN, FAKE_API_EMPTY_TOKEN: EMPTY_TOKEN, FAKE_API_FREE_CHAPTER: "premium" },
+            env: { FAKE_API_PREVIEW_TOKEN: PREVIEW_TOKEN, FAKE_API_EXTRA_PREVIEW_TOKENS: LESSON_PREVIEW_TOKEN, FAKE_API_EMPTY_TOKEN: EMPTY_TOKEN, FAKE_API_FREE_CHAPTER: "premium" },
         },
         {
             // The preview deployment: its own build, with the synthetic credential present while it is built.
@@ -214,6 +217,20 @@ export default defineConfig({
                 NEXT_DIST_DIR: PREVIEW_DIST,
                 API_URL: PREVIEW_API_ORIGIN,
                 CATALOG_PREVIEW_TOKEN: EMPTY_TOKEN,
+                NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
+                NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
+                NEXT_TELEMETRY_DISABLED: "1",
+            },
+        },
+        {
+            // The preview build again, holding a credential only lesson.spec.ts uses. Its reads are attributable in the shared API log.
+            command: `npx next start -p ${LESSON_PREVIEW_PORT}`,
+            url: `${LESSON_PREVIEW_ORIGIN}/login`,
+            reuseExistingServer: !process.env.CI,
+            env: {
+                NEXT_DIST_DIR: PREVIEW_DIST,
+                API_URL: PREVIEW_API_ORIGIN,
+                CATALOG_PREVIEW_TOKEN: LESSON_PREVIEW_TOKEN,
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
