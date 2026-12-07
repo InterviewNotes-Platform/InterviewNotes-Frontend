@@ -98,6 +98,15 @@ describe("item page navigation", () => {
       expect(screen.queryByRole("link", { name: /elsewhere/i })).not.toBeInTheDocument();
    });
 
+
+   it("uses the related read's embedded Track outlines without a second Track round trip", async () => {
+      getCatalogRelated.mockResolvedValue({ status: "ok", data: { ...RELATED, tracks: [OTHER, HOME] } });
+      await show();
+      expect(getCatalogTrack).not.toHaveBeenCalled();
+      expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent("Home Track");
+      expect(screen.getByRole("link", { name: "Other Track" })).toHaveAttribute("href", "/tracks/other");
+   });
+
    it("asks the API for relationships and Tracks only; it fetches no other item's body", async () => {
       await show();
       expect(getCatalogItem).toHaveBeenCalledExactlyOnceWith("lesson", "item");
