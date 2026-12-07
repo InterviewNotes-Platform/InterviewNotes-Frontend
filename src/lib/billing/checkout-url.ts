@@ -3,6 +3,8 @@ const STRIPE_CHECKOUT_ORIGIN = "https://checkout.stripe.com";
 const MAX_URL_LENGTH = 4096;
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1"]);
 const SIMULATOR_PATH = /^\/__billing-simulator\/checkout\/cs_test_[A-Za-z0-9]+$/;
+const SIMULATOR_PORTAL_PATH = /^\/__billing-simulator\/portal\/bps_test_[A-Za-z0-9]+$/;
+const STRIPE_PORTAL_ORIGIN = "https://billing.stripe.com";
 
 export interface CheckoutUrlContext {
    /** The WS1 local billing simulator's origin; absent in every hosted build. */
@@ -38,6 +40,15 @@ function simulatorOrigin({ simulatorOrigin: origin, pageHost }: CheckoutUrlConte
  * hosted environment; on a loopback page, the configured local simulator's checkout path also qualifies.
  */
 export function safeCheckoutUrl(value: unknown, context: CheckoutUrlContext = localContext()): string | null {
+   return safeHostedUrl(value, STRIPE_CHECKOUT_ORIGIN, SIMULATOR_PATH, context);
+}
+
+/** A server-provided Customer Portal URL the browser may be sent to, or null. */
+export function safePortalUrl(value: unknown, context: CheckoutUrlContext = localContext()): string | null {
+   return safeHostedUrl(value, STRIPE_PORTAL_ORIGIN, SIMULATOR_PORTAL_PATH, context);
+}
+
+function safeHostedUrl(value: unknown, stripeOrigin: string, simulatorPath: RegExp, context: CheckoutUrlContext): string | null {
    if (typeof value !== "string" || value.length === 0 || value.length > MAX_URL_LENGTH || /[\s\\]/.test(value)) return null;
    let url: URL;
    try {
@@ -46,9 +57,9 @@ export function safeCheckoutUrl(value: unknown, context: CheckoutUrlContext = lo
       return null;
    }
    if (url.username || url.password) return null;
-   if (url.origin === STRIPE_CHECKOUT_ORIGIN) return url.href;
+   if (url.origin === stripeOrigin) return url.href;
    const simulator = simulatorOrigin(context);
-   return simulator !== null && url.origin === simulator && SIMULATOR_PATH.test(url.pathname) && !url.search && !url.hash
+   return simulator !== null && url.origin === simulator && simulatorPath.test(url.pathname) && !url.search && !url.hash
       ? url.href
       : null;
 }
