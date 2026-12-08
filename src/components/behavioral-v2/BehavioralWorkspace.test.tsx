@@ -403,6 +403,52 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       second.unmount();
    });
 
+   it("does not read or write answer drafts for voice-mode sessions", async () => {
+      window.sessionStorage.clear();
+      const api = createFakeBehavioralApi({ initial: sampleGraph() });
+      const renderWorkspace = () =>
+         render(
+            <BehavioralWorkspace
+               source="fake"
+               apiUrl="http://fake.local"
+               competencies={competencies}
+               questions={questions}
+               textMockEnabled
+               voiceEnabled
+               fetch={api.fetch}
+               getAccessToken={async () => "t"}
+            />,
+         );
+
+      const first = renderWorkspace();
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
+      await click(screen.getByRole("button", { name: "Start session" }));
+      expect(await screen.findByRole("heading", { name: "Voice mock session" })).toBeInTheDocument();
+      type(screen.getByLabelText(/^Prompt shown to you/), "Voice draft prompt");
+      type(screen.getByLabelText(/Your answer/), "Voice transcript text.");
+      await act(async () => {});
+      expect(practiceDraftKeys()).toEqual([]);
+
+      const direct = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const sessions = await direct.listPracticeSessions();
+      if (sessions.status !== "ok") throw new Error("practice session listing failed");
+      const sessionId = sessions.data[0].id;
+      window.sessionStorage.setItem(
+         `interviewnotes.behavioral-v2.practice-draft.v1:${sessionId}:0`,
+         JSON.stringify({ prompt: "stale voice prompt", answer: "stale voice transcript", questionKey: "custom" }),
+      );
+      first.unmount();
+
+      const second = renderWorkspace();
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(await screen.findByRole("button", { name: /Not started/ }));
+      expect(screen.getByLabelText(/^Prompt shown to you/)).toHaveValue("");
+      expect(screen.getByLabelText(/Your answer/)).toHaveValue("");
+      second.unmount();
+      window.sessionStorage.clear();
+   });
+
    it("erases unsubmitted text-mock drafts when the local preview is reset", async () => {
       window.localStorage.clear();
       window.sessionStorage.clear();

@@ -171,7 +171,7 @@ function SessionDetail({
    onBack: () => void;
    onDelete: (row: PracticeSession) => void;
 }) {
-   const [storedDraft] = useState(() => readAnswerDraft(session.id, session.turns.length));
+   const [storedDraft] = useState(() => (session.mode === "text" ? readAnswerDraft(session.id, session.turns.length) : null));
    const [questionKey, setQuestionKey] = useState(storedDraft?.questionKey ?? "custom");
    const [prompt, setPrompt] = useState(storedDraft?.prompt ?? "");
    const [answer, setAnswer] = useState(storedDraft?.answer ?? "");
@@ -199,8 +199,9 @@ function SessionDetail({
       );
 
    useEffect(() => {
+      if (session.mode !== "text") return;
       writeAnswerDraft(session.id, session.turns.length, { prompt, answer, questionKey });
-   }, [session.id, session.turns.length, prompt, answer, questionKey]);
+   }, [session.id, session.mode, session.turns.length, prompt, answer, questionKey]);
 
    const chooseQuestion = (value: string) => {
       setQuestionKey(value);
