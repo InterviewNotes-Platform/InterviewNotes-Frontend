@@ -27,11 +27,27 @@ export function storedEngine(): EngineChoice | null {
    }
 }
 
-export function storeEngine(value: EngineChoice): void {
+const CHANGED = "interviewnotes.ai.engine-changed";
+
+/** Subscribe to the browser-held pick. `storage` covers another tab; `CHANGED` covers this tab. */
+export function subscribeEngine(onChange: () => void): () => void {
+   if (typeof window === "undefined") return () => {};
+   window.addEventListener("storage", onChange);
+   window.addEventListener(CHANGED, onChange);
+   return () => {
+      window.removeEventListener("storage", onChange);
+      window.removeEventListener(CHANGED, onChange);
+   };
+}
+
+export function storeEngine(value: EngineChoice): boolean {
    try {
       window.localStorage.setItem(KEY, value);
+      window.dispatchEvent(new Event(CHANGED));
+      return true;
    } catch {
-      // Storage can be blocked; the pick still applies for this visit.
+      // Storage can be blocked; the caller keeps the pick for this visit.
+      return false;
    }
 }
 

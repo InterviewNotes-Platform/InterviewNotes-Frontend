@@ -21,9 +21,24 @@ function subscribe(onChange: () => void) {
  * hide, a viewport that grows past the breakpoint (the sheet unmounts without a close event), and unmount.
  */
 export function useResultSheet() {
-   const narrow = useSyncExternalStore(subscribe, isNarrow, () => false);
    const [open, setOpen] = useState(false);
    const release = useRef<(() => void) | null>(null);
+   const narrow = useSyncExternalStore(
+      useCallback(
+         (onChange) =>
+            subscribe(() => {
+               if (!isNarrow()) {
+                  release.current?.();
+                  release.current = null;
+                  setOpen(false);
+               }
+               onChange();
+            }),
+         [],
+      ),
+      isNarrow,
+      () => false,
+   );
 
    const hide = useCallback(() => {
       release.current?.();
@@ -36,9 +51,6 @@ export function useResultSheet() {
       setOpen(true);
    }, []);
 
-   useEffect(() => {
-      if (!narrow) hide();
-   }, [narrow, hide]);
    useEffect(() => () => release.current?.(), []);
 
    return { narrow, open: open && narrow, show, hide };
