@@ -132,14 +132,15 @@ function importCut(text: string, limit: number): string {
 
 const IMPORT_SECTION_HEADINGS = new Set(["awards", "certifications", "contact", "education", "employment", "experience", "projects", "references", "skills", "summary", "work experience"]);
 const IMPORT_CONTACT = /@|\b\d{3}[-. )]?\d{3}[-. ]?\d{4}\b/i;
-const IMPORT_TARGET = /^\W*(?:target|goal|objective|aim)\b|\b(?:planned|projected|expected)\b/i;
+const IMPORT_TARGET = /^\W*(?:target|goal|objective|aim)\b|\b(?:planned|projected|expected)\b|\b(?:target|goal|objective|aim)\s+(?:is|was|remains)\s+to\b/i;
+const IMPORT_URL_ONLY = /^\W*(?:https?:\/\/|www\.)\S+\W*$/i;
 const IMPORT_ROLE_WORDS = ["responsible", "accountable", "ownership", "owned"];
 
 /** Conservative fake extraction: omit contact/header material and plans rather than calling them career facts. */
 function importCandidate(sentence: string): boolean {
    const stripped = sentence.trim().replace(/:$/, "");
    const lower = stripped.toLowerCase();
-   if (IMPORT_SECTION_HEADINGS.has(lower) || IMPORT_CONTACT.test(stripped) || IMPORT_TARGET.test(stripped)) return false;
+   if (IMPORT_SECTION_HEADINGS.has(lower) || IMPORT_CONTACT.test(stripped) || IMPORT_TARGET.test(stripped) || IMPORT_URL_ONLY.test(stripped)) return false;
    const first = /^[a-z0-9]+(?:['-][a-z0-9]+)?/.exec(lower)?.[0];
    return /\bi\b/.test(lower) || (first !== undefined && IMPORT_ACTION_WORDS.includes(first)) || IMPORT_RESULT_WORDS.some((word) => new RegExp(`\\b${importEscape(word)}\\b`).test(lower)) || IMPORT_ROLE_WORDS.some((word) => lower.includes(word));
 }

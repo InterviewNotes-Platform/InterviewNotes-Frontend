@@ -338,11 +338,11 @@ describe("Behavioral V2 client over the fake", () => {
       ok(await client.createExperience({ kind: "role", title: "Role", started_on: "2024-01" }));
       const exp = api.snapshot().experiences[0];
       const bullets = Array.from({ length: 11 }, (_, index) => `Led migration workstream ${index + 1}.`).join("\n");
-      const pasted = `Amina Example\namina@example.com\nExperience\nTarget: reduce latency by 40 percent.\n${bullets}`;
+      const pasted = `Amina Example\namina@example.com\nExperience\nTarget: reduce latency by 40 percent.\nThe goal is to reduce latency by another 20 percent.\n${bullets}`;
       const created = ok(await client.createImport({ experience_id: exp.id, source: "resume_text", text: pasted }));
 
       expect(created.claims).toHaveLength(10);
-      expect(created.claims.every((claim) => !claim.text.includes("Amina") && !claim.text.includes("@example") && claim.text !== "Experience" && !claim.text.includes("Target:"))).toBe(true);
+      expect(created.claims.every((claim) => !claim.text.includes("Amina") && !claim.text.includes("@example") && claim.text !== "Experience" && !claim.text.includes("Target:") && !claim.text.includes("goal is to"))).toBe(true);
       expect(created.missing).toContain("Only the first ten import segments were extracted; paste the remaining segments separately.");
    });
 
@@ -354,7 +354,7 @@ describe("Behavioral V2 client over the fake", () => {
          await client.createImport({
             experience_id: exp.id,
             source: "resume_text",
-            text: "https://github.com/example\nMaintained production services.\nReduced latency below the target by 40 percent.\nLaunched https://example.com after the migration.\n- Target: reduce latency by another 20 percent.",
+            text: "https://github.com/reduced-motion\nMaintained production services.\nReduced latency below the target by 40 percent.\nLaunched https://example.com after the migration.\n- Target: reduce latency by another 20 percent.",
          }),
       );
 
