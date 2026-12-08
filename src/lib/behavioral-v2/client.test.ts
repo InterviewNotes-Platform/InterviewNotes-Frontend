@@ -366,6 +366,26 @@ describe("Behavioral V2 client over the fake", () => {
       ]);
    });
 
+   it("does not reuse a reloaded import batch id or delete multiple batches at once", async () => {
+      const existing: ImportBatch = {
+         id: "imp-0001",
+         source: "resume_text",
+         status: "completed",
+         claim_count: 0,
+         version: 1,
+         created_at: "2026-01-06T09:00:00.000Z",
+         updated_at: "2026-01-06T09:00:00.000Z",
+      };
+      const api = createFakeBehavioralApi({ initial: sampleGraph(), initialImportBatches: [existing] });
+      const client = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const created = ok(await client.createImport({ experience_id: "exp-sample-migration", source: "resume_text", text: "I led the migration." }));
+
+      expect(created.batch.id).not.toBe(existing.id);
+      expect(ok(await client.listImports()).map((row) => row.id)).toEqual([created.batch.id, existing.id]);
+      ok(await client.deleteImport(created.batch.id));
+      expect(ok(await client.listImports()).map((row) => row.id)).toEqual([existing.id]);
+   });
+
    it("import batch metadata can survive a fake reload without the pasted input", async () => {
       let saved: ImportBatch[] = [];
       const first = createFakeBehavioralApi({ onImportBatches: (batches) => (saved = batches) });
