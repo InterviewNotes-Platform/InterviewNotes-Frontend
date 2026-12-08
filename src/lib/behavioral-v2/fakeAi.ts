@@ -103,6 +103,31 @@ export function fakeMapping(body: Body): Outcome {
    return { ok: { action: "map_competency", result: { mappings: mappings.slice(0, 10), missing: mappings.length ? [] : ["No fact shows a competency signal yet."] } } };
 }
 
+const IMPORT_ACTION_WORDS = ["led", "built", "created", "designed", "implemented", "coordinated", "migrated", "launched", "delivered", "improved", "reduced", "increased", "saved", "owned", "managed", "mentored", "partnered", "analyzed", "wrote", "deployed", "automated", "negotiated"];
+const IMPORT_RESULT_WORDS = ["improved", "reduced", "increased", "dropped", "saved", "delivered", "shipped", "launched", "recovered", "percent"];
+const importEscape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Résumé/profile extraction mirrored from the backend deterministic fake: extractive candidates only, never inferred facts. */
+export function fakeResumeImportText(text: string): { claims: { kind: ClaimKind; text: string; source_excerpt: string }[]; missing: string[] } {
+   const claims = sentences(text)
+      .slice(0, 10)
+      .map((sentence) => {
+         const lower = sentence.toLowerCase();
+         const first = /^[a-z0-9]+(?:['-][a-z0-9]+)?/.exec(lower)?.[0];
+         const kind: ClaimKind = IMPORT_RESULT_WORDS.some((word) => new RegExp(`\\b${importEscape(word)}\\b`).test(lower))
+            ? "result"
+            : /\bi\b/.test(lower) || (first !== undefined && IMPORT_ACTION_WORDS.includes(first))
+              ? "action"
+              : "responsibility";
+         return { kind, text: sentence.slice(0, 2000), source_excerpt: sentence.slice(0, 200).trimEnd() };
+      })
+      .filter((claim) => claim.text && claim.source_excerpt);
+   const missing: string[] = [];
+   if (!claims.some((claim) => claim.kind === "result")) missing.push("What changed because of this work, and how do you know?");
+   if (!claims.some((claim) => claim.kind === "action")) missing.push("What did you do yourself, in your own words?");
+   return { claims, missing };
+}
+
 /** General-taxonomy keyword signals mirrored from the backend deterministic fake. */
 const JD_SIGNALS: [string, string[]][] = [
    ["ownership", ["owned", "ownership", "accountable", "own"]],

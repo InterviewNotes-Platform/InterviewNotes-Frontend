@@ -14,7 +14,7 @@ const questions: QuestionOption[] = [
    { framework: "amazon_lp", competency_id: "alp-ownership", content_id: "lesson.amazon-leadership-principles", question_id: "alp-ownership-01", snapshot: "Tell me about a time you took on something outside your role." },
 ];
 
-function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled = false, jdFitEnabled = false) {
+function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled = false, flags: { jdFitEnabled?: boolean; importEnabled?: boolean } = {}) {
    const api = createFakeBehavioralApi({ initial });
    render(
       <BehavioralWorkspace
@@ -23,7 +23,8 @@ function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled
          competencies={competencies}
          questions={questions}
          missionsEnabled={missionsEnabled}
-         jdFitEnabled={jdFitEnabled}
+         jdFitEnabled={flags.jdFitEnabled ?? false}
+         importEnabled={flags.importEnabled ?? false}
          fetch={api.fetch}
          getAccessToken={async () => "t"}
       />,
@@ -317,8 +318,39 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(await screen.findByText(/No experiences yet/)).toBeInTheDocument();
    });
 
+   it("imports pasted résumé text into unconfirmed facts behind its capability flag", async () => {
+      const api = mount(sampleGraph(), "fake", false, { importEnabled: true });
+      const facts = await screen.findByRole("region", { name: "Facts for Sample: Backend engineer, payments platform" });
+      await click(within(facts).getByText("Import résumé or profile text"));
+      const form = within(facts).getByRole("form", { name: "Import text into Sample: Backend engineer, payments platform" });
+      expect(within(form).getByText(/full pasted text is not stored/)).toBeInTheDocument();
+
+      const pasted = "I led migration project CODEXXYZ. Delivery improved by 40% after CODEXXYZ ended.";
+      type(within(form).getByLabelText(/^Pasted résumé or profile text/), pasted);
+      await click(within(form).getByRole("button", { name: "Extract facts to review" }));
+
+      expect(await screen.findByText(/2 facts added as unconfirmed/)).toBeInTheDocument();
+      const rows = api.snapshot().claims.filter((claim) => claim.provenance === "resume_import");
+      expect(rows).toHaveLength(2);
+      expect(rows.every((claim) => claim.status === "suggested" && claim.confirmed_at === null)).toBe(true);
+      expect(window.localStorage.getItem("interviewnotes.behavioral-v2.fake-graph.v1") ?? "").not.toContain(pasted);
+
+      const metadata = screen.getByRole("region", { name: "Import batch metadata" });
+      expect(await within(metadata).findByText(/Résumé text/)).toBeInTheDocument();
+      await click(within(metadata).getByRole("button", { name: "Delete metadata…" }));
+      await click(within(metadata).getByRole("button", { name: "Delete metadata" }));
+      expect(await within(metadata).findByText("No import batches yet.")).toBeInTheDocument();
+      expect(api.snapshot().claims.filter((claim) => claim.provenance === "resume_import")).toHaveLength(2);
+   });
+
+   it("keeps pasted text import hidden unless its capability flag is enabled", async () => {
+      mount(sampleGraph());
+      const facts = await screen.findByRole("region", { name: "Facts for Sample: Backend engineer, payments platform" });
+      expect(within(facts).queryByText("Import résumé or profile text")).toBeNull();
+   });
+
    it("checks pasted job text against confirmed stories without storing the input", async () => {
-      const api = mount(sampleGraph(), "fake", false, true);
+      const api = mount(sampleGraph(), "fake", false, { jdFitEnabled: true });
       await click(await screen.findByRole("tab", { name: /Readiness/ }));
       const panel = screen.getByRole("region", { name: "Check a job description" });
       const pasted = "This role has ownership of critical production services. You have partnered with cross-functional teams.";

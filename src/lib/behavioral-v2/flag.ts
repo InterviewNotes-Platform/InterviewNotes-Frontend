@@ -22,3 +22,8 @@ export function behavioralV2MissionsEnabled(): boolean {
 export function behavioralV2JdFitEnabled(): boolean {
    return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_JD_FIT_ENABLED === "true";
 }
+
+/** Level 2 résumé/profile-text import: a second public capability flag, default off like the backend. */
+export function behavioralV2ImportEnabled(): boolean {
+   return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_IMPORT_ENABLED === "true";
+}

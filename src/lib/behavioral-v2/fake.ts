@@ -6,7 +6,7 @@
 import type { Story } from "@/lib/prep/types";
 
 import { COMPETENCY_ID } from "./competencies";
-import { fakeCapture, fakeJdFit, fakeMapping, fakeStoryDraft } from "./fakeAi";
+import { fakeCapture, fakeJdFit, fakeMapping, fakeResumeImportText, fakeStoryDraft } from "./fakeAi";
 import { EMPTY_GRAPH, coverageOf, isGrounded, isStale, mappingKey, storiesFor } from "./derive";
 import { toGraphOutRows } from "./graphOut";
 import { missionDetail, missionOut } from "./missions";
@@ -14,11 +14,13 @@ import {
    CLAIM_KINDS,
    EXPERIENCE_KINDS,
    FRAMEWORKS,
+   IMPORT_SOURCES,
    MISSION_STATUSES,
    SENSITIVITIES,
    type Claim,
    type Experience,
    type Graph,
+   type ImportBatch,
    type Mission,
    type MissionStatus,
 } from "./types";
@@ -37,6 +39,10 @@ export type FakeApiOptions = {
    aiFailure?: (route: string | undefined) => { status: number; body: unknown } | null;
    /** Claim history from an earlier run, so undo and export survive a reload. */
    initialRevisions?: ClaimRevision[];
+   /** Import batch metadata from an earlier run; it never includes the pasted input text. */
+   initialImportBatches?: ImportBatch[];
+   /** Called with a copy of import batch metadata after every successful write. */
+   onImportBatches?: (batches: ImportBatch[]) => void;
 };
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -46,6 +52,7 @@ const clone = (g: Graph): Graph => structuredClone(g);
 export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
    let graph = clone(options.initial ?? EMPTY_GRAPH);
    let revisions: ClaimRevision[] = structuredClone(options.initialRevisions ?? []);
+   let importBatches: ImportBatch[] = structuredClone(options.initialImportBatches ?? []);
    let tick = 0;
    let seq = 0;
    const now = options.now ?? (() => new Date(Date.UTC(2026, 0, 6, 9, 0, tick++)).toISOString());
@@ -68,6 +75,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
    const notFound = () => json(404, { code: "not_found" });
    const changed = (status: number, body?: unknown) => {
       options.onChange?.(clone(graph), structuredClone(revisions));
+      options.onImportBatches?.(structuredClone(importBatches));
       return json(status, body);
    };
 
@@ -422,6 +430,51 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       return changed(204);
    }
 
+   /** `POST /imports`: extraction writes only suggested claims; the pasted input text is never stored anywhere. */
+   function createImport(body: Body) {
+      const issues = unknownFields(body, ["experience_id", "source", "text"]);
+      const experienceId = typeof body.experience_id === "string" ? body.experience_id : null;
+      const source = oneOf(body, "source", IMPORT_SOURCES, true, issues);
+      const pasted = text(body, "text", 20_000, true, issues);
+      if (!experienceId) issues.push({ field: "experience_id", reason: "invalid_value" });
+      if (importBatches.length >= 100) issues.push({ field: "imports", reason: "limit" });
+      if (issues.length || !experienceId || !source || !pasted) return invalid(issues);
+      const experience = graph.experiences.find((row) => row.id === experienceId);
+      if (!experience) return notFound();
+      const extracted = fakeResumeImportText(pasted);
+      const t = now();
+      const batch: ImportBatch = {
+         id: newId("imp"),
+         source,
+         status: "completed",
+         claim_count: extracted.claims.length,
+         version: 1,
+         created_at: t,
+         updated_at: t,
+      };
+      const rows: Claim[] = extracted.claims.map((claim) => ({
+         id: newId("clm"),
+         experience_id: experienceId,
+         kind: claim.kind,
+         text: claim.text,
+         status: "suggested",
+         provenance: "resume_import",
+         sensitivity: "normal",
+         confirmed_at: null,
+         version: 1,
+         source_excerpt: claim.source_excerpt,
+      }));
+      importBatches.push(batch);
+      graph.claims.push(...rows);
+      return changed(201, { batch, claims: rows, missing: extracted.missing });
+   }
+
+   function deleteImport(importId: string) {
+      const before = importBatches.length;
+      importBatches = importBatches.filter((row) => row.id !== importId);
+      return importBatches.length === before ? notFound() : changed(204);
+   }
+
    function exportDocument() {
       const { experiences, claims, story_experiences, story_claims, story_questions, stories, mappings, missions } = graph;
       const exportedMissions = missions.map((m) => {
@@ -429,7 +482,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          delete row.readiness;
          return row;
       });
-      const v2 = { experiences, claims, story_experiences, story_claims, competency_mappings: mappings, story_questions, missions: exportedMissions, claim_revisions: revisions };
+      const v2 = { experiences, claims, story_experiences, story_claims, competency_mappings: mappings, story_questions, missions: exportedMissions, claim_revisions: revisions, import_batches: importBatches };
       const nonEmpty = Object.values(v2).some((rows) => rows.length);
       return { format_version: nonEmpty ? 2 : 1, exported_at: now(), preference: null, stories, answers: [], links: [], ai_consent: [], ...(nonEmpty && { behavioral_v2: v2 }) };
    }
@@ -466,6 +519,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          const deleted = { stories: graph.stories.length, answers: 0, links: 0, preference: false };
          graph = clone(EMPTY_GRAPH);
          revisions = [];
+         importBatches = [];
          return changed(200, { deleted });
       }
 
@@ -500,6 +554,12 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          }
          if (parts.length === 2 && method === "PATCH") return updateMission(row, body);
          if (parts.length === 2 && method === "DELETE") return deleteMission(row);
+      }
+
+      if (a === "imports") {
+         if (parts.length === 1 && method === "POST") return createImport(body);
+         if (parts.length === 1 && method === "GET") return json(200, importBatches.slice(-100).reverse());
+         if (parts.length === 2 && method === "DELETE") return deleteImport(b ?? "");
       }
 
       if (a === "experiences") {
@@ -627,7 +687,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       return handle((init?.method ?? "GET").toUpperCase(), url.pathname.slice(prefix.length), body, url.searchParams);
    };
 
-   return { fetch: fakeFetch, snapshot: () => clone(graph) };
+   return { fetch: fakeFetch, snapshot: () => clone(graph), snapshotImports: () => structuredClone(importBatches) };
 }
 
 export type FakeBehavioralApi = ReturnType<typeof createFakeBehavioralApi>;

@@ -306,6 +306,49 @@ describe("Behavioral V2 client over the fake", () => {
       expect(doc.behavioral_v2.missions[0]).not.toHaveProperty("readiness");
    });
 
+   it("imports pasted résumé text as unconfirmed extractive facts; batch rows carry no input text or user identifier", async () => {
+      const { client, api } = setup();
+      ok(await client.createExperience({ kind: "role", title: "Role", started_on: "2024-01" }));
+      const exp = api.snapshot().experiences[0];
+      const text = "I led the migration to the queue system. Delivery improved by 40% after launch.";
+      const created = ok(await client.createImport({ experience_id: exp.id, source: "resume_text", text }));
+
+      expect(created.batch).toMatchObject({ source: "resume_text", status: "completed", claim_count: 2, version: 1 });
+      expect(Object.keys(created.batch).sort()).toEqual(["claim_count", "created_at", "id", "source", "status", "updated_at", "version"]);
+      expect(created.claims).toHaveLength(2);
+      expect(created.claims.every((c) => c.status === "suggested" && c.provenance === "resume_import" && c.sensitivity === "normal" && c.confirmed_at === null)).toBe(true);
+      expect(created.claims.every((c) => text.includes(c.source_excerpt ?? ""))).toBe(true);
+      expect(created.missing).toEqual([]);
+      expect(api.snapshot().claims.filter((c) => c.provenance === "resume_import")).toHaveLength(2);
+
+      const listed = ok(await client.listImports());
+      expect(listed.map((row) => row.id)).toEqual([created.batch.id]);
+      const doc = ok(await client.exportJson()) as unknown as { behavioral_v2: { import_batches: unknown[] } };
+      expect(doc.behavioral_v2.import_batches).toHaveLength(1);
+      expect(JSON.stringify(doc.behavioral_v2.import_batches[0])).not.toContain(text);
+
+      ok(await client.deleteImport(created.batch.id));
+      expect(ok(await client.listImports())).toEqual([]);
+      expect(api.snapshot().claims.filter((c) => c.provenance === "resume_import")).toHaveLength(2);
+      expect((await client.createImport({ experience_id: exp.id, source: "profile_text", text: "" })).status).toBe("invalid");
+   });
+
+   it("import batch metadata can survive a fake reload without the pasted input", async () => {
+      let saved: unknown[] = [];
+      const first = createFakeBehavioralApi({ onImportBatches: (batches) => (saved = batches) });
+      const c1 = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: first.fetch });
+      ok(await c1.createExperience({ kind: "role", title: "Role", started_on: "2024-01" }));
+      const exp = first.snapshot().experiences[0];
+      const pasted = "I led the queue migration. Delivery improved by 40%.";
+      const created = ok(await c1.createImport({ experience_id: exp.id, source: "resume_text", text: pasted }));
+      expect(saved).toHaveLength(1);
+      expect(JSON.stringify(saved)).not.toContain(pasted);
+
+      const reloaded = createFakeBehavioralApi({ initial: first.snapshot(), initialImportBatches: saved as never });
+      const c2 = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: reloaded.fetch });
+      expect(ok(await c2.listImports()).map((row) => row.id)).toEqual([created.batch.id]);
+   });
+
    it("links questions by P7 identity; exports through the P7 document and deletes everything through P7 delete-all", async () => {
       const { client, fetch } = setup(sampleGraph());
       ok(await client.addQuestion("sty-sample-migration", { content_id: "lesson.amazon-leadership-principles", question_id: "alp-ownership-01", question_snapshot: "Tell me about a time you took on something outside your role." }));

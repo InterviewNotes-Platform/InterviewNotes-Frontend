@@ -10,7 +10,7 @@ import { CaptureAssist } from "./AiAssist";
 import { captureSuggestions, MAX_CAPTURE, splitSegments } from "@/lib/behavioral-v2/capture";
 import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import { claimsOf, deletionImpact, isGrounded, storiesOfExperience, timeline } from "@/lib/behavioral-v2/derive";
-import { CLAIM_KINDS, EXPERIENCE_KINDS, type ClaimKind, type Experience, type ExperienceKind, type Graph } from "@/lib/behavioral-v2/types";
+import { CLAIM_KINDS, EXPERIENCE_KINDS, IMPORT_SOURCES, type ClaimKind, type Experience, type ExperienceKind, type Graph, type ImportSource } from "@/lib/behavioral-v2/types";
 import { FactRow } from "./FactRow";
 import type { GraphActions } from "./useBehavioralGraph";
 import { CLAIM_KIND_LABEL, EXPERIENCE_KIND_LABEL, PANEL, SELECT, monthLabel } from "./ui";
@@ -19,14 +19,15 @@ type Props = {
    graph: Graph;
    client: BehavioralClient;
    actions: GraphActions;
-   /** Offline capture runs only over the fake adapter until the AI gate (L1-T6, OB-5) is approved. */
+   /** Level 2 résumé/profile-text import capability; default off. */
+   importEnabled?: boolean;
    focusExperienceId: string | null;
    onOpenStory: (storyId: string) => void;
    onStartStory: (experienceId: string) => void;
 };
 
 /** Career Timeline: the long-lived memory. Experiences newest first; each holds its facts, its stories and its capture. */
-export function TimelineView({ graph, client, actions, focusExperienceId, onOpenStory, onStartStory }: Props) {
+export function TimelineView({ graph, client, actions, importEnabled = false, focusExperienceId, onOpenStory, onStartStory }: Props) {
    const experiences = timeline(graph);
    return (
       <div className="space-y-6">
@@ -43,6 +44,7 @@ export function TimelineView({ graph, client, actions, focusExperienceId, onOpen
                      client={client}
                      actions={actions}
                      focused={focusExperienceId === experience.id}
+                     importEnabled={importEnabled}
                      onOpenStory={onOpenStory}
                      onStartStory={onStartStory}
                   />
@@ -159,6 +161,7 @@ function ExperienceCard({
    graph,
    client,
    actions,
+   importEnabled = false,
    focused,
    onOpenStory,
    onStartStory,
@@ -223,6 +226,7 @@ function ExperienceCard({
             ) : null}
             <ClaimForm experience={experience} client={client} actions={actions} />
             <CaptureForm experience={experience} client={client} actions={actions} />
+            {importEnabled ? <ImportForm experience={experience} client={client} actions={actions} /> : null}
          </section>
 
          <section aria-label={`Stories from ${experience.title}`} className="space-y-2">
@@ -321,6 +325,69 @@ function ClaimForm({ experience, client, actions }: { experience: Experience; cl
             </Button>
          </div>
       </form>
+   );
+}
+
+function ImportForm({ experience, client, actions }: { experience: Experience; client: BehavioralClient; actions: GraphActions }) {
+   const [source, setSource] = useState<ImportSource>("resume_text");
+   const [pasted, setPasted] = useState("");
+   const [missing, setMissing] = useState<string[]>([]);
+   const submit = async () => {
+      const result = await actions.run(() => client.createImport({ experience_id: experience.id, source, text: pasted.trim() }), "");
+      if (result.status !== "ok") return;
+      const count = result.data.claims.length;
+      setMissing(result.data.missing);
+      setPasted("");
+      actions.announce(
+         "status",
+         count
+            ? `${count} ${count === 1 ? "fact" : "facts"} added as unconfirmed from the imported text. Confirm each one above; the pasted text itself was not stored.`
+            : "No facts were extracted. The pasted text itself was not stored.",
+      );
+   };
+   return (
+      <details className="rounded-lg border border-dashed border-border p-3">
+         <summary className="cursor-pointer text-sm font-medium">Import résumé or profile text</summary>
+         <form
+            className="mt-3 space-y-3"
+            aria-label={`Import text into ${experience.title}`}
+            onSubmit={(event) => {
+               event.preventDefault();
+               void submit();
+            }}
+         >
+            <p className="text-muted-foreground text-sm">
+               Paste text you already have. It is processed once into facts to review. The full pasted text is not stored; extracted facts and their short excerpts stay unconfirmed until you decide. No upload, scraping or external collection.
+            </p>
+            <div className="grid gap-3 md:grid-cols-[12rem_1fr]">
+               <Field label="Text source">
+                  <select className={SELECT} value={source} onChange={(event) => setSource(event.target.value as ImportSource)}>
+                     {IMPORT_SOURCES.map((value) => (
+                        <option key={value} value={value}>
+                           {value === "resume_text" ? "Résumé text" : "Profile text"}
+                        </option>
+                     ))}
+                  </select>
+               </Field>
+               <Field label="Pasted résumé or profile text" description="Up to 20,000 characters. Do not paste passwords, secrets or someone else's private data.">
+                  <Textarea value={pasted} maxLength={20_000} onChange={(event) => setPasted(event.target.value)} className="min-h-28" />
+               </Field>
+            </div>
+            <Button size="sm" variant="outline" disabled={actions.busy || !pasted.trim()}>
+               Extract facts to review
+            </Button>
+            {missing.length ? (
+               <div role="group" className="rounded-lg bg-muted/40 p-3" aria-label="Extraction gaps">
+                  <p className="text-sm font-medium">Add what the text does not say</p>
+                  <ul className="text-muted-foreground mt-1 list-disc pl-5 text-sm">
+                     {missing.map((item) => (
+                        <li key={item}>{item}</li>
+                     ))}
+                  </ul>
+               </div>
+            ) : null}
+         </form>
+      </details>
    );
 }
 
