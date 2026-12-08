@@ -6,7 +6,7 @@ import { coverageOf, deletionImpact, groundingGaps, isGrounded, isStale, prepFac
 import { createFakeBehavioralApi } from "./fake";
 import { sampleGraph } from "./fixture";
 import { GENERAL_COMPETENCIES, stemOf } from "./competencies";
-import type { Graph } from "./types";
+import type { Graph, ImportBatch } from "./types";
 
 function setup(initial?: Graph) {
    const api = createFakeBehavioralApi({ initial });
@@ -334,7 +334,7 @@ describe("Behavioral V2 client over the fake", () => {
    });
 
    it("import batch metadata can survive a fake reload without the pasted input", async () => {
-      let saved: unknown[] = [];
+      let saved: ImportBatch[] = [];
       const first = createFakeBehavioralApi({ onImportBatches: (batches) => (saved = batches) });
       const c1 = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: first.fetch });
       ok(await c1.createExperience({ kind: "role", title: "Role", started_on: "2024-01" }));
@@ -344,7 +344,7 @@ describe("Behavioral V2 client over the fake", () => {
       expect(saved).toHaveLength(1);
       expect(JSON.stringify(saved)).not.toContain(pasted);
 
-      const reloaded = createFakeBehavioralApi({ initial: first.snapshot(), initialImportBatches: saved as never });
+      const reloaded = createFakeBehavioralApi({ initial: first.snapshot(), initialImportBatches: saved });
       const c2 = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: reloaded.fetch });
       expect(ok(await c2.listImports()).map((row) => row.id)).toEqual([created.batch.id]);
    });
