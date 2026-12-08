@@ -139,6 +139,19 @@ function trackOut(track) {
    return { id, slug, title, summary, modules };
 }
 
+function relatedOut(item) {
+   const relations = Object.fromEntries(
+      Object.entries(item.relations ?? {}).map(([name, ids]) => [name, ids.map((id) => meta(items.get(id)))])
+   );
+   const placed = placements(item);
+   return {
+      id: item.id,
+      relations,
+      placements: placed,
+      tracks: [...new Set(placed.map((placement) => placement.track))].map((slug) => trackOut(tracks.get(slug))),
+   };
+}
+
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ITEM_ID = /^(?:knowledge|lesson|problem)\.[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const LIST_PARAMS = new Set(["type", "category", "tag", "difficulty", "level", "access", "track", "module", "limit", "cursor"]);
@@ -220,7 +233,7 @@ function catalog(req, res, path, query) {
       const found = tracks.get(decodeURIComponent(track[1]));
       return found ? send(res, 200, trackOut(found)) : send(res, 404, { detail: "Track not found" });
    }
-   const match = /^\/catalog\/items\/([^/]+)\/([^/]+)(\/meta|\/related)?$/.exec(path);
+   const match = /^\/catalog\/items\/([^/]+)\/([^/]+)(\/meta|\/related|\/page)?$/.exec(path);
    const id = match && `${decodeURIComponent(match[1])}.${decodeURIComponent(match[2])}`;
    const item = id && (FREE_CHAPTER?.id === id ? FREE_CHAPTER : items.get(id));
    if (!item) return send(res, 404, { detail: "Item not found" });
@@ -230,10 +243,11 @@ function catalog(req, res, path, query) {
    if (match[3] === "/related") {
       const { status } = authorize(item, identity, []);
       if (status) return send(res, status, { detail: "Access denied" });
-      const relations = Object.fromEntries(
-         Object.entries(item.relations ?? {}).map(([name, ids]) => [name, ids.map((id) => meta(items.get(id)))])
-      );
-      return send(res, 200, { id: item.id, relations, placements: placements(item) });
+      return send(res, 200, relatedOut(item));
+   }
+   if (match[3] === "/page") {
+      const { status, withheld } = authorize(item, identity);
+      return status ? send(res, status, { detail: "Access denied" }) : send(res, 200, { ...itemOut(item, withheld), related: relatedOut(item) });
    }
    const { status, withheld } = authorize(item, identity);
    return status ? send(res, status, { detail: "Access denied" }) : send(res, 200, itemOut(item, withheld));
