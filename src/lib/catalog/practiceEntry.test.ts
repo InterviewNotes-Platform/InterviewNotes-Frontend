@@ -13,6 +13,7 @@ describe("the seniorities a Problem targets", () => {
 
    it("reads the bars of a structured level_expectations too", () => {
       expect(targetedSeniorities({ sections: [section("level_expectations", `${bar("mid")}\n${bar("principal")}`)] })).toEqual(["mid", "principal"]);
+      expect(targetedSeniorities({ sections: [section("level_expectations", `${bar("staff")}\n${bar("junior")}`)] })).toEqual(["junior", "staff"]);
    });
 
    it("offers none when no released section writes a bar for a seniority: an unattributed bar names no seniority", () => {

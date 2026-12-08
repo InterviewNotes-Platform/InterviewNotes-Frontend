@@ -76,13 +76,14 @@ describe("position copy", () => {
          strong_evidence: "Strong evidence",
          weak_evidence: "Weak evidence",
       });
-      expect(SENIORITY_ORDER).toEqual(["mid", "senior", "staff", "principal"]); // S-SEN-1
+      expect(SENIORITY_ORDER).toEqual(["junior", "mid", "senior", "staff", "principal"]); // S-SEN-1
       expect(Object.keys(PART_EYEBROW).every((name) => PART_ORDER.includes(name))).toBe(true);
    });
 
    it("labels every seniority of the closed set, in order, and states an untargeted one as written to no bar (S-SEN-1, S-SEN-2, S-SEN-4)", () => {
       expect([...SENIORITY_LABEL.keys()]).toEqual([...SENIORITY_ORDER]);
-      expect([...SENIORITY_LABEL.values()]).toEqual(["Mid", "Senior", "Staff", "Principal"]);
+      expect([...SENIORITY_LABEL.values()]).toEqual(["Junior", "Mid", "Senior", "Staff", "Principal"]);
+      expect(untargetedLine("junior")).toBe("This Problem is not written to the Junior bar.");
       expect(untargetedLine("principal")).toBe("This Problem is not written to the Principal bar.");
       expect(UNATTRIBUTED_BAR_LABEL).toBe("The bar, for every seniority");
    });
