@@ -10,14 +10,20 @@ import { CheckInView } from "./CheckInView";
 import type { GraphActions } from "./useBehavioralGraph";
 
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ auth: { getSession: async () => ({ data: { session: null } }) } }) }));
+vi.mock("@/lib/behavioral-v2/voiceWav", async (importOriginal) => {
+   const actual = await importOriginal<typeof import("@/lib/behavioral-v2/voiceWav")>();
+   return { ...actual, blobToMonoPcmWav: vi.fn(async () => new Uint8Array([82, 73, 70, 70, 1])) };
+});
+
 
 const competencies = [...GENERAL_COMPETENCIES, { framework: "amazon_lp" as const, id: "alp-ownership", label: "Ownership" }];
 const questions: QuestionOption[] = [
    { framework: "amazon_lp", competency_id: "alp-ownership", content_id: "lesson.amazon-leadership-principles", question_id: "alp-ownership-01", snapshot: "Tell me about a time you took on something outside your role." },
 ];
 
-function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled = false, flags: { jdFitEnabled?: boolean; importEnabled?: boolean; recallEnabled?: boolean; textMockEnabled?: boolean; checkInEnabled?: boolean; promotionEnabled?: boolean } = {}) {
+function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled = false, flags: { jdFitEnabled?: boolean; importEnabled?: boolean; recallEnabled?: boolean; textMockEnabled?: boolean; voiceEnabled?: boolean; checkInEnabled?: boolean; promotionEnabled?: boolean } = {}, wrapFetch?: (base: typeof fetch) => typeof fetch) {
    const api = createFakeBehavioralApi({ initial });
+   const testFetch = wrapFetch ? wrapFetch(api.fetch) : api.fetch;
    render(
       <BehavioralWorkspace
          source={source}
@@ -29,9 +35,10 @@ function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled
          importEnabled={flags.importEnabled ?? false}
          recallEnabled={flags.recallEnabled ?? false}
          textMockEnabled={flags.textMockEnabled ?? false}
+         voiceEnabled={flags.voiceEnabled ?? false}
          checkInEnabled={flags.checkInEnabled ?? false}
          promotionEnabled={flags.promotionEnabled ?? false}
-         fetch={api.fetch}
+         fetch={testFetch}
          getAccessToken={async () => "t"}
       />,
    );
@@ -308,7 +315,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
    it("practices a text mock, saves feedback and posts a debrief fact only as a suggestion", async () => {
       const api = mount(sampleGraph(), "fake", false, { textMockEnabled: true });
       await click(await screen.findByRole("tab", { name: /Text mock/ }));
-      expect(screen.getByText("No text mock sessions yet")).toBeInTheDocument();
+      expect(screen.getByText("No mock sessions yet")).toBeInTheDocument();
 
       await click(screen.getByRole("button", { name: "Start session" }));
       expect(await screen.findByRole("heading", { name: "Text mock session" })).toBeInTheDocument();
@@ -342,7 +349,286 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
 
       await click(screen.getByRole("button", { name: "Delete…" }));
       await click(screen.getByRole("button", { name: "Delete session" }));
-      expect(await screen.findByText("No text mock sessions yet")).toBeInTheDocument();
+      expect(await screen.findByText("No mock sessions yet")).toBeInTheDocument();
+   });
+
+   it("gates voice recording behind separate consent and stores only the deliberately edited answer", async () => {
+      class FakeRecorder {
+         static instances: FakeRecorder[] = [];
+         state: "inactive" | "recording" = "inactive";
+         mimeType = "audio/webm";
+         ondataavailable: ((event: { data: Blob }) => void) | null = null;
+         onstop: (() => void) | null = null;
+         constructor(public stream: MediaStream) {
+            FakeRecorder.instances.push(this);
+         }
+         start() {
+            this.state = "recording";
+         }
+         stop() {
+            this.state = "inactive";
+            this.ondataavailable?.({ data: new Blob(["audio"], { type: this.mimeType }) });
+            this.onstop?.();
+         }
+      }
+      const stream = { getTracks: () => [{ stop: vi.fn() }] } as unknown as MediaStream;
+      Object.defineProperty(navigator, "mediaDevices", {
+         configurable: true,
+         value: { getUserMedia: vi.fn(async () => stream) },
+      });
+      vi.stubGlobal("MediaRecorder", FakeRecorder);
+
+      const api = mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: true });
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
+      await click(screen.getByRole("button", { name: "Start session" }));
+      expect(await screen.findByRole("heading", { name: "Voice mock session" })).toBeInTheDocument();
+      expect(screen.getByText(/Separate voice consent/)).toBeInTheDocument();
+      expect(screen.getByLabelText(/Your answer/)).toBeEnabled();
+
+      await click(screen.getByRole("button", { name: "Accept voice consent" }));
+      expect(await screen.findByRole("button", { name: "Record answer" })).toBeEnabled();
+      fireEvent.click(screen.getByRole("button", { name: "Record answer" }));
+      expect(await screen.findByText("Recording…")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Stop recording" }));
+
+      const textarea = await screen.findByLabelText(/Your answer/);
+      expect(textarea).toHaveValue("I owned the incident response, coordinated the rollback, and documented what changed for the team.");
+      type(textarea, "Edited voice answer in my own words.");
+      type(screen.getByLabelText(/^Prompt shown to you/), "Voice prompt");
+      await click(screen.getByRole("button", { name: "Add answer" }));
+      expect(await screen.findByText("Edited voice answer in my own words.")).toBeInTheDocument();
+      const direct = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const listed = await direct.listPracticeSessions();
+      expect(listed.status).toBe("ok");
+      if (listed.status !== "ok") throw new Error("practice session listing failed");
+      expect(JSON.stringify(listed.data[0].turns)).not.toContain("incident response");
+
+      await click(screen.getByRole("button", { name: "Withdraw voice consent" }));
+      expect(await screen.findByText(/Voice consent was not accepted|Separate voice consent/)).toBeInTheDocument();
+      expect(screen.getByLabelText(/Your answer/)).toBeEnabled();
+   });
+
+   it("keeps a typed draft when a voice transcript arrives", async () => {
+      class DraftRecorder {
+         state: "inactive" | "recording" = "inactive";
+         mimeType = "audio/webm";
+         ondataavailable: ((event: { data: Blob }) => void) | null = null;
+         onstop: (() => void) | null = null;
+         start() {
+            this.state = "recording";
+         }
+         stop() {
+            this.state = "inactive";
+            this.ondataavailable?.({ data: new Blob(["audio"], { type: this.mimeType }) });
+            this.onstop?.();
+         }
+      }
+      Object.defineProperty(navigator, "mediaDevices", {
+         configurable: true,
+         value: { getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: vi.fn() }] }) as unknown as MediaStream) },
+      });
+      vi.stubGlobal("MediaRecorder", DraftRecorder);
+
+      mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: true });
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
+      await click(screen.getByRole("button", { name: "Start session" }));
+      await click(await screen.findByRole("button", { name: "Accept voice consent" }));
+      type(screen.getByLabelText(/Your answer/), "Typed draft I already wrote.");
+      fireEvent.click(await screen.findByRole("button", { name: "Record answer" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Stop recording" }));
+
+      await vi.waitFor(() =>
+         expect(screen.getByLabelText(/Your answer/)).toHaveValue(
+            "Typed draft I already wrote.\n\nI owned the incident response, coordinated the rollback, and documented what changed for the team.",
+         ),
+      );
+   });
+
+   it("keeps voice consent withdrawal available when a voice session is full", async () => {
+      mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: true });
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
+      await click(screen.getByRole("button", { name: "Start session" }));
+      await click(await screen.findByRole("button", { name: "Accept voice consent" }));
+
+      for (let index = 1; index <= 10; index += 1) {
+         type(screen.getByLabelText(/^Prompt shown to you/), `Prompt ${index}`);
+         type(screen.getByLabelText(/Your answer/), `Typed answer ${index}.`);
+         await click(screen.getByRole("button", { name: "Add answer" }));
+         expect(await screen.findByText(`Typed answer ${index}.`)).toBeInTheDocument();
+      }
+
+      expect(await screen.findByText("This session has the maximum of 10 answers.")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Record answer" })).toBeNull();
+      const withdraw = await screen.findByRole("button", { name: "Withdraw voice consent" });
+      await click(withdraw);
+      await vi.waitFor(() => expect(screen.queryByRole("button", { name: "Withdraw voice consent" })).toBeNull());
+   });
+
+   it("keeps the typed fallback usable when microphone permission is denied", async () => {
+      Object.defineProperty(navigator, "mediaDevices", {
+         configurable: true,
+         value: { getUserMedia: vi.fn(async () => Promise.reject(new Error("denied"))) },
+      });
+      vi.stubGlobal("MediaRecorder", class {});
+      mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: true });
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
+      await click(screen.getByRole("button", { name: "Start session" }));
+      await click(await screen.findByRole("button", { name: "Accept voice consent" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Record answer" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("The microphone was unavailable or permission was denied. The typed answer box remains fully usable.");
+      expect(screen.getByLabelText(/Your answer/)).toBeEnabled();
+   });
+
+   it("blocks a second microphone start while permission is pending", async () => {
+      class PendingRecorder {
+         static instances: PendingRecorder[] = [];
+         state = "inactive";
+         mimeType = "audio/webm";
+         ondataavailable: ((event: BlobEvent) => void) | null = null;
+         onstop: (() => void) | null = null;
+         constructor() {
+            PendingRecorder.instances.push(this);
+         }
+         start() {
+            this.state = "recording";
+         }
+         stop() {
+            this.state = "inactive";
+         }
+      }
+      const stopTrack = vi.fn();
+      const stream = { getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream;
+      const grants: Array<(stream: MediaStream) => void> = [];
+      const getUserMedia = vi.fn(() => new Promise<MediaStream>((resolve) => grants.push(resolve)));
+      Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } });
+      vi.stubGlobal("MediaRecorder", PendingRecorder);
+
+      mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: true });
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
+      await click(screen.getByRole("button", { name: "Start session" }));
+      await click(await screen.findByRole("button", { name: "Accept voice consent" }));
+
+      const record = await screen.findByRole("button", { name: "Record answer" });
+      fireEvent.click(record);
+      fireEvent.click(record);
+      expect(getUserMedia).toHaveBeenCalledOnce();
+      expect(await screen.findByRole("button", { name: "Requesting microphone…" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Withdraw voice consent" })).toBeEnabled();
+
+      await act(async () => grants[0](stream));
+      expect(await screen.findByRole("button", { name: "Stop recording" })).toBeInTheDocument();
+      expect(PendingRecorder.instances).toHaveLength(1);
+   });
+
+   it("does not resume a pending microphone request when consent is withdrawn and accepted again", async () => {
+      class NeverStartedRecorder {
+         static instances: NeverStartedRecorder[] = [];
+         constructor() {
+            NeverStartedRecorder.instances.push(this);
+         }
+      }
+      const stopTrack = vi.fn();
+      const stream = { getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream;
+      let grantPermission: (stream: MediaStream) => void = () => undefined;
+      Object.defineProperty(navigator, "mediaDevices", {
+         configurable: true,
+         value: { getUserMedia: vi.fn(() => new Promise<MediaStream>((resolve) => { grantPermission = resolve; })) },
+      });
+      vi.stubGlobal("MediaRecorder", NeverStartedRecorder);
+
+      mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: true });
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
+      await click(screen.getByRole("button", { name: "Start session" }));
+      await click(await screen.findByRole("button", { name: "Accept voice consent" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Record answer" }));
+
+      const withdraw = await screen.findByRole("button", { name: "Withdraw voice consent" });
+      expect(withdraw).toBeEnabled();
+      await click(withdraw);
+      expect(await screen.findByText("Separate voice consent")).toBeInTheDocument();
+      await click(screen.getByRole("button", { name: "Accept voice consent" }));
+      expect(await screen.findByRole("button", { name: "Record answer" })).toBeInTheDocument();
+
+      await act(async () => grantPermission(stream));
+      await vi.waitFor(() => expect(stopTrack).toHaveBeenCalledOnce());
+      expect(NeverStartedRecorder.instances).toHaveLength(0);
+      expect(screen.queryByRole("button", { name: "Stop recording" })).toBeNull();
+   });
+
+   it("does not insert a transcript when consent is withdrawn while transcription is pending", async () => {
+      class ControlledRecorder {
+         state: "inactive" | "recording" = "inactive";
+         mimeType = "audio/webm";
+         ondataavailable: ((event: { data: Blob }) => void) | null = null;
+         onstop: (() => void) | null = null;
+         start() {
+            this.state = "recording";
+         }
+         stop() {
+            this.state = "inactive";
+            this.ondataavailable?.({ data: new Blob(["audio"], { type: this.mimeType }) });
+            this.onstop?.();
+         }
+      }
+      Object.defineProperty(navigator, "mediaDevices", {
+         configurable: true,
+         value: { getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: vi.fn() }] }) as unknown as MediaStream) },
+      });
+      vi.stubGlobal("MediaRecorder", ControlledRecorder);
+      let releaseTranscription: (() => void) | undefined;
+      mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: true }, (base) => async (input, init) => {
+         const url = typeof input === "string" ? input : input instanceof Request ? input.url : input.toString();
+         const response = base(input, init);
+         if (url.includes("/transcribe")) await new Promise<void>((resolve) => { releaseTranscription = resolve; });
+         return response;
+      });
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
+      await click(screen.getByRole("button", { name: "Start session" }));
+      await click(await screen.findByRole("button", { name: "Accept voice consent" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Record answer" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Stop recording" }));
+      await vi.waitFor(() => expect(releaseTranscription).toBeDefined());
+
+      await click(screen.getByRole("button", { name: "Withdraw voice consent" }));
+      releaseTranscription?.();
+      expect(await screen.findByRole("alert")).toHaveTextContent("Voice consent was withdrawn before the transcript returned. Nothing was added.");
+      expect(screen.getByLabelText(/Your answer/)).toHaveValue("");
+   });
+
+   it("does not start recording when microphone permission arrives after leaving the session", async () => {
+      class NeverStartedRecorder {
+         static instances: NeverStartedRecorder[] = [];
+         constructor() {
+            NeverStartedRecorder.instances.push(this);
+         }
+      }
+      const stopTrack = vi.fn();
+      const stream = { getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream;
+      let grantPermission: (stream: MediaStream) => void = () => undefined;
+      Object.defineProperty(navigator, "mediaDevices", {
+         configurable: true,
+         value: { getUserMedia: vi.fn(() => new Promise<MediaStream>((resolve) => { grantPermission = resolve; })) },
+      });
+      vi.stubGlobal("MediaRecorder", NeverStartedRecorder);
+
+      mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: true });
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
+      await click(screen.getByRole("button", { name: "Start session" }));
+      await click(await screen.findByRole("button", { name: "Accept voice consent" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Record answer" }));
+      await click(screen.getByRole("button", { name: "All sessions" }));
+
+      await act(async () => grantPermission(stream));
+      await vi.waitFor(() => expect(stopTrack).toHaveBeenCalledOnce());
+      expect(NeverStartedRecorder.instances).toHaveLength(0);
    });
 
    it("reloads a text mock session after a version conflict so the next save uses the latest version", async () => {

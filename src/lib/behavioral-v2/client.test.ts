@@ -673,9 +673,9 @@ describe("Behavioral V2 client over the fake", () => {
       expect(ok(await c2.listPracticeSessions())).toEqual([]);
    });
 
-   it("rejects voice, one-sided question identity, explicit null patch fields and a twelfth turn shape", async () => {
+   it("accepts a voice session mode and rejects one-sided question identity, explicit null patch fields and a twelfth turn shape", async () => {
       const { client } = setup();
-      expect((await client.createPracticeSession({ mode: "voice" as never })).status).toBe("invalid");
+      expect(ok(await client.createPracticeSession({ mode: "voice" })).mode).toBe("voice");
       const created = ok(await client.createPracticeSession({ turns: [] }));
       const badTurn = { content_id: "lesson.amazon-leadership-principles", prompt_snapshot: "Question", transcript: "Answer" };
       expect((await client.updatePracticeSession(created.id, { expected_version: 1, turn: badTurn as never })).status).toBe("invalid");
@@ -784,6 +784,27 @@ describe("Behavioral V2 client over the fake", () => {
       expect(ok(await c2.getPromotion()).criteria[0].criterion.id).toBe(criterion.id);
       ok(await c2.deleteAll());
       expect(ok(await c2.getPromotion()).criteria).toEqual([]);
+   });
+
+   it("accepts separate voice consent, transcribes raw WAV bytes without storing them, and withdraws consent", async () => {
+      const { client, fetch } = setup();
+      const initial = ok(await client.getVoiceConsent());
+      expect(initial).toMatchObject({ document_id: "behavioral-voice", accepted: false, voice_available: true });
+      const acceptedConsent = ok(await client.acceptVoiceConsent(initial.required_version ?? ""));
+      expect(acceptedConsent.accepted).toBe(true);
+      const created = ok(await client.createPracticeSession({ mode: "voice", turns: [] }));
+      const wav = new Uint8Array([82, 73, 70, 70, 1, 2, 3]);
+      const out = ok(await client.transcribePracticeTurn(created.id, wav));
+      expect(out.transcript).toContain("incident response");
+      const request = fetch.mock.calls.at(-1);
+      expect(request?.[0]).toBe(`http://fake.local/me/prep/practice-sessions/${created.id}/transcribe`);
+      expect(request?.[1]?.headers).toMatchObject({ "Content-Type": "audio/wav" });
+      expect(new Uint8Array(request?.[1]?.body as ArrayBuffer)).toEqual(wav);
+      expect(ok(await client.getPracticeSession(created.id)).turns).toEqual([]);
+      const exported = ok(await client.exportJson());
+      expect(exported.ai_consent).toEqual([expect.objectContaining({ document_id: "behavioral-voice" })]);
+      expect(JSON.stringify(exported)).not.toContain(out.transcript);
+      expect(ok(await client.withdrawVoiceConsent()).accepted).toBe(false);
    });
 
    it("links questions by P7 identity; exports through the P7 document and deletes everything through P7 delete-all", async () => {
