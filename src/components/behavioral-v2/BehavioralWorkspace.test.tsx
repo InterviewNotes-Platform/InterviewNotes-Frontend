@@ -19,8 +19,9 @@ const questions: QuestionOption[] = [
    { framework: "amazon_lp", competency_id: "alp-ownership", content_id: "lesson.amazon-leadership-principles", question_id: "alp-ownership-01", snapshot: "Tell me about a time you took on something outside your role." },
 ];
 
-function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled = false, flags: { jdFitEnabled?: boolean; importEnabled?: boolean; recallEnabled?: boolean; textMockEnabled?: boolean; voiceEnabled?: boolean } = {}) {
+function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled = false, flags: { jdFitEnabled?: boolean; importEnabled?: boolean; recallEnabled?: boolean; textMockEnabled?: boolean; voiceEnabled?: boolean } = {}, wrapFetch?: (base: typeof fetch) => typeof fetch) {
    const api = createFakeBehavioralApi({ initial });
+   const testFetch = wrapFetch ? wrapFetch(api.fetch) : api.fetch;
    render(
       <BehavioralWorkspace
          source={source}
@@ -33,7 +34,7 @@ function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled
          recallEnabled={flags.recallEnabled ?? false}
          textMockEnabled={flags.textMockEnabled ?? false}
          voiceEnabled={flags.voiceEnabled ?? false}
-         fetch={api.fetch}
+         fetch={testFetch}
          getAccessToken={async () => "t"}
       />,
    );
@@ -551,6 +552,47 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await act(async () => grantPermission(stream));
       await vi.waitFor(() => expect(stopTrack).toHaveBeenCalledOnce());
       expect(NeverStartedRecorder.instances).toHaveLength(0);
+   });
+
+   it("does not insert a transcript when consent is withdrawn while transcription is pending", async () => {
+      class ControlledRecorder {
+         state: "inactive" | "recording" = "inactive";
+         mimeType = "audio/webm";
+         ondataavailable: ((event: { data: Blob }) => void) | null = null;
+         onstop: (() => void) | null = null;
+         start() {
+            this.state = "recording";
+         }
+         stop() {
+            this.state = "inactive";
+            this.ondataavailable?.({ data: new Blob(["audio"], { type: this.mimeType }) });
+            this.onstop?.();
+         }
+      }
+      Object.defineProperty(navigator, "mediaDevices", {
+         configurable: true,
+         value: { getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: vi.fn() }] }) as unknown as MediaStream) },
+      });
+      vi.stubGlobal("MediaRecorder", ControlledRecorder);
+      let releaseTranscription: (() => void) | undefined;
+      mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: true }, (base) => async (input, init) => {
+         const url = typeof input === "string" ? input : input instanceof Request ? input.url : input.toString();
+         const response = base(input, init);
+         if (url.includes("/transcribe")) await new Promise<void>((resolve) => { releaseTranscription = resolve; });
+         return response;
+      });
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
+      await click(screen.getByRole("button", { name: "Start session" }));
+      await click(await screen.findByRole("button", { name: "Accept voice consent" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Record answer" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Stop recording" }));
+      await vi.waitFor(() => expect(releaseTranscription).toBeDefined());
+
+      await click(screen.getByRole("button", { name: "Withdraw voice consent" }));
+      releaseTranscription?.();
+      expect(await screen.findByRole("alert")).toHaveTextContent("Voice consent was withdrawn before the transcript returned. Nothing was added.");
+      expect(screen.getByLabelText(/Your answer/)).toHaveValue("");
    });
 
    it("does not start recording when microphone permission arrives after leaving the session", async () => {

@@ -87,8 +87,12 @@ export function VoiceRecorder({ client, sessionId, disabled, onTranscript, recor
             clip = null; // discard the browser-encoded audio before the network wait finishes
             const result = await client.transcribePracticeTurn(sessionId, wav);
             if (result.status === "ok") {
-               onTranscript?.(result.data.transcript);
-               setError(null);
+               if (consentAcceptedRef.current) {
+                  onTranscript?.(result.data.transcript);
+                  setError(null);
+               } else {
+                  setError(`Voice consent was withdrawn before the transcript returned. Nothing was added. ${FALLBACK}`);
+               }
             } else if (result.status === "unauthenticated") {
                setError(`Your session has ended. Sign in again, then try again. ${FALLBACK}`);
             } else {
