@@ -176,6 +176,32 @@ describe("Behavioral AI assists over the in-browser fake (no network, no provide
       expect(graph.story_experiences.filter((l) => l.story_id === story.id).map((l) => l.experience_id)).toEqual(["exp-sample-migration"]);
    });
 
+   it("mapping: posts the server-issued attestation back with each saved suggestion", async () => {
+      const api = createFakeBehavioralApi({ initial: sampleGraph() });
+      const posts: Record<string, unknown>[] = [];
+      const fetch: typeof globalThis.fetch = async (input, init) => {
+         const response = await api.fetch(input, init);
+         if (String(input).includes("/ai/map-competencies")) {
+            const body = (await response.clone().json()) as { result: { mappings: Record<string, unknown>[] } };
+            body.result.mappings = body.result.mappings.map((mapping, index) => ({ ...mapping, attestation: `map-attest-${index}` }));
+            return new Response(JSON.stringify(body), { status: response.status, headers: response.headers });
+         }
+         if (String(input).includes("/mappings") && init?.method === "POST") posts.push(JSON.parse(String(init.body)));
+         return response;
+      };
+      render(<BehavioralWorkspace source="fake" apiUrl="http://fake.local" competencies={GENERAL_COMPETENCIES} questions={[]} fetch={fetch} getAccessToken={async () => "t"} />);
+      await click(await screen.findByRole("tab", { name: /Story map/ }));
+      await click(screen.getByRole("button", { name: "Draft with AI" }));
+      const panel = screen.getByRole("region", { name: "Draft a story with AI" });
+      for (const b of within(panel).getAllByRole("checkbox")) await click(b);
+      await click(within(panel).getByRole("button", { name: "Preview draft" }));
+      await click(within(panel).getByRole("button", { name: "Save as story" }));
+
+      await click(await screen.findByRole("button", { name: "Suggest mappings with AI" }));
+      await screen.findByText(/Accept or dismiss each one/);
+      expect(posts[0]).toMatchObject({ origin: "suggested", competency_id: "ownership", attestation: "map-attest-0" });
+   });
+
    it("mapping: suggestions are saved unaccepted with a rationale, never counted until accepted; dismiss deletes", async () => {
       const { api } = mount({ initial: sampleGraph() });
       await click(await screen.findByRole("tab", { name: /Story map/ }));

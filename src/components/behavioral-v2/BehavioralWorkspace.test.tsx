@@ -351,6 +351,31 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(await screen.findByText("No mock sessions yet")).toBeInTheDocument();
    });
 
+   it("posts a debrief fact back with the attestation it received", async () => {
+      const posts: Record<string, unknown>[] = [];
+      const wrapFetch = (base: typeof fetch): typeof fetch => async (input, init) => {
+         const response = await base(input, init);
+         if (String(input).includes("/ai/mock-debrief")) {
+            const body = (await response.clone().json()) as { result: { suggested_claims: Record<string, unknown>[] } };
+            body.result.suggested_claims = body.result.suggested_claims.map((claim, index) => ({ ...claim, attestation: `debrief-attest-${index}` }));
+            return new Response(JSON.stringify(body), { status: response.status, headers: response.headers });
+         }
+         if (String(input).includes("/claims") && init?.method === "POST") posts.push(JSON.parse(String(init.body)));
+         return response;
+      };
+      mount(sampleGraph(), "fake", false, { textMockEnabled: true }, wrapFetch);
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(screen.getByRole("button", { name: "Start session" }));
+      type(screen.getByLabelText(/^Prompt shown to you/), "Tell me about the migration.");
+      type(screen.getByLabelText(/Your answer/), "When the queue was retired, I owned the migration plan. Checkout latency dropped by 40 percent.");
+      await click(screen.getByRole("button", { name: "Add answer" }));
+      await click(screen.getByRole("button", { name: "Get feedback" }));
+      expect(await screen.findByText("Generated feedback")).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText("Experience for saved facts"), { target: { value: "exp-sample-migration" } });
+      await click(screen.getAllByRole("button", { name: "Save as suggestion" })[0]);
+      expect(posts[0]).toMatchObject({ provenance: "debrief", attestation: "debrief-attest-0" });
+   });
+
    it("gates voice recording behind separate consent and stores only the deliberately edited answer", async () => {
       class FakeRecorder {
          static instances: FakeRecorder[] = [];
