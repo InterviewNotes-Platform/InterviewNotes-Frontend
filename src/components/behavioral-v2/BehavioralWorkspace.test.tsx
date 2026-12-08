@@ -14,10 +14,19 @@ const questions: QuestionOption[] = [
    { framework: "amazon_lp", competency_id: "alp-ownership", content_id: "lesson.amazon-leadership-principles", question_id: "alp-ownership-01", snapshot: "Tell me about a time you took on something outside your role." },
 ];
 
-function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled = false) {
+function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled = false, jdFitEnabled = false) {
    const api = createFakeBehavioralApi({ initial });
    render(
-      <BehavioralWorkspace source={source} apiUrl="http://fake.local" competencies={competencies} questions={questions} missionsEnabled={missionsEnabled} fetch={api.fetch} getAccessToken={async () => "t"} />,
+      <BehavioralWorkspace
+         source={source}
+         apiUrl="http://fake.local"
+         competencies={competencies}
+         questions={questions}
+         missionsEnabled={missionsEnabled}
+         jdFitEnabled={jdFitEnabled}
+         fetch={api.fetch}
+         getAccessToken={async () => "t"}
+      />,
    );
    return api;
 }
@@ -306,6 +315,32 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(button);
       expect(api.snapshot().experiences).toEqual([]);
       expect(await screen.findByText(/No experiences yet/)).toBeInTheDocument();
+   });
+
+   it("checks pasted job text against confirmed stories without storing the input", async () => {
+      const api = mount(sampleGraph(), "fake", false, true);
+      await click(await screen.findByRole("tab", { name: /Readiness/ }));
+      const panel = screen.getByRole("region", { name: "Check a job description" });
+      const pasted = "This role has ownership of critical production services. You have partnered with cross-functional teams.";
+      type(within(panel).getByLabelText(/^Job description/), pasted);
+      await click(within(panel).getByRole("button", { name: "Check fit" }));
+
+      expect(await within(panel).findByText("Ownership and accountability")).toBeInTheDocument();
+      expect(within(panel).getByText("Thin", { selector: "[data-slot=badge]" })).toBeInTheDocument();
+      expect(within(panel).getByText("Collaboration across teams and disciplines")).toBeInTheDocument();
+      expect(within(panel).getByText("Gap", { selector: "[data-slot=badge]" })).toBeInTheDocument();
+      expect(within(panel).getByText(/This role has ownership/, { selector: "blockquote" })).toBeInTheDocument();
+      expect(JSON.stringify(api.snapshot())).not.toContain("critical production services");
+      expect(window.localStorage.getItem("interviewnotes.behavioral-v2.fake-graph.v1") ?? "").not.toContain("critical production services");
+
+      await click(within(panel).getByRole("button", { name: "Sample: Migrating checkout off the old queue" }));
+      expect(await screen.findByRole("article", { name: "Sample: Migrating checkout off the old queue" })).toBeInTheDocument();
+   });
+
+   it("keeps pasted job fit hidden unless its capability flag is enabled", async () => {
+      mount(sampleGraph());
+      await click(await screen.findByRole("tab", { name: /Readiness/ }));
+      expect(screen.queryByRole("region", { name: "Check a job description" })).toBeNull();
    });
 
    it("reports a failed write as an error and never as saved", async () => {

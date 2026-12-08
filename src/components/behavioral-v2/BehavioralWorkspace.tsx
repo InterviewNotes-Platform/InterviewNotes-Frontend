@@ -29,6 +29,8 @@ type Props = {
    questions: readonly QuestionOption[];
    /** False when catalog questions could not be read; they are then not offered. */
    questionsReadable?: boolean;
+   /** Level 2 pasted-JD fit capability; default off. */
+   jdFitEnabled?: boolean;
    initialView?: View;
    /** Per-capability Level 2 gate; default off even when the Behavioral V2 preview is on. */
    missionsEnabled?: boolean;
@@ -114,7 +116,7 @@ export function BehavioralWorkspace(props: Props) {
    );
 }
 
-function Workspace({ client, source, competencies, questions, questionsReadable = true, initialView = "timeline", missionsEnabled = false, onReset }: Props & { client: BehavioralClient; onReset?: (sample: boolean) => void }) {
+function Workspace({ client, source, competencies, questions, questionsReadable = true, jdFitEnabled = false, initialView = "timeline", missionsEnabled = false, onReset }: Props & { client: BehavioralClient; onReset?: (sample: boolean) => void }) {
    const { graph, loadError, notice, busy, run, announce } = useBehavioralGraph(client);
    const actions = useMemo(() => ({ run, busy, announce }), [run, busy, announce]);
    const views = VIEWS.filter((v) => missionsEnabled || v !== "missions") as View[];
@@ -245,8 +247,10 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
             ) : view === "readiness" ? (
                <ReadinessView
                   graph={graph}
+                  client={client}
                   competencies={competencies}
                   framework={framework}
+                  jdFitEnabled={jdFitEnabled}
                   onFramework={setFramework}
                   onFindStories={(c) => {
                      setFilter(c);

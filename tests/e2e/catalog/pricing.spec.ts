@@ -24,7 +24,7 @@ test("/pricing answers 200 with the three plans, no purchase control and the una
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
-   for (const width of [390, 1440]) {
+   for (const width of [390, 768, 1440]) {
       test.describe(`/pricing, ${colorScheme} at ${width}px`, () => {
          test.use({ colorScheme, viewport: { width, height: 900 } });
 
@@ -64,4 +64,23 @@ for (const identity of ["signed-out", "unentitled"] as const satisfies Identity[
          expect(await page.content()).not.toContain(CANARY);
       });
    });
+}
+
+for (const identity of ["signed-out", "unentitled"] as const satisfies Identity[]) {
+   for (const colorScheme of ["light", "dark"] as const) {
+      for (const width of [390, 768, 1440]) {
+         test.describe(`locked Premium reading as ${identity}, ${colorScheme} at ${width}px`, () => {
+            test.use({ identity, colorScheme, viewport: { width, height: 900 } });
+
+            test("has no WCAG A or AA violation and no horizontal overflow", async ({ page }) => {
+               await page.goto(PREMIUM_LESSON);
+               await expect(page.getByRole("main").getByRole("status")).toContainText("This is Premium content.");
+               const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+               expect(violations.map(({ id, nodes }) => `${id} on ${nodes.length} node(s)`)).toEqual([]);
+               expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+               expect(await page.content()).not.toContain(CANARY);
+            });
+         });
+      }
+   }
 }
