@@ -4,7 +4,7 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { BehavioralWorkspace } from "@/components/behavioral-v2/BehavioralWorkspace";
 import { VIEWS, type View } from "@/components/behavioral-v2/views";
 import { behavioralCatalog } from "@/lib/behavioral-v2/catalog";
-import { behavioralV2Enabled, behavioralV2ImportEnabled, behavioralV2JdFitEnabled, behavioralV2MissionsEnabled, behavioralV2RecallEnabled, behavioralV2CheckInEnabled, behavioralV2Source, behavioralV2TextMockEnabled, behavioralV2VoiceEnabled } from "@/lib/behavioral-v2/flag";
+import { behavioralV2Enabled, behavioralV2ImportEnabled, behavioralV2JdFitEnabled, behavioralV2MissionsEnabled, behavioralV2RecallEnabled, behavioralV2CheckInEnabled, behavioralV2PromotionEnabled, behavioralV2Source, behavioralV2TextMockEnabled, behavioralV2VoiceEnabled } from "@/lib/behavioral-v2/flag";
 import { prepEnabled } from "@/lib/prep-flag";
 import { hasSession } from "../hasSession";
 import { PREPARE_BEHAVIORAL_HREF } from "./href";
@@ -30,8 +30,9 @@ export default async function BehavioralPage({ searchParams }: { searchParams: P
     const textMockEnabled = behavioralV2TextMockEnabled();
     const voiceEnabled = behavioralV2VoiceEnabled();
     const checkInEnabled = behavioralV2CheckInEnabled();
+    const promotionEnabled = behavioralV2PromotionEnabled();
     const view = (await searchParams).view;
-    const initialView: View = VIEWS.find((v) => v === view && (v !== "missions" || missionsEnabled) && (v !== "recall" || recallEnabled) && (v !== "practice" || textMockEnabled) && (v !== "checkin" || checkInEnabled)) ?? "timeline";
+    const initialView: View = VIEWS.find((v) => v === view && (v !== "missions" || missionsEnabled) && (v !== "recall" || recallEnabled) && (v !== "practice" || textMockEnabled) && (v !== "checkin" || checkInEnabled) && (v !== "promotion" || promotionEnabled)) ?? "timeline";
     const { competencies, questions, questionsReadable } = await behavioralCatalog();
 
     return (
@@ -60,6 +61,7 @@ export default async function BehavioralPage({ searchParams }: { searchParams: P
                     importEnabled={behavioralV2ImportEnabled()}
                     recallEnabled={recallEnabled}
                     checkInEnabled={checkInEnabled}
+                    promotionEnabled={promotionEnabled}
                     initialView={initialView}
                     missionsEnabled={missionsEnabled}
                     textMockEnabled={textMockEnabled}
