@@ -7,7 +7,7 @@
  * Later tasks script the routes they build with `script(routeId, reply)`; nothing here invents a success.
  */
 
-import { M1_ROUTES, PRACTICE_PREFIX, type PracticeErrorCode, type RouteId } from "./contract";
+import { ALL_ROUTES, PRACTICE_PREFIX, type PracticeErrorCode, type RouteId } from "./contract";
 import type { CapabilityOut, Plan } from "./types";
 
 export type FakeRequest = {
@@ -33,7 +33,7 @@ export type FakePracticeOptions = {
    capability?: Partial<CapabilityOut>;
 };
 
-const matchers = M1_ROUTES.map((route) => ({
+const matchers = Object.values(ALL_ROUTES).map((route) => ({
    route,
    pattern: new RegExp(`^${PRACTICE_PREFIX}${route.path.replace(/\{\w+\}/g, "[^/]+")}$`),
 }));
