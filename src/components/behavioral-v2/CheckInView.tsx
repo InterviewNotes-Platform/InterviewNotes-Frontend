@@ -80,6 +80,13 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange }: 
       setAiError(null);
    };
 
+   const chooseTarget = (value: string) => {
+      setTargetChoice(value);
+      setCapture(null);
+      setPicked(new Set());
+      setAiError(null);
+   };
+
    const create = async () => {
       const result = await actions.run(() => client.createCheckIn({ weekday: weekdayDraft }), "Weekly check-in is on. Start it when you are ready.");
       if (result.status === "ok") await reload();
@@ -256,7 +263,7 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange }: 
                         <Textarea value={answer} onChange={(event) => onAnswerChange(event.target.value)} rows={7} placeholder="What changed this week? Write it in your own words." disabled={actions.busy} />
                      </Field>
                      <Field label="Add facts to" description="Chosen facts become unconfirmed suggestions on this experience.">
-                        <select className={SELECT} value={targetId} onChange={(event) => setTargetChoice(event.target.value)} disabled={actions.busy || !activeExperiences.length}>
+                        <select className={SELECT} value={targetId} onChange={(event) => chooseTarget(event.target.value)} disabled={actions.busy || !activeExperiences.length}>
                            {!activeExperiences.length ? <option value="">No active experience</option> : null}
                            {activeExperiences.map((experience) => (
                               <option key={experience.id} value={experience.id}>

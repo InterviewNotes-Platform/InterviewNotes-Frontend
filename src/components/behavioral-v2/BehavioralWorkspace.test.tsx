@@ -530,6 +530,28 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(api.snapshotCheckIn()?.snoozed_until).not.toBeNull();
    });
 
+   it("discards check-in suggestions when the target experience changes", async () => {
+      const api = mount(sampleGraph(), "fake", false, { checkInEnabled: true });
+      await click(await screen.findByRole("tab", { name: /Check-in/ }));
+      fireEvent.change(await screen.findByLabelText("Weekly prompt day"), { target: { value: "1" } });
+      await click(screen.getByRole("button", { name: "Turn on weekly check-in" }));
+      await click(await screen.findByRole("button", { name: "Start this week's check-in" }));
+
+      const answer = "I reduced the retry backlog. Errors dropped by 30% after the fix.";
+      type(screen.getByLabelText("Your answer"), answer);
+      await click(screen.getByRole("button", { name: "Suggest facts from answer" }));
+      expect(await screen.findByText("Choose what is accurate")).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText("Add facts to"), { target: { value: "exp-sample-migration" } });
+      expect(screen.queryByText("Choose what is accurate")).toBeNull();
+      expect(screen.getByLabelText("Your answer")).toHaveValue(answer);
+
+      await click(screen.getByRole("button", { name: "Suggest facts from answer" }));
+      expect(await screen.findByText("Choose what is accurate")).toBeInTheDocument();
+      fireEvent.click(screen.getAllByRole("checkbox")[0]);
+      await click(screen.getByRole("button", { name: "Save 1 selected as suggestions" }));
+      expect(api.snapshot().claims.find((claim) => claim.provenance === "check_in")).toMatchObject({ experience_id: "exp-sample-migration" });
+   });
+
    it("keeps an unsubmitted check-in answer in page memory while adding a target experience", async () => {
       mount(undefined, "fake", false, { checkInEnabled: true });
       await click(await screen.findByRole("tab", { name: /Check-in/ }));
