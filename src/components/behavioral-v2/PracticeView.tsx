@@ -10,6 +10,7 @@ import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import type { Graph, PracticeSession, PracticeTurn, QuestionOption } from "@/lib/behavioral-v2/types";
 import { CLAIM_KIND_LABEL, PANEL, SELECT, failureText } from "./ui";
 import { VoiceRecorder } from "./VoiceRecorder";
+import { clearAnswerDraft, clearAnswerDrafts, readAnswerDraft, writeAnswerDraft } from "./practiceDrafts";
 import type { GraphActions } from "./useBehavioralGraph";
 
 type Props = {
@@ -147,58 +148,6 @@ function SessionRow({ session, graph, onOpen }: { session: PracticeSession; grap
          </button>
       </li>
    );
-}
-
-type StoredAnswerDraft = { prompt: string; answer: string; questionKey: string };
-
-const DRAFT_PREFIX = "interviewnotes.behavioral-v2.practice-draft.v1";
-
-function answerDraftKey(sessionId: string, turnIndex: number) {
-   return `${DRAFT_PREFIX}:${sessionId}:${turnIndex}`;
-}
-
-function readAnswerDraft(sessionId: string, turnIndex: number): StoredAnswerDraft | null {
-   try {
-      const raw = window.sessionStorage.getItem(answerDraftKey(sessionId, turnIndex));
-      const parsed: unknown = raw ? JSON.parse(raw) : null;
-      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
-      const row = parsed as Partial<StoredAnswerDraft>;
-      if (typeof row.prompt !== "string" || typeof row.answer !== "string" || typeof row.questionKey !== "string") return null;
-      if (row.prompt.length > 10000 || row.answer.length > 10000 || row.questionKey.length > 500) return null;
-      return { prompt: row.prompt, answer: row.answer, questionKey: row.questionKey };
-   } catch {
-      return null;
-   }
-}
-
-function writeAnswerDraft(sessionId: string, turnIndex: number, draft: StoredAnswerDraft) {
-   try {
-      const key = answerDraftKey(sessionId, turnIndex);
-      if (!draft.prompt && !draft.answer) window.sessionStorage.removeItem(key);
-      else window.sessionStorage.setItem(key, JSON.stringify(draft));
-   } catch {
-      // Storage blocked: the server transcript still protects submitted answers.
-   }
-}
-
-function clearAnswerDraft(sessionId: string, turnIndex: number) {
-   try {
-      window.sessionStorage.removeItem(answerDraftKey(sessionId, turnIndex));
-   } catch {
-      // Storage blocked.
-   }
-}
-
-function clearAnswerDrafts(sessionId: string) {
-   try {
-      const prefix = `${DRAFT_PREFIX}:${sessionId}:`;
-      for (let index = window.sessionStorage.length - 1; index >= 0; index -= 1) {
-         const key = window.sessionStorage.key(index);
-         if (key?.startsWith(prefix)) window.sessionStorage.removeItem(key);
-      }
-   } catch {
-      // Storage blocked.
-   }
 }
 
 function SessionDetail({

@@ -14,6 +14,7 @@ import { CheckInView } from "./CheckInView";
 import { DataPanel } from "./DataPanel";
 import { MissionView } from "./MissionView";
 import { PracticeView } from "./PracticeView";
+import { clearAllAnswerDrafts } from "./practiceDrafts";
 import { PromotionView } from "./PromotionView";
 import { RecallView } from "./RecallView";
 import { ReadinessView } from "./ReadinessView";
@@ -244,6 +245,7 @@ export function BehavioralWorkspace(props: Props) {
          onReset={
             source === "fake" && !props.fetch
                ? (sample) => {
+                    clearAllAnswerDrafts();
                     const graph = sample ? sampleGraph() : structuredClone(EMPTY_GRAPH);
                     persist(graph, [], []);
                     persistImportBatches([]);
