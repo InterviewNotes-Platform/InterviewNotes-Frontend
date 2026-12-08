@@ -351,6 +351,122 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(await screen.findByText("No mock sessions yet")).toBeInTheDocument();
    });
 
+   it("resumes a text mock from its URL, restores an unsubmitted draft on refresh, and uses the server transcript after closure", async () => {
+      const api = createFakeBehavioralApi({ initial: sampleGraph() });
+      const direct = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const created = await direct.createPracticeSession({ mission_id: null, mode: "text", turns: [] });
+      if (created.status !== "ok") throw new Error("practice session creation failed");
+      const sessionId = created.data.id;
+      window.history.replaceState(null, "", `/prepare/behavioral?view=practice&practice_session=${sessionId}`);
+      const renderWorkspace = () =>
+         render(
+            <BehavioralWorkspace
+               source="fake"
+               apiUrl="http://fake.local"
+               competencies={competencies}
+               questions={questions}
+               textMockEnabled
+               initialView="practice"
+               initialPracticeSessionId={sessionId}
+               fetch={api.fetch}
+               getAccessToken={async () => "t"}
+            />,
+         );
+
+      const first = renderWorkspace();
+      expect(await screen.findByRole("heading", { name: "Text mock session" })).toBeInTheDocument();
+      expect(new URLSearchParams(window.location.search).get("practice_session")).toBe(sessionId);
+      type(screen.getByLabelText(/^Prompt shown to you/), "Draft prompt");
+      type(screen.getByLabelText(/Your answer/), "Draft answer.");
+      const draftKey = `interviewnotes.behavioral-v2.practice-draft.v1:${sessionId}:0`;
+      await vi.waitFor(() => expect(window.sessionStorage.getItem(draftKey)).toContain("Draft answer."));
+      first.unmount();
+
+      const second = renderWorkspace();
+      expect(await screen.findByLabelText(/^Prompt shown to you/)).toHaveValue("Draft prompt");
+      expect(screen.getByLabelText(/Your answer/)).toHaveValue("Draft answer.");
+
+      await click(screen.getByRole("button", { name: "Add answer" }));
+      expect(await screen.findByText("Draft answer.")).toBeInTheDocument();
+      second.unmount();
+      window.sessionStorage.clear();
+
+      const third = renderWorkspace();
+      expect(await screen.findByText("Draft answer.")).toBeInTheDocument();
+      expect(screen.getByLabelText(/^Prompt shown to you/)).toHaveValue("");
+      expect(screen.getByLabelText(/Your answer/)).toHaveValue("");
+      third.unmount();
+   });
+
+   it("does not recreate a deleted or unknown practice session from its URL", async () => {
+      const api = createFakeBehavioralApi({ initial: sampleGraph() });
+      window.history.replaceState(null, "", "/prepare/behavioral?view=practice&practice_session=00000000-0000-4000-8000-000000000000");
+      render(
+         <BehavioralWorkspace
+            source="fake"
+            apiUrl="http://fake.local"
+            competencies={competencies}
+            questions={questions}
+            textMockEnabled
+            initialView="practice"
+            initialPracticeSessionId="00000000-0000-4000-8000-000000000000"
+            fetch={api.fetch}
+            getAccessToken={async () => "t"}
+         />,
+      );
+
+      expect(await screen.findByText("No mock sessions yet")).toBeInTheDocument();
+      await vi.waitFor(() => expect(new URLSearchParams(window.location.search).get("practice_session")).toBeNull());
+      const direct = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const listed = await direct.listPracticeSessions();
+      expect(listed.status).toBe("ok");
+      if (listed.status === "ok") expect(listed.data).toHaveLength(0);
+   });
+
+   it("does not duplicate an answer when its save response is lost and the learner retries", async () => {
+      const api = createFakeBehavioralApi({ initial: sampleGraph() });
+      let dropped = false;
+      const droppingFetch: typeof fetch = async (input, init) => {
+         const response = await api.fetch(input, init);
+         if (!dropped && init?.method === "PATCH" && String(input).includes("/practice-sessions/")) {
+            dropped = true;
+            throw new TypeError("response lost");
+         }
+         return response;
+      };
+      render(
+         <BehavioralWorkspace
+            source="fake"
+            apiUrl="http://fake.local"
+            competencies={competencies}
+            questions={questions}
+            textMockEnabled
+            initialView="practice"
+            fetch={droppingFetch}
+            getAccessToken={async () => "t"}
+         />,
+      );
+
+      await click(await screen.findByRole("button", { name: "Start session" }));
+      type(screen.getByLabelText(/^Prompt shown to you/), "Lost response prompt");
+      type(screen.getByLabelText(/Your answer/), "Answer saved by the first attempt.");
+      await click(screen.getByRole("button", { name: "Add answer" }));
+      await vi.waitFor(() => expect(dropped).toBe(true));
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Add answer" })).toBeEnabled());
+
+      await click(screen.getByRole("button", { name: "Add answer" }));
+      expect(await screen.findByText("Answer saved by the first attempt.")).toBeInTheDocument();
+      expect(screen.getByLabelText(/^Prompt shown to you/)).toHaveValue("");
+      expect(screen.getByLabelText(/Your answer/)).toHaveValue("");
+
+      const direct = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const listed = await direct.listPracticeSessions();
+      expect(listed.status).toBe("ok");
+      if (listed.status !== "ok") throw new Error("practice session listing failed");
+      expect(listed.data[0].turns).toHaveLength(1);
+      expect(listed.data[0].turns[0]).toMatchObject({ prompt_snapshot: "Lost response prompt", transcript: "Answer saved by the first attempt." });
+   });
+
    it("gates voice recording behind separate consent and stores only the deliberately edited answer", async () => {
       class FakeRecorder {
          static instances: FakeRecorder[] = [];
@@ -718,12 +834,15 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
 
    it("deletes everything on the fake after typed confirmation", async () => {
       const api = mount(sampleGraph());
+      const draftKey = "interviewnotes.behavioral-v2.practice-draft.v1:session:0";
+      window.sessionStorage.setItem(draftKey, JSON.stringify({ prompt: "P", answer: "A", questionKey: "custom" }));
       const button = await screen.findByRole("button", { name: "Delete all" });
       expect(button).toBeDisabled();
       type(screen.getByLabelText(/Type "delete" to confirm/), "delete");
       await click(button);
       expect(api.snapshot().experiences).toEqual([]);
       expect(await screen.findByText(/No experiences yet/)).toBeInTheDocument();
+      expect(window.sessionStorage.getItem(draftKey)).toBeNull();
    });
 
    it("imports pasted résumé text into unconfirmed facts behind its capability flag", async () => {

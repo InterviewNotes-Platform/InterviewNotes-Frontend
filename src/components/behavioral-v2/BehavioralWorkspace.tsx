@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { CheckInView } from "./CheckInView";
 import { DataPanel } from "./DataPanel";
 import { MissionView } from "./MissionView";
-import { PracticeView } from "./PracticeView";
+import { PracticeView, clearPracticeAnswerDrafts } from "./PracticeView";
 import { RecallView } from "./RecallView";
 import { ReadinessView } from "./ReadinessView";
 import { StoryMapView } from "./StoryMapView";
@@ -41,6 +41,8 @@ type Props = {
    /** Level 2 in-app weekly check-in capability; default off. */
    checkInEnabled?: boolean;
    initialView?: View;
+   /** Deep-linked practice session restored after a refresh when the practice view is enabled. */
+   initialPracticeSessionId?: string | null;
    /** Per-capability Level 2 gates; default off even when the Behavioral V2 preview is on. */
    missionsEnabled?: boolean;
    textMockEnabled?: boolean;
@@ -214,6 +216,7 @@ export function BehavioralWorkspace(props: Props) {
                     const graph = sample ? sampleGraph() : structuredClone(EMPTY_GRAPH);
                     persist(graph, [], []);
                     persistImportBatches([]);
+                    clearPracticeAnswerDrafts();
                     persistRecallState([], []);
                     persistCheckInPreference(null);
                     setClient(fakeClient(graph, [], [], [], { cards: [], rehearsals: [] }, null));
@@ -225,7 +228,7 @@ export function BehavioralWorkspace(props: Props) {
    );
 }
 
-function Workspace({ client, source, competencies, questions, questionsReadable = true, jdFitEnabled = false, importEnabled = false, recallEnabled = false, checkInEnabled = false, initialView = "timeline", missionsEnabled = false, textMockEnabled = false, voiceEnabled = false, onReset }: Props & { client: BehavioralClient; onReset?: (sample: boolean) => void }) {
+function Workspace({ client, source, competencies, questions, questionsReadable = true, jdFitEnabled = false, importEnabled = false, recallEnabled = false, checkInEnabled = false, initialView = "timeline", initialPracticeSessionId = null, missionsEnabled = false, textMockEnabled = false, voiceEnabled = false, onReset }: Props & { client: BehavioralClient; onReset?: (sample: boolean) => void }) {
    const { graph, loadError, notice, busy, run, announce } = useBehavioralGraph(client);
    const actions = useMemo(() => ({ run, busy, announce }), [run, busy, announce]);
    const views = VIEWS.filter((v) => (missionsEnabled || v !== "missions") && (recallEnabled || v !== "recall") && (textMockEnabled || v !== "practice") && (checkInEnabled || v !== "checkin")) as View[];
@@ -393,7 +396,7 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
                   onOpenStories={() => go("stories")}
                />
             ) : (
-               <PracticeView graph={graph} client={client} actions={actions} questions={questions} voiceEnabled={voiceEnabled} />
+               <PracticeView graph={graph} client={client} actions={actions} questions={questions} voiceEnabled={voiceEnabled} initialSessionId={initialPracticeSessionId} />
             )}
          </section>
 

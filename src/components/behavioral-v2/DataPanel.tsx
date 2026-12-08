@@ -9,6 +9,7 @@ import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import type { GraphSource } from "@/lib/behavioral-v2/flag";
 import type { ImportBatch } from "@/lib/behavioral-v2/types";
 import type { GraphActions } from "./useBehavioralGraph";
+import { clearPracticeAnswerDrafts } from "./PracticeView";
 import { PANEL } from "./ui";
 
 type Props = { client: BehavioralClient; actions: GraphActions; source: GraphSource; importEnabled?: boolean; refreshKey?: unknown; onReset?: (sample: boolean) => void };
@@ -62,7 +63,10 @@ export function DataPanel({ client, actions, source, importEnabled = false, refr
                      event.preventDefault();
                      if (typed !== "delete") return;
                      const r = await actions.run(() => client.deleteAll(), "Everything in this local preview was deleted.");
-                     if (r.status === "ok") setTyped("");
+                     if (r.status === "ok") {
+                        clearPracticeAnswerDrafts();
+                        setTyped("");
+                     }
                   }}
                >
                   <h3 className="text-sm font-semibold">Delete everything</h3>
