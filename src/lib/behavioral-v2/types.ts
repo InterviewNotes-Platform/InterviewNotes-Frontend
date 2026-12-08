@@ -12,6 +12,9 @@ export const PROVENANCES = ["manual", "ai_capture", "resume_import", "debrief", 
 export const SENSITIVITIES = ["normal", "confidential"] as const;
 export const FRAMEWORKS = ["amazon_lp", "google", "general"] as const;
 export const MISSION_STATUSES = ["active", "done", "archived"] as const;
+export const IMPORT_SOURCES = ["resume_text", "profile_text"] as const;
+export const RECALL_OUTCOMES = ["again", "hard", "good", "easy"] as const;
+export const REHEARSAL_STATUSES = ["draft", "in_progress", "ready"] as const;
 
 export type ExperienceKind = (typeof EXPERIENCE_KINDS)[number];
 export type ClaimKind = (typeof CLAIM_KINDS)[number];
@@ -20,6 +23,9 @@ export type Provenance = (typeof PROVENANCES)[number];
 export type Sensitivity = (typeof SENSITIVITIES)[number];
 export type Framework = (typeof FRAMEWORKS)[number];
 export type MissionStatus = (typeof MISSION_STATUSES)[number];
+export type ImportSource = (typeof IMPORT_SOURCES)[number];
+export type RecallOutcome = (typeof RECALL_OUTCOMES)[number];
+export type RehearsalStatus = (typeof REHEARSAL_STATUSES)[number];
 export type CoverageStatus = "covered" | "thin" | "gap";
 
 export type Experience = {
@@ -217,6 +223,58 @@ export type MissionCreate = {
 
 /** `PATCH /me/prep/missions/{id}`: optimistic concurrency; only `interview_on` may be cleared with null. */
 export type MissionUpdate = Partial<MissionCreate> & { expected_version: number; status?: MissionStatus };
+
+/** `POST /me/prep/imports`: pasted résumé/profile text processed in-request; the input text itself is never stored. */
+export type ImportCreate = { experience_id: string; source: ImportSource; text: string };
+/** Import batch metadata only: no pasted input text and no user identifier. */
+export type ImportBatch = {
+   id: string;
+   source: ImportSource;
+   status: "processing" | "completed" | "failed";
+   claim_count: number;
+   version: number;
+   created_at: string;
+   updated_at: string;
+};
+/** Create response: the completed batch, the suggested claims it persisted, and the extraction gaps. */
+export type ImportCreated = { batch: ImportBatch; claims: Claim[]; missing: string[] };
+
+/** Recall scheduling state only. Flashcard prompts are derived at read time; the review outcome is never stored. */
+export type RecallCard = {
+   id: string;
+   story_id: string;
+   due_on: string;
+   interval_days: number;
+   ease: number;
+   version: number;
+   created_at: string;
+   updated_at: string;
+};
+/** Rehearsal state for one story: owner workflow status plus aggregate count/time. */
+export type StoryRehearsal = {
+   id: string;
+   story_id: string;
+   status: RehearsalStatus;
+   last_rehearsed_at: string | null;
+   rehearsal_count: number;
+   version: number;
+   created_at: string;
+   updated_at: string;
+};
+export type RecallPrompt =
+   | { kind: "question"; content_id: string; question_id: string; text: string }
+   | { kind: "story"; text: string };
+/** `GET /me/prep/recall`: one scheduling row, nullable rehearsal state, story identity and derived prompts. */
+export type RecallOut = {
+   card: RecallCard;
+   rehearsal: StoryRehearsal | null;
+   story: { id: string; title: string; framework: string };
+   prompts: RecallPrompt[];
+};
+/** Create/review response. */
+export type RecallWriteOut = { card: RecallCard; rehearsal: StoryRehearsal };
+export type RecallReview = { outcome: RecallOutcome; expected_version: number };
+export type RehearsalUpdate = { status: RehearsalStatus; expected_version: number };
 
 /** A competency the UI can map to. IDs are stable kebab-case (spec §3); labels may be reworded. */
 export type Competency = { framework: Framework; id: string; label: string };

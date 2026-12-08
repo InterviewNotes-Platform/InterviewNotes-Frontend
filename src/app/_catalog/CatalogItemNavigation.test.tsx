@@ -107,9 +107,19 @@ describe("item page navigation", () => {
       expect(screen.getByRole("link", { name: "Other Track" })).toHaveAttribute("href", "/tracks/other");
    });
 
+   it("uses a bundled related payload without a second `/related` or Track round trip", async () => {
+      getCatalogItem.mockResolvedValue({ status: "ok", data: { ...ITEM, related: { ...RELATED, tracks: [OTHER, HOME] } } });
+      await show();
+      expect(getCatalogItem).toHaveBeenCalledExactlyOnceWith("lesson", "item", { includeRelated: true });
+      expect(getCatalogRelated).not.toHaveBeenCalled();
+      expect(getCatalogTrack).not.toHaveBeenCalled();
+      expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent("Home Track");
+      expect(screen.getByRole("link", { name: "Base Knowledge" })).toHaveAttribute("href", "/knowledge/base");
+   });
+
    it("asks the API for relationships and Tracks only; it fetches no other item's body", async () => {
       await show();
-      expect(getCatalogItem).toHaveBeenCalledExactlyOnceWith("lesson", "item");
+      expect(getCatalogItem).toHaveBeenCalledExactlyOnceWith("lesson", "item", { includeRelated: true });
       expect(getCatalogRelated).toHaveBeenCalledExactlyOnceWith("lesson", "item");
       expect(getCatalogTrack.mock.calls.map(([slug]) => slug).sort()).toEqual(["home", "other"]);
       // P3-T6: Next's public meta, plus the public meta of the one Interposed Problem the relations do not carry

@@ -6,23 +6,34 @@
 import type { Story } from "@/lib/prep/types";
 
 import { COMPETENCY_ID } from "./competencies";
-import { fakeCapture, fakeJdFit, fakeMapping, fakeMockDebrief, fakeStoryDraft } from "./fakeAi";
+import { fakeCapture, fakeJdFit, fakeMapping, fakeMockDebrief, fakeResumeImportText, fakeStoryDraft } from "./fakeAi";
 import { EMPTY_GRAPH, coverageOf, isGrounded, isStale, mappingKey, storiesFor } from "./derive";
 import { toGraphOutRows } from "./graphOut";
 import { missionDetail, missionOut } from "./missions";
+import { nextRecallSchedule } from "./recallSchedule";
 import {
    CLAIM_KINDS,
    EXPERIENCE_KINDS,
    FRAMEWORKS,
+   IMPORT_SOURCES,
    MISSION_STATUSES,
+   RECALL_OUTCOMES,
+   REHEARSAL_STATUSES,
    SENSITIVITIES,
    type Claim,
    type Experience,
    type Graph,
+   type ImportBatch,
    type Mission,
    type MissionStatus,
    type PracticeSession,
    type PracticeTurn,
+   type RecallCard,
+   type RecallOut,
+   type RecallOutcome,
+   type RecallPrompt,
+   type RehearsalStatus,
+   type StoryRehearsal,
 } from "./types";
 
 type Body = Record<string, unknown>;
@@ -39,8 +50,17 @@ export type FakeApiOptions = {
    aiFailure?: (route: string | undefined) => { status: number; body: unknown } | null;
    /** Claim history from an earlier run, so undo and export survive a reload. */
    initialRevisions?: ClaimRevision[];
+   /** Import batch metadata from an earlier run; it never includes the pasted input text. */
+   initialImportBatches?: ImportBatch[];
+   /** Called with a copy of import batch metadata after every successful write. */
+   onImportBatches?: (batches: ImportBatch[]) => void;
    /** Text-mock sessions from an earlier browser run. */
    initialPracticeSessions?: PracticeSession[];
+   /** Recall/rehearsal state from an earlier run; cards are scheduling state only. */
+   initialRecallCards?: RecallCard[];
+   initialRehearsals?: StoryRehearsal[];
+   /** Called with copies of recall/rehearsal state after every successful write. */
+   onRecallState?: (cards: RecallCard[], rehearsals: StoryRehearsal[]) => void;
 };
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -52,12 +72,15 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
    let revisions: ClaimRevision[] = structuredClone(options.initialRevisions ?? []);
    let practiceSessions: PracticeSession[] = structuredClone(options.initialPracticeSessions ?? []);
    let voiceConsent: { document_version: string; accepted_at: string; withdrawn_at: string | null } | null = null;
+   let importBatches: ImportBatch[] = structuredClone(options.initialImportBatches ?? []);
+   let recallCards: RecallCard[] = structuredClone(options.initialRecallCards ?? []);
+   let rehearsals: StoryRehearsal[] = structuredClone(options.initialRehearsals ?? []);
    let tick = 0;
    let seq = 0;
    const now = options.now ?? (() => new Date(Date.UTC(2026, 0, 6, 9, 0, tick++)).toISOString());
-   /** Skips IDs already in the graph: a reloaded graph keeps the IDs an earlier fake handed out. */
+   /** Skips IDs already handed out: reloaded rows keep the IDs an earlier fake used. */
    const newId = (prefix: string) => {
-      const taken = new Set([...graph.experiences, ...graph.claims, ...graph.stories, ...graph.missions, ...practiceSessions].map((r) => r.id));
+      const taken = new Set([...graph.experiences, ...graph.claims, ...graph.stories, ...graph.missions, ...practiceSessions, ...importBatches, ...recallCards, ...rehearsals].map((r) => r.id));
       let id: string;
       do id = `${prefix}-${(++seq).toString().padStart(4, "0")}`;
       while (taken.has(id));
@@ -74,6 +97,8 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
    const notFound = () => json(404, { code: "not_found" });
    const changed = (status: number, body?: unknown) => {
       options.onChange?.(clone(graph), structuredClone(revisions), structuredClone(practiceSessions));
+      options.onImportBatches?.(structuredClone(importBatches));
+      options.onRecallState?.(structuredClone(recallCards), structuredClone(rehearsals));
       return json(status, body);
    };
 
@@ -564,6 +589,171 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       return json(200, { transcript: "I owned the incident response, coordinated the rollback, and documented what changed for the team." });
    }
 
+   function rehearsalFor(storyId: string) {
+      return rehearsals.find((row) => row.story_id === storyId) ?? null;
+   }
+
+   function recallWrite(card: RecallCard, rehearsal: StoryRehearsal) {
+      return { card, rehearsal };
+   }
+
+   const addDays = (iso: string, days: number) => {
+      const day = new Date(`${iso.slice(0, 10)}T00:00:00.000Z`);
+      day.setUTCDate(day.getUTCDate() + days);
+      return day.toISOString().slice(0, 10);
+   };
+
+   function createRecallCard(story: Story, body: Body) {
+      const issues = unknownFields(body, []);
+      if (issues.length) return invalid(issues);
+      if (recallCards.some((row) => row.story_id === story.id)) return invalid([{ field: "recall", reason: "exists" }]);
+      if (recallCards.length >= 200) return invalid([{ field: "recall_cards", reason: "limit" }]);
+      const t = now();
+      const card: RecallCard = {
+         id: newId("rec"),
+         story_id: story.id,
+         due_on: new Date().toISOString().slice(0, 10),
+         interval_days: 1,
+         ease: 2.5,
+         version: 1,
+         created_at: t,
+         updated_at: t,
+      };
+      let rehearsal = rehearsalFor(story.id);
+      if (!rehearsal) {
+         rehearsal = {
+            id: newId("reh"),
+            story_id: story.id,
+            status: "draft",
+            last_rehearsed_at: null,
+            rehearsal_count: 0,
+            version: 1,
+            created_at: t,
+            updated_at: t,
+         };
+         rehearsals.push(rehearsal);
+      }
+      recallCards.push(card);
+      return changed(201, recallWrite(card, rehearsal));
+   }
+
+   function reviewRecallCard(card: RecallCard, body: Body) {
+      const issues = unknownFields(body, ["outcome", "expected_version"]);
+      const outcome = oneOf(body, "outcome", RECALL_OUTCOMES, true, issues) as RecallOutcome | undefined;
+      const v = expected(body);
+      if (v === null) issues.push({ field: "expected_version", reason: "required" });
+      if (issues.length || !outcome || v === null) return invalid(issues);
+      if (v !== card.version) return conflict(card.version);
+      const t = now();
+      const [interval, ease] = nextRecallSchedule(card.interval_days, card.ease, outcome);
+      Object.assign(card, {
+         interval_days: interval,
+         ease,
+         due_on: addDays(new Date().toISOString(), interval),
+         version: card.version + 1,
+         updated_at: t,
+      });
+      let rehearsal = rehearsalFor(card.story_id);
+      if (!rehearsal) {
+         rehearsal = {
+            id: newId("reh"),
+            story_id: card.story_id,
+            status: "draft",
+            last_rehearsed_at: t,
+            rehearsal_count: 1,
+            version: 1,
+            created_at: t,
+            updated_at: t,
+         };
+         rehearsals.push(rehearsal);
+      } else {
+         Object.assign(rehearsal, {
+            last_rehearsed_at: t,
+            rehearsal_count: rehearsal.rehearsal_count + 1,
+            version: rehearsal.version + 1,
+            updated_at: t,
+         });
+      }
+      return changed(200, recallWrite(card, rehearsal));
+   }
+
+   function updateRehearsal(row: StoryRehearsal, body: Body) {
+      const issues = unknownFields(body, ["status", "expected_version"]);
+      const status = oneOf(body, "status", REHEARSAL_STATUSES, true, issues) as RehearsalStatus | undefined;
+      const v = expected(body);
+      if (v === null) issues.push({ field: "expected_version", reason: "required" });
+      if (issues.length || !status || v === null) return invalid(issues);
+      if (v !== row.version) return conflict(row.version);
+      Object.assign(row, { status, version: row.version + 1, updated_at: now() });
+      return changed(200, row);
+   }
+
+   function recallList(): RecallOut[] {
+      return recallCards
+         .flatMap((card) => {
+            const story = graph.stories.find((row) => row.id === card.story_id);
+            if (!story) return [];
+            const prompts: RecallPrompt[] = graph.story_questions
+               .filter((question) => question.story_id === story.id)
+               .sort((x, y) => x.content_id.localeCompare(y.content_id) || x.question_id.localeCompare(y.question_id))
+               .map((question) => ({ kind: "question" as const, content_id: question.content_id, question_id: question.question_id, text: question.question_snapshot }));
+            return [
+               {
+                  card,
+                  rehearsal: rehearsalFor(story.id),
+                  story: { id: story.id, title: story.title, framework: story.framework },
+                  prompts: prompts.length ? prompts : [{ kind: "story" as const, text: story.title }],
+               },
+            ];
+         })
+         .sort((x, y) => x.card.due_on.localeCompare(y.card.due_on) || x.story.title.localeCompare(y.story.title) || x.story.id.localeCompare(y.story.id));
+   }
+
+   /** `POST /imports`: extraction writes only suggested claims; the pasted input text is never stored anywhere. */
+   function createImport(body: Body) {
+      const issues = unknownFields(body, ["experience_id", "source", "text"]);
+      const experienceId = typeof body.experience_id === "string" ? body.experience_id : null;
+      const source = oneOf(body, "source", IMPORT_SOURCES, true, issues);
+      const pasted = text(body, "text", 20_000, true, issues);
+      if (!experienceId) issues.push({ field: "experience_id", reason: "invalid_value" });
+      if (importBatches.length >= 100) issues.push({ field: "imports", reason: "limit" });
+      if (issues.length || !experienceId || !source || !pasted) return invalid(issues);
+      const experience = graph.experiences.find((row) => row.id === experienceId);
+      if (!experience) return notFound();
+      const extracted = fakeResumeImportText(pasted);
+      const t = now();
+      const batch: ImportBatch = {
+         id: newId("imp"),
+         source,
+         status: "completed",
+         claim_count: extracted.claims.length,
+         version: 1,
+         created_at: t,
+         updated_at: t,
+      };
+      const rows: Claim[] = extracted.claims.map((claim) => ({
+         id: newId("clm"),
+         experience_id: experienceId,
+         kind: claim.kind,
+         text: claim.text,
+         status: "suggested",
+         provenance: "resume_import",
+         sensitivity: "normal",
+         confirmed_at: null,
+         version: 1,
+         source_excerpt: claim.source_excerpt,
+      }));
+      importBatches.push(batch);
+      graph.claims.push(...rows);
+      return changed(201, { batch, claims: rows, missing: extracted.missing });
+   }
+
+   function deleteImport(importId: string) {
+      const before = importBatches.length;
+      importBatches = importBatches.filter((row) => row.id !== importId);
+      return importBatches.length === before ? notFound() : changed(204);
+   }
+
    function exportDocument() {
       const { experiences, claims, story_experiences, story_claims, story_questions, stories, mappings, missions } = graph;
       const exportedMissions = missions.map((m) => {
@@ -571,7 +761,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          delete row.readiness;
          return row;
       });
-      const v2 = { experiences, claims, story_experiences, story_claims, competency_mappings: mappings, story_questions, missions: exportedMissions, claim_revisions: revisions, practice_sessions: practiceSessions };
+      const v2 = { experiences, claims, story_experiences, story_claims, competency_mappings: mappings, story_questions, missions: exportedMissions, claim_revisions: revisions, practice_sessions: practiceSessions, import_batches: importBatches, recall_cards: recallCards, story_rehearsals: rehearsals };
       const nonEmpty = Object.values(v2).some((rows) => rows.length);
       return { format_version: nonEmpty ? 2 : 1, exported_at: now(), preference: null, stories, answers: [], links: [], ai_consent: voiceConsent ? [{ document_id: "behavioral-voice", ...voiceConsent }] : [], ...(nonEmpty && { behavioral_v2: v2 }) };
    }
@@ -609,6 +799,9 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          graph = clone(EMPTY_GRAPH);
          revisions = [];
          practiceSessions = [];
+         importBatches = [];
+         recallCards = [];
+         rehearsals = [];
          return changed(200, { deleted });
       }
 
@@ -640,6 +833,8 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          if (parts.length === 2 && b === "withdraw" && method === "POST") return withdrawVoice();
       }
 
+      if (method === "GET" && a === "recall" && parts.length === 1) return json(200, recallList());
+
       if (a === "practice-sessions") {
          if (parts.length === 1 && method === "POST") return createPracticeSession(body);
          if (parts.length === 1 && method === "GET") return json(200, practiceSessions.slice(0, 100));
@@ -662,6 +857,12 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          }
          if (parts.length === 2 && method === "PATCH") return updateMission(row, body);
          if (parts.length === 2 && method === "DELETE") return deleteMission(row);
+      }
+
+      if (a === "imports") {
+         if (parts.length === 1 && method === "POST") return createImport(body);
+         if (parts.length === 1 && method === "GET") return json(200, importBatches.slice(-100).reverse());
+         if (parts.length === 2 && method === "DELETE") return deleteImport(b ?? "");
       }
 
       if (a === "experiences") {
@@ -705,6 +906,26 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          }
          const story = graph.stories.find((s) => s.id === b);
          if (!story) return notFound();
+         if (c === "recall") {
+            const card = recallCards.find((row) => row.story_id === story.id);
+            if (parts.length === 3 && method === "POST") return createRecallCard(story, body);
+            if (!card) return notFound();
+            if (parts.length === 3 && method === "DELETE") {
+               recallCards = recallCards.filter((row) => row !== card);
+               return changed(204);
+            }
+            if (parts.length === 4 && d === "review" && method === "POST") return reviewRecallCard(card, body);
+         }
+         if (c === "rehearsal") {
+            const rehearsal = rehearsalFor(story.id);
+            if (!rehearsal) return notFound();
+            if (parts.length === 3 && method === "GET") return json(200, rehearsal);
+            if (parts.length === 3 && method === "PATCH") return updateRehearsal(rehearsal, body);
+            if (parts.length === 3 && method === "DELETE") {
+               rehearsals = rehearsals.filter((row) => row !== rehearsal);
+               return changed(204);
+            }
+         }
          if (parts.length === 2 && method === "PATCH") {
             const v = version(body);
             if (v === null) return invalid([{ field: "version", reason: "required" }]);
@@ -725,6 +946,8 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
                mappings: graph.mappings.filter((m) => m.story_id !== story.id),
                story_questions: graph.story_questions.filter((q) => q.story_id !== story.id),
             };
+            recallCards = recallCards.filter((row) => row.story_id !== story.id);
+            rehearsals = rehearsals.filter((row) => row.story_id !== story.id);
             return changed(204);
          }
          if (c === "graph" && parts.length === 3 && method === "PUT") return setStoryGraph(story.id, body);
@@ -789,7 +1012,12 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       return handle((init?.method ?? "GET").toUpperCase(), url.pathname.slice(prefix.length), body, url.searchParams, init?.body, headers.get("content-type"));
    };
 
-   return { fetch: fakeFetch, snapshot: () => clone(graph) };
+   return {
+      fetch: fakeFetch,
+      snapshot: () => clone(graph),
+      snapshotImports: () => structuredClone(importBatches),
+      snapshotRecall: () => ({ cards: structuredClone(recallCards), rehearsals: structuredClone(rehearsals) }),
+   };
 }
 
 export type FakeBehavioralApi = ReturnType<typeof createFakeBehavioralApi>;

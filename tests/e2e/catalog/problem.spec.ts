@@ -647,12 +647,12 @@ test.describe("a preview deployment", () => {
       }
    });
 
-   test("a locked Problem reads its own item and metadata only: no relations, no Track", async ({ page, request }) => {
+   test("a locked Problem attempts its bundled page and reads public metadata only: no ordinary item, relations or Track", async ({ page, request }) => {
       const since = (await log(request)).length;
       await page.goto(canonical(LOCKED.id));
       await expect(main(page).getByRole("status")).toBeVisible();
       const reads = (await log(request)).slice(since).map(({ path }) => path).filter((path) => path.includes("catalog-t8-"));
-      expect(reads.sort()).toEqual([`/catalog/items/problem/${LOCKED.slug}`, `/catalog/items/problem/${LOCKED.slug}/meta`].sort());
+      expect(reads.sort()).toEqual([`/catalog/items/problem/${LOCKED.slug}/page`, `/catalog/items/problem/${LOCKED.slug}/meta`].sort());
    });
 });
 

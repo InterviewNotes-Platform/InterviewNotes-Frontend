@@ -33,6 +33,7 @@ describe("readKind", () => {
       expect(readKind(`/catalog/items/lesson/${SLUG}`)).toBe("item:lesson");
       expect(readKind(`/catalog/items/knowledge/${SLUG}/meta`)).toBe("meta:knowledge");
       expect(readKind(`/catalog/items/problem/${SLUG}/related`)).toBe("related:problem");
+      expect(readKind(`/catalog/items/lesson/${SLUG}/page`)).toBe("page:lesson");
       expect(readKind("/catalog/items?type=lesson&cursor=abc")).toBe("list");
    });
 

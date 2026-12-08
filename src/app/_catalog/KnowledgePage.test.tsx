@@ -311,7 +311,7 @@ describe("relationships", () => {
    it("reads the item once and its relations once, and never a Track or another item", async () => {
       getCatalogRelated.mockResolvedValue(related(RELATIONS));
       await show();
-      expect(getCatalogItem).toHaveBeenCalledExactlyOnceWith("knowledge", "topic");
+      expect(getCatalogItem).toHaveBeenCalledExactlyOnceWith("knowledge", "topic", { includeRelated: true });
       expect(getCatalogRelated).toHaveBeenCalledExactlyOnceWith("knowledge", "topic");
       expect(getCatalogTrack).not.toHaveBeenCalled();
    });

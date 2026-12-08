@@ -141,6 +141,19 @@ export interface HintOut {
    hints_available: number;
 }
 
+/** M2: `{"kind":"nudge"}` on the shared hint route; no body remains the authored hint. */
+export interface NudgeIn {
+   kind: "nudge";
+}
+
+export interface NudgeOut {
+   position: Position;
+   event_id: string;
+   text: string;
+   nudges_used: number;
+   nudges_limit: number;
+}
+
 export interface ClarificationRevealOut {
    event_id: string;
    clarification_id: string;
@@ -248,11 +261,40 @@ export interface TurnIn {
    text: string;
 }
 
-/** PROVISIONAL (M2): always null in M1. */
+export interface CheckBasisOut {
+   kind: "coverage_item" | "structure_finding" | "contradiction";
+   id: string;
+}
+
+export interface CheckRefOut {
+   kind: "node" | "edge" | "boundary";
+   alias: string;
+   element_id: string;
+   snapshot_id: string;
+}
+
+export interface CheckQuestionOut {
+   kind: "gap" | "probe" | "ambiguous";
+   text: string;
+   basis: CheckBasisOut;
+   refs: CheckRefOut[];
+   source_id: string | null;
+}
+
+export interface CheckOut {
+   feedback_id: string;
+   position: Position;
+   snapshot_id: string;
+   stale: boolean;
+   questions: CheckQuestionOut[];
+   summary: string;
+}
+
+/** PROVISIONAL in M1; the accepted M2 reference shape is `CheckRefOut`. */
 export interface InterviewerOut {
    move: string;
    message: string;
-   refs: Record<string, string>[];
+   refs: CheckRefOut[];
    coverage: Record<string, string>[];
 }
 
