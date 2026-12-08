@@ -557,6 +557,29 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(api.snapshot().claims.find((claim) => claim.provenance === "check_in")).toMatchObject({ experience_id: "exp-sample-migration" });
    });
 
+   it("falls back to an active experience when the chosen check-in target is deleted", async () => {
+      mount(sampleGraph(), "fake", false, { checkInEnabled: true });
+      await click(await screen.findByRole("tab", { name: /Check-in/ }));
+      fireEvent.change(await screen.findByLabelText("Weekly prompt day"), { target: { value: "1" } });
+      await click(screen.getByRole("button", { name: "Turn on weekly check-in" }));
+      await click(await screen.findByRole("button", { name: "Start this week's check-in" }));
+
+      const answer = "I reduced the retry backlog. Errors dropped by 30% after the fix.";
+      type(screen.getByLabelText("Your answer"), answer);
+      fireEvent.change(screen.getByLabelText("Add facts to"), { target: { value: "exp-sample-migration" } });
+
+      await click(screen.getByRole("tab", { name: /Timeline/ }));
+      const card = screen.getByRole("listitem", { name: "Sample: Queue migration" });
+      await click(within(card).getByRole("button", { name: "Delete experience" }));
+      await click(within(card).getByRole("button", { name: "Delete" }));
+      expect(screen.queryByRole("listitem", { name: "Sample: Queue migration" })).toBeNull();
+
+      await click(screen.getByRole("tab", { name: /Check-in/ }));
+      expect(await screen.findByLabelText("Add facts to")).toHaveValue("exp-sample-platform");
+      expect(screen.getByLabelText("Your answer")).toHaveValue(answer);
+      expect(screen.getByRole("button", { name: "Suggest facts from answer" })).toBeEnabled();
+   });
+
    it("keeps an unsubmitted check-in answer in page memory while adding a target experience", async () => {
       mount(undefined, "fake", false, { checkInEnabled: true });
       await click(await screen.findByRole("tab", { name: /Check-in/ }));

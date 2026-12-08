@@ -70,7 +70,9 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
 
    const preference = state?.preference ?? null;
    const activeExperiences = graph.experiences.filter((experience) => experience.status === "active");
-   const targetId = targetChoice || state?.prompt?.experience_id || activeExperiences[0]?.id || "";
+   const chosenTargetId = activeExperiences.some((experience) => experience.id === targetChoice) ? targetChoice : null;
+   const promptTargetId = activeExperiences.some((experience) => experience.id === state?.prompt?.experience_id) ? state?.prompt?.experience_id ?? null : null;
+   const targetId = chosenTargetId ?? promptTargetId ?? activeExperiences[0]?.id ?? "";
    const target = activeExperiences.find((experience) => experience.id === targetId) ?? null;
    const scheduleUnchanged = preference ? preference.cadence === cadenceDraft && preference.weekday === weekdayDraft : true;
 
