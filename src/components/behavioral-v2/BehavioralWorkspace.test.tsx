@@ -545,6 +545,11 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(screen.queryByText("Choose what is accurate")).toBeNull();
       expect(screen.getByLabelText("Your answer")).toHaveValue(answer);
 
+      await click(screen.getByRole("tab", { name: /Timeline/ }));
+      await click(screen.getByRole("tab", { name: /Check-in/ }));
+      expect(await screen.findByLabelText("Add facts to")).toHaveValue("exp-sample-migration");
+      expect(screen.getByLabelText("Your answer")).toHaveValue(answer);
+
       await click(screen.getByRole("button", { name: "Suggest facts from answer" }));
       expect(await screen.findByText("Choose what is accurate")).toBeInTheDocument();
       fireEvent.click(screen.getAllByRole("checkbox")[0]);

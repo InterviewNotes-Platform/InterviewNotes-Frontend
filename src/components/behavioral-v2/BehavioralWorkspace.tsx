@@ -236,6 +236,7 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
    const [filter, setFilter] = useState<Competency | null>(null);
    const [framework, setFramework] = useState<Framework>("general");
    const [checkInAnswer, setCheckInAnswer] = useState("");
+   const [checkInTarget, setCheckInTarget] = useState("");
    const tabs = useRef<Record<View, HTMLButtonElement | null>>({ timeline: null, checkin: null, stories: null, recall: null, readiness: null, missions: null, practice: null });
 
    const go = useCallback((next: View) => {
@@ -361,7 +362,7 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
                   onOpenExperience={openExperience}
                />
             ) : view === "checkin" ? (
-               <CheckInView graph={graph} client={client} actions={actions} answer={checkInAnswer} onAnswerChange={setCheckInAnswer} />
+               <CheckInView graph={graph} client={client} actions={actions} answer={checkInAnswer} onAnswerChange={setCheckInAnswer} targetChoice={checkInTarget} onTargetChoice={setCheckInTarget} />
             ) : view === "recall" ? (
                <RecallView graph={graph} client={client} actions={actions} />
             ) : view === "readiness" ? (

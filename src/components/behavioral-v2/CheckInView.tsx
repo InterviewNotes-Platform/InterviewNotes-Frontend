@@ -17,6 +17,8 @@ type Props = {
    actions: GraphActions;
    answer: string;
    onAnswerChange: (answer: string) => void;
+   targetChoice: string;
+   onTargetChoice: (target: string) => void;
 };
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -27,12 +29,11 @@ const isoDay = (value: string | null) => (value ? dateLabel(value.slice(0, 10)) 
  * In-app weekly check-ins. There is no scheduler, email or push: the owner explicitly starts the prompt, writes an
  * answer in memory, asks for extraction, and chooses which extracted facts become suggested graph facts.
  */
-export function CheckInView({ graph, client, actions, answer, onAnswerChange }: Props) {
+export function CheckInView({ graph, client, actions, answer, onAnswerChange, targetChoice, onTargetChoice }: Props) {
    const [state, setState] = useState<CheckInState | null>(null);
    const [loadError, setLoadError] = useState<string | null>(null);
    const [weekdayDraft, setWeekdayDraft] = useState(currentWeekday());
    const [cadenceDraft, setCadenceDraft] = useState<"off" | "weekly">("weekly");
-   const [targetChoice, setTargetChoice] = useState("");
    const [capture, setCapture] = useState<CaptureResult | null>(null);
    const [picked, setPicked] = useState<Set<number>>(new Set());
    const [aiPending, setAiPending] = useState(false);
@@ -81,7 +82,7 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange }: 
    };
 
    const chooseTarget = (value: string) => {
-      setTargetChoice(value);
+      onTargetChoice(value);
       setCapture(null);
       setPicked(new Set());
       setAiError(null);
@@ -110,7 +111,7 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange }: 
          return;
       }
       if (result.status !== "ok") return;
-      setTargetChoice(result.data.prompt.experience_id ?? "");
+      onTargetChoice(result.data.prompt.experience_id ?? "");
       setState({ preference: result.data.preference, due: false, active: true, prompt: result.data.prompt });
       clearWriting();
    };
