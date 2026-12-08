@@ -770,6 +770,22 @@ describe("Behavioral V2 client over the fake", () => {
       expect(ok(await client.getGraph()).claims.find((claim) => claim.id === "clm-s1")?.version).toBe(1);
    });
 
+   it("keeps a late result or metric in copy-only profile drafts", async () => {
+      const initial = sampleGraph();
+      initial.claims.find((claim) => claim.id === "clm-s3")!.status = "confirmed";
+      const { client } = setup(initial);
+      const inputs = [
+         { id: "clm-s5", kind: "action" as const, text: "stale" },
+         { id: "clm-s1", kind: "action" as const, text: "stale" },
+         { id: "clm-s3", kind: "scope" as const, text: "stale" },
+         { id: "clm-s2", kind: "metric" as const, text: "stale" },
+      ];
+      const result = ok(await client.profileSuggestion({ claims: inputs, include_confidential: true }));
+      expect(result.result.missing).toEqual([]);
+      expect(result.result.resume.map((row) => row.text).join("\n")).toContain("Checkout p99 latency dropped from 900 ms to 300 ms.");
+      expect(result.result.linkedin.map((row) => row.text).join("\n")).toContain("Checkout p99 latency dropped from 900 ms to 300 ms.");
+   });
+
    it("keeps promotion state through a fake reload and clears it on delete-all", async () => {
       let saved = { criteria: [] as never[], evidence: [] as never[] };
       const first = createFakeBehavioralApi({ initial: sampleGraph(), onPromotionState: (criteria, evidence) => (saved = { criteria: criteria as never[], evidence: evidence as never[] }) });

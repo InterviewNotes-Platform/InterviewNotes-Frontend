@@ -1054,23 +1054,36 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       if (claims.some((row) => row.status !== "confirmed")) return invalid([{ field: "claims", reason: "not_confirmed" }]);
       if (body.include_confidential !== true && claims.some((row) => row.sensitivity === "confidential")) return invalid([{ field: "claims", reason: "confidential" }]);
 
-      const packed: Claim[] = [];
+      const chosen: Claim[] = [];
+      const chosenIds = new Set<string>();
+      const choose = (claim: Claim | undefined) => {
+         if (claim && !chosenIds.has(claim.id) && chosen.length < 4) {
+            chosen.push(claim);
+            chosenIds.add(claim.id);
+         }
+      };
+      choose(claims.find((claim) => claim.kind === "action"));
+      choose(claims.find((claim) => claim.kind === "result" || claim.kind === "metric"));
+      for (const claim of claims) choose(claim);
+
+      const fitting: Array<[number, Claim]> = [];
       let total = 0;
-      for (const claim of claims.slice(0, 3)) {
-         const extra = claim.text.length + (packed.length ? 2 : 0);
+      for (const [index, claim] of chosen.map((claim, index) => [index, claim] as [number, Claim]).sort((a, b) => a[1].text.length - b[1].text.length || a[0] - b[0])) {
+         const extra = claim.text.length + (fitting.length ? 2 : 0);
          if (total + extra <= 2000) {
-            packed.push(claim);
+            fitting.push([index, claim]);
             total += extra;
          }
       }
+      const packed = fitting.sort((a, b) => a[0] - b[0]).map(([, claim]) => claim);
       const combined = packed.map((claim) => claim.text).join("\n\n");
       const resume = [
          ...(packed.length > 1 && combined ? [{ kind: "summary", text: combined, claim_ids: packed.map((claim) => claim.id) }] : []),
-         ...claims.slice(0, 3).map((claim) => ({ kind: "bullet", text: claim.text, claim_ids: [claim.id] })),
+         ...chosen.map((claim) => ({ kind: "bullet", text: claim.text, claim_ids: [claim.id] })),
       ].slice(0, 5);
       const linkedin = [
          ...(combined ? [{ kind: "about", text: combined, claim_ids: packed.map((claim) => claim.id) }] : []),
-         ...claims.slice(0, 3).map((claim) => ({ kind: "experience", text: claim.text, claim_ids: [claim.id] })),
+         ...chosen.map((claim) => ({ kind: "experience", text: claim.text, claim_ids: [claim.id] })),
       ].slice(0, 5);
       const kinds = new Set(claims.map((claim) => claim.kind));
       const missing: string[] = [];
