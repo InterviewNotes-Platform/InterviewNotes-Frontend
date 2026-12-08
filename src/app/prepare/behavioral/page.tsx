@@ -4,7 +4,7 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { BehavioralWorkspace } from "@/components/behavioral-v2/BehavioralWorkspace";
 import { VIEWS, type View } from "@/components/behavioral-v2/views";
 import { behavioralCatalog } from "@/lib/behavioral-v2/catalog";
-import { behavioralV2Enabled, behavioralV2ImportEnabled, behavioralV2JdFitEnabled, behavioralV2MissionsEnabled, behavioralV2RecallEnabled, behavioralV2Source } from "@/lib/behavioral-v2/flag";
+import { behavioralV2Enabled, behavioralV2ImportEnabled, behavioralV2JdFitEnabled, behavioralV2MissionsEnabled, behavioralV2RecallEnabled, behavioralV2Source, behavioralV2TextMockEnabled } from "@/lib/behavioral-v2/flag";
 import { prepEnabled } from "@/lib/prep-flag";
 import { hasSession } from "../hasSession";
 import { PREPARE_BEHAVIORAL_HREF } from "./href";
@@ -27,8 +27,9 @@ export default async function BehavioralPage({ searchParams }: { searchParams: P
     if (source === "api" && !(await hasSession())) redirect(`/login?redirect=${encodeURIComponent(PREPARE_BEHAVIORAL_HREF)}`);
     const missionsEnabled = behavioralV2MissionsEnabled();
     const recallEnabled = behavioralV2RecallEnabled();
+    const textMockEnabled = behavioralV2TextMockEnabled();
     const view = (await searchParams).view;
-    const initialView: View = VIEWS.find((v) => v === view && (v !== "missions" || missionsEnabled) && (v !== "recall" || recallEnabled)) ?? "timeline";
+    const initialView: View = VIEWS.find((v) => v === view && (v !== "missions" || missionsEnabled) && (v !== "recall" || recallEnabled) && (v !== "practice" || textMockEnabled)) ?? "timeline";
     const { competencies, questions, questionsReadable } = await behavioralCatalog();
 
     return (
@@ -39,7 +40,7 @@ export default async function BehavioralPage({ searchParams }: { searchParams: P
                     <h1 className="text-h2 font-semibold">Behavioral preparation</h1>
                     <p className="text-muted-foreground max-w-2xl text-body">
                         One record of your experiences. The timeline holds what happened, the story map ties stories to confirmed facts and
-                        competencies, and readiness shows what to prepare next.{missionsEnabled ? " Company plans turn that coverage into an interview checklist." : ""}
+                        competencies, and readiness shows what to prepare next.{missionsEnabled ? " Company plans turn that coverage into an interview checklist." : ""}{textMockEnabled ? " Text mock practice keeps transcript text only." : ""}
                     </p>
                     {source === "fake" ? (
                         <p className="max-w-2xl rounded-lg border border-dashed border-border px-3 py-2 text-sm">
@@ -58,6 +59,7 @@ export default async function BehavioralPage({ searchParams }: { searchParams: P
                     recallEnabled={recallEnabled}
                     initialView={initialView}
                     missionsEnabled={missionsEnabled}
+                    textMockEnabled={textMockEnabled}
                 />
             </PageContainer>
         </div>

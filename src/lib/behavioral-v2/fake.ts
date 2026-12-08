@@ -6,7 +6,7 @@
 import type { Story } from "@/lib/prep/types";
 
 import { COMPETENCY_ID } from "./competencies";
-import { fakeCapture, fakeJdFit, fakeMapping, fakeResumeImportText, fakeStoryDraft } from "./fakeAi";
+import { fakeCapture, fakeJdFit, fakeMapping, fakeMockDebrief, fakeResumeImportText, fakeStoryDraft } from "./fakeAi";
 import { EMPTY_GRAPH, coverageOf, isGrounded, isStale, mappingKey, storiesFor } from "./derive";
 import { toGraphOutRows } from "./graphOut";
 import { missionDetail, missionOut } from "./missions";
@@ -25,6 +25,8 @@ import {
    type ImportBatch,
    type Mission,
    type MissionStatus,
+   type PracticeSession,
+   type PracticeTurn,
    type RecallCard,
    type RecallOut,
    type RecallOutcome,
@@ -42,7 +44,7 @@ export type FakeApiOptions = {
    /** Deterministic clock; defaults to a fixed start that advances one second per write. */
    now?: () => string;
    /** Called with a copy after every successful write (development persistence). */
-   onChange?: (graph: Graph, revisions: ClaimRevision[]) => void;
+   onChange?: (graph: Graph, revisions: ClaimRevision[], practiceSessions?: PracticeSession[]) => void;
    /** Answers an AI action with this error instead of a suggestion (tests and the preview's error states). */
    aiFailure?: (route: string | undefined) => { status: number; body: unknown } | null;
    /** Claim history from an earlier run, so undo and export survive a reload. */
@@ -51,6 +53,8 @@ export type FakeApiOptions = {
    initialImportBatches?: ImportBatch[];
    /** Called with a copy of import batch metadata after every successful write. */
    onImportBatches?: (batches: ImportBatch[]) => void;
+   /** Text-mock sessions from an earlier browser run. */
+   initialPracticeSessions?: PracticeSession[];
    /** Recall/rehearsal state from an earlier run; cards are scheduling state only. */
    initialRecallCards?: RecallCard[];
    initialRehearsals?: StoryRehearsal[];
@@ -65,15 +69,16 @@ const clone = (g: Graph): Graph => structuredClone(g);
 export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
    let graph = clone(options.initial ?? EMPTY_GRAPH);
    let revisions: ClaimRevision[] = structuredClone(options.initialRevisions ?? []);
+   let practiceSessions: PracticeSession[] = structuredClone(options.initialPracticeSessions ?? []);
    let importBatches: ImportBatch[] = structuredClone(options.initialImportBatches ?? []);
    let recallCards: RecallCard[] = structuredClone(options.initialRecallCards ?? []);
    let rehearsals: StoryRehearsal[] = structuredClone(options.initialRehearsals ?? []);
    let tick = 0;
    let seq = 0;
    const now = options.now ?? (() => new Date(Date.UTC(2026, 0, 6, 9, 0, tick++)).toISOString());
-   /** Skips IDs already in the graph: a reloaded graph keeps the IDs an earlier fake handed out. */
+   /** Skips IDs already handed out: reloaded graph rows and import batches keep the IDs an earlier fake used. */
    const newId = (prefix: string) => {
-      const taken = new Set([...graph.experiences, ...graph.claims, ...graph.stories, ...graph.missions].map((r) => r.id));
+      const taken = new Set([...graph.experiences, ...graph.claims, ...graph.stories, ...graph.missions, ...practiceSessions, ...importBatches].map((r) => r.id));
       let id: string;
       do id = `${prefix}-${(++seq).toString().padStart(4, "0")}`;
       while (taken.has(id));
@@ -89,7 +94,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
    const conflict = (current: number) => json(409, { code: "version_conflict", current_version: current });
    const notFound = () => json(404, { code: "not_found" });
    const changed = (status: number, body?: unknown) => {
-      options.onChange?.(clone(graph), structuredClone(revisions));
+      options.onChange?.(clone(graph), structuredClone(revisions), structuredClone(practiceSessions));
       options.onImportBatches?.(structuredClone(importBatches));
       options.onRecallState?.(structuredClone(recallCards), structuredClone(rehearsals));
       return json(status, body);
@@ -219,13 +224,13 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       const issues = unknownFields(body, ["kind", "text", "provenance", "sensitivity", "source_excerpt", "confirm"]);
       const kind = oneOf(body, "kind", CLAIM_KINDS, true, issues);
       const claimText = text(body, "text", 2000, true, issues);
-      const provenance = oneOf(body, "provenance", ["manual", "ai_capture"] as const, false, issues) ?? "manual";
+      const provenance = oneOf(body, "provenance", ["manual", "ai_capture", "debrief"] as const, false, issues) ?? "manual";
       const sensitivity = oneOf(body, "sensitivity", SENSITIVITIES, false, issues) ?? "normal";
       const excerpt = body.source_excerpt == null ? null : text(body, "source_excerpt", 200, true, issues);
       // Both post-back refusals name the whole body (backend `3f5fdc7` exchanges 11 and 12).
       if (provenance === "manual" && body.source_excerpt != null) issues.push({ field: "body", reason: "invalid_value" });
       if (body.confirm !== undefined && typeof body.confirm !== "boolean") issues.push({ field: "confirm", reason: "invalid_value" });
-      if (provenance === "ai_capture" && body.confirm === true) issues.push({ field: "body", reason: "invalid_value" });
+      if ((provenance === "ai_capture" || provenance === "debrief") && body.confirm === true) issues.push({ field: "body", reason: "invalid_value" });
       if (issues.length || !kind || !claimText) return invalid(issues);
       const t = now();
       const confirmed = provenance === "manual" && body.confirm !== false;
@@ -401,6 +406,95 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       return ids;
    }
 
+   /** Validate one immutable practice transcript turn exactly to the backend contract shape. */
+   function practiceTurn(value: unknown, index: number, issues: Issue[]): PracticeTurn | null {
+      if (typeof value !== "object" || value === null || Array.isArray(value)) {
+         issues.push({ field: `turns.${index}`, reason: "invalid_value" });
+         return null;
+      }
+      const body = value as Body;
+      const prefix = `turns.${index}`;
+      for (const issue of unknownFields(body, ["content_id", "question_id", "prompt_snapshot", "transcript"])) issues.push({ ...issue, field: `${prefix}.${issue.field}` });
+      const content = body.content_id == null ? null : typeof body.content_id === "string" && body.content_id.length > 0 && body.content_id.length <= 80 ? body.content_id : undefined;
+      const question = body.question_id == null ? null : typeof body.question_id === "string" && body.question_id.length <= 48 && COMPETENCY_ID.test(body.question_id) ? body.question_id : undefined;
+      const prompt = typeof body.prompt_snapshot === "string" && body.prompt_snapshot.trim() && body.prompt_snapshot.length <= 2000 ? body.prompt_snapshot : undefined;
+      const transcript = typeof body.transcript === "string" && body.transcript.trim() && body.transcript.length <= 10000 ? body.transcript : undefined;
+      if (content === undefined || question === undefined || (content === null) !== (question === null)) issues.push({ field: `${prefix}.question_id`, reason: "invalid_value" });
+      if (!prompt) issues.push({ field: `${prefix}.prompt_snapshot`, reason: "invalid_value" });
+      if (!transcript) issues.push({ field: `${prefix}.transcript`, reason: "invalid_value" });
+      if (content === undefined || question === undefined || !prompt || !transcript || (content === null) !== (question === null)) return null;
+      return { ...(content === null ? {} : { content_id: content, question_id: question }), prompt_snapshot: prompt, transcript };
+   }
+
+   function practiceTurns(value: unknown, issues: Issue[]): PracticeTurn[] {
+      if (value === undefined) return [];
+      if (!Array.isArray(value) || value.length > 10) {
+         issues.push({ field: "turns", reason: "invalid_value" });
+         return [];
+      }
+      return value.flatMap((turn, index) => {
+         const parsed = practiceTurn(turn, index, issues);
+         return parsed ? [parsed] : [];
+      });
+   }
+
+   function practiceDebrief(body: Body, issues: Issue[]): PracticeSession["debrief"] {
+      for (const issue of unknownFields(body, ["strengths", "missing"])) issues.push({ ...issue, field: `debrief.${issue.field}` });
+      const list = (field: "strengths" | "missing") => {
+         const value = body[field];
+         if (!Array.isArray(value) || value.length > 10 || value.some((x) => typeof x !== "string" || !x.trim() || x.length > 500)) {
+            issues.push({ field, reason: "invalid_value" });
+            return [];
+         }
+         return value as string[];
+      };
+      const strengths = list("strengths");
+      const missing = list("missing");
+      return issues.length ? null : { strengths, missing };
+   }
+
+   function createPracticeSession(body: Body) {
+      const issues = unknownFields(body, ["mission_id", "mode", "turns"]);
+      if (body.mode !== undefined && body.mode !== "text") issues.push({ field: "mode", reason: "invalid_value" });
+      const missionId = typeof body.mission_id === "string" ? body.mission_id : null;
+      if (body.mission_id != null && typeof body.mission_id !== "string") issues.push({ field: "mission_id", reason: "invalid_value" });
+      if (practiceSessions.length >= 100) issues.push({ field: "practice_sessions", reason: "limit" });
+      const turns = practiceTurns(body.turns, issues);
+      if (issues.length) return invalid(issues);
+      if (missionId && !graph.missions.some((m) => m.id === missionId)) return notFound();
+      const t = now();
+      const row: PracticeSession = { id: newId("prs"), mission_id: missionId, mode: "text", turns, debrief: null, version: 1, created_at: t, updated_at: t };
+      practiceSessions.unshift(row);
+      return changed(201, row);
+   }
+
+   function updatePracticeSession(row: PracticeSession, body: Body) {
+      const v = expected(body);
+      if (v === null) return invalid([{ field: "expected_version", reason: "required" }]);
+      if (v !== row.version) return conflict(row.version);
+      const issues = unknownFields(body, ["expected_version", "turn", "debrief"]);
+      const hasTurn = Object.prototype.hasOwnProperty.call(body, "turn");
+      const hasDebrief = Object.prototype.hasOwnProperty.call(body, "debrief");
+      if (!hasTurn && !hasDebrief) issues.push({ field: "body", reason: "required" });
+      if (hasTurn && body.turn === null) issues.push({ field: "turn", reason: "invalid_value" });
+      if (hasDebrief && body.debrief === null) issues.push({ field: "debrief", reason: "invalid_value" });
+      const turn = hasTurn && body.turn !== null ? practiceTurn(body.turn, row.turns.length, issues) : null;
+      if (turn && row.turns.length >= 10) issues.push({ field: "turns", reason: "limit" });
+      const debrief = hasDebrief && body.debrief !== null && typeof body.debrief === "object" && !Array.isArray(body.debrief) ? practiceDebrief(body.debrief as Body, issues) : null;
+      if (hasDebrief && body.debrief !== null && (typeof body.debrief !== "object" || Array.isArray(body.debrief))) issues.push({ field: "debrief", reason: "invalid_value" });
+      if (issues.length) return invalid(issues);
+      if (turn) row.turns = [...row.turns, turn];
+      if (debrief) row.debrief = debrief;
+      row.version += 1;
+      row.updated_at = now();
+      return changed(200, row);
+   }
+
+   function deletePracticeSession(row: PracticeSession) {
+      practiceSessions = practiceSessions.filter((session) => session.id !== row.id);
+      return changed(204);
+   }
+
    /** `POST /missions`; at most 50. The readiness embedded in the response is derived, never stored separately. */
    function createMission(body: Body) {
       const issues = unknownFields(body, ["company", "role", "interview_on", "framework", "competency_ids"]);
@@ -443,6 +537,13 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
 
    function deleteMission(row: Mission) {
       graph = { ...graph, missions: graph.missions.filter((m) => m.id !== row.id) };
+      for (const session of practiceSessions) {
+         if (session.mission_id === row.id) {
+            session.mission_id = null;
+            session.version += 1;
+            session.updated_at = now();
+         }
+      }
       return changed(204);
    }
 
@@ -638,7 +739,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          delete row.readiness;
          return row;
       });
-      const v2 = { experiences, claims, story_experiences, story_claims, competency_mappings: mappings, story_questions, missions: exportedMissions, claim_revisions: revisions, import_batches: importBatches, recall_cards: recallCards, story_rehearsals: rehearsals };
+      const v2 = { experiences, claims, story_experiences, story_claims, competency_mappings: mappings, story_questions, missions: exportedMissions, claim_revisions: revisions, practice_sessions: practiceSessions, import_batches: importBatches, recall_cards: recallCards, story_rehearsals: rehearsals };
       const nonEmpty = Object.values(v2).some((rows) => rows.length);
       return { format_version: nonEmpty ? 2 : 1, exported_at: now(), preference: null, stories, answers: [], links: [], ai_consent: [], ...(nonEmpty && { behavioral_v2: v2 }) };
    }
@@ -675,6 +776,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          const deleted = { stories: graph.stories.length, answers: 0, links: 0, preference: false };
          graph = clone(EMPTY_GRAPH);
          revisions = [];
+         practiceSessions = [];
          importBatches = [];
          recallCards = [];
          rehearsals = [];
@@ -691,17 +793,29 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
                  ? fakeStoryDraft(body)
                  : b === "map-competencies"
                    ? fakeMapping(body)
-                   : b === "jd-fit"
-                     ? fakeJdFit(body, (competencyId) => {
-                          const competency = { framework: "general" as const, id: competencyId };
-                          return { status: coverageOf(graph, competency), story_ids: storiesFor(graph, competency).map((story) => story.id) };
-                       })
-                     : null;
+                   : b === "mock-debrief"
+                     ? fakeMockDebrief(body)
+                     : b === "jd-fit"
+                       ? fakeJdFit(body, (competencyId) => {
+                            const competency = { framework: "general" as const, id: competencyId };
+                            return { status: coverageOf(graph, competency), story_ids: storiesFor(graph, competency).map((story) => story.id) };
+                         })
+                       : null;
          if (!result) return notFound();
          return "issues" in result ? invalid(result.issues) : json(200, result.ok);
       }
 
       if (method === "GET" && a === "recall" && parts.length === 1) return json(200, recallList());
+
+      if (a === "practice-sessions") {
+         if (parts.length === 1 && method === "POST") return createPracticeSession(body);
+         if (parts.length === 1 && method === "GET") return json(200, practiceSessions.slice(0, 100));
+         const row = practiceSessions.find((session) => session.id === b);
+         if (!row) return notFound();
+         if (parts.length === 2 && method === "GET") return json(200, row);
+         if (parts.length === 2 && method === "PATCH") return updatePracticeSession(row, body);
+         if (parts.length === 2 && method === "DELETE") return deletePracticeSession(row);
+      }
 
       if (a === "missions") {
          if (parts.length === 1 && method === "POST") return createMission(body);
