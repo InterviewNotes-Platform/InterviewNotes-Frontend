@@ -15,6 +15,8 @@ type Props = {
    graph: Graph;
    client: BehavioralClient;
    actions: GraphActions;
+   answer: string;
+   onAnswerChange: (answer: string) => void;
 };
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -25,12 +27,11 @@ const isoDay = (value: string | null) => (value ? dateLabel(value.slice(0, 10)) 
  * In-app weekly check-ins. There is no scheduler, email or push: the owner explicitly starts the prompt, writes an
  * answer in memory, asks for extraction, and chooses which extracted facts become suggested graph facts.
  */
-export function CheckInView({ graph, client, actions }: Props) {
+export function CheckInView({ graph, client, actions, answer, onAnswerChange }: Props) {
    const [state, setState] = useState<CheckInState | null>(null);
    const [loadError, setLoadError] = useState<string | null>(null);
    const [weekdayDraft, setWeekdayDraft] = useState(currentWeekday());
    const [cadenceDraft, setCadenceDraft] = useState<"off" | "weekly">("weekly");
-   const [answer, setAnswer] = useState("");
    const [targetChoice, setTargetChoice] = useState("");
    const [capture, setCapture] = useState<CaptureResult | null>(null);
    const [picked, setPicked] = useState<Set<number>>(new Set());
@@ -73,7 +74,7 @@ export function CheckInView({ graph, client, actions }: Props) {
    const scheduleUnchanged = preference ? preference.cadence === cadenceDraft && preference.weekday === weekdayDraft : true;
 
    const clearWriting = () => {
-      setAnswer("");
+      onAnswerChange("");
       setCapture(null);
       setPicked(new Set());
       setAiError(null);
@@ -252,7 +253,7 @@ export function CheckInView({ graph, client, actions }: Props) {
 
                   <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_240px]">
                      <Field label="Your answer" description="Processed only when you ask for suggestions. It is never stored as an answer.">
-                        <Textarea value={answer} onChange={(event) => setAnswer(event.target.value)} rows={7} placeholder="What changed this week? Write it in your own words." disabled={actions.busy} />
+                        <Textarea value={answer} onChange={(event) => onAnswerChange(event.target.value)} rows={7} placeholder="What changed this week? Write it in your own words." disabled={actions.busy} />
                      </Field>
                      <Field label="Add facts to" description="Chosen facts become unconfirmed suggestions on this experience.">
                         <select className={SELECT} value={targetId} onChange={(event) => setTargetChoice(event.target.value)} disabled={actions.busy || !activeExperiences.length}>

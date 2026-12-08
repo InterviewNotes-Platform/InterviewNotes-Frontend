@@ -507,7 +507,8 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
    it("runs an in-app weekly check-in and stores only chosen facts as suggestions", async () => {
       const api = mount(sampleGraph(), "fake", false, { checkInEnabled: true });
       await click(await screen.findByRole("tab", { name: /Check-in/ }));
-      await click(await screen.findByRole("button", { name: "Turn on weekly check-in" }));
+      fireEvent.change(await screen.findByLabelText("Weekly prompt day"), { target: { value: "1" } });
+      await click(screen.getByRole("button", { name: "Turn on weekly check-in" }));
       await click(await screen.findByRole("button", { name: "Start this week's check-in" }));
       expect(await screen.findByText(/What changed in/)).toBeInTheDocument();
       expect(screen.getByText(/Sends this answer with the selected experience title and organization/)).toBeInTheDocument();
@@ -527,6 +528,28 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(await screen.findByText("This week is settled")).toBeInTheDocument();
       expect(screen.queryByLabelText("Your answer")).toBeNull();
       expect(api.snapshotCheckIn()?.snoozed_until).not.toBeNull();
+   });
+
+   it("keeps an unsubmitted check-in answer in page memory while adding a target experience", async () => {
+      mount(undefined, "fake", false, { checkInEnabled: true });
+      await click(await screen.findByRole("tab", { name: /Check-in/ }));
+      fireEvent.change(await screen.findByLabelText("Weekly prompt day"), { target: { value: "1" } });
+      await click(screen.getByRole("button", { name: "Turn on weekly check-in" }));
+      await click(await screen.findByRole("button", { name: "Start this week's check-in" }));
+
+      const answer = "I untangled the retry backlog before lunch.";
+      type(screen.getByLabelText("Your answer"), answer);
+      await click(screen.getByRole("tab", { name: /Timeline/ }));
+      await click(await screen.findByRole("button", { name: "Add an experience" }));
+      const form = screen.getByRole("form", { name: "Add an experience" });
+      type(within(form).getByLabelText(/^Title/), "Payments engineer");
+      type(within(form).getByLabelText(/^Started/), "2024-02");
+      await click(within(form).getByRole("button", { name: "Add to timeline" }));
+      expect(await screen.findByRole("heading", { name: "Payments engineer" })).toBeInTheDocument();
+
+      await click(screen.getByRole("tab", { name: /Check-in/ }));
+      expect(await screen.findByLabelText("Your answer")).toHaveValue(answer);
+      expect(screen.getByLabelText("Add facts to")).not.toBeDisabled();
    });
 
    it("adds a recall card, grades it without storing the outcome, updates rehearsal state, and removes only the card", async () => {
