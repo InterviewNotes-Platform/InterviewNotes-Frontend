@@ -420,6 +420,35 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(screen.getByLabelText(/Your answer/)).toBeEnabled();
    });
 
+   it("does not start recording when microphone permission arrives after leaving the session", async () => {
+      class NeverStartedRecorder {
+         static instances: NeverStartedRecorder[] = [];
+         constructor() {
+            NeverStartedRecorder.instances.push(this);
+         }
+      }
+      const stopTrack = vi.fn();
+      const stream = { getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream;
+      let grantPermission: (stream: MediaStream) => void = () => undefined;
+      Object.defineProperty(navigator, "mediaDevices", {
+         configurable: true,
+         value: { getUserMedia: vi.fn(() => new Promise<MediaStream>((resolve) => { grantPermission = resolve; })) },
+      });
+      vi.stubGlobal("MediaRecorder", NeverStartedRecorder);
+
+      mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: true });
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
+      await click(screen.getByRole("button", { name: "Start session" }));
+      await click(await screen.findByRole("button", { name: "Accept voice consent" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Record answer" }));
+      await click(screen.getByRole("button", { name: "All sessions" }));
+
+      await act(async () => grantPermission(stream));
+      await vi.waitFor(() => expect(stopTrack).toHaveBeenCalledOnce());
+      expect(NeverStartedRecorder.instances).toHaveLength(0);
+   });
+
    it("reloads a text mock session after a version conflict so the next save uses the latest version", async () => {
       const api = mount(sampleGraph(), "fake", false, { textMockEnabled: true });
       await click(await screen.findByRole("tab", { name: /Text mock/ }));

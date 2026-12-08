@@ -28,6 +28,7 @@ export function VoiceRecorder({ client, sessionId, disabled, onTranscript }: Pro
    const streamRef = useRef<MediaStream | null>(null);
    const chunksRef = useRef<Blob[]>([]);
    const timerRef = useRef<number | null>(null);
+   const mountedRef = useRef(true);
 
    useEffect(() => {
       let live = true;
@@ -60,7 +61,13 @@ export function VoiceRecorder({ client, sessionId, disabled, onTranscript }: Pro
       chunksRef.current = [];
    }, [clearTimer]);
 
-   useEffect(() => cleanupCapture, [cleanupCapture]);
+   useEffect(() => {
+      mountedRef.current = true;
+      return () => {
+         mountedRef.current = false;
+         cleanupCapture();
+      };
+   }, [cleanupCapture]);
 
    const finish = useCallback(
       async (recorder: MediaRecorder) => {
@@ -105,6 +112,10 @@ export function VoiceRecorder({ client, sessionId, disabled, onTranscript }: Pro
       }
       try {
          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+         if (!mountedRef.current) {
+            stream.getTracks().forEach((track) => track.stop());
+            return;
+         }
          const recorder = new MediaRecorder(stream);
          streamRef.current = stream;
          recorderRef.current = recorder;
@@ -118,6 +129,7 @@ export function VoiceRecorder({ client, sessionId, disabled, onTranscript }: Pro
          timerRef.current = window.setTimeout(stop, 60_000);
       } catch {
          cleanupCapture();
+         if (!mountedRef.current) return;
          setPhase("idle");
          setError(`The microphone was unavailable or permission was denied. ${FALLBACK}`);
       }
