@@ -163,12 +163,24 @@ function SessionDetail({
    const [aiError, setAiError] = useState<string | null>(null);
    const [aiPending, setAiPending] = useState(false);
    const [experienceId, setExperienceId] = useState("");
-   const [savedFacts, setSavedFacts] = useState<Set<number>>(new Set());
    const [confirmDelete, setConfirmDelete] = useState(false);
    const selectedQuestion = useMemo(() => questions.find((q) => `${q.content_id}/${q.question_id}` === questionKey) ?? null, [questions, questionKey]);
    const draftSaved = Boolean(draft && session.debrief && JSON.stringify(session.debrief.strengths) === JSON.stringify(draft.strengths) && JSON.stringify(session.debrief.missing) === JSON.stringify(draft.missing));
    const canAdd = prompt.trim().length > 0 && answer.trim().length > 0 && session.turns.length < MAX_TURNS && !actions.busy && !aiPending;
    const experiences = graph.experiences.filter((experience) => experience.status === "active");
+
+   const factAlreadySaved = (fact: MockDebriefResult["suggested_claims"][number]) =>
+      Boolean(
+         experienceId &&
+            graph.claims.some(
+               (claim) =>
+                  claim.experience_id === experienceId &&
+                  claim.provenance === "debrief" &&
+                  claim.kind === fact.kind &&
+                  claim.text === fact.text &&
+                  (claim.source_excerpt ?? null) === (fact.source_excerpt ?? null),
+            ),
+      );
 
    const chooseQuestion = (value: string) => {
       setQuestionKey(value);
@@ -182,7 +194,6 @@ function SessionDetail({
       if (fresh.status === "ok") {
          onSession(fresh.data);
          setDraft(null);
-         setSavedFacts(new Set());
       }
    };
 
@@ -201,7 +212,6 @@ function SessionDetail({
          setPrompt("");
          setQuestionKey("custom");
          setDraft(null);
-         setSavedFacts(new Set());
       }
    };
 
@@ -213,9 +223,7 @@ function SessionDetail({
          const result = await client.ai.mockDebrief({ turns: session.turns });
          if (result.status === "ok") {
             setDraft(result.data);
-            setSavedFacts(new Set());
-         }
-         else setAiError(result.status === "unauthenticated" ? "Your session has ended. Sign in again, then try again. Nothing was saved." : aiFailureMessage(result.code, "debrief", result.info));
+         } else setAiError(result.status === "unauthenticated" ? "Your session has ended. Sign in again, then try again. Nothing was saved." : aiFailureMessage(result.code, "debrief", result.info));
       } finally {
          setAiPending(false);
       }
@@ -234,11 +242,10 @@ function SessionDetail({
    const saveFact = async (index: number) => {
       const fact = draft?.suggested_claims[index];
       if (!fact || !experienceId) return;
-      const result = await actions.run(
+      await actions.run(
          () => client.addClaim(experienceId, { kind: fact.kind, text: fact.text, source_excerpt: fact.source_excerpt, provenance: "debrief" }),
          "Fact saved as a suggestion. Confirm or reject it in the timeline.",
       );
-      if (result.status === "ok") setSavedFacts((saved) => new Set(saved).add(index));
    };
 
    const remove = async () => {
@@ -370,8 +377,8 @@ function SessionDetail({
                               <li key={index} className="flex flex-col gap-2 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:gap-3">
                                  <Badge variant="outline">{CLAIM_KIND_LABEL[fact.kind]}</Badge>
                                  <span className="min-w-0 flex-1 text-sm">{fact.text}</span>
-                                 <Button type="button" size="sm" variant="outline" className="self-start sm:self-auto" disabled={!experienceId || actions.busy || savedFacts.has(index)} onClick={() => void saveFact(index)}>
-                                    {savedFacts.has(index) ? "Saved" : "Save as suggestion"}
+                                 <Button type="button" size="sm" variant="outline" className="self-start sm:self-auto" disabled={!experienceId || actions.busy || factAlreadySaved(fact)} onClick={() => void saveFact(index)}>
+                                    {factAlreadySaved(fact) ? "Saved" : "Save as suggestion"}
                                  </Button>
                               </li>
                            ))}

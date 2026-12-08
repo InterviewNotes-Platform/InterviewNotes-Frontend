@@ -331,7 +331,8 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
 
       await click(screen.getByRole("button", { name: "Refresh feedback" }));
       expect(await screen.findByText("Generated feedback")).toBeInTheDocument();
-      expect(screen.getAllByRole("button", { name: "Save as suggestion" })[0]).toBeEnabled();
+      expect(screen.getAllByRole("button", { name: "Saved" })[0]).toBeDisabled();
+      expect(api.snapshot().claims.filter((claim) => claim.provenance === "debrief")).toHaveLength(1);
 
       await click(screen.getByRole("button", { name: "Delete…" }));
       await click(screen.getByRole("button", { name: "Delete session" }));
