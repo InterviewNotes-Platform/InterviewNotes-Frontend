@@ -149,6 +149,58 @@ function SessionRow({ session, graph, onOpen }: { session: PracticeSession; grap
    );
 }
 
+type StoredAnswerDraft = { prompt: string; answer: string; questionKey: string };
+
+const DRAFT_PREFIX = "interviewnotes.behavioral-v2.practice-draft.v1";
+
+function answerDraftKey(sessionId: string, turnIndex: number) {
+   return `${DRAFT_PREFIX}:${sessionId}:${turnIndex}`;
+}
+
+function readAnswerDraft(sessionId: string, turnIndex: number): StoredAnswerDraft | null {
+   try {
+      const raw = window.sessionStorage.getItem(answerDraftKey(sessionId, turnIndex));
+      const parsed: unknown = raw ? JSON.parse(raw) : null;
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+      const row = parsed as Partial<StoredAnswerDraft>;
+      if (typeof row.prompt !== "string" || typeof row.answer !== "string" || typeof row.questionKey !== "string") return null;
+      if (row.prompt.length > 10000 || row.answer.length > 10000 || row.questionKey.length > 500) return null;
+      return { prompt: row.prompt, answer: row.answer, questionKey: row.questionKey };
+   } catch {
+      return null;
+   }
+}
+
+function writeAnswerDraft(sessionId: string, turnIndex: number, draft: StoredAnswerDraft) {
+   try {
+      const key = answerDraftKey(sessionId, turnIndex);
+      if (!draft.prompt && !draft.answer) window.sessionStorage.removeItem(key);
+      else window.sessionStorage.setItem(key, JSON.stringify(draft));
+   } catch {
+      // Storage blocked: the server transcript still protects submitted answers.
+   }
+}
+
+function clearAnswerDraft(sessionId: string, turnIndex: number) {
+   try {
+      window.sessionStorage.removeItem(answerDraftKey(sessionId, turnIndex));
+   } catch {
+      // Storage blocked.
+   }
+}
+
+function clearAnswerDrafts(sessionId: string) {
+   try {
+      const prefix = `${DRAFT_PREFIX}:${sessionId}:`;
+      for (let index = window.sessionStorage.length - 1; index >= 0; index -= 1) {
+         const key = window.sessionStorage.key(index);
+         if (key?.startsWith(prefix)) window.sessionStorage.removeItem(key);
+      }
+   } catch {
+      // Storage blocked.
+   }
+}
+
 function SessionDetail({
    session,
    graph,
@@ -170,9 +222,10 @@ function SessionDetail({
    onBack: () => void;
    onDelete: (row: PracticeSession) => void;
 }) {
-   const [questionKey, setQuestionKey] = useState("custom");
-   const [prompt, setPrompt] = useState("");
-   const [answer, setAnswer] = useState("");
+   const [storedDraft] = useState(() => readAnswerDraft(session.id, session.turns.length));
+   const [questionKey, setQuestionKey] = useState(storedDraft?.questionKey ?? "custom");
+   const [prompt, setPrompt] = useState(storedDraft?.prompt ?? "");
+   const [answer, setAnswer] = useState(storedDraft?.answer ?? "");
    const [draft, setDraft] = useState<MockDebriefResult | null>(null);
    const [aiError, setAiError] = useState<string | null>(null);
    const [aiPending, setAiPending] = useState(false);
@@ -196,10 +249,21 @@ function SessionDetail({
             ),
       );
 
+   useEffect(() => {
+      writeAnswerDraft(session.id, session.turns.length, { prompt, answer, questionKey });
+   }, [session.id, session.turns.length, prompt, answer, questionKey]);
+
    const chooseQuestion = (value: string) => {
       setQuestionKey(value);
       const question = questions.find((q) => `${q.content_id}/${q.question_id}` === value);
       if (question) setPrompt(question.snapshot);
+   };
+
+   const clearStoredAnswer = (turnIndex: number) => {
+      clearAnswerDraft(session.id, turnIndex);
+      setAnswer("");
+      setPrompt("");
+      setQuestionKey("custom");
    };
 
    const reloadAfterConflict = async (result: { status: string }) => {
@@ -222,9 +286,7 @@ function SessionDetail({
       await reloadAfterConflict(result);
       if (result.status === "ok") {
          onSession(result.data);
-         setAnswer("");
-         setPrompt("");
-         setQuestionKey("custom");
+         clearStoredAnswer(session.turns.length);
          setDraft(null);
       }
    };
@@ -264,7 +326,10 @@ function SessionDetail({
 
    const remove = async () => {
       const result = await actions.run(() => client.deletePracticeSession(session.id), "Text mock session deleted.");
-      if (result.status === "ok") onDelete(session);
+      if (result.status === "ok") {
+         clearAnswerDrafts(session.id);
+         onDelete(session);
+      }
    };
 
    return (

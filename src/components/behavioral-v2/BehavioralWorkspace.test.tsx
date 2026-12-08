@@ -351,6 +351,49 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(await screen.findByText("No mock sessions yet")).toBeInTheDocument();
    });
 
+   it("restores an unsubmitted text-mock draft after the workspace unmounts", async () => {
+      const api = createFakeBehavioralApi({ initial: sampleGraph() });
+      const renderWorkspace = () =>
+         render(
+            <BehavioralWorkspace
+               source="fake"
+               apiUrl="http://fake.local"
+               competencies={competencies}
+               questions={questions}
+               textMockEnabled
+               fetch={api.fetch}
+               getAccessToken={async () => "t"}
+            />,
+         );
+
+      const first = renderWorkspace();
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(screen.getByRole("button", { name: "Start session" }));
+      expect(await screen.findByRole("heading", { name: "Text mock session" })).toBeInTheDocument();
+      type(screen.getByLabelText(/^Prompt shown to you/), "Draft prompt");
+      type(screen.getByLabelText(/Your answer/), "Draft answer.");
+      const direct = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const sessions = await direct.listPracticeSessions();
+      if (sessions.status !== "ok") throw new Error("practice session listing failed");
+      const sessionId = sessions.data[0].id;
+      const draftKey = `interviewnotes.behavioral-v2.practice-draft.v1:${sessionId}:0`;
+      await vi.waitFor(() => expect(window.sessionStorage.getItem(draftKey)).toContain("Draft answer."));
+      first.unmount();
+
+      const second = renderWorkspace();
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(await screen.findByRole("button", { name: /Not started/ }));
+      expect(screen.getByLabelText(/^Prompt shown to you/)).toHaveValue("Draft prompt");
+      expect(screen.getByLabelText(/Your answer/)).toHaveValue("Draft answer.");
+
+      await click(screen.getByRole("button", { name: "Add answer" }));
+      expect(await screen.findByText("Draft answer.")).toBeInTheDocument();
+      expect(screen.getByLabelText(/^Prompt shown to you/)).toHaveValue("");
+      expect(screen.getByLabelText(/Your answer/)).toHaveValue("");
+      expect(window.sessionStorage.getItem(draftKey)).toBeNull();
+      second.unmount();
+   });
+
    it("gates voice recording behind separate consent and stores only the deliberately edited answer", async () => {
       class FakeRecorder {
          static instances: FakeRecorder[] = [];
