@@ -106,6 +106,29 @@ export function fakeMapping(body: Body): Outcome {
 const IMPORT_ACTION_WORDS = ["led", "built", "created", "designed", "implemented", "coordinated", "migrated", "launched", "delivered", "improved", "reduced", "increased", "saved", "owned", "managed", "mentored", "partnered", "analyzed", "wrote", "deployed", "automated", "negotiated"];
 const IMPORT_RESULT_WORDS = ["improved", "reduced", "increased", "dropped", "saved", "delivered", "shipped", "launched", "recovered", "percent"];
 const importEscape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const IMPORT_WORD = /[\w&'-]+/g;
+const IMPORT_CUT_NUMBER = /\d+(?:[.,:]\d+)*(?:[^\W\d_]+|%|[-/][^\W\d_]+)*/g;
+
+/** The backend fake's safe excerpt cut: never end inside a number or capitalized name. */
+function importCut(text: string, limit: number): string {
+   if (text.length <= limit) return text;
+   let end = limit;
+   for (;;) {
+      let adjusted = end;
+      for (const match of text.matchAll(IMPORT_WORD)) {
+         const start = match.index ?? 0;
+         if (start >= end) break;
+         if (start < end && end < start + match[0].length && /[A-Z]/.test(match[0])) adjusted = Math.min(adjusted, start);
+      }
+      for (const match of text.matchAll(IMPORT_CUT_NUMBER)) {
+         const start = match.index ?? 0;
+         if (start >= end) break;
+         if (start < end && end < start + match[0].length) adjusted = Math.min(adjusted, start);
+      }
+      if (adjusted === end) return text.slice(0, end).trimEnd();
+      end = adjusted;
+   }
+}
 
 /** Résumé/profile extraction mirrored from the backend deterministic fake: extractive candidates only, never inferred facts. */
 export function fakeResumeImportText(text: string): { claims: { kind: ClaimKind; text: string; source_excerpt: string }[]; missing: string[] } {
@@ -119,7 +142,7 @@ export function fakeResumeImportText(text: string): { claims: { kind: ClaimKind;
             : /\bi\b/.test(lower) || (first !== undefined && IMPORT_ACTION_WORDS.includes(first))
               ? "action"
               : "responsibility";
-         return { kind, text: sentence.slice(0, 2000), source_excerpt: sentence.slice(0, 200).trimEnd() };
+         return { kind, text: importCut(sentence, 2000), source_excerpt: importCut(sentence, 200) };
       })
       .filter((claim) => claim.text && claim.source_excerpt);
    const missing: string[] = [];
