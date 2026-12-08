@@ -76,6 +76,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
    let graph = clone(options.initial ?? EMPTY_GRAPH);
    let revisions: ClaimRevision[] = structuredClone(options.initialRevisions ?? []);
    let practiceSessions: PracticeSession[] = structuredClone(options.initialPracticeSessions ?? []);
+   let voiceConsent: { document_version: string; accepted_at: string; withdrawn_at: string | null } | null = null;
    let importBatches: ImportBatch[] = structuredClone(options.initialImportBatches ?? []);
    let recallCards: RecallCard[] = structuredClone(options.initialRecallCards ?? []);
    let rehearsals: StoryRehearsal[] = structuredClone(options.initialRehearsals ?? []);
@@ -464,7 +465,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
 
    function createPracticeSession(body: Body) {
       const issues = unknownFields(body, ["mission_id", "mode", "turns"]);
-      if (body.mode !== undefined && body.mode !== "text") issues.push({ field: "mode", reason: "invalid_value" });
+      if (body.mode !== undefined && body.mode !== "text" && body.mode !== "voice") issues.push({ field: "mode", reason: "invalid_value" });
       const missionId = typeof body.mission_id === "string" ? body.mission_id : null;
       if (body.mission_id != null && typeof body.mission_id !== "string") issues.push({ field: "mission_id", reason: "invalid_value" });
       if (practiceSessions.length >= 100) issues.push({ field: "practice_sessions", reason: "limit" });
@@ -472,7 +473,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       if (issues.length) return invalid(issues);
       if (missionId && !graph.missions.some((m) => m.id === missionId)) return notFound();
       const t = now();
-      const row: PracticeSession = { id: newId("prs"), mission_id: missionId, mode: "text", turns, debrief: null, version: 1, created_at: t, updated_at: t };
+      const row: PracticeSession = { id: newId("prs"), mission_id: missionId, mode: body.mode === "voice" ? "voice" : "text", turns, debrief: null, version: 1, created_at: t, updated_at: t };
       practiceSessions.unshift(row);
       return changed(201, row);
    }
@@ -554,6 +555,46 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          }
       }
       return changed(204);
+   }
+
+   const VOICE_VERSION = "voice-v1";
+   const voiceAccepted = () => Boolean(voiceConsent && (!voiceConsent.withdrawn_at || voiceConsent.withdrawn_at < voiceConsent.accepted_at));
+   const voiceStatus = () => ({
+      document_id: "behavioral-voice",
+      required_version: VOICE_VERSION,
+      accepted: voiceAccepted(),
+      accepted_at: voiceConsent?.accepted_at ?? null,
+      withdrawn_at: voiceConsent?.withdrawn_at ?? null,
+      voice_available: true,
+   });
+
+   function acceptVoice(body: Body) {
+      if (body.document_id !== "behavioral-voice" || typeof body.version !== "string") return invalid([{ field: "document_id", reason: "invalid_value" }]);
+      if (body.version !== VOICE_VERSION) return json(409, { code: "consent_version_stale", detail: "Consent version is stale", required_version: VOICE_VERSION });
+      if (!voiceAccepted()) voiceConsent = { document_version: VOICE_VERSION, accepted_at: now(), withdrawn_at: voiceConsent?.withdrawn_at ?? null };
+      return json(200, voiceStatus());
+   }
+
+   function withdrawVoice() {
+      if (voiceAccepted() && voiceConsent) voiceConsent.withdrawn_at = now();
+      return json(200, voiceStatus());
+   }
+
+   function transcribeVoice(row: PracticeSession, raw: unknown, contentType: string | null) {
+      if (row.mode !== "voice") return invalid([{ field: "session", reason: "mode" }]);
+      if (row.turns.length >= 10) return invalid([{ field: "turns", reason: "limit" }]);
+      if (!voiceAccepted()) return json(403, { code: "ai_consent_required", detail: "AI consent is required", document_id: "behavioral-voice", required_version: VOICE_VERSION });
+      const size =
+         raw instanceof ArrayBuffer
+            ? raw.byteLength
+            : ArrayBuffer.isView(raw)
+              ? raw.byteLength
+              : raw instanceof Blob
+                ? raw.size
+                : 0;
+      if (!contentType?.split(";", 1)[0].trim().toLowerCase().match(/^audio\/(x-)?wav$/) || size <= 0) return invalid([{ field: "audio", reason: "invalid_value" }]);
+      if (size > 4 * 1024 * 1024) return json(413, { code: "ai_input_too_large", detail: "AI input is too large" });
+      return json(200, { transcript: "I owned the incident response, coordinated the rollback, and documented what changed for the team." });
    }
 
 
@@ -860,7 +901,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       });
       const v2 = { experiences, claims, story_experiences, story_claims, competency_mappings: mappings, story_questions, missions: exportedMissions, claim_revisions: revisions, practice_sessions: practiceSessions, import_batches: importBatches, recall_cards: recallCards, story_rehearsals: rehearsals, check_in_preferences: checkInPreference ? [checkInPreference] : [] };
       const nonEmpty = Object.values(v2).some((rows) => rows.length);
-      return { format_version: nonEmpty ? 2 : 1, exported_at: now(), preference: null, stories, answers: [], links: [], ai_consent: [], ...(nonEmpty && { behavioral_v2: v2 }) };
+      return { format_version: nonEmpty ? 2 : 1, exported_at: now(), preference: null, stories, answers: [], links: [], ai_consent: voiceConsent ? [{ document_id: "behavioral-voice", ...voiceConsent }] : [], ...(nonEmpty && { behavioral_v2: v2 }) };
    }
 
    /** `GET /graph` as the backend sends it, with `stale`, `grounded` and `coverage` from the shared derivations. */
@@ -878,7 +919,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       };
    }
 
-   async function handle(method: string, path: string, body: Body, query: URLSearchParams): Promise<Response> {
+   async function handle(method: string, path: string, body: Body, query: URLSearchParams, rawBody?: unknown, contentType?: string | null): Promise<Response> {
       const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
       const [a, b, c, d, e] = parts;
 
@@ -925,6 +966,12 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          return "issues" in result ? invalid(result.issues) : json(200, result.ok);
       }
 
+      if (a === "voice-consent") {
+         if (parts.length === 1 && method === "GET") return json(200, voiceStatus());
+         if (parts.length === 1 && method === "POST") return acceptVoice(body);
+         if (parts.length === 2 && b === "withdraw" && method === "POST") return withdrawVoice();
+      }
+
 
       if (a === "check-in") {
          if (parts.length === 1 && method === "GET") return json(200, checkInResponse());
@@ -946,6 +993,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          if (parts.length === 1 && method === "GET") return json(200, practiceSessions.slice(0, 100));
          const row = practiceSessions.find((session) => session.id === b);
          if (!row) return notFound();
+         if (parts.length === 3 && c === "transcribe" && method === "POST") return transcribeVoice(row, rawBody, contentType ?? null);
          if (parts.length === 2 && method === "GET") return json(200, row);
          if (parts.length === 2 && method === "PATCH") return updatePracticeSession(row, body);
          if (parts.length === 2 && method === "DELETE") return deletePracticeSession(row);
@@ -1114,7 +1162,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
             return invalid([{ field: "body", reason: "invalid_format" }]);
          }
       }
-      return handle((init?.method ?? "GET").toUpperCase(), url.pathname.slice(prefix.length), body, url.searchParams);
+      return handle((init?.method ?? "GET").toUpperCase(), url.pathname.slice(prefix.length), body, url.searchParams, init?.body, headers.get("content-type"));
    };
 
    return {

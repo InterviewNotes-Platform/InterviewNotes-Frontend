@@ -38,6 +38,11 @@ export function behavioralV2RecallEnabled(): boolean {
    return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_RECALL_ENABLED === "true";
 }
 
+/** Level 2 fake-only voice transcription. Independent of text mock and default off. */
+export function behavioralV2VoiceEnabled(): boolean {
+   return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_VOICE_ENABLED === "true";
+}
+
 /** Level 2 in-app weekly check-in capability: an independent public capability flag, default off like the backend. */
 export function behavioralV2CheckInEnabled(): boolean {
    return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_CHECK_IN_ENABLED === "true";

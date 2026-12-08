@@ -14,7 +14,7 @@ import type { FieldIssue, PrepResult } from "@/lib/prep/types";
 import type { Story } from "@/lib/prep/types";
 
 import { createBehavioralAiClient } from "./ai";
-import { isCheckInPreference, isCheckInPromptWrite, isCheckInState, isGraphOut, isImportBatch, isImportCreated, isMission, isMissionDetail, isPracticeSession, isRecallOut, isRecallWriteOut, isStoryRehearsal, withLegacyMissions } from "./guards";
+import { isCheckInPreference, isCheckInPromptWrite, isCheckInState, isGraphOut, isImportBatch, isImportCreated, isMission, isMissionDetail, isPracticeSession, isRecallOut, isRecallWriteOut, isStoryRehearsal, isVoiceConsentStatus, withLegacyMissions } from "./guards";
 import { toGraph } from "./graphOut";
 import type {
    ClaimCorrection,
@@ -48,6 +48,8 @@ import type {
    RehearsalUpdate,
    StoryRehearsal,
    StoryGraphInput,
+   VoiceConsentStatus,
+   VoiceTranscription,
 } from "./types";
 
 export const BEHAVIORAL_TIMEOUT_MS = 60_000;
@@ -91,6 +93,25 @@ const practiceSessionReader: Reader<PracticeSession> = async (response) => {
       return null;
    }
 };
+const voiceConsentReader: Reader<VoiceConsentStatus> = async (response) => {
+   try {
+      const body: unknown = await response.json();
+      return isVoiceConsentStatus(body) ? { value: body } : null;
+   } catch {
+      return null;
+   }
+};
+const voiceTranscriptionReader: Reader<VoiceTranscription> = async (response) => {
+   try {
+      const body: unknown = await response.json();
+      return isRecord(body) && typeof body.transcript === "string" && body.transcript.length > 0 && body.transcript.length <= 10000
+         ? { value: { transcript: body.transcript } }
+         : null;
+   } catch {
+      return null;
+   }
+};
+
 const practiceSessionListReader: Reader<PracticeSession[]> = async (response) => {
    try {
       const body: unknown = await response.json();
@@ -199,6 +220,36 @@ export function createBehavioralClient(config: BehavioralClientConfig) {
                ...(body === undefined ? {} : { "Content-Type": "application/json" }),
             },
             body: body === undefined ? undefined : JSON.stringify(body),
+            cache: "no-store",
+            credentials: "omit",
+            signal: controller.signal,
+         });
+         return await interpret(response, read);
+      } catch {
+         return { status: "unavailable", cause: timedOut ? "timeout" : "transport" };
+      } finally {
+         clearTimeout(timer);
+      }
+   }
+
+   async function rawCall<T>(method: string, path: string, bytes: Uint8Array, contentType: string, read: Reader<T>): Promise<PrepResult<T>> {
+      const token = await config.getAccessToken().catch(() => null);
+      if (!token) return { status: "unauthenticated" };
+      const controller = new AbortController();
+      let timedOut = false;
+      const timer = setTimeout(() => {
+         timedOut = true;
+         controller.abort();
+      }, timeoutMs);
+      try {
+         const response = await doFetch(`${base}/me/prep${path}`, {
+            method,
+            headers: {
+               Authorization: `Bearer ${token}`,
+               Accept: "application/json",
+               "Content-Type": contentType,
+            },
+            body: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
             cache: "no-store",
             credentials: "omit",
             signal: controller.signal,
@@ -323,6 +374,15 @@ export function createBehavioralClient(config: BehavioralClientConfig) {
       updatePracticeSession: (sessionId: string, body: PracticeSessionUpdate): Promise<PrepResult<PracticeSession>> =>
          call("PATCH", `/practice-sessions/${id(sessionId)}`, practiceSessionReader, body),
       deletePracticeSession: (sessionId: string): Promise<PrepResult<void>> => call("DELETE", `/practice-sessions/${id(sessionId)}`, accepted),
+
+      /** Separate Behavioral voice consent; it never substitutes for the privacy/AI-use document. */
+      getVoiceConsent: (): Promise<PrepResult<VoiceConsentStatus>> => call("GET", "/voice-consent", voiceConsentReader),
+      acceptVoiceConsent: (version: string): Promise<PrepResult<VoiceConsentStatus>> =>
+         call("POST", "/voice-consent", voiceConsentReader, { document_id: "behavioral-voice", version }),
+      withdrawVoiceConsent: (): Promise<PrepResult<VoiceConsentStatus>> => call("POST", "/voice-consent/withdraw", voiceConsentReader),
+      /** Raw mono PCM WAV bytes in request memory; the response transcript is editable and not stored by this call. */
+      transcribePracticeTurn: (sessionId: string, wav: Uint8Array): Promise<PrepResult<VoiceTranscription>> =>
+         rawCall("POST", `/practice-sessions/${id(sessionId)}/transcribe`, wav, "audio/wav", voiceTranscriptionReader),
 
       /** In-app weekly check-ins: no scheduler/email/push; prompt text and written answers are not stored. */
       getCheckIn: (): Promise<PrepResult<CheckInState>> => call("GET", "/check-in", checkInStateReader),

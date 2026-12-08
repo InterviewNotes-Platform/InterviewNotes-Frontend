@@ -29,6 +29,7 @@ import {
    type RecallOut,
    type RecallWriteOut,
    type StoryRehearsal,
+   type VoiceConsentStatus,
    type Experience,
    type Graph,
    type StoryClaim,
@@ -294,7 +295,7 @@ export function isPracticeSession(v: unknown): v is PracticeSession {
       isRecord(v) &&
       isString(v.id) &&
       (v.mission_id === null || isString(v.mission_id)) &&
-      v.mode === "text" &&
+      (v.mode === "text" || v.mode === "voice") &&
       Array.isArray(v.turns) &&
       v.turns.length <= 10 &&
       v.turns.every(isPracticeTurn) &&
@@ -302,6 +303,18 @@ export function isPracticeSession(v: unknown): v is PracticeSession {
       isVersion(v.version) &&
       isString(v.created_at) &&
       isString(v.updated_at)
+   );
+}
+
+export function isVoiceConsentStatus(v: unknown): v is VoiceConsentStatus {
+   return (
+      isRecord(v) &&
+      v.document_id === "behavioral-voice" &&
+      (v.required_version === null || isString(v.required_version)) &&
+      typeof v.accepted === "boolean" &&
+      (v.accepted_at === null || isString(v.accepted_at)) &&
+      (v.withdrawn_at === null || isString(v.withdrawn_at)) &&
+      typeof v.voice_available === "boolean"
    );
 }
 
