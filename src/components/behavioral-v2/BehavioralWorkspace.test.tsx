@@ -478,6 +478,48 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(screen.getByLabelText(/Your answer/)).toBeEnabled();
    });
 
+   it("blocks a second microphone start while permission is pending", async () => {
+      class PendingRecorder {
+         static instances: PendingRecorder[] = [];
+         state = "inactive";
+         mimeType = "audio/webm";
+         ondataavailable: ((event: BlobEvent) => void) | null = null;
+         onstop: (() => void) | null = null;
+         constructor() {
+            PendingRecorder.instances.push(this);
+         }
+         start() {
+            this.state = "recording";
+         }
+         stop() {
+            this.state = "inactive";
+         }
+      }
+      const stopTrack = vi.fn();
+      const stream = { getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream;
+      const grants: Array<(stream: MediaStream) => void> = [];
+      const getUserMedia = vi.fn(() => new Promise<MediaStream>((resolve) => grants.push(resolve)));
+      Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } });
+      vi.stubGlobal("MediaRecorder", PendingRecorder);
+
+      mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: true });
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
+      await click(screen.getByRole("button", { name: "Start session" }));
+      await click(await screen.findByRole("button", { name: "Accept voice consent" }));
+
+      const record = await screen.findByRole("button", { name: "Record answer" });
+      fireEvent.click(record);
+      fireEvent.click(record);
+      expect(getUserMedia).toHaveBeenCalledOnce();
+      expect(await screen.findByRole("button", { name: "Requesting microphone…" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Withdraw voice consent" })).toBeDisabled();
+
+      await act(async () => grants[0](stream));
+      expect(await screen.findByRole("button", { name: "Stop recording" })).toBeInTheDocument();
+      expect(PendingRecorder.instances).toHaveLength(1);
+   });
+
    it("does not start recording when microphone permission arrives after leaving the session", async () => {
       class NeverStartedRecorder {
          static instances: NeverStartedRecorder[] = [];

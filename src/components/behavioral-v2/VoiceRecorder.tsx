@@ -14,7 +14,7 @@ type Props = {
    recordingEnabled?: boolean;
 };
 
-type Phase = "idle" | "recording" | "processing";
+type Phase = "idle" | "starting" | "recording" | "processing";
 const FALLBACK = "The typed answer box remains fully usable.";
 
 /** Fake-only voice capture: a deliberate gesture, memory-only MediaRecorder clip, editable transcript, typed fallback. */
@@ -30,6 +30,8 @@ export function VoiceRecorder({ client, sessionId, disabled, onTranscript, recor
    const chunksRef = useRef<Blob[]>([]);
    const timerRef = useRef<number | null>(null);
    const mountedRef = useRef(true);
+   const startingRef = useRef(false);
+   const consentAcceptedRef = useRef(false);
 
    useEffect(() => {
       let live = true;
@@ -61,6 +63,10 @@ export function VoiceRecorder({ client, sessionId, disabled, onTranscript, recor
       recorderRef.current = null;
       chunksRef.current = [];
    }, [clearTimer]);
+
+   useEffect(() => {
+      consentAcceptedRef.current = consent?.accepted === true;
+   }, [consent]);
 
    useEffect(() => {
       mountedRef.current = true;
@@ -105,20 +111,22 @@ export function VoiceRecorder({ client, sessionId, disabled, onTranscript, recor
    }, []);
 
    const start = async () => {
-      if (phase !== "idle" || disabled) return;
+      if (startingRef.current || phase !== "idle" || disabled || pending) return;
       setError(null);
       if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) {
          setError(`This browser does not support microphone recording. ${FALLBACK}`);
          return;
       }
+      startingRef.current = true;
+      setPhase("starting");
       try {
          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-         if (!mountedRef.current) {
+         if (!mountedRef.current || !consentAcceptedRef.current) {
             stream.getTracks().forEach((track) => track.stop());
             return;
          }
-         const recorder = new MediaRecorder(stream);
          streamRef.current = stream;
+         const recorder = new MediaRecorder(stream);
          recorderRef.current = recorder;
          chunksRef.current = [];
          recorder.ondataavailable = (event) => {
@@ -130,9 +138,10 @@ export function VoiceRecorder({ client, sessionId, disabled, onTranscript, recor
          timerRef.current = window.setTimeout(stop, 60_000);
       } catch {
          cleanupCapture();
-         if (!mountedRef.current) return;
-         setPhase("idle");
-         setError(`The microphone was unavailable or permission was denied. ${FALLBACK}`);
+         if (mountedRef.current) setError(`The microphone was unavailable or permission was denied. ${FALLBACK}`);
+      } finally {
+         startingRef.current = false;
+         if (mountedRef.current) setPhase((current) => (current === "starting" ? "idle" : current));
       }
    };
 
@@ -149,11 +158,15 @@ export function VoiceRecorder({ client, sessionId, disabled, onTranscript, recor
    };
 
    const withdraw = async () => {
+      if (startingRef.current) return;
       setPending(true);
       setError(null);
       const result = await client.withdrawVoiceConsent();
-      if (result.status === "ok") setConsent(result.data);
-      else setError(`Voice consent could not be withdrawn. ${FALLBACK}`);
+      if (result.status === "ok") {
+         cleanupCapture();
+         setPhase((current) => (current === "recording" ? "idle" : current));
+         setConsent(result.data);
+      } else setError(`Voice consent could not be withdrawn. ${FALLBACK}`);
       setPending(false);
    };
 
@@ -216,13 +229,13 @@ export function VoiceRecorder({ client, sessionId, disabled, onTranscript, recor
             {phase === "recording" ? (
                <Button type="button" variant="destructive" size="sm" onClick={stop}>Stop recording</Button>
             ) : (
-               <Button type="button" variant="outline" size="sm" disabled={disabled || pending || phase === "processing"} onClick={() => void start()}>
-                  {phase === "processing" ? "Transcribing…" : "Record answer"}
+               <Button type="button" variant="outline" size="sm" disabled={disabled || pending || phase !== "idle"} onClick={() => void start()}>
+                  {phase === "starting" ? "Requesting microphone…" : phase === "processing" ? "Transcribing…" : "Record answer"}
                </Button>
             )}
             <Button type="button" variant="ghost" size="sm" disabled={pending || phase !== "idle"} onClick={() => void withdraw()}>Withdraw voice consent</Button>
             <span role="status" className="text-muted-foreground text-sm">
-               {phase === "recording" ? "Recording…" : phase === "processing" ? "Converting and transcribing…" : "Not recording"}
+               {phase === "starting" ? "Requesting microphone…" : phase === "recording" ? "Recording…" : phase === "processing" ? "Converting and transcribing…" : "Not recording"}
             </span>
          </div>
       </div>
