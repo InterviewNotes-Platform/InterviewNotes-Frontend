@@ -102,3 +102,87 @@ export function fakeMapping(body: Body): Outcome {
    );
    return { ok: { action: "map_competency", result: { mappings: mappings.slice(0, 10), missing: mappings.length ? [] : ["No fact shows a competency signal yet."] } } };
 }
+
+const escapeRe = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const RESULT_WORDS = ["improved", "reduced", "increased", "dropped", "saved", "delivered", "shipped", "launched", "recovered", "percent"];
+const SITUATION_WORDS = ["when", "where", "team", "project", "incident", "context", "because"];
+const WORD = /[\p{L}\p{N}_&'-]+/gu;
+const CUT_NUMBER = /\d+(?:[.,:]\d+)*(?:\p{L}+|%|[-/]\p{L}+)*/gu;
+
+/** At most `limit` characters, never ending inside a number or capitalized name; mirrors the backend fake. */
+function cut(text: string, limit: number): string {
+   if (text.length <= limit) return text;
+   let end = limit;
+   for (;;) {
+      let adjusted = end;
+      for (const match of text.matchAll(WORD)) {
+         const index = match.index ?? 0;
+         if (index >= end) break;
+         if (index < end && end < index + match[0].length && [...match[0]].some((ch) => ch.toUpperCase() === ch && ch.toLowerCase() !== ch)) adjusted = Math.min(adjusted, index);
+      }
+      for (const match of text.matchAll(CUT_NUMBER)) {
+         const index = match.index ?? 0;
+         if (index >= end) break;
+         if (index < end && end < index + match[0].length) adjusted = Math.min(adjusted, index);
+      }
+      if (adjusted === end) return text.slice(0, end).trimEnd();
+      end = adjusted;
+   }
+}
+
+
+/** Deterministic text-mock debrief: coaching from transcript structure plus extractive fact suggestions only. */
+export function fakeMockDebrief(body: Body): Outcome {
+   const issues: Issue[] = [];
+   extra(body, ["turns"], issues);
+   const raw = body.turns;
+   if (!Array.isArray(raw) || !raw.length || raw.length > 10) issues.push({ field: "turns", reason: "invalid_value" });
+   const turns = Array.isArray(raw)
+      ? raw.flatMap((v: unknown, index: number) => {
+           if (typeof v !== "object" || v === null || Array.isArray(v)) {
+              issues.push({ field: `turns.${index}`, reason: "invalid_value" });
+              return [];
+           }
+           const r = v as Body;
+           extra(r, ["content_id", "question_id", "prompt_snapshot", "transcript"], issues);
+           const prompt = typeof r.prompt_snapshot === "string" && r.prompt_snapshot.trim() && r.prompt_snapshot.length <= 2000 ? r.prompt_snapshot : null;
+           const transcript = typeof r.transcript === "string" && r.transcript.trim() && r.transcript.length <= 10000 ? r.transcript : null;
+           const content = typeof r.content_id === "string" && r.content_id.length > 0 && r.content_id.length <= 80 ? r.content_id : null;
+           const question = typeof r.question_id === "string" && r.question_id.length <= 48 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(r.question_id) ? r.question_id : null;
+           const contentMissing = r.content_id == null;
+           const questionMissing = r.question_id == null;
+           const validIdentity = contentMissing === questionMissing && (contentMissing || (content !== null && question !== null));
+           if (!prompt || !transcript || !validIdentity) {
+              issues.push({ field: `turns.${index}`, reason: "invalid_value" });
+              return [];
+           }
+           return [{ prompt_snapshot: prompt, transcript, ...(contentMissing ? {} : { content_id: content, question_id: question }) }];
+        })
+      : [];
+   if (issues.length) return { issues };
+
+   const sentences = turns.flatMap((turn) => turn.transcript.split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter(Boolean));
+   const lower = sentences.join(" ").toLowerCase();
+   const hasAction = sentences.some((sentence) => /\bi\b/.test(sentence.toLowerCase()));
+   const hasResult = RESULT_WORDS.some((word) => new RegExp(`\\b${escapeRe(word)}\\b`).test(lower));
+   const hasSituation = SITUATION_WORDS.some((word) => new RegExp(`\\b${escapeRe(word)}\\b`).test(lower));
+   const strengths = [
+      ...(hasSituation ? ["the answer names the situation or context."] : []),
+      ...(hasAction ? ["the answer says what you did yourself."] : []),
+      ...(hasResult ? ["the answer includes an outcome or measurement."] : []),
+   ];
+   const missing = [
+      ...(hasSituation ? [] : ["name the situation and constraint before the actions."]),
+      ...(hasAction ? [] : ["say what you did yourself, in your own words."]),
+      ...(hasResult ? [] : ["say what changed because of the work, and how you know."]),
+   ];
+   const suggested_claims = sentences.slice(0, 5).flatMap((sentence) => {
+      const lowerSentence = sentence.toLowerCase();
+      const outcome = RESULT_WORDS.some((word) => new RegExp(`\\b${escapeRe(word)}\\b`).test(lowerSentence));
+      const kind = outcome ? "result" : /\bi\b/.test(lowerSentence) ? "action" : "responsibility";
+      const textValue = cut(sentence, 2000);
+      const excerpt = cut(sentence, 200);
+      return textValue && excerpt ? [{ kind, text: textValue, source_excerpt: excerpt }] : [];
+   });
+   return { ok: { action: "mock_debrief", result: { strengths, missing, suggested_claims } } };
+}

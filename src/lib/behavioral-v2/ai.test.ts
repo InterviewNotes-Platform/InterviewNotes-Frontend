@@ -80,6 +80,48 @@ describe("Behavioral AI client against the backend 3f5fdc7 exchanges", () => {
       expect(isMapResult({ mappings: [{ framework: "general", competency_id: "Not An Id", strength: "primary", rationale: "" }], missing: [] })).toBe(false);
    });
 
+   it("parses mock debrief exactly and the fake quotes transcripts without storing them", async () => {
+      const body = {
+         turns: [
+            {
+               content_id: "lesson.amazon-leadership-principles",
+               question_id: "alp-ownership-01",
+               prompt_snapshot: "Tell me about a migration you owned.",
+               transcript: "When the queue was retired, I owned the migration plan. Checkout latency dropped by 40 percent.",
+            },
+         ],
+      };
+      const result = {
+         strengths: ["the answer names the situation or context.", "the answer says what you did yourself.", "the answer includes an outcome or measurement."],
+         missing: [],
+         suggested_claims: [
+            { kind: "action", text: "When the queue was retired, I owned the migration plan.", source_excerpt: "When the queue was retired, I owned the migration plan." },
+            { kind: "result", text: "Checkout latency dropped by 40 percent.", source_excerpt: "Checkout latency dropped by 40 percent." },
+         ],
+      };
+      const seen: RequestInit[] = [];
+      const client = replay(200, { action: "mock_debrief", result }, seen);
+      expect(await client.mockDebrief(body)).toEqual({ status: "ok", data: result });
+      expect(JSON.parse(seen[0].body as string)).toEqual(body);
+
+      const api = createFakeBehavioralApi();
+      const fake = createBehavioralAiClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      expect(await fake.mockDebrief(body)).toEqual({ status: "ok", data: result });
+      expect(JSON.stringify(api.snapshot())).not.toContain("migration plan");
+      expect((await fake.mockDebrief({ turns: [] })).status).toBe("failed");
+   });
+
+   it("does not treat the word under as an outcome in a mock debrief", async () => {
+      const api = createFakeBehavioralApi();
+      const fake = createBehavioralAiClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const result = await fake.mockDebrief({ turns: [{ prompt_snapshot: "Tell me about pressure.", transcript: "I worked under pressure." }] });
+      expect(result.status).toBe("ok");
+      if (result.status !== "ok") return;
+      expect(result.data.strengths).not.toContain("the answer includes an outcome or measurement.");
+      expect(result.data.missing).toContain("say what changed because of the work, and how you know.");
+      expect(result.data.suggested_claims[0]).toMatchObject({ kind: "action", text: "I worked under pressure." });
+   });
+
    it("never sends without a token and never echoes an unknown code", async () => {
       let called = false;
       const client = createBehavioralAiClient({ baseUrl: "http://api.local", getAccessToken: async () => null, fetch: async () => ((called = true), new Response()) });

@@ -1,0 +1,400 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
+import { Textarea } from "@/components/ui/textarea";
+import { aiFailureMessage, type MockDebriefResult } from "@/lib/behavioral-v2/ai";
+import type { BehavioralClient } from "@/lib/behavioral-v2/client";
+import type { Graph, PracticeSession, PracticeTurn, QuestionOption } from "@/lib/behavioral-v2/types";
+import { CLAIM_KIND_LABEL, PANEL, SELECT, failureText } from "./ui";
+import type { GraphActions } from "./useBehavioralGraph";
+
+type Props = {
+   graph: Graph;
+   client: BehavioralClient;
+   actions: GraphActions;
+   questions: readonly QuestionOption[];
+};
+
+const MAX_TURNS = 10;
+
+/** Text mock practice: transcript text only, explicit feedback generation, and fact post-back only as suggestions. */
+export function PracticeView({ graph, client, actions, questions }: Props) {
+   const [sessions, setSessions] = useState<PracticeSession[] | null>(null);
+   const [loadError, setLoadError] = useState<string | null>(null);
+   const [selectedId, setSelectedId] = useState<string | null>(null);
+   const [missionId, setMissionId] = useState("");
+   const activeMissions = graph.missions.filter((mission) => mission.status === "active");
+
+   useEffect(() => {
+      let live = true;
+      void client.listPracticeSessions().then((result) => {
+         if (!live) return;
+         if (result.status === "ok") setSessions(result.data);
+         else setLoadError(failureText(result));
+      });
+      return () => {
+         live = false;
+      };
+   }, [client]);
+
+   const selected = sessions?.find((session) => session.id === selectedId) ?? null;
+   const replace = (row: PracticeSession) => setSessions((rows) => rows?.map((session) => (session.id === row.id ? row : session)) ?? [row]);
+   const create = async () => {
+      const result = await actions.run(() => client.createPracticeSession({ mission_id: missionId || null, mode: "text", turns: [] }), "Text mock started. No audio is involved.");
+      if (result.status === "ok") {
+         setSessions((rows) => [result.data, ...(rows ?? [])]);
+         setSelectedId(result.data.id);
+         setMissionId("");
+      }
+   };
+
+   if (loadError) return <p role="alert">{loadError}</p>;
+   if (!sessions) return <p role="status">Loading text mock sessions…</p>;
+
+   return (
+      <div className="space-y-6">
+         <section className={`${PANEL} space-y-4`} aria-labelledby="bv2-practice-start">
+            <div className="space-y-1">
+               <h3 id="bv2-practice-start" className="text-h4 font-semibold">
+                  Start a text mock
+               </h3>
+               <p className="text-muted-foreground text-sm">
+                  Answer one prompt at a time. Only the prompt snapshot and your typed answer are stored; no audio is recorded. Feedback is generated only when you ask.
+               </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+               <Field label="Company plan" description="Optional. The transcript remains if that plan is later deleted.">
+                  <select className={SELECT} value={missionId} onChange={(event) => setMissionId(event.target.value)}>
+                     <option value="">No company plan</option>
+                     {activeMissions.map((mission) => (
+                        <option key={mission.id} value={mission.id}>
+                           {mission.company} — {mission.role}
+                        </option>
+                     ))}
+                  </select>
+               </Field>
+               <Button type="button" onClick={() => void create()} disabled={actions.busy || sessions.length >= 100}>
+                  Start session
+               </Button>
+            </div>
+         </section>
+
+         {selected ? (
+            <SessionDetail
+               key={selected.id}
+               session={selected}
+               graph={graph}
+               client={client}
+               actions={actions}
+               questions={questions}
+               onSession={replace}
+               onBack={() => setSelectedId(null)}
+               onDelete={(row) => {
+                  setSessions((rows) => rows?.filter((session) => session.id !== row.id) ?? []);
+                  setSelectedId(null);
+               }}
+            />
+         ) : sessions.length ? (
+            <ol className="space-y-3" aria-label="Text mock sessions">
+               {sessions.map((session) => (
+                  <SessionRow key={session.id} session={session} graph={graph} onOpen={() => setSelectedId(session.id)} />
+               ))}
+            </ol>
+         ) : (
+            <div className={`${PANEL} space-y-2`}>
+               <h3 className="text-h4 font-semibold">No text mock sessions yet</h3>
+               <p className="text-muted-foreground text-sm">Start one above, answer in your own words, then ask for a debrief. Facts in the debrief never become confirmed automatically.</p>
+            </div>
+         )}
+      </div>
+   );
+}
+
+function missionLabel(graph: Graph, id: string | null) {
+   const mission = id ? graph.missions.find((row) => row.id === id) : null;
+   return mission ? `${mission.company} — ${mission.role}` : "No company plan";
+}
+
+function SessionRow({ session, graph, onOpen }: { session: PracticeSession; graph: Graph; onOpen: () => void }) {
+   return (
+      <li>
+         <button type="button" onClick={onOpen} className="hover:bg-accent/60 focus-visible:border-ring focus-visible:ring-ring/50 w-full rounded-xl border border-border bg-card p-4 text-left transition-colors focus-visible:ring-[3px] focus-visible:outline-none">
+            <span className="flex flex-wrap items-center justify-between gap-3">
+               <span className="min-w-0">
+                  <span className="block font-semibold">{session.turns.length ? `${session.turns.length} ${session.turns.length === 1 ? "answer" : "answers"}` : "Not started"}</span>
+                  <span className="text-muted-foreground block text-sm">{missionLabel(graph, session.mission_id)}</span>
+               </span>
+               <span className="flex items-center gap-2">
+                  <Badge variant={session.debrief ? "secondary" : "outline"}>{session.debrief ? "Feedback saved" : "No feedback yet"}</Badge>
+                  <span className="text-sm font-medium text-primary">Open →</span>
+               </span>
+            </span>
+         </button>
+      </li>
+   );
+}
+
+function SessionDetail({
+   session,
+   graph,
+   client,
+   actions,
+   questions,
+   onSession,
+   onBack,
+   onDelete,
+}: {
+   session: PracticeSession;
+   graph: Graph;
+   client: BehavioralClient;
+   actions: GraphActions;
+   questions: readonly QuestionOption[];
+   onSession: (row: PracticeSession) => void;
+   onBack: () => void;
+   onDelete: (row: PracticeSession) => void;
+}) {
+   const [questionKey, setQuestionKey] = useState("custom");
+   const [prompt, setPrompt] = useState("");
+   const [answer, setAnswer] = useState("");
+   const [draft, setDraft] = useState<MockDebriefResult | null>(null);
+   const [aiError, setAiError] = useState<string | null>(null);
+   const [aiPending, setAiPending] = useState(false);
+   const [experienceId, setExperienceId] = useState("");
+   const [savedFacts, setSavedFacts] = useState<Set<number>>(new Set());
+   const [confirmDelete, setConfirmDelete] = useState(false);
+   const selectedQuestion = useMemo(() => questions.find((q) => `${q.content_id}/${q.question_id}` === questionKey) ?? null, [questions, questionKey]);
+   const draftSaved = Boolean(draft && session.debrief && JSON.stringify(session.debrief.strengths) === JSON.stringify(draft.strengths) && JSON.stringify(session.debrief.missing) === JSON.stringify(draft.missing));
+   const canAdd = prompt.trim().length > 0 && answer.trim().length > 0 && session.turns.length < MAX_TURNS && !actions.busy;
+   const experiences = graph.experiences.filter((experience) => experience.status === "active");
+
+   const chooseQuestion = (value: string) => {
+      setQuestionKey(value);
+      const question = questions.find((q) => `${q.content_id}/${q.question_id}` === value);
+      if (question) setPrompt(question.snapshot);
+   };
+
+   const append = async () => {
+      if (!canAdd) return;
+      const turn: PracticeTurn = {
+         ...(selectedQuestion ? { content_id: selectedQuestion.content_id, question_id: selectedQuestion.question_id } : {}),
+         prompt_snapshot: prompt.trim(),
+         transcript: answer.trim(),
+      };
+      const result = await actions.run(() => client.updatePracticeSession(session.id, { expected_version: session.version, turn }), "Answer added to the transcript.");
+      if (result.status === "ok") {
+         onSession(result.data);
+         setAnswer("");
+         setPrompt("");
+         setQuestionKey("custom");
+         setDraft(null);
+         setSavedFacts(new Set());
+      }
+   };
+
+   const debrief = async () => {
+      if (!session.turns.length || aiPending) return;
+      setAiPending(true);
+      setAiError(null);
+      try {
+         const result = await client.ai.mockDebrief({ turns: session.turns });
+         if (result.status === "ok") setDraft(result.data);
+         else setAiError(result.status === "unauthenticated" ? "Your session has ended. Sign in again, then try again. Nothing was saved." : aiFailureMessage(result.code, "debrief", result.info));
+      } finally {
+         setAiPending(false);
+      }
+   };
+
+   const saveFeedback = async () => {
+      if (!draft) return;
+      const result = await actions.run(
+         () => client.updatePracticeSession(session.id, { expected_version: session.version, debrief: { strengths: draft.strengths, missing: draft.missing } }),
+         "Feedback saved with the session. Suggested facts were not saved with it.",
+      );
+      if (result.status === "ok") onSession(result.data);
+   };
+
+   const saveFact = async (index: number) => {
+      const fact = draft?.suggested_claims[index];
+      if (!fact || !experienceId) return;
+      const result = await actions.run(
+         () => client.addClaim(experienceId, { kind: fact.kind, text: fact.text, source_excerpt: fact.source_excerpt, provenance: "debrief" }),
+         "Fact saved as a suggestion. Confirm or reject it in the timeline.",
+      );
+      if (result.status === "ok") setSavedFacts((saved) => new Set(saved).add(index));
+   };
+
+   const remove = async () => {
+      const result = await actions.run(() => client.deletePracticeSession(session.id), "Text mock session deleted.");
+      if (result.status === "ok") onDelete(session);
+   };
+
+   return (
+      <div className="space-y-6">
+         <section className={`${PANEL} space-y-4`} aria-labelledby="bv2-practice-detail">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+               <div className="space-y-1">
+                  <h3 id="bv2-practice-detail" className="text-h4 font-semibold">
+                     Text mock session
+                  </h3>
+                  <p className="text-muted-foreground text-sm">{missionLabel(graph, session.mission_id)}</p>
+               </div>
+               <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={onBack}>
+                     All sessions
+                  </Button>
+                  {confirmDelete ? (
+                     <>
+                        <Button type="button" variant="destructive" size="sm" disabled={actions.busy} onClick={() => void remove()}>
+                           Delete session
+                        </Button>
+                        <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>
+                           Cancel
+                        </Button>
+                     </>
+                  ) : (
+                     <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmDelete(true)}>
+                        Delete…
+                     </Button>
+                  )}
+               </div>
+            </div>
+            {session.turns.length ? (
+               <ol className="space-y-3" aria-label="Transcript">
+                  {session.turns.map((turn, index) => (
+                     <li key={index} className="rounded-xl border border-border p-3">
+                        <p className="text-sm font-medium">Prompt {index + 1}: {turn.prompt_snapshot}</p>
+                        <p className="mt-2 whitespace-pre-wrap text-sm">{turn.transcript}</p>
+                     </li>
+                  ))}
+               </ol>
+            ) : (
+               <p className="text-muted-foreground text-sm">No answers yet. Choose a catalog prompt or write your own.</p>
+            )}
+         </section>
+
+         {session.turns.length < MAX_TURNS ? (
+            <section className={`${PANEL} space-y-4`} aria-labelledby="bv2-next-answer">
+               <h3 id="bv2-next-answer" className="text-h4 font-semibold">Add the next answer</h3>
+               <Field label="Prompt source" description="A catalog prompt stores its question identity; a custom prompt stores only the text shown here.">
+                  <select className={SELECT} value={questionKey} onChange={(event) => chooseQuestion(event.target.value)}>
+                     <option value="custom">Custom prompt</option>
+                     {questions.map((question) => (
+                        <option key={`${question.content_id}/${question.question_id}`} value={`${question.content_id}/${question.question_id}`}>
+                           {question.snapshot}
+                        </option>
+                     ))}
+                  </select>
+               </Field>
+               <Field label="Prompt shown to you" required>
+                  <Textarea
+                     rows={3}
+                     maxLength={2000}
+                     value={prompt}
+                     onChange={(event) => {
+                        setPrompt(event.target.value);
+                        if (selectedQuestion && event.target.value !== selectedQuestion.snapshot) setQuestionKey("custom");
+                     }}
+                     placeholder="Write or choose the interview prompt"
+                  />
+               </Field>
+               <Field label="Your answer" description="Up to 10,000 characters. Once added, this turn is append-only." required>
+                  <Textarea rows={7} maxLength={10000} value={answer} onChange={(event) => setAnswer(event.target.value)} placeholder="Answer in your own words" />
+               </Field>
+               <Button type="button" disabled={!canAdd} onClick={() => void append()}>
+                  Add answer
+               </Button>
+            </section>
+         ) : (
+            <p className="text-muted-foreground text-sm">This session has the maximum of {MAX_TURNS} answers.</p>
+         )}
+
+         <section className={`${PANEL} space-y-4`} aria-labelledby="bv2-debrief">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+               <div className="space-y-1">
+                  <h3 id="bv2-debrief" className="text-h4 font-semibold">Debrief</h3>
+                  <p className="text-muted-foreground text-sm">The AI action reads only these transcripts in this request. It saves nothing by itself.</p>
+               </div>
+               <Button type="button" variant="outline" size="sm" disabled={!session.turns.length || aiPending} onClick={() => void debrief()}>
+                  {aiPending ? "Writing…" : draft || session.debrief ? "Refresh feedback" : "Get feedback"}
+               </Button>
+            </div>
+            {aiError ? <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm">{aiError}</p> : null}
+            {session.debrief ? <Feedback strengths={session.debrief.strengths} missing={session.debrief.missing} title="Saved feedback" /> : null}
+            {draft ? (
+               <div className="space-y-4 rounded-xl border border-border p-3">
+                  <Feedback strengths={draft.strengths} missing={draft.missing} title="Generated feedback" />
+                  <div className="flex flex-wrap items-center gap-2">
+                     {draftSaved ? (
+                        <span className="text-muted-foreground text-xs">This generated feedback matches the saved feedback above.</span>
+                     ) : (
+                        <>
+                           <Button type="button" size="sm" disabled={actions.busy} onClick={() => void saveFeedback()}>
+                              Save this feedback
+                           </Button>
+                           <span className="text-muted-foreground text-xs">Only these two feedback lists are stored in the session.</span>
+                        </>
+                     )}
+                  </div>
+                  <div className="space-y-3 border-t border-border pt-3">
+                     <h4 className="font-semibold">Suggested facts</h4>
+                     <p className="text-muted-foreground text-sm">Choose an experience, then save only the facts you recognize. They enter the timeline as suggestions, never as confirmed facts.</p>
+                     <Field label="Experience for saved facts">
+                        <select className={SELECT} value={experienceId} onChange={(event) => setExperienceId(event.target.value)}>
+                           <option value="">Choose an experience</option>
+                           {experiences.map((experience) => (
+                              <option key={experience.id} value={experience.id}>{experience.title}</option>
+                           ))}
+                        </select>
+                     </Field>
+                     {draft.suggested_claims.length ? (
+                        <ul className="space-y-2">
+                           {draft.suggested_claims.map((fact, index) => (
+                              <li key={index} className="flex flex-col gap-2 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:gap-3">
+                                 <Badge variant="outline">{CLAIM_KIND_LABEL[fact.kind]}</Badge>
+                                 <span className="min-w-0 flex-1 text-sm">{fact.text}</span>
+                                 <Button type="button" size="sm" variant="outline" className="self-start sm:self-auto" disabled={!experienceId || actions.busy || savedFacts.has(index)} onClick={() => void saveFact(index)}>
+                                    {savedFacts.has(index) ? "Saved" : "Save as suggestion"}
+                                 </Button>
+                              </li>
+                           ))}
+                        </ul>
+                     ) : (
+                        <p className="text-muted-foreground text-sm">No fact was extractable from the transcript.</p>
+                     )}
+                  </div>
+               </div>
+            ) : null}
+         </section>
+      </div>
+   );
+}
+
+function Feedback({ strengths, missing, title }: { strengths: string[]; missing: string[]; title: string }) {
+   return (
+      <div className="space-y-3">
+         <h4 className="font-semibold">{title}</h4>
+         <div className="grid gap-3 md:grid-cols-2">
+            <FeedbackList title="What worked" rows={strengths} />
+            <FeedbackList title="What is missing" rows={missing} />
+         </div>
+      </div>
+   );
+}
+
+function FeedbackList({ title, rows }: { title: string; rows: string[] }) {
+   return (
+      <div className="rounded-xl border border-border p-3">
+         <h5 className="text-sm font-semibold">{title}</h5>
+         {rows.length ? (
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+               {rows.map((row, index) => <li key={index}>{row}</li>)}
+            </ul>
+         ) : (
+            <p className="text-muted-foreground mt-2 text-sm">—</p>
+         )}
+      </div>
+   );
+}
