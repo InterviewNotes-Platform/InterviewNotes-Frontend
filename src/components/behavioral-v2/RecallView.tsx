@@ -20,7 +20,7 @@ const OUTCOMES: { outcome: RecallOutcome; label: string; hint: string }[] = [
    { outcome: "again", label: "Again", hint: "tomorrow" },
    { outcome: "hard", label: "Hard", hint: "shorter gap" },
    { outcome: "good", label: "Good", hint: "normal gap" },
-   { outcome: "easy", label: "Easy", hint: "longer gap" },
+   { outcome: "easy", label: "Easy", hint: "confident recall" },
 ];
 
 const STATUS_LABEL: Record<RehearsalStatus, string> = {
