@@ -515,13 +515,14 @@ test.describe("premium Knowledge, access decided by the API alone", () => {
          test.describe(identity, () => {
             test.use({ identity });
 
-            test("a locked topic reads its item and public metadata, and never its relations", async ({ page, request }) => {
+            test("a locked topic attempts its bundled page and reads public metadata, and never its ordinary item or relations", async ({ page, request }) => {
                const since = await logged(request);
                await page.goto(premium);
                await expect(main(page).getByRole("status")).toBeVisible();
                await page.waitForTimeout(500);
                const paths = await reads(request, since, PREMIUM.slug);
-               expect(paths, "the locked item itself was never asked for").toContain(item_());
+               expect(paths, "the bundled page was never attempted").toContain(item_("/page"));
+               expect(paths, "the denied bundled page fell back to the ordinary item").not.toContain(item_());
                expect(paths, "relations were requested before access was known").not.toContain(item_("/related"));
             });
          });
@@ -530,13 +531,14 @@ test.describe("premium Knowledge, access decided by the API alone", () => {
       test.describe("entitled", () => {
          test.use({ identity: "entitled" });
 
-         test("a readable topic reads its item and its relations once each", async ({ page, request }) => {
+         test("a readable topic reads its bundled item page once, with no separate item or relations read", async ({ page, request }) => {
             const since = await logged(request);
             await page.goto(premium);
             await expect(h1(page)).toBeVisible();
             const paths = await reads(request, since, PREMIUM.slug);
-            expect(paths.filter((path) => path === item_())).toHaveLength(1);
-            expect(paths.filter((path) => path === item_("/related"))).toHaveLength(1);
+            expect(paths.filter((path) => path === item_("/page"))).toHaveLength(1);
+            expect(paths, "the bundled page fell back to the ordinary item").not.toContain(item_());
+            expect(paths, "relations were read separately").not.toContain(item_("/related"));
          });
       });
    });

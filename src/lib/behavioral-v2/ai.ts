@@ -7,7 +7,7 @@
  */
 import { isRecord } from "@/lib/prep/guards";
 import type { PrepClientConfig } from "@/lib/prep/client";
-import { CLAIM_KINDS, FRAMEWORKS, type ClaimKind, type Framework } from "./types";
+import { CLAIM_KINDS, FRAMEWORKS, type ClaimKind, type Framework, type PracticeTurn } from "./types";
 
 export const AI_TIMEOUT_MS = 120_000;
 const STAR = ["situation", "task", "action", "result"];
@@ -25,6 +25,10 @@ export type StoryDraft = { title: string; fields: Record<string, string>; claim_
 export type MapRequest = { title: string; claims: ClaimContext[]; frameworks?: Framework[] };
 export type SuggestedMapping = { framework: Framework; competency_id: string; strength: "primary" | "supporting"; rationale: string };
 export type MapResult = { mappings: SuggestedMapping[]; missing: string[] };
+
+export type MockDebriefRequest = { turns: PracticeTurn[] };
+/** Provider-only feedback plus facts the owner may choose to post back; nothing here is persisted by the action. */
+export type MockDebriefResult = { strengths: string[]; missing: string[]; suggested_claims: SuggestedClaim[] };
 
 /** One pasted job description, processed in-request and never stored. Fit is always against the general taxonomy. */
 export type JdFitRequest = { text: string };
@@ -77,6 +81,15 @@ function isSuggestedMapping(v: unknown): v is SuggestedMapping {
 }
 export function isMapResult(v: unknown): v is MapResult {
    return isRecord(v) && onlyKeys(v, ["mappings", "missing"]) && isList(v.mappings, 10, isSuggestedMapping) && isList(v.missing, 10, isGap);
+}
+export function isMockDebriefResult(v: unknown): v is MockDebriefResult {
+   return (
+      isRecord(v) &&
+      onlyKeys(v, ["strengths", "missing", "suggested_claims"]) &&
+      isList(v.strengths, 10, isGap) &&
+      isList(v.missing, 10, isGap) &&
+      isList(v.suggested_claims, 5, isSuggestedClaim)
+   );
 }
 function isJdFitCompetency(v: unknown): v is JdFitCompetency {
    return (
@@ -159,13 +172,14 @@ export function createBehavioralAiClient(config: PrepClientConfig) {
       capture: (body: CaptureRequest) => post("capture", "capture", body, isCaptureResult),
       storyFromClaims: (body: StoryDraftRequest) => post("story-from-claims", "story_draft", body, (v): v is StoryDraft => isStoryDraft(v, body.claims)),
       mapCompetencies: (body: MapRequest) => post("map-competencies", "map_competency", body, isMapResult),
+      mockDebrief: (body: MockDebriefRequest) => post("mock-debrief", "mock_debrief", body, isMockDebriefResult),
       jdFit: (body: JdFitRequest) => post("jd-fit", "jd_fit", body, isJdFitResult),
    };
 }
 export type BehavioralAiClient = ReturnType<typeof createBehavioralAiClient>;
 
-type AiAction = "capture" | "draft" | "map" | "fit";
-const WHAT: Record<AiAction, string> = { capture: "suggest facts", draft: "draft a story", map: "suggest competencies", fit: "check a job description" };
+type AiAction = "capture" | "draft" | "map" | "fit" | "debrief";
+const WHAT: Record<AiAction, string> = { capture: "suggest facts", draft: "draft a story", map: "suggest competencies", fit: "check a job description", debrief: "write a debrief" };
 const KEPT = "Nothing was saved and your facts are unchanged.";
 
 /** What the user is told for each AI error code (backend `3f5fdc7` error table). An unknown code is never echoed. */

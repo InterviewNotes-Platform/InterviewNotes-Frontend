@@ -48,13 +48,14 @@ const SURFACE: Record<CatalogItemType, ReaderSurface> = { lesson: "paper", knowl
  */
 export async function CatalogItemPage({ type, slug }: { type: CatalogItemType; slug: string }) {
    reportRender(type);
-   const result = await getCatalogItem(type, slug);
+   const result = await getCatalogItem(type, slug, { includeRelated: true });
    if (result.status === "notFound") notFound();
 
    if (result.status === "ok") {
       const Page = type === "lesson" ? null : READABLE[type];
-      // The authorized body is parsed while the Track reads wait; `/related` still follows the item's own answer.
-      const [navigation] = await Promise.all([loadItemNavigationCore(type, slug), parseReleasedBodies(result.data)]);
+      // The authorized body is parsed while any remaining Track reads wait. A newer backend already included
+      // `/related` in the item answer; an older one still gets the same ordered fallback item → `/related` read.
+      const [navigation] = await Promise.all([loadItemNavigationCore(type, slug, result.data.related), parseReleasedBodies(result.data)]);
       // P8-RSP-03: the close and related sections of a Lesson read one more round trip (the Next Lesson's summary,
       // each Practice row). That read starts now but is not awaited: the page renders through the body without it
       // and streams the sections in behind the first paint, so a reader never waits for them to start reading.

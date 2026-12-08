@@ -238,7 +238,8 @@ function isItem(value: unknown): value is CatalogItem {
       Array.isArray(item.sections) &&
       item.sections.every(isSection) &&
       typeof item.sections_withheld === "boolean" &&
-      (item.spine === undefined || item.spine === null || (Array.isArray(item.spine) && item.spine.every(isSpineEntry)))
+      (item.spine === undefined || item.spine === null || (Array.isArray(item.spine) && item.spine.every(isSpineEntry))) &&
+      (item.related === undefined || isRelated(item.related))
    );
 }
 
@@ -310,12 +311,19 @@ function itemPath(type: CatalogItemType, slug: string): string {
    return `/catalog/items/${encodeURIComponent(type)}/${encodeURIComponent(slug)}`;
 }
 
-/** An item with the body or sections this caller may read; the API decides, never this client. */
-export function getCatalogItem(
+/**
+ * An item with the body or sections this caller may read; the API decides, never this client.
+ * `includeRelated` asks a newer backend for the authorized item and `/related` payload in one round trip;
+ * an older backend answers 404 for that additive path and this client falls back to the ordinary item read.
+ */
+export async function getCatalogItem(
    type: CatalogItemType,
-   slug: string
+   slug: string,
+   options: { includeRelated?: boolean } = {}
 ): Promise<CatalogResult<CatalogItem>> {
-   return request(itemPath(type, slug), isItem, true);
+   if (!options.includeRelated) return request(itemPath(type, slug), isItem, true);
+   const bundled = await request(`${itemPath(type, slug)}/page`, isItem, true);
+   return bundled.status === "notFound" ? request(itemPath(type, slug), isItem, true) : bundled;
 }
 
 /** Public metadata only: safe to show a signed-out or unentitled reader as a teaser. */

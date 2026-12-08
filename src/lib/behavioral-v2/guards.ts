@@ -20,6 +20,8 @@ import {
    type Mission,
    type MissionDetail,
    type MissionReadiness,
+   type PracticeSession,
+   type PracticeTurn,
    type CheckInPreference,
    type CheckInPromptWrite,
    type CheckInState,
@@ -269,6 +271,37 @@ export function isMissionDetail(v: unknown): v is MissionDetail {
                   s.facts.every((f) => isRecord(f) && isString(f.claim_id) && isString(f.kind) && isString(f.text)),
             ),
       )
+   );
+}
+
+const isPracticeTurn = (v: unknown): v is PracticeTurn =>
+   isRecord(v) &&
+   (v.content_id === undefined || v.content_id === null || (isString(v.content_id) && v.content_id.length > 0 && v.content_id.length <= 80)) &&
+   (v.question_id === undefined || v.question_id === null || (isString(v.question_id) && v.question_id.length <= 48 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v.question_id))) &&
+   ((v.content_id ?? null) === null) === ((v.question_id ?? null) === null) &&
+   isString(v.prompt_snapshot) &&
+   v.prompt_snapshot.length > 0 &&
+   v.prompt_snapshot.length <= 2000 &&
+   isString(v.transcript) &&
+   v.transcript.length > 0 &&
+   v.transcript.length <= 10000;
+
+const isFeedback = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 10 && v.every((x) => isString(x) && x.length > 0 && x.length <= 500);
+
+/** `PracticeSessionOut`; like every personal-data row it carries no `user_id`. */
+export function isPracticeSession(v: unknown): v is PracticeSession {
+   return (
+      isRecord(v) &&
+      isString(v.id) &&
+      (v.mission_id === null || isString(v.mission_id)) &&
+      v.mode === "text" &&
+      Array.isArray(v.turns) &&
+      v.turns.length <= 10 &&
+      v.turns.every(isPracticeTurn) &&
+      (v.debrief === null || (isRecord(v.debrief) && isFeedback(v.debrief.strengths) && isFeedback(v.debrief.missing))) &&
+      isVersion(v.version) &&
+      isString(v.created_at) &&
+      isString(v.updated_at)
    );
 }
 

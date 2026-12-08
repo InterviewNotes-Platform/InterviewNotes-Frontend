@@ -60,7 +60,7 @@ describe("type-based route mapping", () => {
       const element = await Page(params("foo"));
       render(await element.type(element.props));
       expect(screen.getByText("Synthetic body.")).toBeInTheDocument();
-      expect(getCatalogItem).toHaveBeenCalledExactlyOnceWith(type, "foo");
+      expect(getCatalogItem).toHaveBeenCalledExactlyOnceWith(type, "foo", { includeRelated: true });
 
       expect(await module.generateMetadata(params("foo"))).toEqual({
          title: "Synthetic Title",

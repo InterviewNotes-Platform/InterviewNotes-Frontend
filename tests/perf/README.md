@@ -33,6 +33,9 @@ node tests/perf/summarize.mjs ~/perf-out/production.json --md
 PORT=8012 tests/perf/local-backend.sh &          # backend
 tests/perf/local-frontend.sh 3100 &              # frontend build + start
 tests/perf/run-local.sh 280 75 ~/perf-out/local-L280.json --runs 5   # API +280 ms, Auth +75 ms
+
+# Low-volume Lesson/Track/Prepare sample for integrator verification (1 warm desktop run by default)
+tests/perf/run-path-sample.sh ~/perf-out/path-sample.json
 ```
 
 The 280 ms / 75 ms model comes from measured production values: API TTFB 290–360 ms for small catalog reads minus about

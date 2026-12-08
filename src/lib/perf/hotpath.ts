@@ -24,7 +24,7 @@ import { after } from "next/server";
 export type HotpathRoute = "home" | "lesson" | "knowledge" | "problem" | "track";
 type ItemKind = "knowledge" | "lesson" | "problem";
 /** The closed set of read kinds a line may carry: a kind, never a path. */
-export type ReadKind = "tracks" | "track" | "list" | "other" | `item:${ItemKind}` | `meta:${ItemKind}` | `related:${ItemKind}`;
+export type ReadKind = "tracks" | "track" | "list" | "other" | `item:${ItemKind}` | `meta:${ItemKind}` | `related:${ItemKind}` | `page:${ItemKind}`;
 /**
  * `m`: no-store or revalidating read. `a`: an age class from the response `Date` header, a proxy for a Data Cache answer and
  * not a hit or miss signal: `f` the `Date` is under two seconds old (an answer fetched just now, or one stored just now),
@@ -76,6 +76,7 @@ export function readKind(path: string): ReadKind {
    if (parts.length === 4) return `item:${type}`;
    if (parts.length === 5 && parts[4] === "meta") return `meta:${type}`;
    if (parts.length === 5 && parts[4] === "related") return `related:${type}`;
+   if (parts.length === 5 && parts[4] === "page") return `page:${type}`;
    return "other";
 }
 
