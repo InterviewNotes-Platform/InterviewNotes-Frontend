@@ -118,6 +118,20 @@ describe("useAuth", () => {
         expect(window.sessionStorage.getItem("interviewnotes.behavioral-v2.practice-draft-owner.v1")).toBe("user-2");
     });
 
+
+    it("keeps Behavioral drafts through a temporary user verification failure", async () => {
+        seedDraft();
+        window.sessionStorage.setItem("interviewnotes.behavioral-v2.practice-draft-owner.v1", "user-1");
+        mocks.getSession.mockResolvedValue({ data: { session: { access_token: "token-1", user: USER } }, error: null });
+        mocks.getUser.mockRejectedValue(new Error("network unavailable"));
+
+        const { result } = renderHook(() => useAuth());
+
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        expect(result.current.user).toBeNull();
+        expect(draftKeys()).toHaveLength(1);
+    });
+
     it("clears Behavioral answer drafts on an auth-state sign-out", async () => {
         let listener: ((event: string, session: unknown) => void) | null = null;
         mocks.onAuthStateChange.mockImplementation((callback) => {

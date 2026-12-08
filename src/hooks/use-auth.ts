@@ -59,7 +59,7 @@ export function useAuth() {
           setLoading(false)
         } catch {
           if (!active) return
-          observeOwner(null)
+          // A transient verification failure is not a sign-out; keep the last known owner and drafts.
           setUser(null)
           setLoading(false)
         }
