@@ -139,18 +139,28 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
    useEffect(() => {
       let current = true;
       async function load() {
-         const result = await client.getTranscript(attemptId, { limit: 200 }, { signal });
-         if (!current || signal.aborted) return;
-         if (result.status !== "ok") {
-            setHydrationError(result.status === "unauthenticated" ? "Your session has ended. Sign in again to continue." : "The saved interview transcript could not be loaded just now. New written work is unaffected.");
-            return;
+         const events: TranscriptEventOut[] = [];
+         let pending: TranscriptPendingOut[] = [];
+         let afterSeq = 0;
+         for (;;) {
+            const result = await client.getTranscript(attemptId, { afterSeq, limit: 200 }, { signal });
+            if (!current || signal.aborted) return;
+            if (result.status !== "ok") {
+               setHydrationError(result.status === "unauthenticated" ? "Your session has ended. Sign in again to continue." : "The saved interview transcript could not be loaded just now. New written work is unaffected.");
+               return;
+            }
+            const page = result.data.events;
+            events.push(...page);
+            pending = result.data.pending;
+            const last = page.at(-1);
+            if (page.length < 200 || !last || last.seq <= afterSeq) break;
+            afterSeq = last.seq;
          }
          setHydrationError(null);
          setHydrationLocked(false);
-         const events = result.data.events;
          const serverEntries = events.map(entryOf).filter((entry): entry is Entry => entry !== null);
          setEntries((currentEntries) => mergeEntries(serverEntries, currentEntries));
-         setServerPending(result.data.pending);
+         setServerPending(pending);
 
          const remaining = { ...operations.current };
          let changed = false;

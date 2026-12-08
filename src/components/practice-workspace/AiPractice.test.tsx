@@ -296,6 +296,31 @@ describe("the active AI interviewer", () => {
       expect(rig.store.calls("stage_turn")).toHaveLength(1);
    });
 
+   it("pages the whole server transcript during rehydration", async () => {
+      const rig = await seedAi();
+      const createdAt = new Date().toISOString();
+      const all = Array.from({ length: 201 }, (_, index) => ({
+         event_id: `paged-${index + 1}`,
+         seq: index + 1,
+         position: "frame",
+         kind: "learner",
+         text: `paged answer ${index + 1}`,
+         created_at: createdAt,
+         interviewer: null,
+         check: null,
+      }));
+      rig.api.script("get_transcript", (request) => {
+         const after = Number(request.query.after_seq ?? "0");
+         return { status: 200, body: { events: all.filter((event) => event.seq > after).slice(0, 200), pending: [] } };
+      });
+
+      renderAttempt(rig);
+
+      expect(await screen.findByText("paged answer 201")).toBeInTheDocument();
+      expect(rig.store.calls("get_transcript")).toHaveLength(2);
+      expect(rig.store.calls("get_transcript")[1].query.after_seq).toBe("200");
+   });
+
    it("restores an unresolved turn's draft, stage, body and key after a reload", async () => {
       const rig = await seedAi();
       const first = renderAttempt(rig);
