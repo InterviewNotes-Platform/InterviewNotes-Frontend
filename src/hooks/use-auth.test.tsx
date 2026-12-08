@@ -89,6 +89,35 @@ describe("useAuth", () => {
         expect(draftKeys()).toEqual([]);
     });
 
+
+    it("clears an unowned Behavioral draft when an authenticated owner is first observed", async () => {
+        seedDraft();
+        mocks.getSession.mockResolvedValue({ data: { session: { access_token: "token-1", user: USER } }, error: null });
+        mocks.getUser.mockResolvedValue({ data: { user: USER }, error: null });
+
+        const { result } = renderHook(() => useAuth());
+
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        expect(draftKeys()).toEqual([]);
+        expect(window.sessionStorage.getItem("interviewnotes.behavioral-v2.practice-draft-owner.v1")).toBe("user-1");
+    });
+
+    it("clears Behavioral drafts after an OAuth owner switch across a reload", async () => {
+        seedDraft();
+        window.sessionStorage.setItem("interviewnotes.behavioral-v2.practice-draft-owner.v1", "user-1");
+        mocks.getSession.mockResolvedValue({
+            data: { session: { access_token: "token-2", user: { ...USER, id: "user-2" } } },
+            error: null,
+        });
+        mocks.getUser.mockResolvedValue({ data: { user: { ...USER, id: "user-2" } }, error: null });
+
+        const { result } = renderHook(() => useAuth());
+
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        expect(draftKeys()).toEqual([]);
+        expect(window.sessionStorage.getItem("interviewnotes.behavioral-v2.practice-draft-owner.v1")).toBe("user-2");
+    });
+
     it("clears Behavioral answer drafts on an auth-state sign-out", async () => {
         let listener: ((event: string, session: unknown) => void) | null = null;
         mocks.onAuthStateChange.mockImplementation((callback) => {

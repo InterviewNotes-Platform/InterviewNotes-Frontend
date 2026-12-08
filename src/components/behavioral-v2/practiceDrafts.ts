@@ -1,6 +1,7 @@
 export type StoredAnswerDraft = { prompt: string; answer: string; questionKey: string };
 
 const DRAFT_PREFIX = "interviewnotes.behavioral-v2.practice-draft.v1";
+const DRAFT_OWNER_KEY = "interviewnotes.behavioral-v2.practice-draft-owner.v1";
 
 export function answerDraftKey(sessionId: string, turnIndex: number) {
    return `${DRAFT_PREFIX}:${sessionId}:${turnIndex}`;
@@ -57,6 +58,30 @@ export function clearAllAnswerDrafts() {
          const key = window.sessionStorage.key(index);
          if (key?.startsWith(`${DRAFT_PREFIX}:`)) window.sessionStorage.removeItem(key);
       }
+   } catch {
+      // Storage blocked.
+   }
+}
+
+export function readPracticeDraftOwner(): string | null {
+   try {
+      return window.sessionStorage.getItem(DRAFT_OWNER_KEY);
+   } catch {
+      return null;
+   }
+}
+
+export function writePracticeDraftOwner(owner: string) {
+   try {
+      window.sessionStorage.setItem(DRAFT_OWNER_KEY, owner);
+   } catch {
+      // Storage blocked.
+   }
+}
+
+export function clearPracticeDraftOwner() {
+   try {
+      window.sessionStorage.removeItem(DRAFT_OWNER_KEY);
    } catch {
       // Storage blocked.
    }
