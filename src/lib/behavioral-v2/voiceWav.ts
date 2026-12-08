@@ -53,7 +53,7 @@ export function encodeMonoPcmWav(audio: AudioBufferLike): Uint8Array {
 /** Decode a MediaRecorder clip and return a bounded mono PCM WAV, all in browser memory. */
 export async function blobToMonoPcmWav(blob: Blob): Promise<Uint8Array> {
    if (typeof AudioContext === "undefined") throw new VoiceConversionError("This browser cannot convert recorded audio.");
-   const context = new AudioContext({ sampleRate: 48_000 });
+   const context = new AudioContext({ sampleRate: 16_000 });
    try {
       const bytes = await blob.arrayBuffer();
       const decoded = await context.decodeAudioData(bytes);
