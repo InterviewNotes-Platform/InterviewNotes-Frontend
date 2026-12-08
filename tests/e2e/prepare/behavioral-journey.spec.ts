@@ -1,0 +1,105 @@
+import { expect, test } from "../catalog/harness";
+import { PREPARE_ORIGIN } from "./ports";
+
+/*
+ * Behavioral V2's signed-in core journey on the local fake: one path from Prepare through capture, import, job fit,
+ * a company plan, text mock debrief, recall and the next step the plan recommends. No Behavioral network API is used;
+ * the graph stays in this browser.
+ */
+test.use({ baseURL: PREPARE_ORIGIN, identity: "unentitled" });
+
+test("a learner completes the Behavioral preparation journey from Prepare", async ({ page }) => {
+   await page.goto("/prepare");
+   await page.getByRole("link", { name: "Behavioral prep" }).click();
+   await expect(page).toHaveURL(/\/prepare\/behavioral$/);
+   await expect(page.getByRole("heading", { level: 1, name: "Behavioral preparation" })).toBeVisible();
+
+   await page.getByRole("button", { name: "Start empty" }).click();
+   await page.getByRole("button", { name: "Erase and start empty" }).click();
+   await expect(page.getByText("No experiences yet.")).toBeVisible();
+
+   await page.getByRole("button", { name: "Add an experience" }).click();
+   await page.getByLabel(/^Title/).fill("Billing engineer");
+   await page.getByLabel(/^Organization/).fill("Northwind");
+   await page.getByLabel(/^Started/).fill("2024-01");
+   await page.getByRole("button", { name: "Add to timeline" }).click();
+   await expect(page.getByRole("heading", { name: "Billing engineer" })).toBeVisible();
+
+   const facts = page.getByRole("region", { name: "Facts for Billing engineer" });
+   await facts.getByText("Import résumé or profile text").click();
+   const importForm = facts.getByRole("form", { name: "Import text into Billing engineer" });
+   await importForm.getByLabel(/^Pasted résumé or profile text/).fill("I owned migration project CODEXXYZ. Delivery improved by 40% after CODEXXYZ ended.");
+   await importForm.getByRole("button", { name: "Extract facts to review" }).click();
+   await expect(page.getByText(/2 facts added as unconfirmed/)).toBeVisible();
+   await page.getByRole("button", { name: /Confirm: I owned migration project/ }).click();
+   await page.getByRole("button", { name: /Confirm: Delivery improved by 40%/ }).click();
+
+   await facts.getByText("Paste notes and split them into facts").click();
+   await facts.getByLabel("Your notes").fill("I partnered with the payments team on the cutover plan.");
+   await facts.getByRole("button", { name: "Suggest facts with AI" }).click();
+   const captureSuggestions = page.getByRole("region", { name: /AI suggestions from your notes/ });
+   await expect(captureSuggestions).toBeVisible();
+   await captureSuggestions.getByRole("checkbox").first().check();
+   await captureSuggestions.getByRole("button", { name: /Save .*selected as unconfirmed/ }).click();
+   await page.getByRole("button", { name: /Confirm: I partnered with the payments team/ }).click();
+
+   await page.getByRole("tab", { name: /Story map/ }).click();
+   await page.getByRole("button", { name: "Draft with AI" }).click();
+   const draft = page.getByRole("region", { name: "Draft a story with AI" });
+   for (const box of await draft.getByRole("checkbox").all()) await box.check();
+   await draft.getByLabel(/Title/).fill("Billing migration");
+   await draft.getByRole("button", { name: "Preview draft" }).click();
+   await draft.getByRole("button", { name: "Save as story" }).click();
+   const story = page.getByRole("article", { name: "Billing migration" });
+   await expect(story).toBeVisible();
+
+   await story.getByRole("button", { name: "Suggest mappings with AI" }).click();
+   await story.getByRole("button", { name: "Accept mapping: Ownership and accountability" }).click();
+   await expect(story.getByText("Accepted").first()).toBeVisible();
+
+   await page.getByRole("tab", { name: /Readiness/ }).click();
+   await page.getByLabel(/^Job description/).fill("You will own production service migrations, partner across cross-functional teams, and mentor engineers.");
+   await page.getByRole("button", { name: "Check fit" }).click();
+   await expect(page.getByText("Fit against your confirmed stories")).toBeVisible();
+   await expect(page.getByText("Ownership and accountability").first()).toBeVisible();
+   await expect(page.getByText("Collaboration").first()).toBeVisible();
+
+   await page.getByRole("tab", { name: /Company plans/ }).click();
+   await page.getByRole("button", { name: "Add a company plan" }).click();
+   await page.getByRole("textbox", { name: "Company" }).fill("Acme");
+   await page.getByRole("textbox", { name: "Role" }).fill("Senior backend engineer");
+   await page.getByRole("checkbox", { name: "Ownership and accountability" }).check();
+   await page.getByRole("checkbox", { name: "Collaboration" }).check();
+   await page.getByRole("button", { name: "Add company plan" }).click();
+   await expect(page.getByRole("heading", { name: "Acme" })).toBeVisible();
+   await expect(page.getByText("Readiness by competency")).toBeVisible();
+
+   await page.getByRole("tab", { name: /Text mock/ }).click();
+   await page.getByLabel(/^Company plan/).selectOption({ label: "Acme — Senior backend engineer" });
+   await page.getByRole("button", { name: "Start session" }).click();
+   await expect(page.getByRole("heading", { name: "Text mock session" })).toBeVisible();
+   await page.getByLabel(/^Prompt shown to you/).fill("Tell me about a time you owned a migration.");
+   await page.getByLabel(/^Your answer/).fill("At Northwind the billing migration was behind schedule. I owned the cutover plan and partnered with payments. Delivery improved by 40% after launch.");
+   await page.getByRole("button", { name: "Add answer" }).click();
+   await expect(page.getByText(/Prompt 1: Tell me about a time/)).toBeVisible();
+   await page.getByRole("button", { name: "Get feedback" }).click();
+   await expect(page.getByText("Generated feedback")).toBeVisible();
+   await page.getByRole("button", { name: "Save this feedback" }).click();
+   await expect(page.getByRole("heading", { name: "Saved feedback" })).toBeVisible();
+   await page.getByLabel(/^Experience for saved facts/).selectOption({ label: "Billing engineer" });
+   await page.getByRole("button", { name: "Save as suggestion" }).first().click();
+   await expect(page.getByRole("button", { name: "Saved" }).first()).toBeVisible();
+
+   await page.getByRole("tab", { name: /Recall/ }).click();
+   await page.getByLabel(/^Story/).selectOption({ label: "Billing migration" });
+   await page.getByRole("button", { name: "Add recall card" }).click();
+   await page.getByRole("button", { name: "Show story" }).click();
+   await page.getByRole("button", { name: /Good: next review/ }).click();
+   await expect(page.getByText("1 review completed")).toBeVisible();
+
+   await page.getByRole("tab", { name: /Company plans/ }).click();
+   await page.getByRole("button", { name: /Acme/ }).click();
+   await expect(page.getByText("Next steps")).toBeVisible();
+   await page.getByRole("button", { name: "Billing migration" }).first().click();
+   await expect(page.getByRole("article", { name: "Billing migration" })).toBeVisible();
+});
