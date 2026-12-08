@@ -5,6 +5,7 @@ import {
    CLAIM_STATUSES,
    EXPERIENCE_KINDS,
    FRAMEWORKS,
+   IMPORT_SOURCES,
    MISSION_STATUSES,
    PROVENANCES,
    SENSITIVITIES,
@@ -13,6 +14,8 @@ import {
    type CoverageOut,
    type GraphOut,
    type GraphOutStory,
+   type ImportBatch,
+   type ImportCreated,
    type Mission,
    type MissionDetail,
    type MissionReadiness,
@@ -93,6 +96,25 @@ const isReadiness = (v: unknown): v is MissionReadiness =>
    (v.status === "covered" || v.status === "thin" || v.status === "gap") &&
    Array.isArray(v.story_ids) &&
    v.story_ids.every(isString);
+
+export function isImportBatch(v: unknown): v is ImportBatch {
+   return (
+      isRecord(v) &&
+      isString(v.id) &&
+      oneOf(IMPORT_SOURCES)(v.source) &&
+      (v.status === "processing" || v.status === "completed" || v.status === "failed") &&
+      typeof v.claim_count === "number" &&
+      Number.isInteger(v.claim_count) &&
+      v.claim_count >= 0 &&
+      isVersion(v.version) &&
+      isString(v.created_at) &&
+      isString(v.updated_at)
+   );
+}
+
+export function isImportCreated(v: unknown): v is ImportCreated {
+   return isRecord(v) && isImportBatch(v.batch) && Array.isArray(v.claims) && v.claims.every(isClaim) && Array.isArray(v.missing) && v.missing.every(isString);
+}
 
 export function isMission(v: unknown): v is Mission {
    return (

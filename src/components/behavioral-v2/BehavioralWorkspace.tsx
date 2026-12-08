@@ -6,8 +6,8 @@ import { EMPTY_GRAPH, isGrounded, pendingClaims, readiness } from "@/lib/behavio
 import { createFakeBehavioralApi, type ClaimRevision } from "@/lib/behavioral-v2/fake";
 import { sampleGraph } from "@/lib/behavioral-v2/fixture";
 import type { GraphSource } from "@/lib/behavioral-v2/flag";
-import { isGraph, isPracticeSession, withLegacyMissions } from "@/lib/behavioral-v2/guards";
-import type { Competency, Framework, Graph, PracticeSession, QuestionOption } from "@/lib/behavioral-v2/types";
+import { isGraph, isImportBatch, isPracticeSession, withLegacyMissions } from "@/lib/behavioral-v2/guards";
+import type { Competency, Framework, Graph, ImportBatch, PracticeSession, QuestionOption } from "@/lib/behavioral-v2/types";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { DataPanel } from "./DataPanel";
@@ -32,6 +32,8 @@ type Props = {
    questionsReadable?: boolean;
    /** Level 2 pasted-JD fit capability; default off. */
    jdFitEnabled?: boolean;
+   /** Level 2 résumé/profile-text import capability; default off. */
+   importEnabled?: boolean;
    initialView?: View;
    /** Per-capability Level 2 gates; default off even when the Behavioral V2 preview is on. */
    missionsEnabled?: boolean;
@@ -93,9 +95,29 @@ function persist(graph: Graph, revisions: ClaimRevision[] = [], practiceSessions
    }
 }
 
+const IMPORTS_KEY = `${STORAGE_KEY}:imports`;
+
+function storedImportBatches(): ImportBatch[] {
+   try {
+      const raw = window.localStorage.getItem(IMPORTS_KEY);
+      const parsed: unknown = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) && parsed.every(isImportBatch) ? parsed : [];
+   } catch {
+      return [];
+   }
+}
+
+function persistImportBatches(batches: ImportBatch[]) {
+   try {
+      window.localStorage.setItem(IMPORTS_KEY, JSON.stringify(batches));
+   } catch {
+      // Storage blocked: the fake keeps working in memory for this tab.
+   }
+}
+
 /** A local fake client: the real client over the in-browser fake, persisted to this browser only. */
-function fakeClient(initial: Graph, initialRevisions: ClaimRevision[] = [], initialPracticeSessions: PracticeSession[] = []): BehavioralClient {
-   const api = createFakeBehavioralApi({ initial, initialRevisions, initialPracticeSessions, onChange: persist });
+function fakeClient(initial: Graph, initialRevisions: ClaimRevision[] = [], initialPracticeSessions: PracticeSession[] = [], initialImportBatches: ImportBatch[] = []): BehavioralClient {
+   const api = createFakeBehavioralApi({ initial, initialRevisions, initialPracticeSessions, initialImportBatches, onChange: persist, onImportBatches: persistImportBatches });
    return createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "local-fake", fetch: api.fetch });
 }
 
@@ -106,7 +128,7 @@ export function BehavioralWorkspace(props: Props) {
       if (props.fetch) return createBehavioralClient({ baseUrl: apiUrl ?? "http://fake.local", getAccessToken: props.getAccessToken ?? (async () => "test"), fetch: props.fetch });
       if (source === "api") return apiUrl ? createBehavioralClient({ baseUrl: apiUrl, getAccessToken: props.getAccessToken ?? sessionToken }) : null;
       const stored = typeof window !== "undefined" ? storedGraph() : null;
-      return stored ? fakeClient(stored, storedRevisions(), storedPracticeSessions()) : fakeClient(sampleGraph());
+      return stored ? fakeClient(stored, storedRevisions(), storedPracticeSessions(), storedImportBatches()) : fakeClient(sampleGraph());
    });
 
    if (!client) {
@@ -122,7 +144,8 @@ export function BehavioralWorkspace(props: Props) {
                ? (sample) => {
                     const graph = sample ? sampleGraph() : structuredClone(EMPTY_GRAPH);
                     persist(graph, [], []);
-                    setClient(fakeClient(graph, [], []));
+                    persistImportBatches([]);
+                    setClient(fakeClient(graph));
                     setGeneration((g) => g + 1);
                  }
                : undefined
@@ -131,7 +154,7 @@ export function BehavioralWorkspace(props: Props) {
    );
 }
 
-function Workspace({ client, source, competencies, questions, questionsReadable = true, jdFitEnabled = false, initialView = "timeline", missionsEnabled = false, textMockEnabled = false, onReset }: Props & { client: BehavioralClient; onReset?: (sample: boolean) => void }) {
+function Workspace({ client, source, competencies, questions, questionsReadable = true, jdFitEnabled = false, importEnabled = false, initialView = "timeline", missionsEnabled = false, textMockEnabled = false, onReset }: Props & { client: BehavioralClient; onReset?: (sample: boolean) => void }) {
    const { graph, loadError, notice, busy, run, announce } = useBehavioralGraph(client);
    const actions = useMemo(() => ({ run, busy, announce }), [run, busy, announce]);
    const views = VIEWS.filter((v) => (missionsEnabled || v !== "missions") && (textMockEnabled || v !== "practice")) as View[];
@@ -243,6 +266,7 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
                   graph={graph}
                   client={client}
                   actions={actions}
+                  importEnabled={importEnabled}
                   focusExperienceId={experienceId}
                   onOpenStory={openStory}
                   onStartStory={(id) => {
@@ -299,7 +323,7 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
             )}
          </section>
 
-         <DataPanel client={client} actions={actions} source={source} onReset={onReset} />
+         <DataPanel client={client} actions={actions} source={source} importEnabled={importEnabled} refreshKey={graph} onReset={onReset} />
       </div>
    );
 }

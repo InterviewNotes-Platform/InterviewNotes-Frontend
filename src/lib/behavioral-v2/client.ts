@@ -14,7 +14,7 @@ import type { FieldIssue, PrepResult } from "@/lib/prep/types";
 import type { Story } from "@/lib/prep/types";
 
 import { createBehavioralAiClient } from "./ai";
-import { isGraphOut, isMission, isMissionDetail, isPracticeSession, withLegacyMissions } from "./guards";
+import { isGraphOut, isImportBatch, isImportCreated, isMission, isMissionDetail, isPracticeSession, withLegacyMissions } from "./guards";
 import { toGraph } from "./graphOut";
 import type {
    ClaimCorrection,
@@ -25,6 +25,9 @@ import type {
    Framework,
    Graph,
    GraphOut,
+   ImportBatch,
+   ImportCreate,
+   ImportCreated,
    MappingCreate,
    Mission,
    MissionCreate,
@@ -82,6 +85,23 @@ const practiceSessionListReader: Reader<PracticeSession[]> = async (response) =>
    try {
       const body: unknown = await response.json();
       return Array.isArray(body) && body.every(isPracticeSession) ? { value: body } : null;
+   } catch {
+      return null;
+   }
+};
+
+const importCreatedReader: Reader<ImportCreated> = async (response) => {
+   try {
+      const body: unknown = await response.json();
+      return isImportCreated(body) ? { value: body } : null;
+   } catch {
+      return null;
+   }
+};
+const importListReader: Reader<ImportBatch[]> = async (response) => {
+   try {
+      const body: unknown = await response.json();
+      return Array.isArray(body) && body.every(isImportBatch) ? { value: body } : null;
    } catch {
       return null;
    }
@@ -218,6 +238,11 @@ export function createBehavioralClient(config: BehavioralClientConfig) {
       deleteMission: (missionId: string): Promise<PrepResult<void>> => call("DELETE", `/missions/${id(missionId)}`, accepted),
       getMissionDetail: (missionId: string, includeConfidential = false): Promise<PrepResult<MissionDetail>> =>
          call("GET", `/missions/${id(missionId)}?include_confidential=${includeConfidential ? "true" : "false"}`, missionDetailReader),
+
+      /** Résumé/profile-text import. The server writes extracted facts as suggestions; the pasted input is never stored. */
+      createImport: (body: ImportCreate): Promise<PrepResult<ImportCreated>> => call("POST", "/imports", importCreatedReader, body),
+      listImports: (): Promise<PrepResult<ImportBatch[]>> => call("GET", "/imports", importListReader),
+      deleteImport: (importId: string): Promise<PrepResult<void>> => call("DELETE", `/imports/${id(importId)}`, accepted),
 
       /** Text mock sessions are transcript rows only; the AI debrief action itself persists nothing. */
       createPracticeSession: (body: PracticeSessionCreate): Promise<PrepResult<PracticeSession>> => call("POST", "/practice-sessions", practiceSessionReader, body),
