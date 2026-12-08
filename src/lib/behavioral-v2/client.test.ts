@@ -395,7 +395,7 @@ describe("Behavioral V2 client over the fake", () => {
          await client.createImport({
             experience_id: exp.id,
             source: "resume_text",
-            text: "I plan to lead the migration next year.\nThe launch is planned for next year.\nThe projected savings were 20 percent.\nI planned and led the migration.\nCreated a training plan for new hires.\nI planned for scale and led the migration.",
+            text: "I plan to lead the migration next year.\nI plan on leading the migration next year.\nI plan for a 20 percent increase next year.\nThe launch is planned for next year.\nThe projected savings were 20 percent.\nI planned and led the migration.\nCreated a training plan for new hires.\nI planned for scale and led the migration.\nDelivered two weeks earlier than expected.",
          }),
       );
 
@@ -403,8 +403,9 @@ describe("Behavioral V2 client over the fake", () => {
          "I planned and led the migration.",
          "Created a training plan for new hires.",
          "I planned for scale and led the migration.",
+         "Delivered two weeks earlier than expected.",
       ]);
-      expect(created.claims.map((claim) => claim.kind)).toEqual(["action", "action", "action"]);
+      expect(created.claims.map((claim) => claim.kind)).toEqual(["action", "action", "action", "result"]);
    });
 
    it("does not reuse a reloaded import batch id or delete multiple batches at once", async () => {
