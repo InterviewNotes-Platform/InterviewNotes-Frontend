@@ -89,6 +89,19 @@ export function sampleGraph(): Graph {
          { story_id: "sty-sample-migration", framework: "general", competency_id: "technical-judgment", strength: "supporting", origin: "suggested", accepted: false },
       ],
       story_questions: [],
+      missions: [
+         {
+            id: "mis-sample-acme",
+            company: "Sample Co (synthetic)",
+            role: "Senior backend engineer",
+            interview_on: "2026-03-16",
+            framework: "general",
+            competency_ids: ["ownership", "collaboration"],
+            status: "active",
+            version: 1,
+            readiness: [],
+         },
+      ],
    };
 }
 

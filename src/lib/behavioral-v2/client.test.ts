@@ -252,6 +252,42 @@ describe("Behavioral V2 client over the fake", () => {
       expect(g.story_claims.some((l) => l.claim_id === "clm-s1")).toBe(false);
    });
 
+
+   it("creates, reads, updates and deletes missions; readiness and the prep sheet are derived on every read", async () => {
+      const { client, api } = setup(sampleGraph());
+      const created = ok(
+         await client.createMission({
+            company: "Acme Robotics",
+            role: "Senior engineer",
+            interview_on: "2027-01-15",
+            framework: "general",
+            competency_ids: ["ownership", "collaboration"],
+         }),
+      );
+      expect(created).toMatchObject({ status: "active", version: 1 });
+      expect(created.readiness).toEqual([
+         { competency_id: "ownership", status: "thin", story_ids: ["sty-sample-migration"] },
+         { competency_id: "collaboration", status: "gap", story_ids: [] },
+      ]);
+      expect((ok(await client.getGraph())).missions.map((m) => m.id)).toContain(created.id);
+
+      const detail = ok(await client.getMissionDetail(created.id));
+      expect(detail.plan).toEqual([
+         { competency_id: "ownership", action: "strengthen", story_ids: ["sty-sample-migration"] },
+         { competency_id: "collaboration", action: "capture_story", story_ids: [] },
+      ]);
+      expect(detail.prep_sheet.competencies[0].stories[0].facts.map((f) => f.claim_id)).toEqual(["clm-s1", "clm-s2"]);
+
+      const updated = ok(await client.updateMission(created.id, { expected_version: 1, status: "archived", interview_on: null }));
+      expect(updated).toMatchObject({ status: "archived", interview_on: null, version: 2 });
+      expect(await client.updateMission(created.id, { expected_version: 1, role: "x" })).toEqual({ status: "conflict", currentVersion: 2 });
+      ok(await client.deleteMission(created.id));
+      expect(api.snapshot().missions.some((m) => m.id === created.id)).toBe(false);
+      const doc = ok(await client.exportJson()) as unknown as { behavioral_v2: { missions: unknown[] } };
+      expect(doc.behavioral_v2.missions).toHaveLength(1); // the sample mission remains
+      expect(doc.behavioral_v2.missions[0]).not.toHaveProperty("readiness");
+   });
+
    it("links questions by P7 identity; exports through the P7 document and deletes everything through P7 delete-all", async () => {
       const { client, fetch } = setup(sampleGraph());
       ok(await client.addQuestion("sty-sample-migration", { content_id: "lesson.amazon-leadership-principles", question_id: "alp-ownership-01", question_snapshot: "Tell me about a time you took on something outside your role." }));

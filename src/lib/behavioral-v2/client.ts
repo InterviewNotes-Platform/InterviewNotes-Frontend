@@ -4,7 +4,8 @@
  * P7: a bearer token per request, `no-store`, no cookies, typed outcomes; no environment, no state.
  *
  * The graph read is `GET /graph` (checked strictly against the backend `GraphOut`) joined with the P7 story rows the
- * editor needs. Writes are read as accepted on any 2xx and the caller rereads the graph; no write body is parsed.
+ * editor needs. Most writes are read as accepted on any 2xx and the caller rereads the graph; mission writes parse their
+ * canonical row because mission creation needs its server ID.
  */
 import { createPrepClient, type PrepClientConfig } from "@/lib/prep/client";
 import { isRecord } from "@/lib/prep/guards";
@@ -13,7 +14,7 @@ import type { FieldIssue, PrepResult } from "@/lib/prep/types";
 import type { Story } from "@/lib/prep/types";
 
 import { createBehavioralAiClient } from "./ai";
-import { isGraphOut } from "./guards";
+import { isGraphOut, isMission, isMissionDetail } from "./guards";
 import { toGraph } from "./graphOut";
 import type {
    ClaimCorrection,
@@ -25,6 +26,10 @@ import type {
    Graph,
    GraphOut,
    MappingCreate,
+   Mission,
+   MissionCreate,
+   MissionDetail,
+   MissionUpdate,
    QuestionCreate,
    StoryGraphInput,
 } from "./types";
@@ -46,6 +51,22 @@ const graphReader: Reader<GraphOut> = async (response) => {
    }
 };
 const accepted: Reader<void> = async () => ({ value: undefined });
+const missionReader: Reader<Mission> = async (response) => {
+   try {
+      const body: unknown = await response.json();
+      return isMission(body) ? { value: body } : null;
+   } catch {
+      return null;
+   }
+};
+const missionDetailReader: Reader<MissionDetail> = async (response) => {
+   try {
+      const body: unknown = await response.json();
+      return isMissionDetail(body) ? { value: body } : null;
+   } catch {
+      return null;
+   }
+};
 
 /** `validation_error` fields; V2 adds reasons beyond P7's (e.g. `not_confirmed`, spec §6), so any string reason is kept. */
 function readIssues(value: unknown): FieldIssue[] | null {
@@ -171,6 +192,13 @@ export function createBehavioralClient(config: BehavioralClientConfig) {
       addQuestion: (storyId: string, body: QuestionCreate): Promise<PrepResult<void>> => call("POST", `${story(storyId)}/questions`, accepted, body),
       deleteQuestion: (storyId: string, contentId: string, questionId: string): Promise<PrepResult<void>> =>
          call("DELETE", `${story(storyId)}/questions/${id(contentId)}/${id(questionId)}`, accepted),
+
+      /** Missions are the Level 2 company plan. The detail is derived at read time and never stored. */
+      createMission: (body: MissionCreate): Promise<PrepResult<Mission>> => call("POST", "/missions", missionReader, body),
+      updateMission: (missionId: string, body: MissionUpdate): Promise<PrepResult<Mission>> => call("PATCH", `/missions/${id(missionId)}`, missionReader, body),
+      deleteMission: (missionId: string): Promise<PrepResult<void>> => call("DELETE", `/missions/${id(missionId)}`, accepted),
+      getMissionDetail: (missionId: string, includeConfidential = false): Promise<PrepResult<MissionDetail>> =>
+         call("GET", `/missions/${id(missionId)}?include_confidential=${includeConfidential ? "true" : "false"}`, missionDetailReader),
 
       /** The P7 export document; it carries a `behavioral_v2` section once L1-T5 lands (privacy-export-delete §4). */
       exportJson: p7.exportJson,

@@ -20,6 +20,7 @@ export function toGraph(out: GraphOut, stories: readonly Story[]): Graph {
       ),
       mappings: rows.flatMap((s) => s?.mappings.map((m) => ({ ...m, story_id: s.story_id })) ?? []),
       story_questions: rows.flatMap((s) => s?.questions.map((q) => ({ ...q, story_id: s.story_id })) ?? []),
+      missions: out.missions,
       server: {
          stories: Object.fromEntries(out.stories.map((s) => [s.story_id, { stale: s.stale, grounded: s.grounded }])),
          coverage: out.coverage,
@@ -28,7 +29,7 @@ export function toGraph(out: GraphOut, stories: readonly Story[]): Graph {
 }
 
 /** The fake's `GET /graph` body. `stale`, `grounded` and `coverage` are filled by the caller from derive.ts. */
-export function toGraphOutRows(graph: Graph): { experiences: GraphOut["experiences"]; stories: Omit<GraphOutStory, "stale" | "grounded">[] } {
+export function toGraphOutRows(graph: Graph): { experiences: GraphOut["experiences"]; stories: Omit<GraphOutStory, "stale" | "grounded">[]; missions: GraphOut["missions"] } {
    return {
       experiences: graph.experiences.map((e) => ({ ...e, claims: graph.claims.filter((c) => c.experience_id === e.id) })),
       stories: graph.stories.map((s) => ({
@@ -44,5 +45,6 @@ export function toGraphOutRows(graph: Graph): { experiences: GraphOut["experienc
          mappings: graph.mappings.filter((m) => m.story_id === s.id).map(({ framework, competency_id, strength, origin, accepted }) => ({ framework, competency_id, strength, origin, accepted })),
          questions: graph.story_questions.filter((q) => q.story_id === s.id).map(({ content_id, question_id, question_snapshot }) => ({ content_id, question_id, question_snapshot })),
       })),
+      missions: graph.missions,
    };
 }

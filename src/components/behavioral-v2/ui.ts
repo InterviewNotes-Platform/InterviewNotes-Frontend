@@ -26,6 +26,13 @@ export const CLAIM_KIND_LABEL: Record<ClaimKind, string> = {
    lesson: "Lesson",
 };
 
+/** `YYYY-MM-DD` as "Jan 30, 2026"; formatted in UTC so server and browser agree. */
+export function dateLabel(date: string | null): string {
+   if (!date) return "No date set";
+   const [y, m, d] = date.split("-").map(Number);
+   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+}
+
 /** `YYYY-MM` as "Mar 2024"; formatted in UTC so server and browser agree. */
 export function monthLabel(month: string | null): string {
    if (!month) return "Present";
