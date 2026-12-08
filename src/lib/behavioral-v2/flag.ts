@@ -27,3 +27,8 @@ export function behavioralV2JdFitEnabled(): boolean {
 export function behavioralV2ImportEnabled(): boolean {
    return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_IMPORT_ENABLED === "true";
 }
+
+/** Level 2 recall/flashcard scheduling: a second public capability flag, default off like the backend. */
+export function behavioralV2RecallEnabled(): boolean {
+   return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_RECALL_ENABLED === "true";
+}

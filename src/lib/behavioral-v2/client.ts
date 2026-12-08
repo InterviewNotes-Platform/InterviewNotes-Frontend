@@ -14,7 +14,7 @@ import type { FieldIssue, PrepResult } from "@/lib/prep/types";
 import type { Story } from "@/lib/prep/types";
 
 import { createBehavioralAiClient } from "./ai";
-import { isGraphOut, isImportBatch, isImportCreated, isMission, isMissionDetail, withLegacyMissions } from "./guards";
+import { isGraphOut, isImportBatch, isImportCreated, isMission, isMissionDetail, isRecallOut, isRecallWriteOut, isStoryRehearsal, withLegacyMissions } from "./guards";
 import { toGraph } from "./graphOut";
 import type {
    ClaimCorrection,
@@ -34,6 +34,11 @@ import type {
    MissionDetail,
    MissionUpdate,
    QuestionCreate,
+   RecallOut,
+   RecallReview,
+   RecallWriteOut,
+   RehearsalUpdate,
+   StoryRehearsal,
    StoryGraphInput,
 } from "./types";
 
@@ -83,6 +88,31 @@ const importListReader: Reader<ImportBatch[]> = async (response) => {
    try {
       const body: unknown = await response.json();
       return Array.isArray(body) && body.every(isImportBatch) ? { value: body } : null;
+   } catch {
+      return null;
+   }
+};
+
+const recallListReader: Reader<RecallOut[]> = async (response) => {
+   try {
+      const body: unknown = await response.json();
+      return Array.isArray(body) && body.every(isRecallOut) ? { value: body } : null;
+   } catch {
+      return null;
+   }
+};
+const recallWriteReader: Reader<RecallWriteOut> = async (response) => {
+   try {
+      const body: unknown = await response.json();
+      return isRecallWriteOut(body) ? { value: body } : null;
+   } catch {
+      return null;
+   }
+};
+const rehearsalReader: Reader<StoryRehearsal> = async (response) => {
+   try {
+      const body: unknown = await response.json();
+      return isStoryRehearsal(body) ? { value: body } : null;
    } catch {
       return null;
    }
@@ -224,6 +254,17 @@ export function createBehavioralClient(config: BehavioralClientConfig) {
       createImport: (body: ImportCreate): Promise<PrepResult<ImportCreated>> => call("POST", "/imports", importCreatedReader, body),
       listImports: (): Promise<PrepResult<ImportBatch[]>> => call("GET", "/imports", importListReader),
       deleteImport: (importId: string): Promise<PrepResult<void>> => call("DELETE", `/imports/${id(importId)}`, accepted),
+
+      /** Recall flashcards: scheduling state only; prompts are derived and the review outcome is never stored. */
+      createRecallCard: (storyId: string): Promise<PrepResult<RecallWriteOut>> => call("POST", `${story(storyId)}/recall`, recallWriteReader, {}),
+      listRecallCards: (): Promise<PrepResult<RecallOut[]>> => call("GET", "/recall", recallListReader),
+      reviewRecallCard: (storyId: string, body: RecallReview): Promise<PrepResult<RecallWriteOut>> =>
+         call("POST", `${story(storyId)}/recall/review`, recallWriteReader, body),
+      deleteRecallCard: (storyId: string): Promise<PrepResult<void>> => call("DELETE", `${story(storyId)}/recall`, accepted),
+      getRehearsal: (storyId: string): Promise<PrepResult<StoryRehearsal>> => call("GET", `${story(storyId)}/rehearsal`, rehearsalReader),
+      updateRehearsal: (storyId: string, body: RehearsalUpdate): Promise<PrepResult<StoryRehearsal>> =>
+         call("PATCH", `${story(storyId)}/rehearsal`, rehearsalReader, body),
+      deleteRehearsal: (storyId: string): Promise<PrepResult<void>> => call("DELETE", `${story(storyId)}/rehearsal`, accepted),
 
       /** The P7 export document; it carries a `behavioral_v2` section once L1-T5 lands (privacy-export-delete §4). */
       exportJson: p7.exportJson,

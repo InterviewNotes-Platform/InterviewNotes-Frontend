@@ -14,7 +14,7 @@ const questions: QuestionOption[] = [
    { framework: "amazon_lp", competency_id: "alp-ownership", content_id: "lesson.amazon-leadership-principles", question_id: "alp-ownership-01", snapshot: "Tell me about a time you took on something outside your role." },
 ];
 
-function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled = false, flags: { jdFitEnabled?: boolean; importEnabled?: boolean } = {}) {
+function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled = false, flags: { jdFitEnabled?: boolean; importEnabled?: boolean; recallEnabled?: boolean } = {}) {
    const api = createFakeBehavioralApi({ initial });
    render(
       <BehavioralWorkspace
@@ -25,6 +25,7 @@ function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled
          missionsEnabled={missionsEnabled}
          jdFitEnabled={flags.jdFitEnabled ?? false}
          importEnabled={flags.importEnabled ?? false}
+         recallEnabled={flags.recallEnabled ?? false}
          fetch={api.fetch}
          getAccessToken={async () => "t"}
       />,
@@ -383,4 +384,35 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(screen.getByRole("alert")).toHaveTextContent(/could not confirm the change was saved/i);
       expect(screen.queryByText("Fact confirmed.")).toBeNull();
    });
+   it("adds a recall card, grades it without storing the outcome, updates rehearsal state, and removes only the card", async () => {
+      const api = mount(sampleGraph(), "fake", false, { recallEnabled: true });
+      await click(await screen.findByRole("tab", { name: /Recall/ }));
+
+      type(screen.getByLabelText("Story"), "sty-sample-migration");
+      await click(screen.getByRole("button", { name: "Add recall card" }));
+      expect(await screen.findByRole("heading", { name: "Sample: Migrating checkout off the old queue" })).toBeInTheDocument();
+      expect(screen.getByText("Due today")).toBeInTheDocument();
+      expect(api.snapshotRecall().cards[0]).toMatchObject({ interval_days: 1, ease: 2.5 });
+      expect(api.snapshotRecall().rehearsals[0]).toMatchObject({ rehearsal_count: 0, status: "draft" });
+
+      await click(screen.getByRole("button", { name: "Show story" }));
+      expect(screen.getByText("Your story")).toBeInTheDocument();
+      await click(screen.getByRole("button", { name: /Good/ }));
+      expect(await screen.findAllByText(/every 3 days/)).not.toHaveLength(0);
+      expect(api.snapshotRecall().cards[0]).toMatchObject({ interval_days: 3, ease: 2.5, version: 2 });
+      expect(api.snapshotRecall().rehearsals[0]).toMatchObject({ rehearsal_count: 1, version: 2 });
+      expect(JSON.stringify(api.snapshotRecall())).not.toContain('"good"');
+
+      type(screen.getByLabelText("Story state"), "ready");
+      expect(await screen.findByDisplayValue("Ready")).toBeInTheDocument();
+      expect(api.snapshotRecall().rehearsals[0]).toMatchObject({ status: "ready", version: 3 });
+
+      await click(screen.getByRole("button", { name: "Remove from recall…" }));
+      await click(screen.getByRole("button", { name: "Remove card" }));
+      expect(await screen.findByText("No recall cards yet")).toBeInTheDocument();
+      expect(api.snapshotRecall().cards).toEqual([]);
+      expect(api.snapshotRecall().rehearsals).toHaveLength(1);
+      expect(api.snapshot().stories.some((story) => story.id === "sty-sample-migration")).toBe(true);
+   });
+
 });
