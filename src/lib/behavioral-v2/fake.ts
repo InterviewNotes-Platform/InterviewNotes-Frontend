@@ -76,9 +76,9 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
    let tick = 0;
    let seq = 0;
    const now = options.now ?? (() => new Date(Date.UTC(2026, 0, 6, 9, 0, tick++)).toISOString());
-   /** Skips IDs already handed out: reloaded graph rows and import batches keep the IDs an earlier fake used. */
+   /** Skips IDs already handed out: reloaded rows keep the IDs an earlier fake used. */
    const newId = (prefix: string) => {
-      const taken = new Set([...graph.experiences, ...graph.claims, ...graph.stories, ...graph.missions, ...practiceSessions, ...importBatches].map((r) => r.id));
+      const taken = new Set([...graph.experiences, ...graph.claims, ...graph.stories, ...graph.missions, ...practiceSessions, ...importBatches, ...recallCards, ...rehearsals].map((r) => r.id));
       let id: string;
       do id = `${prefix}-${(++seq).toString().padStart(4, "0")}`;
       while (taken.has(id));
