@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { GENERAL_COMPETENCIES } from "@/lib/behavioral-v2/competencies";
+import { createBehavioralClient } from "@/lib/behavioral-v2/client";
 import { createFakeBehavioralApi } from "@/lib/behavioral-v2/fake";
 import { sampleGraph } from "@/lib/behavioral-v2/fixture";
 import type { Graph, QuestionOption } from "@/lib/behavioral-v2/types";
-import { BehavioralWorkspace } from "./BehavioralWorkspace";
+import { BehavioralWorkspace, STORAGE_KEY } from "./BehavioralWorkspace";
 
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ auth: { getSession: async () => ({ data: { session: null } }) } }) }));
 
@@ -219,6 +220,31 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(screen.getByRole("button", { name: "Confirm delete" }));
       expect(await screen.findByText("No company plans yet")).toBeInTheDocument();
       expect(api.snapshot().missions.some((m) => m.id === mission?.id)).toBe(false);
+   });
+
+   it("does not silently overwrite a newer company plan after a version conflict", async () => {
+      const initial = sampleGraph();
+      const api = mount(initial, "fake", true);
+      const mission = initial.missions[0];
+      await click(await screen.findByRole("tab", { name: /Company plans/ }));
+      await click(screen.getByRole("button", { name: /Sample Co \(synthetic\)/ }));
+      await click(screen.getByRole("button", { name: "Edit" }));
+      const edit = screen.getByRole("form", { name: "Edit Sample Co (synthetic)" });
+      type(within(edit).getByLabelText(/^Role/), "My conflicting edit");
+
+      const direct = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      expect((await direct.updateMission(mission.id, { expected_version: mission.version, role: "Externally saved role" })).status).toBe("ok");
+
+      await click(within(edit).getByRole("button", { name: "Save company plan" }));
+      expect(await screen.findByText(/Another change to this company plan was saved/)).toBeInTheDocument();
+      expect(api.snapshot().missions.find((m) => m.id === mission.id)?.role).toBe("Externally saved role");
+
+      await click(within(edit).getByRole("button", { name: "Save company plan" }));
+      expect(api.snapshot().missions.find((m) => m.id === mission.id)?.role).toBe("Externally saved role");
+
+      await click(screen.getByRole("button", { name: "Keep my edits and use the latest version" }));
+      await click(within(edit).getByRole("button", { name: "Save company plan" }));
+      expect(api.snapshot().missions.find((m) => m.id === mission.id)?.role).toBe("My conflicting edit");
    });
 
    it("shows mission readiness, next steps and the mission-linked prep sheet with confidential facts hidden by default", async () => {

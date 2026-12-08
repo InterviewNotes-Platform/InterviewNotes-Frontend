@@ -148,6 +148,8 @@ function MissionForm({
    const [framework, setFramework] = useState<Framework>(existing?.framework ?? "general");
    const [selected, setSelected] = useState<string[]>(existing?.competency_ids ?? []);
    const [status, setStatus] = useState<MissionStatus>(existing?.status ?? "active");
+   const [version, setVersion] = useState(existing?.version ?? 1);
+   const [conflicted, setConflicted] = useState(false);
    const [tried, setTried] = useState(false);
    const frameworkCompetencies = competencies.filter((c) => c.framework === framework);
    const selectedValid = selected.filter((id) => frameworkCompetencies.some((c) => c.id === id));
@@ -182,8 +184,11 @@ function MissionForm({
          competency_ids: selectedValid,
       };
       const result = existing
-         ? await actions.run(() => client.updateMission(existing.id, { ...base, status, expected_version: existing.version }), "Company plan updated.")
+         ? await actions.run(() => client.updateMission(existing.id, { ...base, status, expected_version: version }), "Company plan updated.")
          : await actions.run(() => client.createMission(base), "Company plan added.");
+      if (result.status === "conflict" && existing) {
+         setConflicted(true);
+      }
       if (result.status === "ok") {
          setTried(false);
          if (existing) onDone?.();
@@ -213,6 +218,42 @@ function MissionForm({
                <p className="text-muted-foreground text-sm">Use your own target company and role. Nothing is scraped or inferred.</p>
             </div>
          )}
+         {conflicted && existing ? (
+            <div role="alert" className="space-y-3 rounded-lg border border-destructive/40 p-3 text-sm">
+               <p>Another change to this company plan was saved while you were editing. Your edits were not saved.</p>
+               <p className="text-muted-foreground">Choose whether to discard them for the latest saved values, or keep them and deliberately replace the latest version.</p>
+               <div className="flex flex-wrap gap-2">
+                  <Button
+                     type="button"
+                     size="sm"
+                     variant="outline"
+                     onClick={() => {
+                        setCompany(existing.company);
+                        setRole(existing.role);
+                        setInterviewOn(existing.interview_on ?? "");
+                        setFramework(existing.framework);
+                        setSelected(existing.competency_ids);
+                        setStatus(existing.status);
+                        setVersion(existing.version);
+                        setConflicted(false);
+                     }}
+                  >
+                     Discard my edits
+                  </Button>
+                  <Button
+                     type="button"
+                     size="sm"
+                     variant="outline"
+                     onClick={() => {
+                        setVersion(existing.version);
+                        setConflicted(false);
+                     }}
+                  >
+                     Keep my edits and use the latest version
+                  </Button>
+               </div>
+            </div>
+         ) : null}
          <div className="grid gap-4 md:grid-cols-2">
             <Field label="Company" required error={tried ? problems.company : undefined}>
                <Input value={company} maxLength={200} onChange={(e) => setCompany(e.target.value)} placeholder="e.g. Acme" />
