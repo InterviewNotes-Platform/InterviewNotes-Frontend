@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { GENERAL_COMPETENCIES } from "@/lib/behavioral-v2/competencies";
+import { createBehavioralClient } from "@/lib/behavioral-v2/client";
 import { createFakeBehavioralApi } from "@/lib/behavioral-v2/fake";
 import { sampleGraph } from "@/lib/behavioral-v2/fixture";
 import type { Graph, QuestionOption } from "@/lib/behavioral-v2/types";
-import { BehavioralWorkspace } from "./BehavioralWorkspace";
+import { BehavioralWorkspace, STORAGE_KEY } from "./BehavioralWorkspace";
 
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ auth: { getSession: async () => ({ data: { session: null } }) } }) }));
 
@@ -13,7 +14,7 @@ const questions: QuestionOption[] = [
    { framework: "amazon_lp", competency_id: "alp-ownership", content_id: "lesson.amazon-leadership-principles", question_id: "alp-ownership-01", snapshot: "Tell me about a time you took on something outside your role." },
 ];
 
-function mount(initial?: Graph, source: "fake" | "api" = "fake", jdFitEnabled = false) {
+function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled = false, jdFitEnabled = false) {
    const api = createFakeBehavioralApi({ initial });
    render(
       <BehavioralWorkspace
@@ -21,6 +22,7 @@ function mount(initial?: Graph, source: "fake" | "api" = "fake", jdFitEnabled = 
          apiUrl="http://fake.local"
          competencies={competencies}
          questions={questions}
+         missionsEnabled={missionsEnabled}
          jdFitEnabled={jdFitEnabled}
          fetch={api.fetch}
          getAccessToken={async () => "t"}
@@ -174,6 +176,113 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(links()).toEqual(["exp-sample-platform"]);
    });
 
+
+   it("keeps rows saved before company plans existed", async () => {
+      window.localStorage.clear();
+      const legacy: Partial<Graph> = sampleGraph();
+      delete legacy.missions;
+      legacy.experiences![0].title = "Saved before company plans";
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(legacy));
+
+      render(<BehavioralWorkspace source="fake" apiUrl={null} competencies={competencies} questions={questions} />);
+
+      expect(await screen.findByText("Saved before company plans")).toBeInTheDocument();
+      window.localStorage.clear();
+   });
+
+   it("keeps company plans behind their own flag", async () => {
+      mount(sampleGraph());
+      await screen.findByRole("tab", { name: /Timeline/ });
+      expect(screen.queryByRole("tab", { name: /Company plans/ })).toBeNull();
+   });
+
+   it("creates, edits and deletes a company plan with target date, framework and competencies", async () => {
+      const api = mount(undefined, "fake", true);
+      await click(await screen.findByRole("tab", { name: /Company plans/ }));
+      expect(screen.getByText("No company plans yet")).toBeInTheDocument();
+
+      await click(screen.getByRole("button", { name: "Add a company plan" }));
+      const form = screen.getByRole("form", { name: "Add a company plan" });
+      type(within(form).getByLabelText(/^Company/), "Acme Robotics");
+      type(within(form).getByLabelText(/^Role/), "Senior backend engineer");
+      type(within(form).getByLabelText("Interview date"), "2027-01-15");
+      await click(within(form).getByLabelText("Ownership and accountability"));
+      await click(within(form).getByLabelText("Collaboration across teams and disciplines"));
+      await click(within(form).getByRole("button", { name: "Add company plan" }));
+
+      expect(await screen.findByRole("heading", { name: "Acme Robotics" })).toBeInTheDocument();
+      expect(screen.getByText("Jan 15, 2027")).toBeInTheDocument();
+      expect(screen.getByText(/0 covered · 0 thin · 2 gaps/)).toBeInTheDocument();
+      expect(screen.getAllByText("Capture a story")).toHaveLength(2);
+      const mission = api.snapshot().missions.find((m) => m.company === "Acme Robotics");
+      expect(mission).toMatchObject({ role: "Senior backend engineer", framework: "general", status: "active", version: 1 });
+
+      await click(screen.getByRole("button", { name: "Edit" }));
+      const edit = screen.getByRole("form", { name: "Edit Acme Robotics" });
+      type(within(edit).getByLabelText(/^Role/), "Staff backend engineer");
+      fireEvent.change(within(edit).getByLabelText("Status"), { target: { value: "done" } });
+      await click(within(edit).getByRole("button", { name: "Save company plan" }));
+      expect(await screen.findByText("Staff backend engineer")).toBeInTheDocument();
+      expect(api.snapshot().missions.find((m) => m.id === mission?.id)).toMatchObject({ role: "Staff backend engineer", status: "done", version: 2 });
+
+      await click(screen.getByRole("button", { name: "Delete" }));
+      await click(screen.getByRole("button", { name: "Confirm delete" }));
+      expect(await screen.findByText("No company plans yet")).toBeInTheDocument();
+      expect(api.snapshot().missions.some((m) => m.id === mission?.id)).toBe(false);
+   });
+
+   it("does not silently overwrite a newer company plan after a version conflict", async () => {
+      const initial = sampleGraph();
+      const api = mount(initial, "fake", true);
+      const mission = initial.missions[0];
+      await click(await screen.findByRole("tab", { name: /Company plans/ }));
+      await click(screen.getByRole("button", { name: /Sample Co \(synthetic\)/ }));
+      await click(screen.getByRole("button", { name: "Edit" }));
+      const edit = screen.getByRole("form", { name: "Edit Sample Co (synthetic)" });
+      type(within(edit).getByLabelText(/^Role/), "My conflicting edit");
+
+      const direct = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      expect((await direct.updateMission(mission.id, { expected_version: mission.version, role: "Externally saved role" })).status).toBe("ok");
+
+      await click(within(edit).getByRole("button", { name: "Save company plan" }));
+      expect(await screen.findByText(/Another change to this company plan was saved/)).toBeInTheDocument();
+      expect(api.snapshot().missions.find((m) => m.id === mission.id)?.role).toBe("Externally saved role");
+
+      await click(within(edit).getByRole("button", { name: "Save company plan" }));
+      expect(api.snapshot().missions.find((m) => m.id === mission.id)?.role).toBe("Externally saved role");
+
+      await click(screen.getByRole("button", { name: "Keep my edits and use the latest version" }));
+      await click(within(edit).getByRole("button", { name: "Save company plan" }));
+      expect(api.snapshot().missions.find((m) => m.id === mission.id)?.role).toBe("My conflicting edit");
+   });
+
+   it("shows mission readiness, next steps and the mission-linked prep sheet with confidential facts hidden by default", async () => {
+      const initial = sampleGraph();
+      const result = initial.claims.find((c) => c.id === "clm-s4")!;
+      result.status = "confirmed";
+      result.confirmed_at = "2026-01-05T10:00:00.000Z";
+      initial.story_claims.push({ story_id: "sty-sample-vendor", claim_id: "clm-s4", claim_version: 1, position: 1 });
+      initial.mappings.push({ story_id: "sty-sample-vendor", framework: "general", competency_id: "collaboration", strength: "supporting", origin: "user", accepted: true });
+      mount(initial, "fake", true);
+
+      await click(await screen.findByRole("tab", { name: /Company plans/ }));
+      await click(screen.getByRole("button", { name: /Sample Co \(synthetic\)/ }));
+      expect(await screen.findByRole("heading", { name: "Sample Co (synthetic)" })).toBeInTheDocument();
+      expect(screen.getByText(/0 covered · 2 thin · 0 gaps/)).toBeInTheDocument();
+
+      const readinessPanel = screen.getByRole("region", { name: "Readiness by competency" });
+      expect(within(readinessPanel).getByText("Ownership and accountability")).toBeInTheDocument();
+      expect(within(readinessPanel).getByText("Collaboration across teams and disciplines")).toBeInTheDocument();
+      expect(screen.getAllByText("Strengthen this story")).toHaveLength(2);
+
+      const sheet = screen.getByRole("region", { name: "Mission-linked prep sheet" });
+      expect(within(sheet).getByText(/Reduced on-call pages/)).toBeInTheDocument();
+      expect(within(sheet).queryByText(/Negotiated the vendor contract/)).toBeNull();
+      expect(within(sheet).getByText(/1 confidential fact is omitted/)).toBeInTheDocument();
+      await click(within(sheet).getByLabelText("Include confidential facts"));
+      expect(await screen.findByText(/Negotiated the vendor contract/)).toBeInTheDocument();
+   });
+
    it("moves between views with arrow keys and keeps one tab in the tab order", async () => {
       mount(sampleGraph());
       const timeline = await screen.findByRole("tab", { name: /Timeline/ });
@@ -209,7 +318,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
    });
 
    it("checks pasted job text against confirmed stories without storing the input", async () => {
-      const api = mount(sampleGraph(), "fake", true);
+      const api = mount(sampleGraph(), "fake", false, true);
       await click(await screen.findByRole("tab", { name: /Readiness/ }));
       const panel = screen.getByRole("region", { name: "Check a job description" });
       const pasted = "This role has ownership of critical production services. You have partnered with cross-functional teams.";

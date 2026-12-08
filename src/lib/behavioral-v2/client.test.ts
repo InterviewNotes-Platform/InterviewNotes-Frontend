@@ -45,6 +45,24 @@ describe("Behavioral V2 client over the fake", () => {
       expect(await client.getGraph()).toEqual({ status: "unavailable", cause: "malformed" });
    });
 
+   it("accepts a pre-missions API graph as having no company plans", async () => {
+      const legacy: Partial<typeof graphOutSample> = structuredClone(graphOutSample);
+      delete legacy.missions;
+      const story = { ...sampleGraph().stories[0], id: graphOutSample.stories[0].story_id, title: graphOutSample.stories[0].title };
+      const fetch = vi.fn(async (input: RequestInfo | URL) => {
+         const url = new URL(String(input));
+         if (url.pathname === "/me/prep/graph") return new Response(JSON.stringify(legacy), { status: 200, headers: { "Content-Type": "application/json" } });
+         if (url.pathname === "/me/prep/stories") return new Response(JSON.stringify({ items: [story], total: 1, limit: 100, offset: 0 }), { status: 200, headers: { "Content-Type": "application/json" } });
+         return new Response(null, { status: 404 });
+      });
+      const client = createBehavioralClient({ baseUrl: "https://api.test", getAccessToken: async () => "t", fetch });
+
+      const graph = ok(await client.getGraph());
+
+      expect(graph.experiences).toHaveLength(graphOutSample.experiences.length);
+      expect(graph.missions).toEqual([]);
+   });
+
    it("saves manual facts confirmed unless confirm is false; a client cannot set status", async () => {
       const { client, api } = setup();
       ok(await client.createExperience({ kind: "role", title: "Role", started_on: "2024-01" }));
@@ -250,6 +268,42 @@ describe("Behavioral V2 client over the fake", () => {
       expect(g.stories).toHaveLength(2);
       expect(g.claims.some((c) => c.experience_id === "exp-sample-migration")).toBe(false);
       expect(g.story_claims.some((l) => l.claim_id === "clm-s1")).toBe(false);
+   });
+
+
+   it("creates, reads, updates and deletes missions; readiness and the prep sheet are derived on every read", async () => {
+      const { client, api } = setup(sampleGraph());
+      const created = ok(
+         await client.createMission({
+            company: "Acme Robotics",
+            role: "Senior engineer",
+            interview_on: "2027-01-15",
+            framework: "general",
+            competency_ids: ["ownership", "collaboration"],
+         }),
+      );
+      expect(created).toMatchObject({ status: "active", version: 1 });
+      expect(created.readiness).toEqual([
+         { competency_id: "ownership", status: "thin", story_ids: ["sty-sample-migration"] },
+         { competency_id: "collaboration", status: "gap", story_ids: [] },
+      ]);
+      expect((ok(await client.getGraph())).missions.map((m) => m.id)).toContain(created.id);
+
+      const detail = ok(await client.getMissionDetail(created.id));
+      expect(detail.plan).toEqual([
+         { competency_id: "ownership", action: "strengthen", story_ids: ["sty-sample-migration"] },
+         { competency_id: "collaboration", action: "capture_story", story_ids: [] },
+      ]);
+      expect(detail.prep_sheet.competencies[0].stories[0].facts.map((f) => f.claim_id)).toEqual(["clm-s1", "clm-s2"]);
+
+      const updated = ok(await client.updateMission(created.id, { expected_version: 1, status: "archived", interview_on: null }));
+      expect(updated).toMatchObject({ status: "archived", interview_on: null, version: 2 });
+      expect(await client.updateMission(created.id, { expected_version: 1, role: "x" })).toEqual({ status: "conflict", currentVersion: 2 });
+      ok(await client.deleteMission(created.id));
+      expect(api.snapshot().missions.some((m) => m.id === created.id)).toBe(false);
+      const doc = ok(await client.exportJson()) as unknown as { behavioral_v2: { missions: unknown[] } };
+      expect(doc.behavioral_v2.missions).toHaveLength(1); // the sample mission remains
+      expect(doc.behavioral_v2.missions[0]).not.toHaveProperty("readiness");
    });
 
    it("links questions by P7 identity; exports through the P7 document and deletes everything through P7 delete-all", async () => {

@@ -13,6 +13,11 @@ export function behavioralV2Source(): GraphSource {
    return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_SOURCE === "api" ? "api" : "fake";
 }
 
+/** Level 2 company-plan capability. Deliberately independent of `BEHAVIORAL_V2_ENABLED`, which is already true on beta. */
+export function behavioralV2MissionsEnabled(): boolean {
+   return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_MISSIONS_ENABLED === "true";
+}
+
 /** Level 2 pasted-job-description fit: a second public capability flag, default off like the backend. */
 export function behavioralV2JdFitEnabled(): boolean {
    return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_JD_FIT_ENABLED === "true";

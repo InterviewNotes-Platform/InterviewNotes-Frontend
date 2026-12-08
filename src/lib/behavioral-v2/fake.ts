@@ -9,14 +9,18 @@ import { COMPETENCY_ID } from "./competencies";
 import { fakeCapture, fakeJdFit, fakeMapping, fakeStoryDraft } from "./fakeAi";
 import { EMPTY_GRAPH, coverageOf, isGrounded, isStale, mappingKey, storiesFor } from "./derive";
 import { toGraphOutRows } from "./graphOut";
+import { missionDetail, missionOut } from "./missions";
 import {
    CLAIM_KINDS,
    EXPERIENCE_KINDS,
    FRAMEWORKS,
+   MISSION_STATUSES,
    SENSITIVITIES,
    type Claim,
    type Experience,
    type Graph,
+   type Mission,
+   type MissionStatus,
 } from "./types";
 
 type Body = Record<string, unknown>;
@@ -36,6 +40,7 @@ export type FakeApiOptions = {
 };
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const clone = (g: Graph): Graph => structuredClone(g);
 
 export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
@@ -46,7 +51,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
    const now = options.now ?? (() => new Date(Date.UTC(2026, 0, 6, 9, 0, tick++)).toISOString());
    /** Skips IDs already in the graph: a reloaded graph keeps the IDs an earlier fake handed out. */
    const newId = (prefix: string) => {
-      const taken = new Set([...graph.experiences, ...graph.claims, ...graph.stories].map((r) => r.id));
+      const taken = new Set([...graph.experiences, ...graph.claims, ...graph.stories, ...graph.missions].map((r) => r.id));
       let id: string;
       do id = `${prefix}-${(++seq).toString().padStart(4, "0")}`;
       while (taken.has(id));
@@ -96,6 +101,17 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       }
       if (v === null && !required) return null;
       if (typeof v === "string" && MONTH.test(v)) return v;
+      issues.push({ field, reason: "invalid_format" });
+      return undefined;
+   }
+   function date(body: Body, field: string, required: boolean, issues: Issue[]): string | null | undefined {
+      const v = body[field];
+      if (v === undefined) {
+         if (required) issues.push({ field, reason: "required" });
+         return undefined;
+      }
+      if (v === null && !required) return null;
+      if (typeof v === "string" && DATE.test(v)) return v;
       issues.push({ field, reason: "invalid_format" });
       return undefined;
    }
@@ -343,9 +359,77 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       return changed(existing && !accepting ? 200 : 201, existing ?? graph.mappings.at(-1));
    }
 
+   function competencyIds(body: Body, required: boolean, issues: Issue[]): string[] | undefined {
+      const v = body.competency_ids;
+      if (v === undefined) {
+         if (required) issues.push({ field: "competency_ids", reason: "required" });
+         return undefined;
+      }
+      if (!Array.isArray(v) || !v.length || v.length > 20 || v.some((x) => typeof x !== "string" || !COMPETENCY_ID.test(x))) {
+         issues.push({ field: "competency_ids", reason: "invalid_value" });
+         return undefined;
+      }
+      const ids = v as string[];
+      if (new Set(ids).size !== ids.length) {
+         issues.push({ field: "competency_ids", reason: "invalid_value" });
+         return undefined;
+      }
+      return ids;
+   }
+
+   /** `POST /missions`; at most 50. The readiness embedded in the response is derived, never stored separately. */
+   function createMission(body: Body) {
+      const issues = unknownFields(body, ["company", "role", "interview_on", "framework", "competency_ids"]);
+      const company = text(body, "company", 200, true, issues);
+      const role = text(body, "role", 200, true, issues);
+      const interview = date(body, "interview_on", false, issues) ?? null;
+      const framework = oneOf(body, "framework", FRAMEWORKS, false, issues) ?? "general";
+      const ids = competencyIds(body, true, issues);
+      if (graph.missions.length >= 50) issues.push({ field: "missions", reason: "limit" });
+      if (issues.length || !company || !role || !ids) return invalid(issues);
+      const row: Mission = { id: newId("mis"), company, role, interview_on: interview, framework, competency_ids: ids, status: "active", version: 1, readiness: [] };
+      graph.missions.push(row);
+      return changed(201, missionOut(graph, row));
+   }
+
+   /** `PATCH /missions/{id}`; omitted fields stay unchanged and only `interview_on` may be null. */
+   function updateMission(row: Mission, body: Body) {
+      const v = expected(body);
+      if (v === null) return invalid([{ field: "expected_version", reason: "required" }]);
+      if (v !== row.version) return conflict(row.version);
+      const issues = unknownFields(body, ["company", "role", "interview_on", "framework", "competency_ids", "status", "expected_version"]);
+      const company = body.company === undefined ? undefined : text(body, "company", 200, true, issues);
+      const role = body.role === undefined ? undefined : text(body, "role", 200, true, issues);
+      const interview = date(body, "interview_on", false, issues);
+      const framework = oneOf(body, "framework", FRAMEWORKS, false, issues);
+      const ids = competencyIds(body, false, issues);
+      const status = oneOf(body, "status", MISSION_STATUSES, false, issues) as MissionStatus | undefined;
+      if (issues.length) return invalid(issues);
+      Object.assign(row, {
+         ...(company !== undefined && { company }),
+         ...(role !== undefined && { role }),
+         ...(interview !== undefined && { interview_on: interview }),
+         ...(framework && { framework }),
+         ...(ids && { competency_ids: ids }),
+         ...(status && { status }),
+         version: row.version + 1,
+      });
+      return changed(200, missionOut(graph, row));
+   }
+
+   function deleteMission(row: Mission) {
+      graph = { ...graph, missions: graph.missions.filter((m) => m.id !== row.id) };
+      return changed(204);
+   }
+
    function exportDocument() {
-      const { experiences, claims, story_experiences, story_claims, story_questions, stories, mappings } = graph;
-      const v2 = { experiences, claims, story_experiences, story_claims, competency_mappings: mappings, story_questions, claim_revisions: revisions };
+      const { experiences, claims, story_experiences, story_claims, story_questions, stories, mappings, missions } = graph;
+      const exportedMissions = missions.map((m) => {
+         const row: Omit<Mission, "readiness"> & { readiness?: Mission["readiness"] } = { ...m };
+         delete row.readiness;
+         return row;
+      });
+      const v2 = { experiences, claims, story_experiences, story_claims, competency_mappings: mappings, story_questions, missions: exportedMissions, claim_revisions: revisions };
       const nonEmpty = Object.values(v2).some((rows) => rows.length);
       return { format_version: nonEmpty ? 2 : 1, exported_at: now(), preference: null, stories, answers: [], links: [], ai_consent: [], ...(nonEmpty && { behavioral_v2: v2 }) };
    }
@@ -357,6 +441,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       return {
          ...rows,
          stories: rows.stories.map((s) => ({ ...s, stale: isStale(graph, s.story_id), grounded: isGrounded(graph, s.story_id) })),
+         missions: rows.missions.map((m) => missionOut(graph, m)),
          coverage: [...mapped.values()].map(({ framework, competency_id }) => {
             const c = { framework, id: competency_id };
             return { framework, competency_id, status: coverageOf(graph, c), story_ids: storiesFor(graph, c).map((x) => x.id) };
@@ -402,6 +487,19 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
                      : null;
          if (!result) return notFound();
          return "issues" in result ? invalid(result.issues) : json(200, result.ok);
+      }
+
+      if (a === "missions") {
+         if (parts.length === 1 && method === "POST") return createMission(body);
+         const row = graph.missions.find((m) => m.id === b);
+         if (!row) return notFound();
+         if (parts.length === 2 && method === "GET") {
+            const include = query.get("include_confidential") ?? "false";
+            if (include !== "true" && include !== "false") return invalid([{ field: "include_confidential", reason: "invalid" }]);
+            return json(200, missionDetail(graph, row, include === "true"));
+         }
+         if (parts.length === 2 && method === "PATCH") return updateMission(row, body);
+         if (parts.length === 2 && method === "DELETE") return deleteMission(row);
       }
 
       if (a === "experiences") {
