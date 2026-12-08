@@ -6,6 +6,27 @@ authenticated production behaviour is claimed). Local rows are a production `nex
 FastAPI backend on disposable PostgreSQL with the synthetic catalog, a loopback Auth stand-in, deterministic fake AI and a
 latency proxy. 5 runs per cell, p50/p75. Desktop 1280×900 unthrottled; mobile Pixel 5, 4× CPU, 150 ms / 1.6 Mbps.
 
+## 0. 2026-12-08 reader-page round-trip confirmation
+
+Measured again with the compiled-artifact read model enabled (`CONTENT_ARTIFACTS_ENABLED=true`), disposable PostgreSQL,
+the synthetic catalog, the latency proxy at +280 ms per API request and +75 ms per Auth request, 3 runs per cell. The
+candidate serves the authorized item and its `/related` payload in one backend response; the frontend falls back to the
+old ordered item → `/related` reads when that additive route is absent. p50 ms:
+
+| Cell | Metric | Before | After | Change |
+|---|---|---:|---:|---:|
+| Lesson, desktop warm | TTFB | 613 | 331 | −282 (−46%) |
+| Lesson, desktop warm | LCP | 656 | 380 | −276 (−42%) |
+| Premium Lesson, desktop warm | TTFB | 607 | 318 | −290 (−48%) |
+| Premium Lesson, desktop warm | LCP | 652 | 364 | −288 (−44%) |
+| Lesson, mobile warm | TTFB | 612 | 318 | −294 (−48%) |
+| Premium Lesson, mobile warm | TTFB | 609 | 312 | −297 (−49%) |
+| Track, desktop warm | TTFB | 303 | 312 | +9 (+3%, run noise) |
+| Prepare, desktop warm | TTFB | 88 | 89 | +1 (+1%, unchanged) |
+
+The improvement is the removed serialized server-side catalog round trip. Track and Prepare did not use that read chain and
+are controls here; their medians stayed within noise. Reproduce the low-volume check with `tests/perf/run-path-sample.sh`.
+
 ## 1. Network constants (measured from this VM against production)
 
 | Constant | Value | Used for |

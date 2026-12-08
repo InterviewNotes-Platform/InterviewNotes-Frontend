@@ -76,6 +76,48 @@ describe("getCatalogItem success", () => {
    });
 });
 
+describe("getCatalogItem bundled reader-page read", () => {
+   const RELATED = { id: META.id, relations: {}, placements: [], tracks: [] };
+
+   it("uses `/page` once when the backend returns the authorized item and related payload", async () => {
+      const bundled = { ...LESSON, related: RELATED };
+      fetchMock.mockResolvedValue(reply(200, bundled));
+
+      expect(await getCatalogItem("lesson", "dynamic-batching", { includeRelated: true })).toEqual({ status: "ok", data: bundled });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls[0][0]).toBe("https://api.test/catalog/items/lesson/dynamic-batching/page");
+      expect(fetchMock.mock.calls[0][1].cache).toBe("no-store");
+   });
+
+   it("falls back to the ordinary item read only after `/page` itself is missing", async () => {
+      fetchMock.mockResolvedValueOnce(reply(404)).mockResolvedValueOnce(reply(200, LESSON));
+
+      expect(await getCatalogItem("lesson", "dynamic-batching", { includeRelated: true })).toEqual({ status: "ok", data: LESSON });
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+         "https://api.test/catalog/items/lesson/dynamic-batching/page",
+         "https://api.test/catalog/items/lesson/dynamic-batching",
+      ]);
+   });
+
+   it.each([401, 402, 410])("does not retry the item after the bundled read's access/publication answer %i", async (code) => {
+      fetchMock.mockResolvedValue(reply(code));
+
+      await getCatalogItem("lesson", "dynamic-batching", { includeRelated: true });
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+   });
+
+   it("fails closed rather than falling back when the bundled related payload is malformed", async () => {
+      fetchMock.mockResolvedValue(reply(200, { ...LESSON, related: { id: 3 } }));
+
+      expect(await getCatalogItem("lesson", "dynamic-batching", { includeRelated: true })).toEqual({
+         status: "unavailable",
+         cause: "malformed",
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+   });
+});
+
 describe("getCatalogItem request", () => {
    it("calls only the item endpoint, with no query string or Git selector", async () => {
       await getCatalogItem("lesson", "dynamic-batching");
