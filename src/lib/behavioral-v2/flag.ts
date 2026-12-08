@@ -17,3 +17,8 @@ export function behavioralV2Source(): GraphSource {
 export function behavioralV2MissionsEnabled(): boolean {
    return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_MISSIONS_ENABLED === "true";
 }
+
+/** Level 2 pasted-job-description fit: a second public capability flag, default off like the backend. */
+export function behavioralV2JdFitEnabled(): boolean {
+   return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_JD_FIT_ENABLED === "true";
+}

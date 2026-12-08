@@ -1,7 +1,8 @@
 /**
- * Typed client for the Behavioral V2 AI actions under `/me/prep/ai` (backend `3f5fdc7`, contract in
- * `ai-contract-sample.json`). The actions are stateless suggestions: nothing they return is saved until the user
- * posts it back through the graph routes as a suggestion (`provenance: ai_capture`, `origin: suggested`).
+ * Typed client for the Behavioral V2 AI actions under `/me/prep/ai` (Level 1 contract in
+ * `ai-contract-sample.json`; pasted-JD fit is the Level 2 route). Capture/story/mapping results are suggestions:
+ * nothing they return is saved until the user posts it back through the graph routes as a suggestion
+ * (`provenance: ai_capture`, `origin: suggested`).
  * Same transport rules as the rest of this client: a bearer token per request, `no-store`, no cookies.
  */
 import { isRecord } from "@/lib/prep/guards";
@@ -24,6 +25,11 @@ export type StoryDraft = { title: string; fields: Record<string, string>; claim_
 export type MapRequest = { title: string; claims: ClaimContext[]; frameworks?: Framework[] };
 export type SuggestedMapping = { framework: Framework; competency_id: string; strength: "primary" | "supporting"; rationale: string };
 export type MapResult = { mappings: SuggestedMapping[]; missing: string[] };
+
+/** One pasted job description, processed in-request and never stored. Fit is always against the general taxonomy. */
+export type JdFitRequest = { text: string };
+export type JdFitCompetency = { competency_id: string; excerpt: string; status: "covered" | "thin" | "gap"; story_ids: string[] };
+export type JdFitResult = { competencies: JdFitCompetency[]; missing: string[] };
 
 /** The envelope's optional members: quota window and reset, the busy wait, and the consent document that is required. */
 export type AiErrorInfo = { window?: "day" | "month"; resetsAt?: string; retryAfterSeconds?: number; requiredVersion?: string };
@@ -71,6 +77,21 @@ function isSuggestedMapping(v: unknown): v is SuggestedMapping {
 }
 export function isMapResult(v: unknown): v is MapResult {
    return isRecord(v) && onlyKeys(v, ["mappings", "missing"]) && isList(v.mappings, 10, isSuggestedMapping) && isList(v.missing, 10, isGap);
+}
+function isJdFitCompetency(v: unknown): v is JdFitCompetency {
+   return (
+      isRecord(v) &&
+      onlyKeys(v, ["competency_id", "excerpt", "status", "story_ids"]) &&
+      typeof v.competency_id === "string" &&
+      v.competency_id.length <= 100 &&
+      COMPETENCY_ID.test(v.competency_id) &&
+      isText(v.excerpt, 200) &&
+      (v.status === "covered" || v.status === "thin" || v.status === "gap") &&
+      isList(v.story_ids, 10, (x): x is string => typeof x === "string" && x.length > 0)
+   );
+}
+export function isJdFitResult(v: unknown): v is JdFitResult {
+   return isRecord(v) && onlyKeys(v, ["competencies", "missing"]) && isList(v.competencies, 10, isJdFitCompetency) && isList(v.missing, 10, isGap);
 }
 
 function errorInfo(p: Record<string, unknown>, retryAfter: string | null): AiErrorInfo | undefined {
@@ -138,12 +159,13 @@ export function createBehavioralAiClient(config: PrepClientConfig) {
       capture: (body: CaptureRequest) => post("capture", "capture", body, isCaptureResult),
       storyFromClaims: (body: StoryDraftRequest) => post("story-from-claims", "story_draft", body, (v): v is StoryDraft => isStoryDraft(v, body.claims)),
       mapCompetencies: (body: MapRequest) => post("map-competencies", "map_competency", body, isMapResult),
+      jdFit: (body: JdFitRequest) => post("jd-fit", "jd_fit", body, isJdFitResult),
    };
 }
 export type BehavioralAiClient = ReturnType<typeof createBehavioralAiClient>;
 
-type AiAction = "capture" | "draft" | "map";
-const WHAT: Record<AiAction, string> = { capture: "suggest facts", draft: "draft a story", map: "suggest competencies" };
+type AiAction = "capture" | "draft" | "map" | "fit";
+const WHAT: Record<AiAction, string> = { capture: "suggest facts", draft: "draft a story", map: "suggest competencies", fit: "check a job description" };
 const KEPT = "Nothing was saved and your facts are unchanged.";
 
 /** What the user is told for each AI error code (backend `3f5fdc7` error table). An unknown code is never echoed. */
