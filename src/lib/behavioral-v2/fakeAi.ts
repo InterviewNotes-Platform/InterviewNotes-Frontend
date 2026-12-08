@@ -132,10 +132,14 @@ function around(text: string, start: number, end: number, limit: number): string
    const right0 = Math.min(text.length, left + limit);
    left = Math.max(0, right0 - limit);
    let right = right0;
-   const before = text.lastIndexOf(" ", start - 1);
-   if (before >= left) left = before + 1;
-   const after = text.lastIndexOf(" ", right - 1);
-   if (after >= end) right = after;
+   if (left > 0) {
+      const before = text.lastIndexOf(" ", start - 1);
+      if (before >= left) left = before + 1;
+   }
+   if (right < text.length) {
+      const after = text.lastIndexOf(" ", right - 1);
+      if (after >= end) right = after;
+   }
    return text.slice(left, right).trim();
 }
 

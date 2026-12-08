@@ -150,6 +150,11 @@ describe("Behavioral AI client against the backend 3f5fdc7 exchanges", () => {
       expect(infinitive.status).toBe("ok");
       if (infinitive.status !== "ok") return;
       expect(infinitive.data.competencies.map((row) => row.competency_id)).toEqual(["ownership", "developing-others"]);
+
+      const ending = await client.jdFit({ text: `${"You will guide important operational workstreams across regional groups ".repeat(5)}and are accountable for payroll.` });
+      expect(ending.status).toBe("ok");
+      if (ending.status !== "ok") return;
+      expect(ending.data.competencies[0].excerpt).toMatch(/accountable for payroll\.$/);
    });
 
    it("never sends without a token and never echoes an unknown code", async () => {
