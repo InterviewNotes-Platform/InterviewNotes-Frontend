@@ -92,8 +92,8 @@ const barsOf = (...levels: (string | null)[]) => parseBlocks(levels.map((level) 
 
 describe("untargetedSeniorities (S-SEN-2)", () => {
    it("names the seniorities with no bar, in presentation order, whatever the authored order", () => {
-      expect(untargetedSeniorities(barsOf("staff", "senior"))).toEqual(["mid", "principal"]);
-      expect(untargetedSeniorities(barsOf("principal", "mid", "staff", "senior"))).toEqual([]);
+      expect(untargetedSeniorities(barsOf("staff", "senior"))).toEqual(["junior", "mid", "principal"]);
+      expect(untargetedSeniorities(barsOf("principal", "mid", "staff", "senior", "junior"))).toEqual([]);
    });
 
    it("names none for legacy prose, whose seniorities are undeclared, and none for an empty body", () => {
@@ -102,7 +102,7 @@ describe("untargetedSeniorities (S-SEN-2)", () => {
    });
 
    it("counts a seniority outside the closed set as no target, and names none when a bar names no seniority", () => {
-      expect(untargetedSeniorities(barsOf("fellow", "senior"))).toEqual(["mid", "staff", "principal"]);
+      expect(untargetedSeniorities(barsOf("fellow", "senior"))).toEqual(["junior", "mid", "staff", "principal"]);
       expect(untargetedSeniorities(barsOf(null, "senior"))).toEqual([]);
    });
 
@@ -119,10 +119,11 @@ describe("partLabel (S-RUB-4, S-SEN-3, S-SEN-4)", () => {
          label("::: part name=evaluates\nE.\n:::"),
          label("::: part name=strong_evidence\nS.\n:::"),
          label("::: part name=weak_evidence\nW.\n:::"),
+         label("::: part name=bar seniority=junior\nB.\n:::"),
          label("::: part name=bar seniority=mid\nB.\n:::"),
          label("::: part name=bar seniority=principal\nB.\n:::"),
          label("::: part name=bar\nB.\n:::"),
-      ]).toEqual(["What it evaluates", "Strong evidence", "Weak evidence", "Mid bar", "Principal bar", "The bar, for every seniority"]);
+      ]).toEqual(["What it evaluates", "Strong evidence", "Weak evidence", "Junior bar", "Mid bar", "Principal bar", "The bar, for every seniority"]);
    });
 
    it("keeps a clarification's eyebrows, and has none for a part it does not know", () => {
