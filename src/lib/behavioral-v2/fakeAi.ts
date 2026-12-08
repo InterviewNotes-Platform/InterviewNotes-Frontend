@@ -132,10 +132,10 @@ function importCut(text: string, limit: number): string {
 
 const IMPORT_SECTION_HEADINGS = new Set(["awards", "certifications", "contact", "education", "employment", "experience", "projects", "references", "skills", "summary", "work experience"]);
 const IMPORT_CONTACT = /@|\b\d{3}[-. )]?\d{3}[-. ]?\d{4}\b/i;
-const IMPORT_TARGET = /^\W*(?:target|goal|objective|aim)\b|\b(?:target|goal|objective|aim)\s+(?:is|was|remains)\s+to\b|\b(?:plan|plans|planned|projected|expected)\s+(?:to|for|on)\b|\bis\s+(?:planned|projected|expected)\b/i;
+const IMPORT_TARGET = /^\W*(?:target|goal|objective|aim)\b|\b(?:target|goal|objective|aim)\s+(?:is|was|remains)\s+to\b|\b(?:plan|plans|planned)\s+to\b|\bis\s+(?:planned|projected|expected)\b|\b(?:projected|expected)\b/i;
 const IMPORT_URL_ONLY = /^\W*(?:https?:\/\/|www\.)\S+\W*$/i;
 const IMPORT_ROLE_WORDS = ["responsible", "accountable", "ownership", "owned"];
-const IMPORT_FIRST_WORD = /^\W*([a-z0-9]+(?:['-][a-z0-9]+)?)/;
+const IMPORT_FIRST_WORD = /^(?:\W*(?:\d+[.)]|[①-⑳]))?\W*([a-z0-9]+(?:['-][a-z0-9]+)?)/;
 
 /** Conservative fake extraction: omit contact/header material and plans rather than calling them career facts. */
 function importCandidate(sentence: string): boolean {
