@@ -162,6 +162,11 @@ export function isGraph(v: unknown): v is Graph {
    );
 }
 
+/** Graphs saved or served before company plans existed have no `missions` row collection. */
+export function withLegacyMissions(v: unknown): unknown {
+   return isRecord(v) && v.missions === undefined ? { ...v, missions: [] } : v;
+}
+
 const isMappingOut = (v: unknown) => isRecord(v) && isMapping({ ...v, story_id: "" });
 const isQuestionOut = (v: unknown) => isRecord(v) && isStoryQuestion({ ...v, story_id: "" });
 const isPins = (v: unknown): v is Record<string, number> => isRecord(v) && Object.values(v).every(isVersion);

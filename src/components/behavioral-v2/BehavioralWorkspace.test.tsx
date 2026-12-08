@@ -167,6 +167,19 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
    });
 
 
+   it("keeps rows saved before company plans existed", async () => {
+      window.localStorage.clear();
+      const legacy: Partial<Graph> = sampleGraph();
+      delete legacy.missions;
+      legacy.experiences![0].title = "Saved before company plans";
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(legacy));
+
+      render(<BehavioralWorkspace source="fake" apiUrl={null} competencies={competencies} questions={questions} />);
+
+      expect(await screen.findByText("Saved before company plans")).toBeInTheDocument();
+      window.localStorage.clear();
+   });
+
    it("keeps company plans behind their own flag", async () => {
       mount(sampleGraph());
       await screen.findByRole("tab", { name: /Timeline/ });

@@ -6,7 +6,7 @@ import { EMPTY_GRAPH, isGrounded, pendingClaims, readiness } from "@/lib/behavio
 import { createFakeBehavioralApi, type ClaimRevision } from "@/lib/behavioral-v2/fake";
 import { sampleGraph } from "@/lib/behavioral-v2/fixture";
 import type { GraphSource } from "@/lib/behavioral-v2/flag";
-import { isGraph } from "@/lib/behavioral-v2/guards";
+import { isGraph, withLegacyMissions } from "@/lib/behavioral-v2/guards";
 import type { Competency, Framework, Graph, QuestionOption } from "@/lib/behavioral-v2/types";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -45,7 +45,7 @@ async function sessionToken(): Promise<string | null> {
 function storedGraph(): Graph | null {
    try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
-      const parsed: unknown = raw ? JSON.parse(raw) : null;
+      const parsed: unknown = withLegacyMissions(raw ? JSON.parse(raw) : null);
       return isGraph(parsed) ? parsed : null;
    } catch {
       return null;

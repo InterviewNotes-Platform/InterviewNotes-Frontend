@@ -45,6 +45,24 @@ describe("Behavioral V2 client over the fake", () => {
       expect(await client.getGraph()).toEqual({ status: "unavailable", cause: "malformed" });
    });
 
+   it("accepts a pre-missions API graph as having no company plans", async () => {
+      const legacy: Partial<typeof graphOutSample> = structuredClone(graphOutSample);
+      delete legacy.missions;
+      const story = { ...sampleGraph().stories[0], id: graphOutSample.stories[0].story_id, title: graphOutSample.stories[0].title };
+      const fetch = vi.fn(async (input: RequestInfo | URL) => {
+         const url = new URL(String(input));
+         if (url.pathname === "/me/prep/graph") return new Response(JSON.stringify(legacy), { status: 200, headers: { "Content-Type": "application/json" } });
+         if (url.pathname === "/me/prep/stories") return new Response(JSON.stringify({ items: [story], total: 1, limit: 100, offset: 0 }), { status: 200, headers: { "Content-Type": "application/json" } });
+         return new Response(null, { status: 404 });
+      });
+      const client = createBehavioralClient({ baseUrl: "https://api.test", getAccessToken: async () => "t", fetch });
+
+      const graph = ok(await client.getGraph());
+
+      expect(graph.experiences).toHaveLength(graphOutSample.experiences.length);
+      expect(graph.missions).toEqual([]);
+   });
+
    it("saves manual facts confirmed unless confirm is false; a client cannot set status", async () => {
       const { client, api } = setup();
       ok(await client.createExperience({ kind: "role", title: "Role", started_on: "2024-01" }));

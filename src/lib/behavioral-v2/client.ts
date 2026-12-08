@@ -14,7 +14,7 @@ import type { FieldIssue, PrepResult } from "@/lib/prep/types";
 import type { Story } from "@/lib/prep/types";
 
 import { createBehavioralAiClient } from "./ai";
-import { isGraphOut, isMission, isMissionDetail } from "./guards";
+import { isGraphOut, isMission, isMissionDetail, withLegacyMissions } from "./guards";
 import { toGraph } from "./graphOut";
 import type {
    ClaimCorrection,
@@ -44,7 +44,7 @@ const STORY_PAGE = 100;
 
 const graphReader: Reader<GraphOut> = async (response) => {
    try {
-      const body: unknown = await response.json();
+      const body: unknown = withLegacyMissions(await response.json());
       return isGraphOut(body) ? { value: body } : null;
    } catch {
       return null;
