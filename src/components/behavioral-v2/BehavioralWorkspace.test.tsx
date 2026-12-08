@@ -402,6 +402,22 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(screen.getByLabelText(/Your answer/)).toBeEnabled();
    });
 
+   it("keeps the typed fallback usable when microphone permission is denied", async () => {
+      Object.defineProperty(navigator, "mediaDevices", {
+         configurable: true,
+         value: { getUserMedia: vi.fn(async () => Promise.reject(new Error("denied"))) },
+      });
+      vi.stubGlobal("MediaRecorder", class {});
+      mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: true });
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
+      await click(screen.getByRole("button", { name: "Start session" }));
+      await click(await screen.findByRole("button", { name: "Accept voice consent" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Record answer" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("The microphone was unavailable or permission was denied. The typed answer box remains fully usable.");
+      expect(screen.getByLabelText(/Your answer/)).toBeEnabled();
+   });
+
    it("reloads a text mock session after a version conflict so the next save uses the latest version", async () => {
       const api = mount(sampleGraph(), "fake", false, { textMockEnabled: true });
       await click(await screen.findByRole("tab", { name: /Text mock/ }));
