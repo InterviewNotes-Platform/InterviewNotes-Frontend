@@ -133,6 +133,7 @@ function importCut(text: string, limit: number): string {
 const IMPORT_SECTION_HEADINGS = new Set(["awards", "certifications", "contact", "education", "employment", "experience", "projects", "references", "skills", "summary", "work experience"]);
 const IMPORT_CONTACT = /@|\b\d{3}[-. )]?\d{3}[-. ]?\d{4}\b/i;
 const IMPORT_TARGET = /^\W*(?:target|goal|objective|aim)\b|\b(?:target|goal|objective|aim)\s+(?:is|was|remains)\s+to\b|\bplan\s+to\b|\bplan\s+on\s+\w+ing\b|\bplan\s+for\s+(?:(?:a|an|the)\s+)?\d+(?:\.\d+)?\s*(?:percent\b|%)|^\W*plan\s+(?:to|for|on)\b|\b(?:plans|planned)\s+to\b|\b(?:is|are|am|was|were)\s+(?:planned|projected|expected)\s+(?:to|for|at|by)\b|^\W*(?:projected|expected)\b|^\W*(?:the|our)\s+(?:projected|expected)\s+(?:savings|increase|growth|revenue|sales|costs?)\b/i;
+const IMPORT_FUTURE_CONDITION = /\b(?:once|after|when|whenever|if|as soon as)\b/i;
 const IMPORT_COMPLETED_WORK = /\b(?:led|built|created|designed|implemented|coordinated|migrated|launched|delivered|improved|reduced|increased|saved|owned|managed|maintained|mentored|monitored|partnered|analyzed|developed|optimized|refactored|resolved|supported|tested|wrote|deployed|automated|negotiated|achieved|met|exceeded|completed)\b/i;
 const IMPORT_URL_ONLY = /^\W*(?:https?:\/\/|www\.)\S+\W*$/i;
 const IMPORT_ROLE_WORDS = ["responsible", "accountable", "ownership", "owned"];
@@ -143,7 +144,11 @@ function importCandidate(sentence: string): boolean {
    const stripped = sentence.trim().replace(/:$/, "");
    const lower = stripped.toLowerCase();
    const target = IMPORT_TARGET.exec(stripped);
-   if (IMPORT_SECTION_HEADINGS.has(lower) || IMPORT_CONTACT.test(stripped) || (target !== null && !IMPORT_COMPLETED_WORK.test(stripped.slice(0, target.index))) || IMPORT_URL_ONLY.test(stripped)) return false;
+   if (IMPORT_SECTION_HEADINGS.has(lower) || IMPORT_CONTACT.test(stripped) || IMPORT_URL_ONLY.test(stripped)) return false;
+   if (target !== null) {
+      const prefix = stripped.slice(0, target.index);
+      if (!IMPORT_COMPLETED_WORK.test(prefix) || IMPORT_FUTURE_CONDITION.test(prefix)) return false;
+   }
    const first = IMPORT_FIRST_WORD.exec(lower)?.[1];
    return /\bi\b/.test(lower) || (first !== undefined && IMPORT_ACTION_WORDS.includes(first)) || IMPORT_RESULT_WORDS.some((word) => new RegExp(`\\b${importEscape(word)}\\b`).test(lower)) || IMPORT_ROLE_WORDS.some((word) => lower.includes(word));
 }
