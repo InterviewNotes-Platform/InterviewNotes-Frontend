@@ -513,11 +513,44 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       fireEvent.click(record);
       expect(getUserMedia).toHaveBeenCalledOnce();
       expect(await screen.findByRole("button", { name: "Requesting microphone…" })).toBeDisabled();
-      expect(screen.getByRole("button", { name: "Withdraw voice consent" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Withdraw voice consent" })).toBeEnabled();
 
       await act(async () => grants[0](stream));
       expect(await screen.findByRole("button", { name: "Stop recording" })).toBeInTheDocument();
       expect(PendingRecorder.instances).toHaveLength(1);
+   });
+
+   it("stops a late microphone grant when consent is withdrawn while permission is pending", async () => {
+      class NeverStartedRecorder {
+         static instances: NeverStartedRecorder[] = [];
+         constructor() {
+            NeverStartedRecorder.instances.push(this);
+         }
+      }
+      const stopTrack = vi.fn();
+      const stream = { getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream;
+      let grantPermission: (stream: MediaStream) => void = () => undefined;
+      Object.defineProperty(navigator, "mediaDevices", {
+         configurable: true,
+         value: { getUserMedia: vi.fn(() => new Promise<MediaStream>((resolve) => { grantPermission = resolve; })) },
+      });
+      vi.stubGlobal("MediaRecorder", NeverStartedRecorder);
+
+      mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: true });
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
+      await click(screen.getByRole("button", { name: "Start session" }));
+      await click(await screen.findByRole("button", { name: "Accept voice consent" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Record answer" }));
+
+      const withdraw = await screen.findByRole("button", { name: "Withdraw voice consent" });
+      expect(withdraw).toBeEnabled();
+      await click(withdraw);
+      expect(await screen.findByText("Separate voice consent")).toBeInTheDocument();
+
+      await act(async () => grantPermission(stream));
+      await vi.waitFor(() => expect(stopTrack).toHaveBeenCalledOnce());
+      expect(NeverStartedRecorder.instances).toHaveLength(0);
    });
 
    it("does not start recording when microphone permission arrives after leaving the session", async () => {

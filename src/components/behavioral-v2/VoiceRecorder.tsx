@@ -151,6 +151,7 @@ export function VoiceRecorder({ client, sessionId, disabled, onTranscript, recor
       setError(null);
       const result = await client.acceptVoiceConsent(consent.required_version);
       if (result.status === "ok") {
+         consentAcceptedRef.current = result.data.accepted === true;
          setConsent(result.data);
          setDeclined(false);
       } else setError(`Voice consent could not be recorded. ${FALLBACK}`);
@@ -158,13 +159,13 @@ export function VoiceRecorder({ client, sessionId, disabled, onTranscript, recor
    };
 
    const withdraw = async () => {
-      if (startingRef.current) return;
       setPending(true);
       setError(null);
       const result = await client.withdrawVoiceConsent();
       if (result.status === "ok") {
+         consentAcceptedRef.current = false;
          cleanupCapture();
-         setPhase((current) => (current === "recording" ? "idle" : current));
+         setPhase((current) => (current === "starting" || current === "recording" ? "idle" : current));
          setConsent(result.data);
       } else setError(`Voice consent could not be withdrawn. ${FALLBACK}`);
       setPending(false);
@@ -233,7 +234,7 @@ export function VoiceRecorder({ client, sessionId, disabled, onTranscript, recor
                   {phase === "starting" ? "Requesting microphone…" : phase === "processing" ? "Transcribing…" : "Record answer"}
                </Button>
             )}
-            <Button type="button" variant="ghost" size="sm" disabled={pending || phase !== "idle"} onClick={() => void withdraw()}>Withdraw voice consent</Button>
+            <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={() => void withdraw()}>Withdraw voice consent</Button>
             <span role="status" className="text-muted-foreground text-sm">
                {phase === "starting" ? "Requesting microphone…" : phase === "recording" ? "Recording…" : phase === "processing" ? "Converting and transcribing…" : "Not recording"}
             </span>
