@@ -10,6 +10,7 @@ import { SaveStatus } from "@/components/ui/save-status";
 import type { MlSubsection } from "@/lib/practice-workspace/stages";
 import { STAGE_COPY, isKnownPosition } from "@/lib/practice-workspace/stages";
 import type { AttemptDetailOut, AttemptStatus, Position, StageStatus } from "@/lib/practice-workspace/types";
+import { AiPracticePanel } from "./AiPracticePanel";
 import { BriefDialog } from "./BriefDialog";
 import { FinishDialog } from "./FinishDialog";
 import { StageEditor } from "./StageEditor";
@@ -118,9 +119,6 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
       if (moved.current) heading.current?.focus();
    }, [current]);
 
-   if (detail.mode !== "self") {
-      return <p role="status" className="py-12 text-center text-body text-muted-foreground">This attempt is not a self-guided attempt, so it does not open here.</p>;
-   }
    if (!engines || !snapshots || active === null) {
       return (
          <p role="status" className="py-12 text-center text-body text-muted-foreground">
@@ -248,6 +246,12 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                )}
             </div>
          )}
+
+         {detail.mode === "ai" ? (
+            <div className="mx-auto mt-8 w-full max-w-[44rem]">
+               <AiPracticePanel attemptId={detail.id} position={active} readOnly={readOnly} />
+            </div>
+         ) : null}
       </div>
    );
 }

@@ -275,7 +275,7 @@ function Editor({ engine, readOnly, refusal, variant }: DiagramEditorProps) {
                <CanvasView editor={editor} viewOnly={narrow} />
                {picker ? <ConnectPicker editor={editor} source={picker} onPick={pick} onClose={() => (setPicker(null), setFocus({ kind: "node", id: picker }))} /> : null}
             </section>
-            <div ref={sideRef} className={cn("pg-side", sheet && "is-sheet")} hidden={narrow && !showOutline && !sheet}>
+            <div ref={sideRef} tabIndex={0} className={cn("pg-side", sheet && "is-sheet")} hidden={narrow && !showOutline && !sheet}>
                {showOutline ? (
                   <Outline editor={editor} searchRef={searchRef} confirmLargeDelete={confirmLargeDelete} />
                ) : (

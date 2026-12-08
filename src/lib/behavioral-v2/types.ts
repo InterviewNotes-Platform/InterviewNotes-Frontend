@@ -105,6 +105,33 @@ export type PrepSheet = { include_confidential: boolean; redacted_count: number;
 /** `GET /missions/{id}`: derived at read time, never stored. */
 export type MissionDetail = { mission: Mission; plan: PlanItem[]; prep_sheet: PrepSheet };
 
+
+/** One immutable transcript turn: the prompt shown to the owner and the owner's text answer. */
+export type PracticeTurn = {
+   content_id?: string | null;
+   question_id?: string | null;
+   prompt_snapshot: string;
+   transcript: string;
+};
+
+/** Coaching feedback only; suggested facts are never stored inside a session debrief. */
+export type PracticeDebrief = { strengths: string[]; missing: string[] };
+
+/** A text mock session. Raw audio has no representation here; voice is a later slice. */
+export type PracticeSession = {
+   id: string;
+   mission_id: string | null;
+   mode: "text";
+   turns: PracticeTurn[];
+   debrief: PracticeDebrief | null;
+   version: number;
+   created_at: string;
+   updated_at: string;
+};
+
+export type PracticeSessionCreate = { mission_id?: string | null; mode?: "text"; turns?: PracticeTurn[] };
+export type PracticeSessionUpdate = { expected_version: number; turn?: PracticeTurn; debrief?: PracticeDebrief };
+
 /** `GET /me/prep/graph`, as sent. */
 export type GraphOut = { experiences: (Experience & { claims: Claim[] })[]; stories: GraphOutStory[]; coverage: CoverageOut[]; missions: Mission[] };
 
@@ -141,7 +168,7 @@ export type ExperienceUpdate = Partial<ExperienceCreate> & { expected_version: n
 export type ClaimCreate = {
    kind: ClaimKind;
    text: string;
-   provenance?: "manual" | "ai_capture";
+   provenance?: "manual" | "ai_capture" | "debrief";
    sensitivity?: Sensitivity;
    source_excerpt?: string | null;
    confirm?: boolean;
