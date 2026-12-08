@@ -343,7 +343,27 @@ describe("Behavioral V2 client over the fake", () => {
 
       expect(created.claims).toHaveLength(10);
       expect(created.claims.every((claim) => !claim.text.includes("Amina") && !claim.text.includes("@example") && claim.text !== "Experience" && !claim.text.includes("Target:"))).toBe(true);
-      expect(created.missing).toContain("Only the first 10 import segments were extracted; paste the remaining segments separately.");
+      expect(created.missing).toContain("Only the first ten import segments were extracted; paste the remaining segments separately.");
+   });
+
+   it("keeps common action bullets, achieved targets and project links extractive", async () => {
+      const { client, api } = setup();
+      ok(await client.createExperience({ kind: "role", title: "Role", started_on: "2024-01" }));
+      const exp = api.snapshot().experiences[0];
+      const created = ok(
+         await client.createImport({
+            experience_id: exp.id,
+            source: "resume_text",
+            text: "https://github.com/example\nMaintained production services.\nReduced latency below the target by 40 percent.\nLaunched https://example.com after the migration.",
+         }),
+      );
+
+      const texts = created.claims.map((claim) => claim.text);
+      expect(texts).toEqual([
+         "Maintained production services.",
+         "Reduced latency below the target by 40 percent.",
+         "Launched https://example.com after the migration.",
+      ]);
    });
 
    it("import batch metadata can survive a fake reload without the pasted input", async () => {

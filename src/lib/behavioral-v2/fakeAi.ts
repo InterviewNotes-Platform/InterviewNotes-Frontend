@@ -103,7 +103,7 @@ export function fakeMapping(body: Body): Outcome {
    return { ok: { action: "map_competency", result: { mappings: mappings.slice(0, 10), missing: mappings.length ? [] : ["No fact shows a competency signal yet."] } } };
 }
 
-const IMPORT_ACTION_WORDS = ["led", "built", "created", "designed", "implemented", "coordinated", "migrated", "launched", "delivered", "improved", "reduced", "increased", "saved", "owned", "managed", "mentored", "partnered", "analyzed", "wrote", "deployed", "automated", "negotiated"];
+const IMPORT_ACTION_WORDS = ["led", "built", "created", "designed", "implemented", "coordinated", "migrated", "launched", "delivered", "improved", "reduced", "increased", "saved", "owned", "managed", "maintained", "mentored", "monitored", "partnered", "analyzed", "developed", "optimized", "refactored", "resolved", "supported", "tested", "wrote", "deployed", "automated", "negotiated"];
 const IMPORT_RESULT_WORDS = ["improved", "reduced", "increased", "dropped", "saved", "delivered", "shipped", "launched", "recovered", "percent"];
 const importEscape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const IMPORT_WORD = /[\w&'-]+/g;
@@ -131,8 +131,8 @@ function importCut(text: string, limit: number): string {
 }
 
 const IMPORT_SECTION_HEADINGS = new Set(["awards", "certifications", "contact", "education", "employment", "experience", "projects", "references", "skills", "summary", "work experience"]);
-const IMPORT_CONTACT = /@|\b\d{3}[-. )]?\d{3}[-. ]?\d{4}\b|https?:\/\/|www\.|linkedin\.com|github\.com/i;
-const IMPORT_TARGET = /\b(?:target|goal|objective|aim|planned|projected|expected)\b/i;
+const IMPORT_CONTACT = /@|\b\d{3}[-. )]?\d{3}[-. ]?\d{4}\b/i;
+const IMPORT_TARGET = /^(?:target|goal|objective|aim)\b|\b(?:planned|projected|expected)\b/i;
 const IMPORT_ROLE_WORDS = ["responsible", "accountable", "ownership", "owned"];
 
 /** Conservative fake extraction: omit contact/header material and plans rather than calling them career facts. */
@@ -161,7 +161,7 @@ export function fakeResumeImportText(text: string): { claims: { kind: ClaimKind;
       })
       .filter((claim) => claim.text && claim.source_excerpt);
    const missing: string[] = [];
-   if (candidates.length > 10) missing.push("Only the first 10 import segments were extracted; paste the remaining segments separately.");
+   if (candidates.length > 10) missing.push("Only the first ten import segments were extracted; paste the remaining segments separately.");
    if (!claims.some((claim) => claim.kind === "result")) missing.push("What changed because of this work, and how do you know?");
    if (!claims.some((claim) => claim.kind === "action")) missing.push("What did you do yourself, in your own words?");
    return { claims, missing };
