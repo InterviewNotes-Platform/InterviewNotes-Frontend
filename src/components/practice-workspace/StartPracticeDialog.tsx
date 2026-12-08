@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { PRACTICE_AI_NOTICE, PRACTICE_AI_TERMS_VERSION, PRACTICE_DATA_NOTICE, PRACTICE_TERMS_HREF, PRACTICE_TERMS_VERSION } from "@/lib/practice-terms";
+import { PRACTICE_AI_NOTICE, PRACTICE_AI_TERMS_HREF, PRACTICE_AI_TERMS_VERSION, PRACTICE_DATA_NOTICE, PRACTICE_TERMS_HREF, PRACTICE_TERMS_VERSION } from "@/lib/practice-terms";
 import { AI_BUSY_MESSAGE, quotaMessage } from "@/lib/practice-workspace/aiRefusalCopy";
 import { newIdempotencyKey, type PracticeClient, type PracticeFailure } from "@/lib/practice-workspace/client";
 import type { ConsentDocumentStatus, Seniority } from "@/lib/practice-workspace/types";
@@ -205,7 +205,7 @@ export function StartPracticeDialog({ contentId, seniorities, aiAvailable = fals
                      <p className="m-0 text-supporting text-muted-foreground">
                         {step.document === "practice-ai" ? PRACTICE_AI_NOTICE.declineNote : `${PRACTICE_DATA_NOTICE.readingNote} ${PRACTICE_DATA_NOTICE.declineNote}`}
                      </p>
-                     <a href={PRACTICE_TERMS_HREF} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-body text-foreground underline underline-offset-4">
+                     <a href={step.document === "practice-ai" ? PRACTICE_AI_TERMS_HREF : PRACTICE_TERMS_HREF} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-body text-foreground underline underline-offset-4">
                         {(step.document === "practice-ai" ? PRACTICE_AI_NOTICE.termsLinkLabel : PRACTICE_DATA_NOTICE.termsLinkLabel) + ` (version ${step.version}), opens in a new tab`}
                      </a>
                      {step.busy ? (

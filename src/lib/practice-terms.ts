@@ -32,9 +32,10 @@ export const PRACTICE_DATA_NOTICE = {
    changedNote: "The practice data terms have changed. Please read them again.",
 } as const;
 
+export const PRACTICE_AI_TERMS_HREF = "/privacy/practice/ai";
 export const PRACTICE_AI_TERMS_VERSION = "2026-11-26-ai";
 
-/** The acknowledgement before AI-guided practice. The full document is publication work (P9 consent wiring); this notice never claims silence. */
+/** The acknowledgement before AI-guided practice. The full approved document is published at PRACTICE_AI_TERMS_HREF; this notice never claims silence. */
 export const PRACTICE_AI_NOTICE = {
    title: "Before AI-guided practice",
    intro: "AI-guided practice is optional. Self-guided practice stays available.",
@@ -44,7 +45,7 @@ export const PRACTICE_AI_NOTICE = {
       "You can withdraw later. Withdrawing stops new AI requests and deletes nothing you saved.",
    ],
    declineNote: "If you decline, you can still choose self-guided practice.",
-   termsLinkLabel: "Read the practice privacy terms",
+   termsLinkLabel: "Read the AI practice terms",
    changedNote: "The AI practice terms have changed. Please read them again.",
 } as const;
 
