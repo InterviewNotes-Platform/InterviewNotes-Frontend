@@ -27,3 +27,8 @@ export function behavioralV2TextMockEnabled(): boolean {
 export function behavioralV2JdFitEnabled(): boolean {
    return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_JD_FIT_ENABLED === "true";
 }
+
+/** Level 2 fake-only voice transcription. Independent of text mock and default off. */
+export function behavioralV2VoiceEnabled(): boolean {
+   return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_VOICE_ENABLED === "true";
+}

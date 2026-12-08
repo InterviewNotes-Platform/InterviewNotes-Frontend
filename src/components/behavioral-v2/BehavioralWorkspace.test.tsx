@@ -8,13 +8,18 @@ import type { Graph, QuestionOption } from "@/lib/behavioral-v2/types";
 import { BehavioralWorkspace, STORAGE_KEY } from "./BehavioralWorkspace";
 
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ auth: { getSession: async () => ({ data: { session: null } }) } }) }));
+vi.mock("@/lib/behavioral-v2/voiceWav", async (importOriginal) => {
+   const actual = await importOriginal<typeof import("@/lib/behavioral-v2/voiceWav")>();
+   return { ...actual, blobToMonoPcmWav: vi.fn(async () => new Uint8Array([82, 73, 70, 70, 1])) };
+});
+
 
 const competencies = [...GENERAL_COMPETENCIES, { framework: "amazon_lp" as const, id: "alp-ownership", label: "Ownership" }];
 const questions: QuestionOption[] = [
    { framework: "amazon_lp", competency_id: "alp-ownership", content_id: "lesson.amazon-leadership-principles", question_id: "alp-ownership-01", snapshot: "Tell me about a time you took on something outside your role." },
 ];
 
-function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled = false, flags: { jdFitEnabled?: boolean; textMockEnabled?: boolean } = {}) {
+function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled = false, flags: { jdFitEnabled?: boolean; textMockEnabled?: boolean; voiceEnabled?: boolean } = {}) {
    const api = createFakeBehavioralApi({ initial });
    render(
       <BehavioralWorkspace
@@ -25,6 +30,7 @@ function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled
          missionsEnabled={missionsEnabled}
          jdFitEnabled={flags.jdFitEnabled ?? false}
          textMockEnabled={flags.textMockEnabled ?? false}
+         voiceEnabled={flags.voiceEnabled ?? false}
          fetch={api.fetch}
          getAccessToken={async () => "t"}
       />,
@@ -302,7 +308,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
    it("practices a text mock, saves feedback and posts a debrief fact only as a suggestion", async () => {
       const api = mount(sampleGraph(), "fake", false, { textMockEnabled: true });
       await click(await screen.findByRole("tab", { name: /Text mock/ }));
-      expect(screen.getByText("No text mock sessions yet")).toBeInTheDocument();
+      expect(screen.getByText("No mock sessions yet")).toBeInTheDocument();
 
       await click(screen.getByRole("button", { name: "Start session" }));
       expect(await screen.findByRole("heading", { name: "Text mock session" })).toBeInTheDocument();
@@ -336,7 +342,64 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
 
       await click(screen.getByRole("button", { name: "Delete…" }));
       await click(screen.getByRole("button", { name: "Delete session" }));
-      expect(await screen.findByText("No text mock sessions yet")).toBeInTheDocument();
+      expect(await screen.findByText("No mock sessions yet")).toBeInTheDocument();
+   });
+
+   it("gates voice recording behind separate consent and stores only the deliberately edited answer", async () => {
+      class FakeRecorder {
+         static instances: FakeRecorder[] = [];
+         state: "inactive" | "recording" = "inactive";
+         mimeType = "audio/webm";
+         ondataavailable: ((event: { data: Blob }) => void) | null = null;
+         onstop: (() => void) | null = null;
+         constructor(public stream: MediaStream) {
+            FakeRecorder.instances.push(this);
+         }
+         start() {
+            this.state = "recording";
+         }
+         stop() {
+            this.state = "inactive";
+            this.ondataavailable?.({ data: new Blob(["audio"], { type: this.mimeType }) });
+            this.onstop?.();
+         }
+      }
+      const stream = { getTracks: () => [{ stop: vi.fn() }] } as unknown as MediaStream;
+      Object.defineProperty(navigator, "mediaDevices", {
+         configurable: true,
+         value: { getUserMedia: vi.fn(async () => stream) },
+      });
+      vi.stubGlobal("MediaRecorder", FakeRecorder);
+
+      const api = mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: true });
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
+      await click(screen.getByRole("button", { name: "Start session" }));
+      expect(await screen.findByRole("heading", { name: "Voice mock session" })).toBeInTheDocument();
+      expect(screen.getByText(/Separate voice consent/)).toBeInTheDocument();
+      expect(screen.getByLabelText(/Your answer/)).toBeEnabled();
+
+      await click(screen.getByRole("button", { name: "Accept voice consent" }));
+      expect(await screen.findByRole("button", { name: "Record answer" })).toBeEnabled();
+      fireEvent.click(screen.getByRole("button", { name: "Record answer" }));
+      expect(await screen.findByText("Recording…")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Stop recording" }));
+
+      const textarea = await screen.findByLabelText(/Your answer/);
+      expect(textarea).toHaveValue("I owned the incident response, coordinated the rollback, and documented what changed for the team.");
+      type(textarea, "Edited voice answer in my own words.");
+      type(screen.getByLabelText(/^Prompt shown to you/), "Voice prompt");
+      await click(screen.getByRole("button", { name: "Add answer" }));
+      expect(await screen.findByText("Edited voice answer in my own words.")).toBeInTheDocument();
+      const direct = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const listed = await direct.listPracticeSessions();
+      expect(listed.status).toBe("ok");
+      if (listed.status !== "ok") throw new Error("practice session listing failed");
+      expect(JSON.stringify(listed.data[0].turns)).not.toContain("incident response");
+
+      await click(screen.getByRole("button", { name: "Withdraw voice consent" }));
+      expect(await screen.findByText(/Voice consent was not accepted|Separate voice consent/)).toBeInTheDocument();
+      expect(screen.getByLabelText(/Your answer/)).toBeEnabled();
    });
 
    it("reloads a text mock session after a version conflict so the next save uses the latest version", async () => {

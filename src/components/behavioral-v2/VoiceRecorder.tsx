@@ -1,0 +1,203 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import type { BehavioralClient } from "@/lib/behavioral-v2/client";
+import type { VoiceConsentStatus } from "@/lib/behavioral-v2/types";
+import { blobToMonoPcmWav, VoiceConversionError } from "@/lib/behavioral-v2/voiceWav";
+
+type Props = {
+   client: BehavioralClient;
+   sessionId: string;
+   disabled: boolean;
+   onTranscript: (transcript: string) => void;
+};
+
+type Phase = "idle" | "recording" | "processing";
+const FALLBACK = "The typed answer box remains fully usable.";
+
+/** Fake-only voice capture: a deliberate gesture, memory-only MediaRecorder clip, editable transcript, typed fallback. */
+export function VoiceRecorder({ client, sessionId, disabled, onTranscript }: Props) {
+   const [consent, setConsent] = useState<VoiceConsentStatus | null>(null);
+   const [loadError, setLoadError] = useState<string | null>(null);
+   const [error, setError] = useState<string | null>(null);
+   const [phase, setPhase] = useState<Phase>("idle");
+   const [pending, setPending] = useState(false);
+   const [declined, setDeclined] = useState(false);
+   const recorderRef = useRef<MediaRecorder | null>(null);
+   const streamRef = useRef<MediaStream | null>(null);
+   const chunksRef = useRef<Blob[]>([]);
+   const timerRef = useRef<number | null>(null);
+
+   useEffect(() => {
+      let live = true;
+      void client.getVoiceConsent().then((result) => {
+         if (!live) return;
+         if (result.status === "ok") setConsent(result.data);
+         else setLoadError(`Voice transcription is unavailable. ${FALLBACK}`);
+      });
+      return () => {
+         live = false;
+      };
+   }, [client]);
+
+   const clearTimer = useCallback(() => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+   }, []);
+
+   const cleanupCapture = useCallback(() => {
+      clearTimer();
+      const recorder = recorderRef.current;
+      if (recorder && recorder.state !== "inactive") {
+         recorder.onstop = null;
+         recorder.ondataavailable = null;
+         recorder.stop();
+      }
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+      recorderRef.current = null;
+      chunksRef.current = [];
+   }, [clearTimer]);
+
+   useEffect(() => cleanupCapture, [cleanupCapture]);
+
+   const finish = useCallback(
+      async (recorder: MediaRecorder) => {
+         setPhase("processing");
+         clearTimer();
+         let clip: Blob | null = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+         chunksRef.current = [];
+         try {
+            const wav = await blobToMonoPcmWav(clip);
+            clip = null; // discard the browser-encoded audio before the network wait finishes
+            const result = await client.transcribePracticeTurn(sessionId, wav);
+            if (result.status === "ok") {
+               onTranscript(result.data.transcript);
+               setError(null);
+            } else if (result.status === "unauthenticated") {
+               setError(`Your session has ended. Sign in again, then try again. ${FALLBACK}`);
+            } else {
+               setError(`Voice transcription failed or consent was withdrawn. Nothing was saved. ${FALLBACK}`);
+            }
+         } catch (cause) {
+            setError(`${cause instanceof VoiceConversionError ? cause.message : "The recording could not be converted."} ${FALLBACK}`);
+         } finally {
+            clip = null;
+            cleanupCapture();
+            setPhase("idle");
+         }
+      },
+      [cleanupCapture, clearTimer, client, onTranscript, sessionId],
+   );
+
+   const stop = useCallback(() => {
+      const recorder = recorderRef.current;
+      if (recorder && recorder.state !== "inactive") recorder.stop();
+   }, []);
+
+   const start = async () => {
+      if (phase !== "idle" || disabled) return;
+      setError(null);
+      if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+         setError(`This browser does not support microphone recording. ${FALLBACK}`);
+         return;
+      }
+      try {
+         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+         const recorder = new MediaRecorder(stream);
+         streamRef.current = stream;
+         recorderRef.current = recorder;
+         chunksRef.current = [];
+         recorder.ondataavailable = (event) => {
+            if (event.data.size) chunksRef.current.push(event.data);
+         };
+         recorder.onstop = () => void finish(recorder);
+         recorder.start();
+         setPhase("recording");
+         timerRef.current = window.setTimeout(stop, 60_000);
+      } catch {
+         cleanupCapture();
+         setPhase("idle");
+         setError(`The microphone was unavailable or permission was denied. ${FALLBACK}`);
+      }
+   };
+
+   const accept = async () => {
+      if (!consent?.required_version) return;
+      setPending(true);
+      setError(null);
+      const result = await client.acceptVoiceConsent(consent.required_version);
+      if (result.status === "ok") {
+         setConsent(result.data);
+         setDeclined(false);
+      } else setError(`Voice consent could not be recorded. ${FALLBACK}`);
+      setPending(false);
+   };
+
+   const withdraw = async () => {
+      setPending(true);
+      setError(null);
+      const result = await client.withdrawVoiceConsent();
+      if (result.status === "ok") setConsent(result.data);
+      else setError(`Voice consent could not be withdrawn. ${FALLBACK}`);
+      setPending(false);
+   };
+
+   if (loadError) return <p role="alert" className="rounded-lg border border-border p-3 text-sm">{loadError}</p>;
+   if (!consent) return <p role="status" className="text-muted-foreground text-sm">Checking voice consent…</p>;
+
+   if (!consent.accepted) {
+      return (
+         <div className="space-y-3 rounded-xl border border-border p-3" role="group" aria-label="Voice consent">
+            <div className="space-y-1">
+               <h4 className="font-semibold">Separate voice consent</h4>
+               <p className="text-muted-foreground text-sm">
+                  Voice transcription is optional and separate from other AI consent. In this lane a deterministic local fake transcribes a memory-only clip; no real provider is called. Final legal copy, provider region, retention, capacity and cost review remain open.
+               </p>
+               <p className="text-muted-foreground text-sm">Raw audio is never stored. The returned transcript appears here only as editable text until you deliberately add the answer. {FALLBACK}</p>
+            </div>
+            {error ? <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm">{error}</p> : null}
+            {declined ? (
+               <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-muted-foreground text-sm">Voice consent was not accepted. Type the answer below instead.</span>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setDeclined(false)}>Review voice consent</Button>
+               </div>
+            ) : (
+               <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" disabled={pending || !consent.voice_available || !consent.required_version} onClick={() => void accept()}>
+                     Accept voice consent
+                  </Button>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setDeclined(true)}>Type instead</Button>
+                  {!consent.voice_available ? <span className="text-muted-foreground self-center text-sm">Voice is unavailable in this configuration. {FALLBACK}</span> : null}
+               </div>
+            )}
+         </div>
+      );
+   }
+
+   return (
+      <div className="space-y-3 rounded-xl border border-border p-3" role="group" aria-label="Voice recorder">
+         <div className="space-y-1">
+            <h4 className="font-semibold">Record an answer</h4>
+            <p className="text-muted-foreground text-sm">
+               Recording stops by 60 seconds, is converted in browser memory, and is discarded after the fake transcription request. Only edited text you add becomes part of the session.
+            </p>
+         </div>
+         {error ? <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm">{error}</p> : null}
+         <div className="flex flex-wrap items-center gap-2">
+            {phase === "recording" ? (
+               <Button type="button" variant="destructive" size="sm" onClick={stop}>Stop recording</Button>
+            ) : (
+               <Button type="button" variant="outline" size="sm" disabled={disabled || pending || phase === "processing"} onClick={() => void start()}>
+                  {phase === "processing" ? "Transcribing…" : "Record answer"}
+               </Button>
+            )}
+            <Button type="button" variant="ghost" size="sm" disabled={pending || phase !== "idle"} onClick={() => void withdraw()}>Withdraw voice consent</Button>
+            <span role="status" className="text-muted-foreground text-sm">
+               {phase === "recording" ? "Recording…" : phase === "processing" ? "Converting and transcribing…" : "Not recording"}
+            </span>
+         </div>
+      </div>
+   );
+}

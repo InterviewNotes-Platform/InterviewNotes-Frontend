@@ -115,11 +115,11 @@ export type PracticeTurn = {
 /** Coaching feedback only; suggested facts are never stored inside a session debrief. */
 export type PracticeDebrief = { strengths: string[]; missing: string[] };
 
-/** A text mock session. Raw audio has no representation here; voice is a later slice. */
+/** A text or voice mock session. Raw audio has no representation here; only edited transcript text can become a turn. */
 export type PracticeSession = {
    id: string;
    mission_id: string | null;
-   mode: "text";
+   mode: "text" | "voice";
    turns: PracticeTurn[];
    debrief: PracticeDebrief | null;
    version: number;
@@ -127,8 +127,20 @@ export type PracticeSession = {
    updated_at: string;
 };
 
-export type PracticeSessionCreate = { mission_id?: string | null; mode?: "text"; turns?: PracticeTurn[] };
+export type PracticeSessionCreate = { mission_id?: string | null; mode?: "text" | "voice"; turns?: PracticeTurn[] };
 export type PracticeSessionUpdate = { expected_version: number; turn?: PracticeTurn; debrief?: PracticeDebrief };
+
+/** `GET/POST /me/prep/voice-consent` status: metadata only, never audio or legal-copy text. */
+export type VoiceConsentStatus = {
+   document_id: "behavioral-voice";
+   required_version: string | null;
+   accepted: boolean;
+   accepted_at: string | null;
+   withdrawn_at: string | null;
+   voice_available: boolean;
+};
+
+export type VoiceTranscription = { transcript: string };
 
 /** `GET /me/prep/graph`, as sent. */
 export type GraphOut = { experiences: (Experience & { claims: Claim[] })[]; stories: GraphOutStory[]; coverage: CoverageOut[]; missions: Mission[] };

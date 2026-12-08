@@ -17,8 +17,8 @@ vi.mock("next/navigation", () => ({ notFound: mocks.notFound, redirect: mocks.re
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
 vi.mock("@/lib/catalog/client", () => ({ getCatalogItem: vi.fn(async () => ({ status: "unavailable", cause: "transport" })) }));
 vi.mock("@/components/behavioral-v2/BehavioralWorkspace", () => ({
-    BehavioralWorkspace: (props: { source: string; initialView: string; missionsEnabled?: boolean; jdFitEnabled?: boolean; textMockEnabled?: boolean; competencies: { framework: string; id: string }[] }) => (
-        <pre data-testid="ws">{JSON.stringify({ source: props.source, view: props.initialView, missions: props.missionsEnabled === true, jdFit: props.jdFitEnabled === true, textMock: props.textMockEnabled === true, ids: props.competencies.map((c) => `${c.framework}:${c.id}`) })}</pre>
+    BehavioralWorkspace: (props: { source: string; initialView: string; missionsEnabled?: boolean; jdFitEnabled?: boolean; textMockEnabled?: boolean; voiceEnabled?: boolean; competencies: { framework: string; id: string }[] }) => (
+        <pre data-testid="ws">{JSON.stringify({ source: props.source, view: props.initialView, missions: props.missionsEnabled === true, jdFit: props.jdFitEnabled === true, textMock: props.textMockEnabled === true, voice: props.voiceEnabled === true, ids: props.competencies.map((c) => `${c.framework}:${c.id}`) })}</pre>
     ),
 }));
 
@@ -92,6 +92,16 @@ describe("/prepare/behavioral", () => {
         vi.stubEnv("NEXT_PUBLIC_BEHAVIORAL_V2_TEXT_MOCK_ENABLED", "true");
         render(await run("practice"));
         expect(JSON.parse(screen.getByTestId("ws").textContent ?? "{}")).toMatchObject({ view: "practice", textMock: true });
+    });
+
+
+    it("passes voice only when its exact public flag is true", async () => {
+        vi.stubEnv("NEXT_PUBLIC_PREP_ENABLED", "true");
+        vi.stubEnv("NEXT_PUBLIC_BEHAVIORAL_V2_ENABLED", "true");
+        vi.stubEnv("NEXT_PUBLIC_BEHAVIORAL_V2_TEXT_MOCK_ENABLED", "true");
+        vi.stubEnv("NEXT_PUBLIC_BEHAVIORAL_V2_VOICE_ENABLED", "true");
+        render(await run("practice"));
+        expect(JSON.parse(screen.getByTestId("ws").textContent ?? "{}")).toMatchObject({ voice: true });
     });
 
     it("sends a signed-out user to sign in when the source is the API", async () => {

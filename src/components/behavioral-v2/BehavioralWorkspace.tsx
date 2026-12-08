@@ -36,6 +36,7 @@ type Props = {
    /** Per-capability Level 2 gates; default off even when the Behavioral V2 preview is on. */
    missionsEnabled?: boolean;
    textMockEnabled?: boolean;
+   voiceEnabled?: boolean;
    /** Test seams: a token reader and a `fetch` (normally the fake's) to drive the real client. */
    getAccessToken?: () => Promise<string | null>;
    fetch?: typeof fetch;
@@ -131,7 +132,7 @@ export function BehavioralWorkspace(props: Props) {
    );
 }
 
-function Workspace({ client, source, competencies, questions, questionsReadable = true, jdFitEnabled = false, initialView = "timeline", missionsEnabled = false, textMockEnabled = false, onReset }: Props & { client: BehavioralClient; onReset?: (sample: boolean) => void }) {
+function Workspace({ client, source, competencies, questions, questionsReadable = true, jdFitEnabled = false, initialView = "timeline", missionsEnabled = false, textMockEnabled = false, voiceEnabled = false, onReset }: Props & { client: BehavioralClient; onReset?: (sample: boolean) => void }) {
    const { graph, loadError, notice, busy, run, announce } = useBehavioralGraph(client);
    const actions = useMemo(() => ({ run, busy, announce }), [run, busy, announce]);
    const views = VIEWS.filter((v) => (missionsEnabled || v !== "missions") && (textMockEnabled || v !== "practice")) as View[];
@@ -295,7 +296,7 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
                   onOpenStories={() => go("stories")}
                />
             ) : (
-               <PracticeView graph={graph} client={client} actions={actions} questions={questions} />
+               <PracticeView graph={graph} client={client} actions={actions} questions={questions} voiceEnabled={voiceEnabled} />
             )}
          </section>
 

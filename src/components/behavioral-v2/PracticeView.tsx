@@ -9,6 +9,7 @@ import { aiFailureMessage, type MockDebriefResult } from "@/lib/behavioral-v2/ai
 import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import type { Graph, PracticeSession, PracticeTurn, QuestionOption } from "@/lib/behavioral-v2/types";
 import { CLAIM_KIND_LABEL, PANEL, SELECT, failureText } from "./ui";
+import { VoiceRecorder } from "./VoiceRecorder";
 import type { GraphActions } from "./useBehavioralGraph";
 
 type Props = {
@@ -16,16 +17,18 @@ type Props = {
    client: BehavioralClient;
    actions: GraphActions;
    questions: readonly QuestionOption[];
+   voiceEnabled?: boolean;
 };
 
 const MAX_TURNS = 10;
 
-/** Text mock practice: transcript text only, explicit feedback generation, and fact post-back only as suggestions. */
-export function PracticeView({ graph, client, actions, questions }: Props) {
+/** Mock practice: transcript text only, explicit feedback generation, and fact post-back only as suggestions. */
+export function PracticeView({ graph, client, actions, questions, voiceEnabled = false }: Props) {
    const [sessions, setSessions] = useState<PracticeSession[] | null>(null);
    const [loadError, setLoadError] = useState<string | null>(null);
    const [selectedId, setSelectedId] = useState<string | null>(null);
    const [missionId, setMissionId] = useState("");
+   const [mode, setMode] = useState<"text" | "voice">("text");
    const activeMissions = graph.missions.filter((mission) => mission.status === "active");
 
    useEffect(() => {
@@ -43,7 +46,7 @@ export function PracticeView({ graph, client, actions, questions }: Props) {
    const selected = sessions?.find((session) => session.id === selectedId) ?? null;
    const replace = (row: PracticeSession) => setSessions((rows) => rows?.map((session) => (session.id === row.id ? row : session)) ?? [row]);
    const create = async () => {
-      const result = await actions.run(() => client.createPracticeSession({ mission_id: missionId || null, mode: "text", turns: [] }), "Text mock started. No audio is involved.");
+      const result = await actions.run(() => client.createPracticeSession({ mission_id: missionId || null, mode, turns: [] }), mode === "voice" ? "Voice mock started. No audio has been recorded." : "Text mock started. No audio is involved.");
       if (result.status === "ok") {
          setSessions((rows) => [result.data, ...(rows ?? [])]);
          setSelectedId(result.data.id);
@@ -59,13 +62,13 @@ export function PracticeView({ graph, client, actions, questions }: Props) {
          <section className={`${PANEL} space-y-4`} aria-labelledby="bv2-practice-start">
             <div className="space-y-1">
                <h3 id="bv2-practice-start" className="text-h4 font-semibold">
-                  Start a text mock
+                  Start a mock session
                </h3>
                <p className="text-muted-foreground text-sm">
-                  Answer one prompt at a time. Only the prompt snapshot and your typed answer are stored; no audio is recorded. Feedback is generated only when you ask.
+                  Answer one prompt at a time. Only the prompt snapshot and answer text you deliberately add are stored; raw audio is never stored. Feedback is generated only when you ask.
                </p>
             </div>
-            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+            <div className={`grid gap-3 sm:items-end ${voiceEnabled ? "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]" : "sm:grid-cols-[minmax(0,1fr)_auto]"}`}>
                <Field label="Company plan" description="Optional. The transcript remains if that plan is later deleted.">
                   <select className={SELECT} value={missionId} onChange={(event) => setMissionId(event.target.value)}>
                      <option value="">No company plan</option>
@@ -76,6 +79,14 @@ export function PracticeView({ graph, client, actions, questions }: Props) {
                      ))}
                   </select>
                </Field>
+               {voiceEnabled ? (
+                  <Field label="Answer mode" description="Voice uses a separate consent and the local fake; typed fallback always remains available.">
+                     <select className={SELECT} value={mode} onChange={(event) => setMode(event.target.value === "voice" ? "voice" : "text")}>
+                        <option value="text">Text only</option>
+                        <option value="voice">Voice with text fallback</option>
+                     </select>
+                  </Field>
+               ) : null}
                <Button type="button" onClick={() => void create()} disabled={actions.busy || sessions.length >= 100}>
                   Start session
                </Button>
@@ -90,6 +101,7 @@ export function PracticeView({ graph, client, actions, questions }: Props) {
                client={client}
                actions={actions}
                questions={questions}
+               voiceEnabled={voiceEnabled}
                onSession={replace}
                onBack={() => setSelectedId(null)}
                onDelete={(row) => {
@@ -105,8 +117,8 @@ export function PracticeView({ graph, client, actions, questions }: Props) {
             </ol>
          ) : (
             <div className={`${PANEL} space-y-2`}>
-               <h3 className="text-h4 font-semibold">No text mock sessions yet</h3>
-               <p className="text-muted-foreground text-sm">Start one above, answer in your own words, then ask for a debrief. Facts in the debrief never become confirmed automatically.</p>
+               <h3 className="text-h4 font-semibold">No mock sessions yet</h3>
+               <p className="text-muted-foreground text-sm">Start one above, answer in your own words or—when voice is enabled—record then edit a fake transcript, then ask for a debrief. Facts in the debrief never become confirmed automatically.</p>
             </div>
          )}
       </div>
@@ -143,6 +155,7 @@ function SessionDetail({
    client,
    actions,
    questions,
+   voiceEnabled,
    onSession,
    onBack,
    onDelete,
@@ -152,6 +165,7 @@ function SessionDetail({
    client: BehavioralClient;
    actions: GraphActions;
    questions: readonly QuestionOption[];
+   voiceEnabled: boolean;
    onSession: (row: PracticeSession) => void;
    onBack: () => void;
    onDelete: (row: PracticeSession) => void;
@@ -259,7 +273,7 @@ function SessionDetail({
             <div className="flex flex-wrap items-start justify-between gap-3">
                <div className="space-y-1">
                   <h3 id="bv2-practice-detail" className="text-h4 font-semibold">
-                     Text mock session
+                     {session.mode === "voice" ? "Voice mock session" : "Text mock session"}
                   </h3>
                   <p className="text-muted-foreground text-sm">{missionLabel(graph, session.mission_id)}</p>
                </div>
@@ -322,7 +336,10 @@ function SessionDetail({
                      placeholder="Write or choose the interview prompt"
                   />
                </Field>
-               <Field label="Your answer" description="Up to 10,000 characters. Once added, this turn is append-only." required>
+               {session.mode === "voice" && voiceEnabled ? (
+                  <VoiceRecorder client={client} sessionId={session.id} disabled={actions.busy || aiPending} onTranscript={setAnswer} />
+               ) : null}
+               <Field label="Your answer" description="Up to 10,000 characters. Type directly, or edit a fake voice transcript before adding it. Once added, this turn is append-only." required>
                   <Textarea rows={7} maxLength={10000} value={answer} onChange={(event) => setAnswer(event.target.value)} placeholder="Answer in your own words" />
                </Field>
                <Button type="button" disabled={!canAdd} onClick={() => void append()}>
