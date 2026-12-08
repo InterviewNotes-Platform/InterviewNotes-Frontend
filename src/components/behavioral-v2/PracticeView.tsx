@@ -179,7 +179,11 @@ function SessionDetail({
    const reloadAfterConflict = async (result: { status: string }) => {
       if (result.status !== "conflict") return;
       const fresh = await client.getPracticeSession(session.id);
-      if (fresh.status === "ok") onSession(fresh.data);
+      if (fresh.status === "ok") {
+         onSession(fresh.data);
+         setDraft(null);
+         setSavedFacts(new Set());
+      }
    };
 
    const append = async () => {
@@ -202,7 +206,7 @@ function SessionDetail({
    };
 
    const debrief = async () => {
-      if (!session.turns.length || aiPending) return;
+      if (!session.turns.length || aiPending || actions.busy) return;
       setAiPending(true);
       setAiError(null);
       try {
@@ -328,7 +332,7 @@ function SessionDetail({
                   <h3 id="bv2-debrief" className="text-h4 font-semibold">Debrief</h3>
                   <p className="text-muted-foreground text-sm">The AI action reads only these transcripts in this request. It saves nothing by itself.</p>
                </div>
-               <Button type="button" variant="outline" size="sm" disabled={!session.turns.length || aiPending} onClick={() => void debrief()}>
+               <Button type="button" variant="outline" size="sm" disabled={!session.turns.length || aiPending || actions.busy} onClick={() => void debrief()}>
                   {aiPending ? "Writing…" : draft || session.debrief ? "Refresh feedback" : "Get feedback"}
                </Button>
             </div>

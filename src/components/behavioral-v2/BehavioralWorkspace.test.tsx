@@ -346,6 +346,8 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       type(screen.getByLabelText(/Your answer/), "First answer.");
       await click(screen.getByRole("button", { name: "Add answer" }));
       expect(await screen.findByText("First answer.")).toBeInTheDocument();
+      await click(screen.getByRole("button", { name: "Get feedback" }));
+      expect(await screen.findByText("Generated feedback")).toBeInTheDocument();
 
       const direct = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
       const listed = await direct.listPracticeSessions();
@@ -358,6 +360,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       type(screen.getByLabelText(/Your answer/), "Retried answer.");
       await click(screen.getByRole("button", { name: "Add answer" }));
       expect(await screen.findByText("Externally saved answer.")).toBeInTheDocument();
+      expect(screen.queryByText("Generated feedback")).toBeNull();
 
       await click(screen.getByRole("button", { name: "Add answer" }));
       expect(await screen.findByText("Retried answer.")).toBeInTheDocument();
