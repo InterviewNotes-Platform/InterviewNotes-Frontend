@@ -395,17 +395,30 @@ describe("Behavioral V2 client over the fake", () => {
          await client.createImport({
             experience_id: exp.id,
             source: "resume_text",
-            text: "I plan to lead the migration next year.\nI plan on leading the migration next year.\nI plan for a 20 percent increase next year.\nThe launch is planned for next year.\nThe projected savings were 20 percent.\nI planned and led the migration.\nCreated a training plan for new hires.\nI planned for scale and led the migration.\nDelivered two weeks earlier than expected.",
+            text: "I plan to lead the migration next year.\nI currently plan to lead the migration next year.\nI plan on leading the migration next year.\nI plan for a 20 percent increase next year.\nI am expected to reduce latency by 20 percent next quarter.\nThe launch is planned for next year.\nThe projected savings were 20 percent.\nI planned and led the migration.\nCreated a training plan for new hires.\nCreated a runbook that explains how we plan for outages.\nI plan on-call rotations.\nI plan for peak demand.\nI planned for scale and led the migration.\nDelivered two weeks earlier than expected.\nDelivered the expected savings.",
          }),
       );
 
       expect(created.claims.map((claim) => claim.text)).toEqual([
          "I planned and led the migration.",
          "Created a training plan for new hires.",
+         "Created a runbook that explains how we plan for outages.",
+         "I plan on-call rotations.",
+         "I plan for peak demand.",
          "I planned for scale and led the migration.",
          "Delivered two weeks earlier than expected.",
+         "Delivered the expected savings.",
       ]);
-      expect(created.claims.map((claim) => claim.kind)).toEqual(["action", "action", "action", "result"]);
+      expect(created.claims.map((claim) => claim.kind)).toEqual([
+         "action",
+         "action",
+         "action",
+         "action",
+         "action",
+         "action",
+         "result",
+         "result",
+      ]);
    });
 
    it("does not reuse a reloaded import batch id or delete multiple batches at once", async () => {
