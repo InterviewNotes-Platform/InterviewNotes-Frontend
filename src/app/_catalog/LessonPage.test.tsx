@@ -398,7 +398,7 @@ describe("a Lesson's close", () => {
    it("keeps the Next summary to the public meta, so a premium Next shows nothing from its body or relations", async () => {
       await show();
       expect(getCatalogItemMeta).toHaveBeenCalledExactlyOnceWith("lesson", "after");
-      expect(getCatalogItem).toHaveBeenCalledExactlyOnceWith("lesson", "item");
+      expect(getCatalogItem).toHaveBeenCalledExactlyOnceWith("lesson", "item", { includeRelated: true });
    });
 
    it("renders Next with its title alone when the summary read fails", async () => {
@@ -526,7 +526,7 @@ describe("a Lesson's close", () => {
 
    it("fetches the item once, its relations once and Tracks only; no other item's body", async () => {
       await show();
-      expect(getCatalogItem).toHaveBeenCalledExactlyOnceWith("lesson", "item");
+      expect(getCatalogItem).toHaveBeenCalledExactlyOnceWith("lesson", "item", { includeRelated: true });
       // P3-T6: one relation read per shown Practice Problem (the Lesson applies Knowledge); their metas came with the relations
       expect(getCatalogRelated.mock.calls).toEqual([["lesson", "item"], ["problem", "one"], ["problem", "two"]]);
       expect(getCatalogItemMeta).toHaveBeenCalledExactlyOnceWith("lesson", "after");
