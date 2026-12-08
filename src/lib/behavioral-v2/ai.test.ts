@@ -135,6 +135,29 @@ describe("Behavioral AI client against the backend 3f5fdc7 exchanges", () => {
       expect(stale).toMatchObject({ status: "ok", data: { competencies: [{ competency_id: "ownership", status: "gap", story_ids: [] }] } });
    });
 
+   it("caps fake pasted-JD story IDs at the contract maximum", async () => {
+      const graph = sampleGraph();
+      const source = graph.stories.find((story) => story.id === "sty-sample-migration");
+      expect(source).toBeDefined();
+      if (!source) return;
+      for (let i = 1; i <= 11; i += 1) {
+         const id = `sty-extra-${i}`;
+         graph.stories.push({ ...source, id, title: `Sample: extra ownership story ${i}` });
+         graph.story_claims.push(
+            { story_id: id, claim_id: "clm-s1", claim_version: 1, position: 0 },
+            { story_id: id, claim_id: "clm-s2", claim_version: 1, position: 1 },
+         );
+         graph.mappings.push({ story_id: id, framework: "general", competency_id: "ownership", strength: "supporting", origin: "user", accepted: true });
+      }
+      const api = createFakeBehavioralApi({ initial: graph });
+      const client = createBehavioralAiClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const result = await client.jdFit({ text: "This role has ownership of critical production services." });
+      expect(result.status).toBe("ok");
+      if (result.status !== "ok") return;
+      expect(result.data.competencies[0].status).toBe("covered");
+      expect(result.data.competencies[0].story_ids).toHaveLength(10);
+   });
+
    it("keeps late and infinitive job-description requirements visible", async () => {
       const lead = "You will guide important operational workstreams across regional groups ".repeat(5);
       const api = createFakeBehavioralApi({ initial: sampleGraph() });

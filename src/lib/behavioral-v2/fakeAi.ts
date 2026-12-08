@@ -167,10 +167,12 @@ export function fakeJdFit(body: Body, coverageFor: (competencyId: string) => Fit
          })
          .find((part) => part !== undefined);
       if (found) {
+         const coverage = coverageFor(competency_id);
          competencies.push({
             competency_id,
             excerpt: around(found.part, found.match.index, found.match.index + found.match[0].length, 200),
-            ...coverageFor(competency_id),
+            status: coverage.status,
+            story_ids: coverage.story_ids.slice(0, 10),
          });
       }
    }
