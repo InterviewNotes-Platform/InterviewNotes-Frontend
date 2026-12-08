@@ -14,7 +14,7 @@ const questions: QuestionOption[] = [
    { framework: "amazon_lp", competency_id: "alp-ownership", content_id: "lesson.amazon-leadership-principles", question_id: "alp-ownership-01", snapshot: "Tell me about a time you took on something outside your role." },
 ];
 
-function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled = false, flags: { jdFitEnabled?: boolean; importEnabled?: boolean; recallEnabled?: boolean } = {}) {
+function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled = false, flags: { jdFitEnabled?: boolean; importEnabled?: boolean; recallEnabled?: boolean; checkInEnabled?: boolean } = {}) {
    const api = createFakeBehavioralApi({ initial });
    render(
       <BehavioralWorkspace
@@ -26,6 +26,7 @@ function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled
          jdFitEnabled={flags.jdFitEnabled ?? false}
          importEnabled={flags.importEnabled ?? false}
          recallEnabled={flags.recallEnabled ?? false}
+         checkInEnabled={flags.checkInEnabled ?? false}
          fetch={api.fetch}
          getAccessToken={async () => "t"}
       />,
@@ -384,6 +385,31 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(screen.getByRole("alert")).toHaveTextContent(/could not confirm the change was saved/i);
       expect(screen.queryByText("Fact confirmed.")).toBeNull();
    });
+
+   it("runs an in-app weekly check-in and stores only chosen facts as suggestions", async () => {
+      const api = mount(sampleGraph(), "fake", false, { checkInEnabled: true });
+      await click(await screen.findByRole("tab", { name: /Check-in/ }));
+      await click(await screen.findByRole("button", { name: "Turn on weekly check-in" }));
+      await click(await screen.findByRole("button", { name: "Start this week's check-in" }));
+      expect(await screen.findByText(/What changed in/)).toBeInTheDocument();
+
+      const answer = "I reduced the retry backlog. Errors dropped by 30% after the fix.";
+      type(screen.getByLabelText("Your answer"), answer);
+      await click(screen.getByRole("button", { name: "Suggest facts from answer" }));
+      expect(await screen.findByText("Choose what is accurate")).toBeInTheDocument();
+      fireEvent.click(screen.getAllByRole("checkbox")[0]);
+      await click(screen.getByRole("button", { name: "Save 1 selected as suggestions" }));
+
+      const saved = api.snapshot().claims.find((claim) => claim.provenance === "check_in");
+      expect(saved).toMatchObject({ status: "suggested", text: "I reduced the retry backlog.", source_excerpt: "I reduced the retry backlog." });
+      expect(JSON.stringify(api.snapshot())).not.toContain(answer);
+
+      await click(screen.getByRole("button", { name: "Done this week" }));
+      expect(await screen.findByText("This week is settled")).toBeInTheDocument();
+      expect(screen.queryByLabelText("Your answer")).toBeNull();
+      expect(api.snapshotCheckIn()?.snoozed_until).not.toBeNull();
+   });
+
    it("adds a recall card, grades it without storing the outcome, updates rehearsal state, and removes only the card", async () => {
       const api = mount(sampleGraph(), "fake", false, { recallEnabled: true });
       await click(await screen.findByRole("tab", { name: /Recall/ }));

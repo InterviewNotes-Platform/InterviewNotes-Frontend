@@ -145,7 +145,7 @@ export type ExperienceUpdate = Partial<ExperienceCreate> & { expected_version: n
 export type ClaimCreate = {
    kind: ClaimKind;
    text: string;
-   provenance?: "manual" | "ai_capture";
+   provenance?: "manual" | "ai_capture" | "check_in";
    sensitivity?: Sensitivity;
    source_excerpt?: string | null;
    confirm?: boolean;
@@ -236,6 +236,29 @@ export type RecallOut = {
 export type RecallWriteOut = { card: RecallCard; rehearsal: StoryRehearsal };
 export type RecallReview = { outcome: RecallOutcome; expected_version: number };
 export type RehearsalUpdate = { status: RehearsalStatus; expected_version: number };
+
+/** In-app weekly check-in preference metadata. Prompt text and the written answer are never stored. */
+export type CheckInPreference = {
+   id: string;
+   cadence: "off" | "weekly";
+   weekday: number;
+   last_prompted_at: string | null;
+   snoozed_until: string | null;
+   version: number;
+   created_at: string;
+   updated_at: string;
+};
+export type CheckInPrompt = { experience_id: string | null; text: string };
+/** `GET /me/prep/check-in`: opt-in state plus cycle state; `prompt` is present only while active. */
+export type CheckInState = {
+   preference: CheckInPreference | null;
+   due: boolean;
+   active: boolean;
+   prompt: CheckInPrompt | null;
+};
+export type CheckInPromptWrite = { preference: CheckInPreference; prompt: CheckInPrompt };
+export type CheckInCreate = { weekday: number };
+export type CheckInUpdate = { cadence: "off" | "weekly"; weekday: number; expected_version: number };
 
 /** A competency the UI can map to. IDs are stable kebab-case (spec §3); labels may be reworded. */
 export type Competency = { framework: Framework; id: string; label: string };

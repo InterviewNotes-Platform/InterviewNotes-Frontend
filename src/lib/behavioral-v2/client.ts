@@ -14,7 +14,7 @@ import type { FieldIssue, PrepResult } from "@/lib/prep/types";
 import type { Story } from "@/lib/prep/types";
 
 import { createBehavioralAiClient } from "./ai";
-import { isGraphOut, isImportBatch, isImportCreated, isMission, isMissionDetail, isRecallOut, isRecallWriteOut, isStoryRehearsal, withLegacyMissions } from "./guards";
+import { isCheckInPreference, isCheckInPromptWrite, isCheckInState, isGraphOut, isImportBatch, isImportCreated, isMission, isMissionDetail, isRecallOut, isRecallWriteOut, isStoryRehearsal, withLegacyMissions } from "./guards";
 import { toGraph } from "./graphOut";
 import type {
    ClaimCorrection,
@@ -34,6 +34,11 @@ import type {
    MissionDetail,
    MissionUpdate,
    QuestionCreate,
+   CheckInCreate,
+   CheckInPreference,
+   CheckInPromptWrite,
+   CheckInState,
+   CheckInUpdate,
    RecallOut,
    RecallReview,
    RecallWriteOut,
@@ -113,6 +118,32 @@ const rehearsalReader: Reader<StoryRehearsal> = async (response) => {
    try {
       const body: unknown = await response.json();
       return isStoryRehearsal(body) ? { value: body } : null;
+   } catch {
+      return null;
+   }
+};
+
+
+const checkInStateReader: Reader<CheckInState> = async (response) => {
+   try {
+      const body: unknown = await response.json();
+      return isCheckInState(body) ? { value: body } : null;
+   } catch {
+      return null;
+   }
+};
+const checkInPreferenceReader: Reader<CheckInPreference> = async (response) => {
+   try {
+      const body: unknown = await response.json();
+      return isCheckInPreference(body) ? { value: body } : null;
+   } catch {
+      return null;
+   }
+};
+const checkInPromptReader: Reader<CheckInPromptWrite> = async (response) => {
+   try {
+      const body: unknown = await response.json();
+      return isCheckInPromptWrite(body) ? { value: body } : null;
    } catch {
       return null;
    }
@@ -265,6 +296,17 @@ export function createBehavioralClient(config: BehavioralClientConfig) {
       updateRehearsal: (storyId: string, body: RehearsalUpdate): Promise<PrepResult<StoryRehearsal>> =>
          call("PATCH", `${story(storyId)}/rehearsal`, rehearsalReader, body),
       deleteRehearsal: (storyId: string): Promise<PrepResult<void>> => call("DELETE", `${story(storyId)}/rehearsal`, accepted),
+
+
+      /** In-app weekly check-ins: no scheduler/email/push; prompt text and written answers are not stored. */
+      getCheckIn: (): Promise<PrepResult<CheckInState>> => call("GET", "/check-in", checkInStateReader),
+      createCheckIn: (body: CheckInCreate): Promise<PrepResult<CheckInPreference>> => call("POST", "/check-in", checkInPreferenceReader, body),
+      updateCheckIn: (body: CheckInUpdate): Promise<PrepResult<CheckInPreference>> => call("PATCH", "/check-in", checkInPreferenceReader, body),
+      deleteCheckIn: (): Promise<PrepResult<void>> => call("DELETE", "/check-in", accepted),
+      activateCheckInPrompt: (expectedVersion: number): Promise<PrepResult<CheckInPromptWrite>> =>
+         call("POST", "/check-in/prompt", checkInPromptReader, { expected_version: expectedVersion }),
+      skipCheckIn: (expectedVersion: number): Promise<PrepResult<CheckInPreference>> =>
+         call("POST", "/check-in/skip", checkInPreferenceReader, { expected_version: expectedVersion }),
 
       /** The P7 export document; it carries a `behavioral_v2` section once L1-T5 lands (privacy-export-delete §4). */
       exportJson: p7.exportJson,

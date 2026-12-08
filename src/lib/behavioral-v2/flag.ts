@@ -18,17 +18,22 @@ export function behavioralV2MissionsEnabled(): boolean {
    return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_MISSIONS_ENABLED === "true";
 }
 
-/** Level 2 pasted-job-description fit: a second public capability flag, default off like the backend. */
+/** Level 2 pasted-job-description fit: an independent public capability flag, default off like the backend. */
 export function behavioralV2JdFitEnabled(): boolean {
    return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_JD_FIT_ENABLED === "true";
 }
 
-/** Level 2 résumé/profile-text import: a second public capability flag, default off like the backend. */
+/** Level 2 résumé/profile-text import: an independent public capability flag, default off like the backend. */
 export function behavioralV2ImportEnabled(): boolean {
    return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_IMPORT_ENABLED === "true";
 }
 
-/** Level 2 recall/flashcard scheduling: a second public capability flag, default off like the backend. */
+/** Level 2 recall/flashcard scheduling: an independent public capability flag, default off like the backend. */
 export function behavioralV2RecallEnabled(): boolean {
    return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_RECALL_ENABLED === "true";
+}
+
+/** Level 2 in-app weekly check-in capability: an independent public capability flag, default off like the backend. */
+export function behavioralV2CheckInEnabled(): boolean {
+   return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_CHECK_IN_ENABLED === "true";
 }

@@ -4,6 +4,7 @@ import graphOutSample from "./graphout-sample.json";
 import { createBehavioralClient } from "./client";
 import { coverageOf, deletionImpact, groundingGaps, isGrounded, isStale, prepFacts, readiness } from "./derive";
 import { createFakeBehavioralApi } from "./fake";
+import { isCheckInState } from "./guards";
 import { sampleGraph } from "./fixture";
 import { GENERAL_COMPETENCIES, stemOf } from "./competencies";
 import type { Graph, ImportBatch } from "./types";
@@ -347,6 +348,85 @@ describe("Behavioral V2 client over the fake", () => {
       const reloaded = createFakeBehavioralApi({ initial: first.snapshot(), initialImportBatches: saved });
       const c2 = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: reloaded.fetch });
       expect(ok(await c2.listImports()).map((row) => row.id)).toEqual([created.batch.id]);
+   });
+
+
+
+   it("rejects inconsistent check-in state envelopes", () => {
+      const preference = {
+         id: "chk",
+         cadence: "weekly",
+         weekday: 1,
+         last_prompted_at: null,
+         snoozed_until: null,
+         version: 1,
+         created_at: "2026-01-06T09:00:00Z",
+         updated_at: "2026-01-06T09:00:00Z",
+      };
+      expect(isCheckInState({ preference, due: true, active: false, prompt: null })).toBe(true);
+      expect(isCheckInState({ preference, due: false, active: true, prompt: null })).toBe(false);
+      expect(isCheckInState({ preference, due: false, active: false, prompt: { experience_id: null, text: "x" } })).toBe(false);
+   });
+
+   it("runs the weekly check-in lifecycle without storing the answer or outcome", async () => {
+      const { client, api } = setup(sampleGraph());
+      const weekday = (new Date().getUTCDay() + 6) % 7;
+      const initial = ok(await client.getCheckIn());
+      expect(initial).toEqual({ preference: null, due: false, active: false, prompt: null });
+
+      const created = ok(await client.createCheckIn({ weekday }));
+      expect(created).toMatchObject({ cadence: "weekly", weekday, version: 1, last_prompted_at: null });
+      expect(await client.createCheckIn({ weekday })).toMatchObject({ status: "invalid" });
+      const due = ok(await client.getCheckIn());
+      expect(due).toMatchObject({ due: true, active: false, prompt: null });
+
+      const exp = api.snapshot().experiences.find((row) => row.status === "active");
+      expect(exp).toBeDefined();
+      const before = await client.addClaim(exp!.id, { kind: "action", text: "Before activation.", provenance: "check_in" });
+      expect(before).toMatchObject({ status: "invalid" });
+
+      const activated = ok(await client.activateCheckInPrompt(1));
+      expect(activated.preference).toMatchObject({ version: 2 });
+      expect(activated.preference.last_prompted_at).not.toBeNull();
+      expect(activated.prompt.text).toContain("this week");
+      const active = ok(await client.getCheckIn());
+      expect(active).toMatchObject({ due: false, active: true, prompt: activated.prompt });
+
+      ok(await client.addClaim(exp!.id, { kind: "action", text: "I reduced the retry backlog.", provenance: "check_in", source_excerpt: "I reduced the retry backlog." }));
+      const saved = api.snapshot().claims.at(-1);
+      expect(saved).toMatchObject({ status: "suggested", provenance: "check_in", source_excerpt: "I reduced the retry backlog." });
+
+      const skipped = ok(await client.skipCheckIn(2));
+      expect(skipped).toMatchObject({ version: 3 });
+      expect(skipped.snoozed_until).not.toBeNull();
+      expect(ok(await client.getCheckIn())).toMatchObject({ due: false, active: false, prompt: null });
+      expect(await client.addClaim(exp!.id, { kind: "action", text: "After skip.", provenance: "check_in" })).toMatchObject({ status: "invalid" });
+
+      const doc = ok(await client.exportJson()) as unknown as { behavioral_v2: { check_in_preferences: unknown[] } };
+      expect(doc.behavioral_v2.check_in_preferences).toHaveLength(1);
+      expect(JSON.stringify(doc.behavioral_v2.check_in_preferences)).not.toContain("What changed this week");
+   });
+
+   it("updates, resets and derives a generic check-in prompt; delete-all clears only metadata", async () => {
+      const { client, api } = setup();
+      const weekday = (new Date().getUTCDay() + 6) % 7;
+      ok(await client.createCheckIn({ weekday }));
+      const updated = ok(await client.updateCheckIn({ cadence: "off", weekday, expected_version: 1 }));
+      expect(updated).toMatchObject({ cadence: "off", version: 2 });
+      expect(ok(await client.getCheckIn())).toMatchObject({ due: false, active: false, prompt: null });
+      expect(await client.updateCheckIn({ cadence: "weekly", weekday, expected_version: 1 })).toEqual({ status: "conflict", currentVersion: 2 });
+
+      ok(await client.updateCheckIn({ cadence: "weekly", weekday, expected_version: 2 }));
+      const activated = ok(await client.activateCheckInPrompt(3));
+      expect(activated.prompt).toEqual({ experience_id: null, text: "What changed in your work this week? Name one action, result, or lesson in your own words." });
+
+      ok(await client.deleteCheckIn());
+      expect(ok(await client.getCheckIn()).preference).toBeNull();
+      expect(api.snapshotCheckIn()).toBeNull();
+
+      ok(await client.createCheckIn({ weekday }));
+      ok(await client.deleteAll());
+      expect(api.snapshotCheckIn()).toBeNull();
    });
 
    it("creates, derives, reviews, resets and exports recall scheduling without storing outcomes", async () => {

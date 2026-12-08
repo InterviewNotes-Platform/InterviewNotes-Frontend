@@ -20,6 +20,9 @@ import {
    type Mission,
    type MissionDetail,
    type MissionReadiness,
+   type CheckInPreference,
+   type CheckInPromptWrite,
+   type CheckInState,
    type RecallCard,
    type RecallOut,
    type RecallWriteOut,
@@ -179,6 +182,43 @@ export function isRecallOut(v: unknown): v is RecallOut {
 
 export function isRecallWriteOut(v: unknown): v is RecallWriteOut {
    return isRecord(v) && isRecallCard(v.card) && isStoryRehearsal(v.rehearsal);
+}
+
+
+export function isCheckInPreference(v: unknown): v is CheckInPreference {
+   return (
+      isRecord(v) &&
+      isString(v.id) &&
+      (v.cadence === "off" || v.cadence === "weekly") &&
+      typeof v.weekday === "number" &&
+      Number.isInteger(v.weekday) &&
+      v.weekday >= 0 &&
+      v.weekday <= 6 &&
+      isNullableString(v.last_prompted_at) &&
+      isNullableString(v.snoozed_until) &&
+      isVersion(v.version) &&
+      isString(v.created_at) &&
+      isString(v.updated_at)
+   );
+}
+
+function isCheckInPrompt(v: unknown) {
+   return isRecord(v) && (v.experience_id === null || isString(v.experience_id)) && isString(v.text) && v.text.length > 0;
+}
+
+export function isCheckInState(v: unknown): v is CheckInState {
+   return (
+      isRecord(v) &&
+      (v.preference === null || isCheckInPreference(v.preference)) &&
+      typeof v.due === "boolean" &&
+      typeof v.active === "boolean" &&
+      (v.prompt === null || isCheckInPrompt(v.prompt)) &&
+      (v.active ? v.prompt !== null : v.prompt === null)
+   );
+}
+
+export function isCheckInPromptWrite(v: unknown): v is CheckInPromptWrite {
+   return isRecord(v) && isCheckInPreference(v.preference) && isCheckInPrompt(v.prompt);
 }
 
 export function isMission(v: unknown): v is Mission {
