@@ -1586,7 +1586,9 @@ try {
    console.error("the base URL is not a valid URL");
    process.exit(2);
 }
-for (const url of [config.base, config.api].filter(URL.canParse)) secrets.push(...[new URL(url).username, new URL(url).password].filter(Boolean));
+const credentialUrls = [baseUrl];
+if (URL.canParse(config.api)) credentialUrls.push(new URL(config.api));
+for (const url of credentialUrls) secrets.push(...[url.username, url.password].filter(Boolean));
 try {
    config.headers = runtimeHeaders();
 } catch (error) {

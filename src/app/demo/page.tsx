@@ -39,16 +39,16 @@ export default function DemoPage() {
 
                     {/* Green Success Callout */}
                     <Tip type="success">
-                        It's ok to have simple APIs from the start that you evolve as your design progresses. As always, just
-                        communicate, "Here is a simple API to start, but as we get into the design, we'll likely need to evolve
-                        this to handle more complex scenarios."
+                        It&apos;s ok to have simple APIs from the start that you evolve as your design progresses. As always, just
+                        communicate, &quot;Here is a simple API to start, but as we get into the design, we&apos;ll likely need to evolve
+                        this to handle more complex scenarios.&quot;
                     </Tip>
 
                     {/* Red Danger Callout */}
                     <Tip type="danger">
-                        Adding features that are out of scope is a "nice to have". It shows product thinking and gives your
+                        Adding features that are out of scope is a &quot;nice to have&quot;. It shows product thinking and gives your
                         interviewer a chance to help you reprioritize based on what they want to see in the interview. That
-                        said, it's very much a nice to have. If additional features are not coming to you quickly, don't waste
+                        said, it&apos;s very much a nice to have. If additional features are not coming to you quickly, don&apos;t waste
                         your time and move on.
                     </Tip>
 
@@ -82,7 +82,7 @@ export default function DemoPage() {
                             This approach uses seat status flags combined with expiration timestamps and a cron job for cleanup:
                         </p>
                         <ul className="list-disc pl-5 space-y-1">
-                            <li>Mark seats as "reserved" with a timestamp</li>
+                            <li>Mark seats as &quot;reserved&quot; with a timestamp</li>
                             <li>Run periodic cron jobs to release expired reservations</li>
                             <li>Better scalability than pessimistic locking</li>
                             <li>No database locks required</li>
