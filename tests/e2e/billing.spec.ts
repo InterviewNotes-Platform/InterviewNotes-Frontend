@@ -1,3 +1,5 @@
+import AxeBuilder from "@axe-core/playwright";
+import type { Locator, Page } from "@playwright/test";
 import { BILLING_API_ORIGIN, expect, test } from "./catalog/harness";
 
 // P8 billing account UX: the browser receives only hosted Stripe URLs and a minimal local export. These tests use the
@@ -52,3 +54,43 @@ test("portal failure is an ambiguous management error, never a payment-state cla
    await expect(page.getByText("Premium is active")).toBeVisible();
    await expect(page.getByText(/payment did not complete/i)).toHaveCount(0);
 });
+
+const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
+
+async function tabTo(page: Page, locator: Locator) {
+   for (let index = 0; index < 80; index++) {
+      if (await locator.evaluate((element) => element === document.activeElement).catch(() => false)) return;
+      await page.keyboard.press("Tab");
+   }
+   throw new Error("control was not reachable by keyboard within 80 Tab stops");
+}
+
+test("billing management actions are reachable by keyboard in order", async ({ page, request }) => {
+   await activeAnnual(request);
+   await page.goto("/account/billing");
+   const manage = page.getByRole("button", { name: "Manage billing" });
+   const exportButton = page.getByRole("button", { name: "Download billing history" });
+   await expect(manage).toBeVisible();
+
+   await tabTo(page, manage);
+   await expect(manage).toBeFocused();
+   await page.keyboard.press("Tab");
+   await expect(exportButton).toBeFocused();
+});
+
+for (const colorScheme of ["light", "dark"] as const) {
+   for (const width of [390, 768, 1440]) {
+      test.describe(`active billing account, ${colorScheme} at ${width}px`, () => {
+         test.use({ colorScheme, viewport: { width, height: 900 } });
+
+         test("has no WCAG A or AA violation and no horizontal overflow", async ({ page, request }) => {
+            await activeAnnual(request);
+            await page.goto("/account/billing");
+            await expect(page.getByRole("button", { name: "Manage billing" })).toBeVisible();
+            const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+            expect(violations.map(({ id, nodes }) => `${id} on ${nodes.length} node(s)`)).toEqual([]);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+         });
+      });
+   }
+}

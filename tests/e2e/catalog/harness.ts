@@ -68,6 +68,15 @@ export const LESSON_API_PORT = 3126;
 export const LESSON_ORIGIN = `http://localhost:${LESSON_PORT}`;
 export const LESSON_API_ORIGIN = `http://127.0.0.1:${LESSON_API_PORT}`;
 
+/** The purchase-enabled build and its private browser-facing billing/server-only catalog doubles. Only billing checkout regression tests use them. */
+export const PURCHASE_BILLING_API_PORT = 3127;
+export const PURCHASE_PORT = 3128;
+export const PURCHASE_CATALOG_PORT = 3129;
+export const PURCHASE_DIST = ".next-purchase";
+export const PURCHASE_ORIGIN = `http://localhost:${PURCHASE_PORT}`;
+export const PURCHASE_BILLING_API_ORIGIN = `http://127.0.0.1:${PURCHASE_BILLING_API_PORT}`;
+export const PURCHASE_CATALOG_ORIGIN = `http://127.0.0.1:${PURCHASE_CATALOG_PORT}`;
+
 /** The production build served again against a private API double that knows the homepage's free chapter; only journeys.spec.ts uses it. */
 export const JOURNEY_API_PORT = 3111;
 export const JOURNEY_PORT = 3112;
@@ -93,7 +102,7 @@ export const REJECTED_TOKEN = "e2e-synthetic-rejected-token-fedcba9876543210";
 export const EMPTY_TOKEN = "e2e-synthetic-empty-token-0f1e2d3c4b5a69788796";
 export const LESSON_PREVIEW_TOKEN = "e2e-synthetic-lesson-preview-token-9d8c7b6a5f4e3d2c";
 const PREVIEW_TOKENS = [PREVIEW_TOKEN, REJECTED_TOKEN, EMPTY_TOKEN, LESSON_PREVIEW_TOKEN];
-const SERVER_ONLY_ORIGINS = [FAKE_API_ORIGIN, PREVIEW_API_ORIGIN, ISOLATED_API_ORIGIN, FAULT_API_ORIGIN, COLD_API_ORIGIN, JOURNEY_API_ORIGIN, READER_CATALOG_ORIGIN, LESSON_API_ORIGIN];
+const SERVER_ONLY_ORIGINS = [FAKE_API_ORIGIN, PREVIEW_API_ORIGIN, ISOLATED_API_ORIGIN, FAULT_API_ORIGIN, COLD_API_ORIGIN, JOURNEY_API_ORIGIN, READER_CATALOG_ORIGIN, LESSON_API_ORIGIN, PURCHASE_CATALOG_ORIGIN];
 
 /** Present only in premium bodies/sections of fixture.json; every canary is registered in tests/leak. */
 export const CANARY = CATALOG_CANARY;
