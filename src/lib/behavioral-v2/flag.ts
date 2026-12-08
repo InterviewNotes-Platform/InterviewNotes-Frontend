@@ -27,3 +27,13 @@ export function behavioralV2TextMockEnabled(): boolean {
 export function behavioralV2JdFitEnabled(): boolean {
    return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_JD_FIT_ENABLED === "true";
 }
+
+/** Level 2 résumé/profile-text import: a second public capability flag, default off like the backend. */
+export function behavioralV2ImportEnabled(): boolean {
+   return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_IMPORT_ENABLED === "true";
+}
+
+/** Level 2 recall/flashcard scheduling: a second public capability flag, default off like the backend. */
+export function behavioralV2RecallEnabled(): boolean {
+   return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_RECALL_ENABLED === "true";
+}

@@ -130,6 +130,12 @@ describe("linking and unlinking", () => {
       expect((await readAnswer(answer.id)).story_ids).toEqual([]);
       expect((await readStory(story.id)).version).toBe(1);
       expect((await readAnswer(answer.id)).version).toBe(1);
+
+      const select = screen.getByLabelText("Story to link");
+      const option = within(select).getByRole("option", { name: "Migration" }) as HTMLOptionElement;
+      fireEvent.change(select, { target: { value: option.value } });
+      fireEvent.click(linkButton());
+      expect(await screen.findByRole("link", { name: "Migration" })).toHaveAttribute("href", `/prepare/stories/${story.id}`);
    });
 
    it.each([

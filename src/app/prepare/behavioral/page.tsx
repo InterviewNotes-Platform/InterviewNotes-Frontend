@@ -4,7 +4,7 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { BehavioralWorkspace } from "@/components/behavioral-v2/BehavioralWorkspace";
 import { VIEWS, type View } from "@/components/behavioral-v2/views";
 import { behavioralCatalog } from "@/lib/behavioral-v2/catalog";
-import { behavioralV2Enabled, behavioralV2JdFitEnabled, behavioralV2MissionsEnabled, behavioralV2Source, behavioralV2TextMockEnabled } from "@/lib/behavioral-v2/flag";
+import { behavioralV2Enabled, behavioralV2ImportEnabled, behavioralV2JdFitEnabled, behavioralV2MissionsEnabled, behavioralV2RecallEnabled, behavioralV2Source, behavioralV2TextMockEnabled } from "@/lib/behavioral-v2/flag";
 import { prepEnabled } from "@/lib/prep-flag";
 import { hasSession } from "../hasSession";
 import { PREPARE_BEHAVIORAL_HREF } from "./href";
@@ -26,9 +26,10 @@ export default async function BehavioralPage({ searchParams }: { searchParams: P
     const source = behavioralV2Source();
     if (source === "api" && !(await hasSession())) redirect(`/login?redirect=${encodeURIComponent(PREPARE_BEHAVIORAL_HREF)}`);
     const missionsEnabled = behavioralV2MissionsEnabled();
+    const recallEnabled = behavioralV2RecallEnabled();
     const textMockEnabled = behavioralV2TextMockEnabled();
     const view = (await searchParams).view;
-    const initialView: View = VIEWS.find((v) => v === view && (v !== "missions" || missionsEnabled) && (v !== "practice" || textMockEnabled)) ?? "timeline";
+    const initialView: View = VIEWS.find((v) => v === view && (v !== "missions" || missionsEnabled) && (v !== "recall" || recallEnabled) && (v !== "practice" || textMockEnabled)) ?? "timeline";
     const { competencies, questions, questionsReadable } = await behavioralCatalog();
 
     return (
@@ -54,6 +55,8 @@ export default async function BehavioralPage({ searchParams }: { searchParams: P
                     questions={questions}
                     questionsReadable={questionsReadable}
                     jdFitEnabled={behavioralV2JdFitEnabled()}
+                    importEnabled={behavioralV2ImportEnabled()}
+                    recallEnabled={recallEnabled}
                     initialView={initialView}
                     missionsEnabled={missionsEnabled}
                     textMockEnabled={textMockEnabled}

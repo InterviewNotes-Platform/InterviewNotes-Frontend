@@ -103,6 +103,79 @@ export function fakeMapping(body: Body): Outcome {
    return { ok: { action: "map_competency", result: { mappings: mappings.slice(0, 10), missing: mappings.length ? [] : ["No fact shows a competency signal yet."] } } };
 }
 
+const IMPORT_ACTION_WORDS = ["led", "built", "created", "designed", "implemented", "coordinated", "migrated", "launched", "delivered", "improved", "reduced", "increased", "saved", "owned", "managed", "maintained", "mentored", "monitored", "partnered", "analyzed", "developed", "optimized", "refactored", "resolved", "supported", "tested", "wrote", "deployed", "automated", "negotiated"];
+const IMPORT_RESULT_WORDS = ["improved", "reduced", "increased", "dropped", "saved", "delivered", "shipped", "launched", "recovered", "percent"];
+const importEscape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const IMPORT_WORD = /[\w&'-]+/g;
+const IMPORT_CUT_NUMBER = /\d+(?:[.,:]\d+)*(?:[^\W\d_]+|%|[-/][^\W\d_]+)*/g;
+
+/** The backend fake's safe excerpt cut: never end inside a number or capitalized name. */
+function importCut(text: string, limit: number): string {
+   if (text.length <= limit) return text;
+   let end = limit;
+   for (;;) {
+      let adjusted = end;
+      for (const match of text.matchAll(IMPORT_WORD)) {
+         const start = match.index ?? 0;
+         if (start >= end) break;
+         if (start < end && end < start + match[0].length && /[A-Z]/.test(match[0])) adjusted = Math.min(adjusted, start);
+      }
+      for (const match of text.matchAll(IMPORT_CUT_NUMBER)) {
+         const start = match.index ?? 0;
+         if (start >= end) break;
+         if (start < end && end < start + match[0].length) adjusted = Math.min(adjusted, start);
+      }
+      if (adjusted === end) return text.slice(0, end).trimEnd();
+      end = adjusted;
+   }
+}
+
+const IMPORT_SECTION_HEADINGS = new Set(["awards", "certifications", "contact", "education", "employment", "experience", "projects", "references", "skills", "summary", "work experience"]);
+const IMPORT_CONTACT = /@|\b\d{3}[-. )]?\d{3}[-. ]?\d{4}\b/i;
+const IMPORT_TARGET = /^\W*(?:target|goal|objective|aim)\b|\b(?:target|goal|objective|aim)\s+(?:is|was|remains)\s+to\b|\bplan\s+to\b|\bplan\s+on\s+\w+ing\b|\bplan\s+for\s+(?:(?:a|an|the)\s+)?\d+(?:\.\d+)?\s*(?:percent\b|%)|^\W*plan\s+(?:to|for|on)\b|\b(?:plans|planned)\s+to\b|\b(?:is|are|am|was|were)\s+(?:planned|projected|expected)\s+(?:to|for|at|by)\b|^\W*(?:projected|expected)\b|^\W*(?:the|our)\s+(?:projected|expected)\s+(?:savings|increase|growth|revenue|sales|costs?)\b/i;
+const IMPORT_FUTURE_CONDITION = /\b(?:once|after|when|whenever|if|as soon as)\b/i;
+const IMPORT_COMPLETED_WORK = /\b(?:led|built|created|designed|implemented|coordinated|migrated|launched|delivered|improved|reduced|increased|saved|owned|managed|maintained|mentored|monitored|partnered|analyzed|developed|optimized|refactored|resolved|supported|tested|wrote|deployed|automated|negotiated|achieved|met|exceeded|completed)\b/i;
+const IMPORT_URL_ONLY = /^\W*(?:https?:\/\/|www\.)\S+\W*$/i;
+const IMPORT_ROLE_WORDS = ["responsible", "accountable", "ownership", "owned"];
+const IMPORT_FIRST_WORD = /^(?:\W*(?:\d+[.)]|[①-⑳]))?\W*([a-z0-9]+(?:['-][a-z0-9]+)?)/;
+
+/** Conservative fake extraction: omit contact/header material and plans rather than calling them career facts. */
+function importCandidate(sentence: string): boolean {
+   const stripped = sentence.trim().replace(/:$/, "");
+   const lower = stripped.toLowerCase();
+   const target = IMPORT_TARGET.exec(stripped);
+   if (IMPORT_SECTION_HEADINGS.has(lower) || IMPORT_CONTACT.test(stripped) || IMPORT_URL_ONLY.test(stripped)) return false;
+   if (target !== null) {
+      const prefix = stripped.slice(0, target.index);
+      if (!IMPORT_COMPLETED_WORK.test(prefix) || IMPORT_FUTURE_CONDITION.test(prefix)) return false;
+   }
+   const first = IMPORT_FIRST_WORD.exec(lower)?.[1];
+   return /\bi\b/.test(lower) || (first !== undefined && IMPORT_ACTION_WORDS.includes(first)) || IMPORT_RESULT_WORDS.some((word) => new RegExp(`\\b${importEscape(word)}\\b`).test(lower)) || IMPORT_ROLE_WORDS.some((word) => lower.includes(word));
+}
+
+/** Résumé/profile extraction mirrored from the backend deterministic fake: extractive candidates only, never inferred facts. */
+export function fakeResumeImportText(text: string): { claims: { kind: ClaimKind; text: string; source_excerpt: string }[]; missing: string[] } {
+   const candidates = sentences(text).filter(importCandidate);
+   const claims = candidates
+      .slice(0, 10)
+      .map((sentence) => {
+         const lower = sentence.toLowerCase();
+         const first = IMPORT_FIRST_WORD.exec(lower)?.[1];
+         const kind: ClaimKind = IMPORT_RESULT_WORDS.some((word) => new RegExp(`\\b${importEscape(word)}\\b`).test(lower))
+            ? "result"
+            : /\bi\b/.test(lower) || (first !== undefined && IMPORT_ACTION_WORDS.includes(first))
+              ? "action"
+              : "responsibility";
+         return { kind, text: importCut(sentence, 2000), source_excerpt: importCut(sentence, 200) };
+      })
+      .filter((claim) => claim.text && claim.source_excerpt);
+   const missing: string[] = [];
+   if (candidates.length > 10) missing.push("Only the first ten import segments were extracted; paste the remaining segments separately.");
+   if (!claims.some((claim) => claim.kind === "result")) missing.push("What changed because of this work, and how do you know?");
+   if (!claims.some((claim) => claim.kind === "action")) missing.push("What did you do yourself, in your own words?");
+   return { claims, missing };
+}
+
 const escapeRe = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const RESULT_WORDS = ["improved", "reduced", "increased", "dropped", "saved", "delivered", "shipped", "launched", "recovered", "percent"];
 const SITUATION_WORDS = ["when", "where", "team", "project", "incident", "context", "because"];
@@ -186,7 +259,6 @@ export function fakeMockDebrief(body: Body): Outcome {
    });
    return { ok: { action: "mock_debrief", result: { strengths, missing, suggested_claims } } };
 }
-
 /** General-taxonomy keyword signals mirrored from the backend deterministic fake. */
 const JD_SIGNALS: [string, string[]][] = [
    ["ownership", ["owned", "ownership", "accountable", "own"]],

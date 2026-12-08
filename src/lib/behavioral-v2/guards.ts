@@ -5,6 +5,8 @@ import {
    CLAIM_STATUSES,
    EXPERIENCE_KINDS,
    FRAMEWORKS,
+   IMPORT_SOURCES,
+   REHEARSAL_STATUSES,
    MISSION_STATUSES,
    PROVENANCES,
    SENSITIVITIES,
@@ -13,11 +15,17 @@ import {
    type CoverageOut,
    type GraphOut,
    type GraphOutStory,
+   type ImportBatch,
+   type ImportCreated,
    type Mission,
    type MissionDetail,
    type MissionReadiness,
    type PracticeSession,
    type PracticeTurn,
+   type RecallCard,
+   type RecallOut,
+   type RecallWriteOut,
+   type StoryRehearsal,
    type Experience,
    type Graph,
    type StoryClaim,
@@ -93,6 +101,87 @@ const isReadiness = (v: unknown): v is MissionReadiness =>
    (v.status === "covered" || v.status === "thin" || v.status === "gap") &&
    Array.isArray(v.story_ids) &&
    v.story_ids.every(isString);
+
+export function isImportBatch(v: unknown): v is ImportBatch {
+   return (
+      isRecord(v) &&
+      isString(v.id) &&
+      oneOf(IMPORT_SOURCES)(v.source) &&
+      (v.status === "processing" || v.status === "completed" || v.status === "failed") &&
+      typeof v.claim_count === "number" &&
+      Number.isInteger(v.claim_count) &&
+      v.claim_count >= 0 &&
+      isVersion(v.version) &&
+      isString(v.created_at) &&
+      isString(v.updated_at)
+   );
+}
+
+export function isImportCreated(v: unknown): v is ImportCreated {
+   return isRecord(v) && isImportBatch(v.batch) && Array.isArray(v.claims) && v.claims.every(isClaim) && Array.isArray(v.missing) && v.missing.every(isString);
+}
+
+export function isStoryRehearsal(v: unknown): v is StoryRehearsal {
+   return (
+      isRecord(v) &&
+      isString(v.id) &&
+      isString(v.story_id) &&
+      oneOf(REHEARSAL_STATUSES)(v.status) &&
+      isNullableString(v.last_rehearsed_at) &&
+      typeof v.rehearsal_count === "number" &&
+      Number.isInteger(v.rehearsal_count) &&
+      v.rehearsal_count >= 0 &&
+      (v.rehearsal_count === 0) === (v.last_rehearsed_at === null) &&
+      isVersion(v.version) &&
+      isString(v.created_at) &&
+      isString(v.updated_at)
+   );
+}
+
+export function isRecallCard(v: unknown): v is RecallCard {
+   return (
+      isRecord(v) &&
+      isString(v.id) &&
+      isString(v.story_id) &&
+      isDate(v.due_on) &&
+      typeof v.interval_days === "number" &&
+      Number.isInteger(v.interval_days) &&
+      v.interval_days >= 1 &&
+      v.interval_days <= 365 &&
+      typeof v.ease === "number" &&
+      v.ease >= 1.3 &&
+      v.ease <= 3.3 &&
+      isVersion(v.version) &&
+      isString(v.created_at) &&
+      isString(v.updated_at)
+   );
+}
+
+function isRecallPrompt(v: unknown) {
+   if (!isRecord(v) || !isString(v.text)) return false;
+   if (v.kind === "story") return true;
+   return v.kind === "question" && isString(v.content_id) && isString(v.question_id);
+}
+
+export function isRecallOut(v: unknown): v is RecallOut {
+   return (
+      isRecord(v) &&
+      isRecallCard(v.card) &&
+      (v.rehearsal === null || (isStoryRehearsal(v.rehearsal) && v.rehearsal.story_id === v.card.story_id)) &&
+      isRecord(v.story) &&
+      isString(v.story.id) &&
+      isString(v.story.title) &&
+      isString(v.story.framework) &&
+      v.story.id === v.card.story_id &&
+      Array.isArray(v.prompts) &&
+      v.prompts.length > 0 &&
+      v.prompts.every(isRecallPrompt)
+   );
+}
+
+export function isRecallWriteOut(v: unknown): v is RecallWriteOut {
+   return isRecord(v) && isRecallCard(v.card) && isStoryRehearsal(v.rehearsal);
+}
 
 export function isMission(v: unknown): v is Mission {
    return (
