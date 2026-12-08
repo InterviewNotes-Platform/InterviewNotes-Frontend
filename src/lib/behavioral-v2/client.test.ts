@@ -354,7 +354,7 @@ describe("Behavioral V2 client over the fake", () => {
          await client.createImport({
             experience_id: exp.id,
             source: "resume_text",
-            text: "https://github.com/example\nMaintained production services.\nReduced latency below the target by 40 percent.\nLaunched https://example.com after the migration.",
+            text: "https://github.com/example\nMaintained production services.\nReduced latency below the target by 40 percent.\nLaunched https://example.com after the migration.\n- Target: reduce latency by another 20 percent.",
          }),
       );
 

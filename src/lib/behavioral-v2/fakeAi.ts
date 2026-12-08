@@ -132,7 +132,7 @@ function importCut(text: string, limit: number): string {
 
 const IMPORT_SECTION_HEADINGS = new Set(["awards", "certifications", "contact", "education", "employment", "experience", "projects", "references", "skills", "summary", "work experience"]);
 const IMPORT_CONTACT = /@|\b\d{3}[-. )]?\d{3}[-. ]?\d{4}\b/i;
-const IMPORT_TARGET = /^(?:target|goal|objective|aim)\b|\b(?:planned|projected|expected)\b/i;
+const IMPORT_TARGET = /^\W*(?:target|goal|objective|aim)\b|\b(?:planned|projected|expected)\b/i;
 const IMPORT_ROLE_WORDS = ["responsible", "accountable", "ownership", "owned"];
 
 /** Conservative fake extraction: omit contact/header material and plans rather than calling them career facts. */
