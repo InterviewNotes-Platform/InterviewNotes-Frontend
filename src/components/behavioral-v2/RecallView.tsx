@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import type { BehavioralClient } from "@/lib/behavioral-v2/client";
+import { nextRecallSchedule } from "@/lib/behavioral-v2/recallSchedule";
 import type { Graph, RecallOut, RecallOutcome, RehearsalStatus } from "@/lib/behavioral-v2/types";
 import { cn } from "@/lib/utils";
 import { dateLabel, failureText, PANEL, SELECT } from "./ui";
@@ -16,11 +17,11 @@ type Props = {
    actions: GraphActions;
 };
 
-const OUTCOMES: { outcome: RecallOutcome; label: string; hint: string }[] = [
-   { outcome: "again", label: "Again", hint: "tomorrow" },
-   { outcome: "hard", label: "Hard", hint: "shorter gap" },
-   { outcome: "good", label: "Good", hint: "normal gap" },
-   { outcome: "easy", label: "Easy", hint: "confident recall" },
+const OUTCOMES: { outcome: RecallOutcome; label: string }[] = [
+   { outcome: "again", label: "Again" },
+   { outcome: "hard", label: "Hard" },
+   { outcome: "good", label: "Good" },
+   { outcome: "easy", label: "Easy" },
 ];
 
 const STATUS_LABEL: Record<RehearsalStatus, string> = {
@@ -246,12 +247,17 @@ export function RecallView({ graph, client, actions }: Props) {
                         <div className="space-y-3">
                            <p className="text-sm font-medium">How well did you recall it?</p>
                            <div className="grid gap-2 sm:grid-cols-4">
-                              {OUTCOMES.map(({ outcome, label, hint }) => (
-                                 <Button key={outcome} type="button" variant={outcome === "good" ? "default" : "outline"} disabled={actions.busy} onClick={() => void review(outcome)}>
-                                    <span>{label}</span>
-                                    <span className="text-xs">{hint}</span>
-                                 </Button>
-                              ))}
+                              {OUTCOMES.map(({ outcome, label }) => {
+                                 const [interval] = nextRecallSchedule(current.card.interval_days, current.card.ease, outcome);
+                                 return (
+                                    <Button key={outcome} type="button" variant={outcome === "good" ? "default" : "outline"} disabled={actions.busy} aria-label={`${label}: next review in ${interval} ${interval === 1 ? "day" : "days"}`} onClick={() => void review(outcome)}>
+                                       <span>{label}</span>
+                                       <span className="text-xs">
+                                          in {interval} {interval === 1 ? "day" : "days"}
+                                       </span>
+                                    </Button>
+                                 );
+                              })}
                            </div>
                         </div>
                      )}

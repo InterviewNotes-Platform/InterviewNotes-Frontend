@@ -515,6 +515,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
 
       await click(screen.getByRole("button", { name: "Show story" }));
       expect(screen.getByText("Your story")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Good: next review in 3 days" })).toBeInTheDocument();
       await click(screen.getByRole("button", { name: /Good/ }));
       expect(await screen.findAllByText(/every 3 days/)).not.toHaveLength(0);
       expect(api.snapshotRecall().cards[0]).toMatchObject({ interval_days: 3, ease: 2.5, version: 2 });
