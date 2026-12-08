@@ -953,6 +953,27 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(window.localStorage.getItem(`${STORAGE_KEY}:promotion`)).toBeNull();
    });
 
+   it("clears a generated promotion packet when delete-all changes the graph", async () => {
+      mount(sampleGraph(), "fake", false, { promotionEnabled: true });
+      await click(await screen.findByRole("tab", { name: /Promotion/ }));
+
+      type(screen.getByLabelText(/^Criterion/), "Mentors engineers");
+      type(screen.getByLabelText(/^Level/), "Senior");
+      await click(screen.getByRole("button", { name: "Add criterion" }));
+      expect(await screen.findByRole("heading", { name: "Mentors engineers" })).toBeInTheDocument();
+      type(screen.getByLabelText("Link evidence"), "clm-s1");
+      await click(screen.getByRole("button", { name: "Link evidence" }));
+      await click(screen.getByRole("button", { name: "Generate packet" }));
+      expect(await screen.findByText(/Promotion evidence packet/)).toBeInTheDocument();
+      expect(document.querySelector("pre")?.textContent).toContain("I owned the cut-over plan");
+
+      type(screen.getByLabelText('Type "delete" to confirm'), "delete");
+      await click(screen.getByRole("button", { name: "Delete all" }));
+      expect(await screen.findByText("Everything in this local preview was deleted.")).toBeInTheDocument();
+      expect(document.querySelector("pre")).toBeNull();
+      expect(screen.queryByText(/Promotion evidence packet/)).toBeNull();
+   });
+
    it("keeps the promotion tab hidden unless its capability flag is enabled", async () => {
       mount(sampleGraph());
       await screen.findByRole("tab", { name: /Timeline/ });

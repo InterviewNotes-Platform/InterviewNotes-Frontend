@@ -260,7 +260,7 @@ export function BehavioralWorkspace(props: Props) {
 }
 
 function Workspace({ client, source, competencies, questions, questionsReadable = true, jdFitEnabled = false, importEnabled = false, recallEnabled = false, checkInEnabled = false, promotionEnabled = false, initialView = "timeline", missionsEnabled = false, textMockEnabled = false, voiceEnabled = false, onReset }: Props & { client: BehavioralClient; onReset?: (sample: boolean) => void }) {
-   const { graph, loadError, notice, busy, run, announce } = useBehavioralGraph(client);
+   const { graph, loadError, notice, busy, run, announce, revision } = useBehavioralGraph(client);
    const actions = useMemo(() => ({ run, busy, announce }), [run, busy, announce]);
    const views = VIEWS.filter((v) => (missionsEnabled || v !== "missions") && (recallEnabled || v !== "recall") && (textMockEnabled || v !== "practice") && (checkInEnabled || v !== "checkin") && (promotionEnabled || v !== "promotion")) as View[];
    const initialAllowed = (initialView !== "missions" || missionsEnabled) && (initialView !== "recall" || recallEnabled) && (initialView !== "practice" || textMockEnabled) && (initialView !== "checkin" || checkInEnabled) && (initialView !== "promotion" || promotionEnabled);
@@ -402,7 +402,7 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
             ) : view === "recall" ? (
                <RecallView graph={graph} client={client} actions={actions} />
             ) : view === "promotion" ? (
-               <PromotionView graph={graph} client={client} actions={actions} />
+               <PromotionView graph={graph} graphRevision={revision} client={client} actions={actions} />
             ) : view === "readiness" ? (
                <ReadinessView
                   graph={graph}

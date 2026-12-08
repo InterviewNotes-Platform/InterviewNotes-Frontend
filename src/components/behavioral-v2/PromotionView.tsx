@@ -13,6 +13,7 @@ import type { GraphActions } from "./useBehavioralGraph";
 
 type Props = {
    graph: Graph;
+   graphRevision: number;
    client: BehavioralClient;
    actions: GraphActions;
 };
@@ -26,7 +27,7 @@ function claimOption(text: string) {
 }
 
 /** Level 3 Inside lens: criteria are user-entered, evidence rows are live links, and every artifact is copy-only. */
-export function PromotionView({ graph, client, actions }: Props) {
+export function PromotionView({ graph, graphRevision, client, actions }: Props) {
    const [readiness, setReadiness] = useState<PromotionReadiness | null>(null);
    const [loadError, setLoadError] = useState<string | null>(null);
    const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -41,6 +42,16 @@ export function PromotionView({ graph, client, actions }: Props) {
    const [includeSuggestionConfidential, setIncludeSuggestionConfidential] = useState(false);
    const [suggestions, setSuggestions] = useState<ProfileSuggestionResult | null>(null);
    const [copiedSurface, setCopiedSurface] = useState<"resume" | "linkedin" | null>(null);
+   const [artifactRevision, setArtifactRevision] = useState(graphRevision);
+
+   if (artifactRevision !== graphRevision) {
+      setArtifactRevision(graphRevision);
+      setPacket(null);
+      setPacketCopied(false);
+      setSuggestions(null);
+      setCopiedSurface(null);
+      setIncludeSuggestionConfidential(false);
+   }
 
    const reload = async () => {
       const result = await client.getPromotion();
