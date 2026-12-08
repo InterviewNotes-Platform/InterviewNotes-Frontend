@@ -347,7 +347,10 @@ function SessionDetail({
                </Button>
             </section>
          ) : (
-            <p className="text-muted-foreground text-sm">This session has the maximum of {MAX_TURNS} answers.</p>
+            <div className="space-y-3">
+               <p className="text-muted-foreground text-sm">This session has the maximum of {MAX_TURNS} answers.</p>
+               {session.mode === "voice" && voiceEnabled ? <VoiceRecorder client={client} sessionId={session.id} disabled={actions.busy || aiPending} recordingEnabled={false} /> : null}
+            </div>
          )}
 
          <section className={`${PANEL} space-y-4`} aria-labelledby="bv2-debrief">

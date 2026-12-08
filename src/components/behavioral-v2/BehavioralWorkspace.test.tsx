@@ -441,6 +441,27 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       );
    });
 
+   it("keeps voice consent withdrawal available when a voice session is full", async () => {
+      mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: true });
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
+      await click(screen.getByRole("button", { name: "Start session" }));
+      await click(await screen.findByRole("button", { name: "Accept voice consent" }));
+
+      for (let index = 1; index <= 10; index += 1) {
+         type(screen.getByLabelText(/^Prompt shown to you/), `Prompt ${index}`);
+         type(screen.getByLabelText(/Your answer/), `Typed answer ${index}.`);
+         await click(screen.getByRole("button", { name: "Add answer" }));
+         expect(await screen.findByText(`Typed answer ${index}.`)).toBeInTheDocument();
+      }
+
+      expect(await screen.findByText("This session has the maximum of 10 answers.")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Record answer" })).toBeNull();
+      const withdraw = await screen.findByRole("button", { name: "Withdraw voice consent" });
+      await click(withdraw);
+      await vi.waitFor(() => expect(screen.queryByRole("button", { name: "Withdraw voice consent" })).toBeNull());
+   });
+
    it("keeps the typed fallback usable when microphone permission is denied", async () => {
       Object.defineProperty(navigator, "mediaDevices", {
          configurable: true,

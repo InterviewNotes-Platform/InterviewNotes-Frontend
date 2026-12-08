@@ -10,14 +10,15 @@ type Props = {
    client: BehavioralClient;
    sessionId: string;
    disabled: boolean;
-   onTranscript: (transcript: string) => void;
+   onTranscript?: (transcript: string) => void;
+   recordingEnabled?: boolean;
 };
 
 type Phase = "idle" | "recording" | "processing";
 const FALLBACK = "The typed answer box remains fully usable.";
 
 /** Fake-only voice capture: a deliberate gesture, memory-only MediaRecorder clip, editable transcript, typed fallback. */
-export function VoiceRecorder({ client, sessionId, disabled, onTranscript }: Props) {
+export function VoiceRecorder({ client, sessionId, disabled, onTranscript, recordingEnabled = true }: Props) {
    const [consent, setConsent] = useState<VoiceConsentStatus | null>(null);
    const [loadError, setLoadError] = useState<string | null>(null);
    const [error, setError] = useState<string | null>(null);
@@ -80,7 +81,7 @@ export function VoiceRecorder({ client, sessionId, disabled, onTranscript }: Pro
             clip = null; // discard the browser-encoded audio before the network wait finishes
             const result = await client.transcribePracticeTurn(sessionId, wav);
             if (result.status === "ok") {
-               onTranscript(result.data.transcript);
+               onTranscript?.(result.data.transcript);
                setError(null);
             } else if (result.status === "unauthenticated") {
                setError(`Your session has ended. Sign in again, then try again. ${FALLBACK}`);
@@ -160,6 +161,7 @@ export function VoiceRecorder({ client, sessionId, disabled, onTranscript }: Pro
    if (!consent) return <p role="status" className="text-muted-foreground text-sm">Checking voice consent…</p>;
 
    if (!consent.accepted) {
+      if (!recordingEnabled) return null;
       return (
          <div className="space-y-3 rounded-xl border border-border p-3" role="group" aria-label="Voice consent">
             <div className="space-y-1">
@@ -184,6 +186,19 @@ export function VoiceRecorder({ client, sessionId, disabled, onTranscript }: Pro
                   {!consent.voice_available ? <span className="text-muted-foreground self-center text-sm">Voice is unavailable in this configuration. {FALLBACK}</span> : null}
                </div>
             )}
+         </div>
+      );
+   }
+
+   if (!recordingEnabled) {
+      return (
+         <div className="space-y-3 rounded-xl border border-border p-3" role="group" aria-label="Voice consent">
+            <div className="space-y-1">
+               <h4 className="font-semibold">Voice consent</h4>
+               <p className="text-muted-foreground text-sm">Voice consent remains active. This session is full, so no further recording is offered here.</p>
+            </div>
+            {error ? <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm">{error}</p> : null}
+            <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={() => void withdraw()}>Withdraw voice consent</Button>
          </div>
       );
    }
