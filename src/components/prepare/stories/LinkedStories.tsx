@@ -102,7 +102,12 @@ export function LinkedStories({ client, answerId, initialStoryIds }: Props) {
       if (result.status === "ok") {
          setEntries((was) => {
             const next = { ...was };
-            for (const id of result.data.story_ids) next[id] ??= { phase: "loading" };
+            for (const id of result.data.story_ids) {
+               if (!next[id]) {
+                  next[id] = { phase: "loading" };
+                  requested.current.delete(id);
+               }
+            }
             return next;
          });
          setLinked(result.data.story_ids);
@@ -125,6 +130,7 @@ export function LinkedStories({ client, answerId, initialStoryIds }: Props) {
       void run(
          () => client.linkStory(answerId, id),
          () => {
+            requested.current.delete(id);
             setEntries((was) => ({ ...was, [id]: { phase: "loading" } }));
             setLinked((was) => (was.includes(id) ? was : [...was, id]));
             setChosen("");
