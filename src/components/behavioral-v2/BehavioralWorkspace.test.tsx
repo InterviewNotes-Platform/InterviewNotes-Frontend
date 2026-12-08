@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { GENERAL_COMPETENCIES } from "@/lib/behavioral-v2/competencies";
 import { createBehavioralClient } from "@/lib/behavioral-v2/client";
@@ -951,6 +951,29 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(await screen.findByText("No criteria yet")).toBeInTheDocument();
       expect(api.snapshot().claims.length).toBeGreaterThan(0);
       expect(window.localStorage.getItem(`${STORAGE_KEY}:promotion`)).toBeNull();
+   });
+
+   it("defaults a new promotion criterion after the highest existing position", async () => {
+      mount(sampleGraph(), "fake", false, { promotionEnabled: true });
+      await click(await screen.findByRole("tab", { name: /Promotion/ }));
+
+      type(screen.getByLabelText(/^Criterion/), "Mentors engineers");
+      type(screen.getByLabelText(/^Level/), "Senior");
+      await click(screen.getByRole("button", { name: "Add criterion" }));
+      expect(await screen.findByRole("heading", { name: "Mentors engineers" })).toBeInTheDocument();
+
+      await waitFor(() => expect(screen.getByRole("button", { name: "Edit criterion" })).not.toBeDisabled());
+      await click(screen.getByRole("button", { name: "Edit criterion" }));
+      type(screen.getByLabelText(/^Position/), "4");
+      await click(screen.getByRole("button", { name: "Save criterion" }));
+      expect(await screen.findByText(/position 4/)).toBeInTheDocument();
+
+      expect(screen.getByLabelText(/^Position/)).toHaveValue("5");
+      type(screen.getByLabelText(/^Criterion/), "Sets technical direction");
+      type(screen.getByLabelText(/^Level/), "Staff");
+      await click(screen.getByRole("button", { name: "Add criterion" }));
+      expect(await screen.findByText(/Staff · position 5/)).toBeInTheDocument();
+      expect(screen.getByText(/Senior · position 4/)).toBeInTheDocument();
    });
 
    it("clears a generated promotion packet when delete-all changes the graph", async () => {

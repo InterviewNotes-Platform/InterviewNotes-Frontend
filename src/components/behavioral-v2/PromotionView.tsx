@@ -77,6 +77,7 @@ export function PromotionView({ graph, graphRevision, client, actions }: Props) 
    }, [client, graph]);
 
    const rows = readiness?.criteria ?? [];
+   const nextCriterionPosition = rows.length ? Math.max(...rows.map((row) => row.criterion.position)) + 1 : 0;
    const selected = rows.find((row) => row.criterion.id === selectedId) ?? rows[0] ?? null;
    const linked = new Set(selected?.evidence.map((row) => row.claim_id) ?? []);
    const evidenceChoices = graph.claims.filter((claim) => claim.status !== "rejected" && !linked.has(claim.id));
@@ -206,7 +207,7 @@ export function PromotionView({ graph, graphRevision, client, actions }: Props) 
                   recommendation or prediction.
                </p>
             </div>
-            <CriterionForm key={`${editing?.id ?? "new"}-${rows.length}`} editing={editing} busy={actions.busy} count={rows.length} onCancel={() => setEditing(null)} onCreate={addCriterion} onUpdate={updateCriterion} />
+            <CriterionForm key={`${editing?.id ?? "new"}-${rows.length}`} editing={editing} busy={actions.busy} count={nextCriterionPosition} onCancel={() => setEditing(null)} onCreate={addCriterion} onUpdate={updateCriterion} />
          </section>
 
          {!rows.length ? (
