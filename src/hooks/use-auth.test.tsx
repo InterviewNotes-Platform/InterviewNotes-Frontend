@@ -90,6 +90,30 @@ describe("useAuth", () => {
     });
 
 
+
+    it("does not write draft-owner storage when no Behavioral draft exists", async () => {
+        mocks.getSession.mockResolvedValue({ data: { session: { access_token: "token-1", user: USER } }, error: null });
+        mocks.getUser.mockResolvedValue({ data: { user: USER }, error: null });
+
+        const { result } = renderHook(() => useAuth());
+
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        expect(window.sessionStorage.getItem("interviewnotes.behavioral-v2.practice-draft-owner.v1")).toBeNull();
+    });
+
+    it("stores the draft owner only when a Behavioral draft is written", async () => {
+        mocks.getSession.mockResolvedValue({ data: { session: { access_token: "token-1", user: USER } }, error: null });
+        mocks.getUser.mockResolvedValue({ data: { user: USER }, error: null });
+        const { result } = renderHook(() => useAuth());
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        expect(window.sessionStorage.getItem("interviewnotes.behavioral-v2.practice-draft-owner.v1")).toBeNull();
+
+        const { writeAnswerDraft } = await import("@/components/behavioral-v2/practiceDrafts");
+        writeAnswerDraft("session-1", 0, { prompt: "prompt", answer: "answer", questionKey: "custom" });
+
+        expect(window.sessionStorage.getItem("interviewnotes.behavioral-v2.practice-draft-owner.v1")).toBe("user-1");
+    });
+
     it("clears an unowned Behavioral draft when an authenticated owner is first observed", async () => {
         seedDraft();
         mocks.getSession.mockResolvedValue({ data: { session: { access_token: "token-1", user: USER } }, error: null });
@@ -99,7 +123,7 @@ describe("useAuth", () => {
 
         await waitFor(() => expect(result.current.loading).toBe(false));
         expect(draftKeys()).toEqual([]);
-        expect(window.sessionStorage.getItem("interviewnotes.behavioral-v2.practice-draft-owner.v1")).toBe("user-1");
+        expect(window.sessionStorage.getItem("interviewnotes.behavioral-v2.practice-draft-owner.v1")).toBeNull();
     });
 
     it("clears Behavioral drafts after an OAuth owner switch across a reload", async () => {
@@ -115,7 +139,7 @@ describe("useAuth", () => {
 
         await waitFor(() => expect(result.current.loading).toBe(false));
         expect(draftKeys()).toEqual([]);
-        expect(window.sessionStorage.getItem("interviewnotes.behavioral-v2.practice-draft-owner.v1")).toBe("user-2");
+        expect(window.sessionStorage.getItem("interviewnotes.behavioral-v2.practice-draft-owner.v1")).toBeNull();
     });
 
 
@@ -177,6 +201,7 @@ describe("useAuth", () => {
         const { result } = renderHook(() => useAuth());
         await waitFor(() => expect(result.current.loading).toBe(false));
         seedDraft();
+        window.sessionStorage.setItem("interviewnotes.behavioral-v2.practice-draft-owner.v1", "user-1");
 
         act(() => listener?.("TOKEN_REFRESHED", { user: USER }));
 

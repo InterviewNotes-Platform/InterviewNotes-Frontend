@@ -3,6 +3,8 @@ export type StoredAnswerDraft = { prompt: string; answer: string; questionKey: s
 const DRAFT_PREFIX = "interviewnotes.behavioral-v2.practice-draft.v1";
 const DRAFT_OWNER_KEY = "interviewnotes.behavioral-v2.practice-draft-owner.v1";
 
+let currentOwner: string | null | undefined;
+
 export function answerDraftKey(sessionId: string, turnIndex: number) {
    return `${DRAFT_PREFIX}:${sessionId}:${turnIndex}`;
 }
@@ -21,11 +23,32 @@ export function readAnswerDraft(sessionId: string, turnIndex: number): StoredAns
    }
 }
 
+function hasAnswerDrafts() {
+   try {
+      for (let index = 0; index < window.sessionStorage.length; index += 1) {
+         const key = window.sessionStorage.key(index);
+         if (key?.startsWith(`${DRAFT_PREFIX}:`)) return true;
+      }
+   } catch {
+      // Storage blocked.
+   }
+   return false;
+}
+
+export function setPracticeDraftOwner(owner: string | null) {
+   currentOwner = owner;
+}
+
 export function writeAnswerDraft(sessionId: string, turnIndex: number, draft: StoredAnswerDraft) {
    try {
       const key = answerDraftKey(sessionId, turnIndex);
-      if (!draft.prompt && !draft.answer) window.sessionStorage.removeItem(key);
-      else window.sessionStorage.setItem(key, JSON.stringify(draft));
+      if (!draft.prompt && !draft.answer) {
+         window.sessionStorage.removeItem(key);
+         if (!hasAnswerDrafts()) clearPracticeDraftOwner();
+      } else {
+         window.sessionStorage.setItem(key, JSON.stringify(draft));
+         if (currentOwner) writePracticeDraftOwner(currentOwner);
+      }
    } catch {
       // Storage blocked: the server transcript still protects submitted answers.
    }
@@ -34,6 +57,7 @@ export function writeAnswerDraft(sessionId: string, turnIndex: number, draft: St
 export function clearAnswerDraft(sessionId: string, turnIndex: number) {
    try {
       window.sessionStorage.removeItem(answerDraftKey(sessionId, turnIndex));
+      if (!hasAnswerDrafts()) clearPracticeDraftOwner();
    } catch {
       // Storage blocked.
    }
@@ -46,6 +70,7 @@ export function clearAnswerDrafts(sessionId: string) {
          const key = window.sessionStorage.key(index);
          if (key?.startsWith(prefix)) window.sessionStorage.removeItem(key);
       }
+      if (!hasAnswerDrafts()) clearPracticeDraftOwner();
    } catch {
       // Storage blocked.
    }
@@ -58,9 +83,14 @@ export function clearAllAnswerDrafts() {
          const key = window.sessionStorage.key(index);
          if (key?.startsWith(`${DRAFT_PREFIX}:`)) window.sessionStorage.removeItem(key);
       }
+      clearPracticeDraftOwner();
    } catch {
       // Storage blocked.
    }
+}
+
+export function answerDraftsPresent() {
+   return hasAnswerDrafts();
 }
 
 export function readPracticeDraftOwner(): string | null {

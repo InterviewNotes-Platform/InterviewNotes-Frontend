@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from 'react'
 import type { UserMetadata } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/client'
 import {
+  answerDraftsPresent,
   clearAllAnswerDrafts,
   clearPracticeDraftOwner,
   readPracticeDraftOwner,
-  writePracticeDraftOwner,
+  setPracticeDraftOwner,
 } from '@/components/behavioral-v2/practiceDrafts'
 
 export type AuthDisplayUser = {
@@ -26,15 +27,12 @@ export function useAuth() {
       const storedOwner = readPracticeDraftOwner()
       const memoryChanged = ownerKnown.current && owner.current !== null && owner.current !== next
       const storedChanged = next === null ? storedOwner !== null : storedOwner !== null && storedOwner !== next
-      const unownedAuthenticated = next !== null && storedOwner === null
+      const unownedAuthenticated = next !== null && storedOwner === null && answerDraftsPresent()
       if (memoryChanged || storedChanged || unownedAuthenticated) {
         clearAllAnswerDrafts()
       }
-      if (next === null) {
-        if (memoryChanged || storedChanged) clearPracticeDraftOwner()
-      } else {
-        writePracticeDraftOwner(next)
-      }
+      if (!answerDraftsPresent()) clearPracticeDraftOwner()
+      setPracticeDraftOwner(next)
       owner.current = next
       ownerKnown.current = true
     }
