@@ -103,11 +103,23 @@ describe("starting an AI-guided attempt", () => {
       fireEvent.click(screen.getByRole("button", { name: "Start practice" }));
       expect(await screen.findByText("Before AI-guided practice")).toBeInTheDocument();
       expect(screen.getByText(new RegExp(PRACTICE_AI_TERMS_VERSION))).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: /Read the AI practice terms/ })).toHaveAttribute("href", "/privacy/practice/ai");
       fireEvent.click(screen.getByRole("button", { name: "Accept and start" }));
       await settle();
       await settle();
       expect(store.calls("post_consent")[0].body).toEqual({ document_id: "practice-ai", document_version: PRACTICE_AI_TERMS_VERSION });
       expect(store.calls("create_attempt")[0].body).toMatchObject({ mode: "ai" });
+   });
+
+   it.each([null, "draft-1"] as const)("fails closed when the server requires %s for practice-ai", async (requiredVersion) => {
+      const { api, store, token } = apiRig({ consentAccepted: false, consentRequiredVersion: requiredVersion });
+      render(<PracticeEntry contentId={CONTENT} apiUrl={API} seniorities={["senior"]} owner="ada" getAccessToken={async () => token} fetch={api.fetch} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Practise this Problem" }));
+      fireEvent.click(screen.getByRole("button", { name: /AI-guided/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Start practice" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("AI-guided practice is not available right now");
+      expect(store.calls("post_consent").filter((request) => (request.body as { document_id?: string }).document_id === "practice-ai")).toHaveLength(0);
+      expect(store.calls("create_attempt")).toHaveLength(0);
    });
 
    it.each([
@@ -161,6 +173,30 @@ describe("the active AI interviewer", () => {
       expect(screen.getByRole("alert").textContent).not.toMatch(/upgrade|premium/i);
    });
 
+   it("keeps the conversation and each stage's draft while the design view or stage changes", async () => {
+      const rig = await seedAi();
+      renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "A frame draft" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(await screen.findByText(/Synthetic interviewer/)).toBeInTheDocument();
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Unsent frame thought" } });
+
+      fireEvent.change(screen.getByLabelText("Stage"), { target: { value: "design" } });
+      expect(await screen.findByRole("heading", { level: 1, name: "Design" })).toBeInTheDocument();
+      expect(screen.getByText(/Synthetic interviewer/)).toBeInTheDocument();
+      expect((screen.getByRole("textbox", { name: "Your answer or question" }) as HTMLTextAreaElement).value).toBe("");
+
+      fireEvent.change(screen.getByLabelText("Stage"), { target: { value: "follow_ups" } });
+      fireEvent.click(await screen.findByRole("button", { name: "Your design" }));
+      expect(screen.getByText(/Synthetic interviewer/)).toBeInTheDocument();
+      expect(screen.getAllByRole("heading", { name: "AI interviewer" })).toHaveLength(1);
+
+      fireEvent.change(screen.getByLabelText("Stage"), { target: { value: "frame" } });
+      expect((screen.getByRole("textbox", { name: "Your answer or question" }) as HTMLTextAreaElement).value).toBe("Unsent frame thought");
+      expect(screen.getByText(/Synthetic interviewer/)).toBeInTheDocument();
+   });
+
    it("reuses an unknown turn operation and uses a new key only after a settled refusal", async () => {
       const rig = await seedAi();
       renderAttempt(rig);
@@ -180,6 +216,66 @@ describe("the active AI interviewer", () => {
       fireEvent.click(screen.getByRole("button", { name: "Try again" }));
       await waitFor(() => expect(rig.store.calls("stage_hint")).toHaveLength(4));
       expect(rig.store.calls("stage_hint")[2].headers["Idempotency-Key"]).not.toBe(rig.store.calls("stage_hint")[3].headers["Idempotency-Key"]);
+   });
+
+   it("keeps other actions from releasing an unknown turn, then retries the original body with its key", async () => {
+      const rig = await seedAi();
+      renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Original answer" } });
+      rig.api.failNext("network");
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(await screen.findByText(/could not confirm that the AI/)).toBeInTheDocument();
+      expect(screen.getByRole("textbox", { name: "Your answer or question" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Check this stage" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Nudge me" })).toBeDisabled();
+      fireEvent.click(screen.getByRole("button", { name: "Nudge me" }));
+      expect(rig.store.calls("stage_hint")).toHaveLength(0);
+
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await waitFor(() => expect(rig.store.calls("stage_turn")).toHaveLength(2));
+      const [first, second] = rig.store.calls("stage_turn");
+      expect(second.headers["Idempotency-Key"]).toBe(first.headers["Idempotency-Key"]);
+      expect(second.body).toEqual({ text: "Original answer" });
+      expect(await screen.findByText("Original answer")).toBeInTheDocument();
+   });
+
+   it("pins an unknown turn retry to the stage where the turn started", async () => {
+      const rig = await seedAi();
+      renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Frame answer" } });
+      rig.api.failNext("network");
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(await screen.findByText(/could not confirm that the AI/)).toBeInTheDocument();
+
+      fireEvent.change(screen.getByLabelText("Stage"), { target: { value: "design" } });
+      expect(await screen.findByText(/Return to that stage/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+
+      fireEvent.change(screen.getByLabelText("Stage"), { target: { value: "frame" } });
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await waitFor(() => expect(rig.store.calls("stage_turn")).toHaveLength(2));
+      expect(rig.store.calls("stage_turn").map((request) => request.path)).toEqual([
+         expect.stringContaining("/stages/frame/turn"),
+         expect.stringContaining("/stages/frame/turn"),
+      ]);
+      expect(rig.store.calls("stage_turn").some((request) => request.path.includes("/stages/design/turn"))).toBe(false);
+   });
+
+   it("reuses the original key after the server says that turn is still in progress", async () => {
+      const rig = await seedAi();
+      renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Still running" } });
+      rig.store.setAiFailure({ code: "request_in_progress", status: 409, members: { retry_after_seconds: 2 } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(await screen.findByText(/still being processed/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await waitFor(() => expect(rig.store.calls("stage_turn")).toHaveLength(2));
+      const [first, second] = rig.store.calls("stage_turn");
+      expect(second.headers["Idempotency-Key"]).toBe(first.headers["Idempotency-Key"]);
+      expect(second.body).toEqual({ text: "Still running" });
    });
 
    it("says current consent is required after consent is withdrawn", async () => {
@@ -259,14 +355,70 @@ describe("submitting and the evaluation lifecycle", () => {
       expect(screen.queryByText(/score|grade|rating/i)).not.toBeInTheDocument();
    });
 
+   it("keeps an unsaved self-review note when a retried evaluation completes in the background", async () => {
+      const rig = await seedAi();
+      const record = rig.store.records.get(rig.id)!;
+      record.attempt.status = "evaluation_failed";
+      record.attempt.evaluation = evaluation("failed");
+      rig.api.script("get_reference", () => ({
+         status: 200,
+         body: {
+            plan: "free",
+            sections: [],
+            rubric: [
+               {
+                  dimension_id: "rubric-framing",
+                  title: "Does the candidate frame the problem?",
+                  stage: "frame",
+                  bar: [{ type: "markdown", text: "Senior bar text." }],
+                  strong_evidence: [{ type: "markdown", text: "They justify it." }],
+                  weak_evidence: [{ type: "markdown", text: "They assert it." }],
+                  self_review: null,
+               },
+            ],
+         },
+      }));
+      renderAttempt(rig);
+      fireEvent.click(await screen.findByRole("button", { name: /Dimension 1/ }));
+      const note = screen.getByLabelText(/Your note/) as HTMLTextAreaElement;
+      fireEvent.change(note, { target: { value: "Unsaved review note" } });
+
+      fireEvent.click(screen.getByRole("button", { name: /Retry evaluation/ }));
+      expect(await screen.findByText("Evaluating your submission")).toBeInTheDocument();
+      expect((screen.getByLabelText(/Your note/) as HTMLTextAreaElement).value).toBe("Unsaved review note");
+      await waitFor(() => expect(screen.getByText("Evaluation complete")).toBeInTheDocument(), { timeout: 7000 });
+      expect((screen.getByLabelText(/Your note/) as HTMLTextAreaElement).value).toBe("Unsaved review note");
+   }, 10000);
+
    it("closes a failed evaluation without deleting or reopening the submission", async () => {
       const rig = await seedAi({ evaluation: "failed" });
       const record = rig.store.records.get(rig.id)!;
       record.attempt.status = "evaluation_failed";
       record.attempt.evaluation = evaluation("failed");
+      rig.api.script("get_reference", () => ({
+         status: 200,
+         body: {
+            plan: "free",
+            sections: [],
+            rubric: [
+               {
+                  dimension_id: "rubric-framing",
+                  title: "Does the candidate frame the problem?",
+                  stage: "frame",
+                  bar: [{ type: "markdown", text: "Senior bar text." }],
+                  strong_evidence: [{ type: "markdown", text: "They justify it." }],
+                  weak_evidence: [{ type: "markdown", text: "They assert it." }],
+                  self_review: null,
+               },
+            ],
+         },
+      }));
       renderAttempt(rig);
+      fireEvent.click(await screen.findByRole("button", { name: /Dimension 1/ }));
+      fireEvent.change(screen.getByLabelText(/Your note/), { target: { value: "Unsaved close note" } });
       fireEvent.click(await screen.findByRole("button", { name: "Close without evaluation" }));
       expect(await screen.findByText("Evaluation closed")).toBeInTheDocument();
+      expect((screen.getByLabelText(/Your note/) as HTMLTextAreaElement).value).toBe("Unsaved close note");
       expect(record.attempt.status).toBe("submitted");
       expect(record.attempt.evaluation_waived).toBe(true);
    });

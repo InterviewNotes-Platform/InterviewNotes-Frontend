@@ -119,7 +119,7 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
       withdrawn: false,
    };
    let aiAvailable = options.ai?.available ?? false;
-   let aiFailure: { code: "ai_busy" | "ai_unavailable" | "ai_quota_exhausted"; status: number; members?: Record<string, unknown> } | null = null;
+   let aiFailure: { code: "ai_busy" | "ai_unavailable" | "ai_quota_exhausted" | "request_in_progress"; status: number; members?: Record<string, unknown> } | null = null;
    const aiAttemptsPerWeek = options.ai?.attemptsPerWeek ?? 2;
    const evaluationOutcome = options.ai?.evaluation ?? "complete";
    const stamp = () => new Date(Date.parse(NOW) + ++clock * 1000).toISOString();
@@ -216,7 +216,7 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
    const noAiLimits = { ai_attempts_remaining: null, window: null, resets_at: null, checks_max: null, turns_max: null, nudges_max: null };
    const requireAi = (record?: Record_): FakeReply | null => {
       if (!aiAvailable) return failure("ai_unavailable", 503, { reason: "route_unavailable" });
-      const forced = aiFailure as { code: "ai_busy" | "ai_unavailable" | "ai_quota_exhausted"; status: number; members?: Record<string, unknown> } | null;
+      const forced = aiFailure as { code: "ai_busy" | "ai_unavailable" | "ai_quota_exhausted" | "request_in_progress"; status: number; members?: Record<string, unknown> } | null;
       if (forced) return failure(forced.code, forced.status, forced.members ?? {});
       if (!aiConsent.accepted || aiConsent.withdrawn) return failure("ai_consent_required", 403, { document_id: "practice-ai", required_version: aiConsent.requiredVersion });
       if (record && record.attempt.mode !== "ai") return failure("invalid_transition", 409);
@@ -577,7 +577,7 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
          aiAvailable = value;
       },
       /** Force every interactive AI action to answer this refusal until cleared (capacity, provider or quota tests). */
-      setAiFailure(value: { code: "ai_busy" | "ai_unavailable" | "ai_quota_exhausted"; status: number; members?: Record<string, unknown> } | null) {
+      setAiFailure(value: { code: "ai_busy" | "ai_unavailable" | "ai_quota_exhausted" | "request_in_progress"; status: number; members?: Record<string, unknown> } | null) {
          aiFailure = value;
       },
       transcript(id: string) {
