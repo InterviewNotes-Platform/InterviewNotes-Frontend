@@ -156,6 +156,8 @@ export interface CatalogItem extends CatalogMeta {
    sections_withheld: boolean;
    /** A Problem's spine. Null for a Lesson or Knowledge item; absent from an older backend: treat as no spine. */
    spine?: CatalogSpineEntry[] | null;
+   /** Present only in the bundled reader-page response of a newer backend; absent from the ordinary item endpoint. */
+   related?: CatalogRelated;
 }
 
 /**

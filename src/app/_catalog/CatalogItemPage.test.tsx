@@ -62,7 +62,7 @@ describe("CatalogItemPage lookup", () => {
    it.each(["lesson", "problem", "knowledge"] as const)("looks up a %s by its own type and slug", async (type) => {
       getCatalogItem.mockResolvedValue({ status: "ok", data: LESSON });
       await show(type, "some-slug");
-      expect(getCatalogItem).toHaveBeenCalledExactlyOnceWith(type, "some-slug");
+      expect(getCatalogItem).toHaveBeenCalledExactlyOnceWith(type, "some-slug", { includeRelated: true });
    });
 });
 

@@ -713,10 +713,8 @@ test.describe("preview deployment", () => {
          .filter((path) => path.includes("p2-t5-"))
          .sort();
    const OWN_READS = [
-      `/catalog/items/lesson/${LONG.slug}`,
+      `/catalog/items/lesson/${LONG.slug}/page`,
       `/catalog/items/lesson/${LONG.slug}/meta`,
-      `/catalog/items/lesson/${LONG.slug}/related`,
-      `/catalog/tracks/${READING.slug}`,
       `/catalog/items/lesson/${PREMIUM.slug}/meta`, // the Next lesson's public summary (P3 S-CUR-8): the one read P3-T5 adds
       // P3-T6 (S-PRC-6): the shown premium Practice Problem's own relations, read with the caller's session; this signed-out read is withheld and never cached
       `/catalog/items/problem/p2-t5-premium-practice/related`,
@@ -741,7 +739,7 @@ test.describe("preview deployment", () => {
    test.describe("read accounting", () => {
       test.use({ baseURL: LESSON_PREVIEW_ORIGIN });
 
-      test("rendering reads the item, its relations and its Track once each, plus the Next lesson's public meta and the shown Practice Problems' relations, and nothing else", async ({ page, request }) => {
+      test("rendering reads the bundled item page once, plus the Next lesson's public meta and the shown Practice Problems' relations, and nothing else", async ({ page, request }) => {
          const since = await logged(request);
          await page.goto(route);
          await expect(main(page).getByRole("heading", { level: 1 })).toHaveText(LONG.title);
@@ -783,10 +781,8 @@ test.describe("preview deployment", () => {
          // the followed page's own reads, and the public meta of its own Next lesson (P3 S-CUR-8): nothing else
          expect(paths).toEqual(
             [
-               `/catalog/items/lesson/${PRIMER.slug}`,
+               `/catalog/items/lesson/${PRIMER.slug}/page`,
                `/catalog/items/lesson/${PRIMER.slug}/meta`,
-               `/catalog/items/lesson/${PRIMER.slug}/related`,
-               `/catalog/tracks/${READING.slug}`,
                `/catalog/items/lesson/${LONG.slug}/meta`,
             ].sort()
          );
