@@ -621,13 +621,14 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       if (!Number.isInteger(weekday) || (weekday as number) < 0 || (weekday as number) > 6) issues.push({ field: "weekday", reason: "invalid_value" });
       if (checkInPreference) issues.push({ field: "check_in", reason: "exists" });
       if (issues.length) return invalid(issues);
-      const t = realNow().toISOString();
+      const now = realNow();
+      const t = now.toISOString();
       checkInPreference = {
          id: newId("chk"),
          cadence: "weekly",
          weekday: weekday as number,
          last_prompted_at: null,
-         snoozed_until: partialCycleSuppression(realNow(), weekday as number)?.toISOString() ?? null,
+         snoozed_until: partialCycleSuppression(now, weekday as number)?.toISOString() ?? null,
          version: 1,
          created_at: t,
          updated_at: t,
