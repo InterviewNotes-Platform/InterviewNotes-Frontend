@@ -5,6 +5,7 @@ import {
    CLAIM_STATUSES,
    EXPERIENCE_KINDS,
    FRAMEWORKS,
+   MISSION_STATUSES,
    PROVENANCES,
    SENSITIVITIES,
    type Claim,
@@ -12,6 +13,9 @@ import {
    type CoverageOut,
    type GraphOut,
    type GraphOutStory,
+   type Mission,
+   type MissionDetail,
+   type MissionReadiness,
    type Experience,
    type Graph,
    type StoryClaim,
@@ -27,7 +31,9 @@ const oneOf =
    (v: unknown): v is T =>
       isString(v) && (values as readonly string[]).includes(v);
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const isMonth = (v: unknown): v is string => isString(v) && MONTH.test(v);
+const isDate = (v: unknown): v is string => isString(v) && DATE.test(v);
 
 export function isExperience(v: unknown): v is Experience {
    return (
@@ -79,6 +85,64 @@ export function isMapping(v: unknown): v is CompetencyMapping {
 const isStoryQuestion = (v: unknown): v is StoryQuestion =>
    isRecord(v) && isString(v.story_id) && isString(v.content_id) && isString(v.question_id) && isString(v.question_snapshot);
 
+const isReadiness = (v: unknown): v is MissionReadiness =>
+   isRecord(v) &&
+   isString(v.competency_id) &&
+   (v.status === "covered" || v.status === "thin" || v.status === "gap") &&
+   Array.isArray(v.story_ids) &&
+   v.story_ids.every(isString);
+
+export function isMission(v: unknown): v is Mission {
+   return (
+      isRecord(v) &&
+      isString(v.id) &&
+      isString(v.company) &&
+      isString(v.role) &&
+      (v.interview_on === null || isDate(v.interview_on)) &&
+      oneOf(FRAMEWORKS)(v.framework) &&
+      Array.isArray(v.competency_ids) &&
+      v.competency_ids.every(isString) &&
+      oneOf(MISSION_STATUSES)(v.status) &&
+      isVersion(v.version) &&
+      Array.isArray(v.readiness) &&
+      v.readiness.every(isReadiness)
+   );
+}
+
+/** `GET /missions/{id}` detail. The fact/kind text is user content, so only shape is checked here. */
+export function isMissionDetail(v: unknown): v is MissionDetail {
+   if (!isRecord(v) || !isMission(v.mission) || !Array.isArray(v.plan) || !isRecord(v.prep_sheet)) return false;
+   const sheet = v.prep_sheet;
+   return (
+      v.plan.every(
+         (p) =>
+            isRecord(p) &&
+            isString(p.competency_id) &&
+            (p.action === "capture_story" || p.action === "strengthen" || p.action === "review_stale") &&
+            Array.isArray(p.story_ids) &&
+            p.story_ids.every(isString),
+      ) &&
+      typeof sheet.include_confidential === "boolean" &&
+      typeof sheet.redacted_count === "number" &&
+      Array.isArray(sheet.competencies) &&
+      sheet.competencies.every(
+         (c) =>
+            isRecord(c) &&
+            isString(c.competency_id) &&
+            (c.status === "covered" || c.status === "thin" || c.status === "gap") &&
+            Array.isArray(c.stories) &&
+            c.stories.every(
+               (s) =>
+                  isRecord(s) &&
+                  isString(s.story_id) &&
+                  isString(s.title) &&
+                  Array.isArray(s.facts) &&
+                  s.facts.every((f) => isRecord(f) && isString(f.claim_id) && isString(f.kind) && isString(f.text)),
+            ),
+      )
+   );
+}
+
 const isArrayOf =
    <T>(guard: (v: unknown) => v is T) =>
    (v: unknown): v is T[] =>
@@ -93,8 +157,14 @@ export function isGraph(v: unknown): v is Graph {
       isArrayOf(isStoryExperience)(v.story_experiences) &&
       isArrayOf(isStoryClaim)(v.story_claims) &&
       isArrayOf(isMapping)(v.mappings) &&
-      isArrayOf(isStoryQuestion)(v.story_questions)
+      isArrayOf(isStoryQuestion)(v.story_questions) &&
+      isArrayOf(isMission)(v.missions)
    );
+}
+
+/** Graphs saved or served before company plans existed have no `missions` row collection. */
+export function withLegacyMissions(v: unknown): unknown {
+   return isRecord(v) && v.missions === undefined ? { ...v, missions: [] } : v;
 }
 
 const isMappingOut = (v: unknown) => isRecord(v) && isMapping({ ...v, story_id: "" });
@@ -136,7 +206,8 @@ export function isGraphOut(v: unknown): v is GraphOut {
          return isExperience(e) && Array.isArray(claims) && claims.every((c) => isClaim(c) && c.experience_id === e.id);
       }) &&
       isArrayOf(isGraphOutStory)(v.stories) &&
-      isArrayOf(isCoverageOut)(v.coverage)
+      isArrayOf(isCoverageOut)(v.coverage) &&
+      isArrayOf(isMission)(v.missions)
    );
 }
 

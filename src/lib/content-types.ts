@@ -136,7 +136,7 @@ export interface ChapterContent {
 export function createContentBlock(
   type: ContentBlockType,
   content: string | RichText[],
-  options?: Record<string, any>
+  options?: Partial<ContentBlock>
 ): ContentBlock {
   const baseBlock: ContentBlock = {
     id: `block-${Date.now()}-${Math.random()}`,

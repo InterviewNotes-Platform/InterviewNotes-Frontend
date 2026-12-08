@@ -4,7 +4,7 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { BehavioralWorkspace } from "@/components/behavioral-v2/BehavioralWorkspace";
 import { VIEWS, type View } from "@/components/behavioral-v2/views";
 import { behavioralCatalog } from "@/lib/behavioral-v2/catalog";
-import { behavioralV2Enabled, behavioralV2Source } from "@/lib/behavioral-v2/flag";
+import { behavioralV2Enabled, behavioralV2MissionsEnabled, behavioralV2Source } from "@/lib/behavioral-v2/flag";
 import { prepEnabled } from "@/lib/prep-flag";
 import { hasSession } from "../hasSession";
 import { PREPARE_BEHAVIORAL_HREF } from "./href";
@@ -18,15 +18,16 @@ export const metadata: Metadata = {
 };
 
 /**
- * Behavioral V2 Level 1 integration candidate (specs `behavioral-v2/`). Both flags off: not found, before any session is
+ * Behavioral V2 Level 1/2 integration candidate (specs `behavioral-v2/`). Both flags off: not found, before any session is
  * read. Against the API it needs a session; on the local fake (the default source) nothing leaves the browser.
  */
 export default async function BehavioralPage({ searchParams }: { searchParams: Promise<{ view?: string | string[] }> }) {
     if (!prepEnabled() || !behavioralV2Enabled()) notFound();
     const source = behavioralV2Source();
     if (source === "api" && !(await hasSession())) redirect(`/login?redirect=${encodeURIComponent(PREPARE_BEHAVIORAL_HREF)}`);
+    const missionsEnabled = behavioralV2MissionsEnabled();
     const view = (await searchParams).view;
-    const initialView: View = VIEWS.find((v) => v === view) ?? "timeline";
+    const initialView: View = VIEWS.find((v) => v === view && (v !== "missions" || missionsEnabled)) ?? "timeline";
     const { competencies, questions, questionsReadable } = await behavioralCatalog();
 
     return (
@@ -37,7 +38,7 @@ export default async function BehavioralPage({ searchParams }: { searchParams: P
                     <h1 className="text-h2 font-semibold">Behavioral preparation</h1>
                     <p className="text-muted-foreground max-w-2xl text-body">
                         One record of your experiences. The timeline holds what happened, the story map ties stories to confirmed facts and
-                        competencies, and readiness shows what to prepare next.
+                        competencies, and readiness shows what to prepare next.{missionsEnabled ? " Company plans turn that coverage into an interview checklist." : ""}
                     </p>
                     {source === "fake" ? (
                         <p className="max-w-2xl rounded-lg border border-dashed border-border px-3 py-2 text-sm">
@@ -52,6 +53,7 @@ export default async function BehavioralPage({ searchParams }: { searchParams: P
                     questions={questions}
                     questionsReadable={questionsReadable}
                     initialView={initialView}
+                    missionsEnabled={missionsEnabled}
                 />
             </PageContainer>
         </div>
