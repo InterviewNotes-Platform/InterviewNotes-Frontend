@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { AttemptDetailOut } from "@/lib/practice-workspace/types";
 import { AttemptReview } from "./AttemptReview";
@@ -18,30 +18,40 @@ type Load = { kind: "loading" } | { kind: "ready"; detail: AttemptDetailOut } | 
 export function AttemptRoute({ attemptId }: { attemptId: string }) {
    const { client, signal } = usePracticeSession();
    const [load, setLoad] = useState<Load>({ kind: "loading" });
-   const [tries, setTries] = useState(0);
+   const [reads, setReads] = useState(0);
+   const [remounts, setRemounts] = useState(0);
+   const loadRef = useRef<Load>(load);
+
+   useEffect(() => {
+      loadRef.current = load;
+   }, [load]);
 
    useEffect(() => {
       let current = true;
+      const preserveReady = loadRef.current.kind === "ready";
       client.getAttempt(attemptId, { signal }).then((result) => {
          if (!current || signal.aborted) return;
          if (result.status === "ok") setLoad({ kind: "ready", detail: result.data });
-         else if (result.status === "notFound" || result.status === "disabled") setLoad({ kind: "missing" });
-         else setLoad({ kind: "failed", signedOut: result.status === "unauthenticated" });
+         else if (result.status === "notFound" || result.status === "disabled") setLoad((current) => (preserveReady && current.kind === "ready" ? current : { kind: "missing" }));
+         else setLoad((current) => (preserveReady && current.kind === "ready" ? current : { kind: "failed", signedOut: result.status === "unauthenticated" }));
       });
       return () => {
          current = false;
       };
-   }, [client, signal, attemptId, tries]);
+   }, [client, signal, attemptId, reads]);
 
    const retry = useCallback(() => {
       setLoad({ kind: "loading" });
-      setTries((count) => count + 1);
+      setReads((count) => count + 1);
+      setRemounts((count) => count + 1);
    }, []);
+   // Evaluation completion while the review is already open is a background refresh, not a remount: unsaved self-review drafts stay exactly as typed.
+   const refresh = useCallback(() => setReads((count) => count + 1), []);
 
    // An active attempt opens the workspace; any other status is the read-only review, which never creates a writable engine.
-   // A new read (after an ending or a conflict) remounts either one, so nothing from the previous state carries over.
-   if (load.kind === "ready" && load.detail.status === "active") return <AttemptWorkspace key={tries} detail={load.detail} onEnded={retry} onReload={retry} />;
-   if (load.kind === "ready") return <AttemptReview key={tries} detail={load.detail} onChanged={retry} />;
+   // Endings and explicit reloads remount; evaluation-driven background reads update the review in place so unsaved self-review drafts survive.
+   if (load.kind === "ready" && load.detail.status === "active") return <AttemptWorkspace key={remounts} detail={load.detail} onEnded={retry} onReload={retry} />;
+   if (load.kind === "ready") return <AttemptReview key={remounts} detail={load.detail} onChanged={refresh} />;
    if (load.kind === "loading") {
       return (
          <p role="status" className="py-12 text-center text-body text-muted-foreground">
