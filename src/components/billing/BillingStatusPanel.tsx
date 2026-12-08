@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { BillingClient } from "@/lib/billing/client";
+import { billingWaitText } from "@/lib/billing/copy";
 import type { BillingStatus } from "@/lib/billing/types";
 import { useBillingClient } from "@/lib/billing/useBillingClient";
 import { PRICING_HREF, TRACKS_ENTRY } from "@/lib/primary-navigation";
@@ -152,6 +153,7 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
       if (result.status === "notFound") setActionMessage("No Stripe billing history is available to manage for this account.");
       else if (result.status === "unauthenticated") setActionMessage("Sign in again before managing billing. No payment action was taken.");
       else if (result.status === "refused" && result.code === "billing_disabled") setActionMessage("Billing management is temporarily stopped. Contact support@interviewnotes.io; no payment action was taken.");
+      else if (result.status === "refused" && result.code === "billing_rate_limited") setActionMessage(`Please wait ${billingWaitText(result.retryAfterSeconds)} before trying again. This request did not open billing management.`);
       else setActionMessage(actionError("portal"));
       setBusyAction(null);
    };
