@@ -34,7 +34,7 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
    const [loadError, setLoadError] = useState<string | null>(null);
    const [weekdayDraft, setWeekdayDraft] = useState(currentWeekday());
    const [cadenceDraft, setCadenceDraft] = useState<"off" | "weekly">("weekly");
-   const [capture, setCapture] = useState<CaptureResult | null>(null);
+   const [capture, setCapture] = useState<{ targetId: string; result: CaptureResult } | null>(null);
    const [picked, setPicked] = useState<Set<number>>(new Set());
    const [aiPending, setAiPending] = useState(false);
    const [aiError, setAiError] = useState<string | null>(null);
@@ -74,6 +74,8 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
    const promptTargetId = activeExperiences.some((experience) => experience.id === state?.prompt?.experience_id) ? state?.prompt?.experience_id ?? null : null;
    const targetId = chosenTargetId ?? promptTargetId ?? activeExperiences[0]?.id ?? "";
    const target = activeExperiences.find((experience) => experience.id === targetId) ?? null;
+   const captureForTarget = capture && target && capture.targetId === target.id ? capture.result : null;
+   const captureTargetChanged = capture !== null && captureForTarget === null;
    const scheduleUnchanged = preference ? preference.cadence === cadenceDraft && preference.weekday === weekdayDraft : true;
 
    const clearWriting = () => {
@@ -146,7 +148,7 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
       try {
          const result = await client.ai.capture({ experience_title: target?.title ?? "Your work", organization: target?.organization || null, text: answer });
          if (result.status === "ok") {
-            setCapture(result.data);
+            setCapture({ targetId: target?.id ?? "", result: result.data });
             setPicked(new Set());
          } else {
             setAiError(result.status === "unauthenticated" ? "Your session has ended. Sign in again, then try again. Nothing was saved." : aiFailureMessage(result.code, "capture", result.info));
@@ -168,11 +170,12 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
       );
 
    const saveFacts = async () => {
-      if (!capture || !target) return;
+      if (!capture || !target || capture.targetId !== target.id) return;
+      const extraction = capture.result;
       const savedAt = new Set<number>();
       const seen = new Set<string>();
       for (const index of [...picked].sort((x, y) => x - y)) {
-         const fact = capture.claims[index];
+         const fact = extraction.claims[index];
          const key = claimKey(target.id, fact);
          if (seen.has(key) || alreadySaved(target.id, fact)) {
             savedAt.add(index);
@@ -192,7 +195,10 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
          setCapture(null);
          actions.announce("status", `${count} check-in ${count === 1 ? "fact" : "facts"} saved as suggestions. Confirm or reject them in the timeline.`);
       } else {
-         setCapture({ ...capture, claims: capture.claims.filter((_, index) => !savedAt.has(index)) });
+         setCapture({
+            targetId: capture.targetId,
+            result: { ...extraction, claims: extraction.claims.filter((_, index) => !savedAt.has(index)) },
+         });
       }
    };
 
@@ -289,15 +295,24 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
                      </p>
                   ) : null}
 
-                  {capture ? (
+                  {captureTargetChanged ? (
+                     <section className="space-y-3 rounded-xl border border-border p-4" aria-label="Suggestions for a changed target">
+                        <p className="text-muted-foreground text-sm">The target experience changed before these suggestions were saved. They were not filed anywhere; suggest facts again for the current target or discard them.</p>
+                        <Button type="button" size="sm" variant="ghost" onClick={() => setCapture(null)}>
+                           Discard suggestions
+                        </Button>
+                     </section>
+                  ) : null}
+
+                  {captureForTarget ? (
                      <section className="space-y-3 rounded-xl border border-border p-4" aria-labelledby="bv2-checkin-suggestions">
                         <h4 id="bv2-checkin-suggestions" className="font-medium">
                            Choose what is accurate
                         </h4>
-                        {capture.claims.length ? (
+                        {captureForTarget.claims.length ? (
                            <fieldset className="space-y-2">
                               <legend className="text-muted-foreground mb-2 text-sm">Saved facts stay unconfirmed until you confirm them in the timeline.</legend>
-                              {capture.claims.map((fact, index) => {
+                              {captureForTarget.claims.map((fact, index) => {
                                  const saved = target ? alreadySaved(target.id, fact) : false;
                                  return (
                                     <label key={`${index}-${fact.text}`} className="flex cursor-pointer items-start gap-3 rounded-lg border border-dashed border-border p-3">
@@ -328,18 +343,18 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
                         ) : (
                            <p className="text-muted-foreground text-sm">No facts could be suggested from this answer.</p>
                         )}
-                        {capture.missing.length ? (
+                        {captureForTarget.missing.length ? (
                            <div className="space-y-1">
                               <h5 className="text-sm font-medium">Add what the answer does not say</h5>
                               <ul className="text-muted-foreground list-disc space-y-1 pl-5 text-sm">
-                                 {capture.missing.map((item) => (
+                                 {captureForTarget.missing.map((item) => (
                                     <li key={item}>{item}</li>
                                  ))}
                               </ul>
                            </div>
                         ) : null}
                         <div className="flex flex-wrap gap-2">
-                           {capture.claims.length ? (
+                           {captureForTarget.claims.length ? (
                               <Button type="button" size="sm" disabled={actions.busy || !picked.size || !target} onClick={() => void saveFacts()}>
                                  Save {picked.size || ""} selected as suggestions
                               </Button>

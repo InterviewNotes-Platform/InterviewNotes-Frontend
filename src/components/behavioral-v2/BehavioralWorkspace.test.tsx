@@ -6,6 +6,8 @@ import { createFakeBehavioralApi } from "@/lib/behavioral-v2/fake";
 import { sampleGraph } from "@/lib/behavioral-v2/fixture";
 import type { Graph, QuestionOption } from "@/lib/behavioral-v2/types";
 import { BehavioralWorkspace, STORAGE_KEY } from "./BehavioralWorkspace";
+import { CheckInView } from "./CheckInView";
+import type { GraphActions } from "./useBehavioralGraph";
 
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ auth: { getSession: async () => ({ data: { session: null } }) } }) }));
 
@@ -557,26 +559,43 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(api.snapshot().claims.find((claim) => claim.provenance === "check_in")).toMatchObject({ experience_id: "exp-sample-migration" });
    });
 
-   it("falls back to an active experience when the chosen check-in target is deleted", async () => {
-      mount(sampleGraph(), "fake", false, { checkInEnabled: true });
-      await click(await screen.findByRole("tab", { name: /Check-in/ }));
-      fireEvent.change(await screen.findByLabelText("Weekly prompt day"), { target: { value: "1" } });
-      await click(screen.getByRole("button", { name: "Turn on weekly check-in" }));
-      await click(await screen.findByRole("button", { name: "Start this week's check-in" }));
-
+   it("does not file existing check-in suggestions under a fallback target after deletion", async () => {
+      const api = createFakeBehavioralApi({ initial: sampleGraph() });
+      await api.fetch("/me/prep/check-in", {
+         method: "POST",
+         headers: { Authorization: "Bearer external", "Content-Type": "application/json" },
+         body: JSON.stringify({ weekday: (new Date().getUTCDay() + 6) % 7 }),
+      });
+      await api.fetch("/me/prep/check-in/prompt", {
+         method: "POST",
+         headers: { Authorization: "Bearer external", "Content-Type": "application/json" },
+         body: JSON.stringify({ expected_version: 1 }),
+      });
+      const client = createBehavioralClient({ baseUrl: "http://fake.local", fetch: api.fetch, getAccessToken: async () => "t" });
+      const actions: GraphActions = { busy: false, announce: vi.fn(), run: async (action) => action() };
       const answer = "I reduced the retry backlog. Errors dropped by 30% after the fix.";
-      type(screen.getByLabelText("Your answer"), answer);
-      fireEvent.change(screen.getByLabelText("Add facts to"), { target: { value: "exp-sample-migration" } });
+      const props = {
+         client,
+         actions,
+         answer,
+         onAnswerChange: vi.fn(),
+         targetChoice: "exp-sample-migration",
+         onTargetChoice: vi.fn(),
+      };
+      const view = render(<CheckInView {...props} graph={api.snapshot()} />);
 
-      await click(screen.getByRole("tab", { name: /Timeline/ }));
-      const card = screen.getByRole("listitem", { name: "Sample: Queue migration" });
-      await click(within(card).getByRole("button", { name: "Delete experience" }));
-      await click(within(card).getByRole("button", { name: "Delete" }));
-      expect(screen.queryByRole("listitem", { name: "Sample: Queue migration" })).toBeNull();
+      expect(await screen.findByLabelText("Add facts to")).toHaveValue("exp-sample-migration");
+      await click(screen.getByRole("button", { name: "Suggest facts from answer" }));
+      expect(await screen.findByText("Choose what is accurate")).toBeInTheDocument();
+      fireEvent.click(screen.getAllByRole("checkbox")[0]);
 
-      await click(screen.getByRole("tab", { name: /Check-in/ }));
+      await api.fetch("/me/prep/experiences/exp-sample-migration", { method: "DELETE", headers: { Authorization: "Bearer external" } });
+      view.rerender(<CheckInView {...props} graph={api.snapshot()} />);
+
       expect(await screen.findByLabelText("Add facts to")).toHaveValue("exp-sample-platform");
-      expect(screen.getByLabelText("Your answer")).toHaveValue(answer);
+      expect(screen.getByText(/The target experience changed before these suggestions were saved/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Save .* selected as suggestions/ })).toBeNull();
+      expect(api.snapshot().claims.some((claim) => claim.provenance === "check_in")).toBe(false);
       expect(screen.getByRole("button", { name: "Suggest facts from answer" })).toBeEnabled();
    });
 
