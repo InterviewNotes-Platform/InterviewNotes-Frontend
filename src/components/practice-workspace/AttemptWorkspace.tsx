@@ -203,7 +203,6 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                      onGo={go}
                   />
                   <div className="min-w-0 lg:border-l lg:border-border lg:pl-8">
-                     {detail.mode === "ai" ? <div className="mb-6"><AiPracticePanel attemptId={detail.id} position={active} readOnly={readOnly} /></div> : null}
                      <p className="m-0 mb-4 text-supporting font-semibold tracking-wide text-muted-foreground uppercase">{STAGE_COPY[active].label}</p>
                      <StageGuide position={active} challenge={detail.challenge} guide={guide} readOnly={readOnly} ownQuestionsSaved={ownQuestions} />
                   </div>
@@ -241,13 +240,18 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                   </section>
                ) : (
                   <div className="min-w-0 lg:border-l lg:border-border lg:pl-8">
-                     {detail.mode === "ai" ? <div className="mb-6"><AiPracticePanel attemptId={detail.id} position={active} readOnly={readOnly} /></div> : null}
                      <p className="m-0 mb-4 text-supporting font-semibold tracking-wide text-muted-foreground uppercase">{STAGE_COPY[active].label}</p>
                      <StageGuide position={active} challenge={detail.challenge} guide={guide} readOnly={readOnly} ownQuestionsSaved={ownQuestions} />
                   </div>
                )}
             </div>
          )}
+
+         {detail.mode === "ai" ? (
+            <div className="mx-auto mt-8 w-full max-w-[44rem]">
+               <AiPracticePanel attemptId={detail.id} position={active} readOnly={readOnly} />
+            </div>
+         ) : null}
       </div>
    );
 }
