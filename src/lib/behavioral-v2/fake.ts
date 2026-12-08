@@ -10,6 +10,7 @@ import { fakeCapture, fakeJdFit, fakeMapping, fakeMockDebrief, fakeResumeImportT
 import { EMPTY_GRAPH, coverageOf, isGrounded, isStale, mappingKey, storiesFor } from "./derive";
 import { toGraphOutRows } from "./graphOut";
 import { missionDetail, missionOut } from "./missions";
+import { nextRecallSchedule } from "./recallSchedule";
 import {
    CLAIM_KINDS,
    EXPERIENCE_KINDS,
@@ -82,9 +83,9 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
    let tick = 0;
    let seq = 0;
    const now = options.now ?? (() => new Date(Date.UTC(2026, 0, 6, 9, 0, tick++)).toISOString());
-   /** Skips IDs already handed out: reloaded graph rows and import batches keep the IDs an earlier fake used. */
+   /** Skips IDs already handed out: reloaded rows keep the IDs an earlier fake used. */
    const newId = (prefix: string) => {
-      const taken = new Set([...graph.experiences, ...graph.claims, ...graph.stories, ...graph.missions, ...practiceSessions, ...importBatches].map((r) => r.id));
+      const taken = new Set([...graph.experiences, ...graph.claims, ...graph.stories, ...graph.missions, ...practiceSessions, ...importBatches, ...recallCards, ...rehearsals].map((r) => r.id));
       let id: string;
       do id = `${prefix}-${(++seq).toString().padStart(4, "0")}`;
       while (taken.has(id));
@@ -682,26 +683,6 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       return day.toISOString().slice(0, 10);
    };
 
-   /** The backend's transparent deterministic schedule; the outcome itself is never stored. */
-   function nextSchedule(intervalDays: number, ease: number, outcome: RecallOutcome): [number, number] {
-      let interval: number;
-      let nextEase: number;
-      if (outcome === "again") {
-         interval = 1;
-         nextEase = ease - 0.2;
-      } else if (outcome === "hard") {
-         interval = Math.ceil(intervalDays * 1.2);
-         nextEase = ease - 0.15;
-      } else if (outcome === "good") {
-         interval = intervalDays === 1 ? 3 : Math.ceil(intervalDays * ease);
-         nextEase = ease;
-      } else {
-         interval = Math.ceil(intervalDays * ease * 1.3);
-         nextEase = ease + 0.15;
-      }
-      return [Math.min(365, Math.max(1, interval)), Math.round(Math.min(3.3, Math.max(1.3, nextEase)) * 100) / 100];
-   }
-
    function createRecallCard(story: Story, body: Body) {
       const issues = unknownFields(body, []);
       if (issues.length) return invalid(issues);
@@ -744,7 +725,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       if (issues.length || !outcome || v === null) return invalid(issues);
       if (v !== card.version) return conflict(card.version);
       const t = now();
-      const [interval, ease] = nextSchedule(card.interval_days, card.ease, outcome);
+      const [interval, ease] = nextRecallSchedule(card.interval_days, card.ease, outcome);
       Object.assign(card, {
          interval_days: interval,
          ease,

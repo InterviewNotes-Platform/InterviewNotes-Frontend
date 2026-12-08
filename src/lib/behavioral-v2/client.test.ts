@@ -578,6 +578,10 @@ describe("Behavioral V2 client over the fake", () => {
       const reloaded = createFakeBehavioralApi({ initial: first.snapshot(), initialRecallCards: saved.cards, initialRehearsals: saved.rehearsals });
       const c2 = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: reloaded.fetch });
       expect(ok(await c2.listRecallCards())[0].card.id).toBe(created.card.id);
+
+      const second = ok(await c2.createRecallCard("sty-sample-vendor"));
+      const ids = [created.card.id, created.rehearsal.id, second.card.id, second.rehearsal.id];
+      expect(new Set(ids).size).toBe(ids.length);
       ok(await c2.deleteAll());
       expect(reloaded.snapshotRecall()).toEqual({ cards: [], rehearsals: [] });
    });
