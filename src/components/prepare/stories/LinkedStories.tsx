@@ -51,26 +51,31 @@ interface Props {
 export function LinkedStories({ client, answerId, initialStoryIds }: Props) {
    const ids = useId();
    const [linked, setLinked] = useState(initialStoryIds);
-   const [entries, setEntries] = useState<Record<string, Entry>>({});
+   const [entries, setEntries] = useState<Record<string, Entry>>(() => Object.fromEntries(initialStoryIds.map((id) => [id, { phase: "loading" as const }])));
    const [choices, setChoices] = useState<Choices>({ phase: "closed" });
    const [chosen, setChosen] = useState("");
    const [outcome, setOutcome] = useState<Outcome>({ phase: "idle" });
    const busy = useRef(false);
    const pending = outcome.phase === "pending";
    const key = linked.join(",");
+   const requested = useRef(new Set<string>());
+   const mounted = useRef(false);
 
    useEffect(() => {
-      let current = true;
+      mounted.current = true;
+      return () => {
+         mounted.current = false;
+      };
+   }, []);
+
+   useEffect(() => {
       for (const id of linked) {
-         if (entries[id]) continue;
-         setEntries((was) => ({ ...was, [id]: { phase: "loading" } }));
+         if (requested.current.has(id)) continue;
+         requested.current.add(id);
          client.getStory(id).then((result) => {
-            if (current) setEntries((was) => ({ ...was, [id]: entryOf(result) }));
+            if (mounted.current) setEntries((was) => ({ ...was, [id]: entryOf(result) }));
          });
       }
-      return () => {
-         current = false;
-      };
       // Each id is read once; `key` stands for the list, which is a new array on every change.
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [client, key]);
@@ -95,6 +100,11 @@ export function LinkedStories({ client, answerId, initialStoryIds }: Props) {
       const result = await client.getAnswer(answerId);
       busy.current = false;
       if (result.status === "ok") {
+         setEntries((was) => {
+            const next = { ...was };
+            for (const id of result.data.story_ids) next[id] ??= { phase: "loading" };
+            return next;
+         });
          setLinked(result.data.story_ids);
          return setOutcome({ phase: "done", message: "Checked: the list now shows the links the server holds." });
       }
@@ -115,6 +125,7 @@ export function LinkedStories({ client, answerId, initialStoryIds }: Props) {
       void run(
          () => client.linkStory(answerId, id),
          () => {
+            setEntries((was) => ({ ...was, [id]: { phase: "loading" } }));
             setLinked((was) => (was.includes(id) ? was : [...was, id]));
             setChosen("");
             return `Linked to ${name}. Nothing was copied: the story's text stays in the story.`;

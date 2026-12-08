@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { AnswerDraft } from "@/lib/prep/answerDraft";
@@ -14,7 +14,7 @@ import { applyDraft, draftRequest, insertDraft, reviewRequest } from "./aiReques
 import { KNOWN_CODES, failureMessage } from "./aiStates";
 import { DraftPreview, RefinePreview, ReviewPreview } from "./ResultPreview";
 import { EngineSelect } from "./EngineSelect";
-import { pickEngine, storeEngine, storedEngine, type EngineChoice } from "./engineChoice";
+import { pickEngine, storeEngine, storedEngine, subscribeEngine, type EngineChoice } from "./engineChoice";
 import { useAiHints } from "./useAiHints";
 import { useResultSheet } from "./useResultSheet";
 
@@ -63,10 +63,10 @@ export function AiAssist({ client, consent, draft, onChange, signInHref }: Props
    const busy = useRef(false);
    const gate = useConsentGate(consent);
    const { refine: refineShown, engines } = useAiHints(consent);
-   // The saved pick is read after mount so the server and first browser render agree.
-   const [saved, setSaved] = useState<EngineChoice | null>(null);
-   useEffect(() => setSaved(storedEngine()), []);
-   const engine = pickEngine(engines, saved);
+   // The browser-held pick is external state; the server snapshot is no pick, so the first browser render agrees.
+   const saved = useSyncExternalStore(subscribeEngine, storedEngine, () => null);
+   const [blockedPick, setBlockedPick] = useState<EngineChoice | null>(null);
+   const engine = pickEngine(engines, blockedPick ?? saved);
    const control = useMemo(() => ({ draft: first, review: second, refine: third }), []);
    const pending = run.phase === "pending";
    const drafting = draftRequest(draft);
@@ -198,8 +198,7 @@ export function AiAssist({ client, consent, draft, onChange, signInHref }: Props
                value={engine}
                disabled={pending}
                onChange={(next) => {
-                  setSaved(next);
-                  storeEngine(next);
+                  setBlockedPick(storeEngine(next) ? null : next);
                }}
             />
          )}
