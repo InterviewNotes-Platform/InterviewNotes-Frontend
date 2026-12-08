@@ -69,6 +69,7 @@ describe("VercelInsights", () => {
          "https://interviewnotes.test/pricing#compare",
       );
       expect(stripAnalyticsQueryString("/pricing?plan=annual#compare")).toBe("/pricing#compare");
+      expect(stripAnalyticsQueryString("/pricing#compare?anchor-only")).toBe("/pricing#compare?anchor-only");
       expect(stripAnalyticsQueryString("/pricing")).toBe("/pricing");
    });
 });

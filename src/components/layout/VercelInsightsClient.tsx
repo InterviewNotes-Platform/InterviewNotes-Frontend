@@ -8,15 +8,10 @@ type AnalyticsBeforeSend = NonNullable<ComponentProps<typeof Analytics>["beforeS
 type SpeedBeforeSend = NonNullable<ComponentProps<typeof SpeedInsights>["beforeSend"]>;
 
 export function stripAnalyticsQueryString(url: string): string {
-   try {
-      const base = typeof window === "undefined" ? "http://localhost" : window.location.origin;
-      const parsed = new URL(url, base);
-      parsed.search = "";
-      if (/^[a-zA-Z][a-zA-Z\d+.-]*:/.test(url) || url.startsWith("//")) return parsed.toString();
-      return `${parsed.pathname}${parsed.hash}`;
-   } catch {
-      return url.split("?", 1)[0] ?? "";
-   }
+   const queryIndex = url.indexOf("?");
+   const hashIndex = url.indexOf("#");
+   if (queryIndex === -1 || (hashIndex !== -1 && hashIndex < queryIndex)) return url;
+   return url.slice(0, queryIndex) + (hashIndex === -1 ? "" : url.slice(hashIndex));
 }
 
 const redactAnalyticsEvent: AnalyticsBeforeSend = (event) => ({
