@@ -25,6 +25,11 @@ import {
    type CheckInPreference,
    type CheckInPromptWrite,
    type CheckInState,
+   type PromotionCriterion,
+   type PromotionEvidenceLink,
+   type PromotionPacket,
+   type PromotionReadiness,
+   type ProfileSuggestionResponse,
    type RecallCard,
    type RecallOut,
    type RecallWriteOut,
@@ -221,6 +226,117 @@ export function isCheckInState(v: unknown): v is CheckInState {
 
 export function isCheckInPromptWrite(v: unknown): v is CheckInPromptWrite {
    return isRecord(v) && isCheckInPreference(v.preference) && isCheckInPrompt(v.prompt);
+}
+
+
+export function isPromotionCriterion(v: unknown): v is PromotionCriterion {
+   return (
+      isRecord(v) &&
+      isString(v.id) &&
+      isString(v.label) &&
+      isString(v.level_name) &&
+      typeof v.position === "number" &&
+      Number.isInteger(v.position) &&
+      v.position >= 0 &&
+      isVersion(v.version) &&
+      isString(v.created_at) &&
+      isString(v.updated_at)
+   );
+}
+
+export function isPromotionEvidenceLink(v: unknown): v is PromotionEvidenceLink {
+   return isRecord(v) && isString(v.criterion_id) && isString(v.claim_id) && isString(v.created_at);
+}
+
+function isPromotionEvidence(v: unknown) {
+   if (!isRecord(v)) return false;
+   const claim = v.claim;
+   const experience = v.experience;
+   return (
+      isPromotionEvidenceLink(v) &&
+      isClaim(claim) &&
+      isRecord(experience) &&
+      isString(experience.id) &&
+      isString(experience.title) &&
+      isString(experience.organization)
+   );
+}
+
+function isCoverageStatus(v: unknown) {
+   return v === "covered" || v === "thin" || v === "gap";
+}
+
+export function isPromotionReadiness(v: unknown): v is PromotionReadiness {
+   return (
+      isRecord(v) &&
+      Array.isArray(v.criteria) &&
+      v.criteria.every(
+         (row) =>
+            isRecord(row) &&
+            isPromotionCriterion(row.criterion) &&
+            isCoverageStatus(row.status) &&
+            typeof row.confirmed_evidence_count === "number" &&
+            Number.isInteger(row.confirmed_evidence_count) &&
+            row.confirmed_evidence_count >= 0 &&
+            typeof row.non_counting_evidence_count === "number" &&
+            Number.isInteger(row.non_counting_evidence_count) &&
+            row.non_counting_evidence_count >= 0 &&
+            Array.isArray(row.evidence) &&
+            row.evidence.every(isPromotionEvidence),
+      ) &&
+      isRecord(v.summary) &&
+      typeof v.summary.total === "number" && Number.isInteger(v.summary.total) && v.summary.total >= 0 &&
+      typeof v.summary.covered === "number" && Number.isInteger(v.summary.covered) && v.summary.covered >= 0 &&
+      typeof v.summary.thin === "number" && Number.isInteger(v.summary.thin) && v.summary.thin >= 0 &&
+      typeof v.summary.gap === "number" && Number.isInteger(v.summary.gap) && v.summary.gap >= 0
+   );
+}
+
+export function isPromotionPacket(v: unknown): v is PromotionPacket {
+   return (
+      isRecord(v) &&
+      v.format_version === 1 &&
+      isString(v.generated_at) &&
+      typeof v.include_confidential === "boolean" &&
+      typeof v.omitted_confidential_count === "number" &&
+      Number.isInteger(v.omitted_confidential_count) &&
+      v.omitted_confidential_count >= 0 &&
+      typeof v.omitted_unconfirmed_count === "number" &&
+      Number.isInteger(v.omitted_unconfirmed_count) &&
+      v.omitted_unconfirmed_count >= 0 &&
+      isString(v.markdown)
+   );
+}
+
+function isProfileSuggestion(v: unknown) {
+   return (
+      isRecord(v) &&
+      (v.kind === "summary" || v.kind === "bullet" || v.kind === "about" || v.kind === "experience") &&
+      isString(v.text) &&
+      v.text.length > 0 &&
+      v.text.length <= 2000 &&
+      Array.isArray(v.claim_ids) &&
+      v.claim_ids.length > 0 &&
+      v.claim_ids.length <= 20 &&
+      v.claim_ids.every(isString)
+   );
+}
+
+export function isProfileSuggestionResponse(v: unknown): v is ProfileSuggestionResponse {
+   return (
+      isRecord(v) &&
+      v.action === "profile_suggestion" &&
+      isRecord(v.result) &&
+      Array.isArray(v.result.resume) &&
+      v.result.resume.length <= 5 &&
+      v.result.resume.every((item) => isProfileSuggestion(item) && (item.kind === "summary" || item.kind === "bullet")) &&
+      Array.isArray(v.result.linkedin) &&
+      v.result.linkedin.length <= 5 &&
+      v.result.linkedin.every((item) => isProfileSuggestion(item) && (item.kind === "about" || item.kind === "experience")) &&
+      Array.isArray(v.result.missing) &&
+      v.result.missing.length <= 10 &&
+      v.result.missing.every((item) => isString(item) && item.length <= 500)
+   );
 }
 
 export function isMission(v: unknown): v is Mission {

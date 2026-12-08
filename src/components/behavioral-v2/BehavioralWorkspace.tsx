@@ -6,14 +6,15 @@ import { EMPTY_GRAPH, isGrounded, pendingClaims, readiness } from "@/lib/behavio
 import { createFakeBehavioralApi, type ClaimRevision } from "@/lib/behavioral-v2/fake";
 import { sampleGraph } from "@/lib/behavioral-v2/fixture";
 import type { GraphSource } from "@/lib/behavioral-v2/flag";
-import { isCheckInPreference, isGraph, isImportBatch, isPracticeSession, isRecallCard, isStoryRehearsal, withLegacyMissions } from "@/lib/behavioral-v2/guards";
-import type { CheckInPreference, Competency, Framework, Graph, ImportBatch, PracticeSession, QuestionOption, RecallCard, StoryRehearsal } from "@/lib/behavioral-v2/types";
+import { isCheckInPreference, isGraph, isImportBatch, isPracticeSession, isPromotionCriterion, isPromotionEvidenceLink, isRecallCard, isStoryRehearsal, withLegacyMissions } from "@/lib/behavioral-v2/guards";
+import type { CheckInPreference, Competency, Framework, Graph, ImportBatch, PracticeSession, PromotionCriterion, PromotionEvidenceLink, QuestionOption, RecallCard, StoryRehearsal } from "@/lib/behavioral-v2/types";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { CheckInView } from "./CheckInView";
 import { DataPanel } from "./DataPanel";
 import { MissionView } from "./MissionView";
 import { PracticeView } from "./PracticeView";
+import { PromotionView } from "./PromotionView";
 import { RecallView } from "./RecallView";
 import { ReadinessView } from "./ReadinessView";
 import { StoryMapView } from "./StoryMapView";
@@ -40,6 +41,8 @@ type Props = {
    recallEnabled?: boolean;
    /** Level 2 in-app weekly check-in capability; default off. */
    checkInEnabled?: boolean;
+   /** Level 3 promotion readiness capability; default off. */
+   promotionEnabled?: boolean;
    initialView?: View;
    /** Per-capability Level 2 gates; default off even when the Behavioral V2 preview is on. */
    missionsEnabled?: boolean;
@@ -171,8 +174,35 @@ function persistCheckInPreference(preference: CheckInPreference | null) {
    }
 }
 
+const PROMOTION_KEY = `${STORAGE_KEY}:promotion`;
+
+function storedPromotionState(): { criteria: PromotionCriterion[]; evidence: PromotionEvidenceLink[] } {
+   if (typeof window === "undefined") return { criteria: [], evidence: [] };
+   try {
+      const raw = window.localStorage.getItem(PROMOTION_KEY);
+      const parsed: unknown = raw ? JSON.parse(raw) : {};
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return { criteria: [], evidence: [] };
+      const criteria = "criteria" in parsed ? parsed.criteria : [];
+      const evidence = "evidence" in parsed ? parsed.evidence : [];
+      return {
+         criteria: Array.isArray(criteria) && criteria.every(isPromotionCriterion) ? criteria : [],
+         evidence: Array.isArray(evidence) && evidence.every(isPromotionEvidenceLink) ? evidence : [],
+      };
+   } catch {
+      return { criteria: [], evidence: [] };
+   }
+}
+
+function persistPromotionState(criteria: PromotionCriterion[], evidence: PromotionEvidenceLink[]) {
+   try {
+      window.localStorage.setItem(PROMOTION_KEY, JSON.stringify({ criteria, evidence }));
+   } catch {
+      // Storage blocked: the fake keeps working in memory for this tab.
+   }
+}
+
 /** A local fake client: the real client over the in-browser fake, persisted to this browser only. */
-function fakeClient(initial: Graph, initialRevisions: ClaimRevision[] = [], initialPracticeSessions: PracticeSession[] = [], initialImportBatches: ImportBatch[] = [], initialRecall = storedRecallState(), initialCheckIn = storedCheckInPreference()): BehavioralClient {
+function fakeClient(initial: Graph, initialRevisions: ClaimRevision[] = [], initialPracticeSessions: PracticeSession[] = [], initialImportBatches: ImportBatch[] = [], initialRecall = storedRecallState(), initialCheckIn = storedCheckInPreference(), initialPromotion = storedPromotionState()): BehavioralClient {
    const api = createFakeBehavioralApi({
       initial,
       initialRevisions,
@@ -181,10 +211,13 @@ function fakeClient(initial: Graph, initialRevisions: ClaimRevision[] = [], init
       initialRecallCards: initialRecall.cards,
       initialRehearsals: initialRecall.rehearsals,
       initialCheckInPreference: initialCheckIn,
+      initialPromotionCriteria: initialPromotion.criteria,
+      initialPromotionEvidence: initialPromotion.evidence,
       onChange: persist,
       onImportBatches: persistImportBatches,
       onRecallState: persistRecallState,
       onCheckInPreference: persistCheckInPreference,
+      onPromotionState: persistPromotionState,
    });
    return createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "local-fake", fetch: api.fetch });
 }
@@ -215,7 +248,8 @@ export function BehavioralWorkspace(props: Props) {
                     persistImportBatches([]);
                     persistRecallState([], []);
                     persistCheckInPreference(null);
-                    setClient(fakeClient(graph, [], [], [], { cards: [], rehearsals: [] }, null));
+                    persistPromotionState([], []);
+                    setClient(fakeClient(graph, [], [], [], { cards: [], rehearsals: [] }, null, { criteria: [], evidence: [] }));
                     setGeneration((g) => g + 1);
                  }
                : undefined
@@ -224,11 +258,11 @@ export function BehavioralWorkspace(props: Props) {
    );
 }
 
-function Workspace({ client, source, competencies, questions, questionsReadable = true, jdFitEnabled = false, importEnabled = false, recallEnabled = false, checkInEnabled = false, initialView = "timeline", missionsEnabled = false, textMockEnabled = false, onReset }: Props & { client: BehavioralClient; onReset?: (sample: boolean) => void }) {
+function Workspace({ client, source, competencies, questions, questionsReadable = true, jdFitEnabled = false, importEnabled = false, recallEnabled = false, checkInEnabled = false, promotionEnabled = false, initialView = "timeline", missionsEnabled = false, textMockEnabled = false, onReset }: Props & { client: BehavioralClient; onReset?: (sample: boolean) => void }) {
    const { graph, loadError, notice, busy, run, announce } = useBehavioralGraph(client);
    const actions = useMemo(() => ({ run, busy, announce }), [run, busy, announce]);
-   const views = VIEWS.filter((v) => (missionsEnabled || v !== "missions") && (recallEnabled || v !== "recall") && (textMockEnabled || v !== "practice") && (checkInEnabled || v !== "checkin")) as View[];
-   const initialAllowed = (initialView !== "missions" || missionsEnabled) && (initialView !== "recall" || recallEnabled) && (initialView !== "practice" || textMockEnabled) && (initialView !== "checkin" || checkInEnabled);
+   const views = VIEWS.filter((v) => (missionsEnabled || v !== "missions") && (recallEnabled || v !== "recall") && (textMockEnabled || v !== "practice") && (checkInEnabled || v !== "checkin") && (promotionEnabled || v !== "promotion")) as View[];
+   const initialAllowed = (initialView !== "missions" || missionsEnabled) && (initialView !== "recall" || recallEnabled) && (initialView !== "practice" || textMockEnabled) && (initialView !== "checkin" || checkInEnabled) && (initialView !== "promotion" || promotionEnabled);
    const [view, setView] = useState<View>(initialAllowed ? initialView : "timeline");
    const [storyId, setStoryId] = useState<string | null>(null);
    const [experienceId, setExperienceId] = useState<string | null>(null);
@@ -237,7 +271,7 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
    const [framework, setFramework] = useState<Framework>("general");
    const [checkInAnswer, setCheckInAnswer] = useState("");
    const [checkInTarget, setCheckInTarget] = useState("");
-   const tabs = useRef<Record<View, HTMLButtonElement | null>>({ timeline: null, checkin: null, stories: null, recall: null, readiness: null, missions: null, practice: null });
+   const tabs = useRef<Record<View, HTMLButtonElement | null>>({ timeline: null, checkin: null, stories: null, recall: null, readiness: null, promotion: null, missions: null, practice: null });
 
    const go = useCallback((next: View) => {
       setView(next);
@@ -270,6 +304,7 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
       checkin: { label: "Check-in", hint: "Weekly reflection", count: "In-app only" },
       recall: { label: "Recall", hint: "Flashcards and rehearsal", count: "Spaced practice" },
       readiness: { label: "Readiness", hint: "Coverage and next steps", count: `${ready.gap} gaps` },
+      promotion: { label: "Promotion", hint: "Evidence and packet", count: "Inside lens" },
       missions: {
          label: "Company plans",
          hint: "Targets, coverage, prep sheet",
@@ -288,7 +323,7 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
       tabs.current[next]?.focus();
    };
 
-   const tabColumns = views.length >= 7 ? "grid-cols-2 sm:grid-cols-4 lg:grid-cols-7" : views.length === 6 ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6" : views.length === 5 ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5" : views.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3";
+   const tabColumns = views.length >= 8 ? "grid-cols-2 sm:grid-cols-4 xl:grid-cols-8" : views.length === 7 ? "grid-cols-2 sm:grid-cols-4 xl:grid-cols-7" : views.length === 6 ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6" : views.length === 5 ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5" : views.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3";
 
    return (
       <div className="space-y-6">
@@ -365,6 +400,8 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
                <CheckInView graph={graph} client={client} actions={actions} answer={checkInAnswer} onAnswerChange={setCheckInAnswer} targetChoice={checkInTarget} onTargetChoice={setCheckInTarget} />
             ) : view === "recall" ? (
                <RecallView graph={graph} client={client} actions={actions} />
+            ) : view === "promotion" ? (
+               <PromotionView graph={graph} client={client} actions={actions} />
             ) : view === "readiness" ? (
                <ReadinessView
                   graph={graph}

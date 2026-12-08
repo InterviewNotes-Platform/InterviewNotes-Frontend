@@ -16,7 +16,7 @@ const questions: QuestionOption[] = [
    { framework: "amazon_lp", competency_id: "alp-ownership", content_id: "lesson.amazon-leadership-principles", question_id: "alp-ownership-01", snapshot: "Tell me about a time you took on something outside your role." },
 ];
 
-function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled = false, flags: { jdFitEnabled?: boolean; importEnabled?: boolean; recallEnabled?: boolean; textMockEnabled?: boolean; checkInEnabled?: boolean } = {}) {
+function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled = false, flags: { jdFitEnabled?: boolean; importEnabled?: boolean; recallEnabled?: boolean; textMockEnabled?: boolean; checkInEnabled?: boolean; promotionEnabled?: boolean } = {}) {
    const api = createFakeBehavioralApi({ initial });
    render(
       <BehavioralWorkspace
@@ -30,6 +30,7 @@ function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled
          recallEnabled={flags.recallEnabled ?? false}
          textMockEnabled={flags.textMockEnabled ?? false}
          checkInEnabled={flags.checkInEnabled ?? false}
+         promotionEnabled={flags.promotionEnabled ?? false}
          fetch={api.fetch}
          getAccessToken={async () => "t"}
       />,
@@ -619,6 +620,57 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(screen.getByRole("tab", { name: /Check-in/ }));
       expect(await screen.findByLabelText("Your answer")).toHaveValue(answer);
       expect(screen.getByLabelText("Add facts to")).not.toBeDisabled();
+   });
+
+
+   it("links promotion evidence live, derives a copy-only packet and profile suggestions behind its capability flag", async () => {
+      const api = mount(sampleGraph(), "fake", false, { promotionEnabled: true });
+      expect(await screen.findByRole("tab", { name: /Promotion/ })).toBeInTheDocument();
+      await click(screen.getByRole("tab", { name: /Promotion/ }));
+
+      type(screen.getByLabelText(/^Criterion/), "Mentors engineers");
+      type(screen.getByLabelText(/^Level/), "Senior");
+      await click(screen.getByRole("button", { name: "Add criterion" }));
+      expect(await screen.findByRole("heading", { name: "Mentors engineers" })).toBeInTheDocument();
+      expect(screen.getByText(/0 confirmed evidence facts; 0 linked facts not counting/)).toBeInTheDocument();
+
+      type(screen.getByLabelText("Link evidence"), "clm-s1");
+      await click(screen.getByRole("button", { name: "Link evidence" }));
+      expect(await screen.findByText(/Thin: 1 confirmed evidence fact/)).toBeInTheDocument();
+      type(screen.getByLabelText("Link evidence"), "clm-s2");
+      await click(screen.getByRole("button", { name: "Link evidence" }));
+      expect(await screen.findByText(/Covered: 2 confirmed evidence facts/)).toBeInTheDocument();
+
+      await click(screen.getByRole("button", { name: "Generate packet" }));
+      expect((await screen.findAllByText(/Generated/)).length).toBeGreaterThan(0);
+      const packetText = document.querySelector("pre")?.textContent ?? "";
+      expect(packetText).toContain("not a score, performance assessment");
+      expect(packetText).toContain("I owned the cut-over plan");
+      expect(packetText).not.toContain("Negotiated the vendor contract");
+
+      fireEvent.click(screen.getByLabelText(/Action: I owned the cut-over plan/));
+      fireEvent.click(screen.getByLabelText(/Metric: Checkout p99 latency/));
+      await click(screen.getByRole("button", { name: "Generate copy-only suggestions" }));
+      expect(await screen.findByRole("heading", { name: "Résumé" })).toBeInTheDocument();
+      expect(screen.getAllByText(/Checkout p99 latency dropped from 900 ms to 300 ms/).length).toBeGreaterThan(0);
+      expect(screen.getByText(/never posts, sends or updates an account/)).toBeInTheDocument();
+
+      await click(screen.getAllByRole("button", { name: "Remove link" })[0]);
+      await click(screen.getByRole("button", { name: "Confirm remove" }));
+      expect(await screen.findByText(/Thin: 1 confirmed evidence fact/)).toBeInTheDocument();
+      expect(api.snapshot().claims.some((claim) => claim.id === "clm-s1")).toBe(true);
+
+      await click(screen.getByRole("button", { name: "Delete criterion" }));
+      await click(screen.getByRole("button", { name: "Confirm delete" }));
+      expect(await screen.findByText("No criteria yet")).toBeInTheDocument();
+      expect(api.snapshot().claims.length).toBeGreaterThan(0);
+      expect(window.localStorage.getItem(`${STORAGE_KEY}:promotion`)).toBeNull();
+   });
+
+   it("keeps the promotion tab hidden unless its capability flag is enabled", async () => {
+      mount(sampleGraph());
+      await screen.findByRole("tab", { name: /Timeline/ });
+      expect(screen.queryByRole("tab", { name: /Promotion/ })).toBeNull();
    });
 
    it("adds a recall card, grades it without storing the outcome, updates rehearsal state, and removes only the card", async () => {

@@ -14,7 +14,7 @@ import type { FieldIssue, PrepResult } from "@/lib/prep/types";
 import type { Story } from "@/lib/prep/types";
 
 import { createBehavioralAiClient } from "./ai";
-import { isCheckInPreference, isCheckInPromptWrite, isCheckInState, isGraphOut, isImportBatch, isImportCreated, isMission, isMissionDetail, isPracticeSession, isRecallOut, isRecallWriteOut, isStoryRehearsal, withLegacyMissions } from "./guards";
+import { isCheckInPreference, isCheckInPromptWrite, isCheckInState, isGraphOut, isProfileSuggestionResponse, isPromotionCriterion, isPromotionEvidenceLink, isPromotionPacket, isPromotionReadiness, isImportBatch, isImportCreated, isMission, isMissionDetail, isPracticeSession, isRecallOut, isRecallWriteOut, isStoryRehearsal, withLegacyMissions } from "./guards";
 import { toGraph } from "./graphOut";
 import type {
    ClaimCorrection,
@@ -42,6 +42,14 @@ import type {
    CheckInPromptWrite,
    CheckInState,
    CheckInUpdate,
+   ProfileSuggestionCreate,
+   ProfileSuggestionResponse,
+   PromotionCriterion,
+   PromotionCriterionCreate,
+   PromotionCriterionUpdate,
+   PromotionEvidenceLink,
+   PromotionPacket,
+   PromotionReadiness,
    RecallOut,
    RecallReview,
    RecallWriteOut,
@@ -137,6 +145,48 @@ const rehearsalReader: Reader<StoryRehearsal> = async (response) => {
    try {
       const body: unknown = await response.json();
       return isStoryRehearsal(body) ? { value: body } : null;
+   } catch {
+      return null;
+   }
+};
+
+
+const promotionReadinessReader: Reader<PromotionReadiness> = async (response) => {
+   try {
+      const body: unknown = await response.json();
+      return isPromotionReadiness(body) ? { value: body } : null;
+   } catch {
+      return null;
+   }
+};
+const promotionCriterionReader: Reader<PromotionCriterion> = async (response) => {
+   try {
+      const body: unknown = await response.json();
+      return isPromotionCriterion(body) ? { value: body } : null;
+   } catch {
+      return null;
+   }
+};
+const promotionEvidenceReader: Reader<PromotionEvidenceLink> = async (response) => {
+   try {
+      const body: unknown = await response.json();
+      return isPromotionEvidenceLink(body) ? { value: body } : null;
+   } catch {
+      return null;
+   }
+};
+const promotionPacketReader: Reader<PromotionPacket> = async (response) => {
+   try {
+      const body: unknown = await response.json();
+      return isPromotionPacket(body) ? { value: body } : null;
+   } catch {
+      return null;
+   }
+};
+const profileSuggestionReader: Reader<ProfileSuggestionResponse> = async (response) => {
+   try {
+      const body: unknown = await response.json();
+      return isProfileSuggestionResponse(body) ? { value: body } : null;
    } catch {
       return null;
    }
@@ -333,6 +383,23 @@ export function createBehavioralClient(config: BehavioralClientConfig) {
          call("POST", "/check-in/prompt", checkInPromptReader, { expected_version: expectedVersion }),
       skipCheckIn: (expectedVersion: number): Promise<PrepResult<CheckInPreference>> =>
          call("POST", "/check-in/skip", checkInPreferenceReader, { expected_version: expectedVersion }),
+
+
+      /** Promotion readiness: user-entered criteria, live evidence links, derived packet and copy-only suggestions. */
+      getPromotion: (): Promise<PrepResult<PromotionReadiness>> => call("GET", "/promotion", promotionReadinessReader),
+      createPromotionCriterion: (body: PromotionCriterionCreate): Promise<PrepResult<PromotionCriterion>> =>
+         call("POST", "/promotion/criteria", promotionCriterionReader, body),
+      updatePromotionCriterion: (criterionId: string, body: PromotionCriterionUpdate): Promise<PrepResult<PromotionCriterion>> =>
+         call("PATCH", `/promotion/criteria/${id(criterionId)}`, promotionCriterionReader, body),
+      deletePromotionCriterion: (criterionId: string): Promise<PrepResult<void>> => call("DELETE", `/promotion/criteria/${id(criterionId)}`, accepted),
+      addPromotionEvidence: (criterionId: string, claimId: string): Promise<PrepResult<PromotionEvidenceLink>> =>
+         call("POST", `/promotion/criteria/${id(criterionId)}/evidence`, promotionEvidenceReader, { claim_id: claimId }),
+      deletePromotionEvidence: (criterionId: string, claimId: string): Promise<PrepResult<void>> =>
+         call("DELETE", `/promotion/criteria/${id(criterionId)}/evidence/${id(claimId)}`, accepted),
+      getPromotionPacket: (includeConfidential = false): Promise<PrepResult<PromotionPacket>> =>
+         call("GET", `/promotion/packet?include_confidential=${includeConfidential ? "true" : "false"}`, promotionPacketReader),
+      profileSuggestion: (body: ProfileSuggestionCreate): Promise<PrepResult<ProfileSuggestionResponse>> =>
+         call("POST", "/ai/profile-suggestion", profileSuggestionReader, body),
 
       /** The P7 export document; it carries a `behavioral_v2` section once L1-T5 lands (privacy-export-delete §4). */
       exportJson: p7.exportJson,

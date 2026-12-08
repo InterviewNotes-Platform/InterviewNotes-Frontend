@@ -683,6 +683,109 @@ describe("Behavioral V2 client over the fake", () => {
       const longTurn = { prompt_snapshot: "Question", transcript: "Answer" };
       expect((await client.createPracticeSession({ turns: Array(11).fill(longTurn) })).status).toBe("invalid");
    });
+
+   it("links promotion evidence live, derives coverage, exports packets and clears only promotion state", async () => {
+      const { client, api } = setup(sampleGraph());
+      expect(ok(await client.getPromotion()).summary).toEqual({ total: 0, covered: 0, thin: 0, gap: 0 });
+
+      const criterion = ok(await client.createPromotionCriterion({ label: "Mentors engineers", level_name: "Senior" }));
+      expect(criterion).toMatchObject({ position: 0, version: 1 });
+      const second = ok(await client.createPromotionCriterion({ label: "Sets technical direction", level_name: "Staff" }));
+      expect(second.position).toBe(1);
+
+      const firstLink = ok(await client.addPromotionEvidence(criterion.id, "clm-s1"));
+      expect(firstLink).toMatchObject({ criterion_id: criterion.id, claim_id: "clm-s1" });
+      expect(ok(await client.addPromotionEvidence(criterion.id, "clm-s1"))).toEqual(firstLink);
+      ok(await client.addPromotionEvidence(criterion.id, "clm-s3"));
+      expect((await client.addPromotionEvidence(criterion.id, "clm-s6")).status).toBe("invalid");
+
+      const readiness = ok(await client.getPromotion());
+      const row = readiness.criteria.find((entry) => entry.criterion.id === criterion.id)!;
+      expect(row).toMatchObject({ status: "thin", confirmed_evidence_count: 1, non_counting_evidence_count: 1 });
+      expect(row.evidence.map((entry) => entry.claim_id)).toEqual(expect.arrayContaining(["clm-s1", "clm-s3"]));
+      expect(JSON.stringify(readiness)).not.toContain("user_id");
+
+      ok(await client.decideClaim("clm-s3", { decision: "confirm", expected_version: 1 }));
+      expect(ok(await client.getPromotion()).criteria.find((entry) => entry.criterion.id === criterion.id)).toMatchObject({ status: "covered", confirmed_evidence_count: 2, non_counting_evidence_count: 0 });
+
+      const confidentialCriterion = ok(await client.createPromotionCriterion({ label: "Handles confidential negotiation", level_name: "Senior" }));
+      ok(await client.addPromotionEvidence(confidentialCriterion.id, "clm-s5"));
+      const packet = ok(await client.getPromotionPacket());
+      expect(packet.include_confidential).toBe(false);
+      expect(packet.omitted_confidential_count).toBe(1);
+      expect(packet.markdown).not.toContain("Negotiated the vendor contract");
+      expect(packet.markdown).toContain("Mentors engineers");
+      expect(packet.markdown).toContain("not a score");
+      const included = ok(await client.getPromotionPacket(true));
+      expect(included.omitted_confidential_count).toBe(0);
+      expect(included.markdown).toContain("[confidential]");
+
+      expect(await client.updatePromotionCriterion(criterion.id, { label: "Changed", level_name: "Senior", position: 0, expected_version: 0 })).toEqual({ status: "conflict", currentVersion: 1 });
+      const updated = ok(await client.updatePromotionCriterion(criterion.id, { label: "Mentors\nengineers", level_name: "Senior", position: 4, expected_version: 1 }));
+      expect(updated).toMatchObject({ position: 4, version: 2 });
+      expect(ok(await client.getPromotionPacket()).markdown).toContain("Mentors engineers");
+      expect(ok(await client.getPromotionPacket()).markdown).not.toContain("Mentors\nengineers");
+
+      const doc = ok(await client.exportJson()) as unknown as { behavioral_v2: { ladder_criteria: unknown[]; criterion_evidence: unknown[] } };
+      expect(doc.behavioral_v2.ladder_criteria).toHaveLength(3);
+      expect(doc.behavioral_v2.criterion_evidence).toHaveLength(3);
+
+      ok(await client.deletePromotionEvidence(criterion.id, "clm-s3"));
+      expect(ok(await client.getPromotion()).criteria.find((entry) => entry.criterion.id === criterion.id)).toMatchObject({ status: "thin", confirmed_evidence_count: 1 });
+      ok(await client.deletePromotionCriterion(confidentialCriterion.id));
+      expect(ok(await client.getPromotion()).criteria.some((entry) => entry.criterion.id === confidentialCriterion.id)).toBe(false);
+      expect(api.snapshot().claims.some((claim) => claim.id === "clm-s5")).toBe(true);
+
+      ok(await client.deleteAll());
+      expect(ok(await client.getPromotion()).criteria).toEqual([]);
+   });
+
+   it("creates copy-only profile suggestions from canonical confirmed facts and refuses unconfirmed or undisclosed confidential facts", async () => {
+      const { client } = setup(sampleGraph());
+      const claimInput = (id: string, kind: "action" | "metric", text: string) => ({ id, kind, text });
+      expect((await client.profileSuggestion({ claims: [claimInput("clm-s3", "action", "stale client text")] })).status).toBe("invalid");
+      expect((await client.profileSuggestion({ claims: [claimInput("clm-s5", "action", "stale client text")] })).status).toBe("invalid");
+
+      const result = ok(
+         await client.profileSuggestion({
+            claims: [
+               claimInput("clm-s1", "action", "stale client text"),
+               claimInput("clm-s2", "metric", "stale client text"),
+               claimInput("clm-s1", "action", "duplicate id"),
+            ],
+         }),
+      );
+      expect(result.action).toBe("profile_suggestion");
+      expect(result.result.resume.length).toBeGreaterThan(0);
+      expect(result.result.linkedin.length).toBeGreaterThan(0);
+      expect(result.result.resume[0].text).toContain("I owned the cut-over plan");
+      expect(result.result.resume[0].text).not.toContain("stale client text");
+      expect(result.result.resume.every((row) => ["summary", "bullet"].includes(row.kind))).toBe(true);
+      expect(result.result.linkedin.every((row) => ["about", "experience"].includes(row.kind))).toBe(true);
+      expect(result.result.resume.flatMap((row) => row.claim_ids).every((id) => ["clm-s1", "clm-s2"].includes(id))).toBe(true);
+      expect(JSON.stringify(result)).not.toContain("exp-sample");
+
+      const confidential = ok(await client.profileSuggestion({ claims: [claimInput("clm-s5", "action", "stale client text")], include_confidential: true }));
+      expect(confidential.result.resume.some((row) => row.text.includes("Negotiated the vendor contract"))).toBe(true);
+      expect(ok(await client.getGraph()).claims.find((claim) => claim.id === "clm-s1")?.version).toBe(1);
+   });
+
+   it("keeps promotion state through a fake reload and clears it on delete-all", async () => {
+      let saved = { criteria: [] as never[], evidence: [] as never[] };
+      const first = createFakeBehavioralApi({ initial: sampleGraph(), onPromotionState: (criteria, evidence) => (saved = { criteria: criteria as never[], evidence: evidence as never[] }) });
+      const c1 = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: first.fetch });
+      const criterion = ok(await c1.createPromotionCriterion({ label: "Persisted", level_name: "Senior" }));
+      ok(await c1.addPromotionEvidence(criterion.id, "clm-s1"));
+      expect(saved.criteria).toHaveLength(1);
+      expect(saved.evidence).toHaveLength(1);
+
+      const reloaded = createFakeBehavioralApi({ initial: first.snapshot(), initialPromotionCriteria: saved.criteria, initialPromotionEvidence: saved.evidence });
+      const c2 = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: reloaded.fetch });
+      expect(ok(await c2.getPromotion()).criteria[0].criterion.id).toBe(criterion.id);
+      ok(await c2.deleteAll());
+      expect(ok(await c2.getPromotion()).criteria).toEqual([]);
+   });
+
    it("links questions by P7 identity; exports through the P7 document and deletes everything through P7 delete-all", async () => {
       const { client, fetch } = setup(sampleGraph());
       ok(await client.addQuestion("sty-sample-migration", { content_id: "lesson.amazon-leadership-principles", question_id: "alp-ownership-01", question_snapshot: "Tell me about a time you took on something outside your role." }));
