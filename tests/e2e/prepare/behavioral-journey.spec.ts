@@ -1,4 +1,5 @@
 import { expect, test } from "../catalog/harness";
+import { prepApi } from "./harness";
 import { PREPARE_ORIGIN } from "./ports";
 
 /*
@@ -9,6 +10,7 @@ import { PREPARE_ORIGIN } from "./ports";
 test.use({ baseURL: PREPARE_ORIGIN, identity: "unentitled" });
 
 test("a learner completes the Behavioral preparation journey from Prepare", async ({ page }) => {
+   await prepApi().attach(page);
    await page.goto("/prepare");
    await page.getByRole("link", { name: "Behavioral prep" }).click();
    await expect(page).toHaveURL(/\/prepare\/behavioral$/);
