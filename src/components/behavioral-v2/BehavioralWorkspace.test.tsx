@@ -510,6 +510,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(await screen.findByRole("button", { name: "Turn on weekly check-in" }));
       await click(await screen.findByRole("button", { name: "Start this week's check-in" }));
       expect(await screen.findByText(/What changed in/)).toBeInTheDocument();
+      expect(screen.getByText(/Sends this answer with the selected experience title and organization/)).toBeInTheDocument();
 
       const answer = "I reduced the retry backlog. Errors dropped by 30% after the fix.";
       type(screen.getByLabelText("Your answer"), answer);

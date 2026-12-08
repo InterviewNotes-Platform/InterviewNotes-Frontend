@@ -227,7 +227,7 @@ export function CheckInView({ graph, client, actions }: Props) {
                   </h3>
                   <p className="text-muted-foreground text-sm">In-app only. The prompt and this answer box are not stored.</p>
                </div>
-               <Badge variant={state.active ? "default" : "outline"}>{state.active ? "Open" : state.due ? "Ready" : preference.cadence === "off" ? "Off" : "Done"}</Badge>
+               <Badge variant={state.active ? "default" : "outline"}>{state.active ? "Open" : state.due ? "Ready" : preference.cadence === "off" ? "Off" : "Waiting"}</Badge>
             </div>
 
             {preference.cadence === "off" ? (
@@ -270,7 +270,7 @@ export function CheckInView({ graph, client, actions }: Props) {
                      <Button type="button" variant="outline" disabled={actions.busy || aiPending || !answer.trim() || !target} onClick={() => void extract()}>
                         {aiPending ? "Suggesting…" : "Suggest facts from answer"}
                      </Button>
-                     <span className="text-muted-foreground text-xs">Sends this answer and the selected experience title to the capture action. Nothing is saved until you choose.</span>
+                     <span className="text-muted-foreground text-xs">Sends this answer with the selected experience title and organization to the capture action. Nothing is saved until you choose.</span>
                   </div>
                   {aiError ? (
                      <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm">
