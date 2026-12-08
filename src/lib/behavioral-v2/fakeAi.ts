@@ -1,6 +1,6 @@
 /**
- * Deterministic stand-ins for the three Behavioral V2 AI actions, matching the backend fake provider's exchanges in
- * `ai-contract-sample.json`. They only rearrange and quote what they are given: no fact, number or name is added,
+ * Deterministic stand-ins for the Behavioral V2 AI actions. The Level 1 actions match the backend fake provider's
+ * exchanges in `ai-contract-sample.json`. They only rearrange and quote what they are given: no fact, number or name is added,
  * and nothing is stored. No network, no model.
  */
 import { CLAIM_KINDS, FRAMEWORKS, type ClaimKind, type Framework } from "./types";
@@ -185,4 +185,86 @@ export function fakeMockDebrief(body: Body): Outcome {
       return textValue && excerpt ? [{ kind, text: textValue, source_excerpt: excerpt }] : [];
    });
    return { ok: { action: "mock_debrief", result: { strengths, missing, suggested_claims } } };
+}
+
+/** General-taxonomy keyword signals mirrored from the backend deterministic fake. */
+const JD_SIGNALS: [string, string[]][] = [
+   ["ownership", ["owned", "ownership", "accountable", "own"]],
+   ["delivering-results", ["delivered", "shipped", "launched", "deadline"]],
+   ["technical-judgment", ["trade-off", "tradeoff", "design", "architecture"]],
+   ["problem-solving-with-data", ["data", "measured", "analysis"]],
+   ["customer-focus", ["customer", "users"]],
+   ["disagreement-and-conflict", ["disagreed", "conflict", "pushback"]],
+   ["influence-without-authority", ["influenced", "persuaded", "convinced"]],
+   ["navigating-ambiguity", ["ambiguous", "unclear", "ambiguity"]],
+   ["collaboration", ["partnered", "cross-functional", "together"]],
+   ["developing-others", ["mentored", "coached", "onboarded", "mentor", "coach", "onboard"]],
+   ["learning-from-failure", ["mistake", "failed", "failure", "learned"]],
+   ["responsible-judgment", ["ethics", "privacy", "integrity"]],
+   ["communication", ["explained", "presented", "documented"]],
+   ["prioritization", ["prioritized", "deprioritized", "focus"]],
+];
+type FitCoverage = { status: "covered" | "thin" | "gap"; story_ids: string[] };
+
+/** At most `limit` characters centred on a match, including the matched words whenever possible. */
+function around(text: string, start: number, end: number, limit: number): string {
+   if (text.length <= limit) return text;
+   const middle = Math.floor((start + end) / 2);
+   let left = Math.max(0, middle - Math.floor(limit / 2));
+   const right0 = Math.min(text.length, left + limit);
+   left = Math.max(0, right0 - limit);
+   let right = right0;
+   if (left > 0) {
+      const before = text.lastIndexOf(" ", start - 1);
+      if (before >= left) left = before + 1;
+   }
+   if (right < text.length) {
+      const after = text.lastIndexOf(" ", right - 1);
+      if (after >= end) right = after;
+   }
+   return text.slice(left, right).trim();
+}
+
+/**
+ * The pasted-JD extraction plus the caller's server-style coverage lookup. The text itself is used only for this
+ * answer: this fake has no persistence for it, and no career fact is read while extracting competencies.
+ */
+export function fakeJdFit(body: Body, coverageFor: (competencyId: string) => FitCoverage): Outcome {
+   const issues: Issue[] = [];
+   extra(body, ["text"], issues);
+   const text = str(body.text, 20000, issues, "text");
+   if (issues.length || text == null) return { issues };
+   const parts = sentences(text);
+   const competencies = [];
+   for (const [competency_id, words] of JD_SIGNALS) {
+      if (competencies.length === 10) break;
+      const found = words
+         .map((word) => new RegExp(`\\b${escapeRe(word)}\\b`, "i"))
+         .map((re) => {
+            for (const part of parts) {
+               const match = re.exec(part);
+               if (match) return { part, match };
+            }
+            return undefined;
+         })
+         .find((part) => part !== undefined);
+      if (found) {
+         const coverage = coverageFor(competency_id);
+         competencies.push({
+            competency_id,
+            excerpt: around(found.part, found.match.index, found.match.index + found.match[0].length, 200),
+            status: coverage.status,
+            story_ids: coverage.story_ids.slice(0, 10),
+         });
+      }
+   }
+   return {
+      ok: {
+         action: "jd_fit",
+         result: {
+            competencies,
+            missing: competencies.length ? [] : ["No competency signal was found in the pasted description."],
+         },
+      },
+   };
 }

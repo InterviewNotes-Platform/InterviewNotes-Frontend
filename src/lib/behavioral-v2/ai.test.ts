@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import contract from "./ai-contract-sample.json";
 import postback from "./ai-postback-sample.json";
-import { aiFailureMessage, createBehavioralAiClient, isCaptureResult, isMapResult, isStoryDraft, type ClaimContext } from "./ai";
+import { aiFailureMessage, createBehavioralAiClient, isCaptureResult, isJdFitResult, isMapResult, isStoryDraft, type ClaimContext } from "./ai";
 import { createFakeBehavioralApi } from "./fake";
+import { sampleGraph } from "./fixture";
 
 type Exchange = { request: { method: string; path: string; body: Record<string, unknown> }; status: number; body: unknown; cache_control: string };
 const success = contract.success as unknown as Record<string, Exchange>;
@@ -120,6 +121,105 @@ describe("Behavioral AI client against the backend 3f5fdc7 exchanges", () => {
       expect(result.data.strengths).not.toContain("the answer includes an outcome or measurement.");
       expect(result.data.missing).toContain("say what changed because of the work, and how you know.");
       expect(result.data.suggested_claims[0]).toMatchObject({ kind: "action", text: "I worked under pressure." });
+   });
+
+   it("parses pasted-JD fit exactly and the fake derives fit from confirmed coverage only", async () => {
+      const body = { text: "This role has ownership of critical production services. You have partnered with cross-functional teams." };
+      const result = {
+         competencies: [
+            {
+               competency_id: "ownership",
+               excerpt: "This role has ownership of critical production services.",
+               status: "thin",
+               story_ids: ["sty-sample-migration"],
+            },
+            {
+               competency_id: "collaboration",
+               excerpt: "You have partnered with cross-functional teams.",
+               status: "gap",
+               story_ids: [],
+            },
+         ],
+         missing: [],
+      };
+      const seen: RequestInit[] = [];
+      const client = replay(200, { action: "jd_fit", result }, seen);
+      expect(await client.jdFit(body)).toEqual({ status: "ok", data: result });
+      expect(seen[0]).toMatchObject({ method: "POST", cache: "no-store", credentials: "omit" });
+      expect(JSON.parse(seen[0].body as string)).toEqual(body);
+
+      expect(isJdFitResult(result)).toBe(true);
+      expect(isJdFitResult({ ...result, competencies: [{ ...result.competencies[0], status: "score" }] })).toBe(false);
+      expect(isJdFitResult({ ...result, extra: true })).toBe(false);
+
+      const api = createFakeBehavioralApi({ initial: sampleGraph() });
+      const fake = createBehavioralAiClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      expect(await fake.jdFit(body)).toEqual({ status: "ok", data: result });
+      expect(JSON.stringify(api.snapshot())).not.toContain("critical production services");
+   });
+
+   it("does not count a stale or unaccepted story in fake pasted-JD fit", async () => {
+      const graph = sampleGraph();
+      const api = createFakeBehavioralApi({ initial: graph });
+      const client = createBehavioralAiClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const body = { text: "This role has ownership of critical production services." };
+      const first = await client.jdFit(body);
+      expect(first).toMatchObject({ status: "ok", data: { competencies: [{ competency_id: "ownership", status: "thin", story_ids: ["sty-sample-migration"] }] } });
+
+      const writeClient = api.fetch;
+      const correction = await writeClient("http://fake.local/me/prep/claims/clm-s1/correct", {
+         method: "POST",
+         headers: { Authorization: "Bearer t", "Content-Type": "application/json" },
+         body: JSON.stringify({ expected_version: 1, text: "I owned the revised cut-over plan." }),
+      });
+      expect(correction.status).toBe(200);
+      const stale = await client.jdFit(body);
+      expect(stale).toMatchObject({ status: "ok", data: { competencies: [{ competency_id: "ownership", status: "gap", story_ids: [] }] } });
+   });
+
+   it("caps fake pasted-JD story IDs at the contract maximum", async () => {
+      const graph = sampleGraph();
+      const source = graph.stories.find((story) => story.id === "sty-sample-migration");
+      expect(source).toBeDefined();
+      if (!source) return;
+      for (let i = 1; i <= 11; i += 1) {
+         const id = `sty-extra-${i}`;
+         graph.stories.push({ ...source, id, title: `Sample: extra ownership story ${i}` });
+         graph.story_claims.push(
+            { story_id: id, claim_id: "clm-s1", claim_version: 1, position: 0 },
+            { story_id: id, claim_id: "clm-s2", claim_version: 1, position: 1 },
+         );
+         graph.mappings.push({ story_id: id, framework: "general", competency_id: "ownership", strength: "supporting", origin: "user", accepted: true });
+      }
+      const api = createFakeBehavioralApi({ initial: graph });
+      const client = createBehavioralAiClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const result = await client.jdFit({ text: "This role has ownership of critical production services." });
+      expect(result.status).toBe("ok");
+      if (result.status !== "ok") return;
+      expect(result.data.competencies[0].status).toBe("covered");
+      expect(result.data.competencies[0].story_ids).toHaveLength(10);
+   });
+
+   it("keeps late and infinitive job-description requirements visible", async () => {
+      const lead = "You will guide important operational workstreams across regional groups ".repeat(5);
+      const api = createFakeBehavioralApi({ initial: sampleGraph() });
+      const client = createBehavioralAiClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const late = await client.jdFit({ text: `${lead}and own the release process.` });
+      expect(late.status).toBe("ok");
+      if (late.status !== "ok") return;
+      expect(late.data.competencies.map((row) => row.competency_id)).toEqual(["ownership"]);
+      expect(late.data.competencies[0].excerpt).toContain("own the release");
+      expect(late.data.competencies[0].excerpt.length).toBeLessThanOrEqual(200);
+
+      const infinitive = await client.jdFit({ text: "You will own production services and mentor junior engineers." });
+      expect(infinitive.status).toBe("ok");
+      if (infinitive.status !== "ok") return;
+      expect(infinitive.data.competencies.map((row) => row.competency_id)).toEqual(["ownership", "developing-others"]);
+
+      const ending = await client.jdFit({ text: `${"You will guide important operational workstreams across regional groups ".repeat(5)}and are accountable for payroll.` });
+      expect(ending.status).toBe("ok");
+      if (ending.status !== "ok") return;
+      expect(ending.data.competencies[0].excerpt).toMatch(/accountable for payroll\.$/);
    });
 
    it("never sends without a token and never echoes an unknown code", async () => {
