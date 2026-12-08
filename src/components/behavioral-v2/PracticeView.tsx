@@ -167,13 +167,19 @@ function SessionDetail({
    const [confirmDelete, setConfirmDelete] = useState(false);
    const selectedQuestion = useMemo(() => questions.find((q) => `${q.content_id}/${q.question_id}` === questionKey) ?? null, [questions, questionKey]);
    const draftSaved = Boolean(draft && session.debrief && JSON.stringify(session.debrief.strengths) === JSON.stringify(draft.strengths) && JSON.stringify(session.debrief.missing) === JSON.stringify(draft.missing));
-   const canAdd = prompt.trim().length > 0 && answer.trim().length > 0 && session.turns.length < MAX_TURNS && !actions.busy;
+   const canAdd = prompt.trim().length > 0 && answer.trim().length > 0 && session.turns.length < MAX_TURNS && !actions.busy && !aiPending;
    const experiences = graph.experiences.filter((experience) => experience.status === "active");
 
    const chooseQuestion = (value: string) => {
       setQuestionKey(value);
       const question = questions.find((q) => `${q.content_id}/${q.question_id}` === value);
       if (question) setPrompt(question.snapshot);
+   };
+
+   const reloadAfterConflict = async (result: { status: string }) => {
+      if (result.status !== "conflict") return;
+      const fresh = await client.getPracticeSession(session.id);
+      if (fresh.status === "ok") onSession(fresh.data);
    };
 
    const append = async () => {
@@ -184,6 +190,7 @@ function SessionDetail({
          transcript: answer.trim(),
       };
       const result = await actions.run(() => client.updatePracticeSession(session.id, { expected_version: session.version, turn }), "Answer added to the transcript.");
+      await reloadAfterConflict(result);
       if (result.status === "ok") {
          onSession(result.data);
          setAnswer("");
@@ -200,7 +207,10 @@ function SessionDetail({
       setAiError(null);
       try {
          const result = await client.ai.mockDebrief({ turns: session.turns });
-         if (result.status === "ok") setDraft(result.data);
+         if (result.status === "ok") {
+            setDraft(result.data);
+            setSavedFacts(new Set());
+         }
          else setAiError(result.status === "unauthenticated" ? "Your session has ended. Sign in again, then try again. Nothing was saved." : aiFailureMessage(result.code, "debrief", result.info));
       } finally {
          setAiPending(false);
@@ -213,6 +223,7 @@ function SessionDetail({
          () => client.updatePracticeSession(session.id, { expected_version: session.version, debrief: { strengths: draft.strengths, missing: draft.missing } }),
          "Feedback saved with the session. Suggested facts were not saved with it.",
       );
+      await reloadAfterConflict(result);
       if (result.status === "ok") onSession(result.data);
    };
 
