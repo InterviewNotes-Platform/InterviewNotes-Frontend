@@ -6,11 +6,12 @@ import { EMPTY_GRAPH, isGrounded, pendingClaims, readiness } from "@/lib/behavio
 import { createFakeBehavioralApi, type ClaimRevision } from "@/lib/behavioral-v2/fake";
 import { sampleGraph } from "@/lib/behavioral-v2/fixture";
 import type { GraphSource } from "@/lib/behavioral-v2/flag";
-import { isGraph } from "@/lib/behavioral-v2/guards";
+import { isGraph, withLegacyMissions } from "@/lib/behavioral-v2/guards";
 import type { Competency, Framework, Graph, QuestionOption } from "@/lib/behavioral-v2/types";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { DataPanel } from "./DataPanel";
+import { MissionView } from "./MissionView";
 import { ReadinessView } from "./ReadinessView";
 import { StoryMapView } from "./StoryMapView";
 import { TimelineView } from "./TimelineView";
@@ -29,6 +30,8 @@ type Props = {
    /** False when catalog questions could not be read; they are then not offered. */
    questionsReadable?: boolean;
    initialView?: View;
+   /** Per-capability Level 2 gate; default off even when the Behavioral V2 preview is on. */
+   missionsEnabled?: boolean;
    /** Test seams: a token reader and a `fetch` (normally the fake's) to drive the real client. */
    getAccessToken?: () => Promise<string | null>;
    fetch?: typeof fetch;
@@ -42,7 +45,7 @@ async function sessionToken(): Promise<string | null> {
 function storedGraph(): Graph | null {
    try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
-      const parsed: unknown = raw ? JSON.parse(raw) : null;
+      const parsed: unknown = withLegacyMissions(raw ? JSON.parse(raw) : null);
       return isGraph(parsed) ? parsed : null;
    } catch {
       return null;
@@ -111,16 +114,17 @@ export function BehavioralWorkspace(props: Props) {
    );
 }
 
-function Workspace({ client, source, competencies, questions, questionsReadable = true, initialView = "timeline", onReset }: Props & { client: BehavioralClient; onReset?: (sample: boolean) => void }) {
+function Workspace({ client, source, competencies, questions, questionsReadable = true, initialView = "timeline", missionsEnabled = false, onReset }: Props & { client: BehavioralClient; onReset?: (sample: boolean) => void }) {
    const { graph, loadError, notice, busy, run, announce } = useBehavioralGraph(client);
    const actions = useMemo(() => ({ run, busy, announce }), [run, busy, announce]);
-   const [view, setView] = useState<View>(initialView);
+   const views = VIEWS.filter((v) => missionsEnabled || v !== "missions") as View[];
+   const [view, setView] = useState<View>(initialView === "missions" && !missionsEnabled ? "timeline" : initialView);
    const [storyId, setStoryId] = useState<string | null>(null);
    const [experienceId, setExperienceId] = useState<string | null>(null);
    const [draftExperienceId, setDraftExperienceId] = useState<string | null>(null);
    const [filter, setFilter] = useState<Competency | null>(null);
    const [framework, setFramework] = useState<Framework>("general");
-   const tabs = useRef<Record<View, HTMLButtonElement | null>>({ timeline: null, stories: null, readiness: null });
+   const tabs = useRef<Record<View, HTMLButtonElement | null>>({ timeline: null, stories: null, readiness: null, missions: null });
 
    const go = useCallback((next: View) => {
       setView(next);
@@ -151,12 +155,17 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
       timeline: { label: "Timeline", hint: "Your experiences and facts", count: pending ? `${pending} to confirm` : `${graph.experiences.length}` },
       stories: { label: "Story map", hint: "Stories, evidence, mappings", count: `${grounded}/${graph.stories.length} grounded` },
       readiness: { label: "Readiness", hint: "Coverage and next steps", count: `${ready.gap} gaps` },
+      missions: {
+         label: "Company plans",
+         hint: "Targets, coverage, prep sheet",
+         count: graph.missions.length ? `${graph.missions.filter((m) => m.status === "active").length} active` : "None yet",
+      },
    };
 
    const onTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {
-      const i = VIEWS.indexOf(view);
+      const i = views.indexOf(view);
       const next =
-         event.key === "ArrowRight" ? VIEWS[(i + 1) % VIEWS.length] : event.key === "ArrowLeft" ? VIEWS[(i + VIEWS.length - 1) % VIEWS.length] : event.key === "Home" ? VIEWS[0] : event.key === "End" ? VIEWS[VIEWS.length - 1] : null;
+         event.key === "ArrowRight" ? views[(i + 1) % views.length] : event.key === "ArrowLeft" ? views[(i + views.length - 1) % views.length] : event.key === "Home" ? views[0] : event.key === "End" ? views[views.length - 1] : null;
       if (!next) return;
       event.preventDefault();
       go(next);
@@ -165,8 +174,8 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
 
    return (
       <div className="space-y-6">
-         <div role="tablist" aria-label="Behavioral preparation views" className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-muted/40 p-1">
-            {VIEWS.map((v) => (
+         <div role="tablist" aria-label="Behavioral preparation views" className={cn("grid gap-1 rounded-xl border border-border bg-muted/40 p-1", missionsEnabled ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3")}>
+            {views.map((v) => (
                <button
                   key={v}
                   ref={(el) => {
@@ -233,7 +242,7 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
                   onClearFilter={() => setFilter(null)}
                   onOpenExperience={openExperience}
                />
-            ) : (
+            ) : view === "readiness" ? (
                <ReadinessView
                   graph={graph}
                   competencies={competencies}
@@ -247,6 +256,15 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
                   }}
                   onReviewFacts={() => go("timeline")}
                   onOpenStory={openStory}
+               />
+            ) : (
+               <MissionView
+                  graph={graph}
+                  client={client}
+                  actions={actions}
+                  competencies={competencies}
+                  onOpenStory={openStory}
+                  onOpenStories={() => go("stories")}
                />
             )}
          </section>

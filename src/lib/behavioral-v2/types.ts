@@ -11,6 +11,7 @@ export const CLAIM_STATUSES = ["suggested", "confirmed", "rejected"] as const;
 export const PROVENANCES = ["manual", "ai_capture", "resume_import", "debrief", "check_in"] as const;
 export const SENSITIVITIES = ["normal", "confidential"] as const;
 export const FRAMEWORKS = ["amazon_lp", "google", "general"] as const;
+export const MISSION_STATUSES = ["active", "done", "archived"] as const;
 
 export type ExperienceKind = (typeof EXPERIENCE_KINDS)[number];
 export type ClaimKind = (typeof CLAIM_KINDS)[number];
@@ -18,6 +19,8 @@ export type ClaimStatus = (typeof CLAIM_STATUSES)[number];
 export type Provenance = (typeof PROVENANCES)[number];
 export type Sensitivity = (typeof SENSITIVITIES)[number];
 export type Framework = (typeof FRAMEWORKS)[number];
+export type MissionStatus = (typeof MISSION_STATUSES)[number];
+export type CoverageStatus = "covered" | "thin" | "gap";
 
 export type Experience = {
    id: string;
@@ -73,10 +76,35 @@ export type GraphOutStory = {
    mappings: Omit<CompetencyMapping, "story_id">[];
    questions: Omit<StoryQuestion, "story_id">[];
 };
-export type CoverageOut = { framework: Framework; competency_id: string; status: "covered" | "thin" | "gap"; story_ids: string[] };
+export type CoverageOut = { framework: Framework; competency_id: string; status: CoverageStatus; story_ids: string[] };
+
+/** Coverage of one mission competency by grounded, accepted, non-stale stories; never a score of the person. */
+export type MissionReadiness = { competency_id: string; status: CoverageStatus; story_ids: string[] };
+
+/** A company plan as `GET /graph` embeds it and as every mission write returns it. */
+export type Mission = {
+   id: string;
+   company: string;
+   role: string;
+   /** ISO `YYYY-MM-DD`, or null when no date is set. */
+   interview_on: string | null;
+   framework: Framework;
+   competency_ids: string[];
+   status: MissionStatus;
+   version: number;
+   readiness: MissionReadiness[];
+};
+
+export type PlanItem = { competency_id: string; action: "capture_story" | "strengthen" | "review_stale"; story_ids: string[] };
+export type SheetFact = { claim_id: string; kind: string; text: string };
+export type SheetStory = { story_id: string; title: string; facts: SheetFact[] };
+export type SheetCompetency = { competency_id: string; status: CoverageStatus; stories: SheetStory[] };
+export type PrepSheet = { include_confidential: boolean; redacted_count: number; competencies: SheetCompetency[] };
+/** `GET /missions/{id}`: derived at read time, never stored. */
+export type MissionDetail = { mission: Mission; plan: PlanItem[]; prep_sheet: PrepSheet };
 
 /** `GET /me/prep/graph`, as sent. */
-export type GraphOut = { experiences: (Experience & { claims: Claim[] })[]; stories: GraphOutStory[]; coverage: CoverageOut[] };
+export type GraphOut = { experiences: (Experience & { claims: Claim[] })[]; stories: GraphOutStory[]; coverage: CoverageOut[]; missions: Mission[] };
 
 /** The working model: `GraphOut` flattened, with each story's P7 row. */
 export type Graph = {
@@ -87,6 +115,7 @@ export type Graph = {
    story_claims: StoryClaim[];
    mappings: CompetencyMapping[];
    story_questions: StoryQuestion[];
+   missions: Mission[];
    /** What the backend computed, when the graph came from `GET /graph`. It is the authority over the UI's derivation. */
    server?: { stories: Record<string, { stale: boolean; grounded: boolean }>; coverage: CoverageOut[] };
 };
@@ -137,6 +166,18 @@ export type MappingCreate = Pick<CompetencyMapping, "framework" | "competency_id
 
 /** `POST /me/prep/stories/{id}/questions`. */
 export type QuestionCreate = Omit<StoryQuestion, "story_id">;
+
+/** `POST /me/prep/missions`: the user's own company/role text; nothing is fetched or inferred. */
+export type MissionCreate = {
+   company: string;
+   role: string;
+   interview_on?: string | null;
+   framework?: Framework;
+   competency_ids: string[];
+};
+
+/** `PATCH /me/prep/missions/{id}`: optimistic concurrency; only `interview_on` may be cleared with null. */
+export type MissionUpdate = Partial<MissionCreate> & { expected_version: number; status?: MissionStatus };
 
 /** A competency the UI can map to. IDs are stable kebab-case (spec §3); labels may be reworded. */
 export type Competency = { framework: Framework; id: string; label: string };

@@ -137,4 +137,5 @@ export const EMPTY_GRAPH: Graph = {
    story_claims: [],
    mappings: [],
    story_questions: [],
+   missions: [],
 };

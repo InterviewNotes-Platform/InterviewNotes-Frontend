@@ -12,3 +12,8 @@ export type GraphSource = "fake" | "api";
 export function behavioralV2Source(): GraphSource {
    return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_SOURCE === "api" ? "api" : "fake";
 }
+
+/** Level 2 company-plan capability. Deliberately independent of `BEHAVIORAL_V2_ENABLED`, which is already true on beta. */
+export function behavioralV2MissionsEnabled(): boolean {
+   return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_MISSIONS_ENABLED === "true";
+}
