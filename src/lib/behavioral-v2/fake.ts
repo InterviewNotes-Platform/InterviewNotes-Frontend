@@ -572,7 +572,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
             if (!story) return [];
             const prompts: RecallPrompt[] = graph.story_questions
                .filter((question) => question.story_id === story.id)
-               .sort((x, y) => `${x.content_id}/${x.question_id}`.localeCompare(`${y.content_id}/${y.question_id}`))
+               .sort((x, y) => x.content_id.localeCompare(y.content_id) || x.question_id.localeCompare(y.question_id))
                .map((question) => ({ kind: "question" as const, content_id: question.content_id, question_id: question.question_id, text: question.question_snapshot }));
             return [
                {

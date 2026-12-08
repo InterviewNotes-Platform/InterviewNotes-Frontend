@@ -353,6 +353,8 @@ describe("Behavioral V2 client over the fake", () => {
       const { client, api } = setup(sampleGraph());
       const storyId = "sty-sample-migration";
       ok(await client.addQuestion(storyId, { content_id: "lesson.amazon-leadership-principles", question_id: "alp-ownership-01", question_snapshot: "Tell me about a time you took ownership." }));
+      ok(await client.addQuestion(storyId, { content_id: "lesson.a", question_id: "z", question_snapshot: "Prefix content sorts first." }));
+      ok(await client.addQuestion(storyId, { content_id: "lesson.a-b", question_id: "a", question_snapshot: "Extended content sorts second." }));
 
       const created = ok(await client.createRecallCard(storyId));
       expect(created.card).toMatchObject({ story_id: storyId, interval_days: 1, ease: 2.5, version: 1 });
@@ -362,7 +364,11 @@ describe("Behavioral V2 client over the fake", () => {
 
       const listed = ok(await client.listRecallCards());
       expect(listed).toHaveLength(1);
-      expect(listed[0].prompts).toEqual([{ kind: "question", content_id: "lesson.amazon-leadership-principles", question_id: "alp-ownership-01", text: "Tell me about a time you took ownership." }]);
+      expect(listed[0].prompts).toEqual([
+         { kind: "question", content_id: "lesson.a", question_id: "z", text: "Prefix content sorts first." },
+         { kind: "question", content_id: "lesson.a-b", question_id: "a", text: "Extended content sorts second." },
+         { kind: "question", content_id: "lesson.amazon-leadership-principles", question_id: "alp-ownership-01", text: "Tell me about a time you took ownership." },
+      ]);
       expect(JSON.stringify(listed[0])).not.toContain("user_id");
 
       const reviewed = ok(await client.reviewRecallCard(storyId, { outcome: "good", expected_version: 1 }));

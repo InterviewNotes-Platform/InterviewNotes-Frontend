@@ -165,7 +165,6 @@ export function isRecallOut(v: unknown): v is RecallOut {
    return (
       isRecord(v) &&
       isRecallCard(v.card) &&
-      (v.rehearsal === null || isStoryRehearsal(v.rehearsal)) &&
       (v.rehearsal === null || (isStoryRehearsal(v.rehearsal) && v.rehearsal.story_id === v.card.story_id)) &&
       isRecord(v.story) &&
       isString(v.story.id) &&
