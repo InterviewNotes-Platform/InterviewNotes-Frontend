@@ -7,19 +7,12 @@ import { cn } from "@/lib/utils";
 
 const Accordion = AccordionPrimitive.Root;
 
-// Create a wrapper component that can be rendered outside Accordion context
-// and will be collected by AccordionWrapper
-const AccordionItemPlaceholder = ({ title, value, content, children, ...props }: any) => {
-    // This is a placeholder that will be replaced by AccordionWrapper
-    // Return null to avoid rendering errors, the wrapper will handle it
-    return null;
-};
-
 const AccordionItem = React.forwardRef<
     React.ElementRef<typeof AccordionPrimitive.Item>,
     React.ComponentPropsWithoutRef<typeof AccordionPrimitive.Item> & { title?: string; content?: string; isAccordionItem?: boolean }
 >(({ className, title, value, content, children, isAccordionItem, ...props }, ref) => {
     // Filter out isAccordionItem prop to prevent it from reaching the DOM
+    void isAccordionItem;
     // If used as a wrapper (standard usage), render standard primitive
     if (children) {
         return (

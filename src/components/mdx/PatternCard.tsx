@@ -1,8 +1,7 @@
 "use client";
 
-import { ExternalLink, ArrowRight, Tag } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
-import { Badge } from "@/components/ui/badge";
 
 interface PatternCardProps {
     title: string;

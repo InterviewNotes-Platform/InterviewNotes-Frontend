@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { AuthCard, GoogleIcon } from "@/components/auth/AuthCard";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
@@ -15,18 +15,18 @@ const ERROR_TEXT = new Map([
     ["start_failed", "We could not start sign-in. Please try again."],
 ]);
 
+const noSubscription = () => () => undefined;
+const errorParam = () => new URLSearchParams(window.location.search).get("error");
+
 export default function LoginPage() {
     const [isLoading, setIsLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-
-    useEffect(() => {
-        const params = new URLSearchParams(window.location.search);
-        setError(params.get("error"));
-    }, []);
+    const urlError = useSyncExternalStore(noSubscription, errorParam, () => null);
+    const [errorOverride, setErrorOverride] = useState<string | null | undefined>(undefined);
+    const error = errorOverride !== undefined ? errorOverride : urlError;
 
     const handleGoogleSignIn = async () => {
         setIsLoading(true);
-        setError(null);
+        setErrorOverride(null);
         try {
             const supabase = createClient();
             const redirect = new URLSearchParams(window.location.search).get("redirect");
@@ -39,7 +39,7 @@ export default function LoginPage() {
             if (startError) throw startError;
             // Browser will redirect — no need to setIsLoading(false)
         } catch {
-            setError("start_failed");
+            setErrorOverride("start_failed");
             setIsLoading(false);
         }
     };
