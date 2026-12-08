@@ -29,6 +29,11 @@ import type {
    StageStatusOut,
    StageWorkOut,
    TombstoneOut,
+   CheckOut,
+   CheckQuestionOut,
+   EvaluationOut,
+   NudgeOut,
+   TurnOut,
 } from "./types";
 
 type Rec = Record<string, unknown>;
@@ -201,6 +206,51 @@ export function isReference(body: unknown): body is ReferenceOut {
    );
 }
 
+// --- M2: interviewer turns, model nudges, stage checks and evaluation metadata -------------------------------------
+
+export function isEvaluation(body: unknown): body is EvaluationOut {
+   return (
+      isRec(body) &&
+      oneOf(["queued", "waiting_for_capacity", "running", "completed", "failed", "cancelled"] as const)(body.state) &&
+      (body.completeness === null || body.completeness === "complete" || body.completeness === "partial") &&
+      isNullable(isStr)(body.feedback_id) &&
+      isNullable(isStr)(body.error_code) &&
+      isRec(body.retry) &&
+      isBool(body.retry.allowed) &&
+      isNum(body.retry.remaining) &&
+      isNullable(isNum)(body.poll_after_seconds) &&
+      isStr(body.updated_at)
+   );
+}
+
+const isCheckRef = (value: unknown): value is import("./types").CheckRefOut =>
+   isRec(value) && oneOf(["node", "edge", "boundary"] as const)(value.kind) && isStr(value.alias) && isStr(value.element_id) && isStr(value.snapshot_id);
+
+const isInterviewer = (value: unknown): value is import("./types").InterviewerOut =>
+   isRec(value) && isStr(value.move) && isStr(value.message) && arrayOf(isCheckRef)(value.refs) && Array.isArray(value.coverage) && value.coverage.every(isStringMap);
+
+export function isTurn(body: unknown): body is TurnOut {
+   return isRec(body) && arrayOf(isStr)(body.event_ids) && isRec(body.counters) && isRec(body.limits) && isNullable(isInterviewer)(body.interviewer);
+}
+
+export function isNudge(body: unknown): body is NudgeOut {
+   return isRec(body) && isPosition(body.position) && isStr(body.event_id) && isStr(body.text) && isNum(body.nudges_used) && isNum(body.nudges_limit);
+}
+
+const isCheckQuestion = (value: unknown): value is CheckQuestionOut =>
+   isRec(value) &&
+   oneOf(["gap", "probe", "ambiguous"] as const)(value.kind) &&
+   isStr(value.text) &&
+   isRec(value.basis) &&
+   oneOf(["coverage_item", "structure_finding", "contradiction"] as const)(value.basis.kind) &&
+   isStr(value.basis.id) &&
+   arrayOf(isCheckRef)(value.refs) &&
+   isNullable(isStr)(value.source_id);
+
+export function isCheck(body: unknown): body is CheckOut {
+   return isRec(body) && isStr(body.feedback_id) && isPosition(body.position) && isStr(body.snapshot_id) && isBool(body.stale) && arrayOf(isCheckQuestion)(body.questions) && isStr(body.summary);
+}
+
 export function isSubmit(body: unknown): body is SubmitOut {
-   return isRec(body) && (body.status === "submitted" || body.status === "evaluating") && isStr(body.submission_snapshot_id);
+   return isRec(body) && (body.status === "submitted" || body.status === "evaluating") && isStr(body.submission_snapshot_id) && (body.evaluation === null || isEvaluation(body.evaluation));
 }

@@ -6,7 +6,7 @@ import { coverageOf, deletionImpact, groundingGaps, isGrounded, isStale, prepFac
 import { createFakeBehavioralApi } from "./fake";
 import { sampleGraph } from "./fixture";
 import { GENERAL_COMPETENCIES, stemOf } from "./competencies";
-import type { Graph } from "./types";
+import type { Graph, ImportBatch, PracticeSession } from "./types";
 
 function setup(initial?: Graph) {
    const api = createFakeBehavioralApi({ initial });
@@ -306,6 +306,205 @@ describe("Behavioral V2 client over the fake", () => {
       expect(doc.behavioral_v2.missions[0]).not.toHaveProperty("readiness");
    });
 
+   it("imports pasted résumé text as unconfirmed extractive facts; batch rows carry no input text or user identifier", async () => {
+      const { client, api } = setup();
+      ok(await client.createExperience({ kind: "role", title: "Role", started_on: "2024-01" }));
+      const exp = api.snapshot().experiences[0];
+      const text = "I led the migration to the queue system. Delivery improved by 40% after launch.";
+      const created = ok(await client.createImport({ experience_id: exp.id, source: "resume_text", text }));
+
+      expect(created.batch).toMatchObject({ source: "resume_text", status: "completed", claim_count: 2, version: 1 });
+      expect(Object.keys(created.batch).sort()).toEqual(["claim_count", "created_at", "id", "source", "status", "updated_at", "version"]);
+      expect(created.claims).toHaveLength(2);
+      expect(created.claims.every((c) => c.status === "suggested" && c.provenance === "resume_import" && c.sensitivity === "normal" && c.confirmed_at === null)).toBe(true);
+      expect(created.claims.every((c) => text.includes(c.source_excerpt ?? ""))).toBe(true);
+      expect(created.missing).toEqual([]);
+      expect(api.snapshot().claims.filter((c) => c.provenance === "resume_import")).toHaveLength(2);
+
+      const listed = ok(await client.listImports());
+      expect(listed.map((row) => row.id)).toEqual([created.batch.id]);
+      const doc = ok(await client.exportJson()) as unknown as { behavioral_v2: { import_batches: unknown[] } };
+      expect(doc.behavioral_v2.import_batches).toHaveLength(1);
+      expect(JSON.stringify(doc.behavioral_v2.import_batches[0])).not.toContain(text);
+
+      ok(await client.deleteImport(created.batch.id));
+      expect(ok(await client.listImports())).toEqual([]);
+      expect(api.snapshot().claims.filter((c) => c.provenance === "resume_import")).toHaveLength(2);
+      expect((await client.createImport({ experience_id: exp.id, source: "profile_text", text: "" })).status).toBe("invalid");
+   });
+
+   it("omits résumé contact/header/target lines and reports extraction past ten candidates", async () => {
+      const { client, api } = setup();
+      ok(await client.createExperience({ kind: "role", title: "Role", started_on: "2024-01" }));
+      const exp = api.snapshot().experiences[0];
+      const bullets = Array.from({ length: 11 }, (_, index) => `Led migration workstream ${index + 1}.`).join("\n");
+      const pasted = `Amina Example\namina@example.com\nExperience\nTarget: reduce latency by 40 percent.\nThe goal is to reduce latency by another 20 percent.\n${bullets}`;
+      const created = ok(await client.createImport({ experience_id: exp.id, source: "resume_text", text: pasted }));
+
+      expect(created.claims).toHaveLength(10);
+      expect(created.claims.every((claim) => !claim.text.includes("Amina") && !claim.text.includes("@example") && claim.text !== "Experience" && !claim.text.includes("Target:") && !claim.text.includes("goal is to"))).toBe(true);
+      expect(created.missing).toContain("Only the first ten import segments were extracted; paste the remaining segments separately.");
+   });
+
+   it("keeps common action bullets, achieved targets and project links extractive", async () => {
+      const { client, api } = setup();
+      ok(await client.createExperience({ kind: "role", title: "Role", started_on: "2024-01" }));
+      const exp = api.snapshot().experiences[0];
+      const created = ok(
+         await client.createImport({
+            experience_id: exp.id,
+            source: "resume_text",
+            text: "https://github.com/reduced-motion\nMaintained production services.\nReduced latency below the target by 40 percent.\nLaunched https://example.com after the migration.\n- Target: reduce latency by another 20 percent.",
+         }),
+      );
+
+      const texts = created.claims.map((claim) => claim.text);
+      expect(texts).toEqual([
+         "Maintained production services.",
+         "Reduced latency below the target by 40 percent.",
+         "Launched https://example.com after the migration.",
+      ]);
+   });
+
+   it("keeps bulleted action verbs as import candidates", async () => {
+      const { client, api } = setup();
+      ok(await client.createExperience({ kind: "role", title: "Role", started_on: "2024-01" }));
+      const exp = api.snapshot().experiences[0];
+      const created = ok(
+         await client.createImport({
+            experience_id: exp.id,
+            source: "resume_text",
+            text: "• Built a CI pipeline.\n- Maintained production services.\n① Launched the internal dashboard.\n2) Led the migration.",
+         }),
+      );
+
+      expect(created.claims.map((claim) => claim.text)).toEqual([
+         "• Built a CI pipeline.",
+         "- Maintained production services.",
+         "① Launched the internal dashboard.",
+         "2) Led the migration.",
+      ]);
+      expect(created.claims.map((claim) => claim.kind)).toEqual(["action", "action", "result", "action"]);
+   });
+
+   it("omits future plans without dropping completed planned actions", async () => {
+      const { client, api } = setup();
+      ok(await client.createExperience({ kind: "role", title: "Role", started_on: "2024-01" }));
+      const exp = api.snapshot().experiences[0];
+      const created = ok(
+         await client.createImport({
+            experience_id: exp.id,
+            source: "resume_text",
+            text: "I plan to lead the migration next year.\nI plan on leading the migration next year.\nI plan for a 20 percent increase next year.\nThe launch is planned for next year.\nThe projected savings were 20 percent.\nI planned and led the migration.\nCreated a training plan for new hires.\nI planned for scale and led the migration.\nDelivered two weeks earlier than expected.",
+         }),
+      );
+
+      expect(created.claims.map((claim) => claim.text)).toEqual([
+         "I planned and led the migration.",
+         "Created a training plan for new hires.",
+         "I planned for scale and led the migration.",
+         "Delivered two weeks earlier than expected.",
+      ]);
+      expect(created.claims.map((claim) => claim.kind)).toEqual(["action", "action", "action", "result"]);
+   });
+
+   it("does not reuse a reloaded import batch id or delete multiple batches at once", async () => {
+      const existing: ImportBatch = {
+         id: "imp-0001",
+         source: "resume_text",
+         status: "completed",
+         claim_count: 0,
+         version: 1,
+         created_at: "2026-01-06T09:00:00.000Z",
+         updated_at: "2026-01-06T09:00:00.000Z",
+      };
+      const api = createFakeBehavioralApi({ initial: sampleGraph(), initialImportBatches: [existing] });
+      const client = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const created = ok(await client.createImport({ experience_id: "exp-sample-migration", source: "resume_text", text: "I led the migration." }));
+
+      expect(created.batch.id).not.toBe(existing.id);
+      expect(ok(await client.listImports()).map((row) => row.id)).toEqual([created.batch.id, existing.id]);
+      ok(await client.deleteImport(created.batch.id));
+      expect(ok(await client.listImports()).map((row) => row.id)).toEqual([existing.id]);
+   });
+
+   it("import batch metadata can survive a fake reload without the pasted input", async () => {
+      let saved: ImportBatch[] = [];
+      const first = createFakeBehavioralApi({ onImportBatches: (batches) => (saved = batches) });
+      const c1 = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: first.fetch });
+      ok(await c1.createExperience({ kind: "role", title: "Role", started_on: "2024-01" }));
+      const exp = first.snapshot().experiences[0];
+      const pasted = "I led the queue migration. Delivery improved by 40%.";
+      const created = ok(await c1.createImport({ experience_id: exp.id, source: "resume_text", text: pasted }));
+      expect(saved).toHaveLength(1);
+      expect(JSON.stringify(saved)).not.toContain(pasted);
+
+      const reloaded = createFakeBehavioralApi({ initial: first.snapshot(), initialImportBatches: saved });
+      const c2 = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: reloaded.fetch });
+      expect(ok(await c2.listImports()).map((row) => row.id)).toEqual([created.batch.id]);
+   });
+
+   it("creates, appends, debriefs, exports and deletes text mock sessions without user IDs", async () => {
+      const { client } = setup(sampleGraph());
+      const created = ok(await client.createPracticeSession({ mission_id: "mis-sample-acme", mode: "text", turns: [] }));
+      expect(created).toMatchObject({ mission_id: "mis-sample-acme", mode: "text", turns: [], debrief: null, version: 1 });
+      expect(created).not.toHaveProperty("user_id");
+
+      const turn = {
+         content_id: "lesson.amazon-leadership-principles",
+         question_id: "alp-ownership-01",
+         prompt_snapshot: "Tell me about a time you owned a difficult migration.",
+         transcript: "When the queue was retired, I owned the migration plan. Checkout latency dropped by 40 percent.",
+      };
+      const withTurn = ok(await client.updatePracticeSession(created.id, { expected_version: 1, turn }));
+      expect(withTurn.turns).toEqual([turn]);
+      expect(withTurn.version).toBe(2);
+      expect(await client.updatePracticeSession(created.id, { expected_version: 1, turn })).toEqual({ status: "conflict", currentVersion: 2 });
+
+      const debrief = { strengths: ["the answer says what you did yourself."], missing: [] };
+      const withDebrief = ok(await client.updatePracticeSession(created.id, { expected_version: 2, debrief }));
+      expect(withDebrief.debrief).toEqual(debrief);
+      expect(ok(await client.getPracticeSession(created.id))).toMatchObject({ turns: [turn], debrief });
+      expect(ok(await client.listPracticeSessions())[0]).toMatchObject({ id: created.id, turns: [turn] });
+
+      ok(await client.addClaim("exp-sample-migration", { kind: "result", text: "Checkout latency dropped by 40 percent.", provenance: "debrief", source_excerpt: "Checkout latency dropped by 40 percent." }));
+      const claim = ok(await client.getGraph()).claims.find((row) => row.provenance === "debrief");
+      expect(claim).toMatchObject({ status: "suggested", confirmed_at: null });
+
+      const doc = ok(await client.exportJson()) as unknown as { behavioral_v2: { practice_sessions: Record<string, unknown>[] } };
+      expect(doc.behavioral_v2.practice_sessions[0]).toMatchObject({ id: created.id, turns: [turn], debrief });
+      expect(doc.behavioral_v2.practice_sessions[0]).not.toHaveProperty("user_id");
+
+      ok(await client.deleteMission("mis-sample-acme"));
+      expect(ok(await client.getPracticeSession(created.id)).mission_id).toBeNull();
+      ok(await client.deletePracticeSession(created.id));
+      expect(ok(await client.listPracticeSessions())).toEqual([]);
+   });
+
+   it("reloads practice sessions through the fake persistence seam and delete-all clears them", async () => {
+      const seen: PracticeSession[][] = [];
+      const first = createFakeBehavioralApi({ initial: sampleGraph(), onChange: (_graph, _revisions, sessions) => seen.push(sessions ?? []) });
+      const c1 = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: first.fetch });
+      const created = ok(await c1.createPracticeSession({ turns: [{ prompt_snapshot: "Prompt", transcript: "I answered it." }] }));
+      expect(seen.at(-1)?.map((row) => row.id)).toContain(created.id);
+
+      const reloaded = createFakeBehavioralApi({ initial: sampleGraph(), initialPracticeSessions: seen.at(-1) });
+      const c2 = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: reloaded.fetch });
+      expect(ok(await c2.listPracticeSessions()).map((row) => row.id)).toContain(created.id);
+      ok(await c2.deleteAll());
+      expect(ok(await c2.listPracticeSessions())).toEqual([]);
+   });
+
+   it("rejects voice, one-sided question identity, explicit null patch fields and a twelfth turn shape", async () => {
+      const { client } = setup();
+      expect((await client.createPracticeSession({ mode: "voice" as never })).status).toBe("invalid");
+      const created = ok(await client.createPracticeSession({ turns: [] }));
+      const badTurn = { content_id: "lesson.amazon-leadership-principles", prompt_snapshot: "Question", transcript: "Answer" };
+      expect((await client.updatePracticeSession(created.id, { expected_version: 1, turn: badTurn as never })).status).toBe("invalid");
+      expect((await client.updatePracticeSession(created.id, { expected_version: 1, debrief: null as never })).status).toBe("invalid");
+      const longTurn = { prompt_snapshot: "Question", transcript: "Answer" };
+      expect((await client.createPracticeSession({ turns: Array(11).fill(longTurn) })).status).toBe("invalid");
+   });
    it("links questions by P7 identity; exports through the P7 document and deletes everything through P7 delete-all", async () => {
       const { client, fetch } = setup(sampleGraph());
       ok(await client.addQuestion("sty-sample-migration", { content_id: "lesson.amazon-leadership-principles", question_id: "alp-ownership-01", question_snapshot: "Tell me about a time you took on something outside your role." }));

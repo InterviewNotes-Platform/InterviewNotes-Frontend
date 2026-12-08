@@ -17,6 +17,7 @@ import type {
    AttemptStatus,
    ChallengeOut,
    ConsentStatusOut,
+   EvaluationOut,
    HistoryEventOut,
    Position,
    RevealedClarificationOut,
@@ -24,6 +25,7 @@ import type {
    StagePatchIn,
    StageStatus,
    StageWorkOut,
+   TurnOut,
 } from "./types";
 
 export const SYSTEM_DESIGN_SPINE: Position[] = ["frame", "requirements", "design", "evaluate_and_scale", "depth_and_trade_offs", "follow_ups"];
@@ -74,15 +76,31 @@ interface Record_ {
    attempt: AttemptOut;
    stage: Map<Position, StageWorkOut>;
    history: HistoryEventOut[];
+   transcript: { id: string; speaker: "learner" | "interviewer"; text: string; position: Position }[];
    revealed: RevealedClarificationOut[];
    hintsGiven: Map<Position, number>;
    problem: FakeProblem;
+   allowanceConsumed: boolean;
+}
+
+interface AiConsent {
+   requiredVersion: string | null;
+   accepted: boolean;
+   withdrawn: boolean;
 }
 
 export interface FakeAttemptsOptions {
    problems?: Record<string, FakeProblem>;
    /** Consent: the version the server requires, and whether the caller already accepted it. */
    consent?: { requiredVersion: string | null; accepted?: boolean };
+   /** Typed M2 behaviour. Unavailable by default, as the backend is while `PRACTICE_AI_ENABLED` is false. */
+   ai?: {
+      available?: boolean;
+      consentRequiredVersion?: string | null;
+      consentAccepted?: boolean;
+      attemptsPerWeek?: number;
+      evaluation?: "complete" | "partial" | "failed";
+   };
 }
 
 const NOW = "2026-11-24T10:00:00Z";
@@ -95,6 +113,15 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
    let sequence = 0;
    let clock = 0;
    let consent = { requiredVersion: options.consent?.requiredVersion === undefined ? "draft-1" : options.consent.requiredVersion, accepted: options.consent?.accepted ?? false };
+   let aiConsent: AiConsent = {
+      requiredVersion: options.ai?.consentRequiredVersion === undefined ? null : options.ai.consentRequiredVersion,
+      accepted: options.ai?.consentAccepted ?? false,
+      withdrawn: false,
+   };
+   let aiAvailable = options.ai?.available ?? false;
+   let aiFailure: { code: "ai_busy" | "ai_unavailable" | "ai_quota_exhausted" | "request_in_progress"; status: number; members?: Record<string, unknown> } | null = null;
+   const aiAttemptsPerWeek = options.ai?.attemptsPerWeek ?? 2;
+   const evaluationOutcome = options.ai?.evaluation ?? "complete";
    const stamp = () => new Date(Date.parse(NOW) + ++clock * 1000).toISOString();
 
    const idOf = (request: FakeRequest) => request.path.split("/")[4] ?? "";
@@ -133,9 +160,16 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
 
    const consentStatus = (): ConsentStatusOut => {
       const state = consent.accepted ? "accepted" : "required";
+      const aiState = aiConsent.withdrawn ? "required" : aiConsent.accepted ? "accepted" : "required";
       return {
          practice_data: { state, required_version: consent.requiredVersion, accepted_version: consent.accepted ? consent.requiredVersion : null, accepted_at: consent.accepted ? NOW : null, withdrawn_at: null },
-         practice_ai: { state: "required", required_version: null, accepted_version: null, accepted_at: null, withdrawn_at: null },
+         practice_ai: {
+            state: aiState,
+            required_version: aiConsent.requiredVersion,
+            accepted_version: aiConsent.accepted && !aiConsent.withdrawn ? aiConsent.requiredVersion : null,
+            accepted_at: aiConsent.accepted ? NOW : null,
+            withdrawn_at: aiConsent.withdrawn ? NOW : null,
+         },
       };
    };
 
@@ -146,10 +180,10 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
          body: {
             practice_available: true,
             practice_ready: contentId === undefined || contentId in problems,
-            ai_available: false,
+            ai_available: aiAvailable,
             voice_available: false,
             plan: "free",
-            consent: { practice_data: consent.accepted ? "accepted" : "required", practice_ai: "required" },
+            consent: { practice_data: consent.accepted ? "accepted" : "required", practice_ai: aiConsent.accepted && !aiConsent.withdrawn ? "accepted" : "required" },
             limits: null,
          },
       };
@@ -157,11 +191,55 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
    api.script("get_consent", () => ({ status: 200, body: consentStatus() }));
    api.script("post_consent", (request) => {
       const body = request.body as { document_id?: string; document_version?: string };
-      if (consent.requiredVersion === null) return failure("practice_not_ready", 409);
-      if (body.document_version !== consent.requiredVersion) return failure("consent_version_stale", 409, { document_id: body.document_id, required_version: consent.requiredVersion });
-      consent = { ...consent, accepted: true };
+      const target = body.document_id === "practice-ai" ? aiConsent : consent;
+      if (target.requiredVersion === null) return failure("practice_not_ready", 409);
+      if (body.document_version !== target.requiredVersion) return failure("consent_version_stale", 409, { document_id: body.document_id, required_version: target.requiredVersion });
+      if (body.document_id === "practice-ai") aiConsent = { ...aiConsent, accepted: true, withdrawn: false };
+      else consent = { ...consent, accepted: true };
       return { status: 200, body: { document_id: body.document_id, document_version: body.document_version, accepted_at: NOW, withdrawn_at: null } };
    });
+   api.script("withdraw_consent", (request) => {
+      const body = request.body as { document_id?: string };
+      if (body.document_id === "practice-ai") aiConsent = { ...aiConsent, withdrawn: true };
+      return { status: 200, body: { document_id: body.document_id, withdrawn_at: NOW, consent: { practice_data: consent.accepted ? "accepted" : "required", practice_ai: aiConsent.accepted && !aiConsent.withdrawn ? "accepted" : "required" } } };
+   });
+
+   const consumedAiAttempts = (owner: string) => [...records.values()].filter((record) => record.owner === owner && record.allowanceConsumed).length;
+   const aiLimits = (owner: string) => ({
+      ai_attempts_remaining: Math.max(0, aiAttemptsPerWeek - consumedAiAttempts(owner)),
+      window: "week" as const,
+      resets_at: "2026-11-30T00:00:00Z",
+      checks_max: 3,
+      turns_max: 20,
+      nudges_max: 4,
+   });
+   const noAiLimits = { ai_attempts_remaining: null, window: null, resets_at: null, checks_max: null, turns_max: null, nudges_max: null };
+   const requireAi = (record?: Record_): FakeReply | null => {
+      if (!aiAvailable) return failure("ai_unavailable", 503, { reason: "route_unavailable" });
+      const forced = aiFailure as { code: "ai_busy" | "ai_unavailable" | "ai_quota_exhausted" | "request_in_progress"; status: number; members?: Record<string, unknown> } | null;
+      if (forced) return failure(forced.code, forced.status, forced.members ?? {});
+      if (!aiConsent.accepted || aiConsent.withdrawn) return failure("ai_consent_required", 403, { document_id: "practice-ai", required_version: aiConsent.requiredVersion });
+      if (record && record.attempt.mode !== "ai") return failure("invalid_transition", 409);
+      return null;
+   };
+   const consumeAllowance = (record: Record_) => {
+      if (!record.allowanceConsumed) record.allowanceConsumed = true;
+      record.attempt.limits = aiLimits(record.owner);
+   };
+   const idempotent = (request: FakeRequest, operation: string, body: unknown, make: () => FakeReply): FakeReply => {
+      const key = request.headers["Idempotency-Key"];
+      if (!key) return failure("validation_error", 422, { fields: [{ field: "Idempotency-Key", reason: "required" }] });
+      const marker = `${userOf(request)}:${operation}:${key}`;
+      const earlier = keys.get(marker);
+      const bodyText = JSON.stringify(body ?? null);
+      if (earlier) {
+         if (earlier.body !== bodyText) return failure("idempotency_conflict", 409);
+         return JSON.parse(earlier.id) as FakeReply;
+      }
+      const reply = make();
+      if (reply.status < 500) keys.set(marker, { body: bodyText, id: JSON.stringify(reply) });
+      return reply;
+   };
 
    api.script("create_attempt", (request) => {
       const key = request.headers["Idempotency-Key"];
@@ -171,6 +249,11 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
       if (!problem) return failure("practice_not_ready", 409);
       if (!consent.accepted) return failure("consent_version_stale", 409, { document_id: "practice-data", required_version: consent.requiredVersion });
       if (!problem.seniorities.includes(body.target_seniority)) return failure("validation_error", 422, { fields: [{ field: "target_seniority", reason: "not targeted" }] });
+      if (body.mode === "ai") {
+         if (!aiAvailable) return failure("ai_unavailable", 503, { reason: "route_unavailable" });
+         if (!aiConsent.accepted || aiConsent.withdrawn) return failure("ai_consent_required", 403, { document_id: "practice-ai", required_version: aiConsent.requiredVersion });
+         if (consumedAiAttempts(userOf(request)) >= aiAttemptsPerWeek) return failure("ai_quota_exhausted", 429, { window: "week", resets_at: "2026-11-30T00:00:00Z" });
+      }
       const bodyText = JSON.stringify(body);
       const earlier = keys.get(`${userOf(request)}:${key}`);
       if (earlier) {
@@ -185,20 +268,22 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
          problem,
          stage,
          history: [],
+         transcript: [],
          revealed: [],
          hintsGiven: new Map(),
+         allowanceConsumed: false,
          attempt: {
             id,
             content_id: problem.contentId,
             category: problem.category,
-            mode: "self",
+            mode: body.mode,
             target_seniority: body.target_seniority,
             status: "active",
             spine: problem.spine,
             stages: [],
             diagram_version: 1,
             counters: { turns_used: 0, checks_used: 0, nudges_used: 0, hints_used: 0 },
-            limits: { ai_attempts_remaining: null, window: null, resets_at: null, checks_max: null, turns_max: null, nudges_max: null },
+            limits: body.mode === "ai" ? aiLimits(userOf(request)) : noAiLimits,
             newer_content_available: false,
             evaluation: null,
             evaluation_waived: false,
@@ -285,6 +370,20 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
       if (!record) return notFound();
       if (!active(record)) return failure("attempt_not_active", 409);
       const position = request.path.split("/")[6] as Position;
+      const body = request.body as { kind?: string } | undefined;
+      if (body?.kind === "nudge") {
+         return idempotent(request, `nudge:${position}`, body, () => {
+            const refused = requireAi(record);
+            if (refused) return refused;
+            if (record.attempt.counters.nudges_used >= 4) return failure("ai_quota_exhausted", 429, { window: "attempt" });
+            consumeAllowance(record);
+            record.attempt.counters.nudges_used += 1;
+            const id = `20000000-0000-4000-8000-${String(record.transcript.length + 1).padStart(12, "0")}`;
+            const text = `Synthetic nudge: test the central assumption in ${position.replaceAll("_", " ")} before adding detail.`;
+            record.transcript.push({ id, speaker: "interviewer", text, position });
+            return { status: 200, body: { position, event_id: id, text, nudges_used: record.attempt.counters.nudges_used, nudges_limit: 4 } };
+         });
+      }
       const authored = record.problem.hints[position] ?? [];
       const given = record.hintsGiven.get(position) ?? 0;
       if (given >= authored.length) return failure("stage_not_available", 404);
@@ -301,6 +400,156 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
       const body = request.body as { position: Position; text: string };
       const made = event(record, body.position, "assumption_declared", body.text);
       return { status: 200, body: { event_id: made.event_id } };
+   });
+
+   api.script("stage_turn", (request) => {
+      const record = find(request);
+      if (!record) return notFound();
+      if (!active(record)) return failure("attempt_not_active", 409);
+      const position = request.path.split("/")[6] as Position;
+      const body = request.body as { text?: string };
+      if (typeof body.text !== "string" || body.text.trim() === "" || body.text.length > 4000) return failure("validation_error", 422);
+      return idempotent(request, `turn:${position}`, body, () => {
+         if (record.attempt.mode === "ai") {
+            const refused = requireAi(record);
+            if (refused) return refused;
+            if (record.attempt.counters.turns_used >= 20) return failure("ai_quota_exhausted", 429, { window: "attempt" });
+            consumeAllowance(record);
+         }
+         record.attempt.counters.turns_used += 1;
+         const learnerId = `30000000-0000-4000-8000-${String(record.transcript.length + 1).padStart(12, "0")}`;
+         record.transcript.push({ id: learnerId, speaker: "learner", text: body.text!, position });
+         const ids = [learnerId];
+         let interviewer: TurnOut["interviewer"] = null;
+         if (record.attempt.mode === "ai") {
+            const id = `30000000-0000-4000-8000-${String(record.transcript.length + 1).padStart(12, "0")}`;
+            const message = `Synthetic interviewer: what evidence in ${position.replaceAll("_", " ")} supports that choice?`;
+            record.transcript.push({ id, speaker: "interviewer", text: message, position });
+            ids.push(id);
+            interviewer = { move: "probe", message, refs: [], coverage: [] };
+         }
+         return { status: 200, body: { event_ids: ids, counters: record.attempt.counters, limits: record.attempt.limits, interviewer } };
+      });
+   });
+
+   api.script("stage_check", (request) => {
+      const record = find(request);
+      if (!record) return notFound();
+      if (!active(record)) return failure("attempt_not_active", 409);
+      const position = request.path.split("/")[6] as Position;
+      return idempotent(request, `check:${position}`, null, () => {
+         const refused = requireAi(record);
+         if (refused) return refused;
+         if (record.attempt.counters.checks_used >= 3) return failure("ai_quota_exhausted", 429, { window: "attempt" });
+         consumeAllowance(record);
+         record.attempt.counters.checks_used += 1;
+         const serial = record.attempt.counters.checks_used;
+         return {
+            status: 200,
+            body: {
+               feedback_id: `40000000-0000-4000-8000-${String(serial).padStart(12, "0")}`,
+               position,
+               snapshot_id: `50000000-0000-4000-8000-${String(serial).padStart(12, "0")}`,
+               stale: false,
+               questions: [
+                  {
+                     kind: "probe",
+                     text: `Synthetic check: what would make this ${position.replaceAll("_", " ")} choice fail first?`,
+                     basis: { kind: "coverage_item", id: `synthetic-${position}` },
+                     refs: [],
+                     source_id: null,
+                  },
+               ],
+               summary: "Synthetic stage summary for the typed fake.",
+            },
+         };
+      });
+   });
+
+   const retries = new Map<string, number>();
+   const evaluationOut = (record: Record_, state: EvaluationOut["state"]): EvaluationOut => {
+      const used = retries.get(record.attempt.id) ?? 0;
+      const partial = state === "completed" && evaluationOutcome === "partial";
+      return {
+         state,
+         completeness: state === "completed" ? (partial ? "partial" : "complete") : null,
+         feedback_id: state === "completed" ? `60000000-0000-4000-8000-${record.attempt.id.slice(-12)}` : null,
+         error_code: state === "failed" ? "ai_unavailable" : null,
+         retry: { allowed: (state === "failed" || partial) && used < 2, remaining: Math.max(0, 2 - used) },
+         poll_after_seconds: state === "queued" || state === "running" ? 1 : null,
+         updated_at: stamp(),
+      };
+   };
+
+   api.script("submit_attempt", (request) => {
+      const record = find(request);
+      if (!record) return notFound();
+      const body = request.body as { diagram_version?: number; stage_versions?: Partial<Record<Position, number>> };
+      return idempotent(request, "submit", body, () => {
+         if (!active(record)) return failure("attempt_not_active", 409, { status: record.attempt.status });
+         if (body.diagram_version !== record.attempt.diagram_version) return failure("version_conflict", 409, { current_version: record.attempt.diagram_version });
+         for (const [position, version] of Object.entries(body.stage_versions ?? {})) {
+            const stage = record.stage.get(position as Position);
+            if (!stage || stage.version !== version) return failure("version_conflict", 409, { current_version: stage?.version ?? 0 });
+         }
+         if (record.attempt.mode === "ai") {
+            // Submit snapshots and queues even when the route/provider is unavailable; the worker records that outcome.
+            record.attempt.status = "evaluating";
+            record.attempt.evaluation = evaluationOut(record, "queued");
+         } else {
+            record.attempt.status = "submitted";
+         }
+         record.attempt.submitted_at = stamp();
+         record.attempt.updated_at = record.attempt.submitted_at;
+         return { status: record.attempt.mode === "ai" ? 202 : 200, body: { status: record.attempt.status, submission_snapshot_id: `70000000-0000-4000-8000-${record.attempt.id.slice(-12)}`, evaluation: record.attempt.evaluation } };
+      });
+   });
+
+   api.script("get_evaluation", (request) => {
+      const record = find(request);
+      if (!record || !record.attempt.evaluation) return notFound();
+      if (record.attempt.evaluation.state === "queued") record.attempt.evaluation = evaluationOut(record, "running");
+      else if (record.attempt.evaluation.state === "running") {
+         if (evaluationOutcome === "failed") {
+            record.attempt.evaluation = evaluationOut(record, "failed");
+            record.attempt.status = "evaluation_failed";
+         } else {
+            consumeAllowance(record);
+            record.attempt.evaluation = evaluationOut(record, "completed");
+            record.attempt.status = "evaluated";
+         }
+      }
+      return { status: record.attempt.evaluation.state === "queued" || record.attempt.evaluation.state === "waiting_for_capacity" || record.attempt.evaluation.state === "running" ? 202 : 200, body: record.attempt.evaluation };
+   });
+
+   api.script("retry_evaluation", (request) => {
+      const record = find(request);
+      if (!record || !record.attempt.evaluation) return notFound();
+      return idempotent(request, "retry-evaluation", null, () => {
+         const refused = requireAi(record);
+         if (refused) return refused;
+         const current = record.attempt.evaluation!;
+         const partial = current.state === "completed" && current.completeness === "partial";
+         if (current.state !== "failed" && !partial) return failure("invalid_transition", 409);
+         const used = retries.get(record.attempt.id) ?? 0;
+         if (used >= 2) return failure("retry_exhausted", 409);
+         retries.set(record.attempt.id, used + 1);
+         record.attempt.status = "evaluating";
+         record.attempt.evaluation = evaluationOut(record, "queued");
+         return { status: 202, body: record.attempt.evaluation };
+      });
+   });
+
+   api.script("close_evaluation", (request) => {
+      const record = find(request);
+      if (!record || !record.attempt.evaluation) return notFound();
+      if (record.attempt.evaluation.state !== "failed" && !(record.attempt.evaluation.state === "cancelled" && record.attempt.evaluation_waived)) return failure("invalid_transition", 409);
+      if (record.attempt.evaluation.state === "failed") {
+         record.attempt.evaluation.state = "cancelled";
+         record.attempt.status = "submitted";
+         record.attempt.evaluation_waived = true;
+      }
+      return { status: 200, body: attemptOf(record) };
    });
 
    return {
@@ -320,6 +569,19 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
       },
       setConsent(next: { requiredVersion: string | null; accepted?: boolean }) {
          consent = { requiredVersion: next.requiredVersion, accepted: next.accepted ?? false };
+      },
+      setAiConsent(next: { requiredVersion: string | null; accepted?: boolean; withdrawn?: boolean }) {
+         aiConsent = { requiredVersion: next.requiredVersion, accepted: next.accepted ?? false, withdrawn: next.withdrawn ?? false };
+      },
+      setAiAvailable(value: boolean) {
+         aiAvailable = value;
+      },
+      /** Force every interactive AI action to answer this refusal until cleared (capacity, provider or quota tests). */
+      setAiFailure(value: { code: "ai_busy" | "ai_unavailable" | "ai_quota_exhausted" | "request_in_progress"; status: number; members?: Record<string, unknown> } | null) {
+         aiFailure = value;
+      },
+      transcript(id: string) {
+         return [...records.get(id)!.transcript];
       },
       /** The requests of one route, in order. */
       calls(route: FakeRequest["route"]) {

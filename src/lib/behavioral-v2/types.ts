@@ -12,6 +12,7 @@ export const PROVENANCES = ["manual", "ai_capture", "resume_import", "debrief", 
 export const SENSITIVITIES = ["normal", "confidential"] as const;
 export const FRAMEWORKS = ["amazon_lp", "google", "general"] as const;
 export const MISSION_STATUSES = ["active", "done", "archived"] as const;
+export const IMPORT_SOURCES = ["resume_text", "profile_text"] as const;
 
 export type ExperienceKind = (typeof EXPERIENCE_KINDS)[number];
 export type ClaimKind = (typeof CLAIM_KINDS)[number];
@@ -20,6 +21,7 @@ export type Provenance = (typeof PROVENANCES)[number];
 export type Sensitivity = (typeof SENSITIVITIES)[number];
 export type Framework = (typeof FRAMEWORKS)[number];
 export type MissionStatus = (typeof MISSION_STATUSES)[number];
+export type ImportSource = (typeof IMPORT_SOURCES)[number];
 export type CoverageStatus = "covered" | "thin" | "gap";
 
 export type Experience = {
@@ -103,6 +105,33 @@ export type PrepSheet = { include_confidential: boolean; redacted_count: number;
 /** `GET /missions/{id}`: derived at read time, never stored. */
 export type MissionDetail = { mission: Mission; plan: PlanItem[]; prep_sheet: PrepSheet };
 
+
+/** One immutable transcript turn: the prompt shown to the owner and the owner's text answer. */
+export type PracticeTurn = {
+   content_id?: string | null;
+   question_id?: string | null;
+   prompt_snapshot: string;
+   transcript: string;
+};
+
+/** Coaching feedback only; suggested facts are never stored inside a session debrief. */
+export type PracticeDebrief = { strengths: string[]; missing: string[] };
+
+/** A text mock session. Raw audio has no representation here; voice is a later slice. */
+export type PracticeSession = {
+   id: string;
+   mission_id: string | null;
+   mode: "text";
+   turns: PracticeTurn[];
+   debrief: PracticeDebrief | null;
+   version: number;
+   created_at: string;
+   updated_at: string;
+};
+
+export type PracticeSessionCreate = { mission_id?: string | null; mode?: "text"; turns?: PracticeTurn[] };
+export type PracticeSessionUpdate = { expected_version: number; turn?: PracticeTurn; debrief?: PracticeDebrief };
+
 /** `GET /me/prep/graph`, as sent. */
 export type GraphOut = { experiences: (Experience & { claims: Claim[] })[]; stories: GraphOutStory[]; coverage: CoverageOut[]; missions: Mission[] };
 
@@ -139,7 +168,7 @@ export type ExperienceUpdate = Partial<ExperienceCreate> & { expected_version: n
 export type ClaimCreate = {
    kind: ClaimKind;
    text: string;
-   provenance?: "manual" | "ai_capture";
+   provenance?: "manual" | "ai_capture" | "debrief";
    sensitivity?: Sensitivity;
    source_excerpt?: string | null;
    confirm?: boolean;
@@ -178,6 +207,21 @@ export type MissionCreate = {
 
 /** `PATCH /me/prep/missions/{id}`: optimistic concurrency; only `interview_on` may be cleared with null. */
 export type MissionUpdate = Partial<MissionCreate> & { expected_version: number; status?: MissionStatus };
+
+/** `POST /me/prep/imports`: pasted résumé/profile text processed in-request; the input text itself is never stored. */
+export type ImportCreate = { experience_id: string; source: ImportSource; text: string };
+/** Import batch metadata only: no pasted input text and no user identifier. */
+export type ImportBatch = {
+   id: string;
+   source: ImportSource;
+   status: "processing" | "completed" | "failed";
+   claim_count: number;
+   version: number;
+   created_at: string;
+   updated_at: string;
+};
+/** Create response: the completed batch, the suggested claims it persisted, and the extraction gaps. */
+export type ImportCreated = { batch: ImportBatch; claims: Claim[]; missing: string[] };
 
 /** A competency the UI can map to. IDs are stable kebab-case (spec §3); labels may be reworded. */
 export type Competency = { framework: Framework; id: string; label: string };

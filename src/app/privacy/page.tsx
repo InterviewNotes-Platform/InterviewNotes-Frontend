@@ -5,7 +5,7 @@ import { Footer } from "@/components/layout/Footer";
 import { PageContainer, ReadingColumn } from "@/components/layout/PageContainer";
 import { aiEnabled } from "@/lib/ai-flag";
 import { practiceTermsAvailable } from "@/lib/practice-flag";
-import { PRACTICE_TERMS_HREF } from "@/lib/practice-terms";
+import { PRACTICE_AI_TERMS_HREF, PRACTICE_TERMS_HREF } from "@/lib/practice-terms";
 import { AI_PROVIDER_BY_PLAN, PRIVACY_VERSION, SUPPORT_EMAIL } from "@/lib/privacy";
 
 export const metadata: Metadata = {
@@ -89,9 +89,13 @@ export default function PrivacyPage() {
                    versioned text and does not change PRIVACY_VERSION. Shown only where that page is available. */}
                {practiceTermsAvailable() ? (
                   <p className="mt-6">
-                     Problem practice has its own document, with its own version:{" "}
+                     Problem practice has its own documents, each with its own version:{" "}
                      <Link href={PRACTICE_TERMS_HREF} prefetch={false} className="font-medium text-foreground underline underline-offset-4">
                         Practice data terms
+                     </Link>{" "}
+                     and{" "}
+                     <Link href={PRACTICE_AI_TERMS_HREF} prefetch={false} className="font-medium text-foreground underline underline-offset-4">
+                        AI interview practice and your data
                      </Link>
                      .
                   </p>

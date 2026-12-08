@@ -18,7 +18,17 @@ export function behavioralV2MissionsEnabled(): boolean {
    return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_MISSIONS_ENABLED === "true";
 }
 
+/** Level 2 text-mock capability. Independent of the company-plan flag and default off. */
+export function behavioralV2TextMockEnabled(): boolean {
+   return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_TEXT_MOCK_ENABLED === "true";
+}
+
 /** Level 2 pasted-job-description fit: a second public capability flag, default off like the backend. */
 export function behavioralV2JdFitEnabled(): boolean {
    return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_JD_FIT_ENABLED === "true";
+}
+
+/** Level 2 résumé/profile-text import: a second public capability flag, default off like the backend. */
+export function behavioralV2ImportEnabled(): boolean {
+   return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_IMPORT_ENABLED === "true";
 }

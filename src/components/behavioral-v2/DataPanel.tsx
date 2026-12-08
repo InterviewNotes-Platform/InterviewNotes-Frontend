@@ -1,23 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import type { GraphSource } from "@/lib/behavioral-v2/flag";
+import type { ImportBatch } from "@/lib/behavioral-v2/types";
 import type { GraphActions } from "./useBehavioralGraph";
 import { PANEL } from "./ui";
 
-type Props = { client: BehavioralClient; actions: GraphActions; source: GraphSource; onReset?: (sample: boolean) => void };
+type Props = { client: BehavioralClient; actions: GraphActions; source: GraphSource; importEnabled?: boolean; refreshKey?: unknown; onReset?: (sample: boolean) => void };
 
 /**
  * Export and delete-all are the P7 routes (spec §5): the export document gains a `behavioral_v2` section and delete-all
  * removes graph rows with P7 rows. Against the API the existing Prepare data page owns them; on the local fake they run
  * here against the fake. Deletion-journal recovery is an operator runbook (spec §6, OB-9), not a user action.
  */
-export function DataPanel({ client, actions, source, onReset }: Props) {
+export function DataPanel({ client, actions, source, importEnabled = false, refreshKey, onReset }: Props) {
    const [typed, setTyped] = useState("");
    const [resetTo, setResetTo] = useState<"sample" | "empty" | null>(null);
    const journalNote = useId();
@@ -75,6 +76,8 @@ export function DataPanel({ client, actions, source, onReset }: Props) {
             </>
          )}
 
+         {importEnabled ? <ImportMetadata client={client} actions={actions} refreshKey={refreshKey} /> : null}
+
          <div className="space-y-2">
             <h3 className="text-sm font-semibold">Deletion and backups</h3>
             <p id={journalNote} className="text-muted-foreground text-sm">
@@ -112,6 +115,85 @@ export function DataPanel({ client, actions, source, onReset }: Props) {
                   </div>
                )}
             </div>
+         ) : null}
+      </section>
+   );
+}
+
+function ImportMetadata({ client, actions, refreshKey }: { client: BehavioralClient; actions: GraphActions; refreshKey?: unknown }) {
+   const [rows, setRows] = useState<ImportBatch[] | null>(null);
+   const [error, setError] = useState<string | null>(null);
+   const [confirming, setConfirming] = useState<string | null>(null);
+
+   const load = async () => {
+      const result = await client.listImports();
+      if (result.status === "ok") {
+         setRows(result.data);
+         setError(null);
+      } else {
+         setError("Import metadata could not be read. Nothing here was deleted.");
+      }
+   };
+
+   useEffect(() => {
+      let live = true;
+      void client.listImports().then((result) => {
+         if (!live) return;
+         if (result.status === "ok") setRows(result.data);
+         else setError("Import metadata could not be read. Nothing here was deleted.");
+      });
+      return () => {
+         live = false;
+      };
+   }, [client, refreshKey]);
+
+   const remove = async (row: ImportBatch) => {
+      const result = await actions.run(() => client.deleteImport(row.id), "Import batch metadata deleted. The facts it suggested remain in your timeline for you to manage.");
+      if (result.status === "ok") {
+         setRows((current) => current?.filter((item) => item.id !== row.id) ?? null);
+         setConfirming(null);
+      }
+   };
+
+   return (
+      <section aria-label="Import batch metadata" className="space-y-2">
+         <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold">Import batch metadata</h3>
+            <Button size="sm" variant="ghost" disabled={actions.busy} onClick={() => void load()}>
+               Refresh
+            </Button>
+         </div>
+         <p className="text-muted-foreground text-sm">
+            These rows record only the source kind, time and number of facts suggested. They never contain the pasted text or the target experience. Deleting a row does not delete the facts; those stay in the timeline until you reject, correct or delete them there.
+         </p>
+         {error ? <p role="alert" className="text-destructive text-sm">{error}</p> : null}
+         {rows === null && !error ? <p className="text-muted-foreground text-sm">Reading import metadata…</p> : null}
+         {rows?.length ? (
+            <ul className="space-y-2">
+               {rows.map((row) => (
+                  <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-2 text-sm">
+                     <span>
+                        {row.source === "resume_text" ? "Résumé text" : "Profile text"} · <time dateTime={row.created_at}>{new Date(row.created_at).toLocaleString()}</time> · {row.claim_count} {row.claim_count === 1 ? "fact" : "facts"}
+                     </span>
+                     {confirming === row.id ? (
+                        <span className="flex items-center gap-2">
+                           <Button size="sm" variant="destructive" disabled={actions.busy} onClick={() => void remove(row)}>
+                              Delete metadata
+                           </Button>
+                           <Button size="sm" variant="ghost" disabled={actions.busy} onClick={() => setConfirming(null)}>
+                              Cancel
+                           </Button>
+                        </span>
+                     ) : (
+                        <Button size="sm" variant="outline" disabled={actions.busy} onClick={() => setConfirming(row.id)}>
+                           Delete metadata…
+                        </Button>
+                     )}
+                  </li>
+               ))}
+            </ul>
+         ) : rows ? (
+            <p className="text-muted-foreground text-sm">No import batches yet.</p>
          ) : null}
       </section>
    );

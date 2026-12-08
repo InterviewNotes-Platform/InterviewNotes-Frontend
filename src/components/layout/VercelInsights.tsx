@@ -1,5 +1,4 @@
-import { Analytics } from "@vercel/analytics/next";
-import { SpeedInsights } from "@vercel/speed-insights/next";
+import { VercelInsightsClient } from "./VercelInsightsClient";
 
 /**
  * Vercel Web Analytics and Speed Insights for every route. Both load their script from `/_vercel/...`, a path only a Vercel
@@ -8,10 +7,5 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
  */
 export function VercelInsights() {
    if (!process.env.VERCEL) return null;
-   return (
-      <>
-         <Analytics />
-         <SpeedInsights />
-      </>
-   );
+   return <VercelInsightsClient />;
 }

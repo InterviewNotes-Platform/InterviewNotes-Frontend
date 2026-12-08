@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { STAGE_COPY, isKnownPosition, stageFields, withSavedFields } from "@/lib/practice-workspace/stages";
 import type { AttemptDetailOut, AttemptStatus, Position, PromptCalloutBlock, PromptMarkdownBlock, ReferenceRubricOut } from "@/lib/practice-workspace/types";
 import { SENIORITY_NAME } from "./HistoryRoute";
+import { EvaluationPanel } from "./EvaluationPanel";
 import { AttemptDataControls } from "./PracticeDataControls";
 import { PromptBlocks } from "./PromptBlocks";
 import { usePracticeSession } from "./practiceSession";
@@ -137,7 +138,7 @@ function History({ detail }: { detail: AttemptDetailOut }) {
  * The read-only review of an ended attempt (Design B, guided): compare your work with the reference, then each rubric dimension
  * one at a time with your own mark, then a summary. Nothing here can edit the attempt's work; only self-review is saved.
  */
-export function AttemptReview({ detail }: { detail: AttemptDetailOut }) {
+export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut; onChanged?: () => void }) {
    const session = usePracticeSession();
    const router = useRouter();
    const reviewable = REVIEWABLE.includes(detail.status);
@@ -182,6 +183,8 @@ export function AttemptReview({ detail }: { detail: AttemptDetailOut }) {
                <span className="rounded-full border border-border px-2.5 py-0.5">{seniority} bar</span>
             </p>
          </header>
+
+         {detail.mode === "ai" ? <EvaluationPanel attemptId={detail.id} initial={detail.evaluation} onChanged={onChanged} /> : null}
 
          <nav aria-label="Review steps" className="relative mt-4 overflow-x-auto">
             <ol className="m-0 flex list-none gap-2 p-0">

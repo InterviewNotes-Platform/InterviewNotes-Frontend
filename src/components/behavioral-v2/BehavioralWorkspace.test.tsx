@@ -14,7 +14,7 @@ const questions: QuestionOption[] = [
    { framework: "amazon_lp", competency_id: "alp-ownership", content_id: "lesson.amazon-leadership-principles", question_id: "alp-ownership-01", snapshot: "Tell me about a time you took on something outside your role." },
 ];
 
-function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled = false, jdFitEnabled = false) {
+function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled = false, flags: { jdFitEnabled?: boolean; importEnabled?: boolean; textMockEnabled?: boolean } = {}) {
    const api = createFakeBehavioralApi({ initial });
    render(
       <BehavioralWorkspace
@@ -23,7 +23,9 @@ function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled
          competencies={competencies}
          questions={questions}
          missionsEnabled={missionsEnabled}
-         jdFitEnabled={jdFitEnabled}
+         jdFitEnabled={flags.jdFitEnabled ?? false}
+         importEnabled={flags.importEnabled ?? false}
+         textMockEnabled={flags.textMockEnabled ?? false}
          fetch={api.fetch}
          getAccessToken={async () => "t"}
       />,
@@ -298,6 +300,123 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(window.location.search).toBe("?view=readiness");
    });
 
+   it("practices a text mock, saves feedback and posts a debrief fact only as a suggestion", async () => {
+      const api = mount(sampleGraph(), "fake", false, { textMockEnabled: true });
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      expect(screen.getByText("No text mock sessions yet")).toBeInTheDocument();
+
+      await click(screen.getByRole("button", { name: "Start session" }));
+      expect(await screen.findByRole("heading", { name: "Text mock session" })).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText("Prompt source"), { target: { value: "lesson.amazon-leadership-principles/alp-ownership-01" } });
+      expect(screen.getByLabelText(/^Prompt shown to you/)).toHaveValue("Tell me about a time you took on something outside your role.");
+      type(screen.getByLabelText(/^Prompt shown to you/), "Tell me about a time you took on something outside your role. Follow-up?");
+      type(screen.getByLabelText(/Your answer/), "When the queue was retired, I owned the migration plan. Checkout latency dropped by 40 percent.");
+      await click(screen.getByRole("button", { name: "Add answer" }));
+      expect(await screen.findByText(/Checkout latency dropped by 40 percent/)).toBeInTheDocument();
+      const direct = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const sessions = await direct.listPracticeSessions();
+      expect(sessions.status).toBe("ok");
+      if (sessions.status === "ok") expect(sessions.data[0].turns[0]).not.toHaveProperty("content_id");
+
+      await click(screen.getByRole("button", { name: "Get feedback" }));
+      expect(await screen.findByText("Generated feedback")).toBeInTheDocument();
+      expect(screen.getByText(/the answer includes an outcome or measurement/)).toBeInTheDocument();
+      await click(screen.getByRole("button", { name: "Save this feedback" }));
+      expect(await screen.findByText("Saved feedback")).toBeInTheDocument();
+
+      fireEvent.change(screen.getByLabelText("Experience for saved facts"), { target: { value: "exp-sample-migration" } });
+      const buttons = screen.getAllByRole("button", { name: "Save as suggestion" });
+      await click(buttons[0]);
+      expect(api.snapshot().claims.find((claim) => claim.provenance === "debrief")).toMatchObject({ status: "suggested", confirmed_at: null, experience_id: "exp-sample-migration" });
+      expect(screen.getByRole("button", { name: "Saved" })).toBeDisabled();
+
+      await click(screen.getByRole("button", { name: "Refresh feedback" }));
+      expect(await screen.findByText("Generated feedback")).toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: "Saved" })[0]).toBeDisabled();
+      expect(api.snapshot().claims.filter((claim) => claim.provenance === "debrief")).toHaveLength(1);
+
+      await click(screen.getByRole("button", { name: "Delete…" }));
+      await click(screen.getByRole("button", { name: "Delete session" }));
+      expect(await screen.findByText("No text mock sessions yet")).toBeInTheDocument();
+   });
+
+   it("reloads a text mock session after a version conflict so the next save uses the latest version", async () => {
+      const api = mount(sampleGraph(), "fake", false, { textMockEnabled: true });
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(screen.getByRole("button", { name: "Start session" }));
+      type(screen.getByLabelText(/^Prompt shown to you/), "Prompt one");
+      type(screen.getByLabelText(/Your answer/), "First answer.");
+      await click(screen.getByRole("button", { name: "Add answer" }));
+      expect(await screen.findByText("First answer.")).toBeInTheDocument();
+      await click(screen.getByRole("button", { name: "Get feedback" }));
+      expect(await screen.findByText("Generated feedback")).toBeInTheDocument();
+
+      const direct = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const listed = await direct.listPracticeSessions();
+      expect(listed.status).toBe("ok");
+      if (listed.status !== "ok") throw new Error("practice session listing failed");
+      const row = listed.data[0];
+      expect((await direct.updatePracticeSession(row.id, { expected_version: row.version, turn: { prompt_snapshot: "External prompt", transcript: "Externally saved answer." } })).status).toBe("ok");
+
+      type(screen.getByLabelText(/^Prompt shown to you/), "Prompt two");
+      type(screen.getByLabelText(/Your answer/), "Retried answer.");
+      await click(screen.getByRole("button", { name: "Add answer" }));
+      expect(await screen.findByText("Externally saved answer.")).toBeInTheDocument();
+      expect(screen.queryByText("Generated feedback")).toBeNull();
+
+      await click(screen.getByRole("button", { name: "Add answer" }));
+      expect(await screen.findByText("Retried answer.")).toBeInTheDocument();
+      const after = await direct.getPracticeSession(row.id);
+      expect(after.status).toBe("ok");
+      if (after.status !== "ok") throw new Error("practice session reload failed");
+      expect(after.data.turns).toHaveLength(3);
+   });
+
+   it("does not accept another answer while feedback is being written", async () => {
+      const api = createFakeBehavioralApi({ initial: sampleGraph() });
+      let release: (() => void) | undefined;
+      const blocker = new Promise<void>((resolve) => {
+         release = resolve;
+      });
+      const delaying: typeof fetch = async (input, init) => {
+         if (String(input).includes("/ai/mock-debrief")) await blocker;
+         return api.fetch(input, init);
+      };
+      render(
+         <BehavioralWorkspace
+            source="fake"
+            apiUrl="http://fake.local"
+            competencies={competencies}
+            questions={questions}
+            textMockEnabled
+            fetch={delaying}
+            getAccessToken={async () => "t"}
+         />,
+      );
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(screen.getByRole("button", { name: "Start session" }));
+      type(screen.getByLabelText(/^Prompt shown to you/), "Prompt one");
+      type(screen.getByLabelText(/Your answer/), "First answer.");
+      await click(screen.getByRole("button", { name: "Add answer" }));
+      expect(await screen.findByText("First answer.")).toBeInTheDocument();
+
+      type(screen.getByLabelText(/^Prompt shown to you/), "Prompt two");
+      type(screen.getByLabelText(/Your answer/), "Answer typed while feedback runs.");
+      fireEvent.click(screen.getByRole("button", { name: "Get feedback" }));
+      expect(await screen.findByRole("button", { name: "Writing…" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Add answer" })).toBeDisabled();
+
+      await act(async () => release?.());
+      expect(await screen.findByText("Generated feedback")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Add answer" })).toBeEnabled();
+   });
+
+   it("keeps text mock behind its own flag", async () => {
+      mount(sampleGraph());
+      await screen.findByRole("tab", { name: /Timeline/ });
+      expect(screen.queryByRole("tab", { name: /Text mock/ })).toBeNull();
+   });
+
    it("against the API: export and delete-all go to the Prepare data page; journal recovery is visibly disabled", async () => {
       mount(sampleGraph(), "api");
       expect(await screen.findByRole("link", { name: "your preparation data" })).toHaveAttribute("href", "/prepare/data");
@@ -317,8 +436,39 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(await screen.findByText(/No experiences yet/)).toBeInTheDocument();
    });
 
+   it("imports pasted résumé text into unconfirmed facts behind its capability flag", async () => {
+      const api = mount(sampleGraph(), "fake", false, { importEnabled: true });
+      const facts = await screen.findByRole("region", { name: "Facts for Sample: Backend engineer, payments platform" });
+      await click(within(facts).getByText("Import résumé or profile text"));
+      const form = within(facts).getByRole("form", { name: "Import text into Sample: Backend engineer, payments platform" });
+      expect(within(form).getByText(/full pasted text is not stored/)).toBeInTheDocument();
+
+      const pasted = "I led migration project CODEXXYZ. Delivery improved by 40% after CODEXXYZ ended.";
+      type(within(form).getByLabelText(/^Pasted résumé or profile text/), pasted);
+      await click(within(form).getByRole("button", { name: "Extract facts to review" }));
+
+      expect(await screen.findByText(/2 facts added as unconfirmed/)).toBeInTheDocument();
+      const rows = api.snapshot().claims.filter((claim) => claim.provenance === "resume_import");
+      expect(rows).toHaveLength(2);
+      expect(rows.every((claim) => claim.status === "suggested" && claim.confirmed_at === null)).toBe(true);
+      expect(window.localStorage.getItem("interviewnotes.behavioral-v2.fake-graph.v1") ?? "").not.toContain(pasted);
+
+      const metadata = screen.getByRole("region", { name: "Import batch metadata" });
+      expect(await within(metadata).findByText(/Résumé text/)).toBeInTheDocument();
+      await click(within(metadata).getByRole("button", { name: "Delete metadata…" }));
+      await click(within(metadata).getByRole("button", { name: "Delete metadata" }));
+      expect(await within(metadata).findByText("No import batches yet.")).toBeInTheDocument();
+      expect(api.snapshot().claims.filter((claim) => claim.provenance === "resume_import")).toHaveLength(2);
+   });
+
+   it("keeps pasted text import hidden unless its capability flag is enabled", async () => {
+      mount(sampleGraph());
+      const facts = await screen.findByRole("region", { name: "Facts for Sample: Backend engineer, payments platform" });
+      expect(within(facts).queryByText("Import résumé or profile text")).toBeNull();
+   });
+
    it("checks pasted job text against confirmed stories without storing the input", async () => {
-      const api = mount(sampleGraph(), "fake", false, true);
+      const api = mount(sampleGraph(), "fake", false, { jdFitEnabled: true });
       await click(await screen.findByRole("tab", { name: /Readiness/ }));
       const panel = screen.getByRole("region", { name: "Check a job description" });
       const pasted = "This role has ownership of critical production services. You have partnered with cross-functional teams.";
