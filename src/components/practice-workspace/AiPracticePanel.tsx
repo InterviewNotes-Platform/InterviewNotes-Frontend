@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { newIdempotencyKey, type PracticeResult } from "@/lib/practice-workspace/client";
 import { AI_BUSY_MESSAGE, quotaMessage } from "@/lib/practice-workspace/aiRefusalCopy";
+import { STAGE_COPY } from "@/lib/practice-workspace/stages";
 import type { CheckOut, NudgeOut, Position, TurnOut } from "@/lib/practice-workspace/types";
 import { usePracticeSession } from "./practiceSession";
 
@@ -16,7 +17,8 @@ interface Entry {
 }
 
 type Action = "turn" | "nudge" | "check";
-type Failure = { action: Action; message: string; retryable: boolean; unknown: boolean };
+type Failure = { action: Action; position: Position; message: string; retryable: boolean; unknown: boolean };
+type Operation = { key: string; position: Position; body?: string };
 
 /** Learner-readable M2 failures. `ai_busy` never earns an upgrade prompt: capacity is not entitlement. */
 function messageFor(result: PracticeResult<unknown>): { message: string; retryable: boolean } {
@@ -26,6 +28,7 @@ function messageFor(result: PracticeResult<unknown>): { message: string; retryab
    if (result.status === "failed" && result.code === "ai_quota_exhausted") return { message: quotaMessage(result), retryable: false };
    if (result.status === "failed" && result.code === "ai_busy") return { message: AI_BUSY_MESSAGE, retryable: true };
    if (result.status === "failed" && result.code === "ai_unavailable") return { message: "AI-guided practice is unavailable right now. Your written work is unaffected.", retryable: true };
+   if (result.status === "failed" && result.code === "request_in_progress") return { message: "That request is still being processed. Try again in a moment; the same request is not duplicated.", retryable: true };
    if (result.status === "failed" && result.code === "idempotency_conflict") return { message: "That request was already started with different content. Change it, then send it again.", retryable: false };
    return { message: "The AI interviewer could not answer just now. Your written work is unaffected.", retryable: true };
 }
@@ -34,38 +37,56 @@ function messageFor(result: PracticeResult<unknown>): { message: string; retryab
  * The active AI attempt's interviewer panel: learner turns, stage checks and model nudges beside the stage editor. Responses are
  * shown only after the server accepts them. This panel intentionally holds only the current visit's transcript; the frozen M1
  * history does not expose M2 transcript events for reload reconstruction.
+ *
+ * An operation whose outcome is unknown is pinned to the stage and original body that created it. While it remains unresolved,
+ * every new AI action is locked; the explicit retry reuses that operation rather than risking a duplicate or sending it to another stage.
  */
 export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: string; position: Position; readOnly: boolean }) {
    const { client, signal } = usePracticeSession();
    const [entries, setEntries] = useState<Entry[]>([]);
-   const [draft, setDraft] = useState("");
+   const [drafts, setDrafts] = useState<Partial<Record<Position, string>>>({});
    const [busy, setBusy] = useState<Action | null>(null);
    const [failure, setFailure] = useState<Failure | null>(null);
-   const operations = useRef<Partial<Record<Action, { key: string; body?: string }>>>({});
+   const operations = useRef<Partial<Record<Action, Operation>>>({});
+   const draft = drafts[position] ?? "";
+   const unknown = failure?.unknown === true;
 
-   async function perform(action: Action) {
+   // A settled refusal belongs to the stage that produced it and needs no cross-stage banner. An unknown outcome stays visible everywhere:
+   // its original operation may still be in flight, so it must not be forgotten or replaced.
+   const visibleFailure = failure && (failure.unknown || failure.position === position) ? failure : null;
+
+   async function perform(action: Action, retry = false) {
       if (busy || readOnly) return;
-      if (action === "turn" && draft.trim() === "") return;
+      const currentFailure = failure;
+      if (currentFailure?.unknown && (!retry || currentFailure.action !== action || currentFailure.position !== position)) return;
+      if (action === "turn" && draft.trim() === "" && !(retry && currentFailure?.unknown)) return;
       setBusy(action);
       setFailure(null);
-      // An operation whose outcome is unknown keeps its key and original body no matter which button asks again.
       const previous = operations.current[action];
-      const body = action === "turn" ? { text: previous?.body ?? draft.trim() } : undefined;
-      const operation = previous ?? { key: newIdempotencyKey(), body: body?.text };
+      const operation: Operation =
+         retry && currentFailure?.unknown && previous
+            ? previous
+            : {
+                 key: newIdempotencyKey(),
+                 position,
+                 body: action === "turn" ? draft.trim() : undefined,
+              };
       operations.current[action] = operation;
       const result =
          action === "turn"
-            ? await client.stageTurn(attemptId, position, { text: operation.body ?? "" }, operation.key, { signal })
+            ? await client.stageTurn(attemptId, operation.position, { text: operation.body ?? "" }, operation.key, { signal })
             : action === "nudge"
-              ? await client.modelNudge(attemptId, position, operation.key, { signal })
-              : await client.stageCheck(attemptId, position, operation.key, { signal });
+              ? await client.modelNudge(attemptId, operation.position, operation.key, { signal })
+              : await client.stageCheck(attemptId, operation.position, operation.key, { signal });
       setBusy(null);
       if (signal.aborted) return;
       if (result.status !== "ok") {
          const refusal = messageFor(result);
-         // Only an indeterminate outcome may reuse the operation. A settled refusal is over: the next attempt needs a new key.
-         if (result.status !== "unavailable") delete operations.current[action];
-         setFailure({ action, ...refusal, unknown: result.status === "unavailable" });
+         // A lost reply or a definite in-progress reply may still become the original operation, so its key, stage and body survive.
+         // Every settled refusal is over: the next learner action uses a new key.
+         const pending = result.status === "unavailable" || (result.status === "failed" && result.code === "request_in_progress");
+         if (!pending) delete operations.current[action];
+         setFailure({ action, position: operation.position, ...refusal, unknown: pending });
          return;
       }
       delete operations.current[action];
@@ -74,7 +95,11 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
          const next: Entry[] = [{ id: accepted.event_ids[0] ?? `local-${Date.now()}`, speaker: "learner", text: operation.body ?? "" }];
          if (accepted.interviewer) next.push({ id: accepted.event_ids[1] ?? `${next[0].id}-reply`, speaker: "interviewer", text: accepted.interviewer.message });
          setEntries((current) => [...current, ...next]);
-         setDraft("");
+         setDrafts((current) => {
+            const nextDrafts = { ...current };
+            delete nextDrafts[operation.position];
+            return nextDrafts;
+         });
       } else if (action === "nudge") {
          const nudge = result.data as NudgeOut;
          setEntries((current) => [...current, { id: nudge.event_id, speaker: "interviewer", text: nudge.text }]);
@@ -125,30 +150,33 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
             <textarea
                id="ai-turn"
                value={draft}
-               disabled={readOnly || busy !== null || (failure?.action === "turn" && failure.unknown)}
-               onChange={(event) => setDraft(event.target.value)}
+               disabled={readOnly || busy !== null || unknown}
+               onChange={(event) => setDrafts((current) => ({ ...current, [position]: event.target.value }))}
                rows={4}
                maxLength={4000}
                className="min-h-24 w-full rounded-md border border-border bg-background px-3 py-2 text-body text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60"
             />
             <div className="flex flex-wrap gap-2">
-               <Button type="button" className="min-h-11" disabled={readOnly || busy !== null || draft.trim() === "" || (failure?.action === "turn" && failure.unknown)} onClick={() => void perform("turn")}>
+               <Button type="button" className="min-h-11" disabled={readOnly || busy !== null || draft.trim() === "" || unknown} onClick={() => void perform("turn")}>
                   {busy === "turn" ? "Sending…" : "Send"}
                </Button>
-               <Button type="button" variant="outline" className="min-h-11" disabled={readOnly || busy !== null} onClick={() => void perform("check")}>
+               <Button type="button" variant="outline" className="min-h-11" disabled={readOnly || busy !== null || unknown} onClick={() => void perform("check")}>
                   {busy === "check" ? "Checking…" : "Check this stage"}
                </Button>
-               <Button type="button" variant="outline" className="min-h-11" disabled={readOnly || busy !== null} onClick={() => void perform("nudge")}>
+               <Button type="button" variant="outline" className="min-h-11" disabled={readOnly || busy !== null || unknown} onClick={() => void perform("nudge")}>
                   {busy === "nudge" ? "Asking…" : "Nudge me"}
                </Button>
             </div>
          </div>
 
-         {failure ? (
+         {visibleFailure ? (
             <div role="alert" className="grid gap-2 rounded-md border border-border bg-background p-3">
-               <p className="m-0 text-body text-foreground">{failure.message}</p>
-               {failure.retryable ? (
-                  <Button type="button" variant="outline" className="min-h-11 justify-self-start" onClick={() => void perform(failure.action)}>
+               <p className="m-0 text-body text-foreground">{visibleFailure.message}</p>
+               {visibleFailure.position !== position && visibleFailure.unknown ? (
+                  <p className="m-0 text-supporting text-muted-foreground">This request started in {STAGE_COPY[visibleFailure.position].label}. Return to that stage to try it again without duplicating it.</p>
+               ) : null}
+               {visibleFailure.retryable && visibleFailure.position === position ? (
+                  <Button type="button" variant="outline" className="min-h-11 justify-self-start" onClick={() => void perform(visibleFailure.action, true)}>
                      Try again
                   </Button>
                ) : null}
