@@ -9,6 +9,8 @@ const [apiPort, authPort] = process.argv.slice(2).map(Number);
 const HOST = "127.0.0.1";
 // Set: a preview API (backend D9), answering /catalog only to the holder of this secret. Unset: production.
 const previewToken = process.env.FAKE_API_PREVIEW_TOKEN;
+// Set: comma-separated extra credentials the preview API accepts for the same catalog, so one spec can own its log slice.
+const extraPreviewTokens = new Set((process.env.FAKE_API_EXTRA_PREVIEW_TOKENS ?? "").split(",").filter(Boolean));
 // Set: a second credential the preview API accepts, for a catalog with nothing published (empty states).
 const emptyToken = process.env.FAKE_API_EMPTY_TOKEN;
 // Set: the homepage's free-chapter Lesson (`anatomy-of-a-model-request`) exists with this access, "free" or "premium". Unset: unknown (404).
@@ -246,7 +248,7 @@ function guardedCatalog(req, res, path, query) {
    }
    res.setHeader("cache-control", PRIVATE);
    if (emptyToken !== undefined && presented === emptyToken) return emptyCatalog(res, path);
-   return presented === previewToken ? catalog(req, res, path, query) : send(res, 403, { detail: "Forbidden" });
+   return presented === previewToken || extraPreviewTokens.has(presented) ? catalog(req, res, path, query) : send(res, 403, { detail: "Forbidden" });
 }
 
 /** A catalog that is enabled and reachable but has published nothing: the lists are empty, every item is unknown. */

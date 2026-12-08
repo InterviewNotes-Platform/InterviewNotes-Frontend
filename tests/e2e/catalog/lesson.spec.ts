@@ -1,7 +1,7 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import fixture from "./fixture.json";
 import { plainHeading } from "../../../src/lib/catalog/lesson";
-import { CANARY, FAKE_API_ORIGIN, PREVIEW_API_ORIGIN, PREVIEW_ORIGIN, canonical, expect, expectNoCanary, item, test, track } from "./harness";
+import { CANARY, LESSON_API_ORIGIN, LESSON_ORIGIN, LESSON_PREVIEW_ORIGIN, LESSON_PREVIEW_TOKEN, PREVIEW_API_ORIGIN, PREVIEW_ORIGIN, canonical, expect, expectNoCanary, item, test, track } from "./harness";
 
 // P2-T5 Lesson reading: layout, contents, headings, relations, technical content, themes, motion and access.
 const LONG = item("lesson.p2-t5-long");
@@ -42,6 +42,8 @@ const scrollDown = async (page: Page) => {
    await expect(dock(page)).toBeVisible();
 };
 const heading = (page: Page, id: string) => page.locator(`[id="${id}"]`);
+test.use({ baseURL: LESSON_ORIGIN });
+
 const overflows = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
 const top = (locator: Locator) => locator.evaluate((element) => Math.round(element.getBoundingClientRect().top));
 /** Diagrams draw as they near the viewport (Mermaid loads lazily), so each figure is brought on screen first. */
@@ -698,12 +700,14 @@ test.describe("access", () => {
 
 test.describe("preview deployment", () => {
    test.use({ baseURL: PREVIEW_ORIGIN, viewport: { width: 1440, height: 900 } });
-   // A preview never caches, so every render reaches the API double. Other specs share it, so only this task's own
-   // records can be attributed from its log; links to shared records are checked from the browser's requests.
-   const logged = async (request: APIRequestContext) =>
-      ((await (await request.get(`${PREVIEW_API_ORIGIN}/__catalog-log`)).json()) as unknown[]).length;
+   // A preview never caches, so every render reaches the API double. The API log is shared, but a credential is not:
+   // the read-count tests use their own preview server below and can therefore own exactly their slice of the log.
+   type CatalogRead = { path: string; presented: string | null };
+   const catalogReads = async (request: APIRequestContext) =>
+      ((await (await request.get(`${PREVIEW_API_ORIGIN}/__catalog-log`)).json()) as CatalogRead[]).filter(({ presented }) => presented === LESSON_PREVIEW_TOKEN);
+   const logged = async (request: APIRequestContext) => (await catalogReads(request)).length;
    const reads = async (request: APIRequestContext, since: number) =>
-      ((await (await request.get(`${PREVIEW_API_ORIGIN}/__catalog-log`)).json()) as { path: string }[])
+      (await catalogReads(request))
          .slice(since)
          .map(({ path }) => path)
          .filter((path) => path.includes("p2-t5-"))
@@ -734,55 +738,59 @@ test.describe("preview deployment", () => {
       expect(await top(dock(page))).toBeGreaterThanOrEqual(Math.round(bottom));
    });
 
-   test("rendering reads the item, its relations and its Track once each, plus the Next lesson's public meta and the shown Practice Problems' relations, and nothing else", async ({ page, request }) => {
-      const since = await logged(request);
-      await page.goto(route);
-      await expect(main(page).getByRole("heading", { level: 1 })).toHaveText(LONG.title);
-      expect(await reads(request, since)).toEqual(OWN_READS);
-   });
+   test.describe("read accounting", () => {
+      test.use({ baseURL: LESSON_PREVIEW_ORIGIN });
 
-   test("scrolling every link into view, hovering them and using the contents read nothing more", async ({ page, request, traffic }) => {
-      const since = await logged(request);
-      await page.goto(route);
-      const total = await page.evaluate(() => document.documentElement.scrollHeight);
-      for (let y = 0; y < total; y += 450) {
-         await page.evaluate((offset) => window.scrollTo({ top: offset, behavior: "instant" }), y);
-         await page.waitForTimeout(80);
-      }
-      for (const link of await main(page).locator('a[href^="/"]').filter({ visible: true }).all()) {
-         await link.scrollIntoViewIfNeeded();
-         await link.hover();
-      }
-      for (const name of ["Prefill and decode", "Summary", "The latency budget"]) {
-         await contents(page).getByRole("link", { name }).click();
-         await page.waitForTimeout(150);
-      }
-      await page.waitForTimeout(1200); // prefetches, if any, are scheduled once links are in view or hovered
+      test("rendering reads the item, its relations and its Track once each, plus the Next lesson's public meta and the shown Practice Problems' relations, and nothing else", async ({ page, request }) => {
+         const since = await logged(request);
+         await page.goto(route);
+         await expect(main(page).getByRole("heading", { level: 1 })).toHaveText(LONG.title);
+         expect(await reads(request, since)).toEqual(OWN_READS);
+      });
 
-      expect(await reads(request, since), "a link made the server read another Lesson").toEqual(OWN_READS);
-      const linked = new Set(await main(page).locator('a[href^="/"]').evaluateAll((links) => links.map((link) => link.getAttribute("href")!)));
-      linked.delete(route); // the module list links the page itself, which is the document that was loaded
-      const requested = traffic.requests.map((url) => new URL(url).pathname);
-      for (const href of linked) expect(requested, `${href} was prefetched`).not.toContain(href);
-   });
+      test("scrolling every link into view, hovering them and using the contents read nothing more", async ({ page, request, traffic }) => {
+         const since = await logged(request);
+         await page.goto(route);
+         const total = await page.evaluate(() => document.documentElement.scrollHeight);
+         for (let y = 0; y < total; y += 450) {
+            await page.evaluate((offset) => window.scrollTo({ top: offset, behavior: "instant" }), y);
+            await page.waitForTimeout(80);
+         }
+         for (const link of await main(page).locator('a[href^="/"]').filter({ visible: true }).all()) {
+            await link.scrollIntoViewIfNeeded();
+            await link.hover();
+         }
+         for (const name of ["Prefill and decode", "Summary", "The latency budget"]) {
+            await contents(page).getByRole("link", { name }).click();
+            await page.waitForTimeout(150);
+         }
+         await page.waitForTimeout(1200); // prefetches, if any, are scheduled once links are in view or hovered
 
-   test("following previous/next reads only the page followed to", async ({ page, request }) => {
-      await page.goto(route);
-      const since = await logged(request);
-      // P8-T27: the Previous link is the "Previous in the Track" card now
-      await page.getByRole("navigation", { name: `Previous in ${READING.title}` }).getByRole("link", { name: /^Previous lesson/ }).click();
-      await expect(main(page).getByRole("heading", { level: 1 })).toHaveText(PRIMER.title);
-      const paths = await reads(request, since);
-      // the followed page's own reads, and the public meta of its own Next lesson (P3 S-CUR-8): nothing else
-      expect(paths).toEqual(
-         [
-            `/catalog/items/lesson/${PRIMER.slug}`,
-            `/catalog/items/lesson/${PRIMER.slug}/meta`,
-            `/catalog/items/lesson/${PRIMER.slug}/related`,
-            `/catalog/tracks/${READING.slug}`,
-            `/catalog/items/lesson/${LONG.slug}/meta`,
-         ].sort()
-      );
+         expect(await reads(request, since), "a link made the server read another Lesson").toEqual(OWN_READS);
+         const linked = new Set(await main(page).locator('a[href^="/"]').evaluateAll((links) => links.map((link) => link.getAttribute("href")!)));
+         linked.delete(route); // the module list links the page itself, which is the document that was loaded
+         const requested = traffic.requests.map((url) => new URL(url).pathname);
+         for (const href of linked) expect(requested, `${href} was prefetched`).not.toContain(href);
+      });
+
+      test("following previous/next reads only the page followed to", async ({ page, request }) => {
+         await page.goto(route);
+         const since = await logged(request);
+         // P8-T27: the Previous link is the "Previous in the Track" card now
+         await page.getByRole("navigation", { name: `Previous in ${READING.title}` }).getByRole("link", { name: /^Previous lesson/ }).click();
+         await expect(main(page).getByRole("heading", { level: 1 })).toHaveText(PRIMER.title);
+         const paths = await reads(request, since);
+         // the followed page's own reads, and the public meta of its own Next lesson (P3 S-CUR-8): nothing else
+         expect(paths).toEqual(
+            [
+               `/catalog/items/lesson/${PRIMER.slug}`,
+               `/catalog/items/lesson/${PRIMER.slug}/meta`,
+               `/catalog/items/lesson/${PRIMER.slug}/related`,
+               `/catalog/tracks/${READING.slug}`,
+               `/catalog/items/lesson/${LONG.slug}/meta`,
+            ].sort()
+         );
+      });
    });
 });
 
@@ -805,7 +813,7 @@ test.describe("Track contents drawer (A-5, S6-RDR-4, S6-RDR-7)", () => {
             await expect(dialog).toHaveAccessibleName("P3 Sequence Track");
             await expect(dialog.locator('a[aria-current="page"]')).toHaveAttribute("href", path);
 
-            const reads = async () => (await (await request.get(`${FAKE_API_ORIGIN}/__catalog-log`)).json()).length;
+            const reads = async () => (await (await request.get(`${LESSON_API_ORIGIN}/__catalog-log`)).json()).length;
             const before = await reads();
             const filter = dialog.getByRole("searchbox", { name: "Filter by title" });
             await filter.fill("zzz-no-such-title");
