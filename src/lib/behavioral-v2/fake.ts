@@ -24,6 +24,8 @@ import {
    type Experience,
    type Graph,
    type ImportBatch,
+   type CheckInPreference,
+   type CheckInPrompt,
    type Mission,
    type MissionStatus,
    type PracticeSession,
@@ -61,6 +63,9 @@ export type FakeApiOptions = {
    initialRehearsals?: StoryRehearsal[];
    /** Called with copies of recall/rehearsal state after every successful write. */
    onRecallState?: (cards: RecallCard[], rehearsals: StoryRehearsal[]) => void;
+   /** In-app check-in preference metadata from an earlier run; prompt text and written answers are never stored. */
+   initialCheckInPreference?: CheckInPreference | null;
+   onCheckInPreference?: (preference: CheckInPreference | null) => void;
 };
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -75,6 +80,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
    let importBatches: ImportBatch[] = structuredClone(options.initialImportBatches ?? []);
    let recallCards: RecallCard[] = structuredClone(options.initialRecallCards ?? []);
    let rehearsals: StoryRehearsal[] = structuredClone(options.initialRehearsals ?? []);
+   let checkInPreference: CheckInPreference | null = options.initialCheckInPreference ? structuredClone(options.initialCheckInPreference) : null;
    let tick = 0;
    let seq = 0;
    const now = options.now ?? (() => new Date(Date.UTC(2026, 0, 6, 9, 0, tick++)).toISOString());
@@ -99,6 +105,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       options.onChange?.(clone(graph), structuredClone(revisions), structuredClone(practiceSessions));
       options.onImportBatches?.(structuredClone(importBatches));
       options.onRecallState?.(structuredClone(recallCards), structuredClone(rehearsals));
+      options.onCheckInPreference?.(checkInPreference ? structuredClone(checkInPreference) : null);
       return json(status, body);
    };
 
@@ -226,13 +233,14 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       const issues = unknownFields(body, ["kind", "text", "provenance", "sensitivity", "source_excerpt", "confirm"]);
       const kind = oneOf(body, "kind", CLAIM_KINDS, true, issues);
       const claimText = text(body, "text", 2000, true, issues);
-      const provenance = oneOf(body, "provenance", ["manual", "ai_capture", "debrief"] as const, false, issues) ?? "manual";
+      const provenance = oneOf(body, "provenance", ["manual", "ai_capture", "debrief", "check_in"] as const, false, issues) ?? "manual";
       const sensitivity = oneOf(body, "sensitivity", SENSITIVITIES, false, issues) ?? "normal";
       const excerpt = body.source_excerpt == null ? null : text(body, "source_excerpt", 200, true, issues);
       // Both post-back refusals name the whole body (backend `3f5fdc7` exchanges 11 and 12).
       if (provenance === "manual" && body.source_excerpt != null) issues.push({ field: "body", reason: "invalid_value" });
       if (body.confirm !== undefined && typeof body.confirm !== "boolean") issues.push({ field: "confirm", reason: "invalid_value" });
-      if ((provenance === "ai_capture" || provenance === "debrief") && body.confirm === true) issues.push({ field: "body", reason: "invalid_value" });
+      if (provenance !== "manual" && body.confirm === true) issues.push({ field: "body", reason: "invalid_value" });
+      if (provenance === "check_in" && !checkInIsActive()) issues.push({ field: "provenance", reason: "no_active_check_in" });
       if (issues.length || !kind || !claimText) return invalid(issues);
       const t = now();
       const confirmed = provenance === "manual" && body.confirm !== false;
@@ -589,6 +597,136 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       return json(200, { transcript: "I owned the incident response, coordinated the rollback, and documented what changed for the team." });
    }
 
+
+   /** Server-UTC weekly cycle helpers mirrored from the backend. Activation times use the real clock because due/active depends on them. */
+   const realNow = () => new Date();
+   const utcMidnight = (value: Date) => new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()));
+   const mondayZeroWeekday = (value: Date) => (value.getUTCDay() + 6) % 7;
+   const cycleStart = (value: Date, weekday: number) => {
+      const midnight = utcMidnight(value);
+      midnight.setUTCDate(midnight.getUTCDate() - ((mondayZeroWeekday(midnight) - weekday + 7) % 7));
+      return midnight;
+   };
+   const nextCycleStart = (value: Date, weekday: number) => {
+      const next = cycleStart(value, weekday);
+      next.setUTCDate(next.getUTCDate() + 7);
+      return next;
+   };
+   const partialCycleSuppression = (value: Date, weekday: number) => (cycleStart(value, weekday).getTime() === utcMidnight(value).getTime() ? null : nextCycleStart(value, weekday));
+   const checkInSnoozed = (row: CheckInPreference, value: Date) => row.snoozed_until !== null && Date.parse(row.snoozed_until) > value.getTime();
+   const checkInStateFor = (row: CheckInPreference | null) => {
+      if (!row) return { due: false, active: false };
+      const value = realNow();
+      const start = cycleStart(value, row.weekday);
+      const prompted = row.last_prompted_at !== null && Date.parse(row.last_prompted_at) >= start.getTime();
+      const suppressed = checkInSnoozed(row, value);
+      const optedInDay = utcMidnight(new Date(Date.parse(row.created_at))).getTime();
+      const cycleBeganSinceOptIn = start.getTime() >= optedInDay;
+      return {
+         due: row.cadence === "weekly" && value.getTime() >= start.getTime() && cycleBeganSinceOptIn && !prompted && !suppressed,
+         active: row.cadence === "weekly" && prompted && !suppressed,
+      };
+   };
+   const checkInIsActive = () => checkInStateFor(checkInPreference).active;
+
+   /** Choose from owner-entered active experiences exactly as the backend does; never infer or invent a fact. */
+   function deriveCheckInPrompt(): CheckInPrompt {
+      const experiences = graph.experiences.filter((row) => row.status === "active");
+      if (!experiences.length) {
+         return { experience_id: null, text: "What changed in your work this week? Name one action, result, or lesson in your own words." };
+      }
+      const confirmed = (experienceId: string) => graph.claims.filter((claim) => claim.experience_id === experienceId && claim.status === "confirmed");
+      const chosen = [...experiences].sort((x, y) => {
+         const cx = confirmed(x.id);
+         const cy = confirmed(y.id);
+         const ox = cx.some((claim) => claim.kind === "result" || claim.kind === "metric") ? 1 : 0;
+         const oy = cy.some((claim) => claim.kind === "result" || claim.kind === "metric") ? 1 : 0;
+         return ox - oy || cx.length - cy.length || x.title.toLowerCase().localeCompare(y.title.toLowerCase()) || x.id.localeCompare(y.id);
+      })[0];
+      return { experience_id: chosen.id, text: `What changed in “${chosen.title}” this week? Name one action, result, or lesson in your own words.` };
+   }
+
+   function checkInResponse() {
+      const state = checkInStateFor(checkInPreference);
+      return {
+         preference: checkInPreference,
+         due: state.due,
+         active: state.active,
+         prompt: state.active ? deriveCheckInPrompt() : null,
+      };
+   }
+
+   function createCheckIn(body: Body) {
+      const issues = unknownFields(body, ["weekday"]);
+      const weekday = body.weekday;
+      if (!Number.isInteger(weekday) || (weekday as number) < 0 || (weekday as number) > 6) issues.push({ field: "weekday", reason: "invalid_value" });
+      if (checkInPreference) issues.push({ field: "check_in", reason: "exists" });
+      if (issues.length) return invalid(issues);
+      const now = realNow();
+      const t = now.toISOString();
+      checkInPreference = {
+         id: newId("chk"),
+         cadence: "weekly",
+         weekday: weekday as number,
+         last_prompted_at: null,
+         snoozed_until: partialCycleSuppression(now, weekday as number)?.toISOString() ?? null,
+         version: 1,
+         created_at: t,
+         updated_at: t,
+      };
+      return changed(201, checkInPreference);
+   }
+
+   function updateCheckIn(body: Body) {
+      const issues = unknownFields(body, ["cadence", "weekday", "expected_version"]);
+      if (body.cadence !== "off" && body.cadence !== "weekly") issues.push({ field: "cadence", reason: "invalid_value" });
+      if (!Number.isInteger(body.weekday) || (body.weekday as number) < 0 || (body.weekday as number) > 6) issues.push({ field: "weekday", reason: "invalid_value" });
+      const v = expected(body);
+      if (v === null) issues.push({ field: "expected_version", reason: "required" });
+      if (issues.length || v === null) return invalid(issues);
+      if (!checkInPreference) return notFound();
+      if (v !== checkInPreference.version) return conflict(checkInPreference.version);
+      const cadence = body.cadence as "off" | "weekly";
+      const weekday = body.weekday as number;
+      const now = realNow();
+      const weekdayChanged = weekday !== checkInPreference.weekday;
+      const skipped = checkInSnoozed(checkInPreference, now);
+      Object.assign(checkInPreference, { cadence, weekday, version: checkInPreference.version + 1, updated_at: now.toISOString() });
+      if (weekdayChanged) {
+         // A skip belongs to the schedule it was made on; the new one suppresses only a partial cycle.
+         checkInPreference.snoozed_until = partialCycleSuppression(now, weekday)?.toISOString() ?? null;
+         if (skipped) checkInPreference.last_prompted_at = null;
+      }
+      return changed(200, checkInPreference);
+   }
+
+   function activateCheckIn(body: Body) {
+      const issues = unknownFields(body, ["expected_version"]);
+      const v = expected(body);
+      if (v === null) issues.push({ field: "expected_version", reason: "required" });
+      if (issues.length || v === null) return invalid(issues);
+      if (!checkInPreference) return notFound();
+      if (v !== checkInPreference.version) return conflict(checkInPreference.version);
+      if (!checkInStateFor(checkInPreference).due) return invalid([{ field: "check_in", reason: "not_due" }]);
+      const prompt = deriveCheckInPrompt();
+      const t = realNow().toISOString();
+      Object.assign(checkInPreference, { last_prompted_at: t, version: checkInPreference.version + 1, updated_at: t });
+      return changed(200, { preference: checkInPreference, prompt });
+   }
+
+   function skipCheckIn(body: Body) {
+      const issues = unknownFields(body, ["expected_version"]);
+      const v = expected(body);
+      if (v === null) issues.push({ field: "expected_version", reason: "required" });
+      if (issues.length || v === null) return invalid(issues);
+      if (!checkInPreference) return notFound();
+      if (v !== checkInPreference.version) return conflict(checkInPreference.version);
+      const next = cycleStart(realNow(), checkInPreference.weekday);
+      next.setUTCDate(next.getUTCDate() + 7);
+      Object.assign(checkInPreference, { snoozed_until: next.toISOString(), version: checkInPreference.version + 1, updated_at: realNow().toISOString() });
+      return changed(200, checkInPreference);
+   }
+
    function rehearsalFor(storyId: string) {
       return rehearsals.find((row) => row.story_id === storyId) ?? null;
    }
@@ -761,7 +899,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          delete row.readiness;
          return row;
       });
-      const v2 = { experiences, claims, story_experiences, story_claims, competency_mappings: mappings, story_questions, missions: exportedMissions, claim_revisions: revisions, practice_sessions: practiceSessions, import_batches: importBatches, recall_cards: recallCards, story_rehearsals: rehearsals };
+      const v2 = { experiences, claims, story_experiences, story_claims, competency_mappings: mappings, story_questions, missions: exportedMissions, claim_revisions: revisions, practice_sessions: practiceSessions, import_batches: importBatches, recall_cards: recallCards, story_rehearsals: rehearsals, check_in_preferences: checkInPreference ? [checkInPreference] : [] };
       const nonEmpty = Object.values(v2).some((rows) => rows.length);
       return { format_version: nonEmpty ? 2 : 1, exported_at: now(), preference: null, stories, answers: [], links: [], ai_consent: voiceConsent ? [{ document_id: "behavioral-voice", ...voiceConsent }] : [], ...(nonEmpty && { behavioral_v2: v2 }) };
    }
@@ -802,6 +940,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          importBatches = [];
          recallCards = [];
          rehearsals = [];
+         checkInPreference = null;
          return changed(200, { deleted });
       }
 
@@ -831,6 +970,20 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          if (parts.length === 1 && method === "GET") return json(200, voiceStatus());
          if (parts.length === 1 && method === "POST") return acceptVoice(body);
          if (parts.length === 2 && b === "withdraw" && method === "POST") return withdrawVoice();
+      }
+
+
+      if (a === "check-in") {
+         if (parts.length === 1 && method === "GET") return json(200, checkInResponse());
+         if (parts.length === 1 && method === "POST") return createCheckIn(body);
+         if (parts.length === 1 && method === "PATCH") return updateCheckIn(body);
+         if (parts.length === 1 && method === "DELETE") {
+            if (!checkInPreference) return notFound();
+            checkInPreference = null;
+            return changed(204);
+         }
+         if (parts.length === 2 && b === "prompt" && method === "POST") return activateCheckIn(body);
+         if (parts.length === 2 && b === "skip" && method === "POST") return skipCheckIn(body);
       }
 
       if (method === "GET" && a === "recall" && parts.length === 1) return json(200, recallList());
@@ -1017,6 +1170,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       snapshot: () => clone(graph),
       snapshotImports: () => structuredClone(importBatches),
       snapshotRecall: () => ({ cards: structuredClone(recallCards), rehearsals: structuredClone(rehearsals) }),
+      snapshotCheckIn: () => (checkInPreference ? structuredClone(checkInPreference) : null),
    };
 }
 

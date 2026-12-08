@@ -6,10 +6,11 @@ import { EMPTY_GRAPH, isGrounded, pendingClaims, readiness } from "@/lib/behavio
 import { createFakeBehavioralApi, type ClaimRevision } from "@/lib/behavioral-v2/fake";
 import { sampleGraph } from "@/lib/behavioral-v2/fixture";
 import type { GraphSource } from "@/lib/behavioral-v2/flag";
-import { isGraph, isImportBatch, isPracticeSession, isRecallCard, isStoryRehearsal, withLegacyMissions } from "@/lib/behavioral-v2/guards";
-import type { Competency, Framework, Graph, ImportBatch, PracticeSession, QuestionOption, RecallCard, StoryRehearsal } from "@/lib/behavioral-v2/types";
+import { isCheckInPreference, isGraph, isImportBatch, isPracticeSession, isRecallCard, isStoryRehearsal, withLegacyMissions } from "@/lib/behavioral-v2/guards";
+import type { CheckInPreference, Competency, Framework, Graph, ImportBatch, PracticeSession, QuestionOption, RecallCard, StoryRehearsal } from "@/lib/behavioral-v2/types";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import { CheckInView } from "./CheckInView";
 import { DataPanel } from "./DataPanel";
 import { MissionView } from "./MissionView";
 import { PracticeView } from "./PracticeView";
@@ -37,6 +38,8 @@ type Props = {
    importEnabled?: boolean;
    /** Level 2 recall/flashcard scheduling capability; default off. */
    recallEnabled?: boolean;
+   /** Level 2 in-app weekly check-in capability; default off. */
+   checkInEnabled?: boolean;
    initialView?: View;
    /** Per-capability Level 2 gates; default off even when the Behavioral V2 preview is on. */
    missionsEnabled?: boolean;
@@ -146,8 +149,31 @@ function persistRecallState(cards: RecallCard[], rehearsals: StoryRehearsal[]) {
    }
 }
 
+
+const CHECK_IN_KEY = `${STORAGE_KEY}:check-in`;
+
+function storedCheckInPreference(): CheckInPreference | null {
+   if (typeof window === "undefined") return null;
+   try {
+      const raw = window.localStorage.getItem(CHECK_IN_KEY);
+      const parsed: unknown = raw ? JSON.parse(raw) : null;
+      return isCheckInPreference(parsed) ? parsed : null;
+   } catch {
+      return null;
+   }
+}
+
+function persistCheckInPreference(preference: CheckInPreference | null) {
+   try {
+      if (preference) window.localStorage.setItem(CHECK_IN_KEY, JSON.stringify(preference));
+      else window.localStorage.removeItem(CHECK_IN_KEY);
+   } catch {
+      // Storage blocked: the fake keeps working in memory for this tab.
+   }
+}
+
 /** A local fake client: the real client over the in-browser fake, persisted to this browser only. */
-function fakeClient(initial: Graph, initialRevisions: ClaimRevision[] = [], initialPracticeSessions: PracticeSession[] = [], initialImportBatches: ImportBatch[] = [], initialRecall = storedRecallState()): BehavioralClient {
+function fakeClient(initial: Graph, initialRevisions: ClaimRevision[] = [], initialPracticeSessions: PracticeSession[] = [], initialImportBatches: ImportBatch[] = [], initialRecall = storedRecallState(), initialCheckIn = storedCheckInPreference()): BehavioralClient {
    const api = createFakeBehavioralApi({
       initial,
       initialRevisions,
@@ -155,9 +181,11 @@ function fakeClient(initial: Graph, initialRevisions: ClaimRevision[] = [], init
       initialImportBatches,
       initialRecallCards: initialRecall.cards,
       initialRehearsals: initialRecall.rehearsals,
+      initialCheckInPreference: initialCheckIn,
       onChange: persist,
       onImportBatches: persistImportBatches,
       onRecallState: persistRecallState,
+      onCheckInPreference: persistCheckInPreference,
    });
    return createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "local-fake", fetch: api.fetch });
 }
@@ -187,7 +215,8 @@ export function BehavioralWorkspace(props: Props) {
                     persist(graph, [], []);
                     persistImportBatches([]);
                     persistRecallState([], []);
-                    setClient(fakeClient(graph, [], [], [], { cards: [], rehearsals: [] }));
+                    persistCheckInPreference(null);
+                    setClient(fakeClient(graph, [], [], [], { cards: [], rehearsals: [] }, null));
                     setGeneration((g) => g + 1);
                  }
                : undefined
@@ -196,18 +225,20 @@ export function BehavioralWorkspace(props: Props) {
    );
 }
 
-function Workspace({ client, source, competencies, questions, questionsReadable = true, jdFitEnabled = false, importEnabled = false, recallEnabled = false, initialView = "timeline", missionsEnabled = false, textMockEnabled = false, voiceEnabled = false, onReset }: Props & { client: BehavioralClient; onReset?: (sample: boolean) => void }) {
+function Workspace({ client, source, competencies, questions, questionsReadable = true, jdFitEnabled = false, importEnabled = false, recallEnabled = false, checkInEnabled = false, initialView = "timeline", missionsEnabled = false, textMockEnabled = false, voiceEnabled = false, onReset }: Props & { client: BehavioralClient; onReset?: (sample: boolean) => void }) {
    const { graph, loadError, notice, busy, run, announce } = useBehavioralGraph(client);
    const actions = useMemo(() => ({ run, busy, announce }), [run, busy, announce]);
-   const views = VIEWS.filter((v) => (missionsEnabled || v !== "missions") && (recallEnabled || v !== "recall") && (textMockEnabled || v !== "practice")) as View[];
-   const initialAllowed = (initialView !== "missions" || missionsEnabled) && (initialView !== "recall" || recallEnabled) && (initialView !== "practice" || textMockEnabled);
+   const views = VIEWS.filter((v) => (missionsEnabled || v !== "missions") && (recallEnabled || v !== "recall") && (textMockEnabled || v !== "practice") && (checkInEnabled || v !== "checkin")) as View[];
+   const initialAllowed = (initialView !== "missions" || missionsEnabled) && (initialView !== "recall" || recallEnabled) && (initialView !== "practice" || textMockEnabled) && (initialView !== "checkin" || checkInEnabled);
    const [view, setView] = useState<View>(initialAllowed ? initialView : "timeline");
    const [storyId, setStoryId] = useState<string | null>(null);
    const [experienceId, setExperienceId] = useState<string | null>(null);
    const [draftExperienceId, setDraftExperienceId] = useState<string | null>(null);
    const [filter, setFilter] = useState<Competency | null>(null);
    const [framework, setFramework] = useState<Framework>("general");
-   const tabs = useRef<Record<View, HTMLButtonElement | null>>({ timeline: null, stories: null, recall: null, readiness: null, missions: null, practice: null });
+   const [checkInAnswer, setCheckInAnswer] = useState("");
+   const [checkInTarget, setCheckInTarget] = useState("");
+   const tabs = useRef<Record<View, HTMLButtonElement | null>>({ timeline: null, checkin: null, stories: null, recall: null, readiness: null, missions: null, practice: null });
 
    const go = useCallback((next: View) => {
       setView(next);
@@ -237,6 +268,7 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
    const LABELS: Record<View, { label: string; hint: string; count: string }> = {
       timeline: { label: "Timeline", hint: "Your experiences and facts", count: pending ? `${pending} to confirm` : `${graph.experiences.length}` },
       stories: { label: "Story map", hint: "Stories, evidence, mappings", count: `${grounded}/${graph.stories.length} grounded` },
+      checkin: { label: "Check-in", hint: "Weekly reflection", count: "In-app only" },
       recall: { label: "Recall", hint: "Flashcards and rehearsal", count: "Spaced practice" },
       readiness: { label: "Readiness", hint: "Coverage and next steps", count: `${ready.gap} gaps` },
       missions: {
@@ -257,7 +289,7 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
       tabs.current[next]?.focus();
    };
 
-   const tabColumns = views.length >= 6 ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6" : views.length === 5 ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5" : views.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3";
+   const tabColumns = views.length >= 7 ? "grid-cols-2 sm:grid-cols-4 lg:grid-cols-7" : views.length === 6 ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6" : views.length === 5 ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5" : views.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3";
 
    return (
       <div className="space-y-6">
@@ -330,6 +362,8 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
                   onClearFilter={() => setFilter(null)}
                   onOpenExperience={openExperience}
                />
+            ) : view === "checkin" ? (
+               <CheckInView graph={graph} client={client} actions={actions} answer={checkInAnswer} onAnswerChange={setCheckInAnswer} targetChoice={checkInTarget} onTargetChoice={setCheckInTarget} />
             ) : view === "recall" ? (
                <RecallView graph={graph} client={client} actions={actions} />
             ) : view === "readiness" ? (

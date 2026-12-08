@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { act, configure, fireEvent, render, screen, within } from "@testing-library/react";
+import { configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack } = vi.hoisted(() => ({
@@ -693,7 +693,15 @@ describe("what a Problem connects to", () => {
 describe("page-level reveal state (S-RVL-6 … S-RVL-10, S-AX-4, S-AX-5, S-PST-1)", () => {
    const reveals = () => [...document.querySelectorAll<HTMLDetailsElement>("main details[data-reveal]")];
    const opened = () => reveals().filter((details) => details.open).map((details) => details.querySelector(":scope > summary")!.textContent);
-   const settle = () => act(() => new Promise<void>((done) => setTimeout(done, 10)));
+   const settle = async () => {
+      // The fragment follower is deliberately deferred to a zero-delay macrotask. Queue this sentinel behind it and let
+      // waitFor poll however slowly the worker is scheduled instead of assuming a fixed number of milliseconds is enough.
+      let macrotask = false;
+      window.setTimeout(() => {
+         macrotask = true;
+      }, 0);
+      await waitFor(() => expect(macrotask).toBe(true));
+   };
    const arrive = async (fragment: string) => {
       window.history.replaceState(null, "", fragment);
       await show();
@@ -799,11 +807,8 @@ describe("page-level reveal state (S-RVL-6 … S-RVL-10, S-AX-4, S-AX-5, S-PST-1
       it("follows a fragment that arrives later, from an in-page link", async () => {
          await arrive("#");
          expect(opened()).toEqual([]);
-         await act(async () => {
-            window.location.hash = "#deep-two";
-            await new Promise((done) => setTimeout(done, 10));
-         });
-         expect(opened()).toContain("Show reference: Deep dive: caching");
+         window.location.hash = "#deep-two";
+         await waitFor(() => expect(opened()).toContain("Show reference: Deep dive: caching"));
          expect(opened()).toHaveLength(2);
       });
 
@@ -813,12 +818,9 @@ describe("page-level reveal state (S-RVL-6 … S-RVL-10, S-AX-4, S-AX-5, S-PST-1
          try {
             await arrive("#");
             expect(opened()).toEqual([]);
-            await act(async () => {
-               window.history.pushState(null, "", "#deep-two");
-               navigation.dispatchEvent(new Event("currententrychange"));
-               await new Promise((done) => setTimeout(done, 10));
-            });
-            expect(opened()).toContain("Show reference: Deep dive: caching");
+            window.history.pushState(null, "", "#deep-two");
+            navigation.dispatchEvent(new Event("currententrychange"));
+            await waitFor(() => expect(opened()).toContain("Show reference: Deep dive: caching"));
             expect(document.getElementById("deep-two")).toHaveFocus();
          } finally {
             Reflect.deleteProperty(window, "navigation");
