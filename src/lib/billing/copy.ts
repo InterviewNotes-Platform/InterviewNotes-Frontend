@@ -2,6 +2,11 @@
  * Wording for the checkout and return states. Minimal and truthful: no promotion, trial, tax, refund or Discord claim, no
  * statement that a customer was or was not charged, and no support address (none is named yet, payment-spec §12.2).
  */
+export function billingWaitText(retryAfterSeconds?: number): string {
+   if (!retryAfterSeconds) return "a moment";
+   return `about ${retryAfterSeconds} second${retryAfterSeconds === 1 ? "" : "s"}`;
+}
+
 export const CHECKOUT_COPY = {
    heading: "Get Premium",
    lead: "Choose a plan to continue to the secure payment page. Your plan is confirmed by InterviewNotes after payment, not by the page you return to.",
@@ -14,6 +19,7 @@ export const CHECKOUT_COPY = {
    subscription: "You already have an active Annual subscription, so this plan cannot be bought right now.",
    manual: "Your access is managed by InterviewNotes, so checkout is not available for this account right now.",
    pending: "A payment for this plan is still being processed, so a new checkout cannot start yet. Check your Premium status again later.",
+   rateLimited: (retryAfterSeconds?: number) => `Please wait ${billingWaitText(retryAfterSeconds)} before trying again. This request did not start checkout.`,
    unavailable: "Checkout is temporarily unavailable. Please try again in a few minutes.",
    ambiguous: "We could not confirm that checkout started, so we do not know whether a checkout was created. You can try again, or check your Premium status first.",
    invalid: "Checkout could not be started safely. Please try again later.",

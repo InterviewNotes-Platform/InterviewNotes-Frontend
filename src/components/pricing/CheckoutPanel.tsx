@@ -14,7 +14,7 @@ type View =
    | { kind: "idle" }
    | { kind: "starting" }
    | { kind: "redirecting" }
-   | { kind: "failed"; reason: "signIn" | "disabled" | "entitled" | "subscription" | "manual" | "pending" | "unavailable" | "ambiguous" | "invalid" | "notConfigured" };
+   | { kind: "failed"; reason: "signIn" | "disabled" | "entitled" | "subscription" | "manual" | "pending" | "rateLimited" | "unavailable" | "ambiguous" | "invalid" | "notConfigured"; retryAfterSeconds?: number };
 
 interface Props {
    apiUrl: string | null;
@@ -63,7 +63,7 @@ export function CheckoutPanel({ apiUrl, client: injected, navigate = defaultNavi
          return navigate(result.data.checkoutUrl);
       }
       busy.current = false;
-      setView({ kind: "failed", reason: reasonOf(result) });
+      setView({ kind: "failed", reason: reasonOf(result), retryAfterSeconds: result.status === "refused" ? result.retryAfterSeconds : undefined });
    }
 
    const locked = view.kind === "starting" || view.kind === "redirecting";
@@ -100,7 +100,7 @@ function reasonOf(result: Awaited<ReturnType<BillingClient["startCheckout"]>>): 
       case "unauthenticated":
          return "signIn";
       case "refused":
-         return result.code === "billing_disabled" ? "disabled" : result.code === "already_entitled" ? "entitled" : result.code === "subscription_active" ? "subscription" : result.code === "manual_grant_exists" ? "manual" : result.code === "payment_pending" ? "pending" : "unavailable";
+         return result.code === "billing_disabled" ? "disabled" : result.code === "already_entitled" ? "entitled" : result.code === "subscription_active" ? "subscription" : result.code === "manual_grant_exists" ? "manual" : result.code === "payment_pending" ? "pending" : result.code === "billing_rate_limited" ? "rateLimited" : "unavailable";
       case "unavailable":
          return result.cause === "timeout" || result.cause === "transport" ? "ambiguous" : result.cause === "malformed" ? "invalid" : "unavailable";
       default:
@@ -111,7 +111,7 @@ function reasonOf(result: Awaited<ReturnType<BillingClient["startCheckout"]>>): 
 function messageFor(view: View, cancelled: boolean): string {
    if (view.kind === "starting") return CHECKOUT_COPY.starting;
    if (view.kind === "redirecting") return CHECKOUT_COPY.redirecting;
-   if (view.kind === "failed") return CHECKOUT_COPY[view.reason];
+   if (view.kind === "failed") return view.reason === "rateLimited" ? CHECKOUT_COPY.rateLimited(view.retryAfterSeconds) : CHECKOUT_COPY[view.reason];
    return cancelled ? CHECKOUT_COPY.cancelled : "";
 }
 

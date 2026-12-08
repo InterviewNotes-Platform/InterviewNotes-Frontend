@@ -55,6 +55,8 @@ describe("billing client", () => {
          [409, { code: "manual_grant_exists" }, { status: "refused", code: "manual_grant_exists" }],
          [409, { code: "payment_pending" }, { status: "refused", code: "payment_pending" }],
          [422, { code: "validation_error" }, { status: "refused", code: "validation_error" }],
+         [429, { code: "billing_rate_limited", retry_after_seconds: 7 }, { status: "refused", code: "billing_rate_limited", retryAfterSeconds: 7 }],
+         [429, { code: "billing_rate_limited", retry_after_seconds: 0 }, { status: "refused", code: "billing_rate_limited" }],
          [409, { code: "something_new" }, { status: "refused", code: "unknown" }],
          [503, { code: "billing_unavailable" }, { status: "unavailable", cause: "upstream" }],
          [500, {}, { status: "unavailable", cause: "upstream" }],
