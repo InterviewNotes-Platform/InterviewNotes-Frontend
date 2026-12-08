@@ -81,6 +81,16 @@ describe("Behavioral AI client against the backend 3f5fdc7 exchanges", () => {
       expect(isMapResult({ mappings: [{ framework: "general", competency_id: "Not An Id", strength: "primary", rationale: "" }], missing: [] })).toBe(false);
    });
 
+   it("accepts a server attestation only as a bounded string on postable suggestions", () => {
+      const claim = { kind: "action", text: "Led the migration.", source_excerpt: "Led the migration." };
+      const mapping = { framework: "general", competency_id: "ownership", strength: "primary", rationale: "" };
+      expect(isCaptureResult({ claims: [{ ...claim, attestation: "token" }], missing: [] })).toBe(true);
+      expect(isCaptureResult({ claims: [{ ...claim, attestation: 1 }], missing: [] })).toBe(false);
+      expect(isCaptureResult({ claims: [{ ...claim, attestation: "x".repeat(2049) }], missing: [] })).toBe(false);
+      expect(isMapResult({ mappings: [{ ...mapping, attestation: "token" }], missing: [] })).toBe(true);
+      expect(isMapResult({ mappings: [{ ...mapping, attestation: null }], missing: [] })).toBe(false);
+   });
+
    it("parses mock debrief exactly and the fake quotes transcripts without storing them", async () => {
       const body = {
          turns: [

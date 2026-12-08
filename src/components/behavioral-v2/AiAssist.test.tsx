@@ -63,6 +63,30 @@ describe("Behavioral AI assists over the in-browser fake (no network, no provide
       expect(api.snapshot().claims.find((c) => c.kind === "metric")).toMatchObject({ status: "confirmed", provenance: "ai_capture" });
    });
 
+   it("capture: posts the server-issued attestation back with the exact saved suggestion", async () => {
+      const api = createFakeBehavioralApi({ initial: structuredClone(EMPTY_GRAPH) });
+      const posts: Record<string, unknown>[] = [];
+      const fetch: typeof globalThis.fetch = async (input, init) => {
+         const response = await api.fetch(input, init);
+         if (String(input).includes("/ai/capture")) {
+            const body = await response.clone().json() as { result: { claims: Record<string, unknown>[] } };
+            body.result.claims = body.result.claims.map((claim, index) => ({ ...claim, attestation: `attest-${index}` }));
+            return new Response(JSON.stringify(body), { status: response.status, headers: response.headers });
+         }
+         if (String(input).includes("/claims") && init?.method === "POST") posts.push(JSON.parse(String(init.body)));
+         return response;
+      };
+      render(<BehavioralWorkspace source="fake" apiUrl="http://fake.local" competencies={GENERAL_COMPETENCIES} questions={[]} fetch={fetch} getAccessToken={async () => "t"} />);
+      await oneExperience();
+
+      await click(screen.getByRole("button", { name: "Suggest facts with AI" }));
+      const panel = screen.getByRole("region", { name: "AI suggestions from your notes" });
+      await click(within(panel).getAllByRole("checkbox")[0]);
+      await click(within(panel).getByRole("button", { name: "Save 1 selected as unconfirmed" }));
+      await screen.findByText(/1 AI suggestion saved as unconfirmed/);
+      expect(posts[0]).toMatchObject({ provenance: "ai_capture", attestation: "attest-0" });
+   });
+
    it("capture: shows missing prompts, and AI is off for confidential notes", async () => {
       mount({ initial: structuredClone(EMPTY_GRAPH) });
       await oneExperience();

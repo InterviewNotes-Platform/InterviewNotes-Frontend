@@ -169,6 +169,7 @@ export type ClaimCreate = {
    provenance?: "manual" | "ai_capture" | "debrief";
    sensitivity?: Sensitivity;
    source_excerpt?: string | null;
+   attestation?: string;
    confirm?: boolean;
 };
 
@@ -189,6 +190,7 @@ export type StoryGraphInput = { experience_ids: string[]; claim_ids: string[] };
 export type MappingCreate = Pick<CompetencyMapping, "framework" | "competency_id"> & {
    strength?: CompetencyMapping["strength"];
    origin?: "user" | "suggested";
+   attestation?: string;
 };
 
 /** `POST /me/prep/stories/{id}/questions`. */

@@ -95,7 +95,7 @@ export function CaptureAssist({
       for (const i of [...picked].sort((x, y) => x - y)) {
          if (confidentialNow.current) break;
          const s = result.claims[i];
-         const r = await actions.run(() => client.addClaim(experience.id, { kind: s.kind, text: s.text, provenance: "ai_capture", source_excerpt: s.source_excerpt }), "");
+         const r = await actions.run(() => client.addClaim(experience.id, { kind: s.kind, text: s.text, provenance: "ai_capture", source_excerpt: s.source_excerpt, attestation: s.attestation }), "");
          if (r.status !== "ok") break;
          savedAt.add(i);
       }
@@ -326,7 +326,7 @@ export function useMappingAssist(client: BehavioralClient, actions: GraphActions
       const notes: Record<string, string> = {};
       const fresh = result.mappings.filter((m) => !taken.has(`${m.framework}:${m.competency_id}`));
       for (const m of fresh) {
-         const r = await actions.run(() => client.addMapping(storyId, { framework: m.framework, competency_id: m.competency_id, strength: m.strength, origin: "suggested" }), "");
+         const r = await actions.run(() => client.addMapping(storyId, { framework: m.framework, competency_id: m.competency_id, strength: m.strength, origin: "suggested", attestation: m.attestation }), "");
          if (r.status !== "ok") break;
          notes[`${m.framework}:${m.competency_id}`] = m.rationale;
       }
