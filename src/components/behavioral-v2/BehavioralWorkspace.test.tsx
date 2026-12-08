@@ -521,7 +521,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(PendingRecorder.instances).toHaveLength(1);
    });
 
-   it("stops a late microphone grant when consent is withdrawn while permission is pending", async () => {
+   it("does not resume a pending microphone request when consent is withdrawn and accepted again", async () => {
       class NeverStartedRecorder {
          static instances: NeverStartedRecorder[] = [];
          constructor() {
@@ -548,10 +548,13 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(withdraw).toBeEnabled();
       await click(withdraw);
       expect(await screen.findByText("Separate voice consent")).toBeInTheDocument();
+      await click(screen.getByRole("button", { name: "Accept voice consent" }));
+      expect(await screen.findByRole("button", { name: "Record answer" })).toBeInTheDocument();
 
       await act(async () => grantPermission(stream));
       await vi.waitFor(() => expect(stopTrack).toHaveBeenCalledOnce());
       expect(NeverStartedRecorder.instances).toHaveLength(0);
+      expect(screen.queryByRole("button", { name: "Stop recording" })).toBeNull();
    });
 
    it("does not insert a transcript when consent is withdrawn while transcription is pending", async () => {

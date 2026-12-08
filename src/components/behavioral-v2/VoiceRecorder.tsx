@@ -31,6 +31,7 @@ export function VoiceRecorder({ client, sessionId, disabled, onTranscript, recor
    const timerRef = useRef<number | null>(null);
    const mountedRef = useRef(true);
    const startingRef = useRef(false);
+   const startAttemptRef = useRef(0);
    const consentAcceptedRef = useRef(false);
 
    useEffect(() => {
@@ -122,10 +123,11 @@ export function VoiceRecorder({ client, sessionId, disabled, onTranscript, recor
          return;
       }
       startingRef.current = true;
+      const attempt = ++startAttemptRef.current;
       setPhase("starting");
       try {
          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-         if (!mountedRef.current || !consentAcceptedRef.current) {
+         if (!mountedRef.current || attempt !== startAttemptRef.current || !consentAcceptedRef.current) {
             stream.getTracks().forEach((track) => track.stop());
             return;
          }
@@ -167,6 +169,7 @@ export function VoiceRecorder({ client, sessionId, disabled, onTranscript, recor
       setError(null);
       const result = await client.withdrawVoiceConsent();
       if (result.status === "ok") {
+         startAttemptRef.current += 1;
          consentAcceptedRef.current = false;
          cleanupCapture();
          setPhase((current) => (current === "starting" || current === "recording" ? "idle" : current));
