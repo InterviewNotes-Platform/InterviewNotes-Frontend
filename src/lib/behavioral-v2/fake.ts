@@ -83,6 +83,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
    let recallCards: RecallCard[] = structuredClone(options.initialRecallCards ?? []);
    let rehearsals: StoryRehearsal[] = structuredClone(options.initialRehearsals ?? []);
    let checkInPreference: CheckInPreference | null = options.initialCheckInPreference ? structuredClone(options.initialCheckInPreference) : null;
+   let fakeUnsubscribeToken: string | null = checkInPreference ? `${checkInPreference.id}.fake` : null;
    let promotionCriteria: PromotionCriterion[] = structuredClone(options.initialPromotionCriteria ?? []);
    let promotionEvidence: PromotionEvidenceLink[] = structuredClone(options.initialPromotionEvidence ?? []);
    let tick = 0;
@@ -531,6 +532,9 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          weekday: weekday as number,
          last_prompted_at: null,
          snoozed_until: null,
+         email_opt_in: false,
+         email_opted_in_at: null,
+         email_unsubscribed_at: null,
          version: 1,
          created_at: t,
          updated_at: t,
@@ -551,6 +555,49 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       const weekday = body.weekday as number;
       Object.assign(checkInPreference, { cadence, weekday, version: checkInPreference.version + 1, updated_at: realNow().toISOString() });
       return changed(200, checkInPreference);
+   }
+
+   function updateCheckInEmail(body: Body) {
+      const issues = unknownFields(body, ["email_opt_in", "expected_version"]);
+      if (typeof body.email_opt_in !== "boolean") issues.push({ field: "email_opt_in", reason: "invalid_value" });
+      const v = expected(body);
+      if (v === null) issues.push({ field: "expected_version", reason: "required" });
+      if (issues.length || v === null) return invalid(issues);
+      if (!checkInPreference) return notFound();
+      if (v !== checkInPreference.version) return conflict(checkInPreference.version);
+      if (body.email_opt_in === checkInPreference.email_opt_in) return json(200, checkInPreference);
+      const t = realNow().toISOString();
+      const enabled = body.email_opt_in as boolean;
+      Object.assign(checkInPreference, {
+         email_opt_in: enabled,
+         email_opted_in_at: enabled ? t : checkInPreference.email_opted_in_at,
+         email_unsubscribed_at: enabled ? null : t,
+         version: checkInPreference.version + 1,
+         updated_at: t,
+      });
+      if (enabled) fakeUnsubscribeToken = `${checkInPreference.id}.fake`;
+      return changed(200, checkInPreference);
+   }
+
+   function unsubscribeEmail(body: Body) {
+      const issues = unknownFields(body, ["token"]);
+      const token = typeof body.token === "string" ? body.token : "";
+      if (!token) issues.push({ field: "token", reason: "required" });
+      if (issues.length) return invalid(issues);
+      if (!checkInPreference || !fakeUnsubscribeToken || token !== fakeUnsubscribeToken) {
+         return invalid([{ field: "token", reason: "invalid_value" }]);
+      }
+      if (checkInPreference.email_opt_in) {
+         const t = realNow().toISOString();
+         Object.assign(checkInPreference, {
+            email_opt_in: false,
+            email_unsubscribed_at: t,
+            version: checkInPreference.version + 1,
+            updated_at: t,
+         });
+         changed(200);
+      }
+      return json(200, { unsubscribed: true });
    }
 
    function activateCheckIn(body: Body) {
@@ -992,7 +1039,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          delete row.readiness;
          return row;
       });
-      const v2 = { experiences, claims, story_experiences, story_claims, competency_mappings: mappings, story_questions, missions: exportedMissions, claim_revisions: revisions, import_batches: importBatches, recall_cards: recallCards, story_rehearsals: rehearsals, check_in_preferences: checkInPreference ? [checkInPreference] : [], ladder_criteria: promotionCriteria, criterion_evidence: promotionEvidence };
+      const v2 = { experiences, claims, story_experiences, story_claims, competency_mappings: mappings, story_questions, missions: exportedMissions, claim_revisions: revisions, import_batches: importBatches, recall_cards: recallCards, story_rehearsals: rehearsals, check_in_preferences: checkInPreference ? [checkInPreference] : [], email_outboxes: [], ladder_criteria: promotionCriteria, criterion_evidence: promotionEvidence };
       const nonEmpty = Object.values(v2).some((rows) => rows.length);
       return { format_version: nonEmpty ? 2 : 1, exported_at: now(), preference: null, stories, answers: [], links: [], ai_consent: [], ...(nonEmpty && { behavioral_v2: v2 }) };
    }
@@ -1073,6 +1120,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
             checkInPreference = null;
             return changed(204);
          }
+         if (parts.length === 2 && b === "email" && method === "PATCH") return updateCheckInEmail(body);
          if (parts.length === 2 && b === "prompt" && method === "POST") return activateCheckIn(body);
          if (parts.length === 2 && b === "skip" && method === "POST") return skipCheckIn(body);
       }
@@ -1252,6 +1300,18 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
    const fakeFetch: typeof fetch = async (input, init) => {
       const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, "http://fake.local");
       const prefix = "/me/prep";
+      if (url.pathname === "/prep/behavioral-v2/email-unsubscribe" && init?.method === "POST") {
+         let publicBody: Body = {};
+         if (typeof init.body === "string") {
+            try {
+               const parsed: unknown = JSON.parse(init.body);
+               if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) publicBody = parsed as Body;
+            } catch {
+               return invalid([{ field: "body", reason: "invalid_format" }]);
+            }
+         }
+         return unsubscribeEmail(publicBody);
+      }
       if (!url.pathname.startsWith(prefix)) return notFound();
       const headers = new Headers(init?.headers);
       if (!headers.get("Authorization")?.startsWith("Bearer ")) return json(401, { code: "unauthenticated" });

@@ -201,6 +201,9 @@ export function isCheckInPreference(v: unknown): v is CheckInPreference {
       v.weekday <= 6 &&
       isNullableString(v.last_prompted_at) &&
       isNullableString(v.snoozed_until) &&
+      typeof v.email_opt_in === "boolean" &&
+      isNullableString(v.email_opted_in_at) &&
+      isNullableString(v.email_unsubscribed_at) &&
       isVersion(v.version) &&
       isString(v.created_at) &&
       isString(v.updated_at)

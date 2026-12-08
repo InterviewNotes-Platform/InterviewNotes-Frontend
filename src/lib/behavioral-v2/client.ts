@@ -35,10 +35,12 @@ import type {
    MissionUpdate,
    QuestionCreate,
    CheckInCreate,
+   CheckInEmailUpdate,
    CheckInPreference,
    CheckInPromptWrite,
    CheckInState,
    CheckInUpdate,
+   EmailUnsubscribeOut,
    ProfileSuggestionCreate,
    ProfileSuggestionResponse,
    PromotionCriterion,
@@ -199,6 +201,15 @@ const checkInPromptReader: Reader<CheckInPromptWrite> = async (response) => {
    }
 };
 
+const unsubscribeReader: Reader<EmailUnsubscribeOut> = async (response) => {
+   try {
+      const body: unknown = await response.json();
+      return isRecord(body) && body.unsubscribed === true ? { value: { unsubscribed: true } } : null;
+   } catch {
+      return null;
+   }
+};
+
 /** `validation_error` fields; V2 adds reasons beyond P7's (e.g. `not_confirmed`, spec §6), so any string reason is kept. */
 function readIssues(value: unknown): FieldIssue[] | null {
    if (!Array.isArray(value) || !value.every((f) => isRecord(f) && typeof f.field === "string" && typeof f.reason === "string")) return null;
@@ -226,6 +237,33 @@ export function createBehavioralClient(config: BehavioralClientConfig) {
             method,
             headers: {
                Authorization: `Bearer ${token}`,
+               Accept: "application/json",
+               ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+            },
+            body: body === undefined ? undefined : JSON.stringify(body),
+            cache: "no-store",
+            credentials: "omit",
+            signal: controller.signal,
+         });
+         return await interpret(response, read);
+      } catch {
+         return { status: "unavailable", cause: timedOut ? "timeout" : "transport" };
+      } finally {
+         clearTimeout(timer);
+      }
+   }
+
+   async function publicCall<T>(method: string, path: string, read: Reader<T>, body?: unknown): Promise<PrepResult<T>> {
+      const controller = new AbortController();
+      let timedOut = false;
+      const timer = setTimeout(() => {
+         timedOut = true;
+         controller.abort();
+      }, timeoutMs);
+      try {
+         const response = await doFetch(`${base}${path}`, {
+            method,
+            headers: {
                Accept: "application/json",
                ...(body === undefined ? {} : { "Content-Type": "application/json" }),
             },
@@ -357,6 +395,10 @@ export function createBehavioralClient(config: BehavioralClientConfig) {
          call("POST", "/check-in/prompt", checkInPromptReader, { expected_version: expectedVersion }),
       skipCheckIn: (expectedVersion: number): Promise<PrepResult<CheckInPreference>> =>
          call("POST", "/check-in/skip", checkInPreferenceReader, { expected_version: expectedVersion }),
+      updateCheckInEmail: (body: CheckInEmailUpdate): Promise<PrepResult<CheckInPreference>> =>
+         call("PATCH", "/check-in/email", checkInPreferenceReader, body),
+      unsubscribeEmail: (token: string): Promise<PrepResult<EmailUnsubscribeOut>> =>
+         publicCall("POST", "/prep/behavioral-v2/email-unsubscribe", unsubscribeReader, { token }),
 
 
       /** Promotion readiness: user-entered criteria, live evidence links, derived packet and copy-only suggestions. */

@@ -244,6 +244,9 @@ export type CheckInPreference = {
    weekday: number;
    last_prompted_at: string | null;
    snoozed_until: string | null;
+   email_opt_in: boolean;
+   email_opted_in_at: string | null;
+   email_unsubscribed_at: string | null;
    version: number;
    created_at: string;
    updated_at: string;
@@ -259,6 +262,8 @@ export type CheckInState = {
 export type CheckInPromptWrite = { preference: CheckInPreference; prompt: CheckInPrompt };
 export type CheckInCreate = { weekday: number };
 export type CheckInUpdate = { cadence: "off" | "weekly"; weekday: number; expected_version: number };
+export type CheckInEmailUpdate = { email_opt_in: boolean; expected_version: number };
+export type EmailUnsubscribeOut = { unsubscribed: boolean };
 
 
 /** A user-entered promotion-ladder criterion. Nothing about the ladder is fetched or inferred. */

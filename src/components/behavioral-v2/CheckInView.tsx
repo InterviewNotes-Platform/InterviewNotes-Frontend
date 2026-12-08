@@ -15,6 +15,7 @@ type Props = {
    graph: Graph;
    client: BehavioralClient;
    actions: GraphActions;
+   emailEnabled?: boolean;
 };
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -25,11 +26,12 @@ const isoDay = (value: string | null) => (value ? dateLabel(value.slice(0, 10)) 
  * In-app weekly check-ins. There is no scheduler, email or push: the owner explicitly starts the prompt, writes an
  * answer in memory, asks for extraction, and chooses which extracted facts become suggested graph facts.
  */
-export function CheckInView({ graph, client, actions }: Props) {
+export function CheckInView({ graph, client, actions, emailEnabled = false }: Props) {
    const [state, setState] = useState<CheckInState | null>(null);
    const [loadError, setLoadError] = useState<string | null>(null);
    const [weekdayDraft, setWeekdayDraft] = useState(currentWeekday());
    const [cadenceDraft, setCadenceDraft] = useState<"off" | "weekly">("weekly");
+   const [emailDraft, setEmailDraft] = useState(false);
    const [answer, setAnswer] = useState("");
    const [targetChoice, setTargetChoice] = useState("");
    const [capture, setCapture] = useState<CaptureResult | null>(null);
@@ -44,6 +46,7 @@ export function CheckInView({ graph, client, actions }: Props) {
       if (next.preference) {
          setCadenceDraft(next.preference.cadence as "off" | "weekly");
          setWeekdayDraft(next.preference.weekday);
+         setEmailDraft(next.preference.email_opt_in);
       }
    }, []);
 
@@ -71,6 +74,7 @@ export function CheckInView({ graph, client, actions }: Props) {
    const targetId = targetChoice || state?.prompt?.experience_id || activeExperiences[0]?.id || "";
    const target = activeExperiences.find((experience) => experience.id === targetId) ?? null;
    const scheduleUnchanged = preference ? preference.cadence === cadenceDraft && preference.weekday === weekdayDraft : true;
+   const emailUnchanged = preference ? preference.email_opt_in === emailDraft : true;
 
    const clearWriting = () => {
       setAnswer("");
@@ -92,6 +96,17 @@ export function CheckInView({ graph, client, actions }: Props) {
       );
       if (result.status === "conflict") await reload();
       if (result.status === "ok") await reload();
+   };
+
+   const saveEmail = async () => {
+      if (!preference) return;
+      const result = await actions.run(
+         () => client.updateCheckInEmail({ email_opt_in: emailDraft, expected_version: preference.version }),
+         emailDraft
+            ? "Email notification preference is on. This preview still sends nothing."
+            : "Email notification preference is off.",
+      );
+      if (result.status === "conflict" || result.status === "ok") await reload();
    };
 
    const activate = async () => {
@@ -385,6 +400,33 @@ export function CheckInView({ graph, client, actions }: Props) {
             <Button type="button" size="sm" variant="outline" disabled={actions.busy || scheduleUnchanged} onClick={() => void saveSchedule()}>
                Save schedule
             </Button>
+
+            {emailEnabled ? (
+               <div className="space-y-3 border-t border-border pt-4">
+                  <div className="space-y-1">
+                     <h4 className="text-sm font-semibold">Email notification</h4>
+                     <p className="text-muted-foreground text-xs">
+                        A fixed content-free message can say the check-in is ready and link back here. It never includes the prompt, your answer or a career fact.
+                     </p>
+                  </div>
+                  <label className="flex cursor-pointer items-start gap-2 text-sm">
+                     <input
+                        type="checkbox"
+                        className="mt-0.5 size-4 shrink-0"
+                        checked={emailDraft}
+                        disabled={actions.busy}
+                        onChange={(event) => setEmailDraft(event.target.checked)}
+                     />
+                     <span>Email me when the weekly check-in is ready</span>
+                  </label>
+                  <p className="text-muted-foreground text-xs">
+                     Preview limit: nothing is sent in this implementation. Scheduling, recipient resolution, final copy/legal review and real delivery remain unset.
+                  </p>
+                  <Button type="button" size="sm" variant="outline" disabled={actions.busy || emailUnchanged} onClick={() => void saveEmail()}>
+                     Save email preference
+                  </Button>
+               </div>
+            ) : null}
 
             <div className="border-t border-border pt-4">
                {confirmingReset ? (

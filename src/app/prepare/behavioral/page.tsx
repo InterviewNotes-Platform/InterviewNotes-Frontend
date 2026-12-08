@@ -4,7 +4,7 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { BehavioralWorkspace } from "@/components/behavioral-v2/BehavioralWorkspace";
 import { VIEWS, type View } from "@/components/behavioral-v2/views";
 import { behavioralCatalog } from "@/lib/behavioral-v2/catalog";
-import { behavioralV2Enabled, behavioralV2ImportEnabled, behavioralV2JdFitEnabled, behavioralV2MissionsEnabled, behavioralV2RecallEnabled, behavioralV2CheckInEnabled, behavioralV2PromotionEnabled, behavioralV2Source } from "@/lib/behavioral-v2/flag";
+import { behavioralV2Enabled, behavioralV2EmailEnabled, behavioralV2ImportEnabled, behavioralV2JdFitEnabled, behavioralV2MissionsEnabled, behavioralV2RecallEnabled, behavioralV2CheckInEnabled, behavioralV2PromotionEnabled, behavioralV2Source } from "@/lib/behavioral-v2/flag";
 import { prepEnabled } from "@/lib/prep-flag";
 import { hasSession } from "../hasSession";
 import { PREPARE_BEHAVIORAL_HREF } from "./href";
@@ -59,6 +59,7 @@ export default async function BehavioralPage({ searchParams }: { searchParams: P
                     importEnabled={behavioralV2ImportEnabled()}
                     recallEnabled={recallEnabled}
                     checkInEnabled={checkInEnabled}
+                    emailEnabled={behavioralV2EmailEnabled()}
                     promotionEnabled={promotionEnabled}
                     initialView={initialView}
                     missionsEnabled={missionsEnabled}

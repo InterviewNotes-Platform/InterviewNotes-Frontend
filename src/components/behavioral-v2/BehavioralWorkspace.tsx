@@ -40,6 +40,8 @@ type Props = {
    recallEnabled?: boolean;
    /** Level 2 in-app weekly check-in capability; default off. */
    checkInEnabled?: boolean;
+   /** Level 2 opt-in email notification preference capability; default off. */
+   emailEnabled?: boolean;
    /** Level 3 promotion readiness capability; default off. */
    promotionEnabled?: boolean;
    initialView?: View;
@@ -242,7 +244,7 @@ export function BehavioralWorkspace(props: Props) {
    );
 }
 
-function Workspace({ client, source, competencies, questions, questionsReadable = true, jdFitEnabled = false, importEnabled = false, recallEnabled = false, checkInEnabled = false, promotionEnabled = false, initialView = "timeline", missionsEnabled = false, onReset }: Props & { client: BehavioralClient; onReset?: (sample: boolean) => void }) {
+function Workspace({ client, source, competencies, questions, questionsReadable = true, jdFitEnabled = false, importEnabled = false, recallEnabled = false, checkInEnabled = false, emailEnabled = false, promotionEnabled = false, initialView = "timeline", missionsEnabled = false, onReset }: Props & { client: BehavioralClient; onReset?: (sample: boolean) => void }) {
    const { graph, loadError, notice, busy, run, announce } = useBehavioralGraph(client);
    const actions = useMemo(() => ({ run, busy, announce }), [run, busy, announce]);
    const views = VIEWS.filter((v) => (missionsEnabled || v !== "missions") && (recallEnabled || v !== "recall") && (checkInEnabled || v !== "checkin") && (promotionEnabled || v !== "promotion")) as View[];
@@ -377,7 +379,7 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
                   onOpenExperience={openExperience}
                />
             ) : view === "checkin" ? (
-               <CheckInView graph={graph} client={client} actions={actions} />
+               <CheckInView graph={graph} client={client} actions={actions} emailEnabled={emailEnabled} />
             ) : view === "recall" ? (
                <RecallView graph={graph} client={client} actions={actions} />
             ) : view === "promotion" ? (

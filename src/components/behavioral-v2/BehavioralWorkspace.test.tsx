@@ -14,7 +14,7 @@ const questions: QuestionOption[] = [
    { framework: "amazon_lp", competency_id: "alp-ownership", content_id: "lesson.amazon-leadership-principles", question_id: "alp-ownership-01", snapshot: "Tell me about a time you took on something outside your role." },
 ];
 
-function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled = false, flags: { jdFitEnabled?: boolean; importEnabled?: boolean; recallEnabled?: boolean; checkInEnabled?: boolean; promotionEnabled?: boolean } = {}) {
+function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled = false, flags: { jdFitEnabled?: boolean; importEnabled?: boolean; recallEnabled?: boolean; checkInEnabled?: boolean; emailEnabled?: boolean; promotionEnabled?: boolean } = {}) {
    const api = createFakeBehavioralApi({ initial });
    render(
       <BehavioralWorkspace
@@ -27,6 +27,7 @@ function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled
          importEnabled={flags.importEnabled ?? false}
          recallEnabled={flags.recallEnabled ?? false}
          checkInEnabled={flags.checkInEnabled ?? false}
+         emailEnabled={flags.emailEnabled ?? false}
          promotionEnabled={flags.promotionEnabled ?? false}
          fetch={api.fetch}
          getAccessToken={async () => "t"}
@@ -411,6 +412,33 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(api.snapshotCheckIn()?.snoozed_until).not.toBeNull();
    });
 
+
+   it("saves the explicit email opt-in separately behind its capability flag", async () => {
+      const api = mount(sampleGraph(), "fake", false, { checkInEnabled: true, emailEnabled: true });
+      await click(await screen.findByRole("tab", { name: /Check-in/ }));
+      await click(await screen.findByRole("button", { name: "Turn on weekly check-in" }));
+
+      const checkbox = await screen.findByRole("checkbox", { name: "Email me when the weekly check-in is ready" });
+      expect(screen.getByText(/nothing is sent in this implementation/)).toBeInTheDocument();
+      fireEvent.click(checkbox);
+      await click(screen.getByRole("button", { name: "Save email preference" }));
+      expect(await screen.findByText(/This preview still sends nothing/)).toBeInTheDocument();
+      expect(api.snapshotCheckIn()).toMatchObject({ email_opt_in: true, version: 2 });
+      expect(api.snapshotCheckIn()?.email_opted_in_at).not.toBeNull();
+
+      fireEvent.click(screen.getByRole("checkbox", { name: "Email me when the weekly check-in is ready" }));
+      await click(screen.getByRole("button", { name: "Save email preference" }));
+      expect(await screen.findByText("Email notification preference is off.")).toBeInTheDocument();
+      expect(api.snapshotCheckIn()).toMatchObject({ email_opt_in: false, version: 3 });
+      expect(api.snapshotCheckIn()?.email_unsubscribed_at).not.toBeNull();
+   });
+
+   it("keeps email settings hidden unless the separate capability flag is enabled", async () => {
+      mount(sampleGraph(), "fake", false, { checkInEnabled: true });
+      await click(await screen.findByRole("tab", { name: /Check-in/ }));
+      await click(await screen.findByRole("button", { name: "Turn on weekly check-in" }));
+      expect(screen.queryByRole("checkbox", { name: "Email me when the weekly check-in is ready" })).toBeNull();
+   });
 
    it("links promotion evidence live, derives a copy-only packet and profile suggestions behind its capability flag", async () => {
       const api = mount(sampleGraph(), "fake", false, { promotionEnabled: true });

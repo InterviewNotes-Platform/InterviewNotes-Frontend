@@ -42,3 +42,8 @@ export function behavioralV2CheckInEnabled(): boolean {
 export function behavioralV2PromotionEnabled(): boolean {
    return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_PROMOTION_ENABLED === "true";
 }
+
+/** Level 2 opt-in email notification preference/outbox: independent public capability flag, default off like the backend. */
+export function behavioralV2EmailEnabled(): boolean {
+   return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_EMAIL_ENABLED === "true";
+}

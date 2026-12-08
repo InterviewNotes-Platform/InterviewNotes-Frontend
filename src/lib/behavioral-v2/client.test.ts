@@ -359,6 +359,9 @@ describe("Behavioral V2 client over the fake", () => {
          weekday: 1,
          last_prompted_at: null,
          snoozed_until: null,
+         email_opt_in: false,
+         email_opted_in_at: null,
+         email_unsubscribed_at: null,
          version: 1,
          created_at: "2026-01-06T09:00:00Z",
          updated_at: "2026-01-06T09:00:00Z",
@@ -405,6 +408,32 @@ describe("Behavioral V2 client over the fake", () => {
       const doc = ok(await client.exportJson()) as unknown as { behavioral_v2: { check_in_preferences: unknown[] } };
       expect(doc.behavioral_v2.check_in_preferences).toHaveLength(1);
       expect(JSON.stringify(doc.behavioral_v2.check_in_preferences)).not.toContain("What changed this week");
+   });
+
+   it("keeps email opt-in versioned and unsubscribes through the public token route without auth", async () => {
+      const { client, fetch } = setup();
+      const weekday = (new Date().getUTCDay() + 6) % 7;
+      const created = ok(await client.createCheckIn({ weekday }));
+      expect(created).toMatchObject({ email_opt_in: false, email_opted_in_at: null, email_unsubscribed_at: null });
+
+      const enabled = ok(await client.updateCheckInEmail({ email_opt_in: true, expected_version: 1 }));
+      expect(enabled).toMatchObject({ email_opt_in: true, version: 2 });
+      expect(enabled.email_opted_in_at).not.toBeNull();
+      expect(enabled.email_unsubscribed_at).toBeNull();
+      expect(ok(await client.updateCheckInEmail({ email_opt_in: true, expected_version: 2 })).version).toBe(2);
+      expect(await client.updateCheckInEmail({ email_opt_in: false, expected_version: 1 })).toEqual({ status: "conflict", currentVersion: 2 });
+
+      const token = `${created.id}.fake`;
+      const first = ok(await client.unsubscribeEmail(token));
+      expect(first).toEqual({ unsubscribed: true });
+      const calls = fetch.mock.calls.filter(([input]) => String(input).includes("/prep/behavioral-v2/email-unsubscribe"));
+      expect(calls).toHaveLength(1);
+      expect(new Headers(calls[0][1]?.headers).get("Authorization")).toBeNull();
+      const after = ok(await client.getCheckIn()).preference;
+      expect(after).toMatchObject({ email_opt_in: false, version: 3 });
+      expect(after?.email_unsubscribed_at).not.toBeNull();
+      expect(ok(await client.unsubscribeEmail(token))).toEqual({ unsubscribed: true });
+      expect(await client.unsubscribeEmail(`${created.id}.wrong`)).toMatchObject({ status: "invalid", fields: [{ field: "token", reason: "invalid_value" }] });
    });
 
    it("updates, resets and derives a generic check-in prompt; delete-all clears only metadata", async () => {
