@@ -355,7 +355,7 @@ test.describe("failing reads", () => {
    const UNAVAILABLE = "This content is temporarily unavailable. Please try again later.";
 
    test("a failed read keeps the state notice, not the error boundary, and recovers on reload", async ({ page, request }) => {
-      await inject(request, "/catalog/items/knowledge/catalog-e2e-sections", { status: 500 });
+      await inject(request, "/catalog/items/knowledge/catalog-e2e-sections/page", { status: 500 });
       await page.goto(canonical(SECTIONED.id));
       await expect(page.getByRole("status")).toHaveText(UNAVAILABLE);
       await expect(boundary(page)).toHaveCount(0);
@@ -366,7 +366,7 @@ test.describe("failing reads", () => {
       await expect(page.getByText(UNAVAILABLE)).toHaveCount(0);
    });
 
-   test("a failed Track read removes only the sidebar, never the Lesson", async ({ page, request }) => {
+   test("a failed Track read removes only the sidebar, never the Lesson, when the backend does not embed Track outlines", async ({ page, request }) => {
       const lesson = item("lesson.p3-seq-one");
       const sidebar = page.getByRole("navigation", { name: "Track contents" });
       await inject(request, "/catalog/tracks/p3-sequence", { status: 500 });

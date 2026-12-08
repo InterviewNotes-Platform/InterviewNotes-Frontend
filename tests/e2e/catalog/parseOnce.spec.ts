@@ -139,8 +139,10 @@ test("the bundled page read replaces the serialized item and related reads", asy
    await Promise.all([get(ON, LESSON, "signed-out"), get(ON, PROBLEM, "entitled"), get(ON, LESSON, "unentitled")]);
    await settle(on, 3);
    for (const line of on.lines) {
-      expect(line.reads.filter((read) => read.k.startsWith("page:"))).toHaveLength(1);
-      expect(line.reads.some((read) => read.k.startsWith("item:") || read.k.startsWith("related:"))).toBe(false);
+      const type = line.route === "lesson" ? "lesson" : "problem";
+      expect(line.reads.filter((read) => read.k === `page:${type}`)).toHaveLength(1);
+      // Cross-type close-and-related reads (for example a Lesson's Practice rows) still use `/related` by design.
+      expect(line.reads.some((read) => read.k === `item:${type}` || read.k === `related:${type}`)).toBe(false);
    }
 });
 

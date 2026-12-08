@@ -15,6 +15,8 @@ const extraPreviewTokens = new Set((process.env.FAKE_API_EXTRA_PREVIEW_TOKENS ??
 const emptyToken = process.env.FAKE_API_EMPTY_TOKEN;
 // Set: the homepage's free-chapter Lesson (`anatomy-of-a-model-request`) exists with this access, "free" or "premium". Unset: unknown (404).
 const freeChapterAccess = process.env.FAKE_API_FREE_CHAPTER;
+// "off": the relation answer omits embedded Track outlines, as the contract permits an older backend to do.
+const embedRelatedTracks = process.env.FAKE_API_RELATED_TRACKS !== "off";
 // Unplaced, so the reader shows it without a Track; its meta is what the homepage reads.
 const FREE_CHAPTER = freeChapterAccess && {
    id: "lesson.anatomy-of-a-model-request",
@@ -148,7 +150,7 @@ function relatedOut(item) {
       id: item.id,
       relations,
       placements: placed,
-      tracks: [...new Set(placed.map((placement) => placement.track))].map((slug) => trackOut(tracks.get(slug))),
+      ...(embedRelatedTracks ? { tracks: [...new Set(placed.map((placement) => placement.track))].map((slug) => trackOut(tracks.get(slug))) } : {}),
    };
 }
 

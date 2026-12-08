@@ -312,10 +312,11 @@ export default defineConfig({
         },
         {
             // A private preview API double whose reads catalog.spec.ts slows or fails on demand, so no other test sees a fault.
+            // It omits embedded Track outlines so the separate-Track failure path remains exercisable.
             command: `node tests/e2e/catalog/fake-api.mjs ${FAULT_API_PORT}`,
             url: `${FAULT_API_ORIGIN}/health`,
             reuseExistingServer: !process.env.CI,
-            env: { FAKE_API_PREVIEW_TOKEN: PREVIEW_TOKEN },
+            env: { FAKE_API_PREVIEW_TOKEN: PREVIEW_TOKEN, FAKE_API_RELATED_TRACKS: "off" },
         },
         {
             // The preview build again. A preview sends every read uncached, so an injected fault is never masked by the data cache.
