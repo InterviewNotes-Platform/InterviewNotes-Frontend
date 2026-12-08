@@ -6,7 +6,7 @@
 import type { Story } from "@/lib/prep/types";
 
 import { COMPETENCY_ID } from "./competencies";
-import { fakeCapture, fakeMapping, fakeStoryDraft } from "./fakeAi";
+import { fakeCapture, fakeJdFit, fakeMapping, fakeStoryDraft } from "./fakeAi";
 import { EMPTY_GRAPH, coverageOf, isGrounded, isStale, mappingKey, storiesFor } from "./derive";
 import { toGraphOutRows } from "./graphOut";
 import {
@@ -387,7 +387,19 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       if (a === "ai" && method === "POST" && parts.length === 2) {
          const failure = options.aiFailure?.(b);
          if (failure) return json(failure.status, failure.body);
-         const result = b === "capture" ? fakeCapture(body) : b === "story-from-claims" ? fakeStoryDraft(body) : b === "map-competencies" ? fakeMapping(body) : null;
+         const result =
+            b === "capture"
+               ? fakeCapture(body)
+               : b === "story-from-claims"
+                 ? fakeStoryDraft(body)
+                 : b === "map-competencies"
+                   ? fakeMapping(body)
+                   : b === "jd-fit"
+                     ? fakeJdFit(body, (competencyId) => {
+                          const competency = { framework: "general" as const, id: competencyId };
+                          return { status: coverageOf(graph, competency), story_ids: storiesFor(graph, competency).map((story) => story.id) };
+                       })
+                     : null;
          if (!result) return notFound();
          return "issues" in result ? invalid(result.issues) : json(200, result.ok);
       }

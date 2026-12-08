@@ -12,3 +12,8 @@ export type GraphSource = "fake" | "api";
 export function behavioralV2Source(): GraphSource {
    return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_SOURCE === "api" ? "api" : "fake";
 }
+
+/** Level 2 pasted-job-description fit: a second public capability flag, default off like the backend. */
+export function behavioralV2JdFitEnabled(): boolean {
+   return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_JD_FIT_ENABLED === "true";
+}

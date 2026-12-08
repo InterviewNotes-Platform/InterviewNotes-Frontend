@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import { FRAMEWORK_LABELS } from "@/lib/behavioral-v2/competencies";
 import { isGrounded, isStale, pendingClaims, prepFacts, readiness, type Coverage } from "@/lib/behavioral-v2/derive";
 import { FRAMEWORKS, type Competency, type Framework, type Graph } from "@/lib/behavioral-v2/types";
+import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import { cn } from "@/lib/utils";
+import { RoleFitPanel } from "./RoleFitPanel";
 import { PANEL } from "./ui";
 
 const COVERAGE: Record<Coverage, { label: string; detail: string }> = {
@@ -17,8 +19,10 @@ const COVERAGE: Record<Coverage, { label: string; detail: string }> = {
 
 type Props = {
    graph: Graph;
+   client: BehavioralClient;
    competencies: readonly Competency[];
    framework: Framework;
+   jdFitEnabled?: boolean;
    onFramework: (framework: Framework) => void;
    onFindStories: (competency: Competency) => void;
    onReviewFacts: () => void;
@@ -26,7 +30,7 @@ type Props = {
 };
 
 /** Interview Mission: what to do next for the chosen framework, read from the same graph. Never a score of the person. */
-export function ReadinessView({ graph, competencies, framework, onFramework, onFindStories, onReviewFacts, onOpenStory }: Props) {
+export function ReadinessView({ graph, client, competencies, framework, jdFitEnabled = false, onFramework, onFindStories, onReviewFacts, onOpenStory }: Props) {
    const [includeConfidential, setIncludeConfidential] = useState(false);
    const result = readiness(graph, competencies, framework);
    const pending = pendingClaims(graph).length;
@@ -126,6 +130,8 @@ export function ReadinessView({ graph, competencies, framework, onFramework, onF
                ))}
             </ul>
          </section>
+
+         {jdFitEnabled ? <RoleFitPanel graph={graph} client={client} competencies={competencies} onFindStories={onFindStories} onOpenStory={onOpenStory} /> : null}
 
          <section aria-labelledby="bv2-sheet" className={`${PANEL} space-y-3`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
