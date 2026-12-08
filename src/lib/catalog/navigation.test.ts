@@ -8,7 +8,7 @@ const { getCatalogItemMeta, getCatalogRelated, getCatalogTrack } = vi.hoisted(()
 }));
 vi.mock("./client", () => ({ getCatalogItemMeta, getCatalogRelated, getCatalogTrack }));
 
-import { loadItemNavigation, placeInTrack } from "./navigation";
+import { loadItemNavigation, loadItemNavigationCore, placeInTrack } from "./navigation";
 
 const entry = (id: string, over: Partial<CatalogOutlineEntry> = {}): CatalogOutlineEntry => {
    const [type, slug] = id.split(".");
@@ -76,6 +76,22 @@ describe("loadItemNavigation", () => {
          const found = [home, other].find((candidate) => candidate.slug === slug);
          return found ? { status: "ok", data: found } : { status: "notFound" };
       });
+   });
+
+   it("uses a bundled related payload without reading `/related`, and embedded outlines without reading Tracks", async () => {
+      const bundled = {
+         id: "lesson.item",
+         relations: RELATIONS,
+         placements: [placement("home", true), placement("other", false)],
+         tracks: [home, other],
+      };
+
+      const navigation = await loadItemNavigationCore("lesson", "item", bundled);
+
+      expect(navigation?.home?.track.slug).toBe("home");
+      expect(navigation?.alternates.map((p) => p.track.slug)).toEqual(["other"]);
+      expect(getCatalogRelated).not.toHaveBeenCalled();
+      expect(getCatalogTrack).not.toHaveBeenCalled();
    });
 
    it("uses the API's primary placement as the home Track and the rest as alternates", async () => {
