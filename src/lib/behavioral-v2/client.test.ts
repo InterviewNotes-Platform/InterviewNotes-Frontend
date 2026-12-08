@@ -6,7 +6,7 @@ import { coverageOf, deletionImpact, groundingGaps, isGrounded, isStale, prepFac
 import { createFakeBehavioralApi } from "./fake";
 import { sampleGraph } from "./fixture";
 import { GENERAL_COMPETENCIES, stemOf } from "./competencies";
-import type { Graph } from "./types";
+import type { Graph, PracticeSession } from "./types";
 
 function setup(initial?: Graph) {
    const api = createFakeBehavioralApi({ initial });
@@ -341,6 +341,20 @@ describe("Behavioral V2 client over the fake", () => {
       expect(ok(await client.getPracticeSession(created.id)).mission_id).toBeNull();
       ok(await client.deletePracticeSession(created.id));
       expect(ok(await client.listPracticeSessions())).toEqual([]);
+   });
+
+   it("reloads practice sessions through the fake persistence seam and delete-all clears them", async () => {
+      const seen: PracticeSession[][] = [];
+      const first = createFakeBehavioralApi({ initial: sampleGraph(), onChange: (_graph, _revisions, sessions) => seen.push(sessions ?? []) });
+      const c1 = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: first.fetch });
+      const created = ok(await c1.createPracticeSession({ turns: [{ prompt_snapshot: "Prompt", transcript: "I answered it." }] }));
+      expect(seen.at(-1)?.map((row) => row.id)).toContain(created.id);
+
+      const reloaded = createFakeBehavioralApi({ initial: sampleGraph(), initialPracticeSessions: seen.at(-1) });
+      const c2 = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: reloaded.fetch });
+      expect(ok(await c2.listPracticeSessions()).map((row) => row.id)).toContain(created.id);
+      ok(await c2.deleteAll());
+      expect(ok(await c2.listPracticeSessions())).toEqual([]);
    });
 
    it("rejects voice, one-sided question identity, explicit null patch fields and a twelfth turn shape", async () => {
