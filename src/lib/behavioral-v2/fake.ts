@@ -27,6 +27,11 @@ import {
    type CheckInPrompt,
    type Mission,
    type MissionStatus,
+   type PromotionCriterion,
+   type PromotionCriterionReadiness,
+   type PromotionEvidence,
+   type PromotionEvidenceLink,
+   type PromotionReadiness,
    type RecallCard,
    type RecallOut,
    type RecallOutcome,
@@ -61,6 +66,10 @@ export type FakeApiOptions = {
    /** In-app check-in preference metadata from an earlier run; prompt text and written answers are never stored. */
    initialCheckInPreference?: CheckInPreference | null;
    onCheckInPreference?: (preference: CheckInPreference | null) => void;
+   /** Promotion criteria/evidence from an earlier run. The packet and profile suggestions are never stored. */
+   initialPromotionCriteria?: PromotionCriterion[];
+   initialPromotionEvidence?: PromotionEvidenceLink[];
+   onPromotionState?: (criteria: PromotionCriterion[], evidence: PromotionEvidenceLink[]) => void;
 };
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -74,12 +83,14 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
    let recallCards: RecallCard[] = structuredClone(options.initialRecallCards ?? []);
    let rehearsals: StoryRehearsal[] = structuredClone(options.initialRehearsals ?? []);
    let checkInPreference: CheckInPreference | null = options.initialCheckInPreference ? structuredClone(options.initialCheckInPreference) : null;
+   let promotionCriteria: PromotionCriterion[] = structuredClone(options.initialPromotionCriteria ?? []);
+   let promotionEvidence: PromotionEvidenceLink[] = structuredClone(options.initialPromotionEvidence ?? []);
    let tick = 0;
    let seq = 0;
    const now = options.now ?? (() => new Date(Date.UTC(2026, 0, 6, 9, 0, tick++)).toISOString());
    /** Skips IDs already in the graph: a reloaded graph keeps the IDs an earlier fake handed out. */
    const newId = (prefix: string) => {
-      const taken = new Set([...graph.experiences, ...graph.claims, ...graph.stories, ...graph.missions].map((r) => r.id));
+      const taken = new Set([...graph.experiences, ...graph.claims, ...graph.stories, ...graph.missions, ...promotionCriteria].map((r) => r.id));
       let id: string;
       do id = `${prefix}-${(++seq).toString().padStart(4, "0")}`;
       while (taken.has(id));
@@ -99,6 +110,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       options.onImportBatches?.(structuredClone(importBatches));
       options.onRecallState?.(structuredClone(recallCards), structuredClone(rehearsals));
       options.onCheckInPreference?.(checkInPreference ? structuredClone(checkInPreference) : null);
+      options.onPromotionState?.(structuredClone(promotionCriteria), structuredClone(promotionEvidence));
       return json(status, body);
    };
 
@@ -213,6 +225,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          story_experiences: graph.story_experiences.filter((l) => l.experience_id !== experienceId),
       };
       revisions = revisions.filter((r) => !claims.has(r.claim_id));
+      promotionEvidence = promotionEvidence.filter((link) => !claims.has(link.claim_id));
       return changed(204);
    }
 
@@ -707,6 +720,226 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          .sort((x, y) => x.card.due_on.localeCompare(y.card.due_on) || x.story.title.localeCompare(y.story.title) || x.story.id.localeCompare(y.story.id));
    }
 
+   function orderedPromotionCriteria() {
+      return [...promotionCriteria].sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+   }
+
+   function promotionStatus(confirmed: number) {
+      return confirmed >= 2 ? "covered" : confirmed === 1 ? "thin" : "gap";
+   }
+
+   /** The live Inside lens: evidence is a link, so claim corrections/decisions change what counts on the next read. */
+   function promotionReadiness(): PromotionReadiness {
+      const claimOrder = new Map(graph.claims.map((claim, index) => [claim.id, index]));
+      const rows: PromotionCriterionReadiness[] = orderedPromotionCriteria().map((criterion) => {
+         const evidence: PromotionEvidence[] = promotionEvidence
+            .filter((link) => link.criterion_id === criterion.id)
+            .flatMap((link) => {
+               const claim = graph.claims.find((row) => row.id === link.claim_id);
+               const experience = claim ? graph.experiences.find((row) => row.id === claim.experience_id) : undefined;
+               return claim && experience
+                  ? [{ ...link, claim: structuredClone(claim), experience: { id: experience.id, title: experience.title, organization: experience.organization } }]
+                  : [];
+            })
+            .sort((a, b) => (claimOrder.get(a.claim_id) ?? 0) - (claimOrder.get(b.claim_id) ?? 0) || a.claim_id.localeCompare(b.claim_id));
+         const confirmed = evidence.filter((row) => row.claim.status === "confirmed").length;
+         return {
+            criterion: structuredClone(criterion),
+            status: promotionStatus(confirmed),
+            confirmed_evidence_count: confirmed,
+            non_counting_evidence_count: evidence.length - confirmed,
+            evidence,
+         };
+      });
+      return {
+         criteria: rows,
+         summary: {
+            total: rows.length,
+            covered: rows.filter((row) => row.status === "covered").length,
+            thin: rows.filter((row) => row.status === "thin").length,
+            gap: rows.filter((row) => row.status === "gap").length,
+         },
+      };
+   }
+
+   function createPromotionCriterion(body: Body) {
+      const issues = unknownFields(body, ["label", "level_name", "position"]);
+      const label = text(body, "label", 200, true, issues);
+      const level = text(body, "level_name", 80, true, issues);
+      let position: number | undefined;
+      if (body.position !== undefined) {
+         if (typeof body.position === "number" && Number.isInteger(body.position) && body.position >= 0) position = body.position;
+         else issues.push({ field: "position", reason: "invalid_value" });
+      }
+      if (promotionCriteria.length >= 50) issues.push({ field: "ladder_criteria", reason: "limit" });
+      if (issues.length || !label || !level) return invalid(issues);
+      const t = now();
+      const row: PromotionCriterion = {
+         id: newId("crt"),
+         label,
+         level_name: level,
+         position: position ?? (promotionCriteria.length ? Math.max(...promotionCriteria.map((criterion) => criterion.position)) + 1 : 0),
+         version: 1,
+         created_at: t,
+         updated_at: t,
+      };
+      promotionCriteria.push(row);
+      return changed(201, row);
+   }
+
+   function updatePromotionCriterion(row: PromotionCriterion, body: Body) {
+      const issues = unknownFields(body, ["label", "level_name", "position", "expected_version"]);
+      const label = text(body, "label", 200, true, issues);
+      const level = text(body, "level_name", 80, true, issues);
+      const v = expected(body);
+      if (v === null) issues.push({ field: "expected_version", reason: "required" });
+      if (body.position === undefined) issues.push({ field: "position", reason: "required" });
+      else if (!(typeof body.position === "number" && Number.isInteger(body.position) && body.position >= 0)) issues.push({ field: "position", reason: "invalid_value" });
+      if (issues.length || !label || !level || v === null || typeof body.position !== "number") return invalid(issues);
+      if (v !== row.version) return conflict(row.version);
+      Object.assign(row, { label, level_name: level, position: body.position, version: row.version + 1, updated_at: now() });
+      return changed(200, row);
+   }
+
+   function deletePromotionCriterion(row: PromotionCriterion) {
+      promotionCriteria = promotionCriteria.filter((criterion) => criterion !== row);
+      promotionEvidence = promotionEvidence.filter((link) => link.criterion_id !== row.id);
+      return changed(204);
+   }
+
+   function addPromotionEvidence(criterion: PromotionCriterion, body: Body) {
+      const issues = unknownFields(body, ["claim_id"]);
+      const claimId = typeof body.claim_id === "string" ? body.claim_id : null;
+      if (!claimId) issues.push({ field: "claim_id", reason: "required" });
+      if (issues.length || !claimId) return invalid(issues);
+      const claim = graph.claims.find((row) => row.id === claimId);
+      if (!claim) return notFound();
+      if (claim.status === "rejected") return invalid([{ field: "claim_id", reason: "rejected" }]);
+      const existing = promotionEvidence.find((row) => row.criterion_id === criterion.id && row.claim_id === claimId);
+      if (existing) return json(200, existing);
+      if (promotionEvidence.filter((row) => row.criterion_id === criterion.id).length >= 50) return invalid([{ field: "criterion_evidence", reason: "limit" }]);
+      const row: PromotionEvidenceLink = { criterion_id: criterion.id, claim_id: claimId, created_at: now() };
+      promotionEvidence.push(row);
+      return changed(201, row);
+   }
+
+   const plainText = (value: string) => value.split(/\s+/).filter(Boolean).join(" ");
+
+   /** Plain-text packet markdown, derived at request time and never stored. */
+   function promotionPacket(includeConfidential: boolean) {
+      const readiness = promotionReadiness();
+      const generatedAt = now();
+      const confidentialOmitted = new Set<string>();
+      const unconfirmedOmitted = new Set<string>();
+      for (const row of readiness.criteria) {
+         for (const evidence of row.evidence) {
+            if (evidence.claim.status !== "confirmed") unconfirmedOmitted.add(evidence.claim_id);
+            else if (evidence.claim.sensitivity === "confidential" && !includeConfidential) confidentialOmitted.add(evidence.claim_id);
+         }
+      }
+      const privacy = includeConfidential
+         ? `Privacy: confidential facts are included by explicit request; unconfirmed linked facts are omitted (${unconfirmedOmitted.size}).`
+         : `Privacy: confidential facts are excluded (${confidentialOmitted.size} omitted); unconfirmed linked facts are omitted (${unconfirmedOmitted.size}).`;
+      const lines = [
+         "# Promotion evidence packet",
+         `Generated: ${generatedAt}`,
+         privacy,
+         "This is coverage of user-entered criteria, not a score, performance assessment, recommendation or promotion decision.",
+         "",
+      ];
+      if (!readiness.criteria.length) lines.push("No promotion criteria entered.");
+      const grouped = new Map<string, PromotionCriterionReadiness[]>();
+      for (const row of readiness.criteria) {
+         const rows = grouped.get(row.criterion.level_name) ?? [];
+         rows.push(row);
+         grouped.set(row.criterion.level_name, rows);
+      }
+      for (const [level, rows] of grouped) {
+         lines.push(`## ${plainText(level)}`, "");
+         for (const row of rows) {
+            lines.push(
+               `### ${plainText(row.criterion.label)}`,
+               `Status: ${row.status} — ${row.confirmed_evidence_count} confirmed evidence ${row.confirmed_evidence_count === 1 ? "fact" : "facts"}; ${row.non_counting_evidence_count} linked ${row.non_counting_evidence_count === 1 ? "fact" : "facts"} not counting.`,
+            );
+            const included = row.evidence.filter((evidence) => evidence.claim.status === "confirmed" && (includeConfidential || evidence.claim.sensitivity !== "confidential"));
+            if (!included.length) lines.push("No confirmed evidence facts included.");
+            for (const evidence of included) {
+               const marker = evidence.claim.sensitivity === "confidential" ? " [confidential]" : "";
+               const organization = plainText(evidence.experience.organization);
+               lines.push(`- [${evidence.claim.kind}]${marker} ${plainText(evidence.claim.text)} — ${plainText(evidence.experience.title)}${organization ? ` (${organization})` : ""}`);
+            }
+            lines.push("");
+         }
+      }
+      return {
+         format_version: 1 as const,
+         generated_at: generatedAt,
+         include_confidential: includeConfidential,
+         omitted_confidential_count: includeConfidential ? 0 : confidentialOmitted.size,
+         omitted_unconfirmed_count: unconfirmedOmitted.size,
+         markdown: `${lines.join("\n").trimEnd()}\n`,
+      };
+   }
+
+   /** Copy-only deterministic suggestions: exact confirmed facts regrouped for each surface; nothing is persisted. */
+   function profileSuggestion(body: Body) {
+      const issues = unknownFields(body, ["claims", "include_confidential"]);
+      const input = Array.isArray(body.claims) ? body.claims : null;
+      if (!input || input.length < 1 || input.length > 20) issues.push({ field: "claims", reason: "invalid_value" });
+      if (body.include_confidential !== undefined && typeof body.include_confidential !== "boolean") issues.push({ field: "include_confidential", reason: "invalid_value" });
+      const ids: string[] = [];
+      if (input) {
+         input.forEach((row, index) => {
+            const requestText = typeof row === "object" && row !== null ? (row as Body).text : null;
+            if (
+               typeof row !== "object" ||
+               row === null ||
+               typeof (row as Body).id !== "string" ||
+               typeof requestText !== "string" ||
+               requestText.length < 1 ||
+               requestText.length > 2000 ||
+               !CLAIM_KINDS.includes((row as Body).kind as Claim["kind"])
+            ) {
+               issues.push({ field: `claims.${index}`, reason: "invalid_value" });
+               return;
+            }
+            const id = (row as Body).id as string;
+            if (!ids.includes(id)) ids.push(id);
+         });
+      }
+      if (issues.length) return invalid(issues);
+      const rows = ids.map((id) => graph.claims.find((claim) => claim.id === id));
+      if (rows.some((row) => !row)) return notFound();
+      const claims = rows as Claim[];
+      if (claims.some((row) => row.status !== "confirmed")) return invalid([{ field: "claims", reason: "not_confirmed" }]);
+      if (body.include_confidential !== true && claims.some((row) => row.sensitivity === "confidential")) return invalid([{ field: "claims", reason: "confidential" }]);
+
+      const packed: Claim[] = [];
+      let total = 0;
+      for (const claim of claims.slice(0, 3)) {
+         const extra = claim.text.length + (packed.length ? 2 : 0);
+         if (total + extra <= 2000) {
+            packed.push(claim);
+            total += extra;
+         }
+      }
+      const combined = packed.map((claim) => claim.text).join("\n\n");
+      const resume = [
+         ...(packed.length > 1 && combined ? [{ kind: "summary", text: combined, claim_ids: packed.map((claim) => claim.id) }] : []),
+         ...claims.slice(0, 3).map((claim) => ({ kind: "bullet", text: claim.text, claim_ids: [claim.id] })),
+      ].slice(0, 5);
+      const linkedin = [
+         ...(combined ? [{ kind: "about", text: combined, claim_ids: packed.map((claim) => claim.id) }] : []),
+         ...claims.slice(0, 3).map((claim) => ({ kind: "experience", text: claim.text, claim_ids: [claim.id] })),
+      ].slice(0, 5);
+      const kinds = new Set(claims.map((claim) => claim.kind));
+      const missing: string[] = [];
+      if (![...kinds].some((kind) => kind === "result" || kind === "metric")) missing.push("add a confirmed result or metric before relying on these suggestions.");
+      if (!kinds.has("action")) missing.push("add a confirmed action in your own words so the draft shows what you did.");
+      if (claims.length < 2) missing.push("add another confirmed fact so the suggestion has enough context.");
+      return json(200, { action: "profile_suggestion", result: { resume, linkedin, missing } });
+   }
+
    /** `POST /imports`: extraction writes only suggested claims; the pasted input text is never stored anywhere. */
    function createImport(body: Body) {
       const issues = unknownFields(body, ["experience_id", "source", "text"]);
@@ -759,7 +992,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          delete row.readiness;
          return row;
       });
-      const v2 = { experiences, claims, story_experiences, story_claims, competency_mappings: mappings, story_questions, missions: exportedMissions, claim_revisions: revisions, import_batches: importBatches, recall_cards: recallCards, story_rehearsals: rehearsals, check_in_preferences: checkInPreference ? [checkInPreference] : [] };
+      const v2 = { experiences, claims, story_experiences, story_claims, competency_mappings: mappings, story_questions, missions: exportedMissions, claim_revisions: revisions, import_batches: importBatches, recall_cards: recallCards, story_rehearsals: rehearsals, check_in_preferences: checkInPreference ? [checkInPreference] : [], ladder_criteria: promotionCriteria, criterion_evidence: promotionEvidence };
       const nonEmpty = Object.values(v2).some((rows) => rows.length);
       return { format_version: nonEmpty ? 2 : 1, exported_at: now(), preference: null, stories, answers: [], links: [], ai_consent: [], ...(nonEmpty && { behavioral_v2: v2 }) };
    }
@@ -800,7 +1033,14 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          recallCards = [];
          rehearsals = [];
          checkInPreference = null;
+         promotionCriteria = [];
+         promotionEvidence = [];
          return changed(200, { deleted });
+      }
+
+      if (a === "ai" && method === "POST" && parts.length === 2 && b === "profile-suggestion") {
+         const failure = options.aiFailure?.(b);
+         return failure ? json(failure.status, failure.body) : profileSuggestion(body);
       }
 
       if (a === "ai" && method === "POST" && parts.length === 2) {
@@ -835,6 +1075,28 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          }
          if (parts.length === 2 && b === "prompt" && method === "POST") return activateCheckIn(body);
          if (parts.length === 2 && b === "skip" && method === "POST") return skipCheckIn(body);
+      }
+
+      if (a === "promotion") {
+         if (parts.length === 1 && method === "GET") return json(200, promotionReadiness());
+         if (parts.length === 2 && b === "criteria" && method === "POST") return createPromotionCriterion(body);
+         if (parts.length === 2 && b === "packet" && method === "GET") {
+            const include = query.get("include_confidential") ?? "false";
+            if (include !== "true" && include !== "false") return invalid([{ field: "include_confidential", reason: "invalid" }]);
+            return json(200, promotionPacket(include === "true"));
+         }
+         if (b !== "criteria") return notFound();
+         const criterion = promotionCriteria.find((row) => row.id === c);
+         if (!criterion) return notFound();
+         if (parts.length === 3 && method === "PATCH") return updatePromotionCriterion(criterion, body);
+         if (parts.length === 3 && method === "DELETE") return deletePromotionCriterion(criterion);
+         if (parts.length === 4 && d === "evidence" && method === "POST") return addPromotionEvidence(criterion, body);
+         if (parts.length === 5 && d === "evidence" && method === "DELETE") {
+            const existing = promotionEvidence.find((row) => row.criterion_id === criterion.id && row.claim_id === e);
+            if (!existing) return notFound();
+            promotionEvidence = promotionEvidence.filter((row) => row !== existing);
+            return changed(204);
+         }
       }
 
       if (method === "GET" && a === "recall" && parts.length === 1) return json(200, recallList());

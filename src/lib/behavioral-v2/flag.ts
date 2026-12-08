@@ -37,3 +37,8 @@ export function behavioralV2RecallEnabled(): boolean {
 export function behavioralV2CheckInEnabled(): boolean {
    return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_CHECK_IN_ENABLED === "true";
 }
+
+/** Level 3 promotion readiness and copy-only profile suggestions: independent public capability flag, default off like the backend. */
+export function behavioralV2PromotionEnabled(): boolean {
+   return process.env.NEXT_PUBLIC_BEHAVIORAL_V2_PROMOTION_ENABLED === "true";
+}
