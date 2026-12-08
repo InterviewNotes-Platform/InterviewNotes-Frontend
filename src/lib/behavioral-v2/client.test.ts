@@ -444,6 +444,68 @@ describe("Behavioral V2 client over the fake", () => {
       expect(ok(await c2.listImports()).map((row) => row.id)).toEqual([created.batch.id]);
    });
 
+   it("creates, derives, reviews, resets and exports recall scheduling without storing outcomes", async () => {
+      const { client, api } = setup(sampleGraph());
+      const storyId = "sty-sample-migration";
+      ok(await client.addQuestion(storyId, { content_id: "lesson.amazon-leadership-principles", question_id: "alp-ownership-01", question_snapshot: "Tell me about a time you took ownership." }));
+      ok(await client.addQuestion(storyId, { content_id: "lesson.a", question_id: "z", question_snapshot: "Prefix content sorts first." }));
+      ok(await client.addQuestion(storyId, { content_id: "lesson.a-b", question_id: "a", question_snapshot: "Extended content sorts second." }));
+
+      const created = ok(await client.createRecallCard(storyId));
+      expect(created.card).toMatchObject({ story_id: storyId, interval_days: 1, ease: 2.5, version: 1 });
+      expect(created.card.due_on).toBe(new Date().toISOString().slice(0, 10));
+      expect(created.rehearsal).toMatchObject({ story_id: storyId, status: "draft", rehearsal_count: 0, last_rehearsed_at: null });
+      expect((await client.createRecallCard(storyId)).status).toBe("invalid");
+
+      const listed = ok(await client.listRecallCards());
+      expect(listed).toHaveLength(1);
+      expect(listed[0].prompts).toEqual([
+         { kind: "question", content_id: "lesson.a", question_id: "z", text: "Prefix content sorts first." },
+         { kind: "question", content_id: "lesson.a-b", question_id: "a", text: "Extended content sorts second." },
+         { kind: "question", content_id: "lesson.amazon-leadership-principles", question_id: "alp-ownership-01", text: "Tell me about a time you took ownership." },
+      ]);
+      expect(JSON.stringify(listed[0])).not.toContain("user_id");
+
+      const reviewed = ok(await client.reviewRecallCard(storyId, { outcome: "good", expected_version: 1 }));
+      expect(reviewed.card).toMatchObject({ interval_days: 3, ease: 2.5, version: 2 });
+      expect(reviewed.rehearsal).toMatchObject({ rehearsal_count: 1, version: 2 });
+      expect(reviewed.rehearsal.last_rehearsed_at).not.toBeNull();
+      expect(JSON.stringify(api.snapshotRecall())).not.toContain('"good"');
+      expect(await client.reviewRecallCard(storyId, { outcome: "easy", expected_version: 1 })).toEqual({ status: "conflict", currentVersion: 2 });
+
+      const rehearsal = ok(await client.updateRehearsal(storyId, { status: "ready", expected_version: 2 }));
+      expect(rehearsal).toMatchObject({ status: "ready", rehearsal_count: 1, version: 3 });
+
+      const doc = ok(await client.exportJson()) as unknown as { behavioral_v2: { recall_cards: unknown[]; story_rehearsals: unknown[] } };
+      expect(doc.behavioral_v2.recall_cards).toHaveLength(1);
+      expect(doc.behavioral_v2.story_rehearsals).toHaveLength(1);
+
+      ok(await client.deleteRehearsal(storyId));
+      expect(ok(await client.listRecallCards())[0].rehearsal).toBeNull();
+      expect(api.snapshotRecall().cards).toHaveLength(1);
+      ok(await client.deleteRecallCard(storyId));
+      expect(ok(await client.listRecallCards())).toEqual([]);
+      expect(api.snapshot().stories.some((story) => story.id === storyId)).toBe(true);
+   });
+
+   it("keeps recall state through a fake reload and clears it on delete-all", async () => {
+      let saved = { cards: [] as never[], rehearsals: [] as never[] };
+      const first = createFakeBehavioralApi({ initial: sampleGraph(), onRecallState: (cards, rehearsals) => (saved = { cards: cards as never[], rehearsals: rehearsals as never[] }) });
+      const c1 = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: first.fetch });
+      const created = ok(await c1.createRecallCard("sty-sample-migration"));
+      expect(saved.cards).toHaveLength(1);
+
+      const reloaded = createFakeBehavioralApi({ initial: first.snapshot(), initialRecallCards: saved.cards, initialRehearsals: saved.rehearsals });
+      const c2 = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: reloaded.fetch });
+      expect(ok(await c2.listRecallCards())[0].card.id).toBe(created.card.id);
+
+      const second = ok(await c2.createRecallCard("sty-sample-vendor"));
+      const ids = [created.card.id, created.rehearsal.id, second.card.id, second.rehearsal.id];
+      expect(new Set(ids).size).toBe(ids.length);
+      ok(await c2.deleteAll());
+      expect(reloaded.snapshotRecall()).toEqual({ cards: [], rehearsals: [] });
+   });
+
    it("creates, appends, debriefs, exports and deletes text mock sessions without user IDs", async () => {
       const { client } = setup(sampleGraph());
       const created = ok(await client.createPracticeSession({ mission_id: "mis-sample-acme", mode: "text", turns: [] }));
