@@ -566,6 +566,12 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       midnight.setUTCDate(midnight.getUTCDate() - ((mondayZeroWeekday(midnight) - weekday + 7) % 7));
       return midnight;
    };
+   const nextCycleStart = (value: Date, weekday: number) => {
+      const next = cycleStart(value, weekday);
+      next.setUTCDate(next.getUTCDate() + 7);
+      return next;
+   };
+   const partialCycleSuppression = (value: Date, weekday: number) => (cycleStart(value, weekday).getTime() === utcMidnight(value).getTime() ? null : nextCycleStart(value, weekday));
    const checkInSnoozed = (row: CheckInPreference, value: Date) => row.snoozed_until !== null && Date.parse(row.snoozed_until) > value.getTime();
    const checkInStateFor = (row: CheckInPreference | null) => {
       if (!row) return { due: false, active: false };
@@ -573,8 +579,10 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       const start = cycleStart(value, row.weekday);
       const prompted = row.last_prompted_at !== null && Date.parse(row.last_prompted_at) >= start.getTime();
       const suppressed = checkInSnoozed(row, value);
+      const optedInDay = utcMidnight(new Date(Date.parse(row.created_at))).getTime();
+      const cycleBeganSinceOptIn = start.getTime() >= optedInDay;
       return {
-         due: row.cadence === "weekly" && value.getTime() >= start.getTime() && !prompted && !suppressed,
+         due: row.cadence === "weekly" && value.getTime() >= start.getTime() && cycleBeganSinceOptIn && !prompted && !suppressed,
          active: row.cadence === "weekly" && prompted && !suppressed,
       };
    };
@@ -619,7 +627,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          cadence: "weekly",
          weekday: weekday as number,
          last_prompted_at: null,
-         snoozed_until: null,
+         snoozed_until: partialCycleSuppression(realNow(), weekday as number)?.toISOString() ?? null,
          version: 1,
          created_at: t,
          updated_at: t,
@@ -638,7 +646,15 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       if (v !== checkInPreference.version) return conflict(checkInPreference.version);
       const cadence = body.cadence as "off" | "weekly";
       const weekday = body.weekday as number;
-      Object.assign(checkInPreference, { cadence, weekday, version: checkInPreference.version + 1, updated_at: realNow().toISOString() });
+      const now = realNow();
+      const weekdayChanged = weekday !== checkInPreference.weekday;
+      const skipped = checkInSnoozed(checkInPreference, now);
+      Object.assign(checkInPreference, { cadence, weekday, version: checkInPreference.version + 1, updated_at: now.toISOString() });
+      if (weekdayChanged) {
+         // A skip belongs to the schedule it was made on; the new one suppresses only a partial cycle.
+         checkInPreference.snoozed_until = partialCycleSuppression(now, weekday)?.toISOString() ?? null;
+         if (skipped) checkInPreference.last_prompted_at = null;
+      }
       return changed(200, checkInPreference);
    }
 

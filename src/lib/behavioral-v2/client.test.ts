@@ -502,6 +502,25 @@ describe("Behavioral V2 client over the fake", () => {
       expect(JSON.stringify(doc.behavioral_v2.check_in_preferences)).not.toContain("What changed this week");
    });
 
+   it("suppresses partial check-in cycles on creation and rescheduling", async () => {
+      const { client } = setup();
+      const today = (new Date().getUTCDay() + 6) % 7;
+      const tomorrow = (today + 1) % 7;
+
+      const created = ok(await client.createCheckIn({ weekday: tomorrow }));
+      expect(created.snoozed_until).not.toBeNull();
+      expect(ok(await client.getCheckIn())).toMatchObject({ due: false, active: false, prompt: null });
+      expect(await client.activateCheckInPrompt(1)).toMatchObject({ status: "invalid" });
+
+      const movedToday = ok(await client.updateCheckIn({ cadence: "weekly", weekday: today, expected_version: 1 }));
+      expect(movedToday.snoozed_until).toBeNull();
+      expect(ok(await client.getCheckIn())).toMatchObject({ due: true });
+
+      const movedTomorrow = ok(await client.updateCheckIn({ cadence: "weekly", weekday: tomorrow, expected_version: 2 }));
+      expect(movedTomorrow.snoozed_until).not.toBeNull();
+      expect(ok(await client.getCheckIn())).toMatchObject({ due: false, active: false, prompt: null });
+   });
+
    it("updates, resets and derives a generic check-in prompt; delete-all clears only metadata", async () => {
       const { client, api } = setup();
       const weekday = (new Date().getUTCDay() + 6) % 7;
