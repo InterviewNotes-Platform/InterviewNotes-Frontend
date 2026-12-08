@@ -976,6 +976,38 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(screen.getByText(/Senior · position 4/)).toBeInTheDocument();
    });
 
+   it("keeps a criterion edit open until its refreshed position arrives", async () => {
+      let release = () => {};
+      const gate = new Promise<void>((resolve) => {
+         release = resolve;
+      });
+      let delayPromotionRead = false;
+      const wrapFetch = (base: typeof fetch): typeof fetch => async (input, init) => {
+         const response = await base(input, init);
+         if (delayPromotionRead && (init?.method ?? "GET") === "GET" && new URL(String(input)).pathname === "/me/prep/promotion") await gate;
+         return response;
+      };
+      mount(sampleGraph(), "fake", false, { promotionEnabled: true }, wrapFetch);
+      await click(await screen.findByRole("tab", { name: /Promotion/ }));
+
+      type(screen.getByLabelText(/^Criterion/), "Mentors engineers");
+      type(screen.getByLabelText(/^Level/), "Senior");
+      await click(screen.getByRole("button", { name: "Add criterion" }));
+      expect(await screen.findByRole("heading", { name: "Mentors engineers" })).toBeInTheDocument();
+
+      await waitFor(() => expect(screen.getByRole("button", { name: "Edit criterion" })).not.toBeDisabled());
+      await click(screen.getByRole("button", { name: "Edit criterion" }));
+      type(screen.getByLabelText(/^Position/), "4");
+      delayPromotionRead = true;
+      await click(screen.getByRole("button", { name: "Save criterion" }));
+
+      expect(screen.getByRole("button", { name: "Save criterion" })).toBeDisabled();
+      expect(screen.queryByRole("button", { name: "Add criterion" })).toBeNull();
+      release();
+      expect(await screen.findByText(/position 4/)).toBeInTheDocument();
+      expect(screen.getByLabelText(/^Position/)).toHaveValue("5");
+   });
+
    it("clears a generated promotion packet when delete-all changes the graph", async () => {
       mount(sampleGraph(), "fake", false, { promotionEnabled: true });
       await click(await screen.findByRole("tab", { name: /Promotion/ }));

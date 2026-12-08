@@ -91,9 +91,9 @@ export function PromotionView({ graph, graphRevision, client, actions }: Props) 
          "Promotion criterion saved.",
       );
       if (result.status === "ok") {
-         setEditing(null);
          setSelectedId(result.data.id);
          await reload();
+         setEditing(null);
       }
       return result.status === "ok";
    };
@@ -105,8 +105,8 @@ export function PromotionView({ graph, graphRevision, client, actions }: Props) 
       );
       if (result.status === "conflict") await reload();
       if (result.status === "ok") {
-         setEditing(null);
          await reload();
+         setEditing(null);
       }
       return result.status === "ok";
    };
@@ -207,7 +207,7 @@ export function PromotionView({ graph, graphRevision, client, actions }: Props) 
                   recommendation or prediction.
                </p>
             </div>
-            <CriterionForm key={`${editing?.id ?? "new"}-${rows.length}`} editing={editing} busy={actions.busy} count={nextCriterionPosition} onCancel={() => setEditing(null)} onCreate={addCriterion} onUpdate={updateCriterion} />
+            <CriterionForm key={editing ? `${editing.id}-${editing.version}` : `new-${nextCriterionPosition}`} editing={editing} busy={actions.busy} count={nextCriterionPosition} onCancel={() => setEditing(null)} onCreate={addCriterion} onUpdate={updateCriterion} />
          </section>
 
          {!rows.length ? (
@@ -468,6 +468,8 @@ function CriterionForm({
    const [level, setLevel] = useState(editing?.level_name ?? "");
    const [position, setPosition] = useState(editing ? String(editing.position) : String(count));
    const [error, setError] = useState<string | null>(null);
+   const [submitting, setSubmitting] = useState(false);
+   const pending = busy || submitting;
 
    const submit = async (event: FormEvent) => {
       event.preventDefault();
@@ -485,32 +487,37 @@ function CriterionForm({
          return;
       }
       setError(null);
-      const input = { label: label.trim(), level_name: level.trim(), position };
-      if (editing) await onUpdate(editing, input);
-      else await onCreate(input);
-      if (!editing) {
-         setLabel("");
-         setLevel("");
+      setSubmitting(true);
+      try {
+         const input = { label: label.trim(), level_name: level.trim(), position };
+         if (editing) await onUpdate(editing, input);
+         else await onCreate(input);
+         if (!editing) {
+            setLabel("");
+            setLevel("");
+         }
+      } finally {
+         setSubmitting(false);
       }
    };
 
    return (
       <form onSubmit={(event) => void submit(event)} className="grid gap-3 rounded-xl border border-border p-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_120px_auto] md:items-end">
          <Field label="Criterion" description={editing ? "Edit the criterion exactly as your ladder states it." : "Write the criterion yourself; InterviewNotes does not infer the ladder."} required>
-            <Input value={label} onChange={(event) => setLabel(event.target.value)} maxLength={200} disabled={busy} />
+            <Input value={label} onChange={(event) => setLabel(event.target.value)} maxLength={200} disabled={pending} />
          </Field>
          <Field label="Level" required>
-            <Input value={level} onChange={(event) => setLevel(event.target.value)} maxLength={80} disabled={busy} placeholder="Senior" />
+            <Input value={level} onChange={(event) => setLevel(event.target.value)} maxLength={80} disabled={pending} placeholder="Senior" />
          </Field>
          <Field label="Position" required>
-            <Input value={position} inputMode="numeric" onChange={(event) => setPosition(event.target.value)} disabled={busy} />
+            <Input value={position} inputMode="numeric" onChange={(event) => setPosition(event.target.value)} disabled={pending} />
          </Field>
          <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={busy}>
+            <Button type="submit" disabled={pending}>
                {editing ? "Save criterion" : "Add criterion"}
             </Button>
             {editing ? (
-               <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
+               <Button type="button" variant="ghost" onClick={onCancel} disabled={pending}>
                   Cancel edit
                </Button>
             ) : null}
