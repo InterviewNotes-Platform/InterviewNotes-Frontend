@@ -76,7 +76,8 @@ function storedOperations(operations: Partial<Record<Action, Operation>>): Parti
 }
 
 function operationResolved(action: Action, operation: Operation, events: TranscriptEventOut[]): boolean {
-   const after = events.filter((event) => event.position === operation.position && event.created_at >= operation.startedAt);
+   const started = Date.parse(operation.startedAt);
+   const after = events.filter((event) => event.position === operation.position && Date.parse(event.created_at) >= started);
    if (action === "turn") return after.some((event) => event.kind === "learner" && event.text === operation.body);
    if (action === "nudge") return after.some((event) => event.kind === "interviewer");
    return after.some((event) => event.kind === "stage_check");
@@ -116,6 +117,7 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
    const [failure, setFailure] = useState<Failure | null>(null);
    const [serverPending, setServerPending] = useState<TranscriptPendingOut[]>([]);
    const [hydrationError, setHydrationError] = useState<string | null>(null);
+   const [hydrationLocked, setHydrationLocked] = useState(() => Object.keys(initialResume.operations).length > 0);
    const [refresh, setRefresh] = useState(0);
    const operations = useRef<Partial<Record<Action, Operation>>>(internalOperations(initialResume.operations));
    const draftsRef = useRef(drafts);
@@ -144,6 +146,7 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
             return;
          }
          setHydrationError(null);
+         setHydrationLocked(false);
          const events = result.data.events;
          const serverEntries = events.map(entryOf).filter((entry): entry is Entry => entry !== null);
          setEntries((currentEntries) => mergeEntries(serverEntries, currentEntries));
@@ -184,7 +187,7 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
    const serverMessage = pendingMessage(serverPending);
 
    async function perform(action: Action, retry = false) {
-      if (busy || readOnly || liveServerPending) return;
+      if (busy || readOnly || liveServerPending || hydrationLocked) return;
       const currentFailure = failure;
       if (currentFailure?.unknown && (!retry || currentFailure.action !== action || currentFailure.position !== position)) return;
       if (action === "turn" && draft.trim() === "" && !(retry && currentFailure?.unknown)) return;
@@ -289,9 +292,14 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
             </p>
          ) : null}
          {hydrationError ? (
-            <p role="alert" className="m-0 rounded-md border border-border bg-background px-3 py-2 text-body text-foreground">
-               {hydrationError}
-            </p>
+            <div role="alert" className="grid gap-2 rounded-md border border-border bg-background px-3 py-2">
+               <p className="m-0 text-body text-foreground">{hydrationError}</p>
+               {hydrationLocked ? (
+                  <Button type="button" variant="outline" className="min-h-11 justify-self-start" onClick={() => setRefresh((value) => value + 1)}>
+                     Try again
+                  </Button>
+               ) : null}
+            </div>
          ) : null}
 
          <div className="grid gap-2">
@@ -301,20 +309,20 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
             <textarea
                id="ai-turn"
                value={draft}
-               disabled={readOnly || busy !== null || unknown || liveServerPending}
+               disabled={readOnly || busy !== null || unknown || liveServerPending || hydrationLocked}
                onChange={(event) => setDrafts((current) => ({ ...current, [position]: event.target.value }))}
                rows={4}
                maxLength={4000}
                className="min-h-24 w-full rounded-md border border-border bg-background px-3 py-2 text-body text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60"
             />
             <div className="flex flex-wrap gap-2">
-               <Button type="button" className="min-h-11" disabled={readOnly || busy !== null || draft.trim() === "" || unknown || liveServerPending} onClick={() => void perform("turn")}>
+               <Button type="button" className="min-h-11" disabled={readOnly || busy !== null || draft.trim() === "" || unknown || liveServerPending || hydrationLocked} onClick={() => void perform("turn")}>
                   {busy === "turn" ? "Sending…" : "Send"}
                </Button>
-               <Button type="button" variant="outline" className="min-h-11" disabled={readOnly || busy !== null || unknown || liveServerPending} onClick={() => void perform("check")}>
+               <Button type="button" variant="outline" className="min-h-11" disabled={readOnly || busy !== null || unknown || liveServerPending || hydrationLocked} onClick={() => void perform("check")}>
                   {busy === "check" ? "Checking…" : "Check this stage"}
                </Button>
-               <Button type="button" variant="outline" className="min-h-11" disabled={readOnly || busy !== null || unknown || liveServerPending} onClick={() => void perform("nudge")}>
+               <Button type="button" variant="outline" className="min-h-11" disabled={readOnly || busy !== null || unknown || liveServerPending || hydrationLocked} onClick={() => void perform("nudge")}>
                   {busy === "nudge" ? "Asking…" : "Nudge me"}
                </Button>
             </div>

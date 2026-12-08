@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installFakeDiagram } from "@/lib/practice-graph/fakeDiagram";
 import { PRACTICE_AI_TERMS_VERSION, PRACTICE_TERMS_VERSION } from "@/lib/practice-terms";
 import { createPracticeClient } from "@/lib/practice-workspace/client";
+import { writeAiResume } from "@/lib/practice-workspace/aiResume";
 import { createFakePracticeApi } from "@/lib/practice-workspace/fakeApi";
 import { installFakeAttempts, type FakeAttemptsOptions } from "@/lib/practice-workspace/fakeAttempts";
 import type { EvaluationOut } from "@/lib/practice-workspace/types";
@@ -318,6 +319,46 @@ describe("the active AI interviewer", () => {
       expect(window.sessionStorage.length).toBe(0);
    });
 
+
+   it("locks a restored unresolved operation until the transcript answers", async () => {
+      const rig = await seedAi();
+      writeAiResume("ada", rig.id, {
+         drafts: { frame: "Recovered answer" },
+         operations: {
+            turn: {
+               idempotency_key: "restored-key-aaaaaaaa",
+               position: "frame",
+               body: { text: "Recovered answer" },
+               started_at: new Date().toISOString(),
+            },
+         },
+      });
+      let releaseTranscript: () => void = () => undefined;
+      const hold = new Promise<void>((resolve) => {
+         releaseTranscript = resolve;
+      });
+      const delayedFetch: typeof fetch = async (input, init) => {
+         const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+         if (url.includes("/transcript")) await hold;
+         return rig.api.fetch(input, init);
+      };
+      render(
+         <PracticeGate apiUrl={API} owner="ada" getAccessToken={async () => rig.token} fetch={delayedFetch}>
+            <AttemptRoute attemptId={rig.id} />
+         </PracticeGate>
+      );
+      await screen.findByRole("heading", { level: 1 });
+
+      expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", true);
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(rig.store.calls("stage_turn")).toHaveLength(0);
+
+      releaseTranscript();
+      expect(await screen.findByText(/could not confirm that the AI/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await waitFor(() => expect(rig.store.calls("stage_turn")).toHaveLength(1));
+      expect(rig.store.calls("stage_turn")[0].headers["Idempotency-Key"]).toBe("restored-key-aaaaaaaa");
+   });
 
    it("restores an unsent draft after a reload and clears it when the owner signs out", async () => {
       const rig = await seedAi();
