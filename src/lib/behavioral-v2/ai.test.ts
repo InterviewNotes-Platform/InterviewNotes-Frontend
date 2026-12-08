@@ -30,7 +30,7 @@ const replay = (status: number, body: unknown, seen: RequestInit[] = []) =>
       },
    });
 
-describe("Behavioral AI client against the backend 3f5fdc7 exchanges", () => {
+describe("Behavioral AI client against the backend exchange samples", () => {
    it.each(Object.entries(success))("parses %s exactly and sends no-store without cookies", async (_name, x) => {
       const seen: RequestInit[] = [];
       const result = await call(replay(x.status, x.body, seen), x);
@@ -242,7 +242,7 @@ describe("Behavioral AI client against the backend 3f5fdc7 exchanges", () => {
    });
 });
 
-describe("Fake post-back matches backend 3f5fdc7 exchanges", () => {
+describe("Fake post-back matches backend exchange samples", () => {
    const ex = postback.exchanges as unknown as Record<string, { request: Record<string, unknown> | null; status: number; response: unknown }>;
    const setup = async () => {
       const api = createFakeBehavioralApi();

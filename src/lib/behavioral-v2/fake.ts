@@ -236,7 +236,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       const provenance = oneOf(body, "provenance", ["manual", "ai_capture", "debrief", "check_in"] as const, false, issues) ?? "manual";
       const sensitivity = oneOf(body, "sensitivity", SENSITIVITIES, false, issues) ?? "normal";
       const excerpt = body.source_excerpt == null ? null : text(body, "source_excerpt", 200, true, issues);
-      // Both post-back refusals name the whole body (backend `3f5fdc7` exchanges 11 and 12).
+      // Both post-back refusals name the whole body (backend exchange samples 11 and 12).
       if (provenance === "manual" && body.source_excerpt != null) issues.push({ field: "body", reason: "invalid_value" });
       if (body.confirm !== undefined && typeof body.confirm !== "boolean") issues.push({ field: "confirm", reason: "invalid_value" });
       if (provenance !== "manual" && body.confirm === true) issues.push({ field: "body", reason: "invalid_value" });
@@ -395,7 +395,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
          graph.mappings.push({ story_id: storyId, framework, competency_id: cid, strength, origin, accepted: false });
          return changed(201, graph.mappings.at(-1));
       }
-      // A user post onto a suggestion accepts it and keeps its origin (backend `3f5fdc7` exchange 19).
+      // A user post onto a suggestion accepts it and keeps its origin (backend exchange sample 19).
       const accepting = existing && !existing.accepted;
       if (existing) Object.assign(existing, { strength, accepted: true });
       else graph.mappings.push({ story_id: storyId, framework, competency_id: cid, strength, origin: "user", accepted: true });
