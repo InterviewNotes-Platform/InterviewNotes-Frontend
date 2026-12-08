@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { PRACTICE_DATA_NOTICE, PRACTICE_TERMS_HREF, PRACTICE_TERMS_VERSION } from "@/lib/practice-terms";
+import { PRACTICE_AI_NOTICE, PRACTICE_AI_TERMS_VERSION, PRACTICE_DATA_NOTICE, PRACTICE_TERMS_HREF, PRACTICE_TERMS_VERSION } from "@/lib/practice-terms";
+import { AI_BUSY_MESSAGE, quotaMessage } from "@/lib/practice-workspace/aiRefusalCopy";
 import { newIdempotencyKey, type PracticeClient, type PracticeFailure } from "@/lib/practice-workspace/client";
 import type { ConsentDocumentStatus, Seniority } from "@/lib/practice-workspace/types";
 import { SENIORITY_NAME } from "./HistoryRoute";
@@ -13,7 +14,7 @@ import { SENIORITY_NAME } from "./HistoryRoute";
 type Step =
    | { kind: "choose"; note?: string }
    | { kind: "checking" }
-   | { kind: "acknowledge"; version: string; note?: string; busy?: boolean }
+   | { kind: "acknowledge"; document: "practice-data" | "practice-ai"; version: string; note?: string; busy?: boolean }
    | { kind: "starting" }
    | { kind: "failed"; message: string; retry: "start" | "choose"; historyLink?: boolean }
    | { kind: "closed" };
@@ -21,6 +22,8 @@ type Step =
 interface Props {
    contentId: string;
    seniorities: readonly Seniority[];
+   /** Whether the backend offers AI-guided practice for this signed-in learner and Problem. */
+   aiAvailable?: boolean;
    client: PracticeClient;
    signal: AbortSignal;
    /** The control that opens the dialog; focus returns to it when the dialog closes. */
@@ -31,10 +34,12 @@ const FAILURE: Partial<Record<NonNullable<PracticeFailure["code"]>, string>> = {
    practice_not_ready: "This Problem is not ready for practice yet.",
    practice_disabled: "Practice is not available right now.",
    content_withdrawn: "This Problem is no longer available for practice.",
+   ai_disabled: "AI-guided practice is not available right now. You can still practise self-guided.",
+   ai_unavailable: "AI-guided practice is not available right now. You can still practise self-guided.",
 };
 
 /**
- * Start a self-guided attempt: choose a seniority the Problem targets, read the practice-data acknowledgement when the server says one is needed,
+ * Start a self-guided or AI-guided attempt: choose a seniority the Problem targets, read the practice-data acknowledgement when the server says one is needed,
  * create the attempt, open the workspace. Declining the acknowledgement closes the dialog and leaves the reader as it was. It fails closed:
  * without a required notice version, or with one other than the practice data terms this build shows (`PRACTICE_TERMS_VERSION`), nothing
  * is accepted and nothing is created. The notice wording is T17's (`src/lib/practice-terms.ts`).
@@ -46,13 +51,14 @@ const FAILURE: Partial<Record<NonNullable<PracticeFailure["code"]>, string>> = {
  * it, and a started attempt records its seniority as the new default. Both are best effort: a failed read preselects nothing, a failed write is
  * ignored, and nothing is written unless the current version was read first (no blind overwrite). No Track-label mapping is assumed.
  */
-export function StartPracticeDialog({ contentId, seniorities, client, signal, trigger }: Props) {
+export function StartPracticeDialog({ contentId, seniorities, aiAvailable = false, client, signal, trigger }: Props) {
    const router = useRouter();
    const [open, setOpen] = useState(false);
    const [step, setStep] = useState<Step>({ kind: "choose" });
    const [chosen, setChosen] = useState<Seniority | null>(seniorities.length === 1 ? seniorities[0] : null);
+   const [mode, setMode] = useState<"self" | "ai">("self");
    const inflight = useRef(false);
-   const operation = useRef<{ seniority: Seniority; key: string } | null>(null);
+   const operation = useRef<{ seniority: Seniority; mode: "self" | "ai"; key: string } | null>(null);
    // The saved default as last read from the server, or null when it was not read; written only from a read version.
    const preference = useRef<{ seniority: Seniority | null; version: number } | null>(null);
 
@@ -86,8 +92,8 @@ export function StartPracticeDialog({ contentId, seniorities, client, signal, tr
          inflight.current = true;
          setStep({ kind: "starting" });
          // The same choice reuses its key; a different seniority is a different operation.
-         if (operation.current?.seniority !== seniority) operation.current = { seniority, key: newIdempotencyKey() };
-         const result = await client.createAttempt({ content_id: contentId, mode: "self", target_seniority: seniority }, operation.current.key, { signal });
+         if (operation.current?.seniority !== seniority || operation.current.mode !== mode) operation.current = { seniority, mode, key: newIdempotencyKey() };
+         const result = await client.createAttempt({ content_id: contentId, mode, target_seniority: seniority }, operation.current.key, { signal });
          inflight.current = false;
          if (signal.aborted) return;
          if (result.status === "ok") {
@@ -107,10 +113,12 @@ export function StartPracticeDialog({ contentId, seniorities, client, signal, tr
          if (!keep) operation.current = null;
          if (result.status === "unauthenticated") return setStep({ kind: "failed", retry: "choose", message: "Your session has ended. Sign in again to start practice." });
          if (result.status === "disabled" || result.status === "notFound") return setStep({ kind: "failed", retry: "choose", message: "Practice is not available right now." });
-         if (result.code === "consent_version_stale") return void begin(seniority);
+         if (result.code === "consent_version_stale" || result.code === "ai_consent_required") return void begin(seniority);
          if (result.code === "validation_error") return setStep({ kind: "failed", retry: "choose", message: "That bar is not available for this Problem. Choose another." });
          if (result.code === "attempt_limit_reached") return setStep({ kind: "failed", retry: "choose", historyLink: true, message: "You have reached the limit of active attempts. Resume or end one from your attempts, then start again." });
          if (result.code === "request_in_progress") return setStep({ kind: "failed", retry: "start", message: "Your attempt is still being started. Give it a moment, then try again." });
+         if (result.status === "failed" && result.code === "ai_quota_exhausted") return setStep({ kind: "failed", retry: "choose", message: quotaMessage(result) });
+         if (result.status === "failed" && result.code === "ai_busy") return setStep({ kind: "failed", retry: "start", message: AI_BUSY_MESSAGE });
          setStep({ kind: "failed", retry: "start", message: (result.code && FAILURE[result.code]) || "We could not start your attempt. Nothing was lost." });
       }
    }
@@ -128,13 +136,23 @@ export function StartPracticeDialog({ contentId, seniorities, client, signal, tr
             return setStep({ kind: "failed", retry: "start", message: result.status === "unauthenticated" ? "Your session has ended. Sign in again to start practice." : "We could not check the practice notice, so nothing was started. Try again." });
          }
          const document: ConsentDocumentStatus = result.data.practice_data;
-         if (document.state === "accepted" && document.accepted_version !== null && document.accepted_version === document.required_version) return void create(seniority);
-         if (document.required_version === null || document.required_version !== PRACTICE_TERMS_VERSION) {
-            // Fail closed: no terms version is required yet, or the server requires a version whose text this build does not show,
-            // so there is nothing a learner could knowingly accept.
-            return setStep({ kind: "failed", retry: "choose", message: "Practice is not available right now." });
+         if (!(document.state === "accepted" && document.accepted_version !== null && document.accepted_version === document.required_version)) {
+            if (document.required_version === null || document.required_version !== PRACTICE_TERMS_VERSION) {
+               // Fail closed: no terms version is required yet, or the server requires a version whose text this build does not show.
+               return setStep({ kind: "failed", retry: "choose", message: "Practice is not available right now." });
+            }
+            return setStep({ kind: "acknowledge", document: "practice-data", version: document.required_version, note: document.state === "outdated" ? PRACTICE_DATA_NOTICE.changedNote : undefined });
          }
-         setStep({ kind: "acknowledge", version: document.required_version, note: document.state === "outdated" ? PRACTICE_DATA_NOTICE.changedNote : undefined });
+         if (mode === "ai") {
+            const ai: ConsentDocumentStatus = result.data.practice_ai;
+            if (!(ai.state === "accepted" && ai.accepted_version !== null && ai.accepted_version === ai.required_version)) {
+               if (ai.required_version === null || ai.required_version !== PRACTICE_AI_TERMS_VERSION) {
+                  return setStep({ kind: "failed", retry: "choose", message: "AI-guided practice is not available right now. You can still practise self-guided." });
+               }
+               return setStep({ kind: "acknowledge", document: "practice-ai", version: ai.required_version, note: ai.state === "outdated" ? PRACTICE_AI_NOTICE.changedNote : undefined });
+            }
+         }
+         return void create(seniority);
       }
    }
 
@@ -143,12 +161,16 @@ export function StartPracticeDialog({ contentId, seniorities, client, signal, tr
       inflight.current = true;
       const version = step.version;
       setStep({ ...step, busy: true, note: undefined });
-      const result = await client.postConsent({ document_id: "practice-data", document_version: version }, { signal });
+      const result = await client.postConsent({ document_id: step.document, document_version: version }, { signal });
       inflight.current = false;
       if (signal.aborted) return;
-      if (result.status === "ok") return void create(chosen);
-      if (result.status === "failed" && result.code === "consent_version_stale") return void begin(chosen); // read the new version, and ask again
-      setStep({ kind: "acknowledge", version, note: result.status === "unauthenticated" ? "Your session has ended. Sign in again to continue." : "We could not record your choice. Nothing was started; try again." });
+      if (result.status === "ok") {
+         // After the data acknowledgement, read the consent state again before an AI create: the AI document may still be unaccepted.
+         if (step.document === "practice-data" && mode === "ai") return void begin(chosen);
+         return void create(chosen);
+      }
+      if (result.status === "failed" && (result.code === "consent_version_stale" || result.code === "ai_consent_required")) return void begin(chosen); // read the new version, and ask again
+      setStep({ kind: "acknowledge", document: step.document, version, note: result.status === "unauthenticated" ? "Your session has ended. Sign in again to continue." : "We could not record your choice. Nothing was started; try again." });
    }
 
    const onOpenChange = (next: boolean) => {
@@ -173,18 +195,18 @@ export function StartPracticeDialog({ contentId, seniorities, client, signal, tr
             >
                {step.kind === "acknowledge" ? (
                   <>
-                     <Dialog.Title className="m-0 text-subsection text-foreground">{PRACTICE_DATA_NOTICE.title}</Dialog.Title>
-                     <Dialog.Description className="m-0 text-body text-muted-foreground">{PRACTICE_DATA_NOTICE.intro}</Dialog.Description>
+                     <Dialog.Title className="m-0 text-subsection text-foreground">{step.document === "practice-ai" ? PRACTICE_AI_NOTICE.title : PRACTICE_DATA_NOTICE.title}</Dialog.Title>
+                     <Dialog.Description className="m-0 text-body text-muted-foreground">{step.document === "practice-ai" ? PRACTICE_AI_NOTICE.intro : PRACTICE_DATA_NOTICE.intro}</Dialog.Description>
                      <ul className="m-0 list-disc space-y-2 pl-5 text-body text-foreground">
-                        {PRACTICE_DATA_NOTICE.points.map((point) => (
+                        {(step.document === "practice-ai" ? PRACTICE_AI_NOTICE.points : PRACTICE_DATA_NOTICE.points).map((point) => (
                            <li key={point}>{point}</li>
                         ))}
                      </ul>
                      <p className="m-0 text-supporting text-muted-foreground">
-                        {PRACTICE_DATA_NOTICE.readingNote} {PRACTICE_DATA_NOTICE.declineNote}
+                        {step.document === "practice-ai" ? PRACTICE_AI_NOTICE.declineNote : `${PRACTICE_DATA_NOTICE.readingNote} ${PRACTICE_DATA_NOTICE.declineNote}`}
                      </p>
                      <a href={PRACTICE_TERMS_HREF} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-body text-foreground underline underline-offset-4">
-                        {PRACTICE_DATA_NOTICE.termsLinkLabel} (version {step.version}), opens in a new tab
+                        {(step.document === "practice-ai" ? PRACTICE_AI_NOTICE.termsLinkLabel : PRACTICE_DATA_NOTICE.termsLinkLabel) + ` (version ${step.version}), opens in a new tab`}
                      </a>
                      {step.busy ? (
                         <p role="status" className="m-0 text-supporting text-muted-foreground">
@@ -211,6 +233,31 @@ export function StartPracticeDialog({ contentId, seniorities, client, signal, tr
                      <Dialog.Description className="m-0 text-body text-muted-foreground">
                         Work through it in your own time, stage by stage. Choose the level you are preparing for.
                      </Dialog.Description>
+                     {aiAvailable ? (
+                        <div className="grid gap-2">
+                           <p className="m-0 text-body font-semibold">Practice style</p>
+                           <div className="grid gap-2 sm:grid-cols-2" role="group" aria-label="Choose self-guided or AI-guided practice">
+                              {(
+                                 [
+                                    ["self", "Self-guided", "Work by yourself with the stage guide."],
+                                    ["ai", "AI-guided", "An interviewer asks follow-up questions and checks your work."],
+                                 ] as const
+                              ).map(([value, label, help]) => (
+                                 <button
+                                    key={value}
+                                    type="button"
+                                    aria-pressed={mode === value}
+                                    disabled={busy}
+                                    onClick={() => setMode(value)}
+                                    className="min-h-11 rounded-md border border-border px-3 py-2 text-left text-body transition-micro hover:bg-accent aria-pressed:border-primary aria-pressed:bg-accent"
+                                 >
+                                    <span className="block font-semibold">{label}</span>
+                                    <span className="mt-1 block text-supporting text-muted-foreground">{help}</span>
+                                 </button>
+                              ))}
+                           </div>
+                        </div>
+                     ) : null}
                      <fieldset disabled={busy} className="m-0 grid gap-2 border-0 p-0">
                         <legend className="mb-1 p-0 text-body font-semibold">Practise against the bar for</legend>
                         {seniorities.map((seniority) => (

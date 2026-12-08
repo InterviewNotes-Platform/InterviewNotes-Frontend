@@ -32,6 +32,23 @@ export const PRACTICE_DATA_NOTICE = {
    changedNote: "The practice data terms have changed. Please read them again.",
 } as const;
 
+export const PRACTICE_AI_TERMS_VERSION = "2026-11-26-ai";
+
+/** The acknowledgement before AI-guided practice. The full document is publication work (P9 consent wiring); this notice never claims silence. */
+export const PRACTICE_AI_NOTICE = {
+   title: "Before AI-guided practice",
+   intro: "AI-guided practice is optional. Self-guided practice stays available.",
+   points: [
+      "When you use an AI action, the relevant parts of your current practice work are sent to the AI provider for your plan so the interviewer can answer.",
+      "The AI interviewer can make mistakes. Use it as practice guidance, not as a final judgement.",
+      "You can withdraw later. Withdrawing stops new AI requests and deletes nothing you saved.",
+   ],
+   declineNote: "If you decline, you can still choose self-guided practice.",
+   termsLinkLabel: "Read the practice privacy terms",
+   changedNote: "The AI practice terms have changed. Please read them again.",
+} as const;
+
+
 /** One deletion confirmation text for every surface that deletes practice data (`P9-C-PVC-05`). */
 export const PRACTICE_DELETE_COPY = {
    attempt: {

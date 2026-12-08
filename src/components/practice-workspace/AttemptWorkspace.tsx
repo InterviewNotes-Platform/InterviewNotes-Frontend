@@ -10,6 +10,7 @@ import { SaveStatus } from "@/components/ui/save-status";
 import type { MlSubsection } from "@/lib/practice-workspace/stages";
 import { STAGE_COPY, isKnownPosition } from "@/lib/practice-workspace/stages";
 import type { AttemptDetailOut, AttemptStatus, Position, StageStatus } from "@/lib/practice-workspace/types";
+import { AiPracticePanel } from "./AiPracticePanel";
 import { BriefDialog } from "./BriefDialog";
 import { FinishDialog } from "./FinishDialog";
 import { StageEditor } from "./StageEditor";
@@ -118,9 +119,6 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
       if (moved.current) heading.current?.focus();
    }, [current]);
 
-   if (detail.mode !== "self") {
-      return <p role="status" className="py-12 text-center text-body text-muted-foreground">This attempt is not a self-guided attempt, so it does not open here.</p>;
-   }
    if (!engines || !snapshots || active === null) {
       return (
          <p role="status" className="py-12 text-center text-body text-muted-foreground">
@@ -205,6 +203,7 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                      onGo={go}
                   />
                   <div className="min-w-0 lg:border-l lg:border-border lg:pl-8">
+                     {detail.mode === "ai" ? <div className="mb-6"><AiPracticePanel attemptId={detail.id} position={active} readOnly={readOnly} /></div> : null}
                      <p className="m-0 mb-4 text-supporting font-semibold tracking-wide text-muted-foreground uppercase">{STAGE_COPY[active].label}</p>
                      <StageGuide position={active} challenge={detail.challenge} guide={guide} readOnly={readOnly} ownQuestionsSaved={ownQuestions} />
                   </div>
@@ -242,6 +241,7 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                   </section>
                ) : (
                   <div className="min-w-0 lg:border-l lg:border-border lg:pl-8">
+                     {detail.mode === "ai" ? <div className="mb-6"><AiPracticePanel attemptId={detail.id} position={active} readOnly={readOnly} /></div> : null}
                      <p className="m-0 mb-4 text-supporting font-semibold tracking-wide text-muted-foreground uppercase">{STAGE_COPY[active].label}</p>
                      <StageGuide position={active} challenge={detail.challenge} guide={guide} readOnly={readOnly} ownQuestionsSaved={ownQuestions} />
                   </div>
