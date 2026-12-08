@@ -67,6 +67,7 @@ async function settle() {
 }
 
 beforeEach(() => {
+   window.sessionStorage.clear();
    vi.stubEnv("NEXT_PUBLIC_PRACTICE_ENABLED", "true");
    push.mockReset();
 });
@@ -276,6 +277,112 @@ describe("the active AI interviewer", () => {
       const [first, second] = rig.store.calls("stage_turn");
       expect(second.headers["Idempotency-Key"]).toBe(first.headers["Idempotency-Key"]);
       expect(second.body).toEqual({ text: "Still running" });
+   });
+
+
+   it("rehydrates the server transcript after a reload without repeating the turn", async () => {
+      const rig = await seedAi();
+      const first = renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "A reload-safe answer" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(await screen.findByText(/Synthetic interviewer/)).toBeInTheDocument();
+      first.unmount();
+
+      renderAttempt(rig);
+      expect(await screen.findByText("A reload-safe answer")).toBeInTheDocument();
+      expect(screen.getByText(/Synthetic interviewer/)).toBeInTheDocument();
+      expect(rig.store.calls("stage_turn")).toHaveLength(1);
+   });
+
+   it("restores an unresolved turn's draft, stage, body and key after a reload", async () => {
+      const rig = await seedAi();
+      const first = renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Recovered answer" } });
+      rig.api.failNext("network");
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(await screen.findByText(/could not confirm that the AI/)).toBeInTheDocument();
+      expect(rig.store.calls("stage_turn")).toHaveLength(1);
+      first.unmount();
+
+      renderAttempt(rig);
+      expect(await screen.findByText(/could not confirm that the AI/)).toBeInTheDocument();
+      expect((screen.getByRole("textbox", { name: "Your answer or question" }) as HTMLTextAreaElement).value).toBe("Recovered answer");
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await waitFor(() => expect(rig.store.calls("stage_turn")).toHaveLength(2));
+      const [firstCall, retry] = rig.store.calls("stage_turn");
+      expect(retry.headers["Idempotency-Key"]).toBe(firstCall.headers["Idempotency-Key"]);
+      expect(retry.body).toEqual({ text: "Recovered answer" });
+      expect(await screen.findByText("Recovered answer")).toBeInTheDocument();
+      expect(window.sessionStorage.length).toBe(0);
+   });
+
+
+   it("restores an unsent draft after a reload and clears it when the owner signs out", async () => {
+      const rig = await seedAi();
+      const first = render(
+         <PracticeGate apiUrl={API} owner="ada" getAccessToken={async () => rig.token} fetch={rig.api.fetch}>
+            <AttemptRoute attemptId={rig.id} />
+         </PracticeGate>
+      );
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Only a draft" } });
+      first.unmount();
+
+      const second = render(
+         <PracticeGate apiUrl={API} owner="ada" getAccessToken={async () => rig.token} fetch={rig.api.fetch}>
+            <AttemptRoute attemptId={rig.id} />
+         </PracticeGate>
+      );
+      expect(((await screen.findByRole("textbox", { name: "Your answer or question" })) as HTMLTextAreaElement).value).toBe("Only a draft");
+      expect(rig.store.calls("stage_turn")).toHaveLength(0);
+
+      second.rerender(
+         <PracticeGate apiUrl={API} owner={null} getAccessToken={async () => rig.token} fetch={rig.api.fetch}>
+            <AttemptRoute attemptId={rig.id} />
+         </PracticeGate>
+      );
+      await waitFor(() => expect(window.sessionStorage.length).toBe(0));
+   });
+
+   it("uses only the server transcript after browser closure: answered turns appear, unanswered turns are retyped", async () => {
+      const rig = await seedAi();
+      const first = renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Never confirmed" } });
+      rig.api.failNext("network");
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(await screen.findByText(/could not confirm that the AI/)).toBeInTheDocument();
+      const firstKey = rig.store.calls("stage_turn")[0].headers["Idempotency-Key"];
+      window.sessionStorage.clear();
+      first.unmount();
+
+      renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      expect(screen.queryByText("Never confirmed")).not.toBeInTheDocument();
+      expect((screen.getByRole("textbox", { name: "Your answer or question" }) as HTMLTextAreaElement).value).toBe("");
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Never confirmed" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(await screen.findByText("Never confirmed")).toBeInTheDocument();
+      expect(rig.store.calls("stage_turn")).toHaveLength(2);
+      expect(rig.store.calls("stage_turn")[1].headers["Idempotency-Key"]).not.toBe(firstKey);
+      expect(rig.store.transcript(rig.id).filter((entry) => entry.speaker === "learner")).toHaveLength(1);
+   });
+
+
+   it.each([
+      ["interviewer_turn", /still being processed/, true],
+      ["interrupted", /interrupted before it finished/, false],
+    ] as const)("shows the server's %s pending state without inventing a result", async (kind, copy, disabled) => {
+      const rig = await seedAi();
+      rig.api.script("get_transcript", () => ({
+         status: 200,
+         body: { events: [], pending: [{ position: "frame", kind, started_at: new Date().toISOString() }] },
+      }));
+      renderAttempt(rig);
+      expect(await screen.findByText(copy)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Nudge me" })).toHaveProperty("disabled", disabled);
    });
 
    it("says current consent is required after consent is withdrawn", async () => {

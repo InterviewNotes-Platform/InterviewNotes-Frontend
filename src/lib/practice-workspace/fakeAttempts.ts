@@ -25,6 +25,7 @@ import type {
    StagePatchIn,
    StageStatus,
    StageWorkOut,
+   CheckOut,
    TurnOut,
 } from "./types";
 
@@ -76,7 +77,7 @@ interface Record_ {
    attempt: AttemptOut;
    stage: Map<Position, StageWorkOut>;
    history: HistoryEventOut[];
-   transcript: { id: string; speaker: "learner" | "interviewer"; text: string; position: Position }[];
+   transcript: { id: string; speaker: "learner" | "interviewer" | "check"; text: string; position: Position; check?: CheckOut; created_at: string }[];
    revealed: RevealedClarificationOut[];
    hintsGiven: Map<Position, number>;
    problem: FakeProblem;
@@ -380,7 +381,7 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
             record.attempt.counters.nudges_used += 1;
             const id = `20000000-0000-4000-8000-${String(record.transcript.length + 1).padStart(12, "0")}`;
             const text = `Synthetic nudge: test the central assumption in ${position.replaceAll("_", " ")} before adding detail.`;
-            record.transcript.push({ id, speaker: "interviewer", text, position });
+            record.transcript.push({ id, speaker: "interviewer", text, position, created_at: stamp() });
             return { status: 200, body: { position, event_id: id, text, nudges_used: record.attempt.counters.nudges_used, nudges_limit: 4 } };
          });
       }
@@ -402,6 +403,28 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
       return { status: 200, body: { event_id: made.event_id } };
    });
 
+   api.script("get_transcript", (request) => {
+      const record = find(request);
+      if (!record) return notFound();
+      const after = Number(request.query.after_seq ?? "0");
+      const limit = Math.min(200, Math.max(1, Number(request.query.limit ?? "100")));
+      const events = record.transcript
+         .map((entry, index) => ({ entry, seq: index + 1 }))
+         .filter(({ seq }) => seq > after)
+         .slice(0, limit)
+         .map(({ entry, seq }) => ({
+            event_id: entry.id,
+            seq,
+            position: entry.position,
+            kind: entry.speaker === "check" ? "stage_check" : entry.speaker,
+            text: entry.text,
+            created_at: entry.created_at,
+            interviewer: entry.speaker === "interviewer" ? { move: "probe", message: entry.text, refs: [], coverage: [] } : null,
+            check: entry.check ?? null,
+         }));
+      return { status: 200, body: { events, pending: [] } };
+   });
+
    api.script("stage_turn", (request) => {
       const record = find(request);
       if (!record) return notFound();
@@ -418,13 +441,13 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
          }
          record.attempt.counters.turns_used += 1;
          const learnerId = `30000000-0000-4000-8000-${String(record.transcript.length + 1).padStart(12, "0")}`;
-         record.transcript.push({ id: learnerId, speaker: "learner", text: body.text!, position });
+         record.transcript.push({ id: learnerId, speaker: "learner", text: body.text!, position, created_at: stamp() });
          const ids = [learnerId];
          let interviewer: TurnOut["interviewer"] = null;
          if (record.attempt.mode === "ai") {
             const id = `30000000-0000-4000-8000-${String(record.transcript.length + 1).padStart(12, "0")}`;
             const message = `Synthetic interviewer: what evidence in ${position.replaceAll("_", " ")} supports that choice?`;
-            record.transcript.push({ id, speaker: "interviewer", text: message, position });
+            record.transcript.push({ id, speaker: "interviewer", text: message, position, created_at: stamp() });
             ids.push(id);
             interviewer = { move: "probe", message, refs: [], coverage: [] };
          }
@@ -444,25 +467,24 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
          consumeAllowance(record);
          record.attempt.counters.checks_used += 1;
          const serial = record.attempt.counters.checks_used;
-         return {
-            status: 200,
-            body: {
-               feedback_id: `40000000-0000-4000-8000-${String(serial).padStart(12, "0")}`,
-               position,
-               snapshot_id: `50000000-0000-4000-8000-${String(serial).padStart(12, "0")}`,
-               stale: false,
-               questions: [
-                  {
-                     kind: "probe",
-                     text: `Synthetic check: what would make this ${position.replaceAll("_", " ")} choice fail first?`,
-                     basis: { kind: "coverage_item", id: `synthetic-${position}` },
-                     refs: [],
-                     source_id: null,
-                  },
-               ],
-               summary: "Synthetic stage summary for the typed fake.",
-            },
+         const check: CheckOut = {
+            feedback_id: `40000000-0000-4000-8000-${String(serial).padStart(12, "0")}`,
+            position,
+            snapshot_id: `50000000-0000-4000-8000-${String(serial).padStart(12, "0")}`,
+            stale: false,
+            questions: [
+               {
+                  kind: "probe",
+                  text: `Synthetic check: what would make this ${position.replaceAll("_", " ")} choice fail first?`,
+                  basis: { kind: "coverage_item", id: `synthetic-${position}` },
+                  refs: [],
+                  source_id: null,
+               },
+            ],
+            summary: "Synthetic stage summary for the typed fake.",
          };
+         record.transcript.push({ id: check.feedback_id, speaker: "check", text: check.summary, position, check, created_at: stamp() });
+         return { status: 200, body: check };
       });
    });
 

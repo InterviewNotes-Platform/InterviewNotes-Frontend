@@ -33,6 +33,9 @@ import type {
    CheckQuestionOut,
    EvaluationOut,
    NudgeOut,
+   TranscriptEventOut,
+   TranscriptOut,
+   TranscriptPendingOut,
    TurnOut,
 } from "./types";
 
@@ -249,6 +252,28 @@ const isCheckQuestion = (value: unknown): value is CheckQuestionOut =>
 
 export function isCheck(body: unknown): body is CheckOut {
    return isRec(body) && isStr(body.feedback_id) && isPosition(body.position) && isStr(body.snapshot_id) && isBool(body.stale) && arrayOf(isCheckQuestion)(body.questions) && isStr(body.summary);
+}
+
+
+const isTranscriptEvent = (value: unknown): value is TranscriptEventOut =>
+   isRec(value) &&
+   isStr(value.event_id) &&
+   isNum(value.seq) &&
+   isNullable(isPosition)(value.position) &&
+   oneOf(["learner", "interviewer", "stage_check", "followup_posed"] as const)(value.kind) &&
+   isStr(value.text) &&
+   isStr(value.created_at) &&
+   isNullable(isInterviewer)(value.interviewer) &&
+   isNullable(isCheck)(value.check);
+
+const isTranscriptPending = (value: unknown): value is TranscriptPendingOut =>
+   isRec(value) &&
+   isNullable(isPosition)(value.position) &&
+   oneOf(["interviewer_turn", "model_nudge", "stage_check", "interrupted"] as const)(value.kind) &&
+   isStr(value.started_at);
+
+export function isTranscript(body: unknown): body is TranscriptOut {
+   return isRec(body) && arrayOf(isTranscriptEvent)(body.events) && arrayOf(isTranscriptPending)(body.pending);
 }
 
 export function isSubmit(body: unknown): body is SubmitOut {

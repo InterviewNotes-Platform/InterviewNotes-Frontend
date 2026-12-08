@@ -1,11 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { newIdempotencyKey, type PracticeResult } from "@/lib/practice-workspace/client";
 import { AI_BUSY_MESSAGE, quotaMessage } from "@/lib/practice-workspace/aiRefusalCopy";
+import { readAiResume, writeAiResume, type ResumeAction, type StoredAiOperation } from "@/lib/practice-workspace/aiResume";
 import { STAGE_COPY } from "@/lib/practice-workspace/stages";
-import type { CheckOut, NudgeOut, Position, TurnOut } from "@/lib/practice-workspace/types";
+import type { CheckOut, NudgeOut, Position, TranscriptEventOut, TranscriptPendingOut, TurnOut } from "@/lib/practice-workspace/types";
 import { usePracticeSession } from "./practiceSession";
 
 type Speaker = "learner" | "interviewer" | "check";
@@ -16,9 +17,9 @@ interface Entry {
    detail?: string[];
 }
 
-type Action = "turn" | "nudge" | "check";
+type Action = ResumeAction;
 type Failure = { action: Action; position: Position; message: string; retryable: boolean; unknown: boolean };
-type Operation = { key: string; position: Position; body?: string };
+type Operation = { key: string; position: Position; body?: string; startedAt: string };
 
 /** Learner-readable M2 failures. `ai_busy` never earns an upgrade prompt: capacity is not entitlement. */
 function messageFor(result: PracticeResult<unknown>): { message: string; retryable: boolean } {
@@ -33,30 +34,157 @@ function messageFor(result: PracticeResult<unknown>): { message: string; retryab
    return { message: "The AI interviewer could not answer just now. Your written work is unaffected.", retryable: true };
 }
 
+function entryOf(event: TranscriptEventOut): Entry | null {
+   // A posed follow-up is already represented by its interviewer event; showing both duplicates one server-side action.
+   if (event.kind === "followup_posed") return null;
+   if (event.kind === "learner") return { id: event.event_id, speaker: "learner", text: event.text };
+   if (event.kind === "stage_check") {
+      return {
+         id: event.event_id,
+         speaker: "check",
+         text: event.check?.summary ?? event.text,
+         detail: event.check?.questions.map((question) => question.text) ?? [],
+      };
+   }
+   return { id: event.event_id, speaker: "interviewer", text: event.interviewer?.message ?? event.text };
+}
+
+function mergeEntries(server: Entry[], local: Entry[]): Entry[] {
+   const seen = new Set(server.map((entry) => entry.id));
+   return [...server, ...local.filter((entry) => !seen.has(entry.id))];
+}
+
+function internalOperations(stored: Partial<Record<Action, StoredAiOperation>>): Partial<Record<Action, Operation>> {
+   const operations: Partial<Record<Action, Operation>> = {};
+   for (const [action, operation] of Object.entries(stored) as [Action, StoredAiOperation][]) {
+      operations[action] = { key: operation.idempotency_key, position: operation.position, body: operation.body?.text, startedAt: operation.started_at };
+   }
+   return operations;
+}
+
+function storedOperations(operations: Partial<Record<Action, Operation>>): Partial<Record<Action, StoredAiOperation>> {
+   const stored: Partial<Record<Action, StoredAiOperation>> = {};
+   for (const [action, operation] of Object.entries(operations) as [Action, Operation][]) {
+      stored[action] = {
+         idempotency_key: operation.key,
+         position: operation.position,
+         body: operation.body === undefined ? undefined : { text: operation.body },
+         started_at: operation.startedAt,
+      };
+   }
+   return stored;
+}
+
+function operationResolved(action: Action, operation: Operation, events: TranscriptEventOut[]): boolean {
+   const after = events.filter((event) => event.position === operation.position && event.created_at >= operation.startedAt);
+   if (action === "turn") return after.some((event) => event.kind === "learner" && event.text === operation.body);
+   if (action === "nudge") return after.some((event) => event.kind === "interviewer");
+   return after.some((event) => event.kind === "stage_check");
+}
+
+function unknownFailure(action: Action, operation: Operation): Failure {
+   return {
+      action,
+      position: operation.position,
+      message: "We could not confirm that the AI received your request. Try again; nothing is sent twice.",
+      retryable: true,
+      unknown: true,
+   };
+}
+
+function pendingMessage(pending: TranscriptPendingOut[]): string | null {
+   if (pending.some((item) => item.kind !== "interrupted")) return "An AI request is still being processed. It will appear here when it finishes; the same request is not duplicated.";
+   if (pending.some((item) => item.kind === "interrupted")) return "A previous AI request was interrupted before it finished. It is not shown as answered; retype and send it if needed.";
+   return null;
+}
+
 /**
- * The active AI attempt's interviewer panel: learner turns, stage checks and model nudges beside the stage editor. Responses are
- * shown only after the server accepts them. This panel intentionally holds only the current visit's transcript; the frozen M1
- * history does not expose M2 transcript events for reload reconstruction.
+ * The active AI attempt's interviewer panel: learner turns, stage checks and model nudges beside the stage editor. The panel
+ * rehydrates from the server's additive M2 transcript, then keeps unresolved keyed operations and unsent drafts in tab-local
+ * `sessionStorage` only until they succeed, are deleted, or the session ends. Browser closure therefore falls back to the
+ * server transcript as the truth.
  *
  * An operation whose outcome is unknown is pinned to the stage and original body that created it. While it remains unresolved,
  * every new AI action is locked; the explicit retry reuses that operation rather than risking a duplicate or sending it to another stage.
  */
 export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: string; position: Position; readOnly: boolean }) {
-   const { client, signal } = usePracticeSession();
+   const { client, signal, owner } = usePracticeSession();
+   const initialResume = useMemo(() => readAiResume(owner, attemptId), [owner, attemptId]);
    const [entries, setEntries] = useState<Entry[]>([]);
-   const [drafts, setDrafts] = useState<Partial<Record<Position, string>>>({});
+   const [drafts, setDrafts] = useState<Partial<Record<Position, string>>>(initialResume.drafts);
    const [busy, setBusy] = useState<Action | null>(null);
    const [failure, setFailure] = useState<Failure | null>(null);
-   const operations = useRef<Partial<Record<Action, Operation>>>({});
+   const [serverPending, setServerPending] = useState<TranscriptPendingOut[]>([]);
+   const [hydrationError, setHydrationError] = useState<string | null>(null);
+   const [refresh, setRefresh] = useState(0);
+   const operations = useRef<Partial<Record<Action, Operation>>>(internalOperations(initialResume.operations));
+   const draftsRef = useRef(drafts);
    const draft = drafts[position] ?? "";
    const unknown = failure?.unknown === true;
+   const liveServerPending = serverPending.some((item) => item.kind !== "interrupted");
+
+   function persist(nextOperations = operations.current, nextDrafts = draftsRef.current) {
+      writeAiResume(owner, attemptId, { drafts: nextDrafts, operations: storedOperations(nextOperations) });
+   }
+
+   useEffect(() => {
+      draftsRef.current = drafts;
+      persist();
+      // `persist` reads the latest operation ref; owner and attempt identify the storage key.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [drafts, owner, attemptId]);
+
+   useEffect(() => {
+      let current = true;
+      async function load() {
+         const result = await client.getTranscript(attemptId, { limit: 200 }, { signal });
+         if (!current || signal.aborted) return;
+         if (result.status !== "ok") {
+            setHydrationError(result.status === "unauthenticated" ? "Your session has ended. Sign in again to continue." : "The saved interview transcript could not be loaded just now. New written work is unaffected.");
+            return;
+         }
+         setHydrationError(null);
+         const events = result.data.events;
+         const serverEntries = events.map(entryOf).filter((entry): entry is Entry => entry !== null);
+         setEntries((currentEntries) => mergeEntries(serverEntries, currentEntries));
+         setServerPending(result.data.pending);
+
+         const remaining = { ...operations.current };
+         let changed = false;
+         for (const [action, operation] of Object.entries(remaining) as [Action, Operation][]) {
+            if (operationResolved(action, operation, events)) {
+               delete remaining[action];
+               changed = true;
+            }
+         }
+         if (changed) {
+            operations.current = remaining;
+            persist(remaining);
+         }
+         const restored = Object.entries(remaining)[0] as [Action, Operation] | undefined;
+         if (restored) setFailure((currentFailure) => currentFailure ?? unknownFailure(restored[0], restored[1]));
+      }
+      void load();
+      return () => {
+         current = false;
+      };
+      // `operations` and `persist` are refs/helpers for this attempt-bound panel.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [client, attemptId, signal, refresh]);
+
+   useEffect(() => {
+      if (!liveServerPending) return;
+      const timer = setTimeout(() => setRefresh((value) => value + 1), 3000);
+      return () => clearTimeout(timer);
+   }, [liveServerPending, serverPending]);
 
    // A settled refusal belongs to the stage that produced it and needs no cross-stage banner. An unknown outcome stays visible everywhere:
    // its original operation may still be in flight, so it must not be forgotten or replaced.
    const visibleFailure = failure && (failure.unknown || failure.position === position) ? failure : null;
+   const serverMessage = pendingMessage(serverPending);
 
    async function perform(action: Action, retry = false) {
-      if (busy || readOnly) return;
+      if (busy || readOnly || liveServerPending) return;
       const currentFailure = failure;
       if (currentFailure?.unknown && (!retry || currentFailure.action !== action || currentFailure.position !== position)) return;
       if (action === "turn" && draft.trim() === "" && !(retry && currentFailure?.unknown)) return;
@@ -70,8 +198,10 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
                  key: newIdempotencyKey(),
                  position,
                  body: action === "turn" ? draft.trim() : undefined,
+                 startedAt: new Date().toISOString(),
               };
-      operations.current[action] = operation;
+      operations.current = { ...operations.current, [action]: operation };
+      persist(operations.current);
       const result =
          action === "turn"
             ? await client.stageTurn(attemptId, operation.position, { text: operation.body ?? "" }, operation.key, { signal })
@@ -85,16 +215,27 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
          // A lost reply or a definite in-progress reply may still become the original operation, so its key, stage and body survive.
          // Every settled refusal is over: the next learner action uses a new key.
          const pending = result.status === "unavailable" || (result.status === "failed" && result.code === "request_in_progress");
-         if (!pending) delete operations.current[action];
+         const nextOperations = { ...operations.current };
+         if (!pending) delete nextOperations[action];
+         operations.current = nextOperations;
+         persist(nextOperations);
          setFailure({ action, position: operation.position, ...refusal, unknown: pending });
          return;
       }
-      delete operations.current[action];
+      const nextOperations = { ...operations.current };
+      delete nextOperations[action];
+      operations.current = nextOperations;
+      persist(nextOperations);
+      const append = (next: Entry[]) =>
+         setEntries((current) => {
+            const seen = new Set(current.map((entry) => entry.id));
+            return [...current, ...next.filter((entry) => !seen.has(entry.id))];
+         });
       if (action === "turn") {
          const accepted = result.data as TurnOut;
          const next: Entry[] = [{ id: accepted.event_ids[0] ?? `local-${Date.now()}`, speaker: "learner", text: operation.body ?? "" }];
          if (accepted.interviewer) next.push({ id: accepted.event_ids[1] ?? `${next[0].id}-reply`, speaker: "interviewer", text: accepted.interviewer.message });
-         setEntries((current) => [...current, ...next]);
+         append(next);
          setDrafts((current) => {
             const nextDrafts = { ...current };
             delete nextDrafts[operation.position];
@@ -102,11 +243,10 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
          });
       } else if (action === "nudge") {
          const nudge = result.data as NudgeOut;
-         setEntries((current) => [...current, { id: nudge.event_id, speaker: "interviewer", text: nudge.text }]);
+         append([{ id: nudge.event_id, speaker: "interviewer", text: nudge.text }]);
       } else {
          const check = result.data as CheckOut;
-         setEntries((current) => [
-            ...current,
+         append([
             {
                id: check.feedback_id,
                speaker: "check",
@@ -143,6 +283,17 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
             ))}
          </div>
 
+         {serverMessage ? (
+            <p role="status" className="m-0 rounded-md border border-border bg-background px-3 py-2 text-supporting text-muted-foreground">
+               {serverMessage}
+            </p>
+         ) : null}
+         {hydrationError ? (
+            <p role="alert" className="m-0 rounded-md border border-border bg-background px-3 py-2 text-body text-foreground">
+               {hydrationError}
+            </p>
+         ) : null}
+
          <div className="grid gap-2">
             <label htmlFor="ai-turn" className="text-supporting font-semibold text-foreground">
                Your answer or question
@@ -150,20 +301,20 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
             <textarea
                id="ai-turn"
                value={draft}
-               disabled={readOnly || busy !== null || unknown}
+               disabled={readOnly || busy !== null || unknown || liveServerPending}
                onChange={(event) => setDrafts((current) => ({ ...current, [position]: event.target.value }))}
                rows={4}
                maxLength={4000}
                className="min-h-24 w-full rounded-md border border-border bg-background px-3 py-2 text-body text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60"
             />
             <div className="flex flex-wrap gap-2">
-               <Button type="button" className="min-h-11" disabled={readOnly || busy !== null || draft.trim() === "" || unknown} onClick={() => void perform("turn")}>
+               <Button type="button" className="min-h-11" disabled={readOnly || busy !== null || draft.trim() === "" || unknown || liveServerPending} onClick={() => void perform("turn")}>
                   {busy === "turn" ? "Sending…" : "Send"}
                </Button>
-               <Button type="button" variant="outline" className="min-h-11" disabled={readOnly || busy !== null || unknown} onClick={() => void perform("check")}>
+               <Button type="button" variant="outline" className="min-h-11" disabled={readOnly || busy !== null || unknown || liveServerPending} onClick={() => void perform("check")}>
                   {busy === "check" ? "Checking…" : "Check this stage"}
                </Button>
-               <Button type="button" variant="outline" className="min-h-11" disabled={readOnly || busy !== null || unknown} onClick={() => void perform("nudge")}>
+               <Button type="button" variant="outline" className="min-h-11" disabled={readOnly || busy !== null || unknown || liveServerPending} onClick={() => void perform("nudge")}>
                   {busy === "nudge" ? "Asking…" : "Nudge me"}
                </Button>
             </div>
