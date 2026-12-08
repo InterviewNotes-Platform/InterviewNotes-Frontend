@@ -6,12 +6,13 @@ import { EMPTY_GRAPH, isGrounded, pendingClaims, readiness } from "@/lib/behavio
 import { createFakeBehavioralApi, type ClaimRevision } from "@/lib/behavioral-v2/fake";
 import { sampleGraph } from "@/lib/behavioral-v2/fixture";
 import type { GraphSource } from "@/lib/behavioral-v2/flag";
-import { isGraph, withLegacyMissions } from "@/lib/behavioral-v2/guards";
-import type { Competency, Framework, Graph, QuestionOption } from "@/lib/behavioral-v2/types";
+import { isGraph, isPracticeSession, withLegacyMissions } from "@/lib/behavioral-v2/guards";
+import type { Competency, Framework, Graph, PracticeSession, QuestionOption } from "@/lib/behavioral-v2/types";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { DataPanel } from "./DataPanel";
 import { MissionView } from "./MissionView";
+import { PracticeView } from "./PracticeView";
 import { ReadinessView } from "./ReadinessView";
 import { StoryMapView } from "./StoryMapView";
 import { TimelineView } from "./TimelineView";
@@ -32,8 +33,9 @@ type Props = {
    /** Level 2 pasted-JD fit capability; default off. */
    jdFitEnabled?: boolean;
    initialView?: View;
-   /** Per-capability Level 2 gate; default off even when the Behavioral V2 preview is on. */
+   /** Per-capability Level 2 gates; default off even when the Behavioral V2 preview is on. */
    missionsEnabled?: boolean;
+   textMockEnabled?: boolean;
    /** Test seams: a token reader and a `fetch` (normally the fake's) to drive the real client. */
    getAccessToken?: () => Promise<string | null>;
    fetch?: typeof fetch;
@@ -56,6 +58,18 @@ function storedGraph(): Graph | null {
 
 const REVISIONS_KEY = `${STORAGE_KEY}:revisions`;
 
+const PRACTICE_KEY = `${STORAGE_KEY}:practice-sessions`;
+
+function storedPracticeSessions(): PracticeSession[] {
+   try {
+      const raw = window.localStorage.getItem(PRACTICE_KEY);
+      const parsed: unknown = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) && parsed.every(isPracticeSession) ? parsed : [];
+   } catch {
+      return [];
+   }
+}
+
 function storedRevisions(): ClaimRevision[] {
    try {
       const raw = window.localStorage.getItem(REVISIONS_KEY);
@@ -69,18 +83,19 @@ function storedRevisions(): ClaimRevision[] {
    }
 }
 
-function persist(graph: Graph, revisions: ClaimRevision[] = []) {
+function persist(graph: Graph, revisions: ClaimRevision[] = [], practiceSessions: PracticeSession[] = []) {
    try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(graph));
       window.localStorage.setItem(REVISIONS_KEY, JSON.stringify(revisions));
+      window.localStorage.setItem(PRACTICE_KEY, JSON.stringify(practiceSessions));
    } catch {
       // Storage blocked: the fake keeps working in memory for this tab.
    }
 }
 
 /** A local fake client: the real client over the in-browser fake, persisted to this browser only. */
-function fakeClient(initial: Graph, initialRevisions: ClaimRevision[] = []): BehavioralClient {
-   const api = createFakeBehavioralApi({ initial, initialRevisions, onChange: persist });
+function fakeClient(initial: Graph, initialRevisions: ClaimRevision[] = [], initialPracticeSessions: PracticeSession[] = []): BehavioralClient {
+   const api = createFakeBehavioralApi({ initial, initialRevisions, initialPracticeSessions, onChange: persist });
    return createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "local-fake", fetch: api.fetch });
 }
 
@@ -91,7 +106,7 @@ export function BehavioralWorkspace(props: Props) {
       if (props.fetch) return createBehavioralClient({ baseUrl: apiUrl ?? "http://fake.local", getAccessToken: props.getAccessToken ?? (async () => "test"), fetch: props.fetch });
       if (source === "api") return apiUrl ? createBehavioralClient({ baseUrl: apiUrl, getAccessToken: props.getAccessToken ?? sessionToken }) : null;
       const stored = typeof window !== "undefined" ? storedGraph() : null;
-      return stored ? fakeClient(stored, storedRevisions()) : fakeClient(sampleGraph());
+      return stored ? fakeClient(stored, storedRevisions(), storedPracticeSessions()) : fakeClient(sampleGraph());
    });
 
    if (!client) {
@@ -106,8 +121,8 @@ export function BehavioralWorkspace(props: Props) {
             source === "fake" && !props.fetch
                ? (sample) => {
                     const graph = sample ? sampleGraph() : structuredClone(EMPTY_GRAPH);
-                    persist(graph);
-                    setClient(fakeClient(graph));
+                    persist(graph, [], []);
+                    setClient(fakeClient(graph, [], []));
                     setGeneration((g) => g + 1);
                  }
                : undefined
@@ -116,17 +131,18 @@ export function BehavioralWorkspace(props: Props) {
    );
 }
 
-function Workspace({ client, source, competencies, questions, questionsReadable = true, jdFitEnabled = false, initialView = "timeline", missionsEnabled = false, onReset }: Props & { client: BehavioralClient; onReset?: (sample: boolean) => void }) {
+function Workspace({ client, source, competencies, questions, questionsReadable = true, jdFitEnabled = false, initialView = "timeline", missionsEnabled = false, textMockEnabled = false, onReset }: Props & { client: BehavioralClient; onReset?: (sample: boolean) => void }) {
    const { graph, loadError, notice, busy, run, announce } = useBehavioralGraph(client);
    const actions = useMemo(() => ({ run, busy, announce }), [run, busy, announce]);
-   const views = VIEWS.filter((v) => missionsEnabled || v !== "missions") as View[];
-   const [view, setView] = useState<View>(initialView === "missions" && !missionsEnabled ? "timeline" : initialView);
+   const views = VIEWS.filter((v) => (missionsEnabled || v !== "missions") && (textMockEnabled || v !== "practice")) as View[];
+   const initialAllowed = (initialView !== "missions" || missionsEnabled) && (initialView !== "practice" || textMockEnabled);
+   const [view, setView] = useState<View>(initialAllowed ? initialView : "timeline");
    const [storyId, setStoryId] = useState<string | null>(null);
    const [experienceId, setExperienceId] = useState<string | null>(null);
    const [draftExperienceId, setDraftExperienceId] = useState<string | null>(null);
    const [filter, setFilter] = useState<Competency | null>(null);
    const [framework, setFramework] = useState<Framework>("general");
-   const tabs = useRef<Record<View, HTMLButtonElement | null>>({ timeline: null, stories: null, readiness: null, missions: null });
+   const tabs = useRef<Record<View, HTMLButtonElement | null>>({ timeline: null, stories: null, readiness: null, missions: null, practice: null });
 
    const go = useCallback((next: View) => {
       setView(next);
@@ -162,6 +178,7 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
          hint: "Targets, coverage, prep sheet",
          count: graph.missions.length ? `${graph.missions.filter((m) => m.status === "active").length} active` : "None yet",
       },
+      practice: { label: "Text mock", hint: "Answer, feedback, facts", count: "Transcript only" },
    };
 
    const onTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {
@@ -176,7 +193,14 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
 
    return (
       <div className="space-y-6">
-         <div role="tablist" aria-label="Behavioral preparation views" className={cn("grid gap-1 rounded-xl border border-border bg-muted/40 p-1", missionsEnabled ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3")}>
+         <div
+            role="tablist"
+            aria-label="Behavioral preparation views"
+            className={cn(
+               "grid gap-1 rounded-xl border border-border bg-muted/40 p-1",
+               views.length >= 5 ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5" : views.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3",
+            )}
+         >
             {views.map((v) => (
                <button
                   key={v}
@@ -261,7 +285,7 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
                   onReviewFacts={() => go("timeline")}
                   onOpenStory={openStory}
                />
-            ) : (
+            ) : view === "missions" ? (
                <MissionView
                   graph={graph}
                   client={client}
@@ -270,6 +294,8 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
                   onOpenStory={openStory}
                   onOpenStories={() => go("stories")}
                />
+            ) : (
+               <PracticeView graph={graph} client={client} actions={actions} questions={questions} />
             )}
          </section>
 

@@ -14,7 +14,7 @@ import type { FieldIssue, PrepResult } from "@/lib/prep/types";
 import type { Story } from "@/lib/prep/types";
 
 import { createBehavioralAiClient } from "./ai";
-import { isGraphOut, isMission, isMissionDetail, withLegacyMissions } from "./guards";
+import { isGraphOut, isMission, isMissionDetail, isPracticeSession, withLegacyMissions } from "./guards";
 import { toGraph } from "./graphOut";
 import type {
    ClaimCorrection,
@@ -30,6 +30,9 @@ import type {
    MissionCreate,
    MissionDetail,
    MissionUpdate,
+   PracticeSession,
+   PracticeSessionCreate,
+   PracticeSessionUpdate,
    QuestionCreate,
    StoryGraphInput,
 } from "./types";
@@ -63,6 +66,22 @@ const missionDetailReader: Reader<MissionDetail> = async (response) => {
    try {
       const body: unknown = await response.json();
       return isMissionDetail(body) ? { value: body } : null;
+   } catch {
+      return null;
+   }
+};
+const practiceSessionReader: Reader<PracticeSession> = async (response) => {
+   try {
+      const body: unknown = await response.json();
+      return isPracticeSession(body) ? { value: body } : null;
+   } catch {
+      return null;
+   }
+};
+const practiceSessionListReader: Reader<PracticeSession[]> = async (response) => {
+   try {
+      const body: unknown = await response.json();
+      return Array.isArray(body) && body.every(isPracticeSession) ? { value: body } : null;
    } catch {
       return null;
    }
@@ -199,6 +218,14 @@ export function createBehavioralClient(config: BehavioralClientConfig) {
       deleteMission: (missionId: string): Promise<PrepResult<void>> => call("DELETE", `/missions/${id(missionId)}`, accepted),
       getMissionDetail: (missionId: string, includeConfidential = false): Promise<PrepResult<MissionDetail>> =>
          call("GET", `/missions/${id(missionId)}?include_confidential=${includeConfidential ? "true" : "false"}`, missionDetailReader),
+
+      /** Text mock sessions are transcript rows only; the AI debrief action itself persists nothing. */
+      createPracticeSession: (body: PracticeSessionCreate): Promise<PrepResult<PracticeSession>> => call("POST", "/practice-sessions", practiceSessionReader, body),
+      listPracticeSessions: (): Promise<PrepResult<PracticeSession[]>> => call("GET", "/practice-sessions", practiceSessionListReader),
+      getPracticeSession: (sessionId: string): Promise<PrepResult<PracticeSession>> => call("GET", `/practice-sessions/${id(sessionId)}`, practiceSessionReader),
+      updatePracticeSession: (sessionId: string, body: PracticeSessionUpdate): Promise<PrepResult<PracticeSession>> =>
+         call("PATCH", `/practice-sessions/${id(sessionId)}`, practiceSessionReader, body),
+      deletePracticeSession: (sessionId: string): Promise<PrepResult<void>> => call("DELETE", `/practice-sessions/${id(sessionId)}`, accepted),
 
       /** The P7 export document; it carries a `behavioral_v2` section once L1-T5 lands (privacy-export-delete §4). */
       exportJson: p7.exportJson,
