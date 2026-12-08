@@ -14,8 +14,8 @@ export interface BillingStatus {
    purchase_enabled: boolean;
 }
 
-/** The 4xx codes `POST /me/billing/checkout` documents (§6.1); anything else is "unknown". */
-export type CheckoutRefusal = "billing_disabled" | "already_entitled" | "subscription_active" | "validation_error" | "billing_unavailable" | "manual_grant_exists" | "payment_pending" | "unknown";
+/** The refusal codes the billing actions can return; anything else is "unknown". */
+export type CheckoutRefusal = "billing_disabled" | "already_entitled" | "subscription_active" | "validation_error" | "billing_unavailable" | "manual_grant_exists" | "payment_pending" | "billing_rate_limited" | "unknown";
 
 /** `GET /me/billing/export`: minimal local billing history. It carries no Stripe object ID, card, amount, email, name or address. */
 export interface BillingPurchaseHistory {
@@ -50,5 +50,5 @@ export type BillingResult<T> =
    | { status: "ok"; data: T }
    | { status: "unauthenticated" }
    | { status: "notFound" }
-   | { status: "refused"; code: CheckoutRefusal }
+   | { status: "refused"; code: CheckoutRefusal; retryAfterSeconds?: number }
    | { status: "unavailable"; cause: "timeout" | "transport" | "upstream" | "malformed" };

@@ -82,6 +82,7 @@ describe("CheckoutPanel", () => {
       ["subscription active", { status: "refused", code: "subscription_active" }, CHECKOUT_COPY.subscription, "/tracks"],
       ["manual access", { status: "refused", code: "manual_grant_exists" }, CHECKOUT_COPY.manual, null],
       ["payment pending", { status: "refused", code: "payment_pending" }, CHECKOUT_COPY.pending, null],
+      ["rate limited", { status: "refused", code: "billing_rate_limited", retryAfterSeconds: 7 }, CHECKOUT_COPY.rateLimited(7), null],
       ["a refused request", { status: "refused", code: "validation_error" }, CHECKOUT_COPY.unavailable, null],
       ["an upstream failure", { status: "unavailable", cause: "upstream" }, CHECKOUT_COPY.unavailable, null],
       ["an unsafe URL", { status: "unavailable", cause: "malformed" }, CHECKOUT_COPY.invalid, null],
