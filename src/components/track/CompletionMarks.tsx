@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { itemStateAvailable } from "@/components/prepare/reader/itemStateAvailable";
 import { useStoryClient, type StoryApiProps } from "@/components/prepare/stories/useStoryClient";
@@ -23,6 +23,8 @@ const readable = (contentId: string) => /^(lesson|problem)\./.test(contentId);
 export function CompletionMarksProvider({ children, ...api }: StoryApiProps & { children: ReactNode }) {
    const client = useStoryClient(api);
    const [marks, setMarks] = useState<Marks>(new Map());
+   const [drainVersion, pokeDrain] = useReducer((count: number) => count + 1, 0);
+   const [availableOn, setAvailableOn] = useState(false);
    const wanted = useRef<string[]>([]);
    const asked = useRef(new Set<string>());
    const inFlight = useRef(0);
@@ -51,11 +53,14 @@ export function CompletionMarksProvider({ children, ...api }: StoryApiProps & { 
             })
             .finally(() => {
                inFlight.current -= 1;
-               drain();
+               if (live.current) pokeDrain();
             });
       }
    }, [client]);
 
+   useEffect(() => {
+      if (availableOn) drain();
+   }, [availableOn, drain, drainVersion]);
    const want = useCallback(
       (contentId: string) => {
          if (!client || !apiUrl || !readable(contentId) || asked.current.has(contentId)) return;
@@ -63,10 +68,13 @@ export function CompletionMarksProvider({ children, ...api }: StoryApiProps & { 
          wanted.current.push(contentId);
          available.current ??= itemStateAvailable(apiUrl, client);
          void available.current.then((on) => {
-            if (on && live.current) drain();
+            if (on && live.current) {
+               setAvailableOn(true);
+               pokeDrain();
+            }
          });
       },
-      [client, apiUrl, drain]
+      [client, apiUrl]
    );
 
    const store = useMemo(() => ({ marks, want }), [marks, want]);

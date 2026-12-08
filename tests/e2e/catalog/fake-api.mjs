@@ -391,8 +391,13 @@ const api = createServer((req, res) => {
    if (path === "/__item-state-log") return respond(res, 200, query.has("caller") ? itemStateLog.filter((_, i) => itemStateCallers[i] === query.get("caller")) : itemStateLog);
    if (path === "/__item-state" && (req.method === "PUT" || req.method === "DELETE")) {
       const target = query.get("user");
-      if (req.method === "PUT") query.get("continuity") === "off" ? continuityOff.add(target) : continuityOff.delete(target);
-      else (continuityOff.delete(target), itemRows.delete(`${target}|${query.get("content")}`));
+      if (req.method === "PUT") {
+         if (query.get("continuity") === "off") continuityOff.add(target);
+         else continuityOff.delete(target);
+      } else {
+         continuityOff.delete(target);
+         itemRows.delete(`${target}|${query.get("content")}`);
+      }
       return respond(res, 200, { off: [...continuityOff] });
    }
    if (path.startsWith("/me/prep/")) {

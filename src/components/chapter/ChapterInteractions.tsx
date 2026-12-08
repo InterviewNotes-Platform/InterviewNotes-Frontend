@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Star, FileText, Check, ArrowRight, X } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
+import { completionKey, useChapterCompletion } from "@/hooks/use-course-completion";
 
 interface ChapterInteractionsProps {
     courseId: string;
@@ -33,16 +34,9 @@ export function ChapterInteractions({
     nextChapterTitle,
 }: ChapterInteractionsProps) {
     const [isStarred, setIsStarred] = useState(false);
-    const [isCompleted, setIsCompleted] = useState(false);
+    const isCompleted = useChapterCompletion(courseId, chapterId);
     const [showCelebration, setShowCelebration] = useState(false);
     const [burstKey, setBurstKey] = useState(0);
-
-    const getCompletionKey = (cId: string, chId: string) => `completed_${cId}_${chId}`;
-
-    useEffect(() => {
-        const completed = localStorage.getItem(getCompletionKey(courseId, chapterId)) === "true";
-        setIsCompleted(completed);
-    }, [courseId, chapterId]);
 
     // Auto-dismiss modal after 6s
     useEffect(() => {
@@ -54,8 +48,7 @@ export function ChapterInteractions({
     const toggleCompletion = () => {
         const wasCompleted = isCompleted;
         const newState = !isCompleted;
-        setIsCompleted(newState);
-        localStorage.setItem(getCompletionKey(courseId, chapterId), String(newState));
+        localStorage.setItem(completionKey(courseId, chapterId), String(newState));
 
         window.dispatchEvent(
             new CustomEvent("chapterCompleted", {

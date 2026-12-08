@@ -4,49 +4,18 @@ import Link from "next/link";
 import { getGroupedChapters, type Course } from "@/lib/courses";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Footer } from "@/components/layout/Footer";
 import { ArrowRight, BookOpen, Clock, Lock, CheckCircle2, Sparkles } from "lucide-react";
 import { CourseIcon } from "@/components/course-icon";
-import { useEffect, useState } from "react";
+import { useCourseCompletions } from "@/hooks/use-course-completion";
 
 interface CourseDetailProps {
     course: Course;
 }
 
 export function CourseDetail({ course }: CourseDetailProps) {
-    const [completedChapters, setCompletedChapters] = useState<Set<string>>(new Set());
-
-    useEffect(() => {
-        if (course) {
-            const completed = new Set<string>();
-            course.chapters.forEach((chapter) => {
-                const key = `completed_${course.id}_${chapter.id}`;
-                if (typeof window !== 'undefined' && localStorage.getItem(key) === 'true') {
-                    completed.add(chapter.id);
-                }
-            });
-            setCompletedChapters(completed);
-
-            // Listen for completion updates
-            const handleCompletion = (event: CustomEvent) => {
-                if (event.detail.courseId === course.id) {
-                    const updated = new Set<string>();
-                    course.chapters.forEach((chapter) => {
-                        const key = `completed_${course.id}_${chapter.id}`;
-                        if (typeof window !== 'undefined' && localStorage.getItem(key) === 'true') {
-                            updated.add(chapter.id);
-                        }
-                    });
-                    setCompletedChapters(updated);
-                }
-            };
-
-            window.addEventListener('chapterCompleted', handleCompletion as EventListener);
-            return () => window.removeEventListener('chapterCompleted', handleCompletion as EventListener);
-        }
-    }, [course]);
+    const completedChapters = useCourseCompletions(course);
 
     // Removed auto-redirect to prevent intermediate screen
     // Users can navigate to chapters manually or via the "Start Learning Now" button
