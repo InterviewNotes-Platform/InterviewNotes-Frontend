@@ -135,13 +135,14 @@ const IMPORT_CONTACT = /@|\b\d{3}[-. )]?\d{3}[-. ]?\d{4}\b/i;
 const IMPORT_TARGET = /^\W*(?:target|goal|objective|aim)\b|\b(?:planned|projected|expected)\b|\b(?:target|goal|objective|aim)\s+(?:is|was|remains)\s+to\b/i;
 const IMPORT_URL_ONLY = /^\W*(?:https?:\/\/|www\.)\S+\W*$/i;
 const IMPORT_ROLE_WORDS = ["responsible", "accountable", "ownership", "owned"];
+const IMPORT_FIRST_WORD = /^\W*([a-z0-9]+(?:['-][a-z0-9]+)?)/;
 
 /** Conservative fake extraction: omit contact/header material and plans rather than calling them career facts. */
 function importCandidate(sentence: string): boolean {
    const stripped = sentence.trim().replace(/:$/, "");
    const lower = stripped.toLowerCase();
    if (IMPORT_SECTION_HEADINGS.has(lower) || IMPORT_CONTACT.test(stripped) || IMPORT_TARGET.test(stripped) || IMPORT_URL_ONLY.test(stripped)) return false;
-   const first = /^[a-z0-9]+(?:['-][a-z0-9]+)?/.exec(lower)?.[0];
+   const first = IMPORT_FIRST_WORD.exec(lower)?.[1];
    return /\bi\b/.test(lower) || (first !== undefined && IMPORT_ACTION_WORDS.includes(first)) || IMPORT_RESULT_WORDS.some((word) => new RegExp(`\\b${importEscape(word)}\\b`).test(lower)) || IMPORT_ROLE_WORDS.some((word) => lower.includes(word));
 }
 
@@ -152,7 +153,7 @@ export function fakeResumeImportText(text: string): { claims: { kind: ClaimKind;
       .slice(0, 10)
       .map((sentence) => {
          const lower = sentence.toLowerCase();
-         const first = /^[a-z0-9]+(?:['-][a-z0-9]+)?/.exec(lower)?.[0];
+         const first = IMPORT_FIRST_WORD.exec(lower)?.[1];
          const kind: ClaimKind = IMPORT_RESULT_WORDS.some((word) => new RegExp(`\\b${importEscape(word)}\\b`).test(lower))
             ? "result"
             : /\bi\b/.test(lower) || (first !== undefined && IMPORT_ACTION_WORDS.includes(first))

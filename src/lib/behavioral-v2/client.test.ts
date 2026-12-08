@@ -366,6 +366,25 @@ describe("Behavioral V2 client over the fake", () => {
       ]);
    });
 
+   it("keeps bulleted action verbs as import candidates", async () => {
+      const { client, api } = setup();
+      ok(await client.createExperience({ kind: "role", title: "Role", started_on: "2024-01" }));
+      const exp = api.snapshot().experiences[0];
+      const created = ok(
+         await client.createImport({
+            experience_id: exp.id,
+            source: "resume_text",
+            text: "• Built a CI pipeline.\n- Maintained production services.",
+         }),
+      );
+
+      expect(created.claims.map((claim) => claim.text)).toEqual([
+         "• Built a CI pipeline.",
+         "- Maintained production services.",
+      ]);
+      expect(created.claims.map((claim) => claim.kind)).toEqual(["action", "action"]);
+   });
+
    it("does not reuse a reloaded import batch id or delete multiple batches at once", async () => {
       const existing: ImportBatch = {
          id: "imp-0001",
