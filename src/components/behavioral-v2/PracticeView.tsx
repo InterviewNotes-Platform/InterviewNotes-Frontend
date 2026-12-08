@@ -337,7 +337,7 @@ function SessionDetail({
                   />
                </Field>
                {session.mode === "voice" && voiceEnabled ? (
-                  <VoiceRecorder client={client} sessionId={session.id} disabled={actions.busy || aiPending} onTranscript={setAnswer} />
+                  <VoiceRecorder client={client} sessionId={session.id} disabled={actions.busy || aiPending} onTranscript={(transcript) => setAnswer((current) => (current ? `${current}\n\n${transcript}` : transcript))} />
                ) : null}
                <Field label="Your answer" description="Up to 10,000 characters. Type directly, or edit a fake voice transcript before adding it. Once added, this turn is append-only." required>
                   <Textarea rows={7} maxLength={10000} value={answer} onChange={(event) => setAnswer(event.target.value)} placeholder="Answer in your own words" />

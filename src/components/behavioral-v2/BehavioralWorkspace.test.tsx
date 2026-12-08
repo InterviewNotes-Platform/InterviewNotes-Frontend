@@ -404,6 +404,43 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(screen.getByLabelText(/Your answer/)).toBeEnabled();
    });
 
+   it("keeps a typed draft when a voice transcript arrives", async () => {
+      class DraftRecorder {
+         state: "inactive" | "recording" = "inactive";
+         mimeType = "audio/webm";
+         ondataavailable: ((event: { data: Blob }) => void) | null = null;
+         onstop: (() => void) | null = null;
+         start() {
+            this.state = "recording";
+         }
+         stop() {
+            this.state = "inactive";
+            this.ondataavailable?.({ data: new Blob(["audio"], { type: this.mimeType }) });
+            this.onstop?.();
+         }
+      }
+      Object.defineProperty(navigator, "mediaDevices", {
+         configurable: true,
+         value: { getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: vi.fn() }] }) as unknown as MediaStream) },
+      });
+      vi.stubGlobal("MediaRecorder", DraftRecorder);
+
+      mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: true });
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
+      await click(screen.getByRole("button", { name: "Start session" }));
+      await click(await screen.findByRole("button", { name: "Accept voice consent" }));
+      type(screen.getByLabelText(/Your answer/), "Typed draft I already wrote.");
+      fireEvent.click(await screen.findByRole("button", { name: "Record answer" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Stop recording" }));
+
+      await vi.waitFor(() =>
+         expect(screen.getByLabelText(/Your answer/)).toHaveValue(
+            "Typed draft I already wrote.\n\nI owned the incident response, coordinated the rollback, and documented what changed for the team.",
+         ),
+      );
+   });
+
    it("keeps the typed fallback usable when microphone permission is denied", async () => {
       Object.defineProperty(navigator, "mediaDevices", {
          configurable: true,
