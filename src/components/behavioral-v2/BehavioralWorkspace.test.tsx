@@ -351,6 +351,31 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(await screen.findByText("No mock sessions yet")).toBeInTheDocument();
    });
 
+   it("posts a debrief fact back with the attestation it received", async () => {
+      const posts: Record<string, unknown>[] = [];
+      const wrapFetch = (base: typeof fetch): typeof fetch => async (input, init) => {
+         const response = await base(input, init);
+         if (String(input).includes("/ai/mock-debrief")) {
+            const body = (await response.clone().json()) as { result: { suggested_claims: Record<string, unknown>[] } };
+            body.result.suggested_claims = body.result.suggested_claims.map((claim, index) => ({ ...claim, attestation: `debrief-attest-${index}` }));
+            return new Response(JSON.stringify(body), { status: response.status, headers: response.headers });
+         }
+         if (String(input).includes("/claims") && init?.method === "POST") posts.push(JSON.parse(String(init.body)));
+         return response;
+      };
+      mount(sampleGraph(), "fake", false, { textMockEnabled: true }, wrapFetch);
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(screen.getByRole("button", { name: "Start session" }));
+      type(screen.getByLabelText(/^Prompt shown to you/), "Tell me about the migration.");
+      type(screen.getByLabelText(/Your answer/), "When the queue was retired, I owned the migration plan. Checkout latency dropped by 40 percent.");
+      await click(screen.getByRole("button", { name: "Add answer" }));
+      await click(screen.getByRole("button", { name: "Get feedback" }));
+      expect(await screen.findByText("Generated feedback")).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText("Experience for saved facts"), { target: { value: "exp-sample-migration" } });
+      await click(screen.getAllByRole("button", { name: "Save as suggestion" })[0]);
+      expect(posts[0]).toMatchObject({ provenance: "debrief", attestation: "debrief-attest-0" });
+   });
+
    it("gates voice recording behind separate consent and stores only the deliberately edited answer", async () => {
       class FakeRecorder {
          static instances: FakeRecorder[] = [];
@@ -816,6 +841,49 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(await screen.findByText("This week is settled")).toBeInTheDocument();
       expect(screen.queryByLabelText("Your answer")).toBeNull();
       expect(api.snapshotCheckIn()?.snoozed_until).not.toBeNull();
+   });
+
+   it("posts a check-in fact back with the capture attestation it received", async () => {
+      const api = createFakeBehavioralApi({ initial: sampleGraph() });
+      await api.fetch("/me/prep/check-in", {
+         method: "POST",
+         headers: { Authorization: "Bearer external", "Content-Type": "application/json" },
+         body: JSON.stringify({ weekday: (new Date().getUTCDay() + 6) % 7 }),
+      });
+      await api.fetch("/me/prep/check-in/prompt", {
+         method: "POST",
+         headers: { Authorization: "Bearer external", "Content-Type": "application/json" },
+         body: JSON.stringify({ expected_version: 1 }),
+      });
+      const posts: Record<string, unknown>[] = [];
+      const fetch: typeof globalThis.fetch = async (input, init) => {
+         const response = await api.fetch(input, init);
+         if (String(input).includes("/ai/capture")) {
+            const body = (await response.clone().json()) as { result: { claims: Record<string, unknown>[] } };
+            body.result.claims = body.result.claims.map((claim, index) => ({ ...claim, attestation: `attest-${index}` }));
+            return new Response(JSON.stringify(body), { status: response.status, headers: response.headers });
+         }
+         if (String(input).includes("/claims") && init?.method === "POST") posts.push(JSON.parse(String(init.body)));
+         return response;
+      };
+      const client = createBehavioralClient({ baseUrl: "http://fake.local", fetch, getAccessToken: async () => "t" });
+      const actions: GraphActions = { busy: false, announce: vi.fn(), run: async (action) => action() };
+      render(
+         <CheckInView
+            graph={api.snapshot()}
+            client={client}
+            actions={actions}
+            answer="I reduced the retry backlog. Errors dropped by 30% after the fix."
+            onAnswerChange={vi.fn()}
+            targetChoice="exp-sample-migration"
+            onTargetChoice={vi.fn()}
+         />,
+      );
+
+      await click(await screen.findByRole("button", { name: "Suggest facts from answer" }));
+      fireEvent.click((await screen.findAllByRole("checkbox"))[0]);
+      await click(screen.getByRole("button", { name: "Save 1 selected as suggestions" }));
+      expect(posts[0]).toMatchObject({ provenance: "check_in", attestation: "attest-0" });
    });
 
    it("discards check-in suggestions when the target experience changes", async () => {

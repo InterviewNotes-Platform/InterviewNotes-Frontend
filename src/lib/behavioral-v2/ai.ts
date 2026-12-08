@@ -14,7 +14,7 @@ const STAR = ["situation", "task", "action", "result"];
 const COMPETENCY_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 export type CaptureRequest = { experience_title: string; organization?: string | null; text: string };
-export type SuggestedClaim = { kind: ClaimKind; text: string; source_excerpt: string };
+export type SuggestedClaim = { kind: ClaimKind; text: string; source_excerpt: string; attestation?: string };
 export type CaptureResult = { claims: SuggestedClaim[]; missing: string[] };
 
 /** A confirmed fact the client sends; the action does not read the graph, so only confirmed facts are sent. */
@@ -23,7 +23,7 @@ export type StoryDraftRequest = { title?: string | null; claims: ClaimContext[] 
 export type StoryDraft = { title: string; fields: Record<string, string>; claim_ids: string[]; missing: string[] };
 
 export type MapRequest = { title: string; claims: ClaimContext[]; frameworks?: Framework[] };
-export type SuggestedMapping = { framework: Framework; competency_id: string; strength: "primary" | "supporting"; rationale: string };
+export type SuggestedMapping = { framework: Framework; competency_id: string; strength: "primary" | "supporting"; rationale: string; attestation?: string };
 export type MapResult = { mappings: SuggestedMapping[]; missing: string[] };
 
 export type MockDebriefRequest = { turns: PracticeTurn[] };
@@ -49,7 +49,7 @@ const isGap = (v: unknown): v is string => isText(v, 500, 0);
 const isKind = (v: unknown): v is ClaimKind => (CLAIM_KINDS as readonly unknown[]).includes(v);
 
 function isSuggestedClaim(v: unknown): v is SuggestedClaim {
-   return isRecord(v) && onlyKeys(v, ["kind", "text", "source_excerpt"]) && isKind(v.kind) && isText(v.text, 2000) && isText(v.source_excerpt, 200);
+   return isRecord(v) && onlyKeys(v, ["kind", "text", "source_excerpt", "attestation"]) && isKind(v.kind) && isText(v.text, 2000) && isText(v.source_excerpt, 200) && (v.attestation === undefined || isText(v.attestation, 2048));
 }
 export function isCaptureResult(v: unknown): v is CaptureResult {
    return isRecord(v) && onlyKeys(v, ["claims", "missing"]) && isList(v.claims, 10, isSuggestedClaim) && isList(v.missing, 10, isGap);
@@ -70,13 +70,14 @@ export function isStoryDraft(v: unknown, sent: ClaimContext[] = []): v is StoryD
 function isSuggestedMapping(v: unknown): v is SuggestedMapping {
    return (
       isRecord(v) &&
-      onlyKeys(v, ["framework", "competency_id", "strength", "rationale"]) &&
+      onlyKeys(v, ["framework", "competency_id", "strength", "rationale", "attestation"]) &&
       (FRAMEWORKS as readonly unknown[]).includes(v.framework) &&
       typeof v.competency_id === "string" &&
       v.competency_id.length <= 100 &&
       COMPETENCY_ID.test(v.competency_id) &&
       (v.strength === "primary" || v.strength === "supporting") &&
-      isText(v.rationale, 500, 0)
+      isText(v.rationale, 500, 0) &&
+      (v.attestation === undefined || isText(v.attestation, 2048))
    );
 }
 export function isMapResult(v: unknown): v is MapResult {

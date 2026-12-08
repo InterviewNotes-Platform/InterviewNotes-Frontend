@@ -257,7 +257,7 @@ function SessionDetail({
       const fact = draft?.suggested_claims[index];
       if (!fact || !experienceId) return;
       await actions.run(
-         () => client.addClaim(experienceId, { kind: fact.kind, text: fact.text, source_excerpt: fact.source_excerpt, provenance: "debrief" }),
+         () => client.addClaim(experienceId, { kind: fact.kind, text: fact.text, source_excerpt: fact.source_excerpt, provenance: "debrief", attestation: fact.attestation }),
          "Fact saved as a suggestion. Confirm or reject it in the timeline.",
       );
    };
