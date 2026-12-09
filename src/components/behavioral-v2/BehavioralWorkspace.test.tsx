@@ -46,6 +46,14 @@ function mount(initial?: Graph, source: "fake" | "api" = "fake", missionsEnabled
 }
 const click = async (el: HTMLElement) => act(async () => void fireEvent.click(el));
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
+const practiceDraftKeys = () => {
+   const keys: string[] = [];
+   for (let index = 0; index < window.sessionStorage.length; index += 1) {
+      const key = window.sessionStorage.key(index);
+      if (key?.startsWith("interviewnotes.behavioral-v2.practice-draft.v1:")) keys.push(key);
+   }
+   return keys;
+};
 
 describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
    it("captures, confirms, edits and rejects facts; nothing suggested counts until confirmed", async () => {
@@ -350,6 +358,118 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(screen.getByRole("button", { name: "Delete…" }));
       await click(screen.getByRole("button", { name: "Delete session" }));
       expect(await screen.findByText("No mock sessions yet")).toBeInTheDocument();
+   });
+
+   it("restores an unsubmitted text-mock draft after the workspace unmounts", async () => {
+      const api = createFakeBehavioralApi({ initial: sampleGraph() });
+      const renderWorkspace = () =>
+         render(
+            <BehavioralWorkspace
+               source="fake"
+               apiUrl="http://fake.local"
+               competencies={competencies}
+               questions={questions}
+               textMockEnabled
+               fetch={api.fetch}
+               getAccessToken={async () => "t"}
+            />,
+         );
+
+      const first = renderWorkspace();
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(screen.getByRole("button", { name: "Start session" }));
+      expect(await screen.findByRole("heading", { name: "Text mock session" })).toBeInTheDocument();
+      type(screen.getByLabelText(/^Prompt shown to you/), "Draft prompt");
+      type(screen.getByLabelText(/Your answer/), "Draft answer.");
+      const direct = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const sessions = await direct.listPracticeSessions();
+      if (sessions.status !== "ok") throw new Error("practice session listing failed");
+      const sessionId = sessions.data[0].id;
+      const draftKey = `interviewnotes.behavioral-v2.practice-draft.v1:${sessionId}:0`;
+      await vi.waitFor(() => expect(window.sessionStorage.getItem(draftKey)).toContain("Draft answer."));
+      first.unmount();
+
+      const second = renderWorkspace();
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(await screen.findByRole("button", { name: /Not started/ }));
+      expect(screen.getByLabelText(/^Prompt shown to you/)).toHaveValue("Draft prompt");
+      expect(screen.getByLabelText(/Your answer/)).toHaveValue("Draft answer.");
+
+      await click(screen.getByRole("button", { name: "Add answer" }));
+      expect(await screen.findByText("Draft answer.")).toBeInTheDocument();
+      expect(screen.getByLabelText(/^Prompt shown to you/)).toHaveValue("");
+      expect(screen.getByLabelText(/Your answer/)).toHaveValue("");
+      expect(window.sessionStorage.getItem(draftKey)).toBeNull();
+      second.unmount();
+   });
+
+   it("does not read or write answer drafts for voice-mode sessions", async () => {
+      window.sessionStorage.clear();
+      const api = createFakeBehavioralApi({ initial: sampleGraph() });
+      const renderWorkspace = () =>
+         render(
+            <BehavioralWorkspace
+               source="fake"
+               apiUrl="http://fake.local"
+               competencies={competencies}
+               questions={questions}
+               textMockEnabled
+               voiceEnabled
+               fetch={api.fetch}
+               getAccessToken={async () => "t"}
+            />,
+         );
+
+      const first = renderWorkspace();
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
+      await click(screen.getByRole("button", { name: "Start session" }));
+      expect(await screen.findByRole("heading", { name: "Voice mock session" })).toBeInTheDocument();
+      type(screen.getByLabelText(/^Prompt shown to you/), "Voice draft prompt");
+      type(screen.getByLabelText(/Your answer/), "Voice transcript text.");
+      await act(async () => {});
+      expect(practiceDraftKeys()).toEqual([]);
+
+      const direct = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const sessions = await direct.listPracticeSessions();
+      if (sessions.status !== "ok") throw new Error("practice session listing failed");
+      const sessionId = sessions.data[0].id;
+      window.sessionStorage.setItem(
+         `interviewnotes.behavioral-v2.practice-draft.v1:${sessionId}:0`,
+         JSON.stringify({ prompt: "stale voice prompt", answer: "stale voice transcript", questionKey: "custom" }),
+      );
+      first.unmount();
+
+      const second = renderWorkspace();
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(await screen.findByRole("button", { name: /Not started/ }));
+      expect(screen.getByLabelText(/^Prompt shown to you/)).toHaveValue("");
+      expect(screen.getByLabelText(/Your answer/)).toHaveValue("");
+      second.unmount();
+      window.sessionStorage.clear();
+   });
+
+   it("erases unsubmitted text-mock drafts when the local preview is reset", async () => {
+      window.localStorage.clear();
+      window.sessionStorage.clear();
+      render(<BehavioralWorkspace source="fake" apiUrl={null} competencies={competencies} questions={questions} textMockEnabled />);
+
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(screen.getByRole("button", { name: "Start session" }));
+      type(screen.getByLabelText(/^Prompt shown to you/), "Reset-sensitive prompt");
+      type(screen.getByLabelText(/Your answer/), "Reset-sensitive answer.");
+      await vi.waitFor(() => expect(practiceDraftKeys()).not.toEqual([]));
+
+      await click(screen.getByRole("button", { name: "Start empty" }));
+      await click(screen.getByRole("button", { name: "Erase and start empty" }));
+      expect(practiceDraftKeys()).toEqual([]);
+
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(screen.getByRole("button", { name: "Start session" }));
+      expect(screen.getByLabelText(/^Prompt shown to you/)).toHaveValue("");
+      expect(screen.getByLabelText(/Your answer/)).toHaveValue("");
+      window.localStorage.clear();
+      window.sessionStorage.clear();
    });
 
    it("posts a debrief fact back with the attestation it received", async () => {
@@ -747,8 +867,10 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       const button = await screen.findByRole("button", { name: "Delete all" });
       expect(button).toBeDisabled();
       type(screen.getByLabelText(/Type "delete" to confirm/), "delete");
+      window.sessionStorage.setItem("interviewnotes.behavioral-v2.practice-draft.v1:practice-0001:0", JSON.stringify({ prompt: "unsent", answer: "unsent", questionKey: "custom" }));
       await click(button);
       expect(api.snapshot().experiences).toEqual([]);
+      expect(practiceDraftKeys()).toEqual([]);
       expect(await screen.findByText(/No experiences yet/)).toBeInTheDocument();
    });
 
@@ -821,7 +943,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
    it("runs an in-app weekly check-in and stores only chosen facts as suggestions", async () => {
       const api = mount(sampleGraph(), "fake", false, { checkInEnabled: true });
       await click(await screen.findByRole("tab", { name: /Check-in/ }));
-      fireEvent.change(await screen.findByLabelText("Weekly prompt day"), { target: { value: "1" } });
+      fireEvent.change(await screen.findByLabelText("Weekly prompt day"), { target: { value: String((new Date().getUTCDay() + 6) % 7) } });
       await click(screen.getByRole("button", { name: "Turn on weekly check-in" }));
       await click(await screen.findByRole("button", { name: "Start this week's check-in" }));
       expect(await screen.findByText(/What changed in/)).toBeInTheDocument();
@@ -890,7 +1012,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
    it("discards check-in suggestions when the target experience changes", async () => {
       const api = mount(sampleGraph(), "fake", false, { checkInEnabled: true });
       await click(await screen.findByRole("tab", { name: /Check-in/ }));
-      fireEvent.change(await screen.findByLabelText("Weekly prompt day"), { target: { value: "1" } });
+      fireEvent.change(await screen.findByLabelText("Weekly prompt day"), { target: { value: String((new Date().getUTCDay() + 6) % 7) } });
       await click(screen.getByRole("button", { name: "Turn on weekly check-in" }));
       await click(await screen.findByRole("button", { name: "Start this week's check-in" }));
 
@@ -957,7 +1079,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
    it("keeps an unsubmitted check-in answer in page memory while adding a target experience", async () => {
       mount(undefined, "fake", false, { checkInEnabled: true });
       await click(await screen.findByRole("tab", { name: /Check-in/ }));
-      fireEvent.change(await screen.findByLabelText("Weekly prompt day"), { target: { value: "1" } });
+      fireEvent.change(await screen.findByLabelText("Weekly prompt day"), { target: { value: String((new Date().getUTCDay() + 6) % 7) } });
       await click(screen.getByRole("button", { name: "Turn on weekly check-in" }));
       await click(await screen.findByRole("button", { name: "Start this week's check-in" }));
 
