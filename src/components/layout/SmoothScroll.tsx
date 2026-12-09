@@ -51,10 +51,23 @@ const KEY_OWNER = [
 ].join(",");
 const SPACE_OWNER = ['button', "summary", '[role="button"]', '[role="checkbox"]', '[role="radio"]', '[role="switch"]'].join(",");
 
+function inVerticalScrollable(target: Element): boolean {
+   let node: Element | null = target;
+   while (node && node !== document.body && node !== document.documentElement) {
+      if (node instanceof HTMLElement) {
+         const overflowY = getComputedStyle(node).overflowY;
+         if ((overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") && node.scrollHeight > node.clientHeight) return true;
+      }
+      node = node.parentElement;
+   }
+   return false;
+}
+
 /**
  * Lenis ignores a native scroll while its own glide is smooth-scrolling, so a Home/End/Page key pressed during that glide is
- * overwritten on the next animation frame. Native keyboard input wins: stop the glide at its current position before the
- * browser applies the key's own scroll.
+ * overwritten on the next animation frame. Chromium also animates End/Home itself, so a quick reversal depends on the browser
+ * replacing one animation with another; plain End/Home therefore get one deterministic instant jump, while the other page-scroll keys
+ * keep the browser's own behaviour after any Lenis glide is stopped.
  */
 function NativeKeyboardScroll() {
    const lenis = useLenis();
@@ -65,10 +78,17 @@ function NativeKeyboardScroll() {
          if (event.defaultPrevented || !SCROLL_KEYS.has(event.key)) return;
          const target = event.target;
          if (target instanceof Element && target.closest(KEY_OWNER)) return;
+         if (target instanceof Element && inVerticalScrollable(target)) return;
          if ((event.key === " " || event.key === "Spacebar") && target instanceof Element && target.closest(SPACE_OWNER)) return;
-         if (lenis.isScrolling !== "smooth") return;
-         lenis.stop();
-         lenis.start();
+         if (lenis.isScrolling === "smooth") {
+            lenis.stop();
+            lenis.start();
+         }
+         if ((event.key !== "Home" && event.key !== "End") || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+         event.preventDefault();
+         const scrollingElement = document.scrollingElement ?? document.documentElement;
+         const top = event.key === "Home" ? 0 : Math.max(0, scrollingElement.scrollHeight - window.innerHeight);
+         window.scrollTo({ top, left: window.scrollX, behavior: "instant" });
       };
       window.addEventListener("keydown", onKeyDown);
       return () => window.removeEventListener("keydown", onKeyDown);

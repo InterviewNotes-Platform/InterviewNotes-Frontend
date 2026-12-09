@@ -11,6 +11,7 @@ interface Instance {
 }
 const instances = vi.hoisted(() => [] as Instance[]);
 const lenis = vi.hoisted(() => ({ isScrolling: "smooth" as "smooth" | false, stop: vi.fn(), start: vi.fn() }));
+const scrollTo = vi.hoisted(() => vi.fn());
 // A stand-in for the React adapter that records one "instance" per distinct options object, as the real one does per distinct options.
 vi.mock("lenis/react", () => ({
    ReactLenis: ({ options, children }: { options: Instance["options"]; children?: ReactNode }) => {
@@ -33,8 +34,10 @@ beforeEach(() => {
    lenis.isScrolling = "smooth";
    lenis.stop.mockClear();
    lenis.start.mockClear();
+   scrollTo.mockClear();
    route.pathname = "/";
    vi.stubGlobal("matchMedia", query(false));
+   vi.stubGlobal("scrollTo", scrollTo);
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -105,6 +108,20 @@ describe("SmoothScroll", () => {
       }
    });
 
+   it("makes plain Home and End deterministic instant scrolls", () => {
+      render(<SmoothScroll />);
+      const home = new KeyboardEvent("keydown", { key: "Home", bubbles: true, cancelable: true });
+      document.body.dispatchEvent(home);
+      expect(home.defaultPrevented).toBe(true);
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0, left: window.scrollX, behavior: "instant" });
+
+      scrollTo.mockClear();
+      const end = new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true });
+      document.body.dispatchEvent(end);
+      expect(end.defaultPrevented).toBe(true);
+      expect(scrollTo).toHaveBeenCalledWith({ top: expect.any(Number), left: window.scrollX, behavior: "instant" });
+   });
+
    it("does not take keys owned by editable controls, widgets or overlay scrolling", () => {
       render(<SmoothScroll />);
       for (const html of [
@@ -121,12 +138,28 @@ describe("SmoothScroll", () => {
       }
       expect(lenis.stop).not.toHaveBeenCalled();
       expect(lenis.start).not.toHaveBeenCalled();
+      expect(scrollTo).not.toHaveBeenCalled();
    });
 
-   it("leaves the page untouched when no glide is running", () => {
+   it("leaves Home and End inside a vertical scroll region to that region", () => {
+      render(<SmoothScroll />);
+      const region = document.createElement("div");
+      region.style.overflowY = "auto";
+      const button = document.createElement("button");
+      region.append(button);
+      Object.defineProperty(region, "scrollHeight", { value: 900, configurable: true });
+      Object.defineProperty(region, "clientHeight", { value: 200, configurable: true });
+      document.body.append(region);
+      for (const key of ["Home", "End"]) fireEvent.keyDown(button, { key });
+      expect(lenis.stop).not.toHaveBeenCalled();
+      expect(lenis.start).not.toHaveBeenCalled();
+      expect(scrollTo).not.toHaveBeenCalled();
+   });
+
+   it("does not restart Lenis when no glide is running", () => {
       lenis.isScrolling = false;
       render(<SmoothScroll />);
-      fireEvent.keyDown(document.body, { key: "Home" });
+      fireEvent.keyDown(document.body, { key: "PageUp" });
       expect(lenis.stop).not.toHaveBeenCalled();
       expect(lenis.start).not.toHaveBeenCalled();
    });
