@@ -19,10 +19,12 @@ function setup(result: BillingResult<BillingStatus>, portalResult: BillingResult
    const getStatus = vi.fn(async () => result);
    const startPortal = vi.fn(async () => portalResult);
    const getExport = vi.fn(async () => ({ status: "unavailable", cause: "upstream" }) as const);
+   const startCheckout = vi.fn(async (): Promise<BillingResult<{ checkoutUrl: string }>> => ({ status: "unavailable", cause: "upstream" }));
+   const resumeRenewal = vi.fn(async (): Promise<BillingResult<BillingStatus>> => ({ status: "unavailable", cause: "upstream" }));
    const navigate = vi.fn();
-   const client = { getStatus, confirm: vi.fn(), startCheckout: vi.fn(), startPortal, getExport } as unknown as BillingClient;
+   const client = { getStatus, confirm: vi.fn(), startCheckout, startPortal, getExport, resumeRenewal } as unknown as BillingClient;
    render(<BillingStatusPanel apiUrl="https://api.example.com" client={client} navigate={navigate} />);
-   return { getStatus, startPortal, getExport, navigate };
+   return { getStatus, startPortal, getExport, startCheckout, resumeRenewal, navigate };
 }
 
 const ok = (changes: Partial<BillingStatus>): BillingResult<BillingStatus> => ({ status: "ok", data: { ...base, ...changes } });
@@ -94,11 +96,74 @@ describe("BillingStatusPanel", () => {
       expect(getExport).toHaveBeenCalledTimes(1);
    });
 
+   it("offers explicit full-price upgrades from active Annual and sends the upgrade intent", async () => {
+      const { startCheckout, navigate } = setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true }));
+      await waitFor(() => expect(screen.getByRole("heading", { name: "Upgrade or renew" })).toBeInTheDocument());
+      expect(screen.getByText(/separate full-price payments/)).toBeInTheDocument();
+      expect(screen.getByText(/No proration, credit or plan switch/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Renew 3-year/ })).toBeNull();
+      startCheckout.mockResolvedValueOnce({ status: "ok", data: { checkoutUrl: "https://checkout.stripe.com/c/pay/cs_test_upgrade" } });
+      fireEvent.click(screen.getByRole("button", { name: "Upgrade to Lifetime" }));
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith("https://checkout.stripe.com/c/pay/cs_test_upgrade"));
+      expect(startCheckout).toHaveBeenCalledExactlyOnceWith("lifetime", "upgrade");
+   });
+
+   it("offers explicit renewal and Lifetime upgrade from active 3-year access", async () => {
+      const { startCheckout, navigate } = setup(ok({ premium: true, source: "stripe", plan: "three_year", state: "active", active_until: "2029-01-01T00:00:00Z" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Renew 3-year access" })).toBeInTheDocument());
+      expect(screen.getByText(/adds 36 months to the end/)).toBeInTheDocument();
+      startCheckout.mockResolvedValueOnce({ status: "ok", data: { checkoutUrl: "https://checkout.stripe.com/c/pay/cs_test_renewal" } });
+      fireEvent.click(screen.getByRole("button", { name: "Renew 3-year access" }));
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith("https://checkout.stripe.com/c/pay/cs_test_renewal"));
+      expect(startCheckout).toHaveBeenCalledExactlyOnceWith("three_year", "renewal");
+   });
+
+   it("does not offer a transition from manual or Lifetime access", async () => {
+      for (const changes of [
+         { premium: true, source: "manual", plan: "manual", state: "manual" },
+         { premium: true, source: "stripe", plan: "lifetime", state: "active" },
+      ] as Partial<BillingStatus>[]) {
+         document.body.innerHTML = "";
+         setup(ok(changes));
+         await waitFor(() => expect(screen.getByText("Premium is active")).toBeInTheDocument());
+         expect(screen.queryByRole("heading", { name: "Upgrade or renew" })).toBeNull();
+      }
+   });
+
+   it("reports a refused transition without claiming checkout started", async () => {
+      const { startCheckout, navigate } = setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Upgrade to Lifetime" })).toBeInTheDocument());
+      startCheckout.mockResolvedValueOnce({ status: "refused", code: "transition_not_available", required: "purchase" });
+      fireEvent.click(screen.getByRole("button", { name: "Upgrade to Lifetime" }));
+      await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("That billing change is not available"));
+      expect(screen.getByRole("alert").textContent).not.toMatch(/checkout started|payment completed/i);
+      expect(navigate).not.toHaveBeenCalled();
+   });
+
    it("shows scheduled cancellation without asking for another cancellation", async () => {
       setup(ok({ premium: true, source: "stripe", plan: "annual", state: "canceling", active_until: "2027-01-05T00:00:00Z" }));
       await waitFor(() => expect(screen.getByText("Cancellation is scheduled")).toBeInTheDocument());
       expect(screen.getByText(/stays active until January 5, 2027/)).toBeInTheDocument();
       expect(screen.getByText(/already set not to renew/)).toBeInTheDocument();
+   });
+
+   it("resumes a scheduled Annual renewal and replaces the status with the server result", async () => {
+      const { resumeRenewal } = setup(ok({ premium: true, source: "stripe", plan: "annual", state: "canceling", active_until: "2027-01-05T00:00:00Z" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Resume Annual renewal" })).toBeInTheDocument());
+      resumeRenewal.mockResolvedValueOnce(ok({ premium: true, source: "stripe", plan: "annual", state: "active", active_until: "2027-01-05T00:00:00Z", renews: true }));
+      fireEvent.click(screen.getByRole("button", { name: "Resume Annual renewal" }));
+      await waitFor(() => expect(screen.getByText(/renews automatically/)).toBeInTheDocument());
+      expect(resumeRenewal).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("button", { name: "Resume Annual renewal" })).toBeNull();
+   });
+
+   it("reports a non-resumable Annual renewal as a billing state problem, not a payment failure", async () => {
+      const { resumeRenewal } = setup(ok({ premium: true, source: "stripe", plan: "annual", state: "canceling", active_until: "2027-01-05T00:00:00Z" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Resume Annual renewal" })).toBeInTheDocument());
+      resumeRenewal.mockResolvedValueOnce({ status: "refused", code: "subscription_not_resumable" });
+      fireEvent.click(screen.getByRole("button", { name: "Resume Annual renewal" }));
+      await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Annual renewal cannot be resumed"));
+      expect(screen.getByRole("alert").textContent).not.toMatch(/card|payment failed/i);
    });
 
    it("shows failed renewal as needing attention with the grace date and no card request", async () => {

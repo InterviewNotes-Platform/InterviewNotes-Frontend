@@ -6,8 +6,8 @@ import { BILLING_API_ORIGIN, expect, test } from "./catalog/harness";
 // synthetic API double; they are not Stripe sandbox or hosted acceptance evidence.
 test.use({ identity: "entitled" });
 
-async function activeAnnual(request: import("@playwright/test").APIRequestContext) {
-   const response = await request.put(`${BILLING_API_ORIGIN}/__billing?status=active`);
+async function activeAnnual(request: import("@playwright/test").APIRequestContext, plan = "annual") {
+   const response = await request.put(`${BILLING_API_ORIGIN}/__billing?status=active&plan=${plan}`);
    expect(response.ok()).toBe(true);
 }
 
@@ -29,6 +29,47 @@ test("active annual account exposes portal management and the minimal export", a
 
    const log = await (await request.get(`${BILLING_API_ORIGIN}/__billing-log`)).json();
    expect(log).toContain("POST /me/billing/portal");
+});
+
+test("active annual account starts an explicit Lifetime upgrade from billing", async ({ page, request }) => {
+   await activeAnnual(request);
+   await page.route("https://checkout.stripe.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "hosted checkout test double" }));
+   await page.goto("/account/billing");
+
+   await expect(page.getByRole("heading", { name: "Upgrade or renew" })).toBeVisible();
+   await expect(page.getByText(/separate full-price payments/)).toBeVisible();
+   await page.getByRole("button", { name: "Upgrade to Lifetime" }).click();
+   await expect(page).toHaveURL(/^https:\/\/checkout\.stripe\.com\/c\/pay\/cs_test_fake\?plan=lifetime/);
+
+   const log = await (await request.get(`${BILLING_API_ORIGIN}/__billing-log`)).json();
+   expect(log.join("\n")).toContain('POST /me/billing/checkout {"plan":"lifetime","intent":"upgrade"}');
+});
+
+test("active 3-year account starts an explicit renewal from billing", async ({ page, request }) => {
+   await activeAnnual(request, "three_year");
+   await page.route("https://checkout.stripe.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "hosted checkout test double" }));
+   await page.goto("/account/billing");
+
+   await expect(page.getByText(/adds 36 months to the end/)).toBeVisible();
+   await page.getByRole("button", { name: "Renew 3-year access" }).click();
+   await expect(page).toHaveURL(/^https:\/\/checkout\.stripe\.com\/c\/pay\/cs_test_fake\?plan=three_year/);
+
+   const log = await (await request.get(`${BILLING_API_ORIGIN}/__billing-log`)).json();
+   expect(log.join("\n")).toContain('POST /me/billing/checkout {"plan":"three_year","intent":"renewal"}');
+});
+
+test("a canceling Annual account can resume renewal and shows the server-confirmed active state", async ({ page, request }) => {
+   const response = await request.put(`${BILLING_API_ORIGIN}/__billing?status=canceling`);
+   expect(response.ok()).toBe(true);
+   await page.goto("/account/billing");
+
+   await expect(page.getByText("Cancellation is scheduled")).toBeVisible();
+   await page.getByRole("button", { name: "Resume Annual renewal" }).click();
+   await expect(page.getByText(/renews automatically/)).toBeVisible();
+   await expect(page.getByRole("button", { name: "Resume Annual renewal" })).toHaveCount(0);
+
+   const log = await (await request.get(`${BILLING_API_ORIGIN}/__billing-log`)).json();
+   expect(log).toContain("POST /me/billing/subscription/resume");
 });
 
 test("billing history downloads as JSON without provider object identifiers in the UI flow", async ({ page, request }) => {
@@ -68,10 +109,14 @@ async function tabTo(page: Page, locator: Locator) {
 test("billing management actions are reachable by keyboard in order", async ({ page, request }) => {
    await activeAnnual(request);
    await page.goto("/account/billing");
+   const upgrade = page.getByRole("button", { name: "Upgrade to Lifetime" });
    const manage = page.getByRole("button", { name: "Manage billing" });
    const exportButton = page.getByRole("button", { name: "Download billing history" });
+   await expect(upgrade).toBeVisible();
    await expect(manage).toBeVisible();
 
+   await tabTo(page, upgrade);
+   await expect(upgrade).toBeFocused();
    await tabTo(page, manage);
    await expect(manage).toBeFocused();
    await page.keyboard.press("Tab");

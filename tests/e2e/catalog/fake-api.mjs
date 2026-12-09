@@ -358,14 +358,14 @@ function itemStateApi(req, res, path, body) {
  * checkout modes ok | disabled | entitled | subscription | unavailable | slow | badurl | loopback | malformed; `status` is the state sequence
  * the confirm call and each status read take in turn (the last repeats). It grants nothing: Premium is only what a status says.
  */
-const billing = { checkout: "ok", states: ["none"], reads: 0, log: [] };
+const billing = { checkout: "ok", states: ["none"], plan: "annual", reads: 0, log: [] };
 const SESSION = /^cs_(test|live)_[A-Za-z0-9]+$/;
 function billingBody(state) {
    const premium = ["active", "canceling", "past_due"].includes(state);
-   return { premium, source: state === "none" ? "none" : "stripe", plan: premium ? "annual" : null, state, active_until: premium ? "2027-11-10T09:30:00Z" : null, grace_until: null, renews: state === "active", purchase_enabled: true };
+   return { premium, source: state === "none" ? "none" : "stripe", plan: premium ? billing.plan : null, state, active_until: premium && billing.plan !== "lifetime" ? "2027-11-10T09:30:00Z" : null, grace_until: null, renews: state === "active" && billing.plan === "annual", purchase_enabled: true };
 }
 function billingApi(req, res, path, body) {
-   billing.log.push(`${req.method} ${path}`);
+   billing.log.push(`${req.method} ${path}${path === "/me/billing/checkout" ? ` ${JSON.stringify(body)}` : ""}`);
    if (!identityOf(req)) return respond(res, 401, { detail: "Not authenticated", code: "unauthenticated" });
    const nextStatus = () => billingBody(billing.states[Math.min(billing.reads++, billing.states.length - 1)]);
    if (req.method === "GET" && path === "/me/billing/status") return respond(res, 200, nextStatus());
@@ -387,8 +387,15 @@ function billingApi(req, res, path, body) {
       if (!SESSION.test(body.session_id ?? "") || body.session_id.includes("unknown")) return respond(res, 404, { detail: "Not found", code: "not_found" });
       return respond(res, 200, nextStatus());
    }
+   if (req.method === "POST" && path === "/me/billing/subscription/resume") {
+      if (Object.keys(body).length !== 0) return respond(res, 422, { detail: "Invalid", code: "validation_error" });
+      const current = billing.states[Math.min(Math.max(billing.reads - 1, 0), billing.states.length - 1)];
+      if (billing.plan !== "annual" || current !== "canceling") return respond(res, 409, { detail: "Refused", code: "subscription_not_resumable" });
+      return respond(res, 200, billingBody("active"));
+   }
    if (req.method !== "POST" || path !== "/me/billing/checkout") return respond(res, 404, { detail: "Not found", code: "not_found" });
-   if (Object.keys(body).join() !== "plan" || !["annual", "three_year", "lifetime"].includes(body.plan)) return respond(res, 422, { detail: "Invalid", code: "validation_error" });
+   const checkoutKeys = Object.keys(body).sort().join(",");
+   if ((checkoutKeys !== "plan" && checkoutKeys !== "intent,plan") || !["annual", "three_year", "lifetime"].includes(body.plan) || (body.intent !== undefined && !["purchase", "upgrade", "renewal"].includes(body.intent))) return respond(res, 422, { detail: "Invalid", code: "validation_error" });
    const refusals = { disabled: [403, "billing_disabled"], entitled: [409, "already_entitled"], subscription: [409, "subscription_active"], unavailable: [503, "billing_unavailable"] };
    if (refusals[billing.checkout]) {
       const [status, code] = refusals[billing.checkout];
@@ -422,7 +429,7 @@ const api = createServer((req, res) => {
       return void req.on("end", () => itemStateApi(req, res, path, raw ? JSON.parse(raw) : {}));
    }
    if (path === "/__billing" && req.method === "PUT") {
-      Object.assign(billing, { checkout: query.get("checkout") ?? "ok", states: (query.get("status") ?? "none").split(","), reads: 0, log: [] });
+      Object.assign(billing, { checkout: query.get("checkout") ?? "ok", states: (query.get("status") ?? "none").split(","), plan: query.get("plan") ?? "annual", reads: 0, log: [] });
       return respond(res, 200, billing);
    }
    if (path === "/__billing-log") return respond(res, 200, billing.log);
