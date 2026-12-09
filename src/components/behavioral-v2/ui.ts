@@ -46,6 +46,7 @@ const REASON: Record<string, string> = {
    too_short: "is too short",
    invalid_format: "has the wrong format",
    invalid_value: "is not allowed",
+   invalid: "was not accepted",
    unknown_field: "is not accepted",
    not_confirmed: "must be confirmed facts only",
 };

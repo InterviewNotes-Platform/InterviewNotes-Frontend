@@ -64,6 +64,22 @@ describe("Behavioral V2 client over the fake", () => {
       expect(graph.missions).toEqual([]);
    });
 
+   it.each(["required", "invalid"] as const)("parses a real 422 attestation %s envelope", async (reason) => {
+      const envelope = { code: "validation_error", fields: [{ field: "attestation", reason }] };
+      const fetch = vi.fn(async () => new Response(JSON.stringify(envelope), { status: 422, headers: { "Content-Type": "application/json" } }));
+      const client = createBehavioralClient({ baseUrl: "https://api.test", getAccessToken: async () => "t", fetch });
+
+      const result = await client.addClaim("exp-1", {
+         kind: "action",
+         text: "I led the migration.",
+         provenance: "ai_capture",
+         source_excerpt: "I led the migration.",
+         attestation: "token",
+      });
+
+      expect(result).toEqual({ status: "invalid", fields: [{ field: "attestation", reason }] });
+   });
+
    it("saves manual facts confirmed unless confirm is false; a client cannot set status", async () => {
       const { client, api } = setup();
       ok(await client.createExperience({ kind: "role", title: "Role", started_on: "2024-01" }));

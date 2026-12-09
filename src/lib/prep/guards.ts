@@ -156,7 +156,7 @@ export function isDeleteAll(value: unknown): value is DeleteAllSummary {
    );
 }
 
-const REASONS = ["required", "too_long", "too_short", "invalid_format", "invalid_value", "unknown_field"];
+const REASONS = ["required", "too_long", "too_short", "invalid_format", "invalid_value", "invalid", "unknown_field"];
 
 /** The `fields` member of a `validation_error`, or null when the envelope is not the documented one. */
 export function readIssues(value: unknown): FieldIssue[] | null {

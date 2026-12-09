@@ -106,6 +106,20 @@ describe("sign-in and transport", () => {
       expect(api.requests.length).toBeGreaterThan(0);
    });
 
+   it.each(["required", "invalid"] as const)("parses a real 422 attestation %s envelope", async (reason) => {
+      const envelope = { code: "validation_error", fields: [{ field: "attestation", reason }] };
+      const client = createPrepClient({
+         baseUrl: BASE,
+         getAccessToken: async () => "t",
+         fetch: async () => new Response(JSON.stringify(envelope), { status: 422, headers: { "Content-Type": "application/json" } }),
+      });
+
+      expect(await client.createStory({ title: "t", framework: "star" })).toEqual({
+         status: "invalid",
+         fields: [{ field: "attestation", reason }],
+      });
+   });
+
    it("does not take a 409 or 422 without the documented envelope for a conflict or a validation error", async () => {
       const withBody = (status: number, body: object) =>
          createPrepClient({ baseUrl: BASE, getAccessToken: async () => "t", fetch: async () => new Response(JSON.stringify(body), { status }) });
