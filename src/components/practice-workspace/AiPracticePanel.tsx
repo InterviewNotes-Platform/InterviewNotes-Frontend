@@ -314,11 +314,9 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
          {hydrationError ? (
             <div role="alert" className="grid gap-2 rounded-md border border-border bg-background px-3 py-2">
                <p className="m-0 text-body text-foreground">{hydrationError}</p>
-               {hydrationLocked ? (
-                  <Button type="button" variant="outline" className="min-h-11 justify-self-start" onClick={() => setRefresh((value) => value + 1)}>
-                     Try again
-                  </Button>
-               ) : null}
+               <Button type="button" variant="outline" className="min-h-11 justify-self-start" onClick={() => setRefresh((value) => value + 1)}>
+                  Try again
+               </Button>
             </div>
          ) : null}
 

@@ -362,6 +362,39 @@ describe("the active AI interviewer", () => {
       expect(rig.store.calls("get_transcript")[1].query.after_seq).toBe("200");
    });
 
+   it("retries transcript hydration even when no operation was stored", async () => {
+      const rig = await seedAi();
+      let calls = 0;
+      rig.api.script("get_transcript", () => {
+         calls += 1;
+         if (calls === 1) return { status: 503, body: { detail: "synthetic outage", code: "ai_unavailable" } };
+         return {
+            status: 200,
+            body: {
+               events: [
+                  {
+                     event_id: "hydrated-turn-event",
+                     seq: 1,
+                     position: "frame",
+                     kind: "learner",
+                     text: "Server answer",
+                     created_at: new Date().toISOString(),
+                     interviewer: null,
+                     check: null,
+                  },
+               ],
+               pending: [],
+            },
+         };
+      });
+
+      renderAttempt(rig);
+
+      fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+      expect(await screen.findByText("Server answer")).toBeInTheDocument();
+      expect(screen.queryByText(/saved interview transcript could not be loaded/)).not.toBeInTheDocument();
+   });
+
    it("restores an unresolved turn's draft, stage, body and key after a reload", async () => {
       const rig = await seedAi();
       const first = renderAttempt(rig);
