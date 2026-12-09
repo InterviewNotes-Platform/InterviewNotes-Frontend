@@ -27,7 +27,7 @@ export type SuggestedMapping = { framework: Framework; competency_id: string; st
 export type MapResult = { mappings: SuggestedMapping[]; missing: string[] };
 
 export type MockDebriefRequest = { turns: PracticeTurn[]; session_id?: string };
-/** Provider-only feedback plus facts the owner may choose to post back; nothing here is persisted by the action. */
+/** Provider-only feedback plus facts the owner may choose to post back; with `session_id`, only coaching feedback is persisted. */
 export type MockDebriefResult = { strengths: string[]; missing: string[]; suggested_claims: SuggestedClaim[] };
 
 /** One pasted job description, processed in-request and never stored. Fit is always against the general taxonomy. */
