@@ -539,6 +539,36 @@ describe("the active AI interviewer", () => {
       await waitFor(() => expect(window.sessionStorage.length).toBe(0));
    });
 
+   it("does not resolve a repeated answer against the earlier identical transcript entry", async () => {
+      const rig = await seedAi();
+      const first = renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Same answer" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(await screen.findByText(/Synthetic interviewer/)).toBeInTheDocument();
+
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Same answer" } });
+      rig.api.failNext("network");
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(await screen.findByText(/could not confirm that the AI/)).toBeInTheDocument();
+      const storageKey = Object.keys(window.sessionStorage).find((key) => key.startsWith("practice-ai-resume:"));
+      expect(storageKey).toBeDefined();
+      const stored = JSON.parse(window.sessionStorage.getItem(storageKey!) ?? "{}");
+      expect(stored.operations.turn.baseline_count).toBe(1);
+      first.unmount();
+
+      const earlier = rig.store.transcript(rig.id).find((entry) => entry.speaker === "learner");
+      earlier!.created_at = new Date(Date.now() + 60_000).toISOString();
+      renderAttempt(rig);
+      await waitFor(() => expect(rig.store.calls("get_transcript").length).toBeGreaterThan(1));
+      await settle();
+
+      expect(screen.getByText(/could not confirm that the AI/)).toBeInTheDocument();
+      expect((screen.getByRole("textbox", { name: "Your answer or question" }) as HTMLTextAreaElement).value).toBe("Same answer");
+      expect(window.sessionStorage.length).toBe(1);
+      expect(rig.store.calls("stage_turn")).toHaveLength(2);
+   });
+
    it("uses only the server transcript after browser closure: answered turns appear, unanswered turns are retyped", async () => {
       const rig = await seedAi();
       const first = renderAttempt(rig);

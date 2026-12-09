@@ -14,12 +14,13 @@ interface Entry {
    id: string;
    speaker: Speaker;
    text: string;
+   position: Position | null;
    detail?: string[];
 }
 
 type Action = ResumeAction;
 type Failure = { action: Action; position: Position; message: string; retryable: boolean; unknown: boolean };
-type Operation = { key: string; position: Position; body?: string; startedAt: string };
+type Operation = { key: string; position: Position; body?: string; startedAt: string; baselineCount?: number };
 
 /** Learner-readable M2 failures. `ai_busy` never earns an upgrade prompt: capacity is not entitlement. */
 function messageFor(result: PracticeResult<unknown>): { message: string; retryable: boolean } {
@@ -37,16 +38,17 @@ function messageFor(result: PracticeResult<unknown>): { message: string; retryab
 function entryOf(event: TranscriptEventOut): Entry | null {
    // A posed follow-up is already represented by its interviewer event; showing both duplicates one server-side action.
    if (event.kind === "followup_posed") return null;
-   if (event.kind === "learner") return { id: event.event_id, speaker: "learner", text: event.text };
+   if (event.kind === "learner") return { id: event.event_id, speaker: "learner", text: event.text, position: event.position };
    if (event.kind === "stage_check") {
       return {
          id: event.event_id,
          speaker: "check",
          text: event.check?.summary ?? event.text,
+         position: event.position,
          detail: event.check?.questions.map((question) => question.text) ?? [],
       };
    }
-   return { id: event.event_id, speaker: "interviewer", text: event.interviewer?.message ?? event.text };
+   return { id: event.event_id, speaker: "interviewer", text: event.interviewer?.message ?? event.text, position: event.position };
 }
 
 function mergeEntries(server: Entry[], local: Entry[]): Entry[] {
@@ -57,7 +59,7 @@ function mergeEntries(server: Entry[], local: Entry[]): Entry[] {
 function internalOperations(stored: Partial<Record<Action, StoredAiOperation>>): Partial<Record<Action, Operation>> {
    const operations: Partial<Record<Action, Operation>> = {};
    for (const [action, operation] of Object.entries(stored) as [Action, StoredAiOperation][]) {
-      operations[action] = { key: operation.idempotency_key, position: operation.position, body: operation.body?.text, startedAt: operation.started_at };
+      operations[action] = { key: operation.idempotency_key, position: operation.position, body: operation.body?.text, startedAt: operation.started_at, baselineCount: operation.baseline_count };
    }
    return operations;
 }
@@ -70,17 +72,34 @@ function storedOperations(operations: Partial<Record<Action, Operation>>): Parti
          position: operation.position,
          body: operation.body === undefined ? undefined : { text: operation.body },
          started_at: operation.startedAt,
+         baseline_count: operation.baselineCount,
       };
    }
    return stored;
 }
 
+function operationMatches(action: Action, operation: Operation, event: TranscriptEventOut): boolean {
+   if (event.position !== operation.position) return false;
+   if (action === "turn") return event.kind === "learner" && event.text === operation.body;
+   if (action === "nudge") return event.kind === "interviewer";
+   return event.kind === "stage_check";
+}
+
+function operationBaseline(action: Action, operation: Pick<Operation, "position" | "body">, entries: Entry[]): number {
+   return entries.filter((entry) => {
+      if (entry.position !== operation.position) return false;
+      if (action === "turn") return entry.speaker === "learner" && entry.text === operation.body;
+      if (action === "nudge") return entry.speaker === "interviewer";
+      return entry.speaker === "check";
+   }).length;
+}
+
 function operationResolved(action: Action, operation: Operation, events: TranscriptEventOut[]): boolean {
+   const matches = events.filter((event) => operationMatches(action, operation, event));
+   if (operation.baselineCount !== undefined) return matches.length > operation.baselineCount;
+   // Operations written before the baseline existed fall back to their original timestamp comparison.
    const started = Date.parse(operation.startedAt);
-   const after = events.filter((event) => event.position === operation.position && Date.parse(event.created_at) >= started);
-   if (action === "turn") return after.some((event) => event.kind === "learner" && event.text === operation.body);
-   if (action === "nudge") return after.some((event) => event.kind === "interviewer");
-   return after.some((event) => event.kind === "stage_check");
+   return matches.some((event) => Date.parse(event.created_at) >= started);
 }
 
 function unknownFailure(action: Action, operation: Operation): Failure {
@@ -121,6 +140,9 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
    const [refresh, setRefresh] = useState(0);
    const operations = useRef<Partial<Record<Action, Operation>>>(internalOperations(initialResume.operations));
    const draftsRef = useRef(drafts);
+   const entriesRef = useRef<Entry[]>([]);
+   const hydrationReady = useRef<Promise<void>>(Promise.resolve());
+   const transcriptReady = useRef(false);
    const draft = drafts[position] ?? "";
    const unknown = failure?.unknown === true;
    const liveServerPending = serverPending.some((item) => item.kind !== "interrupted");
@@ -138,6 +160,11 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
 
    useEffect(() => {
       let current = true;
+      let releaseHydration!: () => void;
+      hydrationReady.current = new Promise<void>((resolve) => {
+         releaseHydration = resolve;
+      });
+      transcriptReady.current = false;
       async function load() {
          const events: TranscriptEventOut[] = [];
          let pending: TranscriptPendingOut[] = [];
@@ -156,10 +183,13 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
             if (page.length < 200 || !last || last.seq <= afterSeq) break;
             afterSeq = last.seq;
          }
+         transcriptReady.current = true;
          setHydrationError(null);
          setHydrationLocked(false);
          const serverEntries = events.map(entryOf).filter((entry): entry is Entry => entry !== null);
-         setEntries((currentEntries) => mergeEntries(serverEntries, currentEntries));
+         const mergedEntries = mergeEntries(serverEntries, entriesRef.current);
+         entriesRef.current = mergedEntries;
+         setEntries(mergedEntries);
          setServerPending(pending);
 
          const remaining = { ...operations.current };
@@ -191,7 +221,7 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
          const restored = Object.entries(remaining)[0] as [Action, Operation] | undefined;
          if (restored) setFailure((currentFailure) => currentFailure ?? unknownFailure(restored[0], restored[1]));
       }
-      void load();
+      void load().finally(releaseHydration);
       return () => {
          current = false;
       };
@@ -216,6 +246,11 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
       if (currentFailure?.unknown && (!retry || currentFailure.action !== action || currentFailure.position !== position)) return;
       if (action === "turn" && draft.trim() === "" && !(retry && currentFailure?.unknown)) return;
       setBusy(action);
+      await hydrationReady.current;
+      if (signal.aborted || !transcriptReady.current) {
+         setBusy(null);
+         return;
+      }
       setFailure(null);
       const previous = operations.current[action];
       const operation: Operation =
@@ -226,6 +261,7 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
                  position,
                  body: action === "turn" ? draft.trim() : undefined,
                  startedAt: new Date().toISOString(),
+                 baselineCount: operationBaseline(action, { position, body: action === "turn" ? draft.trim() : undefined }, entriesRef.current),
               };
       operations.current = { ...operations.current, [action]: operation };
       persist(operations.current);
@@ -256,12 +292,14 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
       const append = (next: Entry[]) =>
          setEntries((current) => {
             const seen = new Set(current.map((entry) => entry.id));
-            return [...current, ...next.filter((entry) => !seen.has(entry.id))];
+            const merged = [...current, ...next.filter((entry) => !seen.has(entry.id))];
+            entriesRef.current = merged;
+            return merged;
          });
       if (action === "turn") {
          const accepted = result.data as TurnOut;
-         const next: Entry[] = [{ id: accepted.event_ids[0] ?? `local-${Date.now()}`, speaker: "learner", text: operation.body ?? "" }];
-         if (accepted.interviewer) next.push({ id: accepted.event_ids[1] ?? `${next[0].id}-reply`, speaker: "interviewer", text: accepted.interviewer.message });
+         const next: Entry[] = [{ id: accepted.event_ids[0] ?? `local-${Date.now()}`, speaker: "learner", text: operation.body ?? "", position: operation.position }];
+         if (accepted.interviewer) next.push({ id: accepted.event_ids[1] ?? `${next[0].id}-reply`, speaker: "interviewer", text: accepted.interviewer.message, position: operation.position });
          append(next);
          setDrafts((current) => {
             const nextDrafts = { ...current };
@@ -270,7 +308,7 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
          });
       } else if (action === "nudge") {
          const nudge = result.data as NudgeOut;
-         append([{ id: nudge.event_id, speaker: "interviewer", text: nudge.text }]);
+         append([{ id: nudge.event_id, speaker: "interviewer", text: nudge.text, position: operation.position }]);
       } else {
          const check = result.data as CheckOut;
          append([
@@ -278,6 +316,7 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
                id: check.feedback_id,
                speaker: "check",
                text: check.summary,
+               position: operation.position,
                detail: check.questions.map((question) => question.text),
             },
          ]);

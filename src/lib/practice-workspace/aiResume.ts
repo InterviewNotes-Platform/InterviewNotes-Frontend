@@ -14,6 +14,7 @@ export interface StoredAiOperation {
    position: Position;
    body?: { text: string };
    started_at: string;
+   baseline_count?: number;
 }
 
 export interface AiResumeState {
@@ -56,7 +57,8 @@ function parseOperation(value: unknown): StoredAiOperation | null {
       return null;
    }
    const body = typeof record.body === "object" && record.body !== null && typeof (record.body as { text?: unknown }).text === "string" ? { text: (record.body as { text: string }).text } : undefined;
-   return { idempotency_key: record.idempotency_key, position: record.position, body, started_at: record.started_at };
+   const baselineCount = typeof record.baseline_count === "number" && Number.isInteger(record.baseline_count) && record.baseline_count >= 0 ? record.baseline_count : undefined;
+   return { idempotency_key: record.idempotency_key, position: record.position, body, started_at: record.started_at, baseline_count: baselineCount };
 }
 
 export function readAiResume(owner: string | null, attemptId: string): AiResumeState {
