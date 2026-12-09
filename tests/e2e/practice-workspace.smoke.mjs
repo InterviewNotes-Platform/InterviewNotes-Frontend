@@ -55,7 +55,7 @@ async function loadFakes() {
    const out = mkdtempSync(join(tmpdir(), "p9-t13-fakes-"));
    const file = join(out, "fakes.mjs");
    await build({
-      stdin: { contents: `export * from "./src/lib/practice-workspace/fakeApi"; export * from "./src/lib/practice-workspace/fakeAttempts";`, resolveDir: ROOT, loader: "ts" },
+      stdin: { contents: `export * from "./src/lib/practice-workspace/fakeApi"; export * from "./src/lib/practice-workspace/fakeAttempts"; export { PRACTICE_TERMS_VERSION } from "./src/lib/practice-terms";`, resolveDir: ROOT, loader: "ts" },
       bundle: true,
       format: "esm",
       platform: "node",
@@ -80,7 +80,7 @@ function makeServer(fakes, options = {}) {
    const api = fakes.createFakePracticeApi();
    const own = api.signIn("learner");
    const problems = { ...fakes.FAKE_PROBLEMS, [READER]: { ...fakes.FAKE_PROBLEMS[SD], contentId: READER, seniorities: ["senior", "staff"] } };
-   const store = fakes.installFakeAttempts(api, { problems, consent: options.consent ?? { requiredVersion: "draft-1", accepted: false } });
+   const store = fakes.installFakeAttempts(api, { problems, consent: options.consent ?? { requiredVersion: fakes.PRACTICE_TERMS_VERSION, accepted: false } });
    const log = [];
    const state = { offline: false };
    async function handle(route) {
@@ -128,10 +128,11 @@ async function audit(page, label, viewport) {
    check(`${label}: no horizontal page overflow`, !(await overflows(page)));
    const violations = await axeScan(page);
    check(`${label}: axe finds no WCAG A/AA violation`, violations.length === 0, violations.join(", "));
-   // Touch targets: every visible button, link and the stage select that T13 owns (the workspace, the entry, the history and the dialogs, not the site header) is at least 44 px tall.
+   // Touch targets: every visible practice control is at least 44 px tall. Links flowing inline in prose are excepted
+   // (the WCAG inline-text exception); the contract names 44 px targets in the Outline, not every prose link.
    const small = await page.evaluate(() =>
       [...document.querySelectorAll("[data-practice-workspace] :is(button, select, a[href], summary), [data-practice-entry] :is(button, a[href]), [role=dialog] :is(button, a[href], label)")]
-         .filter((el) => el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== "hidden" && !el.closest("header[class*=sticky]")?.hasAttribute("data-site-header") && !el.closest("[data-site-nav], nav[aria-label=Primary], footer"))
+         .filter((el) => el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== "hidden" && !(el.tagName === "A" && el.closest("p") && getComputedStyle(el).display === "inline") && !el.closest("header[class*=sticky]")?.hasAttribute("data-site-header") && !el.closest("[data-site-nav], nav[aria-label=Primary], footer"))
          .map((el) => ({ name: (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 30), h: Math.round(el.getBoundingClientRect().height) }))
          .filter((item) => item.h < 44)
    );
@@ -182,7 +183,7 @@ async function entryFlow(browser, fakes, viewport, scheme) {
 // --- scenario 2: the workspace at one width ---
 async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
    const label = `workspace ${viewport.width} ${scheme}`;
-   const { server, context, page, problems } = await newPage(browser, fakes, viewport, scheme, { consent: { requiredVersion: "draft-1", accepted: true } });
+   const { server, context, page, problems } = await newPage(browser, fakes, viewport, scheme, { consent: { requiredVersion: fakes.PRACTICE_TERMS_VERSION, accepted: true } });
    const sd = await server.seed(SD, "senior", "smoke-key-sd-aaaaaaaa");
    const ml = await server.seed(ML, "mid", "smoke-key-ml-aaaaaaaa");
    const response = await page.goto(`${APP}/practice/attempts/${sd}`);
@@ -224,11 +225,16 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
       await page.goto(`${APP}/practice/attempts/${sd}`);
       await page.getByRole("heading", { level: 1 }).waitFor();
       const order = [];
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < 30; i++) {
          await page.keyboard.press("Tab");
          order.push(await page.evaluate(() => (document.activeElement?.getAttribute("aria-label") || document.activeElement?.textContent || document.activeElement?.tagName || "").trim().slice(0, 24)));
       }
-      check(`${label}: Tab walks the header, stage navigation and fields`, order.some((name) => /Brief/.test(name)) && order.some((name) => /Frame|Requirements|Design/.test(name)), order.join(" > "));
+      // The shared header has different numbers of visible controls at mobile and desktop widths. Keep the order assertion
+      // independent of that count: the brief control comes before the stage navigation, which comes before the first field.
+      const briefIndex = order.findIndex((name) => /Brief/.test(name));
+      const stageIndex = order.findIndex((name) => /Frame|Requirements|Design/.test(name));
+      const fieldIndex = order.findIndex((name) => /batch pipeline/i.test(name));
+      check(`${label}: Tab walks the header, stage navigation and fields`, briefIndex >= 0 && stageIndex > briefIndex && fieldIndex > stageIndex, order.join(" > "));
       const ring = await page.evaluate(() => {
          const style = getComputedStyle(document.activeElement);
          return style.outlineStyle !== "none" || style.boxShadow !== "none";
@@ -294,8 +300,10 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
 
       // An ended attempt opens read-only.
       await page.goto(`${APP}/practice/attempts/${ml}`);
-      await page.getByText(/You revealed the reference, so this attempt has ended/).waitFor();
-      check(`${label}: an ended attempt is read-only`, (await page.getByRole("textbox", { name: "Restate the task" }).getAttribute("readonly")) !== null);
+      await page.getByRole("heading", { level: 1, name: "Your work and the reference" }).waitFor();
+      check(`${label}: an ended attempt opens its read-only review`, (await page.getByText("Ended by revealing the reference", { exact: true }).count()) === 1 && (await page.getByRole("textbox").count()) === 0);
+      await page.getByRole("button", { name: "Summary", exact: true }).click();
+      await page.getByText("You revealed the reference before submitting.", { exact: true }).waitFor();
    }
    await context.close();
    check(`${label}: no console error, warning or uncaught error`, problems.length === 0, problems.join(" | "));
