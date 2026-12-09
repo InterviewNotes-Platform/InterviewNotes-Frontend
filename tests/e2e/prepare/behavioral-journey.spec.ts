@@ -86,7 +86,6 @@ test("a learner completes the Behavioral preparation journey from Prepare", asyn
    await expect(page.getByText(/Prompt 1: Tell me about a time/)).toBeVisible();
    await page.getByRole("button", { name: "Get feedback" }).click();
    await expect(page.getByText("Generated feedback")).toBeVisible();
-   await page.getByRole("button", { name: "Save this feedback" }).click();
    await expect(page.getByRole("heading", { name: "Saved feedback" })).toBeVisible();
    await page.getByLabel(/^Experience for saved facts/).selectOption({ label: "Billing engineer" });
    await page.getByRole("button", { name: "Save as suggestion" }).first().click();
