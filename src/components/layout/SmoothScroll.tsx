@@ -33,7 +33,7 @@ const OPTIONS = {
    prevent: leaveToBrowser,
 } as const;
 
-const SCROLL_KEYS = new Set(["Home", "End", "PageUp", "PageDown", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "Spacebar"]);
+const SCROLL_KEYS = new Set(["Home", "End", "PageUp", "PageDown", "ArrowUp", "ArrowDown", " ", "Spacebar"]);
 const KEY_OWNER = [
    "input",
    "textarea",

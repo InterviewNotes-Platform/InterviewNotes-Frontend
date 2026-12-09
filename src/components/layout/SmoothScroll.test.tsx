@@ -98,9 +98,11 @@ describe("SmoothScroll", () => {
          lenis.stop.mockClear();
          lenis.start.mockClear();
       }
-      fireEvent.keyDown(document.body, { key: "KeyA" });
-      expect(lenis.stop).not.toHaveBeenCalled();
-      expect(lenis.start).not.toHaveBeenCalled();
+      for (const key of ["KeyA", "ArrowLeft", "ArrowRight"]) {
+         fireEvent.keyDown(document.body, { key });
+         expect(lenis.stop, key).not.toHaveBeenCalled();
+         expect(lenis.start, key).not.toHaveBeenCalled();
+      }
    });
 
    it("does not take keys owned by editable controls, widgets or overlay scrolling", () => {
