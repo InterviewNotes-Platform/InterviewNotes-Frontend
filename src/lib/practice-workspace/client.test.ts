@@ -34,6 +34,7 @@ const CALLS: Record<RouteId, (client: PracticeClient) => Promise<unknown>> = {
    stage_check: (c) => c.stageCheck(ID, "frame", KEY),
    get_transcript: (c) => c.getTranscript(ID, { afterSeq: 2, limit: 50 }),
    get_evaluation: (c) => c.getEvaluation(ID),
+   get_evaluation_result: (c) => c.getEvaluationResult(ID),
    retry_evaluation: (c) => c.retryEvaluation(ID, KEY),
    close_evaluation: (c) => c.closeEvaluation(ID),
    submit_attempt: (c) => c.submitAttempt(ID, { diagram_version: 1, stage_versions: { frame: 1 } }, KEY),

@@ -32,6 +32,7 @@ import type {
    CheckOut,
    CheckQuestionOut,
    EvaluationOut,
+   EvaluationResultOut,
    NudgeOut,
    TranscriptEventOut,
    TranscriptOut,
@@ -223,6 +224,45 @@ export function isEvaluation(body: unknown): body is EvaluationOut {
       isNum(body.retry.remaining) &&
       isNullable(isNum)(body.poll_after_seconds) &&
       isStr(body.updated_at)
+   );
+}
+
+const isEvaluationSignal = oneOf(["present", "partial", "absent", "not_applicable"] as const);
+const isEvaluationLevel = oneOf(["not_yet_shown", "partly_shown", "clearly_shown"] as const);
+
+const isEvaluationReasoning = (value: unknown): value is EvaluationResultOut["dimensions"][number]["reasoning"] =>
+   isRec(value) &&
+   isEvaluationSignal(value.states_choice) &&
+   isEvaluationSignal(value.links_to_requirement_or_assumption) &&
+   isEvaluationSignal(value.names_alternative) &&
+   isEvaluationSignal(value.states_trade_off_cost) &&
+   isEvaluationSignal(value.addresses_failure_or_operation) &&
+   isEvaluationSignal(value.adapts_to_changed_constraint);
+
+const isEvaluationEvidence = (value: unknown): value is EvaluationResultOut["dimensions"][number]["evidence"][number] =>
+   isRec(value) && isStr(value.source_id) && isStr(value.quote) && isNullable(isStr)(value.alias);
+
+const isEvaluationDimension = (value: unknown): value is EvaluationResultOut["dimensions"][number] =>
+   isRec(value) &&
+   isStr(value.dimension_id) &&
+   oneOf(["assessed", "ambiguous", "unassessable"] as const)(value.status) &&
+   isNullable(isEvaluationLevel)(value.level) &&
+   isEvaluationReasoning(value.reasoning) &&
+   arrayOf(isEvaluationEvidence)(value.evidence) &&
+   arrayOf(isStr)(value.open_questions) &&
+   isStr(value.comment);
+
+export function isEvaluationResult(body: unknown): body is EvaluationResultOut {
+   return (
+      isRec(body) &&
+      isStr(body.feedback_id) &&
+      isNum(body.generation) &&
+      oneOf(["complete", "partial"] as const)(body.completeness) &&
+      isStr(body.rubric_version) &&
+      arrayOf(isEvaluationDimension)(body.dimensions) &&
+      isRec(body.overall) &&
+      arrayOf(isStr)(body.overall.strengths) &&
+      arrayOf(isStr)(body.overall.next_steps)
    );
 }
 
