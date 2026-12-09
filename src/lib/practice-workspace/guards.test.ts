@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createPracticeClient } from "./client";
 import { createFakePracticeApi } from "./fakeApi";
 import { installFakeAttempts } from "./fakeAttempts";
-import { isAssumption, isAttempt, isAttemptDetail, isAttemptListPage, isClarificationReveal, isConsentOut, isConsentStatus, isHint, isStageWork } from "./guards";
+import { isAssumption, isAttempt, isAttemptDetail, isAttemptListPage, isClarificationReveal, isConsentOut, isConsentStatus, isEvaluationResult, isHint, isStageWork } from "./guards";
 
 const API = "https://api.example.test";
 
@@ -50,6 +50,40 @@ describe("the response guards", () => {
       expect(isAttemptListPage({ items: [{ id: 1 }], next_cursor: null })).toBe(false);
       expect(isConsentStatus({ practice_data: { state: "maybe" }, practice_ai: {} })).toBe(false);
       expect(isConsentOut({ document_id: "x" })).toBe(false);
+   });
+
+   it("accepts the validated evaluation result body and refuses malformed dimensions", () => {
+      const reasoning = {
+         states_choice: "present",
+         links_to_requirement_or_assumption: "partial",
+         names_alternative: "absent",
+         states_trade_off_cost: "not_applicable",
+         addresses_failure_or_operation: "not_applicable",
+         adapts_to_changed_constraint: "not_applicable",
+      } as const;
+      const dimension = {
+         dimension_id: "rubric-framing",
+         status: "assessed",
+         level: "clearly_shown",
+         reasoning,
+         evidence: [{ source_id: "stage:frame/restate_task", quote: "Synthetic learner evidence", alias: null }],
+         open_questions: [],
+         comment: "Synthetic comment.",
+      } as const;
+      const result = {
+         feedback_id: "60000000-0000-4000-8000-000000000001",
+         generation: 1,
+         completeness: "complete",
+         rubric_version: "synthetic-rubric-v1",
+         dimensions: [dimension],
+         overall: { strengths: ["Synthetic strength."], next_steps: [] },
+      } as const;
+      expect(isEvaluationResult(result)).toBe(true);
+      expect(isEvaluationResult({ ...result, generation: "1" })).toBe(false);
+      expect(isEvaluationResult({ ...result, dimensions: [{ ...dimension, status: "good" }] })).toBe(false);
+      expect(isEvaluationResult({ ...result, dimensions: [{ ...dimension, reasoning: { states_choice: "present" } }] })).toBe(false);
+      expect(isEvaluationResult({ ...result, dimensions: [{ ...dimension, evidence: [{ source_id: "stage:frame/restate_task", quote: "x" }] }] })).toBe(false);
+      expect(isEvaluationResult({ ...result, something_new: true })).toBe(true);
    });
 
    it("accept an additive member the contract does not list", async () => {

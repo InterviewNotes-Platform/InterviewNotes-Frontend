@@ -18,6 +18,7 @@ import type {
    ChallengeOut,
    ConsentStatusOut,
    EvaluationOut,
+   EvaluationResultOut,
    HistoryEventOut,
    Position,
    RevealedClarificationOut,
@@ -81,6 +82,7 @@ interface Record_ {
    hintsGiven: Map<Position, number>;
    problem: FakeProblem;
    allowanceConsumed: boolean;
+   evaluationResult: EvaluationResultOut | null;
 }
 
 interface AiConsent {
@@ -272,6 +274,7 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
          revealed: [],
          hintsGiven: new Map(),
          allowanceConsumed: false,
+         evaluationResult: null,
          attempt: {
             id,
             content_id: problem.contentId,
@@ -481,6 +484,63 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
       };
    };
 
+   const evaluationResult = (record: Record_): EvaluationResultOut => {
+      const used = retries.get(record.attempt.id) ?? 0;
+      const reasoning = {
+         states_choice: "present" as const,
+         links_to_requirement_or_assumption: "present" as const,
+         names_alternative: "partial" as const,
+         states_trade_off_cost: "partial" as const,
+         addresses_failure_or_operation: "not_applicable" as const,
+         adapts_to_changed_constraint: "not_applicable" as const,
+      };
+      const assessed = {
+         dimension_id: "rubric-framing",
+         status: "assessed" as const,
+         level: "clearly_shown" as const,
+         reasoning,
+         evidence: [{ source_id: "stage:frame/restate_task", quote: "Synthetic learner evidence", alias: null }],
+         open_questions: [],
+         comment: "The framing states a concrete design choice and ties it to the prompt.",
+      };
+      const unassessable = {
+         dimension_id: "rubric-architecture",
+         status: "unassessable" as const,
+         level: null,
+         reasoning: {
+            states_choice: "not_applicable" as const,
+            links_to_requirement_or_assumption: "not_applicable" as const,
+            names_alternative: "not_applicable" as const,
+            states_trade_off_cost: "not_applicable" as const,
+            addresses_failure_or_operation: "not_applicable" as const,
+            adapts_to_changed_constraint: "not_applicable" as const,
+         },
+         evidence: [],
+         open_questions: [],
+         comment: "We could not assess this dimension this time. Nothing was held against you.",
+      };
+      const ambiguous = (dimensionId: string) => ({
+         dimension_id: dimensionId,
+         status: "ambiguous" as const,
+         level: null,
+         reasoning,
+         evidence: [],
+         open_questions: ["Which requirement most constrained this choice?"],
+         comment: "The submission gestures at this dimension, but the evidence is not specific enough to assess it confidently.",
+      });
+      return {
+         feedback_id: `60000000-0000-4000-8000-${record.attempt.id.slice(-12)}`,
+         generation: used + 1,
+         completeness: evaluationOutcome === "partial" ? "partial" : "complete",
+         rubric_version: "synthetic-rubric-v1",
+         dimensions: evaluationOutcome === "partial" ? [assessed, unassessable, ambiguous("rubric-reliability"), ambiguous("rubric-tradeoffs")] : [assessed, ambiguous("rubric-architecture"), ambiguous("rubric-reliability"), ambiguous("rubric-tradeoffs")],
+         overall: {
+            strengths: ["The submission makes a concrete framing choice."],
+            next_steps: ["Name the strongest alternative and its cost."],
+         },
+      };
+   };
+
    api.script("submit_attempt", (request) => {
       const record = find(request);
       if (!record) return notFound();
@@ -516,10 +576,17 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
          } else {
             consumeAllowance(record);
             record.attempt.evaluation = evaluationOut(record, "completed");
+            record.evaluationResult = evaluationResult(record);
             record.attempt.status = "evaluated";
          }
       }
       return { status: record.attempt.evaluation.state === "queued" || record.attempt.evaluation.state === "waiting_for_capacity" || record.attempt.evaluation.state === "running" ? 202 : 200, body: record.attempt.evaluation };
+   });
+
+   api.script("get_evaluation_result", (request) => {
+      const record = find(request);
+      if (!record || !record.evaluationResult) return notFound();
+      return { status: 200, body: record.evaluationResult };
    });
 
    api.script("retry_evaluation", (request) => {
@@ -582,6 +649,11 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
       },
       transcript(id: string) {
          return [...records.get(id)!.transcript];
+      },
+      /** Put a completed evaluation result into a hand-arranged terminal attempt state. */
+      seedEvaluationResult(id: string) {
+         const record = records.get(id)!;
+         record.evaluationResult = evaluationResult(record);
       },
       /** The requests of one route, in order. */
       calls(route: FakeRequest["route"]) {

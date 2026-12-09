@@ -313,6 +313,14 @@ describe("submitting and the evaluation lifecycle", () => {
 
       await waitFor(() => expect(screen.getByText("Evaluation complete")).toBeInTheDocument(), { timeout: 6000 });
       expect(rig.store.records.get(rig.id)!.attempt.status).toBe("evaluated");
+      expect(await screen.findByText("AI feedback")).toBeInTheDocument();
+      expect(screen.getByText(/Generation 1 · Complete result/)).toBeInTheDocument();
+      expect(screen.getByText("The submission makes a concrete framing choice.")).toBeInTheDocument();
+      expect(screen.getByText("Name the strongest alternative and its cost.")).toBeInTheDocument();
+      expect(screen.getByText("Framing")).toBeInTheDocument();
+      expect(screen.getByText("Evidence from your work")).toBeInTheDocument();
+      expect(screen.getByText("Synthetic learner evidence")).toBeInTheDocument();
+      expect(screen.queryByText(/score|grade|rating/i)).not.toBeInTheDocument();
    });
 
    it("retries a failed evaluation with one idempotent operation", async () => {
@@ -344,15 +352,86 @@ describe("submitting and the evaluation lifecycle", () => {
       expect(record.attempt.evaluation?.state).toBe("queued");
    });
 
-   it("offers retry for a partial evaluation without inventing a result body", async () => {
-      const rig = await seedAi();
+   it("keeps the latest partial result readable while its retry runs", async () => {
+      const rig = await seedAi({ evaluation: "partial" });
       const record = rig.store.records.get(rig.id)!;
       record.attempt.status = "evaluated";
       record.attempt.evaluation = evaluation("completed", true);
+      rig.store.seedEvaluationResult(rig.id);
       renderAttempt(rig);
+      expect(await screen.findByText("AI feedback")).toBeInTheDocument();
+      expect(screen.getByText(/Partial result/)).toBeInTheDocument();
+      expect(screen.getByText("Not assessable this time")).toBeInTheDocument();
+      expect(screen.getByText("We could not assess this dimension this time. Nothing was held against you.")).toBeInTheDocument();
       fireEvent.click(await screen.findByRole("button", { name: /Retry evaluation/ }));
       expect(await screen.findByText("Evaluating your submission")).toBeInTheDocument();
+      expect(screen.getByText("AI feedback")).toBeInTheDocument();
       expect(screen.queryByText(/score|grade|rating/i)).not.toBeInTheDocument();
+   });
+
+   it("labels evidence sources without exposing internal source ids", async () => {
+      const rig = await seedAi();
+      const record = rig.store.records.get(rig.id)!;
+      record.attempt.status = "evaluated";
+      record.attempt.evaluation = evaluation("completed");
+      rig.store.seedEvaluationResult(rig.id);
+      const result = record.evaluationResult!;
+      result.dimensions[0].evidence = [
+         { source_id: "stage:frame/restate_task", quote: "Stage evidence", alias: null },
+         { source_id: "node:n_api#explanation", quote: "Node evidence", alias: null },
+         { source_id: "node:n_store#label", quote: "Aliased node evidence", alias: "N2" },
+         { source_id: "event:50000000-0000-4000-8000-000000000001", quote: "Interview evidence", alias: null },
+      ];
+      renderAttempt(rig);
+      expect(await screen.findByText("Frame · Restate the task")).toBeInTheDocument();
+      expect(screen.getByText("Diagram component")).toBeInTheDocument();
+      expect(screen.getByText("N2")).toBeInTheDocument();
+      expect(screen.getByText("Your interview answer")).toBeInTheDocument();
+      expect(screen.queryByText(/stage:frame|node:n_|event:50000000/)).not.toBeInTheDocument();
+   });
+
+   it.each(["queued", "failed"] as const)("shows an earlier result on a fresh render while the latest retry is %s", async (state) => {
+      const rig = await seedAi({ evaluation: "partial" });
+      const record = rig.store.records.get(rig.id)!;
+      record.attempt.status = state === "queued" ? "evaluating" : "evaluation_failed";
+      record.attempt.evaluation = evaluation(state);
+      rig.store.seedEvaluationResult(rig.id);
+      renderAttempt(rig);
+      expect(await screen.findByText("AI feedback")).toBeInTheDocument();
+      expect(screen.getByText(/Partial result/)).toBeInTheDocument();
+      expect(rig.store.calls("get_evaluation_result")).toHaveLength(1);
+   });
+
+   it("treats a missing evaluation result as nothing to show yet", async () => {
+      const rig = await seedAi({ evaluation: "failed" });
+      const record = rig.store.records.get(rig.id)!;
+      record.attempt.status = "evaluation_failed";
+      record.attempt.evaluation = evaluation("failed");
+      renderAttempt(rig);
+      await waitFor(() => expect(rig.store.calls("get_evaluation_result")).toHaveLength(1));
+      await settle();
+      expect(screen.queryByText("AI feedback")).not.toBeInTheDocument();
+      expect(screen.queryByText(/We could not load the evaluation result/)).not.toBeInTheDocument();
+   });
+
+   it("retries loading the result without starting another evaluation", async () => {
+      const rig = await seedAi();
+      const record = rig.store.records.get(rig.id)!;
+      record.attempt.status = "evaluated";
+      record.attempt.evaluation = evaluation("completed");
+      rig.store.seedEvaluationResult(rig.id);
+      let calls = 0;
+      rig.api.script("get_evaluation_result", () => {
+         calls += 1;
+         if (calls === 1) return { status: 503, body: { detail: "synthetic outage", code: "internal_error" } };
+         return { status: 200, body: record.evaluationResult };
+      });
+      renderAttempt(rig);
+      expect(await screen.findByText(/We could not load the evaluation result/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Try loading feedback again" }));
+      expect(await screen.findByText("AI feedback")).toBeInTheDocument();
+      expect(calls).toBe(2);
+      expect(rig.store.calls("retry_evaluation")).toHaveLength(0);
    });
 
    it("keeps an unsaved self-review note when a retried evaluation completes in the background", async () => {

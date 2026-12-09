@@ -43,7 +43,7 @@ export type M1RouteId =
    | "post_consent"
    | "withdraw_consent";
 
-export type M2RouteId = "stage_check" | "get_evaluation" | "retry_evaluation" | "close_evaluation";
+export type M2RouteId = "stage_check" | "get_evaluation" | "get_evaluation_result" | "retry_evaluation" | "close_evaluation";
 export type RouteId = M1RouteId | M2RouteId;
 
 export interface RouteDef {
@@ -97,6 +97,7 @@ export const M1_ROUTES: readonly RouteDef[] = [
 export const M2_ROUTES: readonly RouteDef[] = [
    route("stage_check", "POST", `${A}/stages/{position}/check`, null, "CheckOut", 200, true),
    route("get_evaluation", "GET", `${A}/evaluation`, null, "EvaluationOut"),
+   route("get_evaluation_result", "GET", `${A}/evaluation/result`, null, "EvaluationResultOut"),
    route("retry_evaluation", "POST", `${A}/evaluation/retry`, null, "EvaluationOut", 202, true),
    route("close_evaluation", "POST", `${A}/evaluation/close`, null, "AttemptOut"),
 ];
