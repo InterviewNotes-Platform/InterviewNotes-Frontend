@@ -59,7 +59,6 @@ function dimensionName(id: string): string {
 
 function resultFailure(result: PracticeResult<unknown>): ResultState {
    if (result.status === "unauthenticated") return { kind: "failed", message: "Your session has ended. Sign in again to read the evaluation.", retryable: false };
-   if (result.status === "notFound") return { kind: "failed", message: "This evaluation result is not available now. Your submitted work is safe.", retryable: false };
    if (result.status === "failed" && result.code === "content_withdrawn") return { kind: "failed", message: "This Problem has been withdrawn, so its evaluation result is no longer shown. Your submitted work is safe.", retryable: false };
    return { kind: "failed", message: "We could not load the evaluation result. Your submitted work is safe.", retryable: true };
 }
@@ -225,14 +224,15 @@ export function EvaluationPanel({ attemptId, initial, onChanged }: { attemptId: 
    }, [client, signal, attemptId, evaluation, pollRound]);
 
    useEffect(() => {
-      if (!evaluation || evaluation.state !== "completed" || !evaluation.feedback_id) return;
-      const key = `${evaluation.feedback_id}:${evaluation.updated_at}`;
+      if (!evaluation) return;
+      const key = `${attemptId}:${evaluation.feedback_id ?? "latest"}`;
       if (requestedResult.current === key) return;
       requestedResult.current = key;
       setResultState({ kind: "loading" });
       void client.getEvaluationResult(attemptId, { signal }).then((result) => {
-         if (signal.aborted) return;
+         if (signal.aborted || requestedResult.current !== key) return;
          if (result.status === "ok") setResultState({ kind: "ready", data: result.data });
+         else if (result.status === "notFound") setResultState({ kind: "idle" });
          else setResultState(resultFailure(result));
       });
    }, [client, signal, attemptId, evaluation, resultRound]);
@@ -322,9 +322,9 @@ export function EvaluationPanel({ attemptId, initial, onChanged }: { attemptId: 
                {note}
             </p>
          ) : null}
-         {evaluation.state === "completed" || resultState.kind === "ready" ? (
+         {evaluation.state === "completed" || resultState.kind === "ready" || resultState.kind === "failed" ? (
             <div className="mt-4">
-               {resultState.kind === "loading" || resultState.kind === "idle" ? (
+               {resultState.kind === "idle" ? null : resultState.kind === "loading" ? (
                   <p role="status" className="m-0 border-t border-border pt-4 text-body text-muted-foreground">
                      Loading AI feedback…
                   </p>

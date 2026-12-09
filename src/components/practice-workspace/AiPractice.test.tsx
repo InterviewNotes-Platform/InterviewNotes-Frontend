@@ -390,6 +390,30 @@ describe("submitting and the evaluation lifecycle", () => {
       expect(screen.queryByText(/stage:frame|node:n_|event:50000000/)).not.toBeInTheDocument();
    });
 
+   it.each(["queued", "failed"] as const)("shows an earlier result on a fresh render while the latest retry is %s", async (state) => {
+      const rig = await seedAi({ evaluation: "partial" });
+      const record = rig.store.records.get(rig.id)!;
+      record.attempt.status = state === "queued" ? "evaluating" : "evaluation_failed";
+      record.attempt.evaluation = evaluation(state);
+      rig.store.seedEvaluationResult(rig.id);
+      renderAttempt(rig);
+      expect(await screen.findByText("AI feedback")).toBeInTheDocument();
+      expect(screen.getByText(/Partial result/)).toBeInTheDocument();
+      expect(rig.store.calls("get_evaluation_result")).toHaveLength(1);
+   });
+
+   it("treats a missing evaluation result as nothing to show yet", async () => {
+      const rig = await seedAi({ evaluation: "failed" });
+      const record = rig.store.records.get(rig.id)!;
+      record.attempt.status = "evaluation_failed";
+      record.attempt.evaluation = evaluation("failed");
+      renderAttempt(rig);
+      await waitFor(() => expect(rig.store.calls("get_evaluation_result")).toHaveLength(1));
+      await settle();
+      expect(screen.queryByText("AI feedback")).not.toBeInTheDocument();
+      expect(screen.queryByText(/We could not load the evaluation result/)).not.toBeInTheDocument();
+   });
+
    it("retries loading the result without starting another evaluation", async () => {
       const rig = await seedAi();
       const record = rig.store.records.get(rig.id)!;
