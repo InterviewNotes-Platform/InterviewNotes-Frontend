@@ -369,6 +369,27 @@ describe("submitting and the evaluation lifecycle", () => {
       expect(screen.queryByText(/score|grade|rating/i)).not.toBeInTheDocument();
    });
 
+   it("labels evidence sources without exposing internal source ids", async () => {
+      const rig = await seedAi();
+      const record = rig.store.records.get(rig.id)!;
+      record.attempt.status = "evaluated";
+      record.attempt.evaluation = evaluation("completed");
+      rig.store.seedEvaluationResult(rig.id);
+      const result = record.evaluationResult!;
+      result.dimensions[0].evidence = [
+         { source_id: "stage:frame/restate_task", quote: "Stage evidence", alias: null },
+         { source_id: "node:n_api#explanation", quote: "Node evidence", alias: null },
+         { source_id: "node:n_store#label", quote: "Aliased node evidence", alias: "N2" },
+         { source_id: "event:50000000-0000-4000-8000-000000000001", quote: "Interview evidence", alias: null },
+      ];
+      renderAttempt(rig);
+      expect(await screen.findByText("Frame · Restate the task")).toBeInTheDocument();
+      expect(screen.getByText("Diagram component")).toBeInTheDocument();
+      expect(screen.getByText("N2")).toBeInTheDocument();
+      expect(screen.getByText("Your interview answer")).toBeInTheDocument();
+      expect(screen.queryByText(/stage:frame|node:n_|event:50000000/)).not.toBeInTheDocument();
+   });
+
    it("retries loading the result without starting another evaluation", async () => {
       const rig = await seedAi();
       const record = rig.store.records.get(rig.id)!;

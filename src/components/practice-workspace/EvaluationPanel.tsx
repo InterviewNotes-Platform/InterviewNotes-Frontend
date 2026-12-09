@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { newIdempotencyKey, type PracticeResult } from "@/lib/practice-workspace/client";
 import { AI_BUSY_MESSAGE, quotaMessage } from "@/lib/practice-workspace/aiRefusalCopy";
-import type { EvaluationDimensionOut, EvaluationOut, EvaluationResultOut, EvaluationSignal } from "@/lib/practice-workspace/types";
+import type { EvaluationDimensionOut, EvaluationEvidenceOut, EvaluationOut, EvaluationResultOut, EvaluationSignal } from "@/lib/practice-workspace/types";
+import { isKnownPosition, OTHER_NOTES_LABEL, STAGE_COPY, stageFields } from "@/lib/practice-workspace/stages";
 import { usePracticeSession } from "./practiceSession";
 
 const ERROR_COPY: Record<string, string> = {
@@ -67,6 +68,27 @@ function statusLabel(dimension: EvaluationDimensionOut): string {
    if (dimension.status === "unassessable") return "Not assessable this time";
    if (dimension.status === "ambiguous") return "Ambiguous";
    return dimension.level ? LEVEL_NAME[dimension.level] : "Assessed";
+}
+
+function evidenceSourceLabel(item: EvaluationEvidenceOut): string {
+   if (item.alias) return item.alias;
+   const source = item.source_id;
+   if (source.startsWith("stage:")) {
+      const rest = source.slice("stage:".length);
+      const slash = rest.indexOf("/");
+      const position = slash < 0 ? rest : rest.slice(0, slash);
+      const field = slash < 0 ? "" : rest.slice(slash + 1);
+      if (isKnownPosition(position)) {
+         const label = stageFields(position).find((candidate) => candidate.key === field)?.label ?? OTHER_NOTES_LABEL;
+         return `${STAGE_COPY[position].label} · ${label}`;
+      }
+      return "Your written answer";
+   }
+   if (source.startsWith("node:")) return "Diagram component";
+   if (source.startsWith("edge:")) return "Diagram connection";
+   if (source.startsWith("boundary:")) return "Diagram boundary";
+   if (source.startsWith("event:")) return "Your interview answer";
+   return "Your submitted work";
 }
 
 function ResultBody({ result }: { result: EvaluationResultOut }) {
@@ -132,7 +154,7 @@ function ResultBody({ result }: { result: EvaluationResultOut }) {
                            {dimension.evidence.map((item, index) => (
                               <li key={`${item.source_id}:${index}`} className="list-none border-l-2 border-border pl-3">
                                  <q className="whitespace-pre-wrap">{item.quote}</q>
-                                 <span className="block break-all text-supporting text-muted-foreground">{item.alias ?? item.source_id}</span>
+                                 <span className="block break-all text-supporting text-muted-foreground">{evidenceSourceLabel(item)}</span>
                               </li>
                            ))}
                         </ul>
