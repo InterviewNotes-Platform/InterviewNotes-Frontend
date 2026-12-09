@@ -54,6 +54,8 @@ describe("billing client", () => {
          [409, { code: "subscription_active" }, { status: "refused", code: "subscription_active" }],
          [409, { code: "manual_grant_exists" }, { status: "refused", code: "manual_grant_exists" }],
          [409, { code: "payment_pending" }, { status: "refused", code: "payment_pending" }],
+         [409, { code: "transition_not_available", required: "upgrade" }, { status: "refused", code: "transition_not_available", required: "upgrade" }],
+         [409, { code: "subscription_not_resumable" }, { status: "refused", code: "subscription_not_resumable" }],
          [422, { code: "validation_error" }, { status: "refused", code: "validation_error" }],
          [429, { code: "billing_rate_limited", retry_after_seconds: 7 }, { status: "refused", code: "billing_rate_limited", retryAfterSeconds: 7 }],
          [429, { code: "billing_rate_limited", retry_after_seconds: 0 }, { status: "refused", code: "billing_rate_limited" }],
@@ -104,6 +106,19 @@ describe("billing client", () => {
       for (const body of [{ portal_url: "https://evil.example/session" }, { portal_url: "https://checkout.stripe.com/session" }, { portal_url: 1 }]) {
          expect(await setup(() => json(200, body)).client.startPortal()).toEqual({ status: "unavailable", cause: "malformed" });
       }
+   });
+
+   it("passes an explicit transition intent to checkout", async () => {
+      const { client, fetchMock } = setup(() => json(200, { checkout_url: "https://checkout.stripe.com/c/pay/cs_test_2" }));
+      expect(await client.startCheckout("lifetime", "upgrade")).toEqual({ status: "ok", data: { checkoutUrl: "https://checkout.stripe.com/c/pay/cs_test_2" } });
+      expect(fetchMock.mock.calls[0][1]?.body).toBe('{"plan":"lifetime","intent":"upgrade"}');
+   });
+
+   it("posts no body to resume Annual renewal and parses the updated status", async () => {
+      const resumed = setup(() => json(200, { ...STATUS, premium: true, source: "stripe", plan: "annual", state: "active", renews: true }));
+      expect(await resumed.client.resumeRenewal()).toEqual({ status: "ok", data: { ...STATUS, premium: true, source: "stripe", plan: "annual", state: "active", renews: true } });
+      expect(resumed.fetchMock.mock.calls[0][0]).toBe("https://api.example.com/me/billing/subscription/resume");
+      expect(resumed.fetchMock.mock.calls[0][1]).toMatchObject({ method: "POST", body: undefined });
    });
 
    it("gets the minimal billing export and treats an incomplete export as malformed", async () => {

@@ -1,5 +1,5 @@
 import { safeCheckoutUrl, safePortalUrl } from "./checkout-url";
-import type { BillingExport, BillingPurchaseHistory, BillingResult, BillingStatus, CheckoutRefusal, PlanKey } from "./types";
+import type { BillingExport, BillingPurchaseHistory, BillingResult, BillingStatus, CheckoutIntent, CheckoutRefusal, PlanKey } from "./types";
 
 export const BILLING_TIMEOUT_MS = 30_000;
 
@@ -15,7 +15,7 @@ export interface BillingClientConfig {
 const SOURCES = ["none", "manual", "stripe"];
 const PLAN_VALUES = ["manual", "annual", "three_year", "lifetime"];
 const STATES = ["none", "pending", "failed", "active", "canceling", "past_due", "expired", "refunded", "manual"];
-const REFUSALS = ["billing_disabled", "already_entitled", "subscription_active", "validation_error", "billing_unavailable", "manual_grant_exists", "payment_pending", "billing_rate_limited"];
+const REFUSALS = ["billing_disabled", "already_entitled", "subscription_active", "subscription_not_resumable", "transition_not_available", "validation_error", "billing_unavailable", "manual_grant_exists", "payment_pending", "billing_rate_limited"];
 const SESSION_ID = /^cs_(test|live)_[A-Za-z0-9]+$/;
 const PAID_PLANS = ["annual", "three_year", "lifetime"];
 const PURCHASE_STATUSES = ["creating", "open", "expired", "processing", "failed", "fulfilled"];
@@ -124,9 +124,11 @@ export function createBillingClient(config: BillingClientConfig) {
          const code = isRecord(json) && REFUSALS.includes(json.code as string) ? (json.code as CheckoutRefusal) : "unknown";
          if (response.status === 503) return { status: "unavailable", cause: "upstream" };
          const retry = isRecord(json) ? json.retry_after_seconds : null;
+         const required: CheckoutIntent | undefined = isRecord(json) && (json.required === "purchase" || json.required === "upgrade" || json.required === "renewal") ? json.required : undefined;
+         const refusal = { status: "refused" as const, code, ...(required ? { required } : {}) };
          return typeof retry === "number" && Number.isInteger(retry) && retry >= 1
-            ? { status: "refused", code, retryAfterSeconds: retry }
-            : { status: "refused", code };
+            ? { ...refusal, retryAfterSeconds: retry }
+            : refusal;
       }
       if (!response.ok) return { status: "unavailable", cause: "upstream" };
       const data = read(json);
@@ -137,8 +139,8 @@ export function createBillingClient(config: BillingClientConfig) {
 
    return {
       /** Asks the backend to create the hosted session for a plan key. Resolves only a URL that passed `safeCheckoutUrl`. */
-      startCheckout: (plan: PlanKey): Promise<BillingResult<{ checkoutUrl: string }>> =>
-         call("POST", "/checkout", { plan }, (json) => {
+      startCheckout: (plan: PlanKey, intent: CheckoutIntent = "purchase"): Promise<BillingResult<{ checkoutUrl: string }>> =>
+         call("POST", "/checkout", intent === "purchase" ? { plan } : { plan, intent }, (json) => {
             const url = isRecord(json) ? safeCheckoutUrl(json.checkout_url) : null;
             return url ? { checkoutUrl: url } : null;
          }),
@@ -151,6 +153,8 @@ export function createBillingClient(config: BillingClientConfig) {
       /** Asks the backend to verify the returned session with Stripe. The id selects what the backend checks; it proves nothing. */
       confirm: (sessionId: string): Promise<BillingResult<BillingStatus>> => call("POST", "/checkout/confirm", { session_id: sessionId }, status),
       getStatus: (): Promise<BillingResult<BillingStatus>> => call("GET", "/status", undefined, status),
+      /** Clears a scheduled Annual end-of-period cancellation. No new payment is created. */
+      resumeRenewal: (): Promise<BillingResult<BillingStatus>> => call("POST", "/subscription/resume", undefined, status),
       getExport: (): Promise<BillingResult<BillingExport>> => call("GET", "/export", undefined, (json) => (isBillingExport(json) ? json : null)),
    };
 }

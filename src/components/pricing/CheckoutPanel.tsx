@@ -14,7 +14,7 @@ type View =
    | { kind: "idle" }
    | { kind: "starting" }
    | { kind: "redirecting" }
-   | { kind: "failed"; reason: "signIn" | "disabled" | "entitled" | "subscription" | "manual" | "pending" | "rateLimited" | "unavailable" | "ambiguous" | "invalid" | "notConfigured"; retryAfterSeconds?: number };
+   | { kind: "failed"; reason: "signIn" | "disabled" | "entitled" | "subscription" | "manual" | "pending" | "transition" | "rateLimited" | "unavailable" | "ambiguous" | "invalid" | "notConfigured"; retryAfterSeconds?: number };
 
 interface Props {
    apiUrl: string | null;
@@ -100,7 +100,7 @@ function reasonOf(result: Awaited<ReturnType<BillingClient["startCheckout"]>>): 
       case "unauthenticated":
          return "signIn";
       case "refused":
-         return result.code === "billing_disabled" ? "disabled" : result.code === "already_entitled" ? "entitled" : result.code === "subscription_active" ? "subscription" : result.code === "manual_grant_exists" ? "manual" : result.code === "payment_pending" ? "pending" : result.code === "billing_rate_limited" ? "rateLimited" : "unavailable";
+         return result.code === "billing_disabled" ? "disabled" : result.code === "already_entitled" ? "entitled" : result.code === "subscription_active" ? "subscription" : result.code === "manual_grant_exists" ? "manual" : result.code === "payment_pending" ? "pending" : result.code === "transition_not_available" ? "transition" : result.code === "billing_rate_limited" ? "rateLimited" : "unavailable";
       case "unavailable":
          return result.cause === "timeout" || result.cause === "transport" ? "ambiguous" : result.cause === "malformed" ? "invalid" : "unavailable";
       default:
@@ -121,6 +121,7 @@ function Actions({ view }: { view: View }) {
    if (view.kind !== "failed") return null;
    if (view.reason === "signIn") return <Link href="/login?redirect=%2Fpricing" className={linkClass}>Sign in</Link>;
    if (view.reason === "entitled" || view.reason === "subscription") return <Link href={TRACKS_ENTRY} className={linkClass}>Browse the Tracks</Link>;
+   if (view.reason === "transition") return <Link href="/account/billing" className={linkClass}>Go to Billing</Link>;
    if (view.reason === "ambiguous") return <Link href="/pricing/return" className={linkClass}>Check my Premium status</Link>;
    return null;
 }
