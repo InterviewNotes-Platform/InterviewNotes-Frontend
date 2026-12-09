@@ -347,6 +347,12 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(screen.getAllByText(/the answer includes an outcome or measurement/).length).toBeGreaterThan(0);
       expect(await screen.findByText("Saved feedback")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Save this feedback" })).toBeNull();
+      if (sessions.status !== "ok") throw new Error("practice session listing failed");
+      const persisted = await direct.getPracticeSession(sessions.data[0].id);
+      expect(persisted.status).toBe("ok");
+      if (persisted.status !== "ok") throw new Error("practice session read failed");
+      expect(persisted.data.debrief?.turns_covered).toBe(1);
+      const persistedVersion = persisted.data.version;
 
       fireEvent.change(screen.getByLabelText("Experience for saved facts"), { target: { value: "exp-sample-migration" } });
       const buttons = screen.getAllByRole("button", { name: "Save as suggestion" });
@@ -358,6 +364,9 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await waitFor(() => expect(screen.queryByText("Generated feedback")).toBeNull());
       expect(screen.getByText("Saved feedback")).toBeInTheDocument();
       expect(api.snapshot().claims.filter((claim) => claim.provenance === "debrief")).toHaveLength(1);
+      const replayed = await direct.getPracticeSession(sessions.data[0].id);
+      expect(replayed.status).toBe("ok");
+      if (replayed.status === "ok") expect(replayed.data.version).toBe(persistedVersion);
 
       await click(screen.getByRole("button", { name: "Delete…" }));
       await click(screen.getByRole("button", { name: "Delete session" }));
