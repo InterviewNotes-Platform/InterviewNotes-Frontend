@@ -203,6 +203,7 @@ function SessionDetail({
    const [confirmDelete, setConfirmDelete] = useState(false);
    const selectedQuestion = useMemo(() => questions.find((q) => `${q.content_id}/${q.question_id}` === questionKey) ?? null, [questions, questionKey]);
    const draftSaved = Boolean(draft && session.debrief && JSON.stringify(session.debrief.strengths) === JSON.stringify(draft.strengths) && JSON.stringify(session.debrief.missing) === JSON.stringify(draft.missing));
+   const debriefCurrent = session.debrief?.turns_covered === session.turns.length;
    const canAdd = prompt.trim().length > 0 && answer.trim().length > 0 && session.turns.length < MAX_TURNS && !actions.busy && !aiPending;
    const experiences = graph.experiences.filter((experience) => experience.status === "active");
 
@@ -410,10 +411,10 @@ function SessionDetail({
             <div className="flex flex-wrap items-start justify-between gap-3">
                <div className="space-y-1">
                   <h3 id="bv2-debrief" className="text-h4 font-semibold">Debrief</h3>
-                  <p className="text-muted-foreground text-sm">The AI action reads only these transcripts in this request. Coaching feedback is stored with this session; suggested facts are not stored with it.</p>
+                  <p className="text-muted-foreground text-sm">The AI action reads only these transcripts in this request. Coaching feedback is stored with this session; suggested facts are not stored with it, and replaying saved feedback does not recreate them.</p>
                </div>
-               <Button type="button" variant="outline" size="sm" disabled={!session.turns.length || aiPending || actions.busy} onClick={() => void debrief()}>
-                  {aiPending ? "Writing…" : draft || session.debrief ? "Refresh feedback" : "Get feedback"}
+               <Button type="button" variant="outline" size="sm" disabled={!session.turns.length || debriefCurrent || aiPending || actions.busy} onClick={() => void debrief()}>
+                  {aiPending ? "Writing…" : debriefCurrent ? "Feedback up to date" : draft || session.debrief ? "Refresh feedback" : "Get feedback"}
                </Button>
             </div>
             {aiError ? <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm">{aiError}</p> : null}

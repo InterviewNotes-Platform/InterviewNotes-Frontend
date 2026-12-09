@@ -360,10 +360,12 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(api.snapshot().claims.find((claim) => claim.provenance === "debrief")).toMatchObject({ status: "suggested", confirmed_at: null, experience_id: "exp-sample-migration" });
       expect(screen.getByRole("button", { name: "Saved" })).toBeDisabled();
 
-      await click(screen.getByRole("button", { name: "Refresh feedback" }));
-      await waitFor(() => expect(screen.queryByText("Generated feedback")).toBeNull());
-      expect(screen.getByText("Saved feedback")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Feedback up to date" })).toBeDisabled();
+      expect(screen.getByText(/replaying saved feedback does not recreate them/)).toBeInTheDocument();
       expect(api.snapshot().claims.filter((claim) => claim.provenance === "debrief")).toHaveLength(1);
+      const replay = await direct.ai.mockDebrief({ turns: persisted.data.turns, session_id: persisted.data.id });
+      expect(replay.status).toBe("ok");
+      if (replay.status === "ok") expect(replay.data.suggested_claims).toEqual([]);
       const replayed = await direct.getPracticeSession(sessions.data[0].id);
       expect(replayed.status).toBe("ok");
       if (replayed.status === "ok") expect(replayed.data.version).toBe(persistedVersion);
