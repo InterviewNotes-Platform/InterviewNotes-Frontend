@@ -59,6 +59,52 @@ export interface EvaluationOut {
    updated_at: string;
 }
 
+export type EvaluationSignal = "present" | "partial" | "absent" | "not_applicable";
+export type EvaluationLevel = "not_yet_shown" | "partly_shown" | "clearly_shown";
+
+/** M2: the validated reasoning signals of one final-evaluation dimension; never a numeric score. */
+export interface EvaluationReasoningOut {
+   states_choice: EvaluationSignal;
+   links_to_requirement_or_assumption: EvaluationSignal;
+   names_alternative: EvaluationSignal;
+   states_trade_off_cost: EvaluationSignal;
+   addresses_failure_or_operation: EvaluationSignal;
+   adapts_to_changed_constraint: EvaluationSignal;
+}
+
+/** M2: one exact learner-text quote the server validated against the immutable submission snapshot. */
+export interface EvaluationEvidenceOut {
+   source_id: string;
+   quote: string;
+   alias: string | null;
+}
+
+/** M2: the learner-visible validated result of one rubric dimension. */
+export interface EvaluationDimensionOut {
+   dimension_id: string;
+   status: "assessed" | "ambiguous" | "unassessable";
+   level: EvaluationLevel | null;
+   reasoning: EvaluationReasoningOut;
+   evidence: EvaluationEvidenceOut[];
+   open_questions: string[];
+   comment: string;
+}
+
+export interface EvaluationOverallOut {
+   strengths: string[];
+   next_steps: string[];
+}
+
+/** M2: the current final-evaluation result body frozen by technical-practice decisions.md section 6.39. */
+export interface EvaluationResultOut {
+   feedback_id: string;
+   generation: number;
+   completeness: "complete" | "partial";
+   rubric_version: string;
+   dimensions: EvaluationDimensionOut[];
+   overall: EvaluationOverallOut;
+}
+
 export interface AttemptOut {
    id: string;
    content_id: string;

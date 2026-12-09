@@ -14,7 +14,7 @@ import {
    type RouteDef,
    type RouteId,
 } from "./contract";
-import { isAssumption, isAttempt, isAttemptDetail, isAttemptListPage, isCheck, isClarificationReveal, isConsentOut, isConsentStatus, isDiagram, isEvaluation, isHint, isNudge, isReference, isSelfReview, isStageWork, isSubmit, isTurn } from "./guards";
+import { isAssumption, isAttempt, isAttemptDetail, isAttemptListPage, isCheck, isClarificationReveal, isConsentOut, isConsentStatus, isDiagram, isEvaluation, isEvaluationResult, isHint, isNudge, isReference, isSelfReview, isStageWork, isSubmit, isTurn } from "./guards";
 import type {
    AssumptionIn,
    AssumptionOut,
@@ -31,6 +31,7 @@ import type {
    CreateAttemptIn,
    CheckOut,
    EvaluationOut,
+   EvaluationResultOut,
    NudgeOut,
    DiagramOut,
    DiagramPutIn,
@@ -288,6 +289,7 @@ export function createPracticeClient(config: PracticeClientConfig) {
       stageCheck: (id: string, position: string, key: string, options: RequestOptions = {}) =>
          call<CheckOut>({ route: "stage_check", params: attempt(id, { position }), key, read: guarded(isCheck), ...options }),
       getEvaluation: (id: string, options: RequestOptions = {}) => call<EvaluationOut>({ route: "get_evaluation", params: attempt(id), read: guarded(isEvaluation), ...options }),
+      getEvaluationResult: (id: string, options: RequestOptions = {}) => call<EvaluationResultOut>({ route: "get_evaluation_result", params: attempt(id), read: guarded(isEvaluationResult), ...options }),
       retryEvaluation: (id: string, key: string, options: RequestOptions = {}) => call<EvaluationOut>({ route: "retry_evaluation", params: attempt(id), key, read: guarded(isEvaluation), ...options }),
       closeEvaluation: (id: string, options: RequestOptions = {}) => call<AttemptOut>({ route: "close_evaluation", params: attempt(id), read: guarded(isAttempt), ...options }),
 
