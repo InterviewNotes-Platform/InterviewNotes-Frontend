@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GENERAL_COMPETENCIES } from "@/lib/behavioral-v2/competencies";
 import { createBehavioralClient } from "@/lib/behavioral-v2/client";
 import { createFakeBehavioralApi } from "@/lib/behavioral-v2/fake";
@@ -56,6 +56,10 @@ const practiceDraftKeys = () => {
 };
 
 describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
+   beforeEach(() => {
+      window.history.replaceState(null, "", "/");
+   });
+
    it("captures, confirms, edits and rejects facts; nothing suggested counts until confirmed", async () => {
       const api = mount();
       await click(await screen.findByRole("button", { name: "Add an experience" }));
@@ -320,7 +324,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(window.location.search).toBe("?view=readiness");
    });
 
-   it("practices a text mock, saves feedback and posts a debrief fact only as a suggestion", async () => {
+   it("practices a text mock, persists debrief feedback and posts a debrief fact only as a suggestion", async () => {
       const api = mount(sampleGraph(), "fake", false, { textMockEnabled: true });
       await click(await screen.findByRole("tab", { name: /Text mock/ }));
       expect(screen.getByText("No mock sessions yet")).toBeInTheDocument();
@@ -340,9 +344,15 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
 
       await click(screen.getByRole("button", { name: "Get feedback" }));
       expect(await screen.findByText("Generated feedback")).toBeInTheDocument();
-      expect(screen.getByText(/the answer includes an outcome or measurement/)).toBeInTheDocument();
-      await click(screen.getByRole("button", { name: "Save this feedback" }));
+      expect(screen.getAllByText(/the answer includes an outcome or measurement/).length).toBeGreaterThan(0);
       expect(await screen.findByText("Saved feedback")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Save this feedback" })).toBeNull();
+      if (sessions.status !== "ok") throw new Error("practice session listing failed");
+      const persisted = await direct.getPracticeSession(sessions.data[0].id);
+      expect(persisted.status).toBe("ok");
+      if (persisted.status !== "ok") throw new Error("practice session read failed");
+      expect(persisted.data.debrief?.turns_covered).toBe(1);
+      const persistedVersion = persisted.data.version;
 
       fireEvent.change(screen.getByLabelText("Experience for saved facts"), { target: { value: "exp-sample-migration" } });
       const buttons = screen.getAllByRole("button", { name: "Save as suggestion" });
@@ -350,10 +360,15 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(api.snapshot().claims.find((claim) => claim.provenance === "debrief")).toMatchObject({ status: "suggested", confirmed_at: null, experience_id: "exp-sample-migration" });
       expect(screen.getByRole("button", { name: "Saved" })).toBeDisabled();
 
-      await click(screen.getByRole("button", { name: "Refresh feedback" }));
-      expect(await screen.findByText("Generated feedback")).toBeInTheDocument();
-      expect(screen.getAllByRole("button", { name: "Saved" })[0]).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Feedback up to date" })).toBeDisabled();
+      expect(screen.getByText(/replaying saved feedback does not recreate them/)).toBeInTheDocument();
       expect(api.snapshot().claims.filter((claim) => claim.provenance === "debrief")).toHaveLength(1);
+      const replay = await direct.ai.mockDebrief({ turns: persisted.data.turns, session_id: persisted.data.id });
+      expect(replay.status).toBe("ok");
+      if (replay.status === "ok") expect(replay.data.suggested_claims).toEqual([]);
+      const replayed = await direct.getPracticeSession(sessions.data[0].id);
+      expect(replayed.status).toBe("ok");
+      if (replayed.status === "ok") expect(replayed.data.version).toBe(persistedVersion);
 
       await click(screen.getByRole("button", { name: "Delete…" }));
       await click(screen.getByRole("button", { name: "Delete session" }));
@@ -391,8 +406,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
 
       const second = renderWorkspace();
       await click(await screen.findByRole("tab", { name: /Text mock/ }));
-      await click(await screen.findByRole("button", { name: /Not started/ }));
-      expect(screen.getByLabelText(/^Prompt shown to you/)).toHaveValue("Draft prompt");
+      expect(await screen.findByLabelText(/^Prompt shown to you/)).toHaveValue("Draft prompt");
       expect(screen.getByLabelText(/Your answer/)).toHaveValue("Draft answer.");
 
       await click(screen.getByRole("button", { name: "Add answer" }));
@@ -401,6 +415,166 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(screen.getByLabelText(/Your answer/)).toHaveValue("");
       expect(window.sessionStorage.getItem(draftKey)).toBeNull();
       second.unmount();
+   });
+
+   it("resumes a text mock from its URL, restores an unsubmitted draft on refresh, and uses the server transcript after closure", async () => {
+      const api = createFakeBehavioralApi({ initial: sampleGraph() });
+      const direct = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const created = await direct.createPracticeSession({ mission_id: null, mode: "text", turns: [] });
+      if (created.status !== "ok") throw new Error("practice session creation failed");
+      const sessionId = created.data.id;
+      window.history.replaceState(null, "", `/prepare/behavioral?view=practice&practice_session=${sessionId}`);
+      const renderWorkspace = () =>
+         render(
+            <BehavioralWorkspace
+               source="fake"
+               apiUrl="http://fake.local"
+               competencies={competencies}
+               questions={questions}
+               textMockEnabled
+               initialView="practice"
+               initialPracticeSessionId={sessionId}
+               fetch={api.fetch}
+               getAccessToken={async () => "t"}
+            />,
+         );
+
+      const first = renderWorkspace();
+      expect(await screen.findByRole("heading", { name: "Text mock session" })).toBeInTheDocument();
+      expect(new URLSearchParams(window.location.search).get("practice_session")).toBe(sessionId);
+      type(screen.getByLabelText(/^Prompt shown to you/), "Draft prompt");
+      type(screen.getByLabelText(/Your answer/), "Draft answer.");
+      const draftKey = `interviewnotes.behavioral-v2.practice-draft.v1:${sessionId}:0`;
+      await vi.waitFor(() => expect(window.sessionStorage.getItem(draftKey)).toContain("Draft answer."));
+      first.unmount();
+
+      const second = renderWorkspace();
+      expect(await screen.findByLabelText(/^Prompt shown to you/)).toHaveValue("Draft prompt");
+      expect(screen.getByLabelText(/Your answer/)).toHaveValue("Draft answer.");
+
+      await click(screen.getByRole("button", { name: "Add answer" }));
+      expect(await screen.findByText("Draft answer.")).toBeInTheDocument();
+      second.unmount();
+      window.sessionStorage.clear();
+
+      const third = renderWorkspace();
+      expect(await screen.findByText("Draft answer.")).toBeInTheDocument();
+      expect(screen.getByLabelText(/^Prompt shown to you/)).toHaveValue("");
+      expect(screen.getByLabelText(/Your answer/)).toHaveValue("");
+      third.unmount();
+   });
+
+   it("keeps the currently selected mock rather than the original link when practice remounts", async () => {
+      const api = createFakeBehavioralApi({ initial: sampleGraph() });
+      const direct = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const firstSession = await direct.createPracticeSession({ mission_id: null, mode: "text", turns: [] });
+      const secondSession = await direct.createPracticeSession({
+         mission_id: null,
+         mode: "text",
+         turns: [{ prompt_snapshot: "Second prompt", transcript: "Second transcript" }],
+      });
+      if (firstSession.status !== "ok" || secondSession.status !== "ok") throw new Error("practice session creation failed");
+      window.history.replaceState(null, "", `/prepare/behavioral?view=practice&practice_session=${firstSession.data.id}`);
+      render(
+         <BehavioralWorkspace
+            source="fake"
+            apiUrl="http://fake.local"
+            competencies={competencies}
+            questions={questions}
+            textMockEnabled
+            initialView="practice"
+            initialPracticeSessionId={firstSession.data.id}
+            fetch={api.fetch}
+            getAccessToken={async () => "t"}
+         />,
+      );
+
+      expect(await screen.findByRole("heading", { name: "Text mock session" })).toBeInTheDocument();
+      await click(screen.getByRole("button", { name: "All sessions" }));
+      await click((await screen.findAllByRole("button", { name: /Open/ }))[0]);
+      expect(new URLSearchParams(window.location.search).get("practice_session")).toBe(secondSession.data.id);
+      expect(await screen.findByText("Second transcript")).toBeInTheDocument();
+
+      await click(screen.getByRole("tab", { name: /Timeline/ }));
+      await click(screen.getByRole("tab", { name: /Text mock/ }));
+      expect(await screen.findByText("Second transcript")).toBeInTheDocument();
+      expect(new URLSearchParams(window.location.search).get("practice_session")).toBe(secondSession.data.id);
+
+      await click(screen.getByRole("button", { name: "All sessions" }));
+      await click(screen.getByRole("tab", { name: /Timeline/ }));
+      await click(screen.getByRole("tab", { name: /Text mock/ }));
+      expect(await screen.findByLabelText("Text mock sessions")).toBeInTheDocument();
+      expect(screen.queryByText("Second transcript")).toBeNull();
+   });
+
+
+   it("does not recreate a deleted or unknown practice session from its URL", async () => {
+      const api = createFakeBehavioralApi({ initial: sampleGraph() });
+      window.history.replaceState(null, "", "/prepare/behavioral?view=practice&practice_session=00000000-0000-4000-8000-000000000000");
+      render(
+         <BehavioralWorkspace
+            source="fake"
+            apiUrl="http://fake.local"
+            competencies={competencies}
+            questions={questions}
+            textMockEnabled
+            initialView="practice"
+            initialPracticeSessionId="00000000-0000-4000-8000-000000000000"
+            fetch={api.fetch}
+            getAccessToken={async () => "t"}
+         />,
+      );
+
+      expect(await screen.findByText("No mock sessions yet")).toBeInTheDocument();
+      await vi.waitFor(() => expect(new URLSearchParams(window.location.search).get("practice_session")).toBeNull());
+      const direct = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const listed = await direct.listPracticeSessions();
+      expect(listed.status).toBe("ok");
+      if (listed.status === "ok") expect(listed.data).toHaveLength(0);
+   });
+
+   it("does not duplicate an answer when its save response is lost and the learner retries", async () => {
+      const api = createFakeBehavioralApi({ initial: sampleGraph() });
+      let dropped = false;
+      const droppingFetch: typeof fetch = async (input, init) => {
+         const response = await api.fetch(input, init);
+         if (!dropped && init?.method === "PATCH" && String(input).includes("/practice-sessions/")) {
+            dropped = true;
+            throw new TypeError("response lost");
+         }
+         return response;
+      };
+      render(
+         <BehavioralWorkspace
+            source="fake"
+            apiUrl="http://fake.local"
+            competencies={competencies}
+            questions={questions}
+            textMockEnabled
+            initialView="practice"
+            fetch={droppingFetch}
+            getAccessToken={async () => "t"}
+         />,
+      );
+
+      await click(await screen.findByRole("button", { name: "Start session" }));
+      type(screen.getByLabelText(/^Prompt shown to you/), "Lost response prompt");
+      type(screen.getByLabelText(/Your answer/), "Answer saved by the first attempt.");
+      await click(screen.getByRole("button", { name: "Add answer" }));
+      await vi.waitFor(() => expect(dropped).toBe(true));
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Add answer" })).toBeEnabled());
+
+      await click(screen.getByRole("button", { name: "Add answer" }));
+      expect(await screen.findByText("Answer saved by the first attempt.")).toBeInTheDocument();
+      expect(screen.getByLabelText(/^Prompt shown to you/)).toHaveValue("");
+      expect(screen.getByLabelText(/Your answer/)).toHaveValue("");
+
+      const direct = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const listed = await direct.listPracticeSessions();
+      expect(listed.status).toBe("ok");
+      if (listed.status !== "ok") throw new Error("practice session listing failed");
+      expect(listed.data[0].turns).toHaveLength(1);
+      expect(listed.data[0].turns[0]).toMatchObject({ prompt_snapshot: "Lost response prompt", transcript: "Answer saved by the first attempt." });
    });
 
    it("does not read or write answer drafts for voice-mode sessions", async () => {
@@ -442,8 +616,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
 
       const second = renderWorkspace();
       await click(await screen.findByRole("tab", { name: /Text mock/ }));
-      await click(await screen.findByRole("button", { name: /Not started/ }));
-      expect(screen.getByLabelText(/^Prompt shown to you/)).toHaveValue("");
+      expect(await screen.findByLabelText(/^Prompt shown to you/)).toHaveValue("");
       expect(screen.getByLabelText(/Your answer/)).toHaveValue("");
       second.unmount();
       window.sessionStorage.clear();

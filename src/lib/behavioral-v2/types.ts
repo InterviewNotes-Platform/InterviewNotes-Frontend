@@ -119,7 +119,7 @@ export type PracticeTurn = {
 };
 
 /** Coaching feedback only; suggested facts are never stored inside a session debrief. */
-export type PracticeDebrief = { strengths: string[]; missing: string[] };
+export type PracticeDebrief = { strengths: string[]; missing: string[]; turns_covered?: number };
 
 /** A text or voice mock session. Raw audio has no representation here; only edited transcript text can become a turn. */
 export type PracticeSession = {

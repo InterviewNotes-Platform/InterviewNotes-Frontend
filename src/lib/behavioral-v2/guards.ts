@@ -415,7 +415,7 @@ export function isPracticeSession(v: unknown): v is PracticeSession {
       Array.isArray(v.turns) &&
       v.turns.length <= 10 &&
       v.turns.every(isPracticeTurn) &&
-      (v.debrief === null || (isRecord(v.debrief) && isFeedback(v.debrief.strengths) && isFeedback(v.debrief.missing))) &&
+      (v.debrief === null || (isRecord(v.debrief) && isFeedback(v.debrief.strengths) && isFeedback(v.debrief.missing) && (v.debrief.turns_covered === undefined || (typeof v.debrief.turns_covered === "number" && Number.isInteger(v.debrief.turns_covered) && v.debrief.turns_covered >= 0 && v.debrief.turns_covered <= 10)))) &&
       isVersion(v.version) &&
       isString(v.created_at) &&
       isString(v.updated_at)
