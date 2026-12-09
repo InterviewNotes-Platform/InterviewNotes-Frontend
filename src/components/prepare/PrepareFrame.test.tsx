@@ -1,5 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PrepareFrame } from "./PrepareFrame";
 
 describe("PrepareFrame", () => {
@@ -34,5 +34,26 @@ describe("PrepareFrame", () => {
         );
         const current = within(screen.getByRole("navigation", { name: "Preparation sections" })).getAllByRole("link", { current: "page" });
         expect(current.map((link) => link.textContent)).toEqual([label]);
+    });
+    it("adds Behavioral prep only when its public preview flag is on", () => {
+        vi.stubEnv("NEXT_PUBLIC_BEHAVIORAL_V2_ENABLED", "true");
+        try {
+            render(
+                <PrepareFrame section="behavioral">
+                    <p>body</p>
+                </PrepareFrame>
+            );
+            const nav = screen.getByRole("navigation", { name: "Preparation sections" });
+            const hrefs = within(nav).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")]);
+            expect(hrefs).toEqual([
+                ["Your answers", "/prepare"],
+                ["Story Bank", "/prepare/stories"],
+                ["Behavioral prep", "/prepare/behavioral"],
+                ["Your data", "/prepare/data"],
+            ]);
+            expect(within(nav).getByRole("link", { current: "page" })).toHaveTextContent("Behavioral prep");
+        } finally {
+            vi.unstubAllEnvs();
+        }
     });
 });
