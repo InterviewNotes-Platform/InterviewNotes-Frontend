@@ -1,8 +1,8 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
-import { ReactLenis } from "lenis/react";
+import { ReactLenis, useLenis } from "lenis/react";
 import "lenis/dist/lenis.css";
 
 const NO_PREFERENCE = "(prefers-reduced-motion: no-preference)";
@@ -33,6 +33,50 @@ const OPTIONS = {
    prevent: leaveToBrowser,
 } as const;
 
+const SCROLL_KEYS = new Set(["Home", "End", "PageUp", "PageDown", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "Spacebar"]);
+const KEY_OWNER = [
+   "input",
+   "textarea",
+   "select",
+   '[contenteditable]:not([contenteditable="false"])',
+   '[role="textbox"]',
+   '[role="combobox"]',
+   '[role="listbox"]',
+   '[role="menu"]',
+   '[role="tree"]',
+   '[role="grid"]',
+   '[role="slider"]',
+   '[role="spinbutton"]',
+   '[role="dialog"]',
+].join(",");
+const SPACE_OWNER = ['button', "summary", '[role="button"]', '[role="checkbox"]', '[role="radio"]', '[role="switch"]'].join(",");
+
+/**
+ * Lenis ignores a native scroll while its own glide is smooth-scrolling, so a Home/End/Page key pressed during that glide is
+ * overwritten on the next animation frame. Native keyboard input wins: stop the glide at its current position before the
+ * browser applies the key's own scroll.
+ */
+function NativeKeyboardScroll() {
+   const lenis = useLenis();
+
+   useEffect(() => {
+      if (!lenis) return;
+      const onKeyDown = (event: KeyboardEvent) => {
+         if (event.defaultPrevented || !SCROLL_KEYS.has(event.key)) return;
+         const target = event.target;
+         if (target instanceof Element && target.closest(KEY_OWNER)) return;
+         if ((event.key === " " || event.key === "Spacebar") && target instanceof Element && target.closest(SPACE_OWNER)) return;
+         if (lenis.isScrolling !== "smooth") return;
+         lenis.stop();
+         lenis.start();
+      };
+      window.addEventListener("keydown", onKeyDown);
+      return () => window.removeEventListener("keydown", onKeyDown);
+   }, [lenis]);
+
+   return null;
+}
+
 /**
  * Inertial wheel scrolling on the homepage only (P6-D-39; the product owner's site-wide extension of 2026-11-21 was reverted to
  * the homepage on 2026-11-27). One instance lives in the root layout and exists only while the homepage is shown, so lessons,
@@ -43,5 +87,9 @@ const OPTIONS = {
 export function SmoothScroll() {
    const smooth = useSyncExternalStore(subscribe, () => window.matchMedia?.(NO_PREFERENCE).matches ?? false, () => false);
    const onHomepage = usePathname() === "/";
-   return smooth && onHomepage ? <ReactLenis root options={OPTIONS} /> : null;
+   return smooth && onHomepage ? (
+      <ReactLenis root options={OPTIONS}>
+         <NativeKeyboardScroll />
+      </ReactLenis>
+   ) : null;
 }

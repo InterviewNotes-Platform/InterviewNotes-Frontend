@@ -1,5 +1,5 @@
-import { render } from "@testing-library/react";
-import { useEffect } from "react";
+import { fireEvent, render } from "@testing-library/react";
+import { useEffect, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const route = vi.hoisted(() => ({ pathname: "/" }));
@@ -10,16 +10,18 @@ interface Instance {
    options: Record<string, unknown>;
 }
 const instances = vi.hoisted(() => [] as Instance[]);
+const lenis = vi.hoisted(() => ({ isScrolling: "smooth" as "smooth" | false, stop: vi.fn(), start: vi.fn() }));
 // A stand-in for the React adapter that records one "instance" per distinct options object, as the real one does per distinct options.
 vi.mock("lenis/react", () => ({
-   ReactLenis: ({ options }: { options: Instance["options"] }) => {
+   ReactLenis: ({ options, children }: { options: Instance["options"]; children?: ReactNode }) => {
       useEffect(() => {
          const instance = { destroy: vi.fn(), options };
          instances.push(instance);
          return () => instance.destroy();
       }, [options]);
-      return null;
+      return children;
    },
+   useLenis: () => lenis,
 }));
 
 import { SmoothScroll } from "./SmoothScroll";
@@ -28,6 +30,9 @@ const query = (reduce: boolean) => (q: string) => ({ matches: q.includes("no-pre
 
 beforeEach(() => {
    instances.length = 0;
+   lenis.isScrolling = "smooth";
+   lenis.stop.mockClear();
+   lenis.start.mockClear();
    route.pathname = "/";
    vi.stubGlobal("matchMedia", query(false));
 });
@@ -82,5 +87,45 @@ describe("SmoothScroll", () => {
       expect(prevent(el('<ul role="listbox"></ul>'))).toBe(true);
       expect(prevent(el('<div data-scroll-locked="1"></div>')), "the body while a modal holds its scroll lock").toBe(true);
       expect(prevent(el("<div></div>"))).toBe(false);
+   });
+
+   it("stops a running glide when a page-scroll key is pressed", () => {
+      render(<SmoothScroll />);
+      for (const key of ["Home", "End", "PageUp", "ArrowDown"]) {
+         fireEvent.keyDown(document.body, { key });
+         expect(lenis.stop, key).toHaveBeenCalledTimes(1);
+         expect(lenis.start, key).toHaveBeenCalledTimes(1);
+         lenis.stop.mockClear();
+         lenis.start.mockClear();
+      }
+      fireEvent.keyDown(document.body, { key: "KeyA" });
+      expect(lenis.stop).not.toHaveBeenCalled();
+      expect(lenis.start).not.toHaveBeenCalled();
+   });
+
+   it("does not take keys owned by editable controls, widgets or overlay scrolling", () => {
+      render(<SmoothScroll />);
+      for (const html of [
+         "<input type='text'>",
+         "<textarea></textarea>",
+         "<div contenteditable='true'></div>",
+         "<div role='listbox'></div>",
+         "<div role='dialog'><div id='nested'></div></div>",
+      ]) {
+         const host = document.createElement("div");
+         host.innerHTML = html;
+         document.body.append(host);
+         fireEvent.keyDown(host.firstElementChild?.firstElementChild ?? host.firstElementChild!, { key: "Home" });
+      }
+      expect(lenis.stop).not.toHaveBeenCalled();
+      expect(lenis.start).not.toHaveBeenCalled();
+   });
+
+   it("leaves the page untouched when no glide is running", () => {
+      lenis.isScrolling = false;
+      render(<SmoothScroll />);
+      fireEvent.keyDown(document.body, { key: "Home" });
+      expect(lenis.stop).not.toHaveBeenCalled();
+      expect(lenis.start).not.toHaveBeenCalled();
    });
 });

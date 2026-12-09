@@ -557,6 +557,16 @@ test.describe("smooth scrolling (Lenis, homepage only; it animates in-page ancho
       await page.keyboard.press("Home");
       await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
    });
+
+   test("a keyboard scroll interrupts a running wheel glide", async ({ page }) => {
+      await page.goto("/");
+      await expect(html(page)).toHaveClass(/\blenis\b/);
+      await page.mouse.move(100, 100);
+      await page.mouse.wheel(0, 2400);
+      await expect.poll(() => page.evaluate(() => scrollY), { timeout: 2000 }).toBeGreaterThan(20);
+      await page.keyboard.press("Home");
+      await expect.poll(() => page.evaluate(() => scrollY), { timeout: 1500 }).toBe(0);
+   });
 });
 
 test("the statistics count up with CSS only and end on the exact existing values", async ({ page }) => {
