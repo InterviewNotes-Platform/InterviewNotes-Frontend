@@ -163,16 +163,26 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
          setServerPending(pending);
 
          const remaining = { ...operations.current };
+         const nextDrafts = { ...draftsRef.current };
          let changed = false;
+         let draftsChanged = false;
          for (const [action, operation] of Object.entries(remaining) as [Action, Operation][]) {
             if (operationResolved(action, operation, events)) {
                delete remaining[action];
+               if (action === "turn" && operation.body !== undefined && nextDrafts[operation.position] === operation.body) {
+                  delete nextDrafts[operation.position];
+                  draftsChanged = true;
+               }
                changed = true;
             }
          }
          if (changed) {
             operations.current = remaining;
-            persist(remaining);
+            if (draftsChanged) {
+               draftsRef.current = nextDrafts;
+               setDrafts(nextDrafts);
+            }
+            persist(remaining, nextDrafts);
          }
          const restored = Object.entries(remaining)[0] as [Action, Operation] | undefined;
          if (restored) setFailure((currentFailure) => currentFailure ?? unknownFailure(restored[0], restored[1]));

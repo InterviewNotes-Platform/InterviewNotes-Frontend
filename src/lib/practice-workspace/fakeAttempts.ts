@@ -124,6 +124,8 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
    const aiAttemptsPerWeek = options.ai?.attemptsPerWeek ?? 2;
    const evaluationOutcome = options.ai?.evaluation ?? "complete";
    const stamp = () => new Date(Date.parse(NOW) + ++clock * 1000).toISOString();
+   // AI transcript ordering is compared with the browser's operation start time, so it must use the same real clock.
+   const transcriptStamp = () => new Date().toISOString();
 
    const idOf = (request: FakeRequest) => request.path.split("/")[4] ?? "";
    const find = (request: FakeRequest): Record_ | null => {
@@ -381,7 +383,7 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
             record.attempt.counters.nudges_used += 1;
             const id = `20000000-0000-4000-8000-${String(record.transcript.length + 1).padStart(12, "0")}`;
             const text = `Synthetic nudge: test the central assumption in ${position.replaceAll("_", " ")} before adding detail.`;
-            record.transcript.push({ id, speaker: "interviewer", text, position, created_at: stamp() });
+            record.transcript.push({ id, speaker: "interviewer", text, position, created_at: transcriptStamp() });
             return { status: 200, body: { position, event_id: id, text, nudges_used: record.attempt.counters.nudges_used, nudges_limit: 4 } };
          });
       }
@@ -441,13 +443,13 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
          }
          record.attempt.counters.turns_used += 1;
          const learnerId = `30000000-0000-4000-8000-${String(record.transcript.length + 1).padStart(12, "0")}`;
-         record.transcript.push({ id: learnerId, speaker: "learner", text: body.text!, position, created_at: stamp() });
+         record.transcript.push({ id: learnerId, speaker: "learner", text: body.text!, position, created_at: transcriptStamp() });
          const ids = [learnerId];
          let interviewer: TurnOut["interviewer"] = null;
          if (record.attempt.mode === "ai") {
             const id = `30000000-0000-4000-8000-${String(record.transcript.length + 1).padStart(12, "0")}`;
             const message = `Synthetic interviewer: what evidence in ${position.replaceAll("_", " ")} supports that choice?`;
-            record.transcript.push({ id, speaker: "interviewer", text: message, position, created_at: stamp() });
+            record.transcript.push({ id, speaker: "interviewer", text: message, position, created_at: transcriptStamp() });
             ids.push(id);
             interviewer = { move: "probe", message, refs: [], coverage: [] };
          }
@@ -483,7 +485,7 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
             ],
             summary: "Synthetic stage summary for the typed fake.",
          };
-         record.transcript.push({ id: check.feedback_id, speaker: "check", text: check.summary, position, check, created_at: stamp() });
+         record.transcript.push({ id: check.feedback_id, speaker: "check", text: check.summary, position, check, created_at: transcriptStamp() });
          return { status: 200, body: check };
       });
    });

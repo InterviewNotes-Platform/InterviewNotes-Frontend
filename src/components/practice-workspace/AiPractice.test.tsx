@@ -296,6 +296,47 @@ describe("the active AI interviewer", () => {
       expect(rig.store.calls("stage_turn")).toHaveLength(1);
    });
 
+   it("clears a recovered draft when the transcript shows that turn landed", async () => {
+      const rig = await seedAi();
+      const startedAt = new Date().toISOString();
+      writeAiResume("ada", rig.id, {
+         drafts: { frame: "Recovered answer" },
+         operations: {
+            turn: {
+               idempotency_key: "landed-key-aaaaaaaa",
+               position: "frame",
+               body: { text: "Recovered answer" },
+               started_at: startedAt,
+            },
+         },
+      });
+      rig.api.script("get_transcript", () => ({
+         status: 200,
+         body: {
+            events: [
+               {
+                  event_id: "landed-turn-event",
+                  seq: 1,
+                  position: "frame",
+                  kind: "learner",
+                  text: "Recovered answer",
+                  created_at: new Date(Date.parse(startedAt) + 1000).toISOString(),
+                  interviewer: null,
+                  check: null,
+               },
+            ],
+            pending: [],
+         },
+      }));
+
+      renderAttempt(rig);
+
+      await waitFor(() => expect((screen.getByRole("textbox", { name: "Your answer or question" }) as HTMLTextAreaElement).value).toBe(""));
+      expect(screen.getByText("Recovered answer")).toBeInTheDocument();
+      expect(window.sessionStorage.length).toBe(0);
+      expect(rig.store.calls("stage_turn")).toHaveLength(0);
+   });
+
    it("pages the whole server transcript during rehydration", async () => {
       const rig = await seedAi();
       const createdAt = new Date().toISOString();
