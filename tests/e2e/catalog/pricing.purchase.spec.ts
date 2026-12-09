@@ -57,7 +57,7 @@ test.describe("checkout start", () => {
       expect(await page.content()).not.toMatch(/card number|cvc|cvv|expiry/i);
 
       const log = await (await request.get(`${PURCHASE_BILLING_API_ORIGIN}/__billing-log`)).json();
-      expect(log).toContain("POST /me/billing/checkout");
+      expect(log).toContain('POST /me/billing/checkout {"plan":"annual"}');
    });
 
    test("a cancelled return is only a cancellation notice and makes no payment claim", async ({ page }) => {
