@@ -36,7 +36,7 @@ function writeSessionParam(id: string | null) {
 export function PracticeView({ graph, client, actions, questions, voiceEnabled = false, initialSessionId = null }: Props) {
    const [sessions, setSessions] = useState<PracticeSession[] | null>(null);
    const [loadError, setLoadError] = useState<string | null>(null);
-   const [selectedId, setSelectedId] = useState<string | null>(() => initialSessionId ?? (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get(SESSION_PARAM)));
+   const [selectedId, setSelectedId] = useState<string | null>(() => (typeof window === "undefined" ? initialSessionId ?? null : new URLSearchParams(window.location.search).get(SESSION_PARAM)));
    const [missionId, setMissionId] = useState("");
    const [mode, setMode] = useState<"text" | "voice">("text");
    const activeMissions = graph.missions.filter((mission) => mission.status === "active");

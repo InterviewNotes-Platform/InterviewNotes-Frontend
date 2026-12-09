@@ -464,6 +464,50 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       third.unmount();
    });
 
+   it("keeps the currently selected mock rather than the original link when practice remounts", async () => {
+      const api = createFakeBehavioralApi({ initial: sampleGraph() });
+      const direct = createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const firstSession = await direct.createPracticeSession({ mission_id: null, mode: "text", turns: [] });
+      const secondSession = await direct.createPracticeSession({
+         mission_id: null,
+         mode: "text",
+         turns: [{ prompt_snapshot: "Second prompt", transcript: "Second transcript" }],
+      });
+      if (firstSession.status !== "ok" || secondSession.status !== "ok") throw new Error("practice session creation failed");
+      window.history.replaceState(null, "", `/prepare/behavioral?view=practice&practice_session=${firstSession.data.id}`);
+      render(
+         <BehavioralWorkspace
+            source="fake"
+            apiUrl="http://fake.local"
+            competencies={competencies}
+            questions={questions}
+            textMockEnabled
+            initialView="practice"
+            initialPracticeSessionId={firstSession.data.id}
+            fetch={api.fetch}
+            getAccessToken={async () => "t"}
+         />,
+      );
+
+      expect(await screen.findByRole("heading", { name: "Text mock session" })).toBeInTheDocument();
+      await click(screen.getByRole("button", { name: "All sessions" }));
+      await click((await screen.findAllByRole("button", { name: /Open/ }))[0]);
+      expect(new URLSearchParams(window.location.search).get("practice_session")).toBe(secondSession.data.id);
+      expect(await screen.findByText("Second transcript")).toBeInTheDocument();
+
+      await click(screen.getByRole("tab", { name: /Timeline/ }));
+      await click(screen.getByRole("tab", { name: /Text mock/ }));
+      expect(await screen.findByText("Second transcript")).toBeInTheDocument();
+      expect(new URLSearchParams(window.location.search).get("practice_session")).toBe(secondSession.data.id);
+
+      await click(screen.getByRole("button", { name: "All sessions" }));
+      await click(screen.getByRole("tab", { name: /Timeline/ }));
+      await click(screen.getByRole("tab", { name: /Text mock/ }));
+      expect(await screen.findByLabelText("Text mock sessions")).toBeInTheDocument();
+      expect(screen.queryByText("Second transcript")).toBeNull();
+   });
+
+
    it("does not recreate a deleted or unknown practice session from its URL", async () => {
       const api = createFakeBehavioralApi({ initial: sampleGraph() });
       window.history.replaceState(null, "", "/prepare/behavioral?view=practice&practice_session=00000000-0000-4000-8000-000000000000");
