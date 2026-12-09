@@ -287,7 +287,17 @@ function SessionDetail({
             } else {
                setDraft(result.data);
             }
-         } else setAiError(result.status === "unauthenticated" ? "Your session has ended. Sign in again, then try again. Nothing was saved." : aiFailureMessage(result.code, "debrief", result.info));
+         } else {
+            const message =
+               result.status === "failed" && result.code === "not_found"
+                  ? "This practice session was deleted before the feedback could be kept. No feedback was added back."
+                  : result.status === "failed" && result.code === "version_conflict"
+                    ? "This session changed while feedback was written, so that feedback was discarded. Review the transcript, then ask again."
+                    : result.status === "unauthenticated"
+                      ? "Your session has ended. Sign in again, then try again. Nothing was saved."
+                      : aiFailureMessage(result.status === "failed" ? result.code : null, "debrief", result.status === "failed" ? result.info : undefined);
+            setAiError(message);
+         }
       } finally {
          setAiPending(false);
       }
