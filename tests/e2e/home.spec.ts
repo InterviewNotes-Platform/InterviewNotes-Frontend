@@ -1,3 +1,4 @@
+import { mkdir, rm, stat } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { STAGE } from "../../src/app/home-copy";
@@ -35,27 +36,48 @@ test.describe("catalog reads", () => {
    const catalogLog = async (request: APIRequestContext): Promise<{ path: string; query: string; presented: string | null }[]> =>
       (await request.get(`${ISOLATED_API_ORIGIN}/__catalog-log`)).json();
 
+   // Repeated copies of this test can run in different workers even within one file; the shared log needs a cross-worker mutex.
+   const lockPath = `${process.env.TMPDIR ?? "/tmp"}/interviewnotes-home-catalog-log.lock`;
+   const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+   const acquireLogLock = async (): Promise<() => Promise<void>> => {
+      for (;;) {
+         try {
+            await mkdir(lockPath);
+            return () => rm(lockPath, { force: true, recursive: true });
+         } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+            if (Date.now() - (await stat(lockPath)).mtimeMs > 30_000) await rm(lockPath, { force: true, recursive: true });
+            else await pause(50);
+         }
+      }
+   };
+
    test("loading / reads at most the Track list, the free Lesson's metadata and one public item page for the role strip, all on the server and none from the browser; the hero stage reads nothing (P6-D-50, S6-HOME-2 amendment)", async ({ page, request }) => {
-      const before = await catalogLog(request);
-      const browserRequests: string[] = [];
-      page.on("request", (r) => {
-         if (/^\/(catalog|tracks|lessons|problems|knowledge)\//.test(new URL(r.url()).pathname)) browserRequests.push(r.url());
-      });
+      const release = await acquireLogLock();
+      try {
+         const before = await catalogLog(request);
+         const browserRequests: string[] = [];
+         page.on("request", (r) => {
+            if (/^\/(catalog|tracks|lessons|problems|knowledge)\//.test(new URL(r.url()).pathname)) browserRequests.push(r.url());
+         });
 
-      await page.goto("/");
-      await expect(trackCards(page).first()).toBeVisible();
-      await page.waitForLoadState("networkidle");
+         await page.goto("/");
+         await expect(trackCards(page).first()).toBeVisible();
+         await page.waitForLoadState("networkidle");
 
-      const log = await catalogLog(request);
-      const added = log.slice(before.length);
-      expect(added.length, "the homepage read more than three catalog endpoints").toBeLessThanOrEqual(3);
-      const read = (entry: { path: string; query: string }) => `${entry.path}?${entry.query}`;
-      const allowed = ["/catalog/tracks?", `${FREE_CHAPTER_PATH}?`, ROLE_ITEMS_READ];
-      expect(added.map(read).filter((r) => !allowed.includes(r))).toEqual([]);
-      for (const entry of added) expect(entry.presented).toBeNull();
-      // Whether the data cache was warm decides how many of the three this load made; together they are the only three ever.
-      expect(new Set(log.map(read))).toEqual(new Set(allowed));
-      expect(browserRequests, "the browser requested catalog data or prefetched a catalog route").toEqual([]);
+         const log = await catalogLog(request);
+         const added = log.slice(before.length);
+         expect(added.length, "the homepage read more than three catalog endpoints").toBeLessThanOrEqual(3);
+         const read = (entry: { path: string; query: string }) => `${entry.path}?${entry.query}`;
+         const allowed = ["/catalog/tracks?", `${FREE_CHAPTER_PATH}?`, ROLE_ITEMS_READ];
+         expect(added.map(read).filter((r) => !allowed.includes(r))).toEqual([]);
+         for (const entry of added) expect(entry.presented).toBeNull();
+         // Whether the data cache was warm decides how many of the three this load made; together they are the only three ever.
+         expect(new Set(log.map(read))).toEqual(new Set(allowed));
+         expect(browserRequests, "the browser requested catalog data or prefetched a catalog route").toEqual([]);
+      } finally {
+         await release();
+      }
    });
 
    test("offers the free chapter, opening its Lesson, when the API confirms the Lesson is free", async ({ page }) => {
@@ -553,7 +575,19 @@ test.describe("smooth scrolling (Lenis, homepage only; it animates in-page ancho
       await expect(page.getByRole("link", { name: /skip to/i })).toBeFocused();
       await page.locator("body").click({ position: { x: 5, y: 300 } });
       await page.keyboard.press("End");
-      await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(3000);
+      const scrollPosition = () =>
+         page.evaluate(() => {
+            const scrollingElement = document.scrollingElement ?? document.documentElement;
+            return { y: scrollY, bottom: Math.max(0, scrollingElement.scrollHeight - innerHeight) };
+         });
+      await expect
+         .poll(async () => {
+            const first = await scrollPosition();
+            await page.waitForTimeout(100);
+            const second = await scrollPosition();
+            return first.y === second.y && second.y === second.bottom;
+         })
+         .toBe(true);
       await page.keyboard.press("Home");
       await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
    });
