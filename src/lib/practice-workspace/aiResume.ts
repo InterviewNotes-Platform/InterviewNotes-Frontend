@@ -24,7 +24,12 @@ export interface AiResumeState {
 const PREFIX = "practice-ai-resume:";
 
 function storage(): Storage | null {
-   return typeof window === "undefined" ? null : window.sessionStorage;
+   if (typeof window === "undefined") return null;
+   try {
+      return window.sessionStorage;
+   } catch {
+      return null;
+   }
 }
 
 function prefixFor(owner: string | null): string {
@@ -96,10 +101,14 @@ export function writeAiResume(owner: string | null, attemptId: string, state: Ai
 export function clearAiResume(owner: string | null, attemptId?: string): void {
    const store = storage();
    if (!store) return;
-   if (attemptId) {
-      store.removeItem(aiResumeKey(owner, attemptId));
-      return;
+   try {
+      if (attemptId) {
+         store.removeItem(aiResumeKey(owner, attemptId));
+         return;
+      }
+      const prefix = prefixFor(owner);
+      for (const key of Object.keys(store)) if (key.startsWith(prefix)) store.removeItem(key);
+   } catch {
+      // Blocked storage must not crash sign-out or deletion; the server transcript remains authoritative.
    }
-   const prefix = prefixFor(owner);
-   for (const key of Object.keys(store)) if (key.startsWith(prefix)) store.removeItem(key);
 }
