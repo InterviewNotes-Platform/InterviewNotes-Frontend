@@ -1072,6 +1072,20 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(api.snapshot().claims.filter((claim) => claim.provenance === "resume_import")).toHaveLength(2);
    });
 
+   it("shows Premium entitlement messaging for import metadata instead of a generic read failure", async () => {
+      mount(sampleGraph(), "fake", false, { importEnabled: true }, (base) => async (input, init) => {
+         const url = new URL(String(input));
+         if (url.pathname === "/me/prep/imports" && (init?.method ?? "GET") === "GET") {
+            return new Response(JSON.stringify({ code: "ai_not_entitled" }), { status: 403, headers: { "Content-Type": "application/json" } });
+         }
+         return base(input, init);
+      });
+
+      const metadata = await screen.findByRole("region", { name: "Import batch metadata" });
+      expect(await within(metadata).findByText(/This feature needs Premium/)).toBeInTheDocument();
+      expect(within(metadata).queryByText(/could not be read/i)).toBeNull();
+   });
+
    it("keeps pasted text import hidden unless its capability flag is enabled", async () => {
       mount(sampleGraph());
       const facts = await screen.findByRole("region", { name: "Facts for Sample: Backend engineer, payments platform" });
