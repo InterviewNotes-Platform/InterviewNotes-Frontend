@@ -300,7 +300,7 @@ describe("the active AI interviewer", () => {
       const rig = await seedAi();
       const startedAt = new Date().toISOString();
       writeAiResume("ada", rig.id, {
-         drafts: { frame: "Recovered answer" },
+         drafts: { frame: "  Recovered answer\n" },
          operations: {
             turn: {
                idempotency_key: "landed-key-aaaaaaaa",

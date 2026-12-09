@@ -169,7 +169,7 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
          for (const [action, operation] of Object.entries(remaining) as [Action, Operation][]) {
             if (operationResolved(action, operation, events)) {
                delete remaining[action];
-               if (action === "turn" && operation.body !== undefined && nextDrafts[operation.position] === operation.body) {
+               if (action === "turn" && operation.body !== undefined && nextDrafts[operation.position]?.trim() === operation.body) {
                   delete nextDrafts[operation.position];
                   draftsChanged = true;
                }
