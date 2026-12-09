@@ -1,9 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { BehavioralClient } from "@/lib/behavioral-v2/client";
+import type { BehavioralClient, BehavioralResult } from "@/lib/behavioral-v2/client";
 import type { Graph } from "@/lib/behavioral-v2/types";
-import type { PrepResult } from "@/lib/prep/types";
 import { failureText } from "./ui";
 
 export type Notice = { tone: "status" | "error"; text: string; seq: number };
@@ -56,7 +55,7 @@ export function useBehavioralGraph(client: BehavioralClient) {
    const announce = useCallback((tone: Notice["tone"], text: string) => setNotice((n) => ({ tone, text, seq: (n?.seq ?? 0) + 1 })), []);
 
    const run = useCallback(
-      async <T,>(action: () => Promise<PrepResult<T>>, success: string): Promise<PrepResult<T>> => {
+      async <T,>(action: () => Promise<BehavioralResult<T>>, success: string): Promise<BehavioralResult<T>> => {
          setBusy(true);
          try {
             const result = await action();

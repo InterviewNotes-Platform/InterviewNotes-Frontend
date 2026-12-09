@@ -1,5 +1,5 @@
 import type { ClaimKind, ExperienceKind } from "@/lib/behavioral-v2/types";
-import type { PrepResult } from "@/lib/prep/types";
+import type { BehavioralResult } from "@/lib/behavioral-v2/client";
 
 /** A native select styled like `Input`, so Field can wire its label and description. */
 export const SELECT =
@@ -52,7 +52,7 @@ const REASON: Record<string, string> = {
 };
 
 /** What a failed call means for the user. A failed write is never reported as saved. */
-export function failureText(result: Exclude<PrepResult<unknown>, { status: "ok" }>): string {
+export function failureText(result: Exclude<BehavioralResult<unknown>, { status: "ok" }>): string {
    switch (result.status) {
       case "unauthenticated":
          return "Your session has ended. Sign in again to continue; nothing was saved.";
@@ -64,6 +64,8 @@ export function failureText(result: Exclude<PrepResult<unknown>, { status: "ok" 
          if (attestation?.reason === "invalid") return "Not saved: this AI suggestion could not be verified. It may have been edited, or the service may have rotated its verification key. Generate the suggestion again, then save it without editing.";
          return `Not saved: ${result.fields.map((f) => `${f.field} ${REASON[f.reason] ?? "was refused"}`).join("; ")}.`;
       }
+      case "entitlement":
+         return "This feature needs Premium. Nothing was saved or changed; your existing information remains available. Review plans if you want to upgrade.";
       case "conflict":
          return "This changed somewhere else. The latest version is loaded; review it and try again.";
       case "unavailable":

@@ -10,7 +10,7 @@ import type { GraphSource } from "@/lib/behavioral-v2/flag";
 import type { ImportBatch } from "@/lib/behavioral-v2/types";
 import { clearAllAnswerDrafts } from "./practiceDrafts";
 import type { GraphActions } from "./useBehavioralGraph";
-import { PANEL } from "./ui";
+import { failureText, PANEL } from "./ui";
 
 type Props = { client: BehavioralClient; actions: GraphActions; source: GraphSource; importEnabled?: boolean; refreshKey?: unknown; onReset?: (sample: boolean) => void };
 
@@ -135,7 +135,7 @@ function ImportMetadata({ client, actions, refreshKey }: { client: BehavioralCli
          setRows(result.data);
          setError(null);
       } else {
-         setError("Import metadata could not be read. Nothing here was deleted.");
+         setError(failureText(result));
       }
    };
 
@@ -144,7 +144,7 @@ function ImportMetadata({ client, actions, refreshKey }: { client: BehavioralCli
       void client.listImports().then((result) => {
          if (!live) return;
          if (result.status === "ok") setRows(result.data);
-         else setError("Import metadata could not be read. Nothing here was deleted.");
+         else setError(failureText(result));
       });
       return () => {
          live = false;
