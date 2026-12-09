@@ -15,7 +15,7 @@ export interface BillingClientConfig {
 const SOURCES = ["none", "manual", "stripe"];
 const PLAN_VALUES = ["manual", "annual", "three_year", "lifetime"];
 const STATES = ["none", "pending", "failed", "active", "canceling", "past_due", "expired", "refunded", "manual"];
-const REFUSALS = ["billing_disabled", "already_entitled", "subscription_active", "validation_error", "billing_unavailable", "manual_grant_exists", "payment_pending"];
+const REFUSALS = ["billing_disabled", "already_entitled", "subscription_active", "validation_error", "billing_unavailable", "manual_grant_exists", "payment_pending", "billing_rate_limited"];
 const SESSION_ID = /^cs_(test|live)_[A-Za-z0-9]+$/;
 const PAID_PLANS = ["annual", "three_year", "lifetime"];
 const PURCHASE_STATUSES = ["creating", "open", "expired", "processing", "failed", "fulfilled"];
@@ -120,9 +120,13 @@ export function createBillingClient(config: BillingClientConfig) {
       } catch {
          json = null;
       }
-      if ([403, 409, 422, 503].includes(response.status)) {
+      if ([403, 409, 422, 429, 503].includes(response.status)) {
          const code = isRecord(json) && REFUSALS.includes(json.code as string) ? (json.code as CheckoutRefusal) : "unknown";
-         return response.status === 503 ? { status: "unavailable", cause: "upstream" } : { status: "refused", code };
+         if (response.status === 503) return { status: "unavailable", cause: "upstream" };
+         const retry = isRecord(json) ? json.retry_after_seconds : null;
+         return typeof retry === "number" && Number.isInteger(retry) && retry >= 1
+            ? { status: "refused", code, retryAfterSeconds: retry }
+            : { status: "refused", code };
       }
       if (!response.ok) return { status: "unavailable", cause: "upstream" };
       const data = read(json);

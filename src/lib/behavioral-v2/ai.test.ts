@@ -30,7 +30,7 @@ const replay = (status: number, body: unknown, seen: RequestInit[] = []) =>
       },
    });
 
-describe("Behavioral AI client against the backend 3f5fdc7 exchanges", () => {
+describe("Behavioral AI client against the backend exchange samples", () => {
    it.each(Object.entries(success))("parses %s exactly and sends no-store without cookies", async (_name, x) => {
       const seen: RequestInit[] = [];
       const result = await call(replay(x.status, x.body, seen), x);
@@ -79,6 +79,16 @@ describe("Behavioral AI client against the backend 3f5fdc7 exchanges", () => {
       expect(isStoryDraft(draft, sent)).toBe(true);
       expect(isStoryDraft({ ...draft, claim_ids: ["someone-else"] }, sent)).toBe(false);
       expect(isMapResult({ mappings: [{ framework: "general", competency_id: "Not An Id", strength: "primary", rationale: "" }], missing: [] })).toBe(false);
+   });
+
+   it("accepts a server attestation only as a bounded string on postable suggestions", () => {
+      const claim = { kind: "action", text: "Led the migration.", source_excerpt: "Led the migration." };
+      const mapping = { framework: "general", competency_id: "ownership", strength: "primary", rationale: "" };
+      expect(isCaptureResult({ claims: [{ ...claim, attestation: "token" }], missing: [] })).toBe(true);
+      expect(isCaptureResult({ claims: [{ ...claim, attestation: 1 }], missing: [] })).toBe(false);
+      expect(isCaptureResult({ claims: [{ ...claim, attestation: "x".repeat(2049) }], missing: [] })).toBe(false);
+      expect(isMapResult({ mappings: [{ ...mapping, attestation: "token" }], missing: [] })).toBe(true);
+      expect(isMapResult({ mappings: [{ ...mapping, attestation: null }], missing: [] })).toBe(false);
    });
 
    it("parses mock debrief exactly and the fake quotes transcripts without storing them", async () => {
@@ -232,7 +242,7 @@ describe("Behavioral AI client against the backend 3f5fdc7 exchanges", () => {
    });
 });
 
-describe("Fake post-back matches backend 3f5fdc7 exchanges", () => {
+describe("Fake post-back matches backend exchange samples", () => {
    const ex = postback.exchanges as unknown as Record<string, { request: Record<string, unknown> | null; status: number; response: unknown }>;
    const setup = async () => {
       const api = createFakeBehavioralApi();

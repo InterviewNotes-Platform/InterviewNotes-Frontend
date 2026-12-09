@@ -8,8 +8,8 @@ import { Input } from "@/components/ui/input";
 import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import type { GraphSource } from "@/lib/behavioral-v2/flag";
 import type { ImportBatch } from "@/lib/behavioral-v2/types";
+import { clearAllAnswerDrafts } from "./practiceDrafts";
 import type { GraphActions } from "./useBehavioralGraph";
-import { clearPracticeAnswerDrafts } from "./PracticeView";
 import { PANEL } from "./ui";
 
 type Props = { client: BehavioralClient; actions: GraphActions; source: GraphSource; importEnabled?: boolean; refreshKey?: unknown; onReset?: (sample: boolean) => void };
@@ -64,7 +64,7 @@ export function DataPanel({ client, actions, source, importEnabled = false, refr
                      if (typed !== "delete") return;
                      const r = await actions.run(() => client.deleteAll(), "Everything in this local preview was deleted.");
                      if (r.status === "ok") {
-                        clearPracticeAnswerDrafts();
+                        clearAllAnswerDrafts();
                         setTyped("");
                      }
                   }}

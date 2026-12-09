@@ -119,7 +119,7 @@ export type PracticeTurn = {
 };
 
 /** Coaching feedback only; suggested facts are never stored inside a session debrief. */
-export type PracticeDebrief = { strengths: string[]; missing: string[] };
+export type PracticeDebrief = { strengths: string[]; missing: string[]; turns_covered?: number };
 
 /** A text or voice mock session. Raw audio has no representation here; only edited transcript text can become a turn. */
 export type PracticeSession = {
@@ -187,6 +187,7 @@ export type ClaimCreate = {
    provenance?: "manual" | "ai_capture" | "debrief" | "check_in";
    sensitivity?: Sensitivity;
    source_excerpt?: string | null;
+   attestation?: string;
    confirm?: boolean;
 };
 
@@ -207,6 +208,7 @@ export type StoryGraphInput = { experience_ids: string[]; claim_ids: string[] };
 export type MappingCreate = Pick<CompetencyMapping, "framework" | "competency_id"> & {
    strength?: CompetencyMapping["strength"];
    origin?: "user" | "suggested";
+   attestation?: string;
 };
 
 /** `POST /me/prep/stories/{id}/questions`. */
@@ -298,6 +300,58 @@ export type CheckInState = {
 export type CheckInPromptWrite = { preference: CheckInPreference; prompt: CheckInPrompt };
 export type CheckInCreate = { weekday: number };
 export type CheckInUpdate = { cadence: "off" | "weekly"; weekday: number; expected_version: number };
+
+
+/** A user-entered promotion-ladder criterion. Nothing about the ladder is fetched or inferred. */
+export type PromotionCriterion = {
+   id: string;
+   label: string;
+   level_name: string;
+   position: number;
+   version: number;
+   created_at: string;
+   updated_at: string;
+};
+export type PromotionCriterionCreate = { label: string; level_name: string; position?: number };
+export type PromotionCriterionUpdate = { label: string; level_name: string; position: number; expected_version: number };
+/** A link to an existing fact, not a copied fact. */
+export type PromotionEvidenceLink = { criterion_id: string; claim_id: string; created_at: string };
+export type PromotionEvidence = PromotionEvidenceLink & {
+   claim: Claim;
+   experience: { id: string; title: string; organization: string };
+};
+/** Inside-lens coverage of user-entered criteria; never a score or promotion prediction. */
+export type PromotionCriterionReadiness = {
+   criterion: PromotionCriterion;
+   status: CoverageStatus;
+   confirmed_evidence_count: number;
+   non_counting_evidence_count: number;
+   evidence: PromotionEvidence[];
+};
+export type PromotionReadiness = {
+   criteria: PromotionCriterionReadiness[];
+   summary: { total: number; covered: number; thin: number; gap: number };
+};
+/** Derived at request time and never stored. */
+export type PromotionPacket = {
+   format_version: 1;
+   generated_at: string;
+   include_confidential: boolean;
+   omitted_confidential_count: number;
+   omitted_unconfirmed_count: number;
+   markdown: string;
+};
+export type ProfileSuggestion = {
+   kind: "summary" | "bullet" | "about" | "experience";
+   text: string;
+   claim_ids: string[];
+};
+export type ProfileSuggestionResult = { resume: ProfileSuggestion[]; linkedin: ProfileSuggestion[]; missing: string[] };
+export type ProfileSuggestionResponse = { action: "profile_suggestion"; result: ProfileSuggestionResult };
+export type ProfileSuggestionCreate = {
+   claims: { id: string; kind: ClaimKind; text: string }[];
+   include_confidential?: boolean;
+};
 
 /** A competency the UI can map to. IDs are stable kebab-case (spec §3); labels may be reworded. */
 export type Competency = { framework: Framework; id: string; label: string };

@@ -10,6 +10,7 @@ import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import type { Graph, PracticeSession, PracticeTurn, QuestionOption } from "@/lib/behavioral-v2/types";
 import { CLAIM_KIND_LABEL, PANEL, SELECT, failureText } from "./ui";
 import { VoiceRecorder } from "./VoiceRecorder";
+import { clearAnswerDraft, clearAnswerDrafts, readAnswerDraft, writeAnswerDraft } from "./practiceDrafts";
 import type { GraphActions } from "./useBehavioralGraph";
 
 type Props = {
@@ -35,7 +36,7 @@ function writeSessionParam(id: string | null) {
 export function PracticeView({ graph, client, actions, questions, voiceEnabled = false, initialSessionId = null }: Props) {
    const [sessions, setSessions] = useState<PracticeSession[] | null>(null);
    const [loadError, setLoadError] = useState<string | null>(null);
-   const [selectedId, setSelectedId] = useState<string | null>(initialSessionId);
+   const [selectedId, setSelectedId] = useState<string | null>(() => initialSessionId ?? (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get(SESSION_PARAM)));
    const [missionId, setMissionId] = useState("");
    const [mode, setMode] = useState<"text" | "voice">("text");
    const activeMissions = graph.missions.filter((mission) => mission.status === "active");
@@ -52,12 +53,11 @@ export function PracticeView({ graph, client, actions, questions, voiceEnabled =
       };
    }, [client]);
 
-   const selected = sessions?.find((session) => session.id === selectedId) ?? null;
-
    useEffect(() => {
       if (sessions && selectedId && !sessions.some((session) => session.id === selectedId)) writeSessionParam(null);
    }, [sessions, selectedId]);
 
+   const selected = sessions?.find((session) => session.id === selectedId) ?? null;
    const selectSession = (id: string | null) => {
       setSelectedId(id);
       writeSessionParam(id);
@@ -143,6 +143,10 @@ export function PracticeView({ graph, client, actions, questions, voiceEnabled =
    );
 }
 
+function sameTurn(left: PracticeTurn, right: PracticeTurn) {
+   return left.prompt_snapshot === right.prompt_snapshot && left.transcript === right.transcript && (left.content_id ?? null) === (right.content_id ?? null) && (left.question_id ?? null) === (right.question_id ?? null);
+}
+
 function missionLabel(graph: Graph, id: string | null) {
    const mission = id ? graph.missions.find((row) => row.id === id) : null;
    return mission ? `${mission.company} — ${mission.role}` : "No company plan";
@@ -167,66 +171,6 @@ function SessionRow({ session, graph, onOpen }: { session: PracticeSession; grap
    );
 }
 
-type StoredAnswerDraft = { prompt: string; answer: string; questionKey: string };
-
-const DRAFT_PREFIX = "interviewnotes.behavioral-v2.practice-draft.v1";
-
-function answerDraftKey(sessionId: string, turnIndex: number) {
-   return `${DRAFT_PREFIX}:${sessionId}:${turnIndex}`;
-}
-
-function readAnswerDraft(sessionId: string, turnIndex: number): StoredAnswerDraft | null {
-   try {
-      const raw = window.sessionStorage.getItem(answerDraftKey(sessionId, turnIndex));
-      const parsed: unknown = raw ? JSON.parse(raw) : null;
-      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
-      const row = parsed as Partial<StoredAnswerDraft>;
-      if (typeof row.prompt !== "string" || typeof row.answer !== "string" || typeof row.questionKey !== "string") return null;
-      if (row.prompt.length > 10000 || row.answer.length > 10000 || row.questionKey.length > 500) return null;
-      return { prompt: row.prompt, answer: row.answer, questionKey: row.questionKey };
-   } catch {
-      return null;
-   }
-}
-
-function writeAnswerDraft(sessionId: string, turnIndex: number, draft: StoredAnswerDraft) {
-   try {
-      const key = answerDraftKey(sessionId, turnIndex);
-      if (!draft.prompt && !draft.answer) window.sessionStorage.removeItem(key);
-      else window.sessionStorage.setItem(key, JSON.stringify(draft));
-   } catch {
-      // Storage blocked: the server transcript still protects submitted answers.
-   }
-}
-
-function clearAnswerDraft(sessionId: string, turnIndex: number) {
-   try {
-      window.sessionStorage.removeItem(answerDraftKey(sessionId, turnIndex));
-   } catch {
-      // Storage blocked.
-   }
-}
-
-function clearAnswerDrafts(sessionId: string) {
-   clearPracticeAnswerDrafts(`${DRAFT_PREFIX}:${sessionId}:`);
-}
-
-/** Clears unsubmitted answer drafts, or only one session's drafts when given its exact key prefix. */
-export function clearPracticeAnswerDrafts(prefix = `${DRAFT_PREFIX}:`) {
-   try {
-      for (let index = window.sessionStorage.length - 1; index >= 0; index -= 1) {
-         const key = window.sessionStorage.key(index);
-         if (key?.startsWith(prefix)) window.sessionStorage.removeItem(key);
-      }
-   } catch {
-      // Storage blocked.
-   }
-}
-
-function sameTurn(left: PracticeTurn, right: PracticeTurn) {
-   return left.prompt_snapshot === right.prompt_snapshot && left.transcript === right.transcript && (left.content_id ?? null) === (right.content_id ?? null) && (left.question_id ?? null) === (right.question_id ?? null);
-}
-
 function SessionDetail({
    session,
    graph,
@@ -248,7 +192,7 @@ function SessionDetail({
    onBack: () => void;
    onDelete: (row: PracticeSession) => void;
 }) {
-   const [storedDraft] = useState(() => readAnswerDraft(session.id, session.turns.length));
+   const [storedDraft] = useState(() => (session.mode === "text" ? readAnswerDraft(session.id, session.turns.length) : null));
    const [questionKey, setQuestionKey] = useState(storedDraft?.questionKey ?? "custom");
    const [prompt, setPrompt] = useState(storedDraft?.prompt ?? "");
    const [answer, setAnswer] = useState(storedDraft?.answer ?? "");
@@ -276,8 +220,9 @@ function SessionDetail({
       );
 
    useEffect(() => {
+      if (session.mode !== "text") return;
       writeAnswerDraft(session.id, session.turns.length, { prompt, answer, questionKey });
-   }, [session.id, session.turns.length, prompt, answer, questionKey]);
+   }, [session.id, session.mode, session.turns.length, prompt, answer, questionKey]);
 
    const chooseQuestion = (value: string) => {
       setQuestionKey(value);
@@ -326,31 +271,33 @@ function SessionDetail({
       if (!session.turns.length || aiPending || actions.busy) return;
       setAiPending(true);
       setAiError(null);
+      const replayed = session.debrief?.turns_covered === session.turns.length;
       try {
-         const result = await client.ai.mockDebrief({ turns: session.turns });
+         const result = await client.ai.mockDebrief({ turns: session.turns, session_id: session.id });
          if (result.status === "ok") {
-            setDraft(result.data);
+            const fresh = await client.getPracticeSession(session.id);
+            if (fresh.status === "ok") {
+               onSession(fresh.data);
+               const sameTranscript = fresh.data.turns.length === session.turns.length && fresh.data.turns.every((turn, index) => sameTurn(turn, session.turns[index]));
+               if (sameTranscript) setDraft(replayed ? null : result.data);
+               else {
+                  setDraft(null);
+                  setAiError("This session changed while feedback was written, so that feedback was discarded. Review the transcript, then ask again.");
+               }
+            } else {
+               setDraft(result.data);
+            }
          } else setAiError(result.status === "unauthenticated" ? "Your session has ended. Sign in again, then try again. Nothing was saved." : aiFailureMessage(result.code, "debrief", result.info));
       } finally {
          setAiPending(false);
       }
    };
 
-   const saveFeedback = async () => {
-      if (!draft) return;
-      const result = await actions.run(
-         () => client.updatePracticeSession(session.id, { expected_version: session.version, debrief: { strengths: draft.strengths, missing: draft.missing } }),
-         "Feedback saved with the session. Suggested facts were not saved with it.",
-      );
-      await reloadAfterConflict(result);
-      if (result.status === "ok") onSession(result.data);
-   };
-
    const saveFact = async (index: number) => {
       const fact = draft?.suggested_claims[index];
       if (!fact || !experienceId) return;
       await actions.run(
-         () => client.addClaim(experienceId, { kind: fact.kind, text: fact.text, source_excerpt: fact.source_excerpt, provenance: "debrief" }),
+         () => client.addClaim(experienceId, { kind: fact.kind, text: fact.text, source_excerpt: fact.source_excerpt, provenance: "debrief", attestation: fact.attestation }),
          "Fact saved as a suggestion. Confirm or reject it in the timeline.",
       );
    };
@@ -453,7 +400,7 @@ function SessionDetail({
             <div className="flex flex-wrap items-start justify-between gap-3">
                <div className="space-y-1">
                   <h3 id="bv2-debrief" className="text-h4 font-semibold">Debrief</h3>
-                  <p className="text-muted-foreground text-sm">The AI action reads only these transcripts in this request. It saves nothing by itself.</p>
+                  <p className="text-muted-foreground text-sm">The AI action reads only these transcripts in this request. Coaching feedback is stored with this session; suggested facts are not stored with it.</p>
                </div>
                <Button type="button" variant="outline" size="sm" disabled={!session.turns.length || aiPending || actions.busy} onClick={() => void debrief()}>
                   {aiPending ? "Writing…" : draft || session.debrief ? "Refresh feedback" : "Get feedback"}
@@ -465,16 +412,9 @@ function SessionDetail({
                <div className="space-y-4 rounded-xl border border-border p-3">
                   <Feedback strengths={draft.strengths} missing={draft.missing} title="Generated feedback" />
                   <div className="flex flex-wrap items-center gap-2">
-                     {draftSaved ? (
-                        <span className="text-muted-foreground text-xs">This generated feedback matches the saved feedback above.</span>
-                     ) : (
-                        <>
-                           <Button type="button" size="sm" disabled={actions.busy} onClick={() => void saveFeedback()}>
-                              Save this feedback
-                           </Button>
-                           <span className="text-muted-foreground text-xs">Only these two feedback lists are stored in the session.</span>
-                        </>
-                     )}
+                     <span className="text-muted-foreground text-xs">
+                        {draftSaved ? "This generated feedback matches the saved feedback above." : "Only these two feedback lists are stored in the session."}
+                     </span>
                   </div>
                   <div className="space-y-3 border-t border-border pt-3">
                      <h4 className="font-semibold">Suggested facts</h4>

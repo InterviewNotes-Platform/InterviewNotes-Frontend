@@ -183,7 +183,7 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
          }
          seen.add(key);
          const result = await actions.run(
-            () => client.addClaim(target.id, { kind: fact.kind, text: fact.text, source_excerpt: fact.source_excerpt, provenance: "check_in" }),
+            () => client.addClaim(target.id, { kind: fact.kind, text: fact.text, source_excerpt: fact.source_excerpt, provenance: "check_in", attestation: fact.attestation }),
             "",
          );
          if (result.status !== "ok") break;

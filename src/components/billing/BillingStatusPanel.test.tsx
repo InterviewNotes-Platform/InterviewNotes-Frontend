@@ -74,6 +74,18 @@ describe("BillingStatusPanel", () => {
       expect(screen.getByText("Premium is active")).toBeInTheDocument();
    });
 
+   it("reports a rate-limited portal request without opening billing management", async () => {
+      const { startPortal } = setup(
+         ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true }),
+         { status: "refused", code: "billing_rate_limited", retryAfterSeconds: 7 },
+      );
+      await waitFor(() => expect(screen.getByRole("button", { name: "Manage billing" })).toBeInTheDocument());
+      fireEvent.click(screen.getByRole("button", { name: "Manage billing" }));
+      await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Please wait about 7 seconds before trying again"));
+      expect(screen.getByRole("alert")).toHaveTextContent("did not open billing management");
+      expect(startPortal).toHaveBeenCalledTimes(1);
+   });
+
    it("reports an export failure without taking a payment action", async () => {
       const { getExport } = setup(ok({ premium: true, source: "stripe", plan: "lifetime", state: "active" }));
       await waitFor(() => expect(screen.getByRole("button", { name: "Download billing history" })).toBeInTheDocument());
