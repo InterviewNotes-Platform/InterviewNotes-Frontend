@@ -943,7 +943,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
    it("runs an in-app weekly check-in and stores only chosen facts as suggestions", async () => {
       const api = mount(sampleGraph(), "fake", false, { checkInEnabled: true });
       await click(await screen.findByRole("tab", { name: /Check-in/ }));
-      fireEvent.change(await screen.findByLabelText("Weekly prompt day"), { target: { value: "1" } });
+      fireEvent.change(await screen.findByLabelText("Weekly prompt day"), { target: { value: String((new Date().getUTCDay() + 6) % 7) } });
       await click(screen.getByRole("button", { name: "Turn on weekly check-in" }));
       await click(await screen.findByRole("button", { name: "Start this week's check-in" }));
       expect(await screen.findByText(/What changed in/)).toBeInTheDocument();
@@ -1012,7 +1012,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
    it("discards check-in suggestions when the target experience changes", async () => {
       const api = mount(sampleGraph(), "fake", false, { checkInEnabled: true });
       await click(await screen.findByRole("tab", { name: /Check-in/ }));
-      fireEvent.change(await screen.findByLabelText("Weekly prompt day"), { target: { value: "1" } });
+      fireEvent.change(await screen.findByLabelText("Weekly prompt day"), { target: { value: String((new Date().getUTCDay() + 6) % 7) } });
       await click(screen.getByRole("button", { name: "Turn on weekly check-in" }));
       await click(await screen.findByRole("button", { name: "Start this week's check-in" }));
 
@@ -1079,7 +1079,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
    it("keeps an unsubmitted check-in answer in page memory while adding a target experience", async () => {
       mount(undefined, "fake", false, { checkInEnabled: true });
       await click(await screen.findByRole("tab", { name: /Check-in/ }));
-      fireEvent.change(await screen.findByLabelText("Weekly prompt day"), { target: { value: "1" } });
+      fireEvent.change(await screen.findByLabelText("Weekly prompt day"), { target: { value: String((new Date().getUTCDay() + 6) % 7) } });
       await click(screen.getByRole("button", { name: "Turn on weekly check-in" }));
       await click(await screen.findByRole("button", { name: "Start this week's check-in" }));
 
