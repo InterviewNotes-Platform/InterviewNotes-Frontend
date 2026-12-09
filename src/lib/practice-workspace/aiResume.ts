@@ -1,3 +1,4 @@
+import { IDEMPOTENCY_KEY_PATTERN } from "./contract";
 import type { Position } from "./types";
 
 /**
@@ -40,7 +41,15 @@ const isPosition = (value: unknown): value is Position =>
 function parseOperation(value: unknown): StoredAiOperation | null {
    if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
    const record = value as Record<string, unknown>;
-   if (typeof record.idempotency_key !== "string" || !isPosition(record.position) || typeof record.started_at !== "string") return null;
+   if (
+      typeof record.idempotency_key !== "string" ||
+      !IDEMPOTENCY_KEY_PATTERN.test(record.idempotency_key) ||
+      !isPosition(record.position) ||
+      typeof record.started_at !== "string" ||
+      !Number.isFinite(Date.parse(record.started_at))
+   ) {
+      return null;
+   }
    const body = typeof record.body === "object" && record.body !== null && typeof (record.body as { text?: unknown }).text === "string" ? { text: (record.body as { text: string }).text } : undefined;
    return { idempotency_key: record.idempotency_key, position: record.position, body, started_at: record.started_at };
 }
