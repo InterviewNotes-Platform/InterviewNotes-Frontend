@@ -238,6 +238,8 @@ describe("Behavioral AI client against the backend exchange samples", () => {
       expect(await client.capture({ experience_title: "x", text: "y" })).toEqual({ status: "unauthenticated" });
       expect(called).toBe(false);
       expect(aiFailureMessage("secret_internal_code", "map")).not.toMatch(/secret_internal_code/);
+      expect(aiFailureMessage("ai_not_entitled", "fit")).toMatch(/needs Premium/);
+      expect(aiFailureMessage("ai_not_entitled", "fit")).toMatch(/review plans/i);
       expect(aiFailureMessage("ai_consent_required", "draft")).toMatch(/consent first, so nothing was sent/);
    });
 });

@@ -191,6 +191,8 @@ export function aiFailureMessage(code: string | null, action: AiAction, info: Ai
          return `AI help needs your consent first, so nothing was sent. Review and accept the AI use terms in Prepare, then try again. ${KEPT}`;
       case "ai_disabled":
          return `AI help isn't available for your account right now, so we couldn't ${what}. ${KEPT}`;
+      case "ai_not_entitled":
+         return `This part of AI help needs Premium, so we couldn't ${what}. ${KEPT} Your existing information remains available; review plans if you want to upgrade.`;
       case "ai_unavailable":
          return `AI help is unavailable, so we couldn't ${what} just now. ${KEPT} You can try again later.`;
       case "ai_input_too_large":

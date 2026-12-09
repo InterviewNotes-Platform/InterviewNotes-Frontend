@@ -46,6 +46,22 @@ describe("Behavioral V2 client over the fake", () => {
       expect(await client.getGraph()).toEqual({ status: "unavailable", cause: "malformed" });
    });
 
+   it("surfaces only an exact ai_not_entitled 403 as entitlement", async () => {
+      const entitled = createBehavioralClient({
+         baseUrl: "https://api.test",
+         getAccessToken: async () => "t",
+         fetch: async () => new Response(JSON.stringify({ code: "ai_not_entitled" }), { status: 403, headers: { "Content-Type": "application/json" } }),
+      });
+      expect(await entitled.listImports()).toEqual({ status: "entitlement", code: "ai_not_entitled" });
+
+      const otherDenial = createBehavioralClient({
+         baseUrl: "https://api.test",
+         getAccessToken: async () => "t",
+         fetch: async () => new Response(JSON.stringify({ code: "entitlement_unreadable" }), { status: 403, headers: { "Content-Type": "application/json" } }),
+      });
+      expect(await otherDenial.listImports()).toEqual({ status: "unavailable", cause: "upstream" });
+   });
+
    it("accepts a pre-missions API graph as having no company plans", async () => {
       const legacy: Partial<typeof graphOutSample> = structuredClone(graphOutSample);
       delete legacy.missions;

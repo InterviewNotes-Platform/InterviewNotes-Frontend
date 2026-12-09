@@ -14,6 +14,12 @@ describe("failureText", () => {
       );
    });
 
+   it("describes Premium denial without calling it a service failure", () => {
+      expect(failureText({ status: "entitlement", code: "ai_not_entitled" })).toBe(
+         "This feature needs Premium. Nothing was saved or changed; your existing information remains available. Review plans if you want to upgrade.",
+      );
+   });
+
    it("keeps ordinary field failures generic", () => {
       expect(failureText({ status: "invalid", fields: [{ field: "title", reason: "required" }] })).toBe("Not saved: title is required.");
    });
