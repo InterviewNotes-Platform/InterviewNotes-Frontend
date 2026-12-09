@@ -10,6 +10,7 @@ import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import type { Graph, PracticeSession, PracticeTurn, QuestionOption } from "@/lib/behavioral-v2/types";
 import { CLAIM_KIND_LABEL, PANEL, SELECT, failureText } from "./ui";
 import { VoiceRecorder } from "./VoiceRecorder";
+import { clearAnswerDraft, clearAnswerDrafts, readAnswerDraft, writeAnswerDraft } from "./practiceDrafts";
 import type { GraphActions } from "./useBehavioralGraph";
 
 type Props = {
@@ -170,9 +171,10 @@ function SessionDetail({
    onBack: () => void;
    onDelete: (row: PracticeSession) => void;
 }) {
-   const [questionKey, setQuestionKey] = useState("custom");
-   const [prompt, setPrompt] = useState("");
-   const [answer, setAnswer] = useState("");
+   const [storedDraft] = useState(() => (session.mode === "text" ? readAnswerDraft(session.id, session.turns.length) : null));
+   const [questionKey, setQuestionKey] = useState(storedDraft?.questionKey ?? "custom");
+   const [prompt, setPrompt] = useState(storedDraft?.prompt ?? "");
+   const [answer, setAnswer] = useState(storedDraft?.answer ?? "");
    const [draft, setDraft] = useState<MockDebriefResult | null>(null);
    const [aiError, setAiError] = useState<string | null>(null);
    const [aiPending, setAiPending] = useState(false);
@@ -196,10 +198,22 @@ function SessionDetail({
             ),
       );
 
+   useEffect(() => {
+      if (session.mode !== "text") return;
+      writeAnswerDraft(session.id, session.turns.length, { prompt, answer, questionKey });
+   }, [session.id, session.mode, session.turns.length, prompt, answer, questionKey]);
+
    const chooseQuestion = (value: string) => {
       setQuestionKey(value);
       const question = questions.find((q) => `${q.content_id}/${q.question_id}` === value);
       if (question) setPrompt(question.snapshot);
+   };
+
+   const clearStoredAnswer = (turnIndex: number) => {
+      clearAnswerDraft(session.id, turnIndex);
+      setAnswer("");
+      setPrompt("");
+      setQuestionKey("custom");
    };
 
    const reloadAfterConflict = async (result: { status: string }) => {
@@ -222,9 +236,7 @@ function SessionDetail({
       await reloadAfterConflict(result);
       if (result.status === "ok") {
          onSession(result.data);
-         setAnswer("");
-         setPrompt("");
-         setQuestionKey("custom");
+         clearStoredAnswer(session.turns.length);
          setDraft(null);
       }
    };
@@ -264,7 +276,10 @@ function SessionDetail({
 
    const remove = async () => {
       const result = await actions.run(() => client.deletePracticeSession(session.id), "Text mock session deleted.");
-      if (result.status === "ok") onDelete(session);
+      if (result.status === "ok") {
+         clearAnswerDrafts(session.id);
+         onDelete(session);
+      }
    };
 
    return (
