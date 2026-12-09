@@ -20,7 +20,7 @@ export interface PracticeEntryProps {
    owner?: SessionOwner;
 }
 
-const KNOWN: readonly Seniority[] = ["mid", "senior", "staff", "principal"];
+const KNOWN: readonly Seniority[] = ["junior", "mid", "senior", "staff", "principal"];
 
 /**
  * "Practise this Problem" on the reader, for a signed-in learner when, and only when, the backend says practice is available and ready for this
