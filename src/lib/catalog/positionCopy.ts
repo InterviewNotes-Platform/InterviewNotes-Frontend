@@ -87,7 +87,7 @@ export const YOURS_FIRST = "Before reading on, list the questions you would ask 
 export const PART_ORDER: readonly string[] = ["answer", "why_it_matters", "if_different", "evaluates", "strong_evidence", "weak_evidence", "bar"];
 
 /** The closed seniority vocabulary in its presentation order (S-SEN-1): bars are presented in it, whatever their authored order (S-PRT-6). */
-export const SENIORITY_ORDER: readonly string[] = ["mid", "senior", "staff", "principal"];
+export const SENIORITY_ORDER: readonly string[] = ["junior", "mid", "senior", "staff", "principal"];
 
 /** The eyebrow of a part (§7.3, S-CLR-3, S-RUB-4, S-AX-8): text, read in order. A bar's label depends on its seniority, see `SENIORITY_LABEL`. */
 export const PART_EYEBROW: Readonly<Record<string, string>> = {
@@ -101,6 +101,7 @@ export const PART_EYEBROW: Readonly<Record<string, string>> = {
 
 /** How a seniority reads on screen (S-SEN-4): a bar is "the Staff bar", never a level. */
 export const SENIORITY_LABEL: ReadonlyMap<string, string> = new Map([
+   ["junior", "Junior"],
    ["mid", "Mid"],
    ["senior", "Senior"],
    ["staff", "Staff"],
