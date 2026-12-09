@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AuthRetryableFetchError } from "@supabase/supabase-js";
 import { useAuth } from "./use-auth";
 
 const mocks = vi.hoisted(() => ({
@@ -147,12 +148,15 @@ describe("useAuth", () => {
         seedDraft();
         window.sessionStorage.setItem("interviewnotes.behavioral-v2.practice-draft-owner.v1", "user-1");
         mocks.getSession.mockResolvedValue({ data: { session: { access_token: "token-1", user: USER } }, error: null });
-        mocks.getUser.mockRejectedValue(new Error("network unavailable"));
+        mocks.getUser.mockResolvedValue({
+            data: { user: null },
+            error: new AuthRetryableFetchError("network unavailable", 0),
+        });
 
         const { result } = renderHook(() => useAuth());
 
         await waitFor(() => expect(result.current.loading).toBe(false));
-        expect(result.current.user).toBeNull();
+        expect(result.current.user).toEqual(USER);
         expect(draftKeys()).toHaveLength(1);
     });
 

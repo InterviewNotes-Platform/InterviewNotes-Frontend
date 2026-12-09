@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import type { UserMetadata } from '@supabase/supabase-js'
+import { isAuthRetryableFetchError, type UserMetadata } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/client'
 import {
   answerDraftsPresent,
@@ -50,8 +50,14 @@ export function useAuth() {
           // getUser() with no argument holds the client-wide auth lock across its
           // network request, delaying the first getSession() token read used by API
           // calls. Passing the token verifies the current user without taking that lock.
-          const { data } = token ? await supabase.auth.getUser(token) : { data: { user: null } }
+          const { data, error } = token ? await supabase.auth.getUser(token) : { data: { user: null }, error: null }
           if (!active) return
+          if (error && isAuthRetryableFetchError(error)) {
+            // A retryable transport failure is not a sign-out; keep the owner learned from the stored session.
+            setUser(sessionData.session?.user ?? null)
+            setLoading(false)
+            return
+          }
           observeOwner(data.user?.id ?? null)
           setUser(data.user)
           setLoading(false)
