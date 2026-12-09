@@ -177,6 +177,7 @@ export type ValidationReason =
    | "too_short"
    | "invalid_format"
    | "invalid_value"
+   | "invalid"
    | "unknown_field";
 
 /** The offending path and why; the API never echoes the submitted value. */
