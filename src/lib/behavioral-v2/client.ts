@@ -64,7 +64,7 @@ export const BEHAVIORAL_TIMEOUT_MS = 60_000;
 
 export type BehavioralClientConfig = PrepClientConfig;
 
-/** Behavioral routes add one exact entitlement outcome; every other non-OK response remains transport/upstream/malformed. */
+/** Behavioral routes add one exact entitlement outcome beside the shared preparation result states. */
 export type BehavioralResult<T> = PrepResult<T> | { status: "entitlement"; code: "ai_not_entitled" };
 
 type Reader<T> = (response: Response) => Promise<{ value: T } | null>;
