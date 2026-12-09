@@ -184,6 +184,10 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
             }
             persist(remaining, nextDrafts);
          }
+         setFailure((currentFailure) => {
+            if (!currentFailure?.unknown) return currentFailure;
+            return remaining[currentFailure.action] ? currentFailure : null;
+         });
          const restored = Object.entries(remaining)[0] as [Action, Operation] | undefined;
          if (restored) setFailure((currentFailure) => currentFailure ?? unknownFailure(restored[0], restored[1]));
       }

@@ -459,6 +459,59 @@ describe("the active AI interviewer", () => {
       expect(rig.store.calls("stage_turn")[0].headers["Idempotency-Key"]).toBe("restored-key-aaaaaaaa");
    });
 
+   it("releases a restored operation when the transcript later shows it landed", async () => {
+      const rig = await seedAi();
+      const startedAt = new Date().toISOString();
+      writeAiResume("ada", rig.id, {
+         drafts: { frame: "Recovered answer" },
+         operations: {
+            turn: {
+               idempotency_key: "restored-key-bbbbbbbb",
+               position: "frame",
+               body: { text: "Recovered answer" },
+               started_at: startedAt,
+            },
+         },
+      });
+      let calls = 0;
+      rig.api.script("get_transcript", () => {
+         calls += 1;
+         if (calls === 1) {
+            return {
+               status: 200,
+               body: { events: [], pending: [{ position: "frame", kind: "interviewer_turn", started_at: startedAt }] },
+            };
+         }
+         return {
+            status: 200,
+            body: {
+               events: [
+                  {
+                     event_id: "restored-landed-event",
+                     seq: 1,
+                     position: "frame",
+                     kind: "learner",
+                     text: "Recovered answer",
+                     created_at: new Date(Date.parse(startedAt) + 1000).toISOString(),
+                     interviewer: null,
+                     check: null,
+                  },
+               ],
+               pending: [],
+            },
+         };
+      });
+
+      renderAttempt(rig);
+
+      expect(await screen.findByText(/could not confirm that the AI/)).toBeInTheDocument();
+      expect(await screen.findByText("Recovered answer", {}, { timeout: 5000 })).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByText(/could not confirm that the AI/)).not.toBeInTheDocument(), { timeout: 5000 });
+      expect(screen.getByRole("button", { name: "Nudge me" })).toHaveProperty("disabled", false);
+      expect(window.sessionStorage.length).toBe(0);
+      expect(rig.store.calls("stage_turn")).toHaveLength(0);
+   }, 8000);
+
    it("restores an unsent draft after a reload and clears it when the owner signs out", async () => {
       const rig = await seedAi();
       const first = render(
