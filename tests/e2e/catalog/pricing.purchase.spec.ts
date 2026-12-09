@@ -56,7 +56,7 @@ test.describe("checkout start", () => {
       await expect(page).toHaveURL(/^https:\/\/checkout\.stripe\.com\/c\/pay\/cs_test_fake\?plan=annual/);
       expect(await page.content()).not.toMatch(/card number|cvc|cvv|expiry/i);
 
-      const log = await (await request.get(`${PURCHASE_BILLING_API_ORIGIN}/__billing-log`)).json();
+      const log = await (await request.get(`${PURCHASE_BILLING_API_ORIGIN}/__billing-log?scope=unentitled`)).json();
       expect(log).toContain('POST /me/billing/checkout {"plan":"annual"}');
    });
 
@@ -73,7 +73,7 @@ test.describe("checkout return", () => {
    test.use({ identity: "unentitled" });
 
    test("active status focuses a truthful confirmation and is axe-clean", async ({ page, request }) => {
-      const scripted = await request.put(`${PURCHASE_BILLING_API_ORIGIN}/__billing?status=active`);
+      const scripted = await request.put(`${PURCHASE_BILLING_API_ORIGIN}/__billing?status=active&scope=unentitled`);
       expect(scripted.ok()).toBe(true);
       await page.goto("/pricing/return?session_id=cs_test_fake");
       const heading = page.getByRole("heading", { level: 1, name: "Premium is active" });
