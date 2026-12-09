@@ -177,6 +177,23 @@ describe("useAuth", () => {
         expect(draftKeys()).toEqual([]);
     });
 
+    it("clears AI interview resume state on an auth-state sign-out", async () => {
+        let listener: ((event: string, session: unknown) => void) | null = null;
+        mocks.onAuthStateChange.mockImplementation((callback) => {
+            listener = callback;
+            return { data: { subscription: { unsubscribe: vi.fn() } } };
+        });
+        mocks.getSession.mockResolvedValue({ data: { session: { access_token: "token-1", user: USER } }, error: null });
+        mocks.getUser.mockResolvedValue({ data: { user: USER }, error: null });
+        const { result } = renderHook(() => useAuth());
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        window.sessionStorage.setItem("practice-ai-resume:user-1:attempt-1", JSON.stringify({ version: 1, drafts: { frame: "unsent" }, operations: {} }));
+
+        act(() => listener?.("SIGNED_OUT", null));
+
+        expect(window.sessionStorage.getItem("practice-ai-resume:user-1:attempt-1")).toBeNull();
+    });
+
     it("clears Behavioral answer drafts when a different user signs in on the same tab", async () => {
         let listener: ((event: string, session: unknown) => void) | null = null;
         mocks.onAuthStateChange.mockImplementation((callback) => {
