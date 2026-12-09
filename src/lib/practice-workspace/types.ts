@@ -351,6 +351,35 @@ export interface TurnOut {
    interviewer: InterviewerOut | null;
 }
 
+export type TranscriptEventKind = "learner" | "interviewer" | "stage_check" | "followup_posed";
+
+/** One stored learner-visible AI event, ascending by `seq`; authored text is re-filtered by the server on every read. */
+export interface TranscriptEventOut {
+   event_id: string;
+   seq: number;
+   position: Position | null;
+   kind: TranscriptEventKind;
+   text: string;
+   created_at: string;
+   interviewer: InterviewerOut | null;
+   check: CheckOut | null;
+}
+
+export type TranscriptPendingKind = "interviewer_turn" | "model_nudge" | "stage_check" | "interrupted";
+
+/** An unfinished keyed AI action; `interrupted` means its reservation lifetime has passed. */
+export interface TranscriptPendingOut {
+   position: Position | null;
+   kind: TranscriptPendingKind;
+   started_at: string;
+}
+
+/** The additive M2 transcript used to rehydrate the interviewer panel. */
+export interface TranscriptOut {
+   events: TranscriptEventOut[];
+   pending: TranscriptPendingOut[];
+}
+
 export interface SubmitIn {
    diagram_version: number;
    stage_versions: Partial<Record<Position, number>>;

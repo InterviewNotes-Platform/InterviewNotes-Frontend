@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installFakeDiagram } from "@/lib/practice-graph/fakeDiagram";
 import { PRACTICE_AI_TERMS_VERSION, PRACTICE_TERMS_VERSION } from "@/lib/practice-terms";
 import { createPracticeClient } from "@/lib/practice-workspace/client";
+import { writeAiResume } from "@/lib/practice-workspace/aiResume";
 import { createFakePracticeApi } from "@/lib/practice-workspace/fakeApi";
 import { installFakeAttempts, type FakeAttemptsOptions } from "@/lib/practice-workspace/fakeAttempts";
 import type { EvaluationOut } from "@/lib/practice-workspace/types";
@@ -67,6 +68,7 @@ async function settle() {
 }
 
 beforeEach(() => {
+   window.sessionStorage.clear();
    vi.stubEnv("NEXT_PUBLIC_PRACTICE_ENABLED", "true");
    push.mockReset();
 });
@@ -276,6 +278,334 @@ describe("the active AI interviewer", () => {
       const [first, second] = rig.store.calls("stage_turn");
       expect(second.headers["Idempotency-Key"]).toBe(first.headers["Idempotency-Key"]);
       expect(second.body).toEqual({ text: "Still running" });
+   });
+
+
+   it("rehydrates the server transcript after a reload without repeating the turn", async () => {
+      const rig = await seedAi();
+      const first = renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "A reload-safe answer" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(await screen.findByText(/Synthetic interviewer/)).toBeInTheDocument();
+      first.unmount();
+
+      renderAttempt(rig);
+      expect(await screen.findByText("A reload-safe answer")).toBeInTheDocument();
+      expect(screen.getByText(/Synthetic interviewer/)).toBeInTheDocument();
+      expect(rig.store.calls("stage_turn")).toHaveLength(1);
+   });
+
+   it("clears a recovered draft when the transcript shows that turn landed", async () => {
+      const rig = await seedAi();
+      const startedAt = new Date().toISOString();
+      writeAiResume("ada", rig.id, {
+         drafts: { frame: "  Recovered answer\n" },
+         operations: {
+            turn: {
+               idempotency_key: "landed-key-aaaaaaaa",
+               position: "frame",
+               body: { text: "Recovered answer" },
+               started_at: startedAt,
+            },
+         },
+      });
+      rig.api.script("get_transcript", () => ({
+         status: 200,
+         body: {
+            events: [
+               {
+                  event_id: "landed-turn-event",
+                  seq: 1,
+                  position: "frame",
+                  kind: "learner",
+                  text: "Recovered answer",
+                  created_at: new Date(Date.parse(startedAt) + 1000).toISOString(),
+                  interviewer: null,
+                  check: null,
+               },
+            ],
+            pending: [],
+         },
+      }));
+
+      renderAttempt(rig);
+
+      await waitFor(() => expect((screen.getByRole("textbox", { name: "Your answer or question" }) as HTMLTextAreaElement).value).toBe(""));
+      expect(screen.getByText("Recovered answer")).toBeInTheDocument();
+      expect(window.sessionStorage.length).toBe(0);
+      expect(rig.store.calls("stage_turn")).toHaveLength(0);
+   });
+
+   it("pages the whole server transcript during rehydration", async () => {
+      const rig = await seedAi();
+      const createdAt = new Date().toISOString();
+      const all = Array.from({ length: 201 }, (_, index) => ({
+         event_id: `paged-${index + 1}`,
+         seq: index + 1,
+         position: "frame",
+         kind: "learner",
+         text: `paged answer ${index + 1}`,
+         created_at: createdAt,
+         interviewer: null,
+         check: null,
+      }));
+      rig.api.script("get_transcript", (request) => {
+         const after = Number(request.query.after_seq ?? "0");
+         return { status: 200, body: { events: all.filter((event) => event.seq > after).slice(0, 200), pending: [] } };
+      });
+
+      renderAttempt(rig);
+
+      expect(await screen.findByText("paged answer 201")).toBeInTheDocument();
+      expect(rig.store.calls("get_transcript")).toHaveLength(2);
+      expect(rig.store.calls("get_transcript")[1].query.after_seq).toBe("200");
+   });
+
+   it("retries transcript hydration even when no operation was stored", async () => {
+      const rig = await seedAi();
+      let calls = 0;
+      rig.api.script("get_transcript", () => {
+         calls += 1;
+         if (calls === 1) return { status: 503, body: { detail: "synthetic outage", code: "ai_unavailable" } };
+         return {
+            status: 200,
+            body: {
+               events: [
+                  {
+                     event_id: "hydrated-turn-event",
+                     seq: 1,
+                     position: "frame",
+                     kind: "learner",
+                     text: "Server answer",
+                     created_at: new Date().toISOString(),
+                     interviewer: null,
+                     check: null,
+                  },
+               ],
+               pending: [],
+            },
+         };
+      });
+
+      renderAttempt(rig);
+
+      fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+      expect(await screen.findByText("Server answer")).toBeInTheDocument();
+      expect(screen.queryByText(/saved interview transcript could not be loaded/)).not.toBeInTheDocument();
+   });
+
+   it("restores an unresolved turn's draft, stage, body and key after a reload", async () => {
+      const rig = await seedAi();
+      const first = renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Recovered answer" } });
+      rig.api.failNext("network");
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(await screen.findByText(/could not confirm that the AI/)).toBeInTheDocument();
+      expect(rig.store.calls("stage_turn")).toHaveLength(1);
+      first.unmount();
+
+      renderAttempt(rig);
+      expect(await screen.findByText(/could not confirm that the AI/)).toBeInTheDocument();
+      expect((screen.getByRole("textbox", { name: "Your answer or question" }) as HTMLTextAreaElement).value).toBe("Recovered answer");
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await waitFor(() => expect(rig.store.calls("stage_turn")).toHaveLength(2));
+      const [firstCall, retry] = rig.store.calls("stage_turn");
+      expect(retry.headers["Idempotency-Key"]).toBe(firstCall.headers["Idempotency-Key"]);
+      expect(retry.body).toEqual({ text: "Recovered answer" });
+      expect(await screen.findByText("Recovered answer")).toBeInTheDocument();
+      expect(window.sessionStorage.length).toBe(0);
+   });
+
+
+   it("locks a restored unresolved operation until the transcript answers", async () => {
+      const rig = await seedAi();
+      writeAiResume("ada", rig.id, {
+         drafts: { frame: "Recovered answer" },
+         operations: {
+            turn: {
+               idempotency_key: "restored-key-aaaaaaaa",
+               position: "frame",
+               body: { text: "Recovered answer" },
+               started_at: new Date().toISOString(),
+            },
+         },
+      });
+      let releaseTranscript: () => void = () => undefined;
+      const hold = new Promise<void>((resolve) => {
+         releaseTranscript = resolve;
+      });
+      const delayedFetch: typeof fetch = async (input, init) => {
+         const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+         if (url.includes("/transcript")) await hold;
+         return rig.api.fetch(input, init);
+      };
+      render(
+         <PracticeGate apiUrl={API} owner="ada" getAccessToken={async () => rig.token} fetch={delayedFetch}>
+            <AttemptRoute attemptId={rig.id} />
+         </PracticeGate>
+      );
+      await screen.findByRole("heading", { level: 1 });
+
+      expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", true);
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(rig.store.calls("stage_turn")).toHaveLength(0);
+
+      releaseTranscript();
+      expect(await screen.findByText(/could not confirm that the AI/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await waitFor(() => expect(rig.store.calls("stage_turn")).toHaveLength(1));
+      expect(rig.store.calls("stage_turn")[0].headers["Idempotency-Key"]).toBe("restored-key-aaaaaaaa");
+   });
+
+   it("releases a restored operation when the transcript later shows it landed", async () => {
+      const rig = await seedAi();
+      const startedAt = new Date().toISOString();
+      writeAiResume("ada", rig.id, {
+         drafts: { frame: "Recovered answer" },
+         operations: {
+            turn: {
+               idempotency_key: "restored-key-bbbbbbbb",
+               position: "frame",
+               body: { text: "Recovered answer" },
+               started_at: startedAt,
+            },
+         },
+      });
+      let calls = 0;
+      rig.api.script("get_transcript", () => {
+         calls += 1;
+         if (calls === 1) {
+            return {
+               status: 200,
+               body: { events: [], pending: [{ position: "frame", kind: "interviewer_turn", started_at: startedAt }] },
+            };
+         }
+         return {
+            status: 200,
+            body: {
+               events: [
+                  {
+                     event_id: "restored-landed-event",
+                     seq: 1,
+                     position: "frame",
+                     kind: "learner",
+                     text: "Recovered answer",
+                     created_at: new Date(Date.parse(startedAt) + 1000).toISOString(),
+                     interviewer: null,
+                     check: null,
+                  },
+               ],
+               pending: [],
+            },
+         };
+      });
+
+      renderAttempt(rig);
+
+      expect(await screen.findByText(/could not confirm that the AI/)).toBeInTheDocument();
+      expect(await screen.findByText("Recovered answer", {}, { timeout: 5000 })).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByText(/could not confirm that the AI/)).not.toBeInTheDocument(), { timeout: 5000 });
+      expect(screen.getByRole("button", { name: "Nudge me" })).toHaveProperty("disabled", false);
+      expect(window.sessionStorage.length).toBe(0);
+      expect(rig.store.calls("stage_turn")).toHaveLength(0);
+   }, 8000);
+
+   it("restores an unsent draft after a reload and clears it when the owner signs out", async () => {
+      const rig = await seedAi();
+      const first = render(
+         <PracticeGate apiUrl={API} owner="ada" getAccessToken={async () => rig.token} fetch={rig.api.fetch}>
+            <AttemptRoute attemptId={rig.id} />
+         </PracticeGate>
+      );
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Only a draft" } });
+      first.unmount();
+
+      const second = render(
+         <PracticeGate apiUrl={API} owner="ada" getAccessToken={async () => rig.token} fetch={rig.api.fetch}>
+            <AttemptRoute attemptId={rig.id} />
+         </PracticeGate>
+      );
+      expect(((await screen.findByRole("textbox", { name: "Your answer or question" })) as HTMLTextAreaElement).value).toBe("Only a draft");
+      expect(rig.store.calls("stage_turn")).toHaveLength(0);
+
+      second.rerender(
+         <PracticeGate apiUrl={API} owner={null} getAccessToken={async () => rig.token} fetch={rig.api.fetch}>
+            <AttemptRoute attemptId={rig.id} />
+         </PracticeGate>
+      );
+      await waitFor(() => expect(window.sessionStorage.length).toBe(0));
+   });
+
+   it("does not resolve a repeated answer against the earlier identical transcript entry", async () => {
+      const rig = await seedAi();
+      const first = renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Same answer" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(await screen.findByText(/Synthetic interviewer/)).toBeInTheDocument();
+
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Same answer" } });
+      rig.api.failNext("network");
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(await screen.findByText(/could not confirm that the AI/)).toBeInTheDocument();
+      const storageKey = Object.keys(window.sessionStorage).find((key) => key.startsWith("practice-ai-resume:"));
+      expect(storageKey).toBeDefined();
+      const stored = JSON.parse(window.sessionStorage.getItem(storageKey!) ?? "{}");
+      expect(stored.operations.turn.baseline_count).toBe(1);
+      first.unmount();
+
+      const earlier = rig.store.transcript(rig.id).find((entry) => entry.speaker === "learner");
+      earlier!.created_at = new Date(Date.now() + 60_000).toISOString();
+      renderAttempt(rig);
+      await waitFor(() => expect(rig.store.calls("get_transcript").length).toBeGreaterThan(1));
+      await settle();
+
+      expect(screen.getByText(/could not confirm that the AI/)).toBeInTheDocument();
+      expect((screen.getByRole("textbox", { name: "Your answer or question" }) as HTMLTextAreaElement).value).toBe("Same answer");
+      expect(window.sessionStorage.length).toBe(1);
+      expect(rig.store.calls("stage_turn")).toHaveLength(2);
+   });
+
+   it("uses only the server transcript after browser closure: answered turns appear, unanswered turns are retyped", async () => {
+      const rig = await seedAi();
+      const first = renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Never confirmed" } });
+      rig.api.failNext("network");
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(await screen.findByText(/could not confirm that the AI/)).toBeInTheDocument();
+      const firstKey = rig.store.calls("stage_turn")[0].headers["Idempotency-Key"];
+      window.sessionStorage.clear();
+      first.unmount();
+
+      renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      expect(screen.queryByText("Never confirmed")).not.toBeInTheDocument();
+      expect((screen.getByRole("textbox", { name: "Your answer or question" }) as HTMLTextAreaElement).value).toBe("");
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Never confirmed" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(await screen.findByText("Never confirmed")).toBeInTheDocument();
+      expect(rig.store.calls("stage_turn")).toHaveLength(2);
+      expect(rig.store.calls("stage_turn")[1].headers["Idempotency-Key"]).not.toBe(firstKey);
+      expect(rig.store.transcript(rig.id).filter((entry) => entry.speaker === "learner")).toHaveLength(1);
+   });
+
+
+   it.each([
+      ["interviewer_turn", /still being processed/, true],
+      ["interrupted", /interrupted before it finished/, false],
+    ] as const)("shows the server's %s pending state without inventing a result", async (kind, copy, disabled) => {
+      const rig = await seedAi();
+      rig.api.script("get_transcript", () => ({
+         status: 200,
+         body: { events: [], pending: [{ position: "frame", kind, started_at: new Date().toISOString() }] },
+      }));
+      renderAttempt(rig);
+      expect(await screen.findByText(copy)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Nudge me" })).toHaveProperty("disabled", disabled);
    });
 
    it("says current consent is required after consent is withdrawn", async () => {

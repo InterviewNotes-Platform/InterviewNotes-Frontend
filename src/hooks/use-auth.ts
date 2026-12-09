@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { isAuthRetryableFetchError, type UserMetadata } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/client'
+import { clearAiResume } from '@/lib/practice-workspace/aiResume'
 import {
   answerDraftsPresent,
   clearAllAnswerDrafts,
@@ -24,6 +25,7 @@ export function useAuth() {
 
   useEffect(() => {
     const observeOwner = (next: string | null) => {
+      if (ownerKnown.current && owner.current !== next) clearAiResume(owner.current)
       const storedOwner = readPracticeDraftOwner()
       const memoryChanged = ownerKnown.current && owner.current !== null && owner.current !== next
       const storedChanged = next === null ? storedOwner !== null : storedOwner !== null && storedOwner !== next

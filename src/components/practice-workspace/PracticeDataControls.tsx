@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { clearAiResume } from "@/lib/practice-workspace/aiResume";
 import { exportFileName, saveExport, type SaveOutcome } from "@/lib/practice-workspace/exportFile";
 import { PRACTICE_DELETE_COPY, PRACTICE_EXPORT_COPY } from "@/lib/practice-terms";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -79,9 +80,10 @@ export function PracticeDataControls({ session, onDeletedAll }: { session: Pract
    const [deleted, setDeleted] = useState(false);
    const removeAll = useCallback(() => session.client.deleteAll({ signal: session.signal }), [session]);
    const done = useCallback(() => {
+      clearAiResume(session.owner);
       setDeleted(true);
       onDeletedAll?.();
-   }, [onDeletedAll]);
+   }, [onDeletedAll, session.owner]);
    const deleter = useDelete(removeAll, done, session.signal);
    const copy = PRACTICE_DELETE_COPY.all;
    return (
@@ -125,7 +127,11 @@ export function PracticeDataControls({ session, onDeletedAll }: { session: Pract
 export function AttemptDataControls({ session, attemptId, onDeleted }: { session: PracticeSession; attemptId: string; onDeleted: () => void }) {
    const exporter = useExport(session, attemptId);
    const remove = useCallback(() => session.client.deleteAttempt(attemptId, { signal: session.signal }), [session, attemptId]);
-   const deleter = useDelete(remove, onDeleted, session.signal);
+   const deleted = useCallback(() => {
+      clearAiResume(session.owner, attemptId);
+      onDeleted();
+   }, [attemptId, onDeleted, session.owner]);
+   const deleter = useDelete(remove, deleted, session.signal);
    const copy = PRACTICE_DELETE_COPY.attempt;
    return (
       <div className="grid gap-2">
