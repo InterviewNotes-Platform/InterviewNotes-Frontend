@@ -499,7 +499,7 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
          status: "assessed" as const,
          level: "clearly_shown" as const,
          reasoning,
-         evidence: [{ source_id: "stage:frame/restate", quote: "Synthetic learner evidence", alias: null }],
+         evidence: [{ source_id: "stage:frame/restate_task", quote: "Synthetic learner evidence", alias: null }],
          open_questions: [],
          comment: "The framing states a concrete design choice and ties it to the prompt.",
       };

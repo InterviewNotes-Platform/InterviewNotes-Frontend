@@ -66,7 +66,7 @@ describe("the response guards", () => {
          status: "assessed",
          level: "clearly_shown",
          reasoning,
-         evidence: [{ source_id: "stage:frame/restate", quote: "Synthetic learner evidence", alias: null }],
+         evidence: [{ source_id: "stage:frame/restate_task", quote: "Synthetic learner evidence", alias: null }],
          open_questions: [],
          comment: "Synthetic comment.",
       } as const;
@@ -82,7 +82,7 @@ describe("the response guards", () => {
       expect(isEvaluationResult({ ...result, generation: "1" })).toBe(false);
       expect(isEvaluationResult({ ...result, dimensions: [{ ...dimension, status: "good" }] })).toBe(false);
       expect(isEvaluationResult({ ...result, dimensions: [{ ...dimension, reasoning: { states_choice: "present" } }] })).toBe(false);
-      expect(isEvaluationResult({ ...result, dimensions: [{ ...dimension, evidence: [{ source_id: "stage:frame/restate", quote: "x" }] }] })).toBe(false);
+      expect(isEvaluationResult({ ...result, dimensions: [{ ...dimension, evidence: [{ source_id: "stage:frame/restate_task", quote: "x" }] }] })).toBe(false);
       expect(isEvaluationResult({ ...result, something_new: true })).toBe(true);
    });
 
