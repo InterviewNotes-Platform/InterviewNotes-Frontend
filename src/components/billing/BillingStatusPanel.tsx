@@ -95,7 +95,7 @@ interface TransitionAction {
 }
 
 function transitionActions(status: BillingStatus): TransitionAction[] {
-   if (!status.premium || !status.purchase_enabled || status.source !== "stripe") return [];
+   if (!status.premium || !status.purchase_enabled || !purchaseEnabled() || status.source !== "stripe") return [];
    if (status.plan === "annual") {
       return [
          { plan: "three_year", intent: "upgrade", label: "Upgrade to 3-year" },

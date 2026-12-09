@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { BillingStatusPanel } from "./BillingStatusPanel";
 import type { BillingClient } from "@/lib/billing/client";
 import type { BillingResult, BillingStatus } from "@/lib/billing/types";
@@ -29,6 +29,10 @@ function setup(result: BillingResult<BillingStatus>, portalResult: BillingResult
 
 const ok = (changes: Partial<BillingStatus>): BillingResult<BillingStatus> => ({ status: "ok", data: { ...base, ...changes } });
 const heading = () => screen.getByRole("heading", { level: 1 });
+
+afterEach(() => {
+   vi.unstubAllEnvs();
+});
 
 describe("BillingStatusPanel", () => {
    it("shows an active annual plan with renewal and cancellation terms", async () => {
@@ -97,6 +101,7 @@ describe("BillingStatusPanel", () => {
    });
 
    it("offers explicit full-price upgrades from active Annual and sends the upgrade intent", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
       const { startCheckout, navigate } = setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true }));
       await waitFor(() => expect(screen.getByRole("heading", { name: "Upgrade or renew" })).toBeInTheDocument());
       expect(screen.getByText(/separate full-price payments/)).toBeInTheDocument();
@@ -109,6 +114,7 @@ describe("BillingStatusPanel", () => {
    });
 
    it("offers explicit renewal and Lifetime upgrade from active 3-year access", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
       const { startCheckout, navigate } = setup(ok({ premium: true, source: "stripe", plan: "three_year", state: "active", active_until: "2029-01-01T00:00:00Z" }));
       await waitFor(() => expect(screen.getByRole("button", { name: "Renew 3-year access" })).toBeInTheDocument());
       expect(screen.getByText(/adds 36 months to the end/)).toBeInTheDocument();
@@ -116,6 +122,15 @@ describe("BillingStatusPanel", () => {
       fireEvent.click(screen.getByRole("button", { name: "Renew 3-year access" }));
       await waitFor(() => expect(navigate).toHaveBeenCalledWith("https://checkout.stripe.com/c/pay/cs_test_renewal"));
       expect(startCheckout).toHaveBeenCalledExactlyOnceWith("three_year", "renewal");
+   });
+
+   it("hides paid transition controls when this build has purchase controls off", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "false");
+      setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true }));
+      await waitFor(() => expect(screen.getByText("Premium is active")).toBeInTheDocument());
+      expect(screen.queryByRole("heading", { name: "Upgrade or renew" })).toBeNull();
+      expect(screen.queryByRole("button", { name: /Upgrade to|Renew 3-year/ })).toBeNull();
+      expect(screen.getByRole("button", { name: "Manage billing" })).toBeInTheDocument();
    });
 
    it("does not offer a transition from manual or Lifetime access", async () => {
@@ -131,6 +146,7 @@ describe("BillingStatusPanel", () => {
    });
 
    it("reports a refused transition without claiming checkout started", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
       const { startCheckout, navigate } = setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true }));
       await waitFor(() => expect(screen.getByRole("button", { name: "Upgrade to Lifetime" })).toBeInTheDocument());
       startCheckout.mockResolvedValueOnce({ status: "refused", code: "transition_not_available", required: "purchase" });
