@@ -21,17 +21,27 @@ export const metadata: Metadata = {
  * Behavioral V2 Level 1/2 integration candidate (specs `behavioral-v2/`). Both flags off: not found, before any session is
  * read. Against the API it needs a session; on the local fake (the default source) nothing leaves the browser.
  */
-export default async function BehavioralPage({ searchParams }: { searchParams: Promise<{ view?: string | string[] }> }) {
+export default async function BehavioralPage({ searchParams }: { searchParams: Promise<{ view?: string | string[]; practice_session?: string | string[] }> }) {
     if (!prepEnabled() || !behavioralV2Enabled()) notFound();
     const source = behavioralV2Source();
-    if (source === "api" && !(await hasSession())) redirect(`/login?redirect=${encodeURIComponent(PREPARE_BEHAVIORAL_HREF)}`);
+    const params = await searchParams;
+    if (source === "api" && !(await hasSession())) {
+        const query = new URLSearchParams();
+        for (const [key, value] of Object.entries(params)) {
+            if (Array.isArray(value)) for (const item of value) query.append(key, item);
+            else if (value) query.set(key, value);
+        }
+        const suffix = query.size ? `?${query.toString()}` : "";
+        redirect(`/login?redirect=${encodeURIComponent(`${PREPARE_BEHAVIORAL_HREF}${suffix}`)}`);
+    }
     const missionsEnabled = behavioralV2MissionsEnabled();
     const recallEnabled = behavioralV2RecallEnabled();
     const textMockEnabled = behavioralV2TextMockEnabled();
     const voiceEnabled = behavioralV2VoiceEnabled();
     const checkInEnabled = behavioralV2CheckInEnabled();
     const promotionEnabled = behavioralV2PromotionEnabled();
-    const view = (await searchParams).view;
+    const view = params.view;
+    const practiceSession = Array.isArray(params.practice_session) ? params.practice_session[0] : params.practice_session;
     const initialView: View = VIEWS.find((v) => v === view && (v !== "missions" || missionsEnabled) && (v !== "recall" || recallEnabled) && (v !== "practice" || textMockEnabled) && (v !== "checkin" || checkInEnabled) && (v !== "promotion" || promotionEnabled)) ?? "timeline";
     const { competencies, questions, questionsReadable } = await behavioralCatalog();
 
@@ -62,6 +72,7 @@ export default async function BehavioralPage({ searchParams }: { searchParams: P
                 checkInEnabled={checkInEnabled}
                 promotionEnabled={promotionEnabled}
                 initialView={initialView}
+                initialPracticeSessionId={initialView === "practice" ? practiceSession ?? null : null}
                 missionsEnabled={missionsEnabled}
                 textMockEnabled={textMockEnabled}
                 voiceEnabled={voiceEnabled}

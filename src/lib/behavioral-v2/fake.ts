@@ -466,7 +466,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
    }
 
    function practiceDebrief(body: Body, issues: Issue[]): PracticeSession["debrief"] {
-      for (const issue of unknownFields(body, ["strengths", "missing"])) issues.push({ ...issue, field: `debrief.${issue.field}` });
+      for (const issue of unknownFields(body, ["strengths", "missing", "turns_covered"])) issues.push({ ...issue, field: `debrief.${issue.field}` });
       const list = (field: "strengths" | "missing") => {
          const value = body[field];
          if (!Array.isArray(value) || value.length > 10 || value.some((x) => typeof x !== "string" || !x.trim() || x.length > 500)) {
@@ -477,7 +477,9 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
       };
       const strengths = list("strengths");
       const missing = list("missing");
-      return issues.length ? null : { strengths, missing };
+      const covered = body.turns_covered;
+      if (covered !== undefined && (typeof covered !== "number" || !Number.isInteger(covered) || covered < 0 || covered > 10)) issues.push({ field: "turns_covered", reason: "invalid_value" });
+      return issues.length ? null : { strengths, missing, ...(covered === undefined ? {} : { turns_covered: covered as number }) };
    }
 
    function createPracticeSession(body: Body) {
@@ -520,6 +522,30 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
    function deletePracticeSession(row: PracticeSession) {
       practiceSessions = practiceSessions.filter((session) => session.id !== row.id);
       return changed(204);
+   }
+
+
+   const samePracticeTurn = (left: PracticeTurn, right: PracticeTurn) =>
+      left.prompt_snapshot === right.prompt_snapshot && left.transcript === right.transcript && (left.content_id ?? null) === (right.content_id ?? null) && (left.question_id ?? null) === (right.question_id ?? null);
+
+   /** Mirrors the backend idempotent debrief: exact-turn sessions persist coaching feedback and replay it once covered. */
+   function mockDebriefForPractice(body: Body) {
+      const generated = fakeMockDebrief(body);
+      if ("issues" in generated || body.session_id === undefined) return generated;
+      const row = practiceSessions.find((session) => session.id === body.session_id);
+      if (!row) return notFound();
+      const requested = body.turns as PracticeTurn[];
+      if (requested.length !== row.turns.length || !requested.every((turn, index) => samePracticeTurn(turn, row.turns[index]))) {
+         return invalid([{ field: "turns", reason: "session_mismatch" }]);
+      }
+      if (row.debrief?.turns_covered === row.turns.length) {
+         return json(200, { action: "mock_debrief", result: { strengths: row.debrief.strengths, missing: row.debrief.missing, suggested_claims: [] } });
+      }
+      const output = generated.ok as { action: string; result: { strengths: string[]; missing: string[]; suggested_claims: unknown[] } };
+      row.debrief = { strengths: output.result.strengths, missing: output.result.missing, turns_covered: row.turns.length };
+      row.version += 1;
+      row.updated_at = now();
+      return changed(200, generated.ok);
    }
 
    /** `POST /missions`; at most 50. The readiness embedded in the response is derived, never stored separately. */
@@ -1212,7 +1238,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
                  : b === "map-competencies"
                    ? fakeMapping(body)
                    : b === "mock-debrief"
-                     ? fakeMockDebrief(body)
+                     ? mockDebriefForPractice(body)
                      : b === "jd-fit"
                        ? fakeJdFit(body, (competencyId) => {
                             const competency = { framework: "general" as const, id: competencyId };
@@ -1220,6 +1246,7 @@ export function createFakeBehavioralApi(options: FakeApiOptions = {}) {
                          })
                        : null;
          if (!result) return notFound();
+         if (result instanceof Response) return result;
          return "issues" in result ? invalid(result.issues) : json(200, result.ok);
       }
 

@@ -24,7 +24,7 @@ vi.mock("@/components/behavioral-v2/BehavioralWorkspace", () => ({
 
 import BehavioralPage from "./page";
 
-const run = (view?: string) => BehavioralPage({ searchParams: Promise.resolve(view ? { view } : {}) });
+const run = (view?: string, extra: Record<string, string> = {}) => BehavioralPage({ searchParams: Promise.resolve({ ...(view ? { view } : {}), ...extra }) });
 
 beforeEach(() => {
     mocks.getUser.mockReset().mockResolvedValue({ data: { user: null } });
@@ -164,5 +164,7 @@ describe("/prepare/behavioral", () => {
         vi.stubEnv("NEXT_PUBLIC_BEHAVIORAL_V2_ENABLED", "true");
         vi.stubEnv("NEXT_PUBLIC_BEHAVIORAL_V2_SOURCE", "api");
         await expect(run()).rejects.toThrow("NEXT_REDIRECT:/login?redirect=%2Fprepare%2Fbehavioral");
+        const practiceTarget = encodeURIComponent("/prepare/behavioral?view=practice&practice_session=00000000-0000-4000-8000-000000000000");
+        await expect(run("practice", { practice_session: "00000000-0000-4000-8000-000000000000" })).rejects.toThrow(`NEXT_REDIRECT:/login?redirect=${practiceTarget}`);
     });
 });

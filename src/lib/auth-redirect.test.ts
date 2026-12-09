@@ -21,6 +21,7 @@ describe("safeRedirectPath", () => {
         "/prepare/answers/00000000-0000-4000-8000-000000000001",
         "/prepare/stories",
         "/prepare/stories/new",
+        "/prepare/behavioral",
         "/prepare/stories/00000000-0000-4000-8000-000000000001",
         "/",
         "/#tracks",
@@ -35,6 +36,7 @@ describe("safeRedirectPath", () => {
         ["/prepare?from=lesson#top", "/prepare?from=lesson#top"],
         ["/prepare/data?x=1#export", "/prepare/data?x=1#export"],
         ["/prepare/new?content=lesson.behavioral-prep-sde-1&question=being-stuck", "/prepare/new?content=lesson.behavioral-prep-sde-1&question=being-stuck"],
+        ["/prepare/behavioral?view=practice&practice_session=00000000-0000-4000-8000-000000000000", "/prepare/behavioral?view=practice&practice_session=00000000-0000-4000-8000-000000000000"],
         ["/tracks/./a/../b", "/tracks/b"],
         ["/lessons/%2e%2e", "/"],
     ])("keeps the query and fragment of %s", (value, expected) => {

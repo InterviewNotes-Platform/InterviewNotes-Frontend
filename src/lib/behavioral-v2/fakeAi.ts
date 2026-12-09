@@ -207,7 +207,8 @@ function cut(text: string, limit: number): string {
 /** Deterministic text-mock debrief: coaching from transcript structure plus extractive fact suggestions only. */
 export function fakeMockDebrief(body: Body): Outcome {
    const issues: Issue[] = [];
-   extra(body, ["turns"], issues);
+   extra(body, ["turns", "session_id"], issues);
+   if (body.session_id !== undefined && (typeof body.session_id !== "string" || !body.session_id || body.session_id.length > 100)) issues.push({ field: "session_id", reason: "invalid_value" });
    const raw = body.turns;
    if (!Array.isArray(raw) || !raw.length || raw.length > 10) issues.push({ field: "turns", reason: "invalid_value" });
    const turns = Array.isArray(raw)
