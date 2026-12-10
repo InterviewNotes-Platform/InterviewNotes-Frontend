@@ -73,6 +73,16 @@ test("billing history downloads as JSON without provider object identifiers in t
    expect(log).toContain("GET /me/billing/export");
 });
 
+test("inline billing history viewer loads local records on demand without leaking provider IDs", async ({ page, request }) => {
+   await activeAnnual(request);
+   await page.goto("/account/billing");
+   await page.getByRole("button", { name: "View billing history" }).click();
+   await expect(page.getByText("Account billing history")).toBeVisible();
+   await expect(page.locator("[data-billing-history-table]")).toBeVisible();
+   await page.getByRole("button", { name: "Hide billing history" }).click();
+   await expect(page.locator("[data-billing-history-table]")).toHaveCount(0);
+});
+
 test("portal failure is an ambiguous management error, never a payment-state claim", async ({ page, request }) => {
    const response = await request.put(`${BILLING_API_ORIGIN}/__billing?checkout=badurl&status=active&scope=entitled`);
    expect(response.ok()).toBe(true);

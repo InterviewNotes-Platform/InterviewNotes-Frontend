@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BillingStatusPanel } from "./BillingStatusPanel";
 import type { BillingClient } from "@/lib/billing/client";
-import type { BillingResult, BillingStatus } from "@/lib/billing/types";
+import type { BillingExport, BillingResult, BillingStatus } from "@/lib/billing/types";
 
 const base: BillingStatus = {
    premium: false,
@@ -18,7 +18,7 @@ const base: BillingStatus = {
 function setup(result: BillingResult<BillingStatus>, portalResult: BillingResult<{ portalUrl: string }> = { status: "unavailable", cause: "upstream" }) {
    const getStatus = vi.fn(async () => result);
    const startPortal = vi.fn(async () => portalResult);
-   const getExport = vi.fn(async () => ({ status: "unavailable", cause: "upstream" }) as const);
+   const getExport = vi.fn(async (): Promise<BillingResult<BillingExport>> => ({ status: "unavailable", cause: "upstream" }));
    const startCheckout = vi.fn(async (): Promise<BillingResult<{ checkoutUrl: string }>> => ({ status: "unavailable", cause: "upstream" }));
    const resumeRenewal = vi.fn(async (): Promise<BillingResult<BillingStatus>> => ({ status: "unavailable", cause: "upstream" }));
    const navigate = vi.fn();
@@ -256,5 +256,47 @@ describe("BillingStatusPanel", () => {
    it("without a public API URL it makes no request", () => {
       render(<BillingStatusPanel apiUrl={null} />);
       expect(heading()).toHaveTextContent("Billing status is not available");
+   });
+
+   it("loads and displays inline billing history on demand without calling export on mount", async () => {
+      const { getExport } = setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", active_until: "2027-11-10T09:30:00Z", renews: true }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "View billing history" })).toBeInTheDocument());
+      expect(getExport).not.toHaveBeenCalled();
+      getExport.mockResolvedValueOnce({
+         status: "ok",
+         data: {
+            format_version: 1,
+            exported_at: "2026-12-10T00:00:00Z",
+            access: { source: "stripe", plan: "annual", premium: true, active_until: "2027-11-10T09:30:00Z", grace_until: null },
+            purchases: [
+               {
+                  plan: "annual",
+                  status: "fulfilled",
+                  livemode: false,
+                  created_at: "2026-11-10T09:30:00Z",
+                  updated_at: "2026-11-10T09:31:00Z",
+                  paid_at: "2026-11-10T09:31:00Z",
+                  access_until: "2027-11-10T09:30:00Z",
+                  grace_until: null,
+                  subscription_status: "active",
+                  cancel_at_period_end: false,
+                  refund_state: "none",
+                  dispute_state: "none",
+               },
+            ],
+         },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "View billing history" }));
+      await waitFor(() => expect(screen.getByText("Account billing history")).toBeInTheDocument());
+      expect(screen.getByText("Confirmed")).toBeInTheDocument();
+      expect(getExport).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByRole("button", { name: "Hide billing history" }));
+      expect(screen.queryByText("Account billing history")).toBeNull();
+   });
+
+   it("renders a dedicated failed-payment recovery callout for past_due accounts", async () => {
+      setup(ok({ premium: true, source: "stripe", plan: "annual", state: "past_due", active_until: "2027-01-05T00:00:00Z", grace_until: "2027-01-12T00:00:00Z" }));
+      await waitFor(() => expect(screen.getByRole("heading", { name: "Failed-payment recovery" })).toBeInTheDocument());
+      expect(document.querySelector('[data-payment-recovery="past_due"]')).not.toBeNull();
    });
 });
