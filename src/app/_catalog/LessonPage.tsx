@@ -142,7 +142,7 @@ export function LessonPage({
    const { contents } = lessonContents(item);
    const support = navigation ? knowledgeSupport(navigation.relations) : undefined;
    const position = home && navigation ? lessonPosition(home.track, navigation.id) : null;
-   const kicker = ["Lesson", position && !levels ? `Module ${position.module.index}` : null, home?.track.title].filter(Boolean).join(" · ");
+   const kicker = navigation && home ? null : "Lesson";
    const counts = { chapters: contents.filter(({ level }) => level === 2).length, ...countExhibits(item.body?.format === "markdown@1" ? item.body.text : "") };
    const adjacent = home && !levels ? { previous: neighbour(home.previousLesson), next: neighbour(home.nextLesson) } : { previous: null, next: null };
 

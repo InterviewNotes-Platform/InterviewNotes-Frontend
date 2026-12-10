@@ -51,6 +51,7 @@
 }
 [data-lesson-reader] .lesson-orientation { text-align: center; }
 [data-lesson-reader] .lesson-orientation [aria-label="Breadcrumb"] ol { justify-content: center; }
+[data-lesson-reader] .lesson-orientation > div > p { font-size: 0.8125rem; letter-spacing: 0.02em; }
 
 /* Opening contents */
 [data-lesson-reader] .lesson-contents { border-block: 1px solid var(--border); padding: 1.5rem 0 1.25rem; }
