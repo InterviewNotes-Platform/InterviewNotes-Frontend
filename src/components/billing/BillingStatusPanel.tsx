@@ -267,7 +267,7 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
                <dl className="m-0 grid min-w-40 grid-cols-1 gap-2 text-sm">
                   <div>
                      <dt className="text-muted-foreground">Plan</dt>
-                     <dd className="m-0 font-medium text-foreground">{planName(status.plan)}</dd>
+                     <dd className="m-0 font-medium text-foreground">{status.plan === "manual" && !status.premium ? "No active paid plan" : planName(status.plan)}</dd>
                   </div>
                   <div>
                      <dt className="text-muted-foreground">Premium</dt>

@@ -204,6 +204,8 @@ describe("BillingStatusPanel", () => {
       setup(ok({ plan: "manual", state: "none", premium: false, source: "manual" }));
       await waitFor(() => expect(screen.getByText("Premium is not active")).toBeInTheDocument());
       expect(document.body.textContent).not.toMatch(/This Premium grant is managed by InterviewNotes/i);
+      expect(screen.getByText("No active paid plan")).toBeInTheDocument();
+      expect(document.body.textContent).not.toMatch(/Manual Premium/i);
       expect(screen.getByText("No active subscription is available to manage.")).toBeInTheDocument();
    });
 
