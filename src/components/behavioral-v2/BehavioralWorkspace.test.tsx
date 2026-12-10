@@ -1587,4 +1587,46 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(await within(facts).findByText("Imported from your text, confirmed")).toBeInTheDocument();
    });
 
+   it("prevents duplicate import requests on rapid double-click while consent check is pending", async () => {
+      let releaseConsent = () => {};
+      const consentGate = new Promise<void>((resolve) => {
+         releaseConsent = resolve;
+      });
+      let importPosts = 0;
+      const wrapFetch = (base: typeof fetch): typeof fetch => async (input, init) => {
+         const url = new URL(String(input));
+         if (url.pathname === "/me/prep/ai/consent" && (init?.method ?? "GET") === "GET") {
+            await consentGate;
+            return new Response(
+               JSON.stringify({
+                  document_id: "privacy-and-ai-use",
+                  required_version: "2026-11-01",
+                  accepted: true,
+                  accepted_at: "2026-12-01T00:00:00Z",
+                  withdrawn_at: null,
+                  ai_available: true,
+               }),
+               { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+         }
+         if (url.pathname === "/me/prep/imports" && init?.method === "POST") importPosts += 1;
+         return base(input, init);
+      };
+
+      mount(sampleGraph(), "api", false, { importEnabled: true }, wrapFetch);
+      const facts = await screen.findByRole("region", { name: "Facts for Sample: Backend engineer, payments platform" });
+      await click(within(facts).getByText("Import résumé or profile text"));
+      const form = within(facts).getByRole("form", { name: "Import text into Sample: Backend engineer, payments platform" });
+      type(within(form).getByLabelText(/^Pasted résumé or profile text/), "I led migration project CODEXXYZ. Delivery improved by 40% after CODEXXYZ ended.");
+      const button = within(form).getByRole("button", { name: "Extract facts to review" });
+
+      fireEvent.click(button);
+      fireEvent.click(button);
+      expect(button).toBeDisabled();
+      releaseConsent();
+
+      expect(await screen.findByText(/2 facts added as unconfirmed/)).toBeInTheDocument();
+      expect(importPosts).toBe(1);
+   });
+
 });

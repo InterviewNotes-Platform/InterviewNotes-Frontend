@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -335,31 +335,41 @@ function ImportForm({ experience, client, actions }: { experience: Experience; c
    const [source, setSource] = useState<ImportSource>("resume_text");
    const [pasted, setPasted] = useState("");
    const [missing, setMissing] = useState<string[]>([]);
+   const [submitting, setSubmitting] = useState(false);
+   const submittingRef = useRef(false);
    const submit = async () => {
-      const outcome = await consent.ask();
-      if (outcome !== "granted") {
-         actions.announce("error", consentOutcomeMessage(outcome));
-         return;
-      }
-      let result = await actions.run(() => client.createImport({ experience_id: experience.id, source, text: pasted.trim() }), "");
-      if (result.status === "ai_error" && result.code === "ai_consent_required" && consent.active) {
-         const again = await consent.ask();
-         if (again !== "granted") {
-            actions.announce("error", consentOutcomeMessage(again));
+      if (submittingRef.current || actions.busy || !pasted.trim()) return;
+      submittingRef.current = true;
+      setSubmitting(true);
+      try {
+         const outcome = await consent.ask();
+         if (outcome !== "granted") {
+            actions.announce("error", consentOutcomeMessage(outcome));
             return;
          }
-         result = await actions.run(() => client.createImport({ experience_id: experience.id, source, text: pasted.trim() }), "");
+         let result = await actions.run(() => client.createImport({ experience_id: experience.id, source, text: pasted.trim() }), "");
+         if (result.status === "ai_error" && result.code === "ai_consent_required" && consent.active) {
+            const again = await consent.ask();
+            if (again !== "granted") {
+               actions.announce("error", consentOutcomeMessage(again));
+               return;
+            }
+            result = await actions.run(() => client.createImport({ experience_id: experience.id, source, text: pasted.trim() }), "");
+         }
+         if (result.status !== "ok") return;
+         const count = result.data.claims.length;
+         setMissing(result.data.missing);
+         setPasted("");
+         actions.announce(
+            "status",
+            count
+               ? `${count} ${count === 1 ? "fact" : "facts"} added as unconfirmed from the imported text. Confirm each one above; the pasted text itself was not stored.`
+               : "No facts were extracted. The pasted text itself was not stored.",
+         );
+      } finally {
+         submittingRef.current = false;
+         setSubmitting(false);
       }
-      if (result.status !== "ok") return;
-      const count = result.data.claims.length;
-      setMissing(result.data.missing);
-      setPasted("");
-      actions.announce(
-         "status",
-         count
-            ? `${count} ${count === 1 ? "fact" : "facts"} added as unconfirmed from the imported text. Confirm each one above; the pasted text itself was not stored.`
-            : "No facts were extracted. The pasted text itself was not stored.",
-      );
    };
    return (
       <details className="rounded-lg border border-dashed border-border p-3">
@@ -392,7 +402,7 @@ function ImportForm({ experience, client, actions }: { experience: Experience; c
                   <Textarea value={pasted} maxLength={20_000} onChange={(event) => setPasted(event.target.value)} className="min-h-28" />
                </Field>
             </div>
-            <Button size="sm" variant="outline" disabled={actions.busy || !pasted.trim()}>
+            <Button size="sm" variant="outline" disabled={actions.busy || submitting || !pasted.trim()}>
                Extract facts to review
             </Button>
             {missing.length ? (
