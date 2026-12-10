@@ -325,8 +325,20 @@ test.describe("mobile menu at 390px", () => {
       await expect(page.getByRole("dialog")).toHaveCount(0);
    });
 
-   test.describe("signed in with a very long email", () => {
+   test.describe("signed in", () => {
       test.use({ identity: "entitled" });
+
+      test("short landscape windows scroll to account and theme actions", async ({ page }) => {
+         await page.setViewportSize({ width: 812, height: 375 });
+         await page.goto(LESSON);
+         await page.getByRole("button", { name: "Menu" }).click();
+         const menu = page.getByRole("dialog", { name: "Menu" });
+         const logout = menu.getByRole("button", { name: "Log out" });
+         const theme = menu.getByRole("button", { name: "Toggle theme" });
+         await logout.scrollIntoViewIfNeeded();
+         await expect(logout).toBeInViewport();
+         await expect(theme).toBeInViewport();
+      });
 
       test("truncates the email inside the menu without widening the page", async ({ page }) => {
          const email = `${"a-very-long-local-part-".repeat(6)}@a-long-company-name-for-layout-testing.invalid`;

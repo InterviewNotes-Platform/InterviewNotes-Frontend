@@ -55,7 +55,7 @@ export function MobileMenu({ active, user, loading, onSignOut }: MobileMenuProps
             </SheetTrigger>
             <SheetContent
                 data-mobile-menu
-                className="gap-0 data-[state=closed]:duration-150 data-[state=open]:duration-200"
+                className="gap-0 overflow-y-auto data-[state=closed]:duration-150 data-[state=open]:duration-200"
                 onOpenAutoFocus={focusFirstDestination}
             >
                 <SheetHeader className="h-16 justify-center border-b px-6 py-0">
