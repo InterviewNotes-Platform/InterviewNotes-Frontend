@@ -114,7 +114,7 @@ export function PracticeView({ graph, client, actions, questions, voiceEnabled =
                   <PremiumBadge />
                </div>
                <p className="text-muted-foreground text-sm">
-                  Answer one prompt at a time. Only the prompt snapshot and answer text you deliberately add are stored{voiceEnabled ? "; raw audio is never stored" : ""}. Feedback is generated only when you ask. Starting new sessions and AI debriefs require Premium; any saved transcripts stay readable and deletable on Free. <PricingLink />.
+                  Answer one prompt at a time. Only the prompt snapshot and answer text you deliberately add are stored{voiceEnabled ? "; raw audio is never stored" : ""}. Feedback is generated only when you ask. Text mock practice and AI debriefs require Premium; privacy export and deletion stay available on Free. <PricingLink />.
                </p>
             </div>
             <div className={`grid gap-3 sm:items-end ${voiceEnabled ? "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]" : "sm:grid-cols-[minmax(0,1fr)_auto]"}`}>

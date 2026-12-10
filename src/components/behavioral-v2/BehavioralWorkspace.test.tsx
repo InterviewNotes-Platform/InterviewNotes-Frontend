@@ -1571,6 +1571,8 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(await screen.findByRole("tab", { name: /Text mock/ }));
       expect(await screen.findByRole("heading", { name: "Start a mock session" })).toBeInTheDocument();
       expect(document.body.textContent).not.toMatch(/voice|fake transcript|raw audio/i);
+      expect(document.body.textContent).not.toMatch(/transcripts stay readable/i);
+      expect(screen.getByText(/privacy export and deletion stay available on Free/i)).toBeInTheDocument();
 
       await click(screen.getByRole("button", { name: "Start session" }));
       expect(await screen.findByLabelText(/^Your answer/)).toBeInTheDocument();
