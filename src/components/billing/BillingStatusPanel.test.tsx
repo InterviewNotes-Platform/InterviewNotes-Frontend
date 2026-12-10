@@ -200,6 +200,13 @@ describe("BillingStatusPanel", () => {
       expect(screen.getByText(new RegExp(management, "i"))).toBeInTheDocument();
    });
 
+   it("does not describe a manual row classified as Free as a Premium grant", async () => {
+      setup(ok({ plan: "manual", state: "none", premium: false, source: "manual" }));
+      await waitFor(() => expect(screen.getByText("Premium is not active")).toBeInTheDocument());
+      expect(document.body.textContent).not.toMatch(/This Premium grant is managed by InterviewNotes/i);
+      expect(screen.getByText("No active subscription is available to manage.")).toBeInTheDocument();
+   });
+
    it("shows pending, failed, expired, refunded and none without implying success", async () => {
       const cases: [BillingStatus["state"], string, boolean][] = [
          ["pending", "A payment is being confirmed", false],
