@@ -1498,6 +1498,10 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
 
       const dialog = await screen.findByRole("dialog");
       expect(aiCalls).toBe(0);
+      expect(within(dialog).getByText(/explicitly start a Behavioral AI action/i)).toBeInTheDocument();
+      expect(within(dialog).getByText(/Suggested facts and mappings remain unconfirmed/i)).toBeInTheDocument();
+      expect(dialog.textContent).not.toMatch(/Draft or Review/i);
+      expect(within(dialog).getByRole("link", { name: /Privacy & AI Use page \(version 2026-11-01\)/i })).toHaveAttribute("href", "/privacy");
       await click(within(dialog).getByRole("button", { name: /decline|don't use|cancel/i }));
       expect(aiCalls).toBe(0);
       expect(await screen.findByText(/AI help was not used/i)).toBeInTheDocument();
