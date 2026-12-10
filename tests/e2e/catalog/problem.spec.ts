@@ -839,6 +839,9 @@ test.describe("deep links and reload (CHL-8, S-RVL-8 … S-RVL-10, AC-4)", () =>
 
    test("the challenge and a position (page id) only scroll: nothing opens", async ({ page }) => {
       for (const id of ["prompt", "problem_design"]) {
+         // A goto that changes only the fragment is a same-document hash change, which hydration can drop (see the
+         // in-page link test below); leaving the page first makes each fragment a real document load.
+         await page.goto("about:blank");
          await page.goto(`${route}#${id}`);
          await inView(page, id);
          expect(await openCount(page), id).toBe(0);
