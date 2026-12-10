@@ -150,6 +150,7 @@ describe("the attempt history", () => {
       r.api.script("list_attempts", () => failure("unauthenticated", 401));
       render(r.ui(r.ada, "ada"));
       await screen.findByText("Your session has ended. Sign in again to see your attempts.");
+      expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login?redirect=%2Fpractice%2Fhistory");
       expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
    });
 

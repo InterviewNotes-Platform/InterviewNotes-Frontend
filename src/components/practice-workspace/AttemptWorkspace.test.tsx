@@ -624,6 +624,7 @@ describe("responses the workspace does not trust", () => {
       seeded.api.script("get_attempt", () => failure("unauthenticated", 401));
       render(tree(seeded, seeded.token, "ada"));
       await screen.findByText("Your session has ended. Sign in again to continue.");
+      expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", `/login?redirect=${encodeURIComponent(`/practice/attempts/${seeded.id}`)}`);
    });
 });
 

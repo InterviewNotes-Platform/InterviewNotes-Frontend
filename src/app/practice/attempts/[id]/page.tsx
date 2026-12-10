@@ -19,7 +19,7 @@ export default async function PracticeAttemptPage({ params }: { params: Promise<
    if (!(await hasSession())) redirect(`/login?redirect=${encodeURIComponent(`/practice/attempts/${encodeURIComponent(id)}`)}`);
    // The browser calls the API directly with the user's token, so it needs a public base URL.
    return (
-      <PracticeGate apiUrl={process.env.NEXT_PUBLIC_API_URL || null}>
+      <PracticeGate apiUrl={process.env.NEXT_PUBLIC_API_URL || null} signInRedirect={`/practice/attempts/${encodeURIComponent(id)}`}>
          <AttemptRoute attemptId={id} />
       </PracticeGate>
    );
