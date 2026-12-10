@@ -800,7 +800,7 @@ describe("page-level reveal state (S-RVL-6 … S-RVL-10, S-AX-4, S-AX-5, S-PST-1
          const scroll = vi.fn();
          Element.prototype.scrollIntoView = scroll;
          await arrive("#features");
-         expect(scroll).toHaveBeenCalledWith({ block: "start", behavior: "instant" });
+         await waitFor(() => expect(scroll).toHaveBeenCalledWith({ block: "start", behavior: "instant" }));
          expect(scroll.mock.contexts.at(-1)).toBe(document.getElementById("features"));
       });
 
