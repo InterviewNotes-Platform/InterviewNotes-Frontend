@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { createConsentClient } from "@/components/prepare/ai/consent/consentClient";
 import { createBehavioralClient, type BehavioralClient } from "@/lib/behavioral-v2/client";
 import { EMPTY_GRAPH, isGrounded, pendingClaims, readiness } from "@/lib/behavioral-v2/derive";
 import { createFakeBehavioralApi, type ClaimRevision } from "@/lib/behavioral-v2/fake";
@@ -10,10 +11,12 @@ import { isCheckInPreference, isGraph, isImportBatch, isPracticeSession, isPromo
 import type { CheckInPreference, Competency, Framework, Graph, ImportBatch, PracticeSession, PromotionCriterion, PromotionEvidenceLink, QuestionOption, RecallCard, StoryRehearsal } from "@/lib/behavioral-v2/types";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import { BehavioralConsentProvider } from "./BehavioralConsentContext";
 import { CheckInView } from "./CheckInView";
 import { DataPanel } from "./DataPanel";
 import { MissionView } from "./MissionView";
 import { PracticeView } from "./PracticeView";
+import { PremiumBadge, PricingLink } from "./PremiumGate";
 import { clearAllAnswerDrafts } from "./practiceDrafts";
 import { PromotionView } from "./PromotionView";
 import { RecallView } from "./RecallView";
@@ -23,6 +26,8 @@ import { TimelineView } from "./TimelineView";
 import { useBehavioralGraph } from "./useBehavioralGraph";
 import { VIEWS, type View } from "./views";
 
+
+const PREMIUM_VIEWS: ReadonlySet<View> = new Set(["checkin", "recall", "promotion", "practice"]);
 
 export const STORAGE_KEY = "interviewnotes.behavioral-v2.fake-graph.v1";
 
@@ -236,30 +241,44 @@ export function BehavioralWorkspace(props: Props) {
       return stored ? fakeClient(stored, storedRevisions(), storedPracticeSessions(), storedImportBatches()) : fakeClient(sampleGraph());
    });
 
+   const consentClient = useMemo(
+      () =>
+         source === "api" && (apiUrl || props.fetch)
+            ? createConsentClient({
+                 baseUrl: apiUrl ?? "http://fake.local",
+                 getAccessToken: props.getAccessToken ?? sessionToken,
+                 fetch: props.fetch,
+              })
+            : null,
+      [source, apiUrl, props.getAccessToken, props.fetch],
+   );
+
    if (!client) {
       return <p role="alert">The preparation service is not configured for this environment.</p>;
    }
    return (
-      <Workspace
-         key={generation}
-         {...props}
-         client={client}
-         onReset={
-            source === "fake" && !props.fetch
-               ? (sample) => {
-                    clearAllAnswerDrafts();
-                    const graph = sample ? sampleGraph() : structuredClone(EMPTY_GRAPH);
-                    persist(graph, [], []);
-                    persistImportBatches([]);
-                    persistRecallState([], []);
-                    persistCheckInPreference(null);
-                    persistPromotionState([], []);
-                    setClient(fakeClient(graph, [], [], [], { cards: [], rehearsals: [] }, null, { criteria: [], evidence: [] }));
-                    setGeneration((g) => g + 1);
-                 }
-               : undefined
-         }
-      />
+      <BehavioralConsentProvider consentClient={consentClient}>
+         <Workspace
+            key={generation}
+            {...props}
+            client={client}
+            onReset={
+               source === "fake" && !props.fetch
+                  ? (sample) => {
+                       clearAllAnswerDrafts();
+                       const graph = sample ? sampleGraph() : structuredClone(EMPTY_GRAPH);
+                       persist(graph, [], []);
+                       persistImportBatches([]);
+                       persistRecallState([], []);
+                       persistCheckInPreference(null);
+                       persistPromotionState([], []);
+                       setClient(fakeClient(graph, [], [], [], { cards: [], rehearsals: [] }, null, { criteria: [], evidence: [] }));
+                       setGeneration((g) => g + 1);
+                    }
+                  : undefined
+            }
+         />
+      </BehavioralConsentProvider>
    );
 }
 
@@ -352,7 +371,10 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
                      view === v ? "bg-card shadow-xs" : "text-muted-foreground hover:text-foreground",
                   )}
                >
-                  <span className="text-sm font-semibold">{LABELS[v].label}</span>
+                  <span className="flex w-full flex-wrap items-center justify-between gap-1">
+                     <span className="text-sm font-semibold whitespace-nowrap">{LABELS[v].label}</span>
+                     {PREMIUM_VIEWS.has(v) ? <PremiumBadge compact /> : null}
+                  </span>
                   <span className="hidden text-xs sm:block">{LABELS[v].hint}</span>
                   <span className="text-xs">{LABELS[v].count}</span>
                </button>
@@ -363,8 +385,21 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
             {notice?.tone === "status" ? notice.text : ""}
          </div>
          {notice?.tone === "error" ? (
-            <p role="alert" key={notice.seq} className="text-destructive rounded-lg border border-destructive/40 p-3 text-sm">
+            <p
+               role="alert"
+               key={notice.seq}
+               className={cn(
+                  "rounded-lg border p-3 text-sm",
+                  notice.entitlement ? "border-border bg-muted/40 text-foreground" : "text-destructive border-destructive/40",
+               )}
+            >
                {notice.text}
+               {notice.entitlement ? (
+                  <>
+                     {" "}
+                     <PricingLink />.
+                  </>
+               ) : null}
             </p>
          ) : null}
 

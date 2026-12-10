@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import type { CoverageStatus, Graph, ProfileSuggestionResult, PromotionCriterion, PromotionPacket, PromotionReadiness } from "@/lib/behavioral-v2/types";
 import { cn } from "@/lib/utils";
+import { PremiumBadge, PremiumLockedPanel, PricingLink } from "./PremiumGate";
 import { CLAIM_KIND_LABEL, failureText, PANEL, SELECT } from "./ui";
 import type { GraphActions } from "./useBehavioralGraph";
 
@@ -29,6 +30,7 @@ function claimOption(text: string) {
 /** Level 3 Inside lens: criteria are user-entered, evidence rows are live links, and every artifact is copy-only. */
 export function PromotionView({ graph, graphRevision, client, actions }: Props) {
    const [readiness, setReadiness] = useState<PromotionReadiness | null>(null);
+   const [locked, setLocked] = useState(false);
    const [loadError, setLoadError] = useState<string | null>(null);
    const [selectedId, setSelectedId] = useState<string | null>(null);
    const [editing, setEditing] = useState<PromotionCriterion | null>(null);
@@ -57,8 +59,14 @@ export function PromotionView({ graph, graphRevision, client, actions }: Props) 
       const result = await client.getPromotion();
       if (result.status === "ok") {
          setReadiness(result.data);
+         setLocked(false);
+         setLoadError(null);
+      } else if (result.status === "entitlement") {
+         setReadiness(null);
+         setLocked(true);
          setLoadError(null);
       } else {
+         setLocked(false);
          setLoadError(failureText(result));
       }
       return result;
@@ -68,8 +76,18 @@ export function PromotionView({ graph, graphRevision, client, actions }: Props) 
       let live = true;
       void client.getPromotion().then((result) => {
          if (!live) return;
-         if (result.status === "ok") setReadiness(result.data);
-         else setLoadError(failureText(result));
+         if (result.status === "ok") {
+            setReadiness(result.data);
+            setLocked(false);
+            setLoadError(null);
+         } else if (result.status === "entitlement") {
+            setReadiness(null);
+            setLocked(true);
+            setLoadError(null);
+         } else {
+            setLocked(false);
+            setLoadError(failureText(result));
+         }
       });
       return () => {
          live = false;
@@ -192,6 +210,14 @@ export function PromotionView({ graph, graphRevision, client, actions }: Props) 
       }
    };
 
+   if (locked) {
+      return (
+         <PremiumLockedPanel
+            title="Promotion readiness"
+            description="Promotion criteria tracking, evidence packets, and copy-only profile suggestions require Premium. Your timeline, story map, readiness, company plans, and export/delete remain available on Free."
+         />
+      );
+   }
    if (loadError) return <p role="alert">{loadError}</p>;
    if (!readiness) return <p role="status">Loading promotion readiness…</p>;
 
@@ -199,12 +225,15 @@ export function PromotionView({ graph, graphRevision, client, actions }: Props) 
       <div className="space-y-6">
          <section className={`${PANEL} space-y-4`} aria-labelledby="bv2-promotion-intro">
             <div className="space-y-1">
-               <h3 id="bv2-promotion-intro" className="text-h4 font-semibold">
-                  Promotion readiness
-               </h3>
+               <div className="flex flex-wrap items-center gap-2">
+                  <h3 id="bv2-promotion-intro" className="text-h4 font-semibold">
+                     Promotion readiness
+                  </h3>
+                  <PremiumBadge />
+               </div>
                <p className="text-muted-foreground max-w-3xl text-sm">
                   Enter the criteria from your own ladder and link facts you already own. This is evidence coverage for reflection, not a score, performance assessment,
-                  recommendation or prediction.
+                  recommendation or prediction. Requires Premium; <PricingLink />.
                </p>
             </div>
             <CriterionForm key={editing ? `${editing.id}-${editing.version}` : `new-${nextCriterionPosition}`} editing={editing} busy={actions.busy} count={nextCriterionPosition} onCancel={() => setEditing(null)} onCreate={addCriterion} onUpdate={updateCriterion} />

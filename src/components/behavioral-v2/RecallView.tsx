@@ -8,6 +8,7 @@ import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import { nextRecallSchedule } from "@/lib/behavioral-v2/recallSchedule";
 import type { Graph, RecallOut, RecallOutcome, RehearsalStatus } from "@/lib/behavioral-v2/types";
 import { cn } from "@/lib/utils";
+import { PremiumBadge, PremiumLockedPanel, PricingLink } from "./PremiumGate";
 import { dateLabel, failureText, PANEL, SELECT } from "./ui";
 import type { GraphActions } from "./useBehavioralGraph";
 
@@ -41,6 +42,7 @@ function dueLabel(dueOn: string, today: string) {
 /** Recall flashcards over existing stories. Scheduling state is explicit; prompts are derived and review outcomes are not stored. */
 export function RecallView({ graph, client, actions }: Props) {
    const [rows, setRows] = useState<RecallOut[] | null>(null);
+   const [locked, setLocked] = useState(false);
    const [loadError, setLoadError] = useState<string | null>(null);
    const [choice, setChoice] = useState("");
    const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -51,8 +53,14 @@ export function RecallView({ graph, client, actions }: Props) {
       const result = await client.listRecallCards();
       if (result.status === "ok") {
          setRows(result.data);
+         setLocked(false);
+         setLoadError(null);
+      } else if (result.status === "entitlement") {
+         setRows(null);
+         setLocked(true);
          setLoadError(null);
       } else {
+         setLocked(false);
          setLoadError(failureText(result));
       }
       return result;
@@ -62,8 +70,18 @@ export function RecallView({ graph, client, actions }: Props) {
       let live = true;
       void client.listRecallCards().then((result) => {
          if (!live) return;
-         if (result.status === "ok") setRows(result.data);
-         else setLoadError(failureText(result));
+         if (result.status === "ok") {
+            setRows(result.data);
+            setLocked(false);
+            setLoadError(null);
+         } else if (result.status === "entitlement") {
+            setRows(null);
+            setLocked(true);
+            setLoadError(null);
+         } else {
+            setLocked(false);
+            setLoadError(failureText(result));
+         }
       });
       return () => {
          live = false;
@@ -131,6 +149,14 @@ export function RecallView({ graph, client, actions }: Props) {
       }
    };
 
+   if (locked) {
+      return (
+         <PremiumLockedPanel
+            title="Recall practice"
+            description="Spaced-repetition flashcards and story rehearsal require Premium. Your timeline, story map, readiness, company plans, and export/delete remain available on Free."
+         />
+      );
+   }
    if (loadError) return <p role="alert">{loadError}</p>;
    if (!rows) return <p role="status">Loading recall cards…</p>;
 
@@ -138,11 +164,14 @@ export function RecallView({ graph, client, actions }: Props) {
       <div className="space-y-6">
          <section className={`${PANEL} space-y-4`} aria-labelledby="bv2-recall-add">
             <div className="space-y-1">
-               <h3 id="bv2-recall-add" className="text-h4 font-semibold">
-                  Recall practice
-               </h3>
+               <div className="flex flex-wrap items-center gap-2">
+                  <h3 id="bv2-recall-add" className="text-h4 font-semibold">
+                     Recall practice
+                  </h3>
+                  <PremiumBadge />
+               </div>
                <p className="text-muted-foreground max-w-2xl text-sm">
-                  Prompts come from the questions already linked to each story. Your grading choice only moves the next review date; the choice itself is never stored.
+                  Prompts come from the questions already linked to each story. Your grading choice only moves the next review date; the choice itself is never stored. Requires Premium; <PricingLink />.
                </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">

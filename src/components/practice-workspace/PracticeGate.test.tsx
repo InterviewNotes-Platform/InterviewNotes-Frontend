@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { createFakePracticeApi } from "@/lib/practice-workspace/fakeApi";
 
@@ -13,11 +13,11 @@ import { PracticeGate } from "./PracticeGate";
 const API = "https://api.example.test";
 const CHILD = <p>the workspace</p>;
 
-function gate(options: Parameters<typeof createFakePracticeApi>[0] & { signedIn?: boolean; apiUrl?: string | null } = {}) {
+function gate(options: Parameters<typeof createFakePracticeApi>[0] & { signedIn?: boolean; apiUrl?: string | null; signInRedirect?: string } = {}) {
    const api = createFakePracticeApi(options);
    const token = options.signedIn === false ? null : api.signIn("ada");
    const view = render(
-      <PracticeGate apiUrl={options.apiUrl === undefined ? API : options.apiUrl} getAccessToken={async () => token} fetch={api.fetch}>
+      <PracticeGate apiUrl={options.apiUrl === undefined ? API : options.apiUrl} signInRedirect={options.signInRedirect ?? "/practice/history"} getAccessToken={async () => token} fetch={api.fetch}>
          {CHILD}
       </PracticeGate>
    );
@@ -55,20 +55,28 @@ describe("the practice route boundary", () => {
       vi.unstubAllEnvs();
    });
 
-   it("is unavailable on a network failure and when no API is configured", async () => {
-      const failing = createFakePracticeApi();
-      failing.failNext("network");
-      render(<PracticeGate apiUrl={API} getAccessToken={async () => failing.signIn("ada")} fetch={failing.fetch} />);
-      await screen.findByText("Practice is not available right now.");
-
+   it("is unavailable when no API is configured", async () => {
       gate({ apiUrl: null });
-      expect(screen.getAllByText("Practice is not available right now.")).toHaveLength(2);
+      expect(await screen.findByText("Practice is not available right now.")).toBeInTheDocument();
+   });
+
+   it("explains a failed availability check and retries it on request", async () => {
+      const api = createFakePracticeApi({ capability: { practice_available: true } });
+      api.failNext("network");
+      const token = api.signIn("ada");
+      render(<PracticeGate apiUrl={API} getAccessToken={async () => token} fetch={api.fetch}>{CHILD}</PracticeGate>);
+      expect(await screen.findByText("We could not check whether Practice is available. You can try again.")).toBeInTheDocument();
+      expect(api.requests.map((request) => request.route)).toEqual(["capability"]);
+
+      fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+      expect(await screen.findByText("the workspace")).toBeInTheDocument();
+      expect(api.requests.map((request) => request.route)).toEqual(["capability", "capability"]);
    });
 
    it("asks a signed-out caller to sign in, without prefetching, and sends nothing", async () => {
       const { api } = gate({ signedIn: false });
       const link = await screen.findByRole("link", { name: "Sign in" });
-      expect(link).toHaveAttribute("href", "/login?redirect=%2Fpractice");
+      expect(link).toHaveAttribute("href", "/login?redirect=%2Fpractice%2Fhistory");
       expect(link).toHaveAttribute("data-prefetch", "false");
       expect(api.requests).toHaveLength(0);
    });

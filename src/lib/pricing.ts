@@ -17,13 +17,6 @@ export const PLANS: readonly Plan[] = [
    { key: "lifetime", name: "Lifetime", amount: "$150", unit: "USD, one payment", terms: ["One-time payment. It does not renew.", "Permanent access."] },
 ];
 
-/** The published Premium catalogue as read from production on this date (P8-T18 audit §3, verified); a baseline, never a threshold claim. */
-export const PREMIUM_BASELINE = {
-   asOf: "10 November 2026",
-   lessons: "one Lesson",
-   problemSections: "four sections of one Problem",
-} as const;
-
 export const PRICING_COPY = {
    title: "Pricing",
    heading: "Plans and what Premium includes today",

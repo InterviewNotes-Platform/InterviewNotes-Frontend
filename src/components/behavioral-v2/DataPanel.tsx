@@ -9,6 +9,7 @@ import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import type { GraphSource } from "@/lib/behavioral-v2/flag";
 import type { ImportBatch } from "@/lib/behavioral-v2/types";
 import { clearAllAnswerDrafts } from "./practiceDrafts";
+import { EntitlementNotice, PremiumBadge } from "./PremiumGate";
 import type { GraphActions } from "./useBehavioralGraph";
 import { failureText, PANEL } from "./ui";
 
@@ -85,8 +86,17 @@ export function DataPanel({ client, actions, source, importEnabled = false, refr
          <div className="space-y-2">
             <h3 className="text-sm font-semibold">Deletion and backups</h3>
             <p id={journalNote} className="text-muted-foreground text-sm">
-               When you delete something, a deletion journal keeps it deleted even if a backup is later restored. The design is approved and the service side is built,
-               but it is not running yet, so this preview stores no real career data. Restores are handled by our operators; there is nothing for you to do here.
+               {source === "api" ? (
+                  <>
+                     When you delete something, a deletion journal keeps it deleted even if a backup is later restored. Export and full deletion are always available on{" "}
+                     <Link href="/prepare/data" className="underline underline-offset-4">
+                        the preparation data page
+                     </Link>
+                     . Restores are handled by our operators; there is nothing for you to do here.
+                  </>
+               ) : (
+                  "When you delete something, a deletion journal keeps it deleted even if a backup is later restored. The design is approved and the service side is built, but it is not running yet, so this preview stores no real career data. Restores are handled by our operators; there is nothing for you to do here."
+               )}
             </p>
          </div>
 
@@ -126,6 +136,7 @@ export function DataPanel({ client, actions, source, importEnabled = false, refr
 
 function ImportMetadata({ client, actions, refreshKey }: { client: BehavioralClient; actions: GraphActions; refreshKey?: unknown }) {
    const [rows, setRows] = useState<ImportBatch[] | null>(null);
+   const [locked, setLocked] = useState(false);
    const [error, setError] = useState<string | null>(null);
    const [confirming, setConfirming] = useState<string | null>(null);
 
@@ -133,8 +144,14 @@ function ImportMetadata({ client, actions, refreshKey }: { client: BehavioralCli
       const result = await client.listImports();
       if (result.status === "ok") {
          setRows(result.data);
+         setLocked(false);
+         setError(null);
+      } else if (result.status === "entitlement") {
+         setRows(null);
+         setLocked(true);
          setError(null);
       } else {
+         setLocked(false);
          setError(failureText(result));
       }
    };
@@ -143,8 +160,18 @@ function ImportMetadata({ client, actions, refreshKey }: { client: BehavioralCli
       let live = true;
       void client.listImports().then((result) => {
          if (!live) return;
-         if (result.status === "ok") setRows(result.data);
-         else setError(failureText(result));
+         if (result.status === "ok") {
+            setRows(result.data);
+            setLocked(false);
+            setError(null);
+         } else if (result.status === "entitlement") {
+            setRows(null);
+            setLocked(true);
+            setError(null);
+         } else {
+            setLocked(false);
+            setError(failureText(result));
+         }
       });
       return () => {
          live = false;
@@ -162,16 +189,24 @@ function ImportMetadata({ client, actions, refreshKey }: { client: BehavioralCli
    return (
       <section aria-label="Import batch metadata" className="space-y-2">
          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold">Import batch metadata</h3>
-            <Button size="sm" variant="ghost" disabled={actions.busy} onClick={() => void load()}>
-               Refresh
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+               <h3 className="text-sm font-semibold">Import batch metadata</h3>
+               <PremiumBadge />
+            </div>
+            {!locked ? (
+               <Button size="sm" variant="ghost" disabled={actions.busy} onClick={() => void load()}>
+                  Refresh
+               </Button>
+            ) : null}
          </div>
          <p className="text-muted-foreground text-sm">
             These rows record only the source kind, time and number of facts suggested. They never contain the pasted text or the target experience. Deleting a row does not delete the facts; those stay in the timeline until you reject, correct or delete them there.
          </p>
+         {locked ? (
+            <EntitlementNotice message="This feature needs Premium. Résumé and profile import metadata is available on Premium; your timeline, stories, readiness, and export/delete stay available on Free." />
+         ) : null}
          {error ? <p role="alert" className="text-destructive text-sm">{error}</p> : null}
-         {rows === null && !error ? <p className="text-muted-foreground text-sm">Reading import metadata…</p> : null}
+         {rows === null && !error && !locked ? <p className="text-muted-foreground text-sm">Reading import metadata…</p> : null}
          {rows?.length ? (
             <ul className="space-y-2">
                {rows.map((row) => (

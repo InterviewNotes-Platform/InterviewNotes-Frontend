@@ -1,7 +1,7 @@
 export const DEFAULT_AUTH_REDIRECT = "/#tracks";
 
 const PARSE_BASE = "http://redirect.invalid";
-const CATALOG_STATIC_PATHS = new Set(["/", "/knowledge", "/practice", "/practice/history", "/pricing", "/account/billing", "/prepare", "/prepare/new", "/prepare/data", "/prepare/stories", "/prepare/stories/new", "/prepare/behavioral"]);
+const CATALOG_STATIC_PATHS = new Set(["/", "/knowledge", "/practice", "/practice/history", "/pricing", "/pricing/concepts", "/account/billing", "/prepare", "/prepare/new", "/prepare/data", "/prepare/stories", "/prepare/stories/new", "/prepare/behavioral"]);
 const PREPARE_ANSWER_PATH = /^\/prepare\/answers\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PREPARE_STORY_PATH = /^\/prepare\/stories\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PRACTICE_ATTEMPT_PATH = /^\/practice\/attempts\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

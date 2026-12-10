@@ -55,6 +55,7 @@ describe("the attempts route boundary", () => {
       const element = await Page({ params });
       expect(element.type).toBe(PracticeGate);
       expect(element.props.apiUrl).toBe("https://api.example.test");
+      expect(element.props.signInRedirect).toBe("/practice/attempts/3f2c9d5e-0000-4000-8000-000000000001");
       // The only thing the server passes down is the attempt's opaque id: no learner text is in the page's response.
       expect(element.props.children.type).toBe(AttemptRoute);
       expect(element.props.children.props).toEqual({ attemptId: "3f2c9d5e-0000-4000-8000-000000000001" });

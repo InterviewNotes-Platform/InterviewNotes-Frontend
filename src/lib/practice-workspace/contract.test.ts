@@ -139,7 +139,7 @@ const SAMPLES: Record<string, string[]> = {
    ExportInventoryEntry: all<T.ExportInventoryEntry>({ source_id: "", kind: "", hash: "", text: "" }),
    ExportInventorySnapshotData: all<T.ExportInventorySnapshotData>({ id: "", attempt_id: "", reason: "submit", inventory_hash: "", diagram_snapshot_id: "", entries: [], created_at: "" }),
    ExportSubmissionSnapshotData: all<T.ExportSubmissionSnapshotData>({ id: "", attempt_id: "", stage_versions: {}, stage_hashes: {}, inventory_snapshot_id: "", inventory_hash: "", diagram_snapshot_id: "", created_at: "" }),
-   ExportEventData: all<T.ExportEventData>({ id: "", attempt_id: "", seq: 1, position: null, kind: "learner", text: "", created_at: "" }),
+   ExportEventData: all<T.ExportEventData>({ id: "", attempt_id: "", seq: 1, position: null, kind: "learner", text: "", created_at: "", baseline_stage_fields: null }),
    ExportFeedbackData: all<T.ExportFeedbackData>({ id: "", attempt_id: "", kind: "final", position: null, generation: 1, completeness: "complete", result: {}, created_at: "" }),
    ExportSelfReviewData: all<T.ExportSelfReviewData>({ dimension_id: "", mark: "met", note: null, version: 1, attempt_id: "" }),
    ...Object.fromEntries(EXPORT_LINES.map((line) => [`Export${line}Line`, ["data", "type"]])),

@@ -4,7 +4,9 @@ import { canonical, CANARY, expect, test, type Identity } from "./harness";
 // P8-T32: /pricing with purchase off (the default build), and the locked-Premium notice for signed-out (401) and unentitled (402) readers.
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 const PREMIUM_LESSON = canonical("lesson.catalog-e2e-premium");
-const NOT_CLAIMED = /discord|coupon|promo|discount|trial|refund|tax|unlimited|gpt|openai|groq/i;
+const NOT_CLAIMED = /discord|coupon|promo|discount|trial|\d+-day refund|money[- ]back|refund guarantee|refund policy|tax[- ](included|exempt|deductible)|unlimited|gpt|openai|groq/i;
+const STALE_BASELINE = /one Lesson|four sections|10 November 2026|small set/i;
+const PRACTICE_ACCESS_CLAIM = /never paywalled|not paywalled|non-paywalled|independent of (buying )?Premium|practice-ready content stays Free|All supported (self-guided )?practice|Premium (unlocks|covers)[^.]*practice|selected self-guided practice/i;
 
 test("/pricing answers 200 with the three plans, no purchase control and the unavailable statement", async ({ page }) => {
    const response = await page.goto("/pricing");
@@ -20,7 +22,11 @@ test("/pricing answers 200 with the three plans, no purchase control and the una
    await expect(main.getByRole("button")).toHaveCount(0);
    await expect(main.locator("form")).toHaveCount(0);
    await expect(main.locator('[data-purchase-entry="off"]')).toHaveCount(1);
-   expect(await main.innerText()).not.toMatch(NOT_CLAIMED);
+   const bodyText = await main.innerText();
+   expect(bodyText).not.toMatch(NOT_CLAIMED);
+   expect(bodyText).not.toMatch(STALE_BASELINE);
+   expect(bodyText).not.toMatch(PRACTICE_ACCESS_CLAIM);
+   expect(bodyText).toMatch(/Commercial refund and tax terms are not promised on this page/i);
 });
 
 for (const colorScheme of ["light", "dark"] as const) {

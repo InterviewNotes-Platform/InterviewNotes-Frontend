@@ -66,6 +66,23 @@ export function failureText(result: Exclude<BehavioralResult<unknown>, { status:
       }
       case "entitlement":
          return "This feature needs Premium. Nothing was saved or changed; your existing information remains available. Review plans if you want to upgrade.";
+      case "ai_error": {
+         const info = result.info ?? {};
+         switch (result.code) {
+            case "ai_consent_required":
+               return "AI help needs your consent first, so nothing was sent. Review and accept the AI use terms, then try again. Nothing was saved.";
+            case "ai_disabled":
+               return "AI help isn't available for your account right now. Nothing was saved.";
+            case "ai_input_too_large":
+               return "This is too long for AI help to read. Shorten the text and try again. Nothing was saved.";
+            case "ai_quota_exhausted":
+               return `You've used ${info.window === "month" ? "this month's" : info.window === "day" ? "today's" : "your"} AI help. Nothing was saved.`;
+            case "ai_busy":
+               return `AI help is busy right now. Try again ${info.retryAfterSeconds ? `in about ${info.retryAfterSeconds} seconds` : "in a moment"}. Nothing was saved.`;
+            case "ai_unavailable":
+               return "AI help is unavailable right now. Nothing was saved. You can try again later.";
+         }
+      }
       case "conflict":
          return "This changed somewhere else. The latest version is loaded; review it and try again.";
       case "unavailable":

@@ -65,6 +65,13 @@ export function AttemptRoute({ attemptId }: { attemptId: string }) {
             {load.kind === "missing" ? "We could not find that attempt." : load.signedOut ? "Your session has ended. Sign in again to continue." : "We could not load your attempt. Nothing was changed."}
          </p>
          <div className="flex flex-wrap justify-center gap-3">
+            {load.kind === "failed" && load.signedOut ? (
+               <Button asChild className="min-h-11">
+                  <Link href={`/login?redirect=${encodeURIComponent(`/practice/attempts/${encodeURIComponent(attemptId)}`)}`} prefetch={false}>
+                     Sign in
+                  </Link>
+               </Button>
+            ) : null}
             {load.kind === "failed" && !load.signedOut ? (
                <Button type="button" onClick={retry} className="min-h-11">
                   Try again

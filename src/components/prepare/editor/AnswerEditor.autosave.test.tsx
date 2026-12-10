@@ -1188,21 +1188,19 @@ describe("version conflicts (P7-T21)", () => {
       fireEvent.click(keepMine());
       // While the retry is in the air the status holds focus; the reopened choice must still take it from there.
       await waitFor(() => expect(race.release).toBeDefined());
-      // The PATCH leaves before React removes the button. Flush its passive focus effect deterministically rather than timing it out under load.
-      await act(async () => {});
-      expect(document.activeElement).toBe(statusRegion());
+      // The PATCH leaves before React removes the button, and under load the removal and its focus effect can land a few ticks later.
+      await waitFor(() => expect(document.activeElement).toBe(statusRegion()));
       expect(race.release).toBeDefined();
       race.hold = false;
       await act(async () => void race.release?.());
       await waitFor(() => expect(status()).toContain("changed again"));
-      expect(document.activeElement).toBe(choiceGroup());
+      await waitFor(() => expect(document.activeElement).toBe(choiceGroup()));
       // Moving focus runs the form's blur-save, so the click comes in a later event, as a person's does.
       keepMine().focus();
       await act(async () => {});
       fireEvent.click(keepMine());
       await waitFor(() => expect(status()).toBe("Saved"));
-      await act(async () => {});
-      expect(document.activeElement).toBe(statusRegion());
+      await waitFor(() => expect(document.activeElement).toBe(statusRegion()));
    });
 
    it("focus: loading the server version leaves focus on the status", async () => {

@@ -25,7 +25,7 @@ export function countExhibits(markdown: string): Pick<LessonCounts, "tables" | "
  * The Lesson's title page (D × F v3 §4.4): a centred kicker, the serif title and italic standfirst, and one metadata line.
  * Readable pages only; the locked teaser keeps `LessonHeader`, so nothing here can reach a withheld page.
  */
-export function LessonOpening({ meta, kicker, counts }: { meta: CatalogMeta; kicker: string; counts: LessonCounts }) {
+export function LessonOpening({ meta, kicker, counts }: { meta: CatalogMeta; kicker?: string | null; counts: LessonCounts }) {
    type Fact = { label: string | null; value: string };
    const facts = ([
       meta.level && { label: "Level", value: LEVEL_LABEL[meta.level] },
@@ -36,7 +36,7 @@ export function LessonOpening({ meta, kicker, counts }: { meta: CatalogMeta; kic
    ] as (Fact | false | null | "")[]).filter((fact): fact is Fact => Boolean(fact));
    return (
       <header className="lesson-opening">
-         <p className="lesson-kicker">{kicker}</p>
+         {kicker ? <p className="lesson-kicker">{kicker}</p> : null}
          <h1 className="lesson-title">{meta.title}</h1>
          {meta.summary ? <p className="lesson-standfirst">{meta.summary}</p> : null}
          {facts.length > 0 || meta.access === "premium" ? (

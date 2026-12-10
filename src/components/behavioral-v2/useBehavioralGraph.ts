@@ -5,7 +5,7 @@ import type { BehavioralClient, BehavioralResult } from "@/lib/behavioral-v2/cli
 import type { Graph } from "@/lib/behavioral-v2/types";
 import { failureText } from "./ui";
 
-export type Notice = { tone: "status" | "error"; text: string; seq: number };
+export type Notice = { tone: "status" | "error"; text: string; seq: number; entitlement?: boolean };
 
 /**
  * The one graph every lens reads. Each write goes through the client and then re-reads the graph, so the screen always
@@ -52,7 +52,11 @@ export function useBehavioralGraph(client: BehavioralClient) {
       };
    }, [client, remember]);
 
-   const announce = useCallback((tone: Notice["tone"], text: string) => setNotice((n) => ({ tone, text, seq: (n?.seq ?? 0) + 1 })), []);
+   const announce = useCallback(
+      (tone: Notice["tone"], text: string, options?: { entitlement?: boolean }) =>
+         setNotice((n) => ({ tone, text, seq: (n?.seq ?? 0) + 1, ...(options?.entitlement ? { entitlement: true } : {}) })),
+      [],
+   );
 
    const run = useCallback(
       async <T,>(action: () => Promise<BehavioralResult<T>>, success: string): Promise<BehavioralResult<T>> => {
@@ -64,7 +68,7 @@ export function useBehavioralGraph(client: BehavioralClient) {
                announce("status", success);
             } else {
                if (result.status === "conflict") await reload();
-               announce("error", failureText(result));
+               announce("error", failureText(result), { entitlement: result.status === "entitlement" });
             }
             return result;
          } finally {

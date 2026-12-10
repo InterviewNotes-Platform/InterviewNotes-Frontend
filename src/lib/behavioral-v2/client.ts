@@ -13,7 +13,7 @@ import type { FieldIssue, PrepResult } from "@/lib/prep/types";
 
 import type { Story } from "@/lib/prep/types";
 
-import { createBehavioralAiClient } from "./ai";
+import { createBehavioralAiClient, readAiErrorInfo, type AiErrorInfo } from "./ai";
 import { isCheckInPreference, isCheckInPromptWrite, isCheckInState, isGraphOut, isProfileSuggestionResponse, isPromotionCriterion, isPromotionEvidenceLink, isPromotionPacket, isPromotionReadiness, isImportBatch, isImportCreated, isMission, isMissionDetail, isPracticeSession, isRecallOut, isRecallWriteOut, isStoryRehearsal, isVoiceConsentStatus, withLegacyMissions } from "./guards";
 import { toGraph } from "./graphOut";
 import type {
@@ -64,8 +64,19 @@ export const BEHAVIORAL_TIMEOUT_MS = 60_000;
 
 export type BehavioralClientConfig = PrepClientConfig;
 
-/** Behavioral routes add one exact entitlement outcome beside the shared preparation result states. */
-export type BehavioralResult<T> = PrepResult<T> | { status: "entitlement"; code: "ai_not_entitled" };
+export type BehavioralAiErrorCode =
+   | "ai_consent_required"
+   | "ai_disabled"
+   | "ai_input_too_large"
+   | "ai_quota_exhausted"
+   | "ai_busy"
+   | "ai_unavailable";
+
+/** Behavioral routes add exact entitlement and AI-guard outcomes beside the shared preparation result states. */
+export type BehavioralResult<T> =
+   | PrepResult<T>
+   | { status: "entitlement"; code: "ai_not_entitled" }
+   | { status: "ai_error"; code: BehavioralAiErrorCode; info?: AiErrorInfo };
 
 type Reader<T> = (response: Response) => Promise<{ value: T } | null>;
 
@@ -318,16 +329,33 @@ export function createBehavioralClient(config: BehavioralClientConfig) {
    async function interpret<T>(response: Response, read: Reader<T>): Promise<BehavioralResult<T>> {
       if (response.status === 401) return { status: "unauthenticated" };
       if (response.status === 404) return { status: "notFound" };
-      if (response.status === 403) {
+      if (response.status === 403 || response.status === 413 || response.status === 429 || response.status === 503) {
          let body: unknown = null;
          try {
             body = await response.json();
          } catch {
-            // An uncoded 403 is still an upstream failure, never an entitlement message.
+            // An uncoded 403/413/429/503 is still an upstream failure, never an entitlement or AI error.
          }
-         return isRecord(body) && body.code === "ai_not_entitled"
-            ? { status: "entitlement", code: "ai_not_entitled" }
-            : { status: "unavailable", cause: "upstream" };
+         if (isRecord(body)) {
+            if (response.status === 403 && body.code === "ai_not_entitled") {
+               return { status: "entitlement", code: "ai_not_entitled" };
+            }
+            const aiCode: BehavioralAiErrorCode | null =
+               response.status === 403 && (body.code === "ai_consent_required" || body.code === "ai_disabled")
+                  ? body.code
+                  : response.status === 413 && body.code === "ai_input_too_large"
+                    ? body.code
+                    : response.status === 429 && (body.code === "ai_quota_exhausted" || body.code === "ai_busy")
+                      ? body.code
+                      : response.status === 503 && body.code === "ai_unavailable"
+                        ? body.code
+                        : null;
+            if (aiCode) {
+               const info = readAiErrorInfo(body, response.headers.get("Retry-After"));
+               return { status: "ai_error", code: aiCode, ...(info && { info }) };
+            }
+         }
+         return { status: "unavailable", cause: "upstream" };
       }
       if (response.status === 409 || response.status === 422) {
          const upstream: PrepResult<T> = { status: "unavailable", cause: "upstream" };

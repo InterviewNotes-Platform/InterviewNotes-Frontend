@@ -23,7 +23,7 @@ async function rig() {
    const ada = api.signIn("ada");
    const bob = api.signIn("bob");
    const client = (token: string) => createPracticeClient({ baseUrl: API, getAccessToken: async () => token, fetch: api.fetch });
-   const make = async (token: string, contentId: string, seniority: "mid" | "senior" | "staff", key: string) => {
+   const make = async (token: string, contentId: string, seniority: "junior" | "mid" | "senior" | "staff", key: string) => {
       const result = await client(token).createAttempt({ content_id: contentId, mode: "self", target_seniority: seniority }, key);
       if (result.status !== "ok") throw new Error("seed");
       return result.data.id;
@@ -48,7 +48,7 @@ describe("the attempt history", () => {
    it("lists active attempts to resume and ended ones to open, each link without prefetch", async () => {
       const r = await rig();
       const first = await r.make(r.ada, "problem.llm-attribute-extraction-pipeline", "senior", "history-key-aaaaaaa1");
-      const second = await r.make(r.ada, "problem.incident-handoff-summary", "mid", "history-key-aaaaaaa2");
+      const second = await r.make(r.ada, "problem.incident-handoff-summary", "junior", "history-key-aaaaaaa2");
       r.store.endAttempt(second, "ended_by_reveal");
       render(r.ui(r.ada, "ada"));
       const active = await screen.findByRole("region", { name: "In progress" }).catch(() => null);
@@ -59,7 +59,7 @@ describe("the attempt history", () => {
       const open = screen.getByRole("link", { name: /^Open/ });
       expect(open).toHaveAttribute("href", `/practice/attempts/${second}`);
       expect(open).toHaveAttribute("data-prefetch", "false");
-      expect(screen.getByText(/Ended, reference revealed · Mid bar/)).toBeInTheDocument();
+      expect(screen.getByText(/Ended, reference revealed · Junior bar/)).toBeInTheDocument();
       expect(screen.getByText(/In progress · Senior bar · 0 of 6 stages done/)).toBeInTheDocument();
       const back = screen.getAllByRole("link", { name: /The Problem/ });
       expect(back.map((link) => link.getAttribute("href"))).toEqual(["/problems/llm-attribute-extraction-pipeline", "/problems/incident-handoff-summary"]);
@@ -150,6 +150,7 @@ describe("the attempt history", () => {
       r.api.script("list_attempts", () => failure("unauthenticated", 401));
       render(r.ui(r.ada, "ada"));
       await screen.findByText("Your session has ended. Sign in again to see your attempts.");
+      expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login?redirect=%2Fpractice%2Fhistory");
       expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
    });
 

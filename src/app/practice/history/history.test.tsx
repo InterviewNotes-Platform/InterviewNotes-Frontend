@@ -53,6 +53,7 @@ describe("the history route boundary", () => {
       const element = await Page();
       expect(element.type).toBe(PracticeGate);
       expect(element.props.apiUrl).toBe("https://api.example.test");
+      expect(element.props.signInRedirect).toBe("/practice/history");
       expect(element.props.children.type).toBe(HistoryRoute);
       // Only public catalog titles (GAP-5), never attempt data.
       expect(Object.keys(element.props.children.props)).toEqual(["titles"]);

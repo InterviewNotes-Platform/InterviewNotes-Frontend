@@ -60,12 +60,41 @@ describe("when the entry appears", () => {
       expect(api.requests).toHaveLength(0);
    });
 
-   it("renders nothing, and asks nothing, for a signed-out visitor: the reader is as it was", async () => {
+   it("offers a signed-out visitor a sign-in path without asking the backend", async () => {
       const { ui, api } = rig();
       render(ui({ owner: null, getAccessToken: async () => null }));
       await settle();
       expect(control()).not.toBeInTheDocument();
+      expect(screen.getByText("Sign in to see whether you can practise this Problem.")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", `/login?redirect=${encodeURIComponent("/problems/llm-attribute-extraction-pipeline")}`);
       expect(api.requests).toHaveLength(0);
+   });
+
+   it("says when this Problem has not been released for practice", async () => {
+      const { ui, api } = rig();
+      api.script("capability", { status: 200, body: { practice_available: true, practice_ready: false, ai_available: false, voice_available: false, plan: "free", consent: { practice_data: "required", practice_ai: "required" }, limits: null } });
+      render(ui());
+      expect(await screen.findByText("Practice is not available for this Problem yet. It has not been released for practice.")).toBeInTheDocument();
+      expect(control()).not.toBeInTheDocument();
+   });
+
+   it("says when the practice service is unavailable to the caller", async () => {
+      const { ui, api } = rig();
+      api.setEnabled(false);
+      render(ui());
+      expect(await screen.findByText("Practice is not currently available for your account. Your reading is unaffected.")).toBeInTheDocument();
+      expect(control()).not.toBeInTheDocument();
+   });
+
+   it("says when the availability check failed and retries it on request", async () => {
+      const { ui, api } = rig();
+      api.failNext("network");
+      render(ui());
+      expect(await screen.findByText("We could not check whether Practice is available for this Problem. Your reading is unaffected.")).toBeInTheDocument();
+      expect(api.requests.map((request) => request.route)).toEqual(["capability"]);
+      fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+      expect(await screen.findByRole("button", { name: "Practise this Problem" })).toBeInTheDocument();
+      expect(api.requests.map((request) => request.route)).toEqual(["capability", "capability", "list_attempts"]);
    });
 
    it.each([
@@ -83,11 +112,12 @@ describe("when the entry appears", () => {
       expect(control()).not.toBeInTheDocument();
    });
 
-   it("does not appear when the Problem names no targeted seniority (it cannot say which bar applies)", async () => {
+   it("does not offer practice when the Problem names no targeted seniority, and says it is not released for practice", async () => {
       const { ui, api } = rig();
       render(ui({ seniorities: [] }));
       await settle();
       expect(control()).not.toBeInTheDocument();
+      expect(screen.getByText("Practice is not available for this Problem yet. It has not been released for practice.")).toBeInTheDocument();
       expect(api.requests).toHaveLength(0);
    });
 
@@ -140,10 +170,10 @@ describe("choosing a seniority", () => {
 
    it("offers the server's own list when the capability gives one (A-01), over the reader-derived one", async () => {
       const { ui, api } = rig();
-      api.script("capability", { status: 200, body: { practice_available: true, practice_ready: true, ai_available: false, voice_available: false, plan: "free", consent: { practice_data: "required", practice_ai: "required" }, limits: null, seniorities: ["staff", "principal"] } });
+      api.script("capability", { status: 200, body: { practice_available: true, practice_ready: true, ai_available: false, voice_available: false, plan: "free", consent: { practice_data: "required", practice_ai: "required" }, limits: null, seniorities: ["junior", "staff", "principal"] } });
       render(ui());
       fireEvent.click(await screen.findByRole("button", { name: "Practise this Problem" }));
-      expect(within(dialog()).getAllByRole("radio").map((radio) => (radio as HTMLInputElement).value)).toEqual(["staff", "principal"]);
+      expect(within(dialog()).getAllByRole("radio").map((radio) => (radio as HTMLInputElement).value)).toEqual(["junior", "staff", "principal"]);
    });
 
    it("preselects the learner's saved default seniority when this Problem targets it (P9-AC-01.8)", async () => {
