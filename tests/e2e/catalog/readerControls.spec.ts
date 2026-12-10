@@ -159,6 +159,16 @@ test.describe("the signed-in controls have no WCAG A or AA violation", () => {
                   await page.goto(canonical(id));
                   await expect(complete(page)).toBeEnabled();
                   const scan = async (state: string) => {
+                     // Contrast is measured on rendered colours: a fade or colour transition still running reads as a
+                     // violation, so let every finite animation finish first (infinite ones never would).
+                     await page.evaluate(() =>
+                        Promise.all(
+                           document
+                              .getAnimations()
+                              .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime))
+                              .map((a) => a.finished.catch(() => undefined)),
+                        ),
+                     );
                      const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
                      return violations.map(({ id: rule, nodes }) => `${id} (${state}): ${rule} on ${nodes.length} node(s)`);
                   };
