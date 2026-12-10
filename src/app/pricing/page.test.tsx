@@ -1,12 +1,16 @@
 import { render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import PricingPage from "./page";
-import { PLANS, PREMIUM_BASELINE, PRICING_COPY } from "@/lib/pricing";
+import { PLANS, PRICING_COPY } from "@/lib/pricing";
 
 afterEach(() => vi.unstubAllEnvs());
 
 // Words the launch offer must not carry (P8-D-026, D-031, D-033, P8-PREM-01, claims list 13–16, 19–20, 24).
-const FORBIDDEN = /discord|priority|coupon|promo|discount|trial|refund|guarantee|tax|unlimited|gpt|openai|groq|accura|offer letter|stripe|best value|save \d/i;
+// Refund/tax terms are explicitly disclaimed (not promised) on /pricing; forbid any policy or guarantee claim.
+const FORBIDDEN_PAGE = /discord|priority|coupon|promo|discount|trial|\d+-day refund|money[- ]back|refund guarantee|refund policy|guarantee|tax[- ](included|exempt|deductible)|unlimited|gpt|openai|groq|accura|offer letter|stripe|best value|save \d/i;
+const FORBIDDEN_STATIC_DATA = /discord|priority|coupon|promo|discount|trial|refund|guarantee|tax|unlimited|gpt|openai|groq|accura|offer letter|stripe|best value|save \d/i;
+const STALE_BASELINE = /one Lesson|four sections|10 November 2026|small set/i;
+const PRACTICE_ACCESS_CLAIM = /never paywalled|not paywalled|non-paywalled|independent of (buying )?Premium|practice-ready content stays Free|All supported (self-guided )?practice|Premium (unlocks|covers)[^.]*practice|selected self-guided practice/i;
 
 describe("/pricing", () => {
    it("shows the three plans with the accepted amounts, currency and billing terms", () => {
@@ -53,13 +57,16 @@ describe("/pricing", () => {
       expect(document.querySelector('[data-purchase-entry="off"]')).not.toBeNull();
    });
 
-   it("lists only what Premium includes today, in a table with column and row headers", () => {
-      render(<PricingPage />);
+   it("lists only what Premium includes today, in a table with column and row headers, without stale counts", () => {
+      const { container } = render(<PricingPage />);
       const table = screen.getByRole("table", { name: PRICING_COPY.comparisonCaption });
       expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Content", "Free", "Premium, any plan"]);
       expect(within(table).getAllByRole("rowheader")).toHaveLength(2);
       expect(within(table).getAllByRole("row")).toHaveLength(3);
-      expect(screen.getByText(new RegExp(`As of ${PREMIUM_BASELINE.asOf}`))).toBeInTheDocument();
+      expect(container.textContent).not.toMatch(STALE_BASELINE);
+      expect(container.textContent).not.toMatch(PRACTICE_ACCESS_CLAIM);
+      expect(container.textContent).toMatch(/Commercial refund and tax terms are not promised on this page/i);
+      expect(container.textContent).toMatch(/support@interviewnotes\.io/i);
    });
 
    it("has a scope of its own and is not a reader route (P8-D-072)", () => {
@@ -70,7 +77,7 @@ describe("/pricing", () => {
 
    it("carries no unsupported claim", () => {
       const { container } = render(<PricingPage />);
-      expect(container.textContent).not.toMatch(FORBIDDEN);
-      expect(JSON.stringify([PLANS, PRICING_COPY])).not.toMatch(FORBIDDEN);
+      expect(container.textContent).not.toMatch(FORBIDDEN_PAGE);
+      expect(JSON.stringify([PLANS, PRICING_COPY])).not.toMatch(FORBIDDEN_STATIC_DATA);
    });
 });

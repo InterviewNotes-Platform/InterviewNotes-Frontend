@@ -6,7 +6,7 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { ComparisonTable } from "@/components/pricing/ComparisonTable";
 import { PlanCards } from "@/components/pricing/PlanCards";
 import { PurchaseEntry } from "@/components/pricing/PurchaseEntry";
-import { PREMIUM_BASELINE, PRICING_COPY } from "@/lib/pricing";
+import { PRICING_COPY } from "@/lib/pricing";
 
 export function generateMetadata(): Metadata {
    return withPreviewRobots({
@@ -47,10 +47,39 @@ export default function PricingPage() {
                   <section aria-labelledby="compare-heading" className="flex flex-col gap-4">
                      <h2 id="compare-heading" className="m-0 text-section">What Premium includes today</h2>
                      <p className="m-0 max-w-2xl text-body text-pretty text-muted-foreground">
-                        Premium opens the content marked Premium. As of {PREMIUM_BASELINE.asOf}, the published Premium material is {PREMIUM_BASELINE.lessons} and{" "}
-                        {PREMIUM_BASELINE.problemSections}. It is a small set, and the rest of the library stays free.
+                        Premium opens the Lessons and Problem sections marked Premium. Labels across Tracks, Lessons, and Problems show exactly what is included, and the rest of the library stays free.
                      </p>
                      <ComparisonTable />
+                  </section>
+
+                  <section aria-labelledby="commercial-terms-heading" className="flex flex-col gap-4">
+                     <h2 id="commercial-terms-heading" className="m-0 text-section">Before you buy: access, renewals, and billing</h2>
+                     <dl className="m-0 grid gap-4 rounded-xl border border-border bg-surface p-6 md:grid-cols-2">
+                        <div>
+                           <dt className="text-supporting font-semibold text-foreground">Launch scope &amp; future AI</dt>
+                           <dd className="m-0 mt-1 text-supporting text-pretty text-muted-foreground">
+                              Everything not marked Premium across published Tracks, Lessons, Knowledge entries, and Problems is free to read. Premium opens the Lessons and Problem sections marked Premium. Future AI interview allowances, advanced evaluation, and limited voice are not part of launch availability and appear only after release acceptance.
+                           </dd>
+                        </div>
+                        <div>
+                           <dt className="text-supporting font-semibold text-foreground">Duration &amp; renewal</dt>
+                           <dd className="m-0 mt-1 text-supporting text-pretty text-muted-foreground">
+                              Annual bills $50 USD every 12 months automatically until canceled. 3-year is $100 USD once for 36 months and does not renew. Lifetime is $150 USD once for permanent access and does not renew.
+                           </dd>
+                        </div>
+                        <div>
+                           <dt className="text-supporting font-semibold text-foreground">Cancellation &amp; upgrades</dt>
+                           <dd className="m-0 mt-1 text-supporting text-pretty text-muted-foreground">
+                              Cancel Annual renewal anytime in Account Billing; access continues through the end of the paid period, and you can resume before then. Existing Annual or 3-year customers can move to a longer plan at full price from Account Billing without proration.
+                           </dd>
+                        </div>
+                        <div>
+                           <dt className="text-supporting font-semibold text-foreground">Duplicate protection &amp; billing support</dt>
+                           <dd className="m-0 mt-1 text-supporting text-pretty text-muted-foreground">
+                              Accounts with active or confirming Premium access cannot start a second overlapping checkout. Commercial refund and tax terms are not promised on this page; send billing or refund inquiries to support@interviewnotes.io (never include card details), and manage renewals, payment recovery, and billing history in Account Billing.
+                           </dd>
+                        </div>
+                     </dl>
                   </section>
                </div>
             </PageContainer>

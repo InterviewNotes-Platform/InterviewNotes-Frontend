@@ -345,6 +345,7 @@ export default defineConfig({
                 API_URL: PURCHASE_CATALOG_ORIGIN,
                 NEXT_PUBLIC_API_URL: PURCHASE_BILLING_API_ORIGIN,
                 NEXT_PUBLIC_PURCHASE_ENABLED: "true",
+                PREMIUM_CONCEPTS_ENABLED: "true",
                 CATALOG_PREVIEW_TOKEN: "",
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",

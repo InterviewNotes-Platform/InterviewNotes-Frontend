@@ -84,13 +84,22 @@ export function CheckoutReturn({ apiUrl, sessionId, client: injected, pollInterv
 
    const copy = RETURN_COPY[kind];
    const checking = kind === "confirming" || kind === "waiting";
+   const stepLabel =
+      kind === "active"
+         ? "Step 3 of 3 · Entitlement confirmed"
+         : checking
+            ? "Step 2 of 3 · Verifying with backend"
+            : "Step 2 of 3 · Verification update";
    return (
-      <div data-checkout-return={kind} className="flex max-w-2xl flex-col gap-4">
+      <div data-checkout-return={kind} className="flex max-w-2xl flex-col gap-5">
          <header>
             <p className="m-0 text-xs font-semibold tracking-[0.12em] text-premium uppercase">{RETURN_COPY.eyebrow}</p>
             <h1 ref={heading} tabIndex={-1} className="m-0 mt-3 text-title text-balance outline-offset-4">{copy.heading}</h1>
+            <p className="mt-2 mb-0 text-supporting text-muted-foreground">{stepLabel}</p>
          </header>
-         <p role="status" aria-live="polite" className="m-0 text-body text-pretty text-muted-foreground">{copy.body}</p>
+         <div className="rounded-lg border border-border bg-surface p-5">
+            <p role="status" aria-live="polite" className="m-0 text-body text-pretty text-foreground">{copy.body}</p>
+         </div>
          <div className="flex flex-wrap items-center gap-4">
             {kind === "active" && <Link href={TRACKS_ENTRY} className="inline-flex min-h-11 items-center rounded-md bg-primary px-5 text-sm font-medium text-primary-foreground">Continue reading</Link>}
             {kind === "active" && <Link href="/account/billing" className="inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-4">Billing details</Link>}
