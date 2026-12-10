@@ -393,7 +393,7 @@ test.describe("Track sidebar (A-5, S6-RDR)", () => {
       expect(await top(trackContents(page))).toBeLessThanOrEqual(before);
       expect(await top(trackContents(page))).toBeGreaterThan(64); // it stays in the rail, not scrolled away with the page
       await expect(rail(page)).toHaveCSS("overflow-y", "auto");
-      await expect(page.getByText(`Full outline of ${READING.title}`)).toBeHidden();
+      await expect(page.getByText(`Full outline of ${READING.title}`).first()).toBeHidden();
    });
 
    test("keeps the Margin Folio beside the column at 1280px and above and moves it to a sheet from 1279px down to 1024px, with no overflow at any width", async ({ page }) => {
@@ -420,7 +420,8 @@ test.describe("Track sidebar (A-5, S6-RDR)", () => {
          if (hasRail) await expect(rail(page), `${width}: rail`).toBeVisible();
          else await expect(rail(page), `${width}: rail`).toBeHidden();
          await expect(page.getByRole("button", { name: "Track contents" }), `${width}: sheet`).toHaveCount(hasRail ? 0 : 1);
-         const outline = page.getByText(`Full outline of ${READING.title}`);
+         // The streamed close can briefly contain the fallback and resolved copies; both render this identical outline.
+         const outline = page.getByText(`Full outline of ${READING.title}`).first();
          if (hasRail) await expect(outline, `${width}: outline`).toBeHidden();
          else await expect(outline, `${width}: outline`).toBeVisible();
          expect(await overflows(page), `${width}: overflow`).toBe(false);
