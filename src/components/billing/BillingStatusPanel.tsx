@@ -463,7 +463,12 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
                                     <th scope="row" className="py-2 pr-3 font-medium text-foreground">{planName(row.plan)}</th>
                                     <td className="py-2 pr-3 text-muted-foreground">{purchaseStatusLabel(row.status)}</td>
                                     <td className="py-2 pr-3 text-muted-foreground">{formatDate(row.paid_at) ?? "—"}</td>
-                                    <td className="py-2 pr-3 text-muted-foreground">{formatDate(row.access_until) ?? (row.plan === "lifetime" ? "Permanent" : "—")}</td>
+                                    <td className="py-2 pr-3 text-muted-foreground">
+                                       {formatDate(row.access_until) ??
+                                          (row.plan === "lifetime" && row.status === "fulfilled" && row.refund_state !== "full"
+                                             ? "Permanent"
+                                             : "—")}
+                                    </td>
                                     <td className="py-2 text-muted-foreground">
                                        {row.refund_state !== "none" ? `Refund: ${row.refund_state}` : row.dispute_state !== "none" ? `Dispute: ${row.dispute_state}` : "None"}
                                     </td>
