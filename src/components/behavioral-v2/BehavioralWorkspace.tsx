@@ -6,11 +6,17 @@ import { EMPTY_GRAPH, isGrounded, pendingClaims, readiness } from "@/lib/behavio
 import { createFakeBehavioralApi, type ClaimRevision } from "@/lib/behavioral-v2/fake";
 import { sampleGraph } from "@/lib/behavioral-v2/fixture";
 import type { GraphSource } from "@/lib/behavioral-v2/flag";
-import { isGraph } from "@/lib/behavioral-v2/guards";
-import type { Competency, Framework, Graph, QuestionOption } from "@/lib/behavioral-v2/types";
+import { isCheckInPreference, isGraph, isImportBatch, isPracticeSession, isPromotionCriterion, isPromotionEvidenceLink, isRecallCard, isStoryRehearsal, withLegacyMissions } from "@/lib/behavioral-v2/guards";
+import type { CheckInPreference, Competency, Framework, Graph, ImportBatch, PracticeSession, PromotionCriterion, PromotionEvidenceLink, QuestionOption, RecallCard, StoryRehearsal } from "@/lib/behavioral-v2/types";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import { CheckInView } from "./CheckInView";
 import { DataPanel } from "./DataPanel";
+import { MissionView } from "./MissionView";
+import { PracticeView } from "./PracticeView";
+import { clearAllAnswerDrafts } from "./practiceDrafts";
+import { PromotionView } from "./PromotionView";
+import { RecallView } from "./RecallView";
 import { ReadinessView } from "./ReadinessView";
 import { StoryMapView } from "./StoryMapView";
 import { TimelineView } from "./TimelineView";
@@ -28,7 +34,23 @@ type Props = {
    questions: readonly QuestionOption[];
    /** False when catalog questions could not be read; they are then not offered. */
    questionsReadable?: boolean;
+   /** Level 2 pasted-JD fit capability; default off. */
+   jdFitEnabled?: boolean;
+   /** Level 2 résumé/profile-text import capability; default off. */
+   importEnabled?: boolean;
+   /** Level 2 recall/flashcard scheduling capability; default off. */
+   recallEnabled?: boolean;
+   /** Level 2 in-app weekly check-in capability; default off. */
+   checkInEnabled?: boolean;
+   /** Level 3 promotion readiness capability; default off. */
+   promotionEnabled?: boolean;
    initialView?: View;
+   /** Deep-linked practice session restored after a refresh when the practice view is enabled. */
+   initialPracticeSessionId?: string | null;
+   /** Per-capability Level 2 gates; default off even when the Behavioral V2 preview is on. */
+   missionsEnabled?: boolean;
+   textMockEnabled?: boolean;
+   voiceEnabled?: boolean;
    /** Test seams: a token reader and a `fetch` (normally the fake's) to drive the real client. */
    getAccessToken?: () => Promise<string | null>;
    fetch?: typeof fetch;
@@ -42,7 +64,7 @@ async function sessionToken(): Promise<string | null> {
 function storedGraph(): Graph | null {
    try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
-      const parsed: unknown = raw ? JSON.parse(raw) : null;
+      const parsed: unknown = withLegacyMissions(raw ? JSON.parse(raw) : null);
       return isGraph(parsed) ? parsed : null;
    } catch {
       return null;
@@ -50,6 +72,18 @@ function storedGraph(): Graph | null {
 }
 
 const REVISIONS_KEY = `${STORAGE_KEY}:revisions`;
+
+const PRACTICE_KEY = `${STORAGE_KEY}:practice-sessions`;
+
+function storedPracticeSessions(): PracticeSession[] {
+   try {
+      const raw = window.localStorage.getItem(PRACTICE_KEY);
+      const parsed: unknown = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) && parsed.every(isPracticeSession) ? parsed : [];
+   } catch {
+      return [];
+   }
+}
 
 function storedRevisions(): ClaimRevision[] {
    try {
@@ -64,18 +98,131 @@ function storedRevisions(): ClaimRevision[] {
    }
 }
 
-function persist(graph: Graph, revisions: ClaimRevision[] = []) {
+function persist(graph: Graph, revisions: ClaimRevision[] = [], practiceSessions: PracticeSession[] = []) {
    try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(graph));
       window.localStorage.setItem(REVISIONS_KEY, JSON.stringify(revisions));
+      window.localStorage.setItem(PRACTICE_KEY, JSON.stringify(practiceSessions));
+   } catch {
+      // Storage blocked: the fake keeps working in memory for this tab.
+   }
+}
+
+const IMPORTS_KEY = `${STORAGE_KEY}:imports`;
+
+function storedImportBatches(): ImportBatch[] {
+   try {
+      const raw = window.localStorage.getItem(IMPORTS_KEY);
+      const parsed: unknown = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) && parsed.every(isImportBatch) ? parsed : [];
+   } catch {
+      return [];
+   }
+}
+
+function persistImportBatches(batches: ImportBatch[]) {
+   try {
+      window.localStorage.setItem(IMPORTS_KEY, JSON.stringify(batches));
+   } catch {
+      // Storage blocked: the fake keeps working in memory for this tab.
+   }
+}
+
+const RECALL_KEY = `${STORAGE_KEY}:recall`;
+
+function storedRecallState(): { cards: RecallCard[]; rehearsals: StoryRehearsal[] } {
+   if (typeof window === "undefined") return { cards: [], rehearsals: [] };
+   try {
+      const raw = window.localStorage.getItem(RECALL_KEY);
+      const parsed: unknown = raw ? JSON.parse(raw) : {};
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return { cards: [], rehearsals: [] };
+      const cards = "cards" in parsed ? parsed.cards : [];
+      const rehearsals = "rehearsals" in parsed ? parsed.rehearsals : [];
+      return {
+         cards: Array.isArray(cards) && cards.every(isRecallCard) ? cards : [],
+         rehearsals: Array.isArray(rehearsals) && rehearsals.every(isStoryRehearsal) ? rehearsals : [],
+      };
+   } catch {
+      return { cards: [], rehearsals: [] };
+   }
+}
+
+function persistRecallState(cards: RecallCard[], rehearsals: StoryRehearsal[]) {
+   try {
+      window.localStorage.setItem(RECALL_KEY, JSON.stringify({ cards, rehearsals }));
+   } catch {
+      // Storage blocked: the fake keeps working in memory for this tab.
+   }
+}
+
+
+const CHECK_IN_KEY = `${STORAGE_KEY}:check-in`;
+
+function storedCheckInPreference(): CheckInPreference | null {
+   if (typeof window === "undefined") return null;
+   try {
+      const raw = window.localStorage.getItem(CHECK_IN_KEY);
+      const parsed: unknown = raw ? JSON.parse(raw) : null;
+      return isCheckInPreference(parsed) ? parsed : null;
+   } catch {
+      return null;
+   }
+}
+
+function persistCheckInPreference(preference: CheckInPreference | null) {
+   try {
+      if (preference) window.localStorage.setItem(CHECK_IN_KEY, JSON.stringify(preference));
+      else window.localStorage.removeItem(CHECK_IN_KEY);
+   } catch {
+      // Storage blocked: the fake keeps working in memory for this tab.
+   }
+}
+
+const PROMOTION_KEY = `${STORAGE_KEY}:promotion`;
+
+function storedPromotionState(): { criteria: PromotionCriterion[]; evidence: PromotionEvidenceLink[] } {
+   if (typeof window === "undefined") return { criteria: [], evidence: [] };
+   try {
+      const raw = window.localStorage.getItem(PROMOTION_KEY);
+      const parsed: unknown = raw ? JSON.parse(raw) : {};
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return { criteria: [], evidence: [] };
+      const criteria = "criteria" in parsed ? parsed.criteria : [];
+      const evidence = "evidence" in parsed ? parsed.evidence : [];
+      return {
+         criteria: Array.isArray(criteria) && criteria.every(isPromotionCriterion) ? criteria : [],
+         evidence: Array.isArray(evidence) && evidence.every(isPromotionEvidenceLink) ? evidence : [],
+      };
+   } catch {
+      return { criteria: [], evidence: [] };
+   }
+}
+
+function persistPromotionState(criteria: PromotionCriterion[], evidence: PromotionEvidenceLink[]) {
+   try {
+      window.localStorage.setItem(PROMOTION_KEY, JSON.stringify({ criteria, evidence }));
    } catch {
       // Storage blocked: the fake keeps working in memory for this tab.
    }
 }
 
 /** A local fake client: the real client over the in-browser fake, persisted to this browser only. */
-function fakeClient(initial: Graph, initialRevisions: ClaimRevision[] = []): BehavioralClient {
-   const api = createFakeBehavioralApi({ initial, initialRevisions, onChange: persist });
+function fakeClient(initial: Graph, initialRevisions: ClaimRevision[] = [], initialPracticeSessions: PracticeSession[] = [], initialImportBatches: ImportBatch[] = [], initialRecall = storedRecallState(), initialCheckIn = storedCheckInPreference(), initialPromotion = storedPromotionState()): BehavioralClient {
+   const api = createFakeBehavioralApi({
+      initial,
+      initialRevisions,
+      initialPracticeSessions,
+      initialImportBatches,
+      initialRecallCards: initialRecall.cards,
+      initialRehearsals: initialRecall.rehearsals,
+      initialCheckInPreference: initialCheckIn,
+      initialPromotionCriteria: initialPromotion.criteria,
+      initialPromotionEvidence: initialPromotion.evidence,
+      onChange: persist,
+      onImportBatches: persistImportBatches,
+      onRecallState: persistRecallState,
+      onCheckInPreference: persistCheckInPreference,
+      onPromotionState: persistPromotionState,
+   });
    return createBehavioralClient({ baseUrl: "http://fake.local", getAccessToken: async () => "local-fake", fetch: api.fetch });
 }
 
@@ -86,7 +233,7 @@ export function BehavioralWorkspace(props: Props) {
       if (props.fetch) return createBehavioralClient({ baseUrl: apiUrl ?? "http://fake.local", getAccessToken: props.getAccessToken ?? (async () => "test"), fetch: props.fetch });
       if (source === "api") return apiUrl ? createBehavioralClient({ baseUrl: apiUrl, getAccessToken: props.getAccessToken ?? sessionToken }) : null;
       const stored = typeof window !== "undefined" ? storedGraph() : null;
-      return stored ? fakeClient(stored, storedRevisions()) : fakeClient(sampleGraph());
+      return stored ? fakeClient(stored, storedRevisions(), storedPracticeSessions(), storedImportBatches()) : fakeClient(sampleGraph());
    });
 
    if (!client) {
@@ -100,9 +247,14 @@ export function BehavioralWorkspace(props: Props) {
          onReset={
             source === "fake" && !props.fetch
                ? (sample) => {
+                    clearAllAnswerDrafts();
                     const graph = sample ? sampleGraph() : structuredClone(EMPTY_GRAPH);
-                    persist(graph);
-                    setClient(fakeClient(graph));
+                    persist(graph, [], []);
+                    persistImportBatches([]);
+                    persistRecallState([], []);
+                    persistCheckInPreference(null);
+                    persistPromotionState([], []);
+                    setClient(fakeClient(graph, [], [], [], { cards: [], rehearsals: [] }, null, { criteria: [], evidence: [] }));
                     setGeneration((g) => g + 1);
                  }
                : undefined
@@ -111,16 +263,20 @@ export function BehavioralWorkspace(props: Props) {
    );
 }
 
-function Workspace({ client, source, competencies, questions, questionsReadable = true, initialView = "timeline", onReset }: Props & { client: BehavioralClient; onReset?: (sample: boolean) => void }) {
-   const { graph, loadError, notice, busy, run, announce } = useBehavioralGraph(client);
+function Workspace({ client, source, competencies, questions, questionsReadable = true, jdFitEnabled = false, importEnabled = false, recallEnabled = false, checkInEnabled = false, promotionEnabled = false, initialView = "timeline", initialPracticeSessionId = null, missionsEnabled = false, textMockEnabled = false, voiceEnabled = false, onReset }: Props & { client: BehavioralClient; onReset?: (sample: boolean) => void }) {
+   const { graph, loadError, notice, busy, run, announce, revision } = useBehavioralGraph(client);
    const actions = useMemo(() => ({ run, busy, announce }), [run, busy, announce]);
-   const [view, setView] = useState<View>(initialView);
+   const views = VIEWS.filter((v) => (missionsEnabled || v !== "missions") && (recallEnabled || v !== "recall") && (textMockEnabled || v !== "practice") && (checkInEnabled || v !== "checkin") && (promotionEnabled || v !== "promotion")) as View[];
+   const initialAllowed = (initialView !== "missions" || missionsEnabled) && (initialView !== "recall" || recallEnabled) && (initialView !== "practice" || textMockEnabled) && (initialView !== "checkin" || checkInEnabled) && (initialView !== "promotion" || promotionEnabled);
+   const [view, setView] = useState<View>(initialAllowed ? initialView : "timeline");
    const [storyId, setStoryId] = useState<string | null>(null);
    const [experienceId, setExperienceId] = useState<string | null>(null);
    const [draftExperienceId, setDraftExperienceId] = useState<string | null>(null);
    const [filter, setFilter] = useState<Competency | null>(null);
    const [framework, setFramework] = useState<Framework>("general");
-   const tabs = useRef<Record<View, HTMLButtonElement | null>>({ timeline: null, stories: null, readiness: null });
+   const [checkInAnswer, setCheckInAnswer] = useState("");
+   const [checkInTarget, setCheckInTarget] = useState("");
+   const tabs = useRef<Record<View, HTMLButtonElement | null>>({ timeline: null, checkin: null, stories: null, recall: null, readiness: null, promotion: null, missions: null, practice: null });
 
    const go = useCallback((next: View) => {
       setView(next);
@@ -150,23 +306,34 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
    const LABELS: Record<View, { label: string; hint: string; count: string }> = {
       timeline: { label: "Timeline", hint: "Your experiences and facts", count: pending ? `${pending} to confirm` : `${graph.experiences.length}` },
       stories: { label: "Story map", hint: "Stories, evidence, mappings", count: `${grounded}/${graph.stories.length} grounded` },
+      checkin: { label: "Check-in", hint: "Weekly reflection", count: "In-app only" },
+      recall: { label: "Recall", hint: "Flashcards and rehearsal", count: "Spaced practice" },
       readiness: { label: "Readiness", hint: "Coverage and next steps", count: `${ready.gap} gaps` },
+      promotion: { label: "Promotion", hint: "Evidence and packet", count: "Inside lens" },
+      missions: {
+         label: "Company plans",
+         hint: "Targets, coverage, prep sheet",
+         count: graph.missions.length ? `${graph.missions.filter((m) => m.status === "active").length} active` : "None yet",
+      },
+      practice: { label: "Text mock", hint: "Answer, feedback, facts", count: "Transcript only" },
    };
 
    const onTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {
-      const i = VIEWS.indexOf(view);
+      const i = views.indexOf(view);
       const next =
-         event.key === "ArrowRight" ? VIEWS[(i + 1) % VIEWS.length] : event.key === "ArrowLeft" ? VIEWS[(i + VIEWS.length - 1) % VIEWS.length] : event.key === "Home" ? VIEWS[0] : event.key === "End" ? VIEWS[VIEWS.length - 1] : null;
+         event.key === "ArrowRight" ? views[(i + 1) % views.length] : event.key === "ArrowLeft" ? views[(i + views.length - 1) % views.length] : event.key === "Home" ? views[0] : event.key === "End" ? views[views.length - 1] : null;
       if (!next) return;
       event.preventDefault();
       go(next);
       tabs.current[next]?.focus();
    };
 
+   const tabColumns = views.length >= 8 ? "grid-cols-2 sm:grid-cols-4 xl:grid-cols-8" : views.length === 7 ? "grid-cols-2 sm:grid-cols-4 xl:grid-cols-7" : views.length === 6 ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6" : views.length === 5 ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5" : views.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3";
+
    return (
       <div className="space-y-6">
-         <div role="tablist" aria-label="Behavioral preparation views" className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-muted/40 p-1">
-            {VIEWS.map((v) => (
+         <div role="tablist" aria-label="Behavioral preparation views" className={cn("grid gap-1 rounded-xl border border-border bg-muted/40 p-1", tabColumns)}>
+            {views.map((v) => (
                <button
                   key={v}
                   ref={(el) => {
@@ -208,6 +375,7 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
                   graph={graph}
                   client={client}
                   actions={actions}
+                  importEnabled={importEnabled}
                   focusExperienceId={experienceId}
                   onOpenStory={openStory}
                   onStartStory={(id) => {
@@ -233,11 +401,19 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
                   onClearFilter={() => setFilter(null)}
                   onOpenExperience={openExperience}
                />
-            ) : (
+            ) : view === "checkin" ? (
+               <CheckInView graph={graph} client={client} actions={actions} answer={checkInAnswer} onAnswerChange={setCheckInAnswer} targetChoice={checkInTarget} onTargetChoice={setCheckInTarget} />
+            ) : view === "recall" ? (
+               <RecallView graph={graph} client={client} actions={actions} />
+            ) : view === "promotion" ? (
+               <PromotionView graph={graph} graphRevision={revision} client={client} actions={actions} />
+            ) : view === "readiness" ? (
                <ReadinessView
                   graph={graph}
+                  client={client}
                   competencies={competencies}
                   framework={framework}
+                  jdFitEnabled={jdFitEnabled}
                   onFramework={setFramework}
                   onFindStories={(c) => {
                      setFilter(c);
@@ -248,10 +424,21 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
                   onReviewFacts={() => go("timeline")}
                   onOpenStory={openStory}
                />
+            ) : view === "missions" ? (
+               <MissionView
+                  graph={graph}
+                  client={client}
+                  actions={actions}
+                  competencies={competencies}
+                  onOpenStory={openStory}
+                  onOpenStories={() => go("stories")}
+               />
+            ) : (
+               <PracticeView graph={graph} client={client} actions={actions} questions={questions} voiceEnabled={voiceEnabled} initialSessionId={initialPracticeSessionId} />
             )}
          </section>
 
-         <DataPanel client={client} actions={actions} source={source} onReset={onReset} />
+         <DataPanel client={client} actions={actions} source={source} importEnabled={importEnabled} refreshKey={graph} onReset={onReset} />
       </div>
    );
 }

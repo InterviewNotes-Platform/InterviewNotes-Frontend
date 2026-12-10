@@ -29,6 +29,15 @@ import type {
    StageStatusOut,
    StageWorkOut,
    TombstoneOut,
+   CheckOut,
+   CheckQuestionOut,
+   EvaluationOut,
+   EvaluationResultOut,
+   NudgeOut,
+   TranscriptEventOut,
+   TranscriptOut,
+   TranscriptPendingOut,
+   TurnOut,
 } from "./types";
 
 type Rec = Record<string, unknown>;
@@ -201,6 +210,112 @@ export function isReference(body: unknown): body is ReferenceOut {
    );
 }
 
+// --- M2: interviewer turns, model nudges, stage checks and evaluation metadata -------------------------------------
+
+export function isEvaluation(body: unknown): body is EvaluationOut {
+   return (
+      isRec(body) &&
+      oneOf(["queued", "waiting_for_capacity", "running", "completed", "failed", "cancelled"] as const)(body.state) &&
+      (body.completeness === null || body.completeness === "complete" || body.completeness === "partial") &&
+      isNullable(isStr)(body.feedback_id) &&
+      isNullable(isStr)(body.error_code) &&
+      isRec(body.retry) &&
+      isBool(body.retry.allowed) &&
+      isNum(body.retry.remaining) &&
+      isNullable(isNum)(body.poll_after_seconds) &&
+      isStr(body.updated_at)
+   );
+}
+
+const isEvaluationSignal = oneOf(["present", "partial", "absent", "not_applicable"] as const);
+const isEvaluationLevel = oneOf(["not_yet_shown", "partly_shown", "clearly_shown"] as const);
+
+const isEvaluationReasoning = (value: unknown): value is EvaluationResultOut["dimensions"][number]["reasoning"] =>
+   isRec(value) &&
+   isEvaluationSignal(value.states_choice) &&
+   isEvaluationSignal(value.links_to_requirement_or_assumption) &&
+   isEvaluationSignal(value.names_alternative) &&
+   isEvaluationSignal(value.states_trade_off_cost) &&
+   isEvaluationSignal(value.addresses_failure_or_operation) &&
+   isEvaluationSignal(value.adapts_to_changed_constraint);
+
+const isEvaluationEvidence = (value: unknown): value is EvaluationResultOut["dimensions"][number]["evidence"][number] =>
+   isRec(value) && isStr(value.source_id) && isStr(value.quote) && isNullable(isStr)(value.alias);
+
+const isEvaluationDimension = (value: unknown): value is EvaluationResultOut["dimensions"][number] =>
+   isRec(value) &&
+   isStr(value.dimension_id) &&
+   oneOf(["assessed", "ambiguous", "unassessable"] as const)(value.status) &&
+   isNullable(isEvaluationLevel)(value.level) &&
+   isEvaluationReasoning(value.reasoning) &&
+   arrayOf(isEvaluationEvidence)(value.evidence) &&
+   arrayOf(isStr)(value.open_questions) &&
+   isStr(value.comment);
+
+export function isEvaluationResult(body: unknown): body is EvaluationResultOut {
+   return (
+      isRec(body) &&
+      isStr(body.feedback_id) &&
+      isNum(body.generation) &&
+      oneOf(["complete", "partial"] as const)(body.completeness) &&
+      isStr(body.rubric_version) &&
+      arrayOf(isEvaluationDimension)(body.dimensions) &&
+      isRec(body.overall) &&
+      arrayOf(isStr)(body.overall.strengths) &&
+      arrayOf(isStr)(body.overall.next_steps)
+   );
+}
+
+const isCheckRef = (value: unknown): value is import("./types").CheckRefOut =>
+   isRec(value) && oneOf(["node", "edge", "boundary"] as const)(value.kind) && isStr(value.alias) && isStr(value.element_id) && isStr(value.snapshot_id);
+
+const isInterviewer = (value: unknown): value is import("./types").InterviewerOut =>
+   isRec(value) && isStr(value.move) && isStr(value.message) && arrayOf(isCheckRef)(value.refs) && Array.isArray(value.coverage) && value.coverage.every(isStringMap);
+
+export function isTurn(body: unknown): body is TurnOut {
+   return isRec(body) && arrayOf(isStr)(body.event_ids) && isRec(body.counters) && isRec(body.limits) && isNullable(isInterviewer)(body.interviewer);
+}
+
+export function isNudge(body: unknown): body is NudgeOut {
+   return isRec(body) && isPosition(body.position) && isStr(body.event_id) && isStr(body.text) && isNum(body.nudges_used) && isNum(body.nudges_limit);
+}
+
+const isCheckQuestion = (value: unknown): value is CheckQuestionOut =>
+   isRec(value) &&
+   oneOf(["gap", "probe", "ambiguous"] as const)(value.kind) &&
+   isStr(value.text) &&
+   isRec(value.basis) &&
+   oneOf(["coverage_item", "structure_finding", "contradiction"] as const)(value.basis.kind) &&
+   isStr(value.basis.id) &&
+   arrayOf(isCheckRef)(value.refs) &&
+   isNullable(isStr)(value.source_id);
+
+export function isCheck(body: unknown): body is CheckOut {
+   return isRec(body) && isStr(body.feedback_id) && isPosition(body.position) && isStr(body.snapshot_id) && isBool(body.stale) && arrayOf(isCheckQuestion)(body.questions) && isStr(body.summary);
+}
+
+
+const isTranscriptEvent = (value: unknown): value is TranscriptEventOut =>
+   isRec(value) &&
+   isStr(value.event_id) &&
+   isNum(value.seq) &&
+   isNullable(isPosition)(value.position) &&
+   oneOf(["learner", "interviewer", "stage_check", "followup_posed"] as const)(value.kind) &&
+   isStr(value.text) &&
+   isStr(value.created_at) &&
+   isNullable(isInterviewer)(value.interviewer) &&
+   isNullable(isCheck)(value.check);
+
+const isTranscriptPending = (value: unknown): value is TranscriptPendingOut =>
+   isRec(value) &&
+   isNullable(isPosition)(value.position) &&
+   oneOf(["interviewer_turn", "model_nudge", "stage_check", "interrupted"] as const)(value.kind) &&
+   isStr(value.started_at);
+
+export function isTranscript(body: unknown): body is TranscriptOut {
+   return isRec(body) && arrayOf(isTranscriptEvent)(body.events) && arrayOf(isTranscriptPending)(body.pending);
+}
+
 export function isSubmit(body: unknown): body is SubmitOut {
-   return isRec(body) && (body.status === "submitted" || body.status === "evaluating") && isStr(body.submission_snapshot_id);
+   return isRec(body) && (body.status === "submitted" || body.status === "evaluating") && isStr(body.submission_snapshot_id) && (body.evaluation === null || isEvaluation(body.evaluation));
 }

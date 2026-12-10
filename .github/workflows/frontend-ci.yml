@@ -7,6 +7,7 @@ name: Frontend CI
 #            `main`; never `--ref main`). It tests the head of that branch only, and never counts as release evidence.
 # No run follows the push to `main`: the production host builds that push without waiting for GitHub checks, so such a
 # run could only repeat the release pull request.
+# After retargeting a pull request to `main`, close and reopen it so the release run starts.
 on:
   pull_request:
     branches: [main]

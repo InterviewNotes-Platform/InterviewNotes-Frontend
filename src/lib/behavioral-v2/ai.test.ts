@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import contract from "./ai-contract-sample.json";
 import postback from "./ai-postback-sample.json";
-import { aiFailureMessage, createBehavioralAiClient, isCaptureResult, isMapResult, isStoryDraft, type ClaimContext } from "./ai";
+import { aiFailureMessage, createBehavioralAiClient, isCaptureResult, isJdFitResult, isMapResult, isStoryDraft, type ClaimContext } from "./ai";
 import { createFakeBehavioralApi } from "./fake";
+import { sampleGraph } from "./fixture";
 
 type Exchange = { request: { method: string; path: string; body: Record<string, unknown> }; status: number; body: unknown; cache_control: string };
 const success = contract.success as unknown as Record<string, Exchange>;
@@ -29,7 +30,7 @@ const replay = (status: number, body: unknown, seen: RequestInit[] = []) =>
       },
    });
 
-describe("Behavioral AI client against the backend 3f5fdc7 exchanges", () => {
+describe("Behavioral AI client against the backend exchange samples", () => {
    it.each(Object.entries(success))("parses %s exactly and sends no-store without cookies", async (_name, x) => {
       const seen: RequestInit[] = [];
       const result = await call(replay(x.status, x.body, seen), x);
@@ -80,17 +81,170 @@ describe("Behavioral AI client against the backend 3f5fdc7 exchanges", () => {
       expect(isMapResult({ mappings: [{ framework: "general", competency_id: "Not An Id", strength: "primary", rationale: "" }], missing: [] })).toBe(false);
    });
 
+   it("accepts a server attestation only as a bounded string on postable suggestions", () => {
+      const claim = { kind: "action", text: "Led the migration.", source_excerpt: "Led the migration." };
+      const mapping = { framework: "general", competency_id: "ownership", strength: "primary", rationale: "" };
+      expect(isCaptureResult({ claims: [{ ...claim, attestation: "token" }], missing: [] })).toBe(true);
+      expect(isCaptureResult({ claims: [{ ...claim, attestation: 1 }], missing: [] })).toBe(false);
+      expect(isCaptureResult({ claims: [{ ...claim, attestation: "x".repeat(2049) }], missing: [] })).toBe(false);
+      expect(isMapResult({ mappings: [{ ...mapping, attestation: "token" }], missing: [] })).toBe(true);
+      expect(isMapResult({ mappings: [{ ...mapping, attestation: null }], missing: [] })).toBe(false);
+   });
+
+   it("parses mock debrief exactly and the fake quotes transcripts without storing them", async () => {
+      const body = {
+         turns: [
+            {
+               content_id: "lesson.amazon-leadership-principles",
+               question_id: "alp-ownership-01",
+               prompt_snapshot: "Tell me about a migration you owned.",
+               transcript: "When the queue was retired, I owned the migration plan. Checkout latency dropped by 40 percent.",
+            },
+         ],
+      };
+      const result = {
+         strengths: ["the answer names the situation or context.", "the answer says what you did yourself.", "the answer includes an outcome or measurement."],
+         missing: [],
+         suggested_claims: [
+            { kind: "action", text: "When the queue was retired, I owned the migration plan.", source_excerpt: "When the queue was retired, I owned the migration plan." },
+            { kind: "result", text: "Checkout latency dropped by 40 percent.", source_excerpt: "Checkout latency dropped by 40 percent." },
+         ],
+      };
+      const seen: RequestInit[] = [];
+      const client = replay(200, { action: "mock_debrief", result }, seen);
+      expect(await client.mockDebrief(body)).toEqual({ status: "ok", data: result });
+      expect(JSON.parse(seen[0].body as string)).toEqual(body);
+
+      const api = createFakeBehavioralApi();
+      const fake = createBehavioralAiClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      expect(await fake.mockDebrief(body)).toEqual({ status: "ok", data: result });
+      expect(JSON.stringify(api.snapshot())).not.toContain("migration plan");
+      expect((await fake.mockDebrief({ turns: [] })).status).toBe("failed");
+   });
+
+   it("does not treat the word under as an outcome in a mock debrief", async () => {
+      const api = createFakeBehavioralApi();
+      const fake = createBehavioralAiClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const result = await fake.mockDebrief({ turns: [{ prompt_snapshot: "Tell me about pressure.", transcript: "I worked under pressure." }] });
+      expect(result.status).toBe("ok");
+      if (result.status !== "ok") return;
+      expect(result.data.strengths).not.toContain("the answer includes an outcome or measurement.");
+      expect(result.data.missing).toContain("say what changed because of the work, and how you know.");
+      expect(result.data.suggested_claims[0]).toMatchObject({ kind: "action", text: "I worked under pressure." });
+   });
+
+   it("parses pasted-JD fit exactly and the fake derives fit from confirmed coverage only", async () => {
+      const body = { text: "This role has ownership of critical production services. You have partnered with cross-functional teams." };
+      const result = {
+         competencies: [
+            {
+               competency_id: "ownership",
+               excerpt: "This role has ownership of critical production services.",
+               status: "thin",
+               story_ids: ["sty-sample-migration"],
+            },
+            {
+               competency_id: "collaboration",
+               excerpt: "You have partnered with cross-functional teams.",
+               status: "gap",
+               story_ids: [],
+            },
+         ],
+         missing: [],
+      };
+      const seen: RequestInit[] = [];
+      const client = replay(200, { action: "jd_fit", result }, seen);
+      expect(await client.jdFit(body)).toEqual({ status: "ok", data: result });
+      expect(seen[0]).toMatchObject({ method: "POST", cache: "no-store", credentials: "omit" });
+      expect(JSON.parse(seen[0].body as string)).toEqual(body);
+
+      expect(isJdFitResult(result)).toBe(true);
+      expect(isJdFitResult({ ...result, competencies: [{ ...result.competencies[0], status: "score" }] })).toBe(false);
+      expect(isJdFitResult({ ...result, extra: true })).toBe(false);
+
+      const api = createFakeBehavioralApi({ initial: sampleGraph() });
+      const fake = createBehavioralAiClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      expect(await fake.jdFit(body)).toEqual({ status: "ok", data: result });
+      expect(JSON.stringify(api.snapshot())).not.toContain("critical production services");
+   });
+
+   it("does not count a stale or unaccepted story in fake pasted-JD fit", async () => {
+      const graph = sampleGraph();
+      const api = createFakeBehavioralApi({ initial: graph });
+      const client = createBehavioralAiClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const body = { text: "This role has ownership of critical production services." };
+      const first = await client.jdFit(body);
+      expect(first).toMatchObject({ status: "ok", data: { competencies: [{ competency_id: "ownership", status: "thin", story_ids: ["sty-sample-migration"] }] } });
+
+      const writeClient = api.fetch;
+      const correction = await writeClient("http://fake.local/me/prep/claims/clm-s1/correct", {
+         method: "POST",
+         headers: { Authorization: "Bearer t", "Content-Type": "application/json" },
+         body: JSON.stringify({ expected_version: 1, text: "I owned the revised cut-over plan." }),
+      });
+      expect(correction.status).toBe(200);
+      const stale = await client.jdFit(body);
+      expect(stale).toMatchObject({ status: "ok", data: { competencies: [{ competency_id: "ownership", status: "gap", story_ids: [] }] } });
+   });
+
+   it("caps fake pasted-JD story IDs at the contract maximum", async () => {
+      const graph = sampleGraph();
+      const source = graph.stories.find((story) => story.id === "sty-sample-migration");
+      expect(source).toBeDefined();
+      if (!source) return;
+      for (let i = 1; i <= 11; i += 1) {
+         const id = `sty-extra-${i}`;
+         graph.stories.push({ ...source, id, title: `Sample: extra ownership story ${i}` });
+         graph.story_claims.push(
+            { story_id: id, claim_id: "clm-s1", claim_version: 1, position: 0 },
+            { story_id: id, claim_id: "clm-s2", claim_version: 1, position: 1 },
+         );
+         graph.mappings.push({ story_id: id, framework: "general", competency_id: "ownership", strength: "supporting", origin: "user", accepted: true });
+      }
+      const api = createFakeBehavioralApi({ initial: graph });
+      const client = createBehavioralAiClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const result = await client.jdFit({ text: "This role has ownership of critical production services." });
+      expect(result.status).toBe("ok");
+      if (result.status !== "ok") return;
+      expect(result.data.competencies[0].status).toBe("covered");
+      expect(result.data.competencies[0].story_ids).toHaveLength(10);
+   });
+
+   it("keeps late and infinitive job-description requirements visible", async () => {
+      const lead = "You will guide important operational workstreams across regional groups ".repeat(5);
+      const api = createFakeBehavioralApi({ initial: sampleGraph() });
+      const client = createBehavioralAiClient({ baseUrl: "http://fake.local", getAccessToken: async () => "t", fetch: api.fetch });
+      const late = await client.jdFit({ text: `${lead}and own the release process.` });
+      expect(late.status).toBe("ok");
+      if (late.status !== "ok") return;
+      expect(late.data.competencies.map((row) => row.competency_id)).toEqual(["ownership"]);
+      expect(late.data.competencies[0].excerpt).toContain("own the release");
+      expect(late.data.competencies[0].excerpt.length).toBeLessThanOrEqual(200);
+
+      const infinitive = await client.jdFit({ text: "You will own production services and mentor junior engineers." });
+      expect(infinitive.status).toBe("ok");
+      if (infinitive.status !== "ok") return;
+      expect(infinitive.data.competencies.map((row) => row.competency_id)).toEqual(["ownership", "developing-others"]);
+
+      const ending = await client.jdFit({ text: `${"You will guide important operational workstreams across regional groups ".repeat(5)}and are accountable for payroll.` });
+      expect(ending.status).toBe("ok");
+      if (ending.status !== "ok") return;
+      expect(ending.data.competencies[0].excerpt).toMatch(/accountable for payroll\.$/);
+   });
+
    it("never sends without a token and never echoes an unknown code", async () => {
       let called = false;
       const client = createBehavioralAiClient({ baseUrl: "http://api.local", getAccessToken: async () => null, fetch: async () => ((called = true), new Response()) });
       expect(await client.capture({ experience_title: "x", text: "y" })).toEqual({ status: "unauthenticated" });
       expect(called).toBe(false);
       expect(aiFailureMessage("secret_internal_code", "map")).not.toMatch(/secret_internal_code/);
+      expect(aiFailureMessage("ai_not_entitled", "fit")).toMatch(/needs Premium/);
+      expect(aiFailureMessage("ai_not_entitled", "fit")).toMatch(/review plans/i);
       expect(aiFailureMessage("ai_consent_required", "draft")).toMatch(/consent first, so nothing was sent/);
    });
 });
 
-describe("Fake post-back matches backend 3f5fdc7 exchanges", () => {
+describe("Fake post-back matches backend exchange samples", () => {
    const ex = postback.exchanges as unknown as Record<string, { request: Record<string, unknown> | null; status: number; response: unknown }>;
    const setup = async () => {
       const api = createFakeBehavioralApi();

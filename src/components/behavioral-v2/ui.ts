@@ -1,5 +1,5 @@
 import type { ClaimKind, ExperienceKind } from "@/lib/behavioral-v2/types";
-import type { PrepResult } from "@/lib/prep/types";
+import type { BehavioralResult } from "@/lib/behavioral-v2/client";
 
 /** A native select styled like `Input`, so Field can wire its label and description. */
 export const SELECT =
@@ -26,6 +26,13 @@ export const CLAIM_KIND_LABEL: Record<ClaimKind, string> = {
    lesson: "Lesson",
 };
 
+/** `YYYY-MM-DD` as "Jan 30, 2026"; formatted in UTC so server and browser agree. */
+export function dateLabel(date: string | null): string {
+   if (!date) return "No date set";
+   const [y, m, d] = date.split("-").map(Number);
+   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+}
+
 /** `YYYY-MM` as "Mar 2024"; formatted in UTC so server and browser agree. */
 export function monthLabel(month: string | null): string {
    if (!month) return "Present";
@@ -39,19 +46,26 @@ const REASON: Record<string, string> = {
    too_short: "is too short",
    invalid_format: "has the wrong format",
    invalid_value: "is not allowed",
+   invalid: "was not accepted",
    unknown_field: "is not accepted",
    not_confirmed: "must be confirmed facts only",
 };
 
 /** What a failed call means for the user. A failed write is never reported as saved. */
-export function failureText(result: Exclude<PrepResult<unknown>, { status: "ok" }>): string {
+export function failureText(result: Exclude<BehavioralResult<unknown>, { status: "ok" }>): string {
    switch (result.status) {
       case "unauthenticated":
          return "Your session has ended. Sign in again to continue; nothing was saved.";
       case "notFound":
          return "That item no longer exists, or this part of the service is not available yet. Nothing was saved.";
-      case "invalid":
+      case "invalid": {
+         const attestation = result.fields.find((f) => f.field === "attestation");
+         if (attestation?.reason === "required") return "Not saved: this AI suggestion is missing its verification. Generate the suggestion again, then save it without editing.";
+         if (attestation?.reason === "invalid") return "Not saved: this AI suggestion could not be verified. It may have been edited, or the service may have rotated its verification key. Generate the suggestion again, then save it without editing.";
          return `Not saved: ${result.fields.map((f) => `${f.field} ${REASON[f.reason] ?? "was refused"}`).join("; ")}.`;
+      }
+      case "entitlement":
+         return "This feature needs Premium. Nothing was saved or changed; your existing information remains available. Review plans if you want to upgrade.";
       case "conflict":
          return "This changed somewhere else. The latest version is loaded; review it and try again.";
       case "unavailable":

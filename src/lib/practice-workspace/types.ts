@@ -59,6 +59,52 @@ export interface EvaluationOut {
    updated_at: string;
 }
 
+export type EvaluationSignal = "present" | "partial" | "absent" | "not_applicable";
+export type EvaluationLevel = "not_yet_shown" | "partly_shown" | "clearly_shown";
+
+/** M2: the validated reasoning signals of one final-evaluation dimension; never a numeric score. */
+export interface EvaluationReasoningOut {
+   states_choice: EvaluationSignal;
+   links_to_requirement_or_assumption: EvaluationSignal;
+   names_alternative: EvaluationSignal;
+   states_trade_off_cost: EvaluationSignal;
+   addresses_failure_or_operation: EvaluationSignal;
+   adapts_to_changed_constraint: EvaluationSignal;
+}
+
+/** M2: one exact learner-text quote the server validated against the immutable submission snapshot. */
+export interface EvaluationEvidenceOut {
+   source_id: string;
+   quote: string;
+   alias: string | null;
+}
+
+/** M2: the learner-visible validated result of one rubric dimension. */
+export interface EvaluationDimensionOut {
+   dimension_id: string;
+   status: "assessed" | "ambiguous" | "unassessable";
+   level: EvaluationLevel | null;
+   reasoning: EvaluationReasoningOut;
+   evidence: EvaluationEvidenceOut[];
+   open_questions: string[];
+   comment: string;
+}
+
+export interface EvaluationOverallOut {
+   strengths: string[];
+   next_steps: string[];
+}
+
+/** M2: the current final-evaluation result body frozen by technical-practice decisions.md section 6.39. */
+export interface EvaluationResultOut {
+   feedback_id: string;
+   generation: number;
+   completeness: "complete" | "partial";
+   rubric_version: string;
+   dimensions: EvaluationDimensionOut[];
+   overall: EvaluationOverallOut;
+}
+
 export interface AttemptOut {
    id: string;
    content_id: string;
@@ -139,6 +185,19 @@ export interface HintOut {
    text: string;
    hints_used: number;
    hints_available: number;
+}
+
+/** M2: `{"kind":"nudge"}` on the shared hint route; no body remains the authored hint. */
+export interface NudgeIn {
+   kind: "nudge";
+}
+
+export interface NudgeOut {
+   position: Position;
+   event_id: string;
+   text: string;
+   nudges_used: number;
+   nudges_limit: number;
 }
 
 export interface ClarificationRevealOut {
@@ -248,11 +307,40 @@ export interface TurnIn {
    text: string;
 }
 
-/** PROVISIONAL (M2): always null in M1. */
+export interface CheckBasisOut {
+   kind: "coverage_item" | "structure_finding" | "contradiction";
+   id: string;
+}
+
+export interface CheckRefOut {
+   kind: "node" | "edge" | "boundary";
+   alias: string;
+   element_id: string;
+   snapshot_id: string;
+}
+
+export interface CheckQuestionOut {
+   kind: "gap" | "probe" | "ambiguous";
+   text: string;
+   basis: CheckBasisOut;
+   refs: CheckRefOut[];
+   source_id: string | null;
+}
+
+export interface CheckOut {
+   feedback_id: string;
+   position: Position;
+   snapshot_id: string;
+   stale: boolean;
+   questions: CheckQuestionOut[];
+   summary: string;
+}
+
+/** PROVISIONAL in M1; the accepted M2 reference shape is `CheckRefOut`. */
 export interface InterviewerOut {
    move: string;
    message: string;
-   refs: Record<string, string>[];
+   refs: CheckRefOut[];
    coverage: Record<string, string>[];
 }
 
@@ -261,6 +349,35 @@ export interface TurnOut {
    counters: Counters;
    limits: Limits;
    interviewer: InterviewerOut | null;
+}
+
+export type TranscriptEventKind = "learner" | "interviewer" | "stage_check" | "followup_posed";
+
+/** One stored learner-visible AI event, ascending by `seq`; authored text is re-filtered by the server on every read. */
+export interface TranscriptEventOut {
+   event_id: string;
+   seq: number;
+   position: Position | null;
+   kind: TranscriptEventKind;
+   text: string;
+   created_at: string;
+   interviewer: InterviewerOut | null;
+   check: CheckOut | null;
+}
+
+export type TranscriptPendingKind = "interviewer_turn" | "model_nudge" | "stage_check" | "interrupted";
+
+/** An unfinished keyed AI action; `interrupted` means its reservation lifetime has passed. */
+export interface TranscriptPendingOut {
+   position: Position | null;
+   kind: TranscriptPendingKind;
+   started_at: string;
+}
+
+/** The additive M2 transcript used to rehydrate the interviewer panel. */
+export interface TranscriptOut {
+   events: TranscriptEventOut[];
+   pending: TranscriptPendingOut[];
 }
 
 export interface SubmitIn {

@@ -82,6 +82,8 @@ describe("CheckoutPanel", () => {
       ["subscription active", { status: "refused", code: "subscription_active" }, CHECKOUT_COPY.subscription, "/tracks"],
       ["manual access", { status: "refused", code: "manual_grant_exists" }, CHECKOUT_COPY.manual, null],
       ["payment pending", { status: "refused", code: "payment_pending" }, CHECKOUT_COPY.pending, null],
+      ["transition unavailable", { status: "refused", code: "transition_not_available", required: "upgrade" }, CHECKOUT_COPY.transition, "/account/billing"],
+      ["rate limited", { status: "refused", code: "billing_rate_limited", retryAfterSeconds: 7 }, CHECKOUT_COPY.rateLimited(7), null],
       ["a refused request", { status: "refused", code: "validation_error" }, CHECKOUT_COPY.unavailable, null],
       ["an upstream failure", { status: "unavailable", cause: "upstream" }, CHECKOUT_COPY.unavailable, null],
       ["an unsafe URL", { status: "unavailable", cause: "malformed" }, CHECKOUT_COPY.invalid, null],
@@ -90,7 +92,8 @@ describe("CheckoutPanel", () => {
       fireEvent.click(buy(/Buy Annual/));
       await waitFor(() => expect(status()).toHaveTextContent(message));
       expect(navigate).not.toHaveBeenCalled();
-      if (href) expect(screen.getByRole("link", { name: "Browse the Tracks" })).toHaveAttribute("href", href);
+      if (href === "/tracks") expect(screen.getByRole("link", { name: "Browse the Tracks" })).toHaveAttribute("href", href);
+      if (href === "/account/billing") expect(screen.getByRole("link", { name: "Go to Billing" })).toHaveAttribute("href", href);
       expect(buy(/Buy Annual/)).toHaveAttribute("aria-disabled", "false");
       fireEvent.click(buy(/Buy Annual/));
       await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));

@@ -56,6 +56,7 @@ const REASONS: Record<FieldIssue["reason"], string> = {
    too_short: "This is too short to save.",
    invalid_format: "This is not in a form the server accepts.",
    invalid_value: "The server did not accept this text.",
+   invalid: "The server did not accept this text.",
    unknown_field: "The server did not accept this field.",
 };
 

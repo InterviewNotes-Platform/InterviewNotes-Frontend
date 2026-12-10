@@ -2,6 +2,9 @@ import { PLANS } from "@/lib/pricing";
 
 export type PlanKey = (typeof PLANS)[number]["key"];
 
+/** The explicit transition a checkout request asks the server to validate. */
+export type CheckoutIntent = "purchase" | "upgrade" | "renewal";
+
 /** `GET /me/billing/status` (payment-spec §9.1). No Stripe ID, card or amount is ever part of it. */
 export interface BillingStatus {
    premium: boolean;
@@ -14,8 +17,8 @@ export interface BillingStatus {
    purchase_enabled: boolean;
 }
 
-/** The 4xx codes `POST /me/billing/checkout` documents (§6.1); anything else is "unknown". */
-export type CheckoutRefusal = "billing_disabled" | "already_entitled" | "subscription_active" | "validation_error" | "billing_unavailable" | "manual_grant_exists" | "payment_pending" | "unknown";
+/** The refusal codes the billing actions can return; anything else is "unknown". */
+export type CheckoutRefusal = "billing_disabled" | "already_entitled" | "subscription_active" | "subscription_not_resumable" | "transition_not_available" | "validation_error" | "billing_unavailable" | "manual_grant_exists" | "payment_pending" | "billing_rate_limited" | "unknown";
 
 /** `GET /me/billing/export`: minimal local billing history. It carries no Stripe object ID, card, amount, email, name or address. */
 export interface BillingPurchaseHistory {
@@ -50,5 +53,5 @@ export type BillingResult<T> =
    | { status: "ok"; data: T }
    | { status: "unauthenticated" }
    | { status: "notFound" }
-   | { status: "refused"; code: CheckoutRefusal }
+   | { status: "refused"; code: CheckoutRefusal; retryAfterSeconds?: number; required?: CheckoutIntent }
    | { status: "unavailable"; cause: "timeout" | "transport" | "upstream" | "malformed" };

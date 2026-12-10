@@ -26,12 +26,26 @@ import {
     JOURNEY_API_PORT,
     JOURNEY_ORIGIN,
     JOURNEY_PORT,
+    LESSON_API_ORIGIN,
+    LESSON_API_PORT,
+    LESSON_ORIGIN,
+    LESSON_PORT,
+    LESSON_PREVIEW_ORIGIN,
+    LESSON_PREVIEW_PORT,
+    LESSON_PREVIEW_TOKEN,
     PREVIEW_API_ORIGIN,
     PREVIEW_API_PORT,
     PREVIEW_DIST,
     PREVIEW_ORIGIN,
     PREVIEW_PORT,
     PREVIEW_TOKEN,
+    PURCHASE_BILLING_API_ORIGIN,
+    PURCHASE_BILLING_API_PORT,
+    PURCHASE_CATALOG_ORIGIN,
+    PURCHASE_CATALOG_PORT,
+    PURCHASE_DIST,
+    PURCHASE_ORIGIN,
+    PURCHASE_PORT,
     READER_CATALOG_ORIGIN,
     READER_CATALOG_PORT,
     READER_DIST,
@@ -174,7 +188,7 @@ export default defineConfig({
             command: `node tests/e2e/catalog/fake-api.mjs ${PREVIEW_API_PORT}`,
             url: `${PREVIEW_API_ORIGIN}/health`,
             reuseExistingServer: !process.env.CI,
-            env: { FAKE_API_PREVIEW_TOKEN: PREVIEW_TOKEN, FAKE_API_EMPTY_TOKEN: EMPTY_TOKEN, FAKE_API_FREE_CHAPTER: "premium" },
+            env: { FAKE_API_PREVIEW_TOKEN: PREVIEW_TOKEN, FAKE_API_EXTRA_PREVIEW_TOKENS: LESSON_PREVIEW_TOKEN, FAKE_API_EMPTY_TOKEN: EMPTY_TOKEN, FAKE_API_FREE_CHAPTER: "premium" },
         },
         {
             // The preview deployment: its own build, with the synthetic credential present while it is built.
@@ -220,6 +234,39 @@ export default defineConfig({
             },
         },
         {
+            // A private API double for lesson.spec.ts, whose server-read counts must not answer for other specs running beside it.
+            command: `node tests/e2e/catalog/fake-api.mjs ${LESSON_API_PORT}`,
+            url: `${LESSON_API_ORIGIN}/health`,
+            reuseExistingServer: !process.env.CI,
+        },
+        {
+            // The production build above, served again with `API_URL` at that private double.
+            command: `npx next start -p ${LESSON_PORT}`,
+            url: `${LESSON_ORIGIN}/login`,
+            reuseExistingServer: !process.env.CI,
+            env: {
+                API_URL: LESSON_API_ORIGIN,
+                CATALOG_PREVIEW_TOKEN: "",
+                NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
+                NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
+                NEXT_TELEMETRY_DISABLED: "1",
+            },
+        },
+        {
+            // The preview build again, holding a credential only lesson.spec.ts uses. Its reads are attributable in the shared API log.
+            command: `npx next start -p ${LESSON_PREVIEW_PORT}`,
+            url: `${LESSON_PREVIEW_ORIGIN}/login`,
+            reuseExistingServer: !process.env.CI,
+            env: {
+                NEXT_DIST_DIR: PREVIEW_DIST,
+                API_URL: PREVIEW_API_ORIGIN,
+                CATALOG_PREVIEW_TOKEN: LESSON_PREVIEW_TOKEN,
+                NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
+                NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
+                NEXT_TELEMETRY_DISABLED: "1",
+            },
+        },
+        {
             // The item-state double the reader build's browser calls (P7-T45); only readerControls.spec.ts and leak.spec.ts use it.
             command: `node tests/e2e/catalog/fake-api.mjs ${ITEM_API_PORT}`,
             url: `${ITEM_API_ORIGIN}/health`,
@@ -242,6 +289,12 @@ export default defineConfig({
                 API_URL: READER_CATALOG_ORIGIN,
                 NEXT_PUBLIC_API_URL: ITEM_API_ORIGIN,
                 NEXT_PUBLIC_PREP_ENABLED: "true",
+                NEXT_PUBLIC_BEHAVIORAL_V2_ENABLED: "true",
+                NEXT_PUBLIC_BEHAVIORAL_V2_IMPORT_ENABLED: "true",
+                NEXT_PUBLIC_BEHAVIORAL_V2_JD_FIT_ENABLED: "true",
+                NEXT_PUBLIC_BEHAVIORAL_V2_MISSIONS_ENABLED: "true",
+                NEXT_PUBLIC_BEHAVIORAL_V2_RECALL_ENABLED: "true",
+                NEXT_PUBLIC_BEHAVIORAL_V2_TEXT_MOCK_ENABLED: "true",
                 CATALOG_PREVIEW_TOKEN: "",
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
@@ -271,11 +324,40 @@ export default defineConfig({
             },
         },
         {
+            // Private billing and catalog doubles for the purchase-enabled build, so checkout state is never shared with billing.spec.ts.
+            command: `node tests/e2e/catalog/fake-api.mjs ${PURCHASE_BILLING_API_PORT}`,
+            url: `${PURCHASE_BILLING_API_ORIGIN}/health`,
+            reuseExistingServer: !process.env.CI,
+        },
+        {
+            command: `node tests/e2e/catalog/fake-api.mjs ${PURCHASE_CATALOG_PORT}`,
+            url: `${PURCHASE_CATALOG_ORIGIN}/health`,
+            reuseExistingServer: !process.env.CI,
+        },
+        {
+            // The purchase regression build: the only one with the public purchase flag on. Checkout URLs are intercepted in tests.
+            command: `rm -rf ${PURCHASE_DIST}/cache/fetch-cache && npx next build && npx next start -p ${PURCHASE_PORT}`,
+            url: `${PURCHASE_ORIGIN}/login`,
+            reuseExistingServer: !process.env.CI,
+            timeout: 300_000,
+            env: {
+                NEXT_DIST_DIR: PURCHASE_DIST,
+                API_URL: PURCHASE_CATALOG_ORIGIN,
+                NEXT_PUBLIC_API_URL: PURCHASE_BILLING_API_ORIGIN,
+                NEXT_PUBLIC_PURCHASE_ENABLED: "true",
+                CATALOG_PREVIEW_TOKEN: "",
+                NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
+                NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
+                NEXT_TELEMETRY_DISABLED: "1",
+            },
+        },
+        {
             // A private preview API double whose reads catalog.spec.ts slows or fails on demand, so no other test sees a fault.
+            // It omits embedded Track outlines so the separate-Track failure path remains exercisable.
             command: `node tests/e2e/catalog/fake-api.mjs ${FAULT_API_PORT}`,
             url: `${FAULT_API_ORIGIN}/health`,
             reuseExistingServer: !process.env.CI,
-            env: { FAKE_API_PREVIEW_TOKEN: PREVIEW_TOKEN },
+            env: { FAKE_API_PREVIEW_TOKEN: PREVIEW_TOKEN, FAKE_API_RELATED_TRACKS: "off" },
         },
         {
             // The preview build again. A preview sends every read uncached, so an injected fault is never masked by the data cache.

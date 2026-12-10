@@ -1,6 +1,6 @@
 "use client";
 
-import { Lock, Book, Zap, Circle } from "lucide-react";
+import { Circle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";

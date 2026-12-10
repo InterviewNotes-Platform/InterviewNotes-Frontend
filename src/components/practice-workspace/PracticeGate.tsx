@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { SessionOwner } from "@/hooks/use-session-owner";
 import { availabilityOf, type Availability } from "@/lib/practice-workspace/availability";
+import { clearAiResume } from "@/lib/practice-workspace/aiResume";
 import { PracticeSessionContext, useBoundPractice, useKeyedSession } from "./practiceSession";
 import { PracticeUnavailable } from "./PracticeUnavailable";
 
@@ -30,11 +31,20 @@ export interface PracticeGateProps {
  */
 export function PracticeGate({ owner: given, ...props }: PracticeGateProps) {
    const { generation, owner } = useKeyedSession(given);
+   const previousOwner = useRef<SessionOwner>(undefined);
+
+   useEffect(() => {
+      const previous = previousOwner.current;
+      if (previous !== undefined && previous !== owner) clearAiResume(previous);
+      previousOwner.current = owner ?? null;
+   }, [owner]);
+
    return <GateSession key={generation} owner={owner ?? null} {...props} />;
 }
 
 function GateSession({ apiUrl, getAccessToken, fetch: fetchImpl, owner, children }: Omit<PracticeGateProps, "owner"> & { owner: string | null }) {
    const session = useBoundPractice({ apiUrl, getAccessToken, fetch: fetchImpl, owner });
+
    const [availability, setAvailability] = useState<Availability | "checking">("checking");
 
    useEffect(() => {

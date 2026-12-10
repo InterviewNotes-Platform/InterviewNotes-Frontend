@@ -1,11 +1,17 @@
-import { BILLING_API_ORIGIN, expect, test } from "./catalog/harness";
+import AxeBuilder from "@axe-core/playwright";
+import type { Locator, Page } from "@playwright/test";
+import { BILLING_API_ORIGIN, expect, PURCHASE_BILLING_API_ORIGIN, PURCHASE_ORIGIN, test } from "./catalog/harness";
 
 // P8 billing account UX: the browser receives only hosted Stripe URLs and a minimal local export. These tests use the
 // synthetic API double; they are not Stripe sandbox or hosted acceptance evidence.
 test.use({ identity: "entitled" });
 
-async function activeAnnual(request: import("@playwright/test").APIRequestContext) {
-   const response = await request.put(`${BILLING_API_ORIGIN}/__billing?status=active`);
+async function activeAnnual(
+   request: import("@playwright/test").APIRequestContext,
+   plan = "annual",
+   origin = BILLING_API_ORIGIN,
+) {
+   const response = await request.put(`${origin}/__billing?status=active&plan=${plan}&scope=entitled`);
    expect(response.ok()).toBe(true);
 }
 
@@ -25,8 +31,32 @@ test("active annual account exposes portal management and the minimal export", a
    await page.keyboard.press("Enter");
    await expect(page).toHaveURL(/^https:\/\/billing\.stripe\.com\/session\/bps_test_fake/);
 
-   const log = await (await request.get(`${BILLING_API_ORIGIN}/__billing-log`)).json();
+   const log = await (await request.get(`${BILLING_API_ORIGIN}/__billing-log?scope=entitled`)).json();
    expect(log).toContain("POST /me/billing/portal");
+});
+
+test("the purchase-off build hides paid transition controls but keeps billing management", async ({ page, request }) => {
+   await activeAnnual(request);
+   await page.goto("/account/billing");
+
+   await expect(page.getByText("Premium is active")).toBeVisible();
+   await expect(page.getByRole("heading", { name: "Upgrade or renew" })).toHaveCount(0);
+   await expect(page.getByRole("button", { name: /Upgrade to|Renew 3-year/ })).toHaveCount(0);
+   await expect(page.getByRole("button", { name: "Manage billing" })).toBeVisible();
+});
+
+test("a canceling Annual account can resume renewal and shows the server-confirmed active state", async ({ page, request }) => {
+   const response = await request.put(`${BILLING_API_ORIGIN}/__billing?status=canceling&scope=entitled`);
+   expect(response.ok()).toBe(true);
+   await page.goto("/account/billing");
+
+   await expect(page.getByText("Cancellation is scheduled")).toBeVisible();
+   await page.getByRole("button", { name: "Resume Annual renewal" }).click();
+   await expect(page.getByText(/renews automatically/)).toBeVisible();
+   await expect(page.getByRole("button", { name: "Resume Annual renewal" })).toHaveCount(0);
+
+   const log = await (await request.get(`${BILLING_API_ORIGIN}/__billing-log?scope=entitled`)).json();
+   expect(log).toContain("POST /me/billing/subscription/resume");
 });
 
 test("billing history downloads as JSON without provider object identifiers in the UI flow", async ({ page, request }) => {
@@ -39,16 +69,91 @@ test("billing history downloads as JSON without provider object identifiers in t
    const download = await downloadPromise;
    expect(download.suggestedFilename()).toBe("interviewnotes-billing-export.json");
 
-   const log = await (await request.get(`${BILLING_API_ORIGIN}/__billing-log`)).json();
+   const log = await (await request.get(`${BILLING_API_ORIGIN}/__billing-log?scope=entitled`)).json();
    expect(log).toContain("GET /me/billing/export");
 });
 
 test("portal failure is an ambiguous management error, never a payment-state claim", async ({ page, request }) => {
-   const response = await request.put(`${BILLING_API_ORIGIN}/__billing?checkout=badurl&status=active`);
+   const response = await request.put(`${BILLING_API_ORIGIN}/__billing?checkout=badurl&status=active&scope=entitled`);
    expect(response.ok()).toBe(true);
    await page.goto("/account/billing");
    await page.getByRole("button", { name: "Manage billing" }).click();
    await expect(page.getByText("Billing management is temporarily unavailable")).toBeVisible();
    await expect(page.getByText("Premium is active")).toBeVisible();
    await expect(page.getByText(/payment did not complete/i)).toHaveCount(0);
+});
+
+const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
+
+async function tabTo(page: Page, locator: Locator) {
+   for (let index = 0; index < 80; index++) {
+      if (await locator.evaluate((element) => element === document.activeElement).catch(() => false)) return;
+      await page.keyboard.press("Tab");
+   }
+   throw new Error("control was not reachable by keyboard within 80 Tab stops");
+}
+
+test.describe("purchase-enabled billing transitions", () => {
+   test.use({ baseURL: PURCHASE_ORIGIN });
+
+   test("active annual account starts an explicit Lifetime upgrade from billing", async ({ page, request }) => {
+      await activeAnnual(request, "annual", PURCHASE_BILLING_API_ORIGIN);
+      await page.route("https://checkout.stripe.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "hosted checkout test double" }));
+      await page.goto("/account/billing");
+
+      await expect(page.getByRole("heading", { name: "Upgrade or renew" })).toBeVisible();
+      await expect(page.getByText(/separate full-price payments/)).toBeVisible();
+      await page.getByRole("button", { name: "Upgrade to Lifetime" }).click();
+      await expect(page).toHaveURL(/^https:\/\/checkout\.stripe\.com\/c\/pay\/cs_test_fake\?plan=lifetime/);
+
+      const log = await (await request.get(`${PURCHASE_BILLING_API_ORIGIN}/__billing-log?scope=entitled`)).json();
+      expect(log.join("\n")).toContain('POST /me/billing/checkout {"plan":"lifetime","intent":"upgrade"}');
+   });
+
+   test("active 3-year account starts an explicit renewal from billing", async ({ page, request }) => {
+      await activeAnnual(request, "three_year", PURCHASE_BILLING_API_ORIGIN);
+      await page.route("https://checkout.stripe.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "hosted checkout test double" }));
+      await page.goto("/account/billing");
+
+      await expect(page.getByText(/adds 36 months to the end/)).toBeVisible();
+      await page.getByRole("button", { name: "Renew 3-year access" }).click();
+      await expect(page).toHaveURL(/^https:\/\/checkout\.stripe\.com\/c\/pay\/cs_test_fake\?plan=three_year/);
+
+      const log = await (await request.get(`${PURCHASE_BILLING_API_ORIGIN}/__billing-log?scope=entitled`)).json();
+      expect(log.join("\n")).toContain('POST /me/billing/checkout {"plan":"three_year","intent":"renewal"}');
+   });
+
+   test("billing management actions are reachable by keyboard in order", async ({ page, request }) => {
+      await activeAnnual(request, "annual", PURCHASE_BILLING_API_ORIGIN);
+      await page.goto("/account/billing");
+      const upgrade = page.getByRole("button", { name: "Upgrade to Lifetime" });
+      const manage = page.getByRole("button", { name: "Manage billing" });
+      const exportButton = page.getByRole("button", { name: "Download billing history" });
+      await expect(upgrade).toBeVisible();
+      await expect(manage).toBeVisible();
+
+      await tabTo(page, upgrade);
+      await expect(upgrade).toBeFocused();
+      await tabTo(page, manage);
+      await expect(manage).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(exportButton).toBeFocused();
+   });
+
+   for (const colorScheme of ["light", "dark"] as const) {
+      for (const width of [390, 768, 1440]) {
+         test.describe(`active billing account, ${colorScheme} at ${width}px`, () => {
+            test.use({ colorScheme, viewport: { width, height: 900 } });
+
+            test("has no WCAG A or AA violation and no horizontal overflow", async ({ page, request }) => {
+               await activeAnnual(request, "annual", PURCHASE_BILLING_API_ORIGIN);
+               await page.goto("/account/billing");
+               await expect(page.getByRole("button", { name: "Upgrade to Lifetime" })).toBeVisible();
+               const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+               expect(violations.map(({ id, nodes }) => `${id} on ${nodes.length} node(s)`)).toEqual([]);
+               expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+            });
+         });
+      }
+   }
 });

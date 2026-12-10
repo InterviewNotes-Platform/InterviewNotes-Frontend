@@ -6,7 +6,7 @@ import { isLevelChoiceTrack } from "./levelChoice";
 import { prerequisitesOf } from "./lesson";
 import { practiceCandidates, practiceRow, sharedKnowledge, type PracticeCandidate, type PracticeRow } from "./practiceStep";
 import { catalogHref } from "./routes";
-import type { CatalogItemType, CatalogMeta, CatalogOutlineEntry, CatalogTrack } from "./types";
+import type { CatalogItemType, CatalogMeta, CatalogOutlineEntry, CatalogRelated, CatalogTrack } from "./types";
 
 /** Where one item sits in one Track, with the Lessons before and after it. Problems are never neighbours. */
 export interface TrackPlacement extends LessonNeighbours {
@@ -14,8 +14,9 @@ export interface TrackPlacement extends LessonNeighbours {
 }
 
 /**
- * What the page orientation needs: relations and Track context, loaded in the two reads after the item itself
- * (`/related`, then the placements' Tracks). Everything above the Lesson's close comes from this alone.
+ * What the page orientation needs: relations and Track context. A bundled reader-page answer already carries
+ * `/related`; an older backend is read after the item, then any placements' Tracks the answer did not embed.
+ * Everything above the Lesson's close comes from this alone.
  */
 export interface ItemNavigationCore {
    id: string;
@@ -73,15 +74,16 @@ async function loadPracticeRow(candidate: PracticeCandidate, lessonApplies: Cata
 }
 
 /**
- * Relations and Track context for an item the caller has already been allowed to read: `/related` after the item's
- * own answer, then the placements' Tracks in parallel. Anything the API does not supply (or supplies for another
- * item) is left out, never reconstructed.
+ * Relations and Track context for an item the caller has already been allowed to read: bundled `/related` when the
+ * item answer carries it, otherwise `/related` after the item's own answer, then any placements' Tracks in parallel.
+ * Anything the API does not supply (or supplies for another item) is left out, never reconstructed.
  */
 export async function loadItemNavigationCore(
    type: CatalogItemType,
-   slug: string
+   slug: string,
+   bundled?: CatalogRelated
 ): Promise<ItemNavigationCore | null> {
-   const related = await getCatalogRelated(type, slug);
+   const related = bundled ? { status: "ok" as const, data: bundled } : await getCatalogRelated(type, slug);
    if (related.status !== "ok" || related.data.id !== `${type}.${slug}`) return null;
 
    const { id, relations, placements } = related.data;

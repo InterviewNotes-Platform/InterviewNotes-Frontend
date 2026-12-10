@@ -1,16 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 // import { ScrollArea } from "@/components/ui/scroll-area"; // Removed to fix scrolling issue
-import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Input } from "@/components/ui/input";
 import { Course, getGroupedChapters, Chapter } from "@/lib/courses";
 import { Search, Lock, CheckCircle2, ChevronDown, ChevronRight } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { CourseIcon } from "@/components/course-icon";
+import { completionKey, useCourseCompletions } from "@/hooks/use-course-completion";
 
 interface CourseSidebarProps {
     course: Course;
@@ -18,7 +17,6 @@ interface CourseSidebarProps {
 }
 
 export function CourseSidebar({ course, currentChapterSlug }: CourseSidebarProps) {
-    const pathname = usePathname();
     const groupedChapters = getGroupedChapters(course);
     const [searchQuery, setSearchQuery] = useState("");
     const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>(() => {
@@ -29,34 +27,8 @@ export function CourseSidebar({ course, currentChapterSlug }: CourseSidebarProps
         });
         return initial;
     });
-    const [completedChapters, setCompletedChapters] = useState<Set<string>>(new Set());
+    const completedChapters = useCourseCompletions(course);
     const activeChapterRef = useRef<HTMLAnchorElement>(null);
-
-    // Load completed chapters from localStorage
-    useEffect(() => {
-        const loadCompleted = () => {
-            const completed = new Set<string>();
-            course.chapters.forEach((chapter) => {
-                const key = `completed_${course.id}_${chapter.id}`;
-                if (localStorage.getItem(key) === 'true') {
-                    completed.add(chapter.id);
-                }
-            });
-            setCompletedChapters(completed);
-        };
-
-        loadCompleted();
-
-        // Listen for completion updates
-        const handleCompletion = (event: CustomEvent) => {
-            if (event.detail.courseId === course.id) {
-                loadCompleted();
-            }
-        };
-
-        window.addEventListener('chapterCompleted', handleCompletion as EventListener);
-        return () => window.removeEventListener('chapterCompleted', handleCompletion as EventListener);
-    }, [course]);
 
     // Scroll active chapter into view without resetting sidebar scroll position
     useEffect(() => {
@@ -79,7 +51,7 @@ export function CourseSidebar({ course, currentChapterSlug }: CourseSidebarProps
         event.preventDefault();
         event.stopPropagation();
 
-        const key = `completed_${course.id}_${chapterId}`;
+        const key = completionKey(course.id, chapterId);
         const isCompleted = completedChapters.has(chapterId);
         const newState = !isCompleted;
 
@@ -89,15 +61,6 @@ export function CourseSidebar({ course, currentChapterSlug }: CourseSidebarProps
         window.dispatchEvent(new CustomEvent('chapterCompleted', {
             detail: { courseId: course.id, chapterId, completed: newState }
         }));
-
-        // Update local state immediately
-        const newCompleted = new Set(completedChapters);
-        if (newState) {
-            newCompleted.add(chapterId);
-        } else {
-            newCompleted.delete(chapterId);
-        }
-        setCompletedChapters(newCompleted);
     };
 
     const filteredGroupedChapters = Object.entries(groupedChapters).reduce(

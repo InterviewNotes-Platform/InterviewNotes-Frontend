@@ -7,7 +7,7 @@ root="$(git rev-parse --show-toplevel)"
 sha="$(git -C "$root" rev-parse --verify "${1:-HEAD}^{commit}")"
 tree="$(git -C "$root" rev-parse "$sha^{tree}")"
 work="$(mktemp -d)"
-log="${TMPDIR:-/tmp}/validate-frontend-${sha:0:12}.log"
+log="$(mktemp "${TMPDIR:-/tmp}/validate-frontend-${sha:0:12}.XXXXXX")"
 result=FAIL
 step=checkout
 
@@ -21,7 +21,6 @@ finish() {
 }
 trap finish EXIT
 
-: >"$log"
 git -C "$root" worktree add --quiet --detach "$work/repo" "$sha"
 cd "$work/repo"
 # CI mode: Playwright starts its own servers and applies the same retries as the hosted run.

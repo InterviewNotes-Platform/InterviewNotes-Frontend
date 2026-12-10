@@ -3,8 +3,9 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * P9-T06 reader and privacy invariants (P9-AC-22.1, spec §9 Privacy): practice foundations write nothing in the browser,
- * touch no reader, link nothing that prefetches, and add no editor library. Source scans, because the code that would
+ * P9-T06 reader and privacy invariants (P9-AC-22.1, spec §9 Privacy): practice foundations write nothing in the browser
+ * except the owner-approved tab-local AI resume state of section D (unresolved idempotent operations and drafts).
+ * They touch no reader, link nothing that prefetches, and add no editor library. Source scans, because the code that would
  * break them does not exist yet to be run: they are what keeps T13 to T15 inside the same lines until they say otherwise.
  */
 
@@ -39,11 +40,13 @@ describe("practice foundations", () => {
             "app/practice/attempts/layout.tsx",
             "app/practice/history/layout.tsx",
             "app/practice/history/page.tsx",
+            "components/practice-workspace/AiPracticePanel.tsx",
             "components/practice-workspace/AttemptReview.tsx",
             "components/practice-workspace/AttemptRoute.tsx",
             "components/practice-workspace/AttemptWorkspace.tsx",
             "components/practice-workspace/BriefDialog.tsx",
             "components/practice-workspace/ConfirmDialog.tsx",
+            "components/practice-workspace/EvaluationPanel.tsx",
             "components/practice-workspace/FinishDialog.tsx",
             "components/practice-workspace/PracticeDataControls.tsx",
             "components/practice-workspace/PracticeDataPrivacyControls.tsx",
@@ -67,6 +70,8 @@ describe("practice foundations", () => {
             "lib/practice-flag.ts",
             "lib/practice-workspace/autosave.ts",
             "lib/practice-workspace/availability.ts",
+            "lib/practice-workspace/aiRefusalCopy.ts",
+            "lib/practice-workspace/aiResume.ts",
             "lib/practice-workspace/client.ts",
             "lib/practice-workspace/contract.ts",
             "lib/practice-workspace/exportFile.ts",
@@ -107,6 +112,7 @@ describe("practice foundations", () => {
    it.each(production)("%s keeps no learner state in the browser and no markup from text", (path) => {
       const source = text(path).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ""); // comments may name what is forbidden
       for (const forbidden of ["localStorage", "sessionStorage", "document.cookie", "indexedDB", "cookies(", "useSearchParams", "window.location", "history.pushState", "history.replaceState", "dangerouslySetInnerHTML", "innerHTML"]) {
+         if (name(path) === "lib/practice-workspace/aiResume.ts" && forbidden === "sessionStorage") continue;
          expect(source, `${name(path)} uses ${forbidden}`).not.toContain(forbidden);
       }
       expect(source, `${name(path)} reads page searchParams`).not.toMatch(/[{,]\s*searchParams\b|searchParams\s*:\s*Promise/);

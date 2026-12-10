@@ -8,13 +8,13 @@
 import {
    IDEMPOTENCY_KEY_PATTERN,
    PRACTICE_PREFIX,
-   ROUTE,
+   ALL_ROUTES,
    isPracticeErrorCode,
    type PracticeErrorCode,
    type RouteDef,
    type RouteId,
 } from "./contract";
-import { isAssumption, isAttempt, isAttemptDetail, isAttemptListPage, isClarificationReveal, isConsentOut, isConsentStatus, isDiagram, isHint, isReference, isSelfReview, isStageWork, isSubmit } from "./guards";
+import { isAssumption, isAttempt, isAttemptDetail, isAttemptListPage, isCheck, isClarificationReveal, isConsentOut, isConsentStatus, isDiagram, isEvaluation, isEvaluationResult, isHint, isNudge, isReference, isSelfReview, isStageWork, isSubmit, isTranscript, isTurn } from "./guards";
 import type {
    AssumptionIn,
    AssumptionOut,
@@ -29,6 +29,10 @@ import type {
    ConsentWithdrawIn,
    ConsentWithdrawOut,
    CreateAttemptIn,
+   CheckOut,
+   EvaluationOut,
+   EvaluationResultOut,
+   NudgeOut,
    DiagramOut,
    DiagramPutIn,
    HintOut,
@@ -43,6 +47,7 @@ import type {
    SubmitIn,
    SubmitOut,
    TurnIn,
+   TranscriptOut,
    TurnOut,
    AttemptStatus,
 } from "./types";
@@ -70,6 +75,9 @@ export type PracticeFailure = {
    documentId?: string;
    requiredVersion?: string;
    retryAfterSeconds?: number;
+   /** `ai_quota_exhausted`: which bound applies, and the reset time when the server knows it. */
+   window?: "week" | "day" | "month" | "attempt";
+   resetsAt?: string;
    fields?: { field: string; reason: string }[];
    /** 422 `graph_invalid`: machine rules and element IDs only, never learner text. */
    reasons?: { rule: string; elementId?: string }[];
@@ -204,7 +212,7 @@ export function createPracticeClient(config: PracticeClientConfig) {
    const timeoutMs = config.timeoutMs ?? PRACTICE_TIMEOUT_MS;
 
    async function call<T>({ route: id, params, query, body, key, read, signal }: Call<T>): Promise<PracticeResult<T>> {
-      const route = ROUTE[id];
+      const route = ALL_ROUTES[id];
       if (signal?.aborted) return { status: "unavailable", cause: "aborted" };
       const token = await config.getAccessToken().catch(() => null);
       if (signal?.aborted) return { status: "unavailable", cause: "aborted" };
@@ -275,8 +283,18 @@ export function createPracticeClient(config: PracticeClientConfig) {
       revealClarification: (id: string, clarificationId: string, options: RequestOptions = {}) =>
          call<ClarificationRevealOut>({ route: "reveal_clarification", params: attempt(id, { clarification_id: clarificationId }), read: guarded(isClarificationReveal), ...options }),
       addAssumption: (id: string, body: AssumptionIn, options: RequestOptions = {}) => call<AssumptionOut>({ route: "add_assumption", params: attempt(id), body, read: guarded(isAssumption), ...options }),
-      stageTurn: (id: string, position: string, body: TurnIn, key: string) =>
-         call<TurnOut>({ route: "stage_turn", params: attempt(id, { position }), body, key, read: pending() }),
+      stageTurn: (id: string, position: string, body: TurnIn, key: string, options: RequestOptions = {}) =>
+         call<TurnOut>({ route: "stage_turn", params: attempt(id, { position }), body, key, read: guarded(isTurn), ...options }),
+      modelNudge: (id: string, position: string, key: string, options: RequestOptions = {}) =>
+         call<NudgeOut>({ route: "stage_hint", params: attempt(id, { position }), body: { kind: "nudge" }, key, read: guarded(isNudge), ...options }),
+      stageCheck: (id: string, position: string, key: string, options: RequestOptions = {}) =>
+         call<CheckOut>({ route: "stage_check", params: attempt(id, { position }), key, read: guarded(isCheck), ...options }),
+      getTranscript: (id: string, params: { afterSeq?: number; limit?: number } = {}, options: RequestOptions = {}) =>
+         call<TranscriptOut>({ route: "get_transcript", params: attempt(id), query: { after_seq: params.afterSeq, limit: params.limit }, read: guarded(isTranscript), ...options }),
+      getEvaluation: (id: string, options: RequestOptions = {}) => call<EvaluationOut>({ route: "get_evaluation", params: attempt(id), read: guarded(isEvaluation), ...options }),
+      getEvaluationResult: (id: string, options: RequestOptions = {}) => call<EvaluationResultOut>({ route: "get_evaluation_result", params: attempt(id), read: guarded(isEvaluationResult), ...options }),
+      retryEvaluation: (id: string, key: string, options: RequestOptions = {}) => call<EvaluationOut>({ route: "retry_evaluation", params: attempt(id), key, read: guarded(isEvaluation), ...options }),
+      closeEvaluation: (id: string, options: RequestOptions = {}) => call<AttemptOut>({ route: "close_evaluation", params: attempt(id), read: guarded(isAttempt), ...options }),
 
       submitAttempt: (id: string, body: SubmitIn, key: string, options: RequestOptions = {}) => call<SubmitOut>({ route: "submit_attempt", params: attempt(id), body, key, read: guarded(isSubmit), ...options }),
       /** Ends the attempt; `body` must be `{ confirm: true }` (explicit confirmation). Returns the attempt, never the reference (that is `getReference`). */
@@ -327,6 +345,8 @@ async function readEnvelope(response: Response): Promise<{ code: string; failure
    if (typeof value.document_id === "string") failure.documentId = value.document_id;
    if (typeof value.required_version === "string") failure.requiredVersion = value.required_version;
    if (typeof value.retry_after_seconds === "number") failure.retryAfterSeconds = value.retry_after_seconds;
+   if (value.window === "week" || value.window === "day" || value.window === "month" || value.window === "attempt") failure.window = value.window;
+   if (typeof value.resets_at === "string") failure.resetsAt = value.resets_at;
    if (Array.isArray(value.fields)) {
       failure.fields = value.fields
          .filter((item): item is { field: string; reason: string } => typeof item === "object" && item !== null && typeof (item as { field?: unknown }).field === "string" && typeof (item as { reason?: unknown }).reason === "string")

@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { BillingClient } from "@/lib/billing/client";
-import type { BillingStatus } from "@/lib/billing/types";
+import { billingWaitText } from "@/lib/billing/copy";
+import type { BillingStatus, CheckoutIntent, PlanKey } from "@/lib/billing/types";
 import { useBillingClient } from "@/lib/billing/useBillingClient";
 import { PRICING_HREF, TRACKS_ENTRY } from "@/lib/primary-navigation";
 import { purchaseEnabled } from "@/lib/purchase-flag";
@@ -76,7 +77,7 @@ function managementText(status: BillingStatus): string {
    if (status.plan === "annual" && status.state === "active" && status.renews) {
       return "Cancellation stops the next renewal; Premium stays active to the end of the paid period. The secure billing portal hosts cancellation, payment-method and invoice actions available for this environment.";
    }
-   if (status.plan === "annual" && status.state === "canceling") return "The Annual subscription is already set not to renew. No further cancellation action is needed. The secure billing portal still hosts invoice history.";
+   if (status.plan === "annual" && status.state === "canceling") return "The Annual subscription is already set not to renew. You can resume renewal here if it was stopped by mistake. The secure billing portal still hosts invoice history.";
    if (status.plan === "annual" && status.state === "past_due") return "The Annual subscription is in its renewal recovery period. Use the secure billing portal for any payment-method action; never send card details by email.";
    if (status.plan === "three_year" || status.plan === "lifetime") return "This plan is a one-time payment and does not renew, so there is no renewal to cancel. The secure billing portal hosts invoice history.";
    if (status.plan === "manual") return "This Premium grant is managed by InterviewNotes, not by a checkout subscription.";
@@ -85,6 +86,33 @@ function managementText(status: BillingStatus): string {
 
 function hasPortalHistory(status: BillingStatus): boolean {
    return status.source === "stripe" && (status.plan === "annual" || status.plan === "three_year" || status.plan === "lifetime");
+}
+
+interface TransitionAction {
+   plan: PlanKey;
+   intent: CheckoutIntent;
+   label: string;
+}
+
+function transitionActions(status: BillingStatus): TransitionAction[] {
+   if (!status.premium || !status.purchase_enabled || !purchaseEnabled() || status.source !== "stripe") return [];
+   if (status.plan === "annual") {
+      return [
+         { plan: "three_year", intent: "upgrade", label: "Upgrade to 3-year" },
+         { plan: "lifetime", intent: "upgrade", label: "Upgrade to Lifetime" },
+      ];
+   }
+   if (status.plan === "three_year" && status.state === "active") {
+      return [
+         { plan: "three_year", intent: "renewal", label: "Renew 3-year access" },
+         { plan: "lifetime", intent: "upgrade", label: "Upgrade to Lifetime" },
+      ];
+   }
+   return [];
+}
+
+function canResumeAnnual(status: BillingStatus): boolean {
+   return status.source === "stripe" && status.plan === "annual" && status.state === "canceling" && status.purchase_enabled;
 }
 
 function actionError(action: "portal" | "export"): string {
@@ -97,8 +125,9 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
    const client = useBillingClient(apiUrl, injected);
    const [view, setView] = useState<View>(client ? { kind: "loading" } : { kind: "notConfigured" });
    const [attempt, setAttempt] = useState(0);
-   const [busyAction, setBusyAction] = useState<"portal" | "export" | null>(null);
+   const [busyAction, setBusyAction] = useState<"portal" | "export" | "resume" | `checkout-${PlanKey}` | null>(null);
    const [actionMessage, setActionMessage] = useState<string | null>(null);
+   const [transitionMessage, setTransitionMessage] = useState<string | null>(null);
    const heading = useRef<HTMLHeadingElement>(null);
    const reload = () => {
       setView({ kind: "loading" });
@@ -152,7 +181,42 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
       if (result.status === "notFound") setActionMessage("No Stripe billing history is available to manage for this account.");
       else if (result.status === "unauthenticated") setActionMessage("Sign in again before managing billing. No payment action was taken.");
       else if (result.status === "refused" && result.code === "billing_disabled") setActionMessage("Billing management is temporarily stopped. Contact support@interviewnotes.io; no payment action was taken.");
+      else if (result.status === "refused" && result.code === "billing_rate_limited") setActionMessage(`Please wait ${billingWaitText(result.retryAfterSeconds)} before trying again. This request did not open billing management.`);
       else setActionMessage(actionError("portal"));
+      setBusyAction(null);
+   };
+
+   const startTransition = async (action: TransitionAction) => {
+      if (!client || busyAction) return;
+      setBusyAction(`checkout-${action.plan}`);
+      setTransitionMessage(null);
+      const result = await client.startCheckout(action.plan, action.intent);
+      if (result.status === "ok") {
+         navigate(result.data.checkoutUrl);
+         return; // navigation is in progress; do not arm a second checkout
+      }
+      if (result.status === "unauthenticated") setTransitionMessage("Sign in again before changing billing. No payment action was taken.");
+      else if (result.status === "refused" && result.code === "billing_disabled") setTransitionMessage("Purchase is not available right now. No checkout was started.");
+      else if (result.status === "refused" && result.code === "transition_not_available") setTransitionMessage("That billing change is not available for this account. Refresh your status before trying again.");
+      else if (result.status === "refused" && result.code === "payment_pending") setTransitionMessage("A payment is still being confirmed, so another checkout cannot start yet.");
+      else if (result.status === "refused" && result.code === "billing_rate_limited") setTransitionMessage(`Please wait ${billingWaitText(result.retryAfterSeconds)} before trying again. This request did not start checkout.`);
+      else if (result.status === "unavailable" && (result.cause === "timeout" || result.cause === "transport")) setTransitionMessage("We could not confirm whether checkout started. Refresh your billing status before trying again.");
+      else setTransitionMessage("Checkout is temporarily unavailable. This does not say whether a payment completed; try again or contact support.");
+      setBusyAction(null);
+   };
+
+   const resumeRenewal = async () => {
+      if (!client || busyAction) return;
+      setBusyAction("resume");
+      setActionMessage(null);
+      const result = await client.resumeRenewal();
+      if (result.status === "ok") {
+         setView({ kind: "ready", status: result.data });
+      } else if (result.status === "unauthenticated") setActionMessage("Sign in again before resuming renewal. No billing change was confirmed.");
+      else if (result.status === "refused" && result.code === "subscription_not_resumable") setActionMessage("Annual renewal cannot be resumed for this account. Refresh your billing status.");
+      else if (result.status === "refused" && result.code === "billing_disabled") setActionMessage("Billing management is temporarily stopped. No renewal change was made.");
+      else if (result.status === "refused" && result.code === "billing_rate_limited") setActionMessage(`Please wait ${billingWaitText(result.retryAfterSeconds)} before trying again. This request did not resume renewal.`);
+      else setActionMessage("We could not confirm whether Annual renewal resumed. Refresh your billing status before trying again.");
       setBusyAction(null);
    };
 
@@ -212,6 +276,22 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
                </dl>
             </div>
          </section>
+         {transitionActions(status).length > 0 && (
+            <section aria-labelledby="change-plan" className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-5">
+               <h2 id="change-plan" className="m-0 text-section">Upgrade or renew</h2>
+               <p className="m-0 text-body text-pretty text-muted-foreground">
+                  Upgrades and renewals are separate full-price payments. No proration, credit or plan switch is applied. A 3-year renewal adds 36 months to the end of your paid 3-year access.
+               </p>
+               <div className="flex flex-wrap items-center gap-3">
+                  {transitionActions(status).map((action) => (
+                     <Button key={`${action.intent}-${action.plan}`} type="button" variant={action.intent === "renewal" ? "outline" : "default"} onClick={() => void startTransition(action)} disabled={busyAction !== null} className="min-h-11 px-5">
+                        {busyAction === `checkout-${action.plan}` ? "Starting checkout…" : action.label}
+                     </Button>
+                  ))}
+               </div>
+               {transitionMessage && <p role="alert" className="m-0 text-supporting text-destructive">{transitionMessage}</p>}
+            </section>
+         )}
          <section aria-labelledby="manage-billing" className="flex flex-col gap-3">
             <h2 id="manage-billing" className="m-0 text-section">Cancellation and billing management</h2>
             <p className="m-0 text-body text-pretty text-muted-foreground">{managementText(status)}</p>
@@ -219,6 +299,11 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
                {hasPortalHistory(status) && status.purchase_enabled && (
                   <Button type="button" onClick={() => void openPortal()} disabled={busyAction !== null} className="min-h-11 px-5">
                      {busyAction === "portal" ? "Opening billing…" : "Manage billing"}
+                  </Button>
+               )}
+               {canResumeAnnual(status) && (
+                  <Button type="button" variant="outline" onClick={() => void resumeRenewal()} disabled={busyAction !== null} className="min-h-11 px-5">
+                     {busyAction === "resume" ? "Resuming renewal…" : "Resume Annual renewal"}
                   </Button>
                )}
                {hasPortalHistory(status) && !status.purchase_enabled && (

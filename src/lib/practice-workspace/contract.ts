@@ -16,7 +16,7 @@ export const PRACTICE_PREFIX = "/me/practice";
 export const CONTENT_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,119}$/;
 export const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
 
-export type RouteId =
+export type M1RouteId =
    | "capability"
    | "create_attempt"
    | "list_attempts"
@@ -42,6 +42,9 @@ export type RouteId =
    | "get_consent"
    | "post_consent"
    | "withdraw_consent";
+
+export type M2RouteId = "stage_check" | "get_transcript" | "get_evaluation" | "get_evaluation_result" | "retry_evaluation" | "close_evaluation";
+export type RouteId = M1RouteId | M2RouteId;
 
 export interface RouteDef {
    id: RouteId;
@@ -91,7 +94,18 @@ export const M1_ROUTES: readonly RouteDef[] = [
    route("withdraw_consent", "POST", "/consent/withdraw", "ConsentWithdrawIn", "ConsentWithdrawOut"),
 ];
 
-export const ROUTE: Readonly<Record<RouteId, RouteDef>> = Object.fromEntries(M1_ROUTES.map((entry) => [entry.id, entry])) as Record<RouteId, RouteDef>;
+export const M2_ROUTES: readonly RouteDef[] = [
+   route("stage_check", "POST", `${A}/stages/{position}/check`, null, "CheckOut", 200, true),
+   route("get_transcript", "GET", `${A}/transcript`, null, "TranscriptOut"),
+   route("get_evaluation", "GET", `${A}/evaluation`, null, "EvaluationOut"),
+   route("get_evaluation_result", "GET", `${A}/evaluation/result`, null, "EvaluationResultOut"),
+   route("retry_evaluation", "POST", `${A}/evaluation/retry`, null, "EvaluationOut", 202, true),
+   route("close_evaluation", "POST", `${A}/evaluation/close`, null, "AttemptOut"),
+];
+
+/** M1's exact route map, kept frozen for `contract.test.ts`; clients use `ALL_ROUTES`. */
+export const ROUTE: Readonly<Record<M1RouteId, RouteDef>> = Object.fromEntries(M1_ROUTES.map((entry) => [entry.id, entry])) as Record<M1RouteId, RouteDef>;
+export const ALL_ROUTES: Readonly<Record<RouteId, RouteDef>> = Object.fromEntries([...M1_ROUTES, ...M2_ROUTES].map((entry) => [entry.id, entry])) as Record<RouteId, RouteDef>;
 
 /** The registered M1 error codes and their statuses (spec §6.2 and the P7 envelope). An unknown code is never trusted. */
 export const ERROR_STATUS = {
@@ -117,10 +131,22 @@ export const ERROR_STATUS = {
    entitlement_unavailable: 503,
 } as const;
 
-export type PracticeErrorCode = keyof typeof ERROR_STATUS;
+/** Additive M2 refusal codes. They are deliberately outside the byte-frozen M1 `ERROR_STATUS` object. */
+export const M2_ERROR_STATUS = {
+   ai_disabled: 403,
+   ai_consent_required: 403,
+   ai_unavailable: 503,
+   ai_input_too_large: 413,
+   ai_quota_exhausted: 429,
+   ai_busy: 429,
+   ai_not_entitled: 403,
+   retry_exhausted: 409,
+} as const;
+
+export type PracticeErrorCode = keyof typeof ERROR_STATUS | keyof typeof M2_ERROR_STATUS;
 
 export function isPracticeErrorCode(value: unknown): value is PracticeErrorCode {
-   return typeof value === "string" && Object.hasOwn(ERROR_STATUS, value);
+   return typeof value === "string" && (Object.hasOwn(ERROR_STATUS, value) || Object.hasOwn(M2_ERROR_STATUS, value));
 }
 
 /** The closed vocabularies and limits of `in.arch-graph/1` and `in.arch-layout/1` (graph-editor-contract §3 and §4). */

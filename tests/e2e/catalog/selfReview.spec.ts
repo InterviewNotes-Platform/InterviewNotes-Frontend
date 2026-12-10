@@ -32,6 +32,7 @@ test.describe("expectations by seniority (S-SEN-2, S-SEN-4)", () => {
       await openSelfReview(page);
       const group = review(page).getByRole("heading", { level: 3, name: "Expectations by seniority" }).locator("..");
       expect(await partLabels(group)).toEqual(["Senior bar", "Staff bar"]);
+      await expect(group.getByText("This Problem is not written to the Junior bar.")).toBeVisible();
       await expect(group.getByText("This Problem is not written to the Mid bar.")).toBeVisible();
       await expect(group.getByText("This Problem is not written to the Principal bar.")).toBeVisible();
       await expect(group.getByText("This Problem is not written to the Senior bar.")).toHaveCount(0);
@@ -146,6 +147,7 @@ test.describe("keyboard and without JavaScript (AC-19, AC-22)", () => {
                await page.keyboard.press("Enter");
                await expect(summary.locator("..")).toHaveAttribute("open", "");
             }
+            await expect(review(page).getByText("This Problem is not written to the Junior bar.")).toBeVisible();
             await expect(review(page).getByText("This Problem is not written to the Mid bar.")).toBeVisible();
             expect(await partLabels(review(page).locator('details[data-reveal="rubric-delivery"]'))).toContain("Strong evidence");
             await expect(main(page).getByText(textOf(SD.id, "common-mistakes"))).toBeVisible();

@@ -9,10 +9,14 @@ const [apiPort, authPort] = process.argv.slice(2).map(Number);
 const HOST = "127.0.0.1";
 // Set: a preview API (backend D9), answering /catalog only to the holder of this secret. Unset: production.
 const previewToken = process.env.FAKE_API_PREVIEW_TOKEN;
+// Set: comma-separated extra credentials the preview API accepts for the same catalog, so one spec can own its log slice.
+const extraPreviewTokens = new Set((process.env.FAKE_API_EXTRA_PREVIEW_TOKENS ?? "").split(",").filter(Boolean));
 // Set: a second credential the preview API accepts, for a catalog with nothing published (empty states).
 const emptyToken = process.env.FAKE_API_EMPTY_TOKEN;
 // Set: the homepage's free-chapter Lesson (`anatomy-of-a-model-request`) exists with this access, "free" or "premium". Unset: unknown (404).
 const freeChapterAccess = process.env.FAKE_API_FREE_CHAPTER;
+// "off": the relation answer omits embedded Track outlines, as the contract permits an older backend to do.
+const embedRelatedTracks = process.env.FAKE_API_RELATED_TRACKS !== "off";
 // Unplaced, so the reader shows it without a Track; its meta is what the homepage reads.
 const FREE_CHAPTER = freeChapterAccess && {
    id: "lesson.anatomy-of-a-model-request",
@@ -137,6 +141,19 @@ function trackOut(track) {
    return { id, slug, title, summary, modules };
 }
 
+function relatedOut(item) {
+   const relations = Object.fromEntries(
+      Object.entries(item.relations ?? {}).map(([name, ids]) => [name, ids.map((id) => meta(items.get(id)))])
+   );
+   const placed = placements(item);
+   return {
+      id: item.id,
+      relations,
+      placements: placed,
+      ...(embedRelatedTracks ? { tracks: [...new Set(placed.map((placement) => placement.track))].map((slug) => trackOut(tracks.get(slug))) } : {}),
+   };
+}
+
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ITEM_ID = /^(?:knowledge|lesson|problem)\.[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const LIST_PARAMS = new Set(["type", "category", "tag", "difficulty", "level", "access", "track", "module", "limit", "cursor"]);
@@ -218,7 +235,7 @@ function catalog(req, res, path, query) {
       const found = tracks.get(decodeURIComponent(track[1]));
       return found ? send(res, 200, trackOut(found)) : send(res, 404, { detail: "Track not found" });
    }
-   const match = /^\/catalog\/items\/([^/]+)\/([^/]+)(\/meta|\/related)?$/.exec(path);
+   const match = /^\/catalog\/items\/([^/]+)\/([^/]+)(\/meta|\/related|\/page)?$/.exec(path);
    const id = match && `${decodeURIComponent(match[1])}.${decodeURIComponent(match[2])}`;
    const item = id && (FREE_CHAPTER?.id === id ? FREE_CHAPTER : items.get(id));
    if (!item) return send(res, 404, { detail: "Item not found" });
@@ -228,10 +245,11 @@ function catalog(req, res, path, query) {
    if (match[3] === "/related") {
       const { status } = authorize(item, identity, []);
       if (status) return send(res, status, { detail: "Access denied" });
-      const relations = Object.fromEntries(
-         Object.entries(item.relations ?? {}).map(([name, ids]) => [name, ids.map((id) => meta(items.get(id)))])
-      );
-      return send(res, 200, { id: item.id, relations, placements: placements(item) });
+      return send(res, 200, relatedOut(item));
+   }
+   if (match[3] === "/page") {
+      const { status, withheld } = authorize(item, identity);
+      return status ? send(res, status, { detail: "Access denied" }) : send(res, 200, { ...itemOut(item, withheld), related: relatedOut(item) });
    }
    const { status, withheld } = authorize(item, identity);
    return status ? send(res, status, { detail: "Access denied" }) : send(res, 200, itemOut(item, withheld));
@@ -246,7 +264,7 @@ function guardedCatalog(req, res, path, query) {
    }
    res.setHeader("cache-control", PRIVATE);
    if (emptyToken !== undefined && presented === emptyToken) return emptyCatalog(res, path);
-   return presented === previewToken ? catalog(req, res, path, query) : send(res, 403, { detail: "Forbidden" });
+   return presented === previewToken || extraPreviewTokens.has(presented) ? catalog(req, res, path, query) : send(res, 403, { detail: "Forbidden" });
 }
 
 /** A catalog that is enabled and reachable but has published nothing: the lists are empty, every item is unknown. */
@@ -336,20 +354,34 @@ function itemStateApi(req, res, path, body) {
 }
 
 /**
- * Test double of payment-spec §6.1, §9.1 and §9.2 for `/me/billing`. `PUT /__billing?checkout=<mode>&status=a,b,c` scripts it:
- * checkout modes ok | disabled | entitled | subscription | unavailable | slow | badurl | loopback | malformed; `status` is the state sequence
- * the confirm call and each status read take in turn (the last repeats). It grants nothing: Premium is only what a status says.
+ * Test double of payment-spec §6.1, §9.1 and §9.2 for `/me/billing`. `PUT /__billing?checkout=<mode>&status=a,b,c&scope=<identity>`
+ * scripts one fixture identity, so parallel purchase/billing specs do not reset each other: checkout modes ok | disabled | entitled |
+ * subscription | unavailable | slow | badurl | loopback | malformed; `status` is the state sequence the confirm call and each status
+ * read take in turn (the last repeats). It grants nothing: Premium is only what a status says.
  */
-const billing = { checkout: "ok", states: ["none"], reads: 0, log: [] };
+const newBillingScope = () => ({ checkout: "ok", states: ["none"], plan: "annual", reads: 0, log: [] });
+const billingScopes = new Map();
+const billingKey = (identity) => identity?.user.id ?? "anonymous";
+function billingScope(identity) {
+   const key = billingKey(identity);
+   if (!billingScopes.has(key)) billingScopes.set(key, newBillingScope());
+   return billingScopes.get(key);
+}
+function billingControlKey(query) {
+   const scope = query.get("scope");
+   return fixture.identities[scope]?.user.id ?? scope ?? "shared";
+}
 const SESSION = /^cs_(test|live)_[A-Za-z0-9]+$/;
-function billingBody(state) {
+function billingBody(state, billing) {
    const premium = ["active", "canceling", "past_due"].includes(state);
-   return { premium, source: state === "none" ? "none" : "stripe", plan: premium ? "annual" : null, state, active_until: premium ? "2027-11-10T09:30:00Z" : null, grace_until: null, renews: state === "active", purchase_enabled: true };
+   return { premium, source: state === "none" ? "none" : "stripe", plan: premium ? billing.plan : null, state, active_until: premium && billing.plan !== "lifetime" ? "2027-11-10T09:30:00Z" : null, grace_until: null, renews: state === "active" && billing.plan === "annual", purchase_enabled: true };
 }
 function billingApi(req, res, path, body) {
-   billing.log.push(`${req.method} ${path}`);
-   if (!identityOf(req)) return respond(res, 401, { detail: "Not authenticated", code: "unauthenticated" });
-   const nextStatus = () => billingBody(billing.states[Math.min(billing.reads++, billing.states.length - 1)]);
+   const identity = identityOf(req);
+   const billing = billingScope(identity);
+   billing.log.push(`${req.method} ${path}${path === "/me/billing/checkout" ? ` ${JSON.stringify(body)}` : ""}`);
+   if (!identity) return respond(res, 401, { detail: "Not authenticated", code: "unauthenticated" });
+   const nextStatus = () => billingBody(billing.states[Math.min(billing.reads++, billing.states.length - 1)], billing);
    if (req.method === "GET" && path === "/me/billing/status") return respond(res, 200, nextStatus());
    if (req.method === "POST" && path === "/me/billing/portal") {
       if (Object.keys(body).length !== 0) return respond(res, 422, { detail: "Invalid", code: "validation_error" });
@@ -369,8 +401,15 @@ function billingApi(req, res, path, body) {
       if (!SESSION.test(body.session_id ?? "") || body.session_id.includes("unknown")) return respond(res, 404, { detail: "Not found", code: "not_found" });
       return respond(res, 200, nextStatus());
    }
+   if (req.method === "POST" && path === "/me/billing/subscription/resume") {
+      if (Object.keys(body).length !== 0) return respond(res, 422, { detail: "Invalid", code: "validation_error" });
+      const current = billing.states[Math.min(Math.max(billing.reads - 1, 0), billing.states.length - 1)];
+      if (billing.plan !== "annual" || current !== "canceling") return respond(res, 409, { detail: "Refused", code: "subscription_not_resumable" });
+      return respond(res, 200, billingBody("active", billing));
+   }
    if (req.method !== "POST" || path !== "/me/billing/checkout") return respond(res, 404, { detail: "Not found", code: "not_found" });
-   if (Object.keys(body).join() !== "plan" || !["annual", "three_year", "lifetime"].includes(body.plan)) return respond(res, 422, { detail: "Invalid", code: "validation_error" });
+   const checkoutKeys = Object.keys(body).sort().join(",");
+   if ((checkoutKeys !== "plan" && checkoutKeys !== "intent,plan") || !["annual", "three_year", "lifetime"].includes(body.plan) || (body.intent !== undefined && !["purchase", "upgrade", "renewal"].includes(body.intent))) return respond(res, 422, { detail: "Invalid", code: "validation_error" });
    const refusals = { disabled: [403, "billing_disabled"], entitled: [409, "already_entitled"], subscription: [409, "subscription_active"], unavailable: [503, "billing_unavailable"] };
    if (refusals[billing.checkout]) {
       const [status, code] = refusals[billing.checkout];
@@ -389,8 +428,13 @@ const api = createServer((req, res) => {
    if (path === "/__item-state-log") return respond(res, 200, query.has("caller") ? itemStateLog.filter((_, i) => itemStateCallers[i] === query.get("caller")) : itemStateLog);
    if (path === "/__item-state" && (req.method === "PUT" || req.method === "DELETE")) {
       const target = query.get("user");
-      if (req.method === "PUT") query.get("continuity") === "off" ? continuityOff.add(target) : continuityOff.delete(target);
-      else (continuityOff.delete(target), itemRows.delete(`${target}|${query.get("content")}`));
+      if (req.method === "PUT") {
+         if (query.get("continuity") === "off") continuityOff.add(target);
+         else continuityOff.delete(target);
+      } else {
+         continuityOff.delete(target);
+         itemRows.delete(`${target}|${query.get("content")}`);
+      }
       return respond(res, 200, { off: [...continuityOff] });
    }
    if (path.startsWith("/me/prep/")) {
@@ -399,10 +443,13 @@ const api = createServer((req, res) => {
       return void req.on("end", () => itemStateApi(req, res, path, raw ? JSON.parse(raw) : {}));
    }
    if (path === "/__billing" && req.method === "PUT") {
-      Object.assign(billing, { checkout: query.get("checkout") ?? "ok", states: (query.get("status") ?? "none").split(","), reads: 0, log: [] });
+      const key = billingControlKey(query);
+      const billing = newBillingScope();
+      Object.assign(billing, { checkout: query.get("checkout") ?? "ok", states: (query.get("status") ?? "none").split(","), plan: query.get("plan") ?? "annual" });
+      billingScopes.set(key, billing);
       return respond(res, 200, billing);
    }
-   if (path === "/__billing-log") return respond(res, 200, billing.log);
+   if (path === "/__billing-log") return respond(res, 200, billingScope({ user: { id: billingControlKey(query) } }).log);
    if (path.startsWith("/me/billing/")) {
       let raw = "";
       req.on("data", (chunk) => (raw += chunk));

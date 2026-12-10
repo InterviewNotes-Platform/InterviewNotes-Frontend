@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { P3_CANARIES, P4_CANARIES, PROTECTED_CANARIES } from "../../leak/canaries";
 import { findMaterializedRoutes, format, prerendered, scanNextBuild, scanResponse, walk } from "../../leak/scanner";
 import fixture from "../catalog/fixture.json";
-import { ITEM_API_ORIGIN, PREVIEW_DIST, PREVIEW_ORIGIN, PRODUCTION_ORIGIN, READER_ORIGIN, canonical, expect, exposures, inlinedRsc, item, test, track } from "../catalog/harness";
+import { ITEM_API_ORIGIN, PREVIEW_DIST, PREVIEW_ORIGIN, PRODUCTION_ORIGIN, READER_ORIGIN, canonical, expect, exposures, exposuresMany, inlinedRsc, item, test, track } from "../catalog/harness";
 
 const sorted = (values: string[]) => [...values].sort();
 const holds = (record: object) => PROTECTED_CANARIES.filter((canary) => JSON.stringify(record).includes(canary));
@@ -73,7 +73,8 @@ const titlePattern = (channel: "HTML" | "inlined RSC" | "fetched RSC", title: st
    const written = channel === "HTML" ? title.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;") : JSON.stringify(title).slice(1, -1);
    return new RegExp(`[>"]${written.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\\\?[<"]`);
 };
-const BROWSER_CHUNK = 16;
+// Small enough that one chunk's sequential navigations stay well inside the test timeout on a contended runner.
+const BROWSER_CHUNK = 8;
 const BROWSER_CHUNKS = Array.from({ length: Math.ceil(ROUTES.length / BROWSER_CHUNK) }, (_, index) => ROUTES.slice(index * BROWSER_CHUNK, (index + 1) * BROWSER_CHUNK));
 test("the chunks of the signed-out and unentitled route tests hold every catalog route exactly once", () => {
    const chunked = BROWSER_CHUNKS.flat().map(({ route }) => route);
@@ -202,8 +203,9 @@ for (const { name, baseURL } of [
                      await page.waitForLoadState("networkidle");
                      const received = await traffic.responses();
                      expect(received.some((r) => r.kind === "document" && new URL(r.url).pathname === route), `${route}: no document captured`).toBe(true);
+                     const found = await exposuresMany(page, received, PROTECTED_CANARIES);
                      for (const canary of PROTECTED_CANARIES) {
-                        expect(await exposures(page, received, canary), `${route} as ${identity}: ${canary}`).toEqual([]);
+                        expect(found[canary], `${route} as ${identity}: ${canary}`).toEqual([]);
                      }
                   }
                });

@@ -134,14 +134,15 @@ test("concurrent callers each get only what they may read, and each render parse
    expect([counts.get(free), counts.get(premium)]).toEqual([others, entitled]);
 });
 
-test("the early parse never starts before the item answered, so /related still follows the item", async () => {
+test("the bundled page read replaces the serialized item and related reads", async () => {
    reset(on);
    await Promise.all([get(ON, LESSON, "signed-out"), get(ON, PROBLEM, "entitled"), get(ON, LESSON, "unentitled")]);
    await settle(on, 3);
    for (const line of on.lines) {
-      const item = line.reads.find((read) => read.k.startsWith("item:"))!;
-      const related = line.reads.find((read) => read.k.startsWith("related:"))!;
-      expect(related.s + 1, "related started before the item had answered").toBeGreaterThanOrEqual(item.s + item.ms);
+      const type = line.route === "lesson" ? "lesson" : "problem";
+      expect(line.reads.filter((read) => read.k === `page:${type}`)).toHaveLength(1);
+      // Cross-type close-and-related reads (for example a Lesson's Practice rows) still use `/related` by design.
+      expect(line.reads.some((read) => read.k === `item:${type}` || read.k === `related:${type}`)).toBe(false);
    }
 });
 

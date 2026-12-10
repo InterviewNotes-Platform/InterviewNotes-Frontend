@@ -52,12 +52,12 @@ const labelOf = (node: Element) => node.querySelector(":scope > p")?.textContent
 const labels = (scope: ParentNode) => [...scope.querySelectorAll("[data-part]")].map(labelOf);
 
 describe("Self-review: expectations by seniority (S-SEN-2, S-SEN-4, AC-11)", () => {
-   it("presents each bar under its own seniority in Mid to Principal order, whatever the authored order", () => {
-      show(expectations(parts(bar("staff"), bar("mid"), bar("principal"), bar("senior"))));
+   it("presents each bar under its own seniority in Junior to Principal order, whatever the authored order", () => {
+      show(expectations(parts(bar("staff"), bar("mid"), bar("principal"), bar("junior"), bar("senior"))));
       open("Open self-review");
-      expect(labels(review())).toEqual(["Mid bar", "Senior bar", "Staff bar", "Principal bar"]);
+      expect(labels(review())).toEqual(["Junior bar", "Mid bar", "Senior bar", "Staff bar", "Principal bar"]);
       const text = review().textContent!;
-      const at = ["MID", "SENIOR", "STAFF", "PRINCIPAL"].map((level) => text.indexOf(`CANARY_BAR_${level}`));
+      const at = ["JUNIOR", "MID", "SENIOR", "STAFF", "PRINCIPAL"].map((level) => text.indexOf(`CANARY_BAR_${level}`));
       expect(at).toEqual([...at].sort((a, b) => a - b));
       expect(at.every((index) => index >= 0)).toBe(true);
    });
@@ -75,15 +75,16 @@ describe("Self-review: expectations by seniority (S-SEN-2, S-SEN-4, AC-11)", () 
       open("Open self-review");
       const stated = [...review().querySelectorAll("[data-untargeted]")].map((node) => [node.getAttribute("data-untargeted"), node.textContent]);
       expect(stated).toEqual([
+         ["junior", "This Problem is not written to the Junior bar."],
          ["mid", "This Problem is not written to the Mid bar."],
          ["principal", "This Problem is not written to the Principal bar."],
       ]);
       expect(labels(review())).toEqual(["Senior bar", "Staff bar"]);
-      expect(review().textContent).not.toMatch(/CANARY_BAR_(MID|PRINCIPAL)/);
+      expect(review().textContent).not.toMatch(/CANARY_BAR_(JUNIOR|MID|PRINCIPAL)/);
    });
 
    it("states nothing untargeted when every seniority has a bar", () => {
-      show(expectations(parts(bar("mid"), bar("senior"), bar("staff"), bar("principal"))));
+      show(expectations(parts(bar("junior"), bar("mid"), bar("senior"), bar("staff"), bar("principal"))));
       open("Open self-review");
       expect(review().querySelector("[data-untargeted]")).toBeNull();
    });

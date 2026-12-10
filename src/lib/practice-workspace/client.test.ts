@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { availabilityOf } from "./availability";
 import { createPracticeClient, newIdempotencyKey, pathOf, PRACTICE_TIMEOUT_MS, type PracticeClient } from "./client";
-import { IDEMPOTENCY_KEY_PATTERN, ROUTE, type RouteId } from "./contract";
+import { ALL_ROUTES, IDEMPOTENCY_KEY_PATTERN, ROUTE, type RouteId } from "./contract";
 import { createFakePracticeApi, failure } from "./fakeApi";
 import type { ArchGraph } from "./types";
 
@@ -31,6 +31,12 @@ const CALLS: Record<RouteId, (client: PracticeClient) => Promise<unknown>> = {
    reveal_clarification: (c) => c.revealClarification(ID, "c1"),
    add_assumption: (c) => c.addAssumption(ID, { position: "frame", text: "x" }),
    stage_turn: (c) => c.stageTurn(ID, "frame", { text: "x" }, KEY),
+   stage_check: (c) => c.stageCheck(ID, "frame", KEY),
+   get_transcript: (c) => c.getTranscript(ID, { afterSeq: 2, limit: 50 }),
+   get_evaluation: (c) => c.getEvaluation(ID),
+   get_evaluation_result: (c) => c.getEvaluationResult(ID),
+   retry_evaluation: (c) => c.retryEvaluation(ID, KEY),
+   close_evaluation: (c) => c.closeEvaluation(ID),
    submit_attempt: (c) => c.submitAttempt(ID, { diagram_version: 1, stage_versions: { frame: 1 } }, KEY),
    reveal_attempt: (c) => c.revealAttempt(ID, { confirm: true }),
    abandon_attempt: (c) => c.abandonAttempt(ID),
@@ -56,10 +62,10 @@ describe("every frozen route has one typed method that sends exactly that route"
       const [request] = api.requests;
       expect(api.requests).toHaveLength(1);
       expect(request.route).toBe(id);
-      expect(request.method).toBe(ROUTE[id].method);
+      expect(request.method).toBe(ALL_ROUTES[id].method);
       expect(request.path.startsWith("/me/practice")).toBe(true);
-      expect(request.headers["Idempotency-Key"] !== undefined).toBe(ROUTE[id].idempotencyKey);
-      expect(request.headers.Accept).toBe(ROUTE[id].mediaType);
+      expect(request.headers["Idempotency-Key"] !== undefined).toBe(ALL_ROUTES[id].idempotencyKey);
+      expect(request.headers.Accept).toBe(ALL_ROUTES[id].mediaType);
       // Nothing but the capability is implemented: a shell answers not_found, never a success.
       expect(result.status).toBe(id === "capability" ? "ok" : "notFound");
    });
