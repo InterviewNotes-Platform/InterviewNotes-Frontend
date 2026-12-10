@@ -361,7 +361,11 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
                   </div>
                   <div>
                      <dt className="text-muted-foreground">Access through</dt>
-                     <dd className="m-0 font-medium text-foreground">{status.premium ? activeUntil ?? "No end date" : "—"}</dd>
+                     <dd className="m-0 font-medium text-foreground">
+                        {status.premium
+                           ? (status.state === "past_due" && graceUntil ? graceUntil : activeUntil) ?? "No end date"
+                           : "—"}
+                     </dd>
                   </div>
                   <div>
                      <dt className="text-muted-foreground">Renewal</dt>

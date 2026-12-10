@@ -102,7 +102,9 @@ export function AccountEntitlementBanner({ apiUrl, client: injected, signInRedir
                                  ? "Cancellation scheduled"
                                  : `${planLabel(status)} · Active`}
                      </Badge>
-                     {activeUntil ? (
+                     {status.state === "past_due" && graceUntil ? (
+                        <span className="text-supporting text-muted-foreground">Grace access until {graceUntil}</span>
+                     ) : activeUntil ? (
                         <span className="text-supporting text-muted-foreground">
                            {status.renews ? `Current period ends ${activeUntil}` : `Active until ${activeUntil}`}
                         </span>
