@@ -775,13 +775,13 @@ describe("page-level reveal state (S-RVL-6 … S-RVL-10, S-AX-4, S-AX-5, S-PST-1
       it("opens a unit's list and the unit, and moves focus to the unit's heading", async () => {
          await arrive("#deep-one");
          expect(opened()).toEqual(["Compare with the topics the reference goes deep on", "Show reference: Deep dive: skew"]);
-         expect(document.getElementById("deep-one")).toHaveFocus();
+         await waitFor(() => expect(document.getElementById("deep-one")).toHaveFocus());
       });
 
       it("opens a clarification the same way", async () => {
          await arrive("#question");
          expect(opened()).toEqual(["Compare with a strong candidate's questions", "Show the interviewer's answer: How fresh must features be?"]);
-         expect(document.getElementById("question")).toHaveFocus();
+         await waitFor(() => expect(document.getElementById("question")).toHaveFocus());
       });
 
       it.each([

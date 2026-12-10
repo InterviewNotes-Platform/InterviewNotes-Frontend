@@ -420,9 +420,9 @@ test.describe("Track sidebar (A-5, S6-RDR)", () => {
          if (hasRail) await expect(rail(page), `${width}: rail`).toBeVisible();
          else await expect(rail(page), `${width}: rail`).toBeHidden();
          await expect(page.getByRole("button", { name: "Track contents" }), `${width}: sheet`).toHaveCount(hasRail ? 0 : 1);
-         const outline = page.getByText(`Full outline of ${READING.title}`);
-         if (hasRail) await expect(outline, `${width}: outline`).toBeHidden();
-         else await expect(outline, `${width}: outline`).toBeVisible();
+         // Count only rendered copies: React may keep a hidden copy of the page tree mounted, which strict mode rejects.
+         const outline = page.getByText(`Full outline of ${READING.title}`).filter({ visible: true });
+         await expect(outline, `${width}: outline`).toHaveCount(hasRail ? 0 : 1);
          expect(await overflows(page), `${width}: overflow`).toBe(false);
       }
    });
