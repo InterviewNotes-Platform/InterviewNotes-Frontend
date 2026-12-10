@@ -10,12 +10,18 @@ const status = (state: BillingStatus["state"], premium = false): BillingResult<B
 const SESSION = "cs_test_a1B2c3";
 
 function setup(first: BillingResult<BillingStatus>, ...later: BillingResult<BillingStatus>[]) {
+   return setupWithWindow(60, first, ...later);
+}
+
+// The 60 ms default window lets the tests that run it out finish quickly. A test that must reach a later poll needs
+// a window that a slow, loaded run cannot exhaust before that poll is made.
+function setupWithWindow(pollWindowMs: number, first: BillingResult<BillingStatus>, ...later: BillingResult<BillingStatus>[]) {
    const confirm = vi.fn(async () => first);
    const getStatus = vi.fn();
    for (const reply of later) getStatus.mockImplementationOnce(async () => reply);
    getStatus.mockImplementation(async () => later.at(-1) ?? first);
    const client = { confirm, getStatus, startCheckout: vi.fn() } as unknown as BillingClient;
-   const view = render(<CheckoutReturn apiUrl="https://api.example.com" sessionId={SESSION} client={client} pollIntervalMs={5} pollWindowMs={60} />);
+   const view = render(<CheckoutReturn apiUrl="https://api.example.com" sessionId={SESSION} client={client} pollIntervalMs={5} pollWindowMs={pollWindowMs} />);
    return { confirm, getStatus, client, ...view };
 }
 
@@ -51,7 +57,7 @@ describe("CheckoutReturn", () => {
    });
 
    it("shows pending, then active once the backend confirms", async () => {
-      const { getStatus } = setup(status("pending"), status("pending"), status("active", true));
+      const { getStatus } = setupWithWindow(10_000, status("pending"), status("pending"), status("active", true));
       await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(RETURN_COPY.waiting.body));
       expect(screen.queryByText(RETURN_COPY.active.heading)).toBeNull();
       await waitFor(() => expect(heading()).toHaveTextContent(RETURN_COPY.active.heading));
