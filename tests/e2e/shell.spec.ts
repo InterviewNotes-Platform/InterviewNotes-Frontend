@@ -161,6 +161,56 @@ test.describe("signed in", () => {
    });
 });
 
+test.describe("tablet shell at 768px", () => {
+   test.use({ viewport: { width: 768, height: 900 }, identity: "entitled" });
+
+   test("collapses navigation into the menu instead of overlapping header controls", async ({ page }) => {
+      await page.goto(LESSON);
+      await expect(primary(page)).toBeHidden();
+      await expect(banner(page).getByRole("link", { name: "Premium" })).toBeHidden();
+      await expect(banner(page).getByRole("button", { name: "Account menu" })).toBeHidden();
+
+      const trigger = banner(page).getByRole("button", { name: "Menu" });
+      await expect(trigger).toBeVisible();
+      await trigger.click();
+      const menu = page.getByRole("dialog", { name: "Menu" });
+      await expect(menu.getByRole("navigation", { name: "Primary" }).getByRole("link")).toHaveText(NAMES);
+      await expect(menu.getByText("entitled@e2e.invalid")).toBeVisible();
+      await page.keyboard.press("Escape");
+      expect(await noHorizontalOverflow(page)).toBe(true);
+   });
+});
+
+test.describe("desktop shell boundary at 1024px", () => {
+   test.use({ viewport: { width: 1024, height: 900 }, identity: "entitled" });
+
+   test("shows the full desktop navigation without overlapping visible controls", async ({ page }) => {
+      await page.goto(LESSON);
+      await expect(primary(page)).toBeVisible();
+      await expect(banner(page).getByRole("button", { name: "Menu" })).toBeHidden();
+
+      const overlaps = await banner(page).evaluate((root) => {
+         const boxes = [...root.querySelectorAll<HTMLElement>("a, button")]
+            .filter((element) => {
+               const rect = element.getBoundingClientRect();
+               const style = getComputedStyle(element);
+               return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden";
+            })
+            .map((element) => ({ name: element.textContent?.trim() || element.getAttribute("aria-label") || "control", rect: element.getBoundingClientRect() }));
+         const collisions: string[] = [];
+         for (const [index, left] of boxes.entries()) {
+            for (const right of boxes.slice(index + 1)) {
+               const overlap = Math.min(left.rect.right, right.rect.right) - Math.max(left.rect.left, right.rect.left);
+               if (overlap > 1) collisions.push(`${left.name} / ${right.name}`);
+            }
+         }
+         return collisions;
+      });
+      expect(overlaps).toEqual([]);
+      expect(await noHorizontalOverflow(page)).toBe(true);
+   });
+});
+
 test.describe("retired /learn", () => {
    test("/login still renders under the new header", async ({ page }) => {
       await page.goto("/login");
