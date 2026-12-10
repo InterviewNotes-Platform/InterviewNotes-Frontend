@@ -506,8 +506,8 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
                      <dd className="m-0 mt-1">Plan upgrades and 3-year extensions are billed at full price from this page without proration or credit. Pricing blocks overlapping purchases while an account already has active or pending access.</dd>
                   </div>
                   <div>
-                     <dt className="font-semibold text-foreground">Refund inquiries</dt>
-                     <dd className="m-0 mt-1">For billing or refund inquiries, email support@interviewnotes.io (never include card numbers). A processed full refund ends the paid access grant, including Lifetime subject to applicable law; partial-refund and dispute handling follow support review and mandatory consumer rights are unaffected.</dd>
+                     <dt className="font-semibold text-foreground">Billing &amp; refund inquiries</dt>
+                     <dd className="m-0 mt-1">For billing or refund inquiries, email support@interviewnotes.io (never include card numbers).</dd>
                   </div>
                </dl>
             </Disclosure>

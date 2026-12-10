@@ -77,7 +77,7 @@ export default function PricingPage() {
                         <div>
                            <dt className="text-supporting font-semibold text-foreground">Duplicate protection &amp; billing support</dt>
                            <dd className="m-0 mt-1 text-supporting text-pretty text-muted-foreground">
-                              Accounts with active or confirming Premium access cannot start a second overlapping checkout. Manage renewals, payment recovery, and billing history in Account Billing, or email support@interviewnotes.io for billing or charge-reversal inquiries (a processed full reversal ends the paid access grant; mandatory consumer rights are unaffected).
+                              Accounts with active or confirming Premium access cannot start a second overlapping checkout. Manage renewals, payment recovery, and billing history in Account Billing, or email support@interviewnotes.io for billing inquiries.
                            </dd>
                         </div>
                      </dl>
