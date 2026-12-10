@@ -149,7 +149,7 @@ export function PremiumConceptsShowcase({ initialConcept, apiUrl, purchaseOn, cl
             </div>
          </header>
 
-         <AccountEntitlementBanner apiUrl={apiUrl} client={client} />
+         <AccountEntitlementBanner apiUrl={apiUrl} client={client} signInRedirect="/pricing/concepts" />
 
          <section
             id={`concept-panel-${concept.id}`}

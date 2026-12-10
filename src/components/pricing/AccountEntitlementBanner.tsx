@@ -18,6 +18,8 @@ type BannerState =
 interface Props {
    apiUrl: string | null;
    client?: BillingClient;
+   /** Route to return to after sign-in (defaults to `/pricing`). */
+   signInRedirect?: string;
 }
 
 function formatDate(value: string | null): string | null {
@@ -40,7 +42,7 @@ function planLabel(status: BillingStatus): string {
  * Clearly differentiates Free vs. existing Premium accounts, explains why duplicate
  * purchases are blocked, and routes existing Premium members to `/account/billing`.
  */
-export function AccountEntitlementBanner({ apiUrl, client: injected }: Props) {
+export function AccountEntitlementBanner({ apiUrl, client: injected, signInRedirect = "/pricing" }: Props) {
    const client = useBillingClient(apiUrl, injected);
    const [state, setState] = useState<BannerState>({ kind: "idle" });
 
@@ -71,7 +73,7 @@ export function AccountEntitlementBanner({ apiUrl, client: injected }: Props) {
                   </p>
                </div>
                <Link
-                  href="/login?redirect=%2Fpricing%2Fconcepts"
+                  href={`/login?redirect=${encodeURIComponent(signInRedirect)}`}
                   className="inline-flex min-h-11 items-center rounded-md border border-border bg-background px-4 text-sm font-medium text-foreground transition-micro hover:bg-accent"
                >
                   Sign in
