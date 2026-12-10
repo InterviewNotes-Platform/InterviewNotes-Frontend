@@ -5,9 +5,9 @@ import { expect, PURCHASE_BILLING_API_ORIGIN, PURCHASE_ORIGIN, test } from "./ha
 // keyboard concept switching, WCAG 2.1 A/AA across 390/768/1440 px in light and dark modes, and local simulated checkout.
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 
-test("review-only /pricing/concepts returns 404 by default on the production server", async ({ page }) => {
-   const response = await page.goto("/pricing/concepts");
-   expect(response?.status()).toBe(404);
+test("review-only /pricing/concepts returns 404 by default on the production server", async ({ request }) => {
+   const response = await request.get("/pricing/concepts");
+   expect(response.status()).toBe(404);
 });
 
 test.describe("Production /pricing (purchase-on, existing Premium account)", () => {
@@ -18,14 +18,19 @@ test.describe("Production /pricing (purchase-on, existing Premium account)", () 
       expect(scripted.ok()).toBe(true);
       await page.goto("/pricing");
 
-      await expect(page.locator("[data-account-entitlement-banner]")).toContainText("Your account already has Premium");
-      await expect(page.locator("[data-account-entitlement-banner]")).toContainText(/already have an active Annual subscription/);
+      await expect(page.locator('[data-account-entitlement="active"]')).toContainText("Your account already has Premium");
+      await expect(page.locator('[data-account-entitlement="active"]')).toContainText(/already have an active Annual subscription/);
       await expect(page.getByRole("heading", { level: 2, name: "Before you buy: access, renewals, and billing" })).toBeVisible();
    });
 });
 
 test.describe("Premium concepts (purchase-on, Free account)", () => {
    test.use({ baseURL: PURCHASE_ORIGIN, identity: "unentitled" });
+
+   test.beforeEach(async ({ request }) => {
+      const scripted = await request.put(`${PURCHASE_BILLING_API_ORIGIN}/__billing?status=free&scope=unentitled`);
+      expect(scripted.ok()).toBe(true);
+   });
 
    test("switches all four concepts via keyboard and click, updates personalized fit, and starts checkout", async ({ page, request }) => {
       await page.route("https://checkout.stripe.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "hosted checkout test double" }));
