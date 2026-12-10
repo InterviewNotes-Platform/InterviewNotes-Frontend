@@ -104,7 +104,7 @@ test("a learner completes the Behavioral preparation journey from Prepare", asyn
 
    await page.getByRole("tab", { name: /Company plans/ }).click();
    await page.getByRole("button", { name: /Acme/ }).click();
-   await expect(page.getByText("Next steps")).toBeVisible();
+   await expect(page.getByRole("heading", { name: "Next steps" })).toBeVisible();
    await page.getByRole("button", { name: "Billing migration" }).first().click();
    await expect(page.getByRole("article", { name: "Billing migration" })).toBeVisible();
 });
