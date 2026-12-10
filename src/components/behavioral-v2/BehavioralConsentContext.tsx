@@ -74,7 +74,8 @@ function ActiveConsentProvider({ consentClient, children }: { consentClient: Con
       if (result.status === "unauthenticated") return "signin";
       if (result.status === "failed") return "failed";
       const status = result.data;
-      if (!status.ai_available || status.required_version === null) return "unavailable";
+      // Do not gate on status.ai_available (the P7 Draft/Review hint); only consent fields decide consent UI.
+      if (status.required_version === null) return "unavailable";
       if (consentInForce(status)) return "granted";
 
       return new Promise<ConsentOutcome>((resolve) => {

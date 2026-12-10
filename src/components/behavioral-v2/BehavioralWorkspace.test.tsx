@@ -1633,4 +1633,78 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(importPosts).toBe(1);
    });
 
+   it("D1: opens Behavioral consent dialog when ai_available is false and lets the action enforce availability", async () => {
+      let accepted = false;
+      let aiCalls = 0;
+      const wrapFetch = (base: typeof fetch): typeof fetch => async (input, init) => {
+         const url = new URL(String(input));
+         if (url.pathname === "/me/prep/ai/consent") {
+            if (init?.method === "POST") accepted = true;
+            return new Response(
+               JSON.stringify({
+                  document_id: "privacy-and-ai-use",
+                  required_version: "2026-11-01",
+                  accepted,
+                  accepted_at: accepted ? "2026-12-01T00:00:00Z" : null,
+                  withdrawn_at: null,
+                  ai_available: false,
+               }),
+               { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+         }
+         if (url.pathname === "/me/prep/ai/capture") {
+            aiCalls += 1;
+            return new Response(JSON.stringify({ code: "ai_unavailable" }), {
+               status: 503,
+               headers: { "Content-Type": "application/json" },
+            });
+         }
+         return base(input, init);
+      };
+
+      mount(sampleGraph(), "api", false, {}, wrapFetch);
+      const facts = await screen.findByRole("region", { name: "Facts for Sample: Backend engineer, payments platform" });
+      await click(within(facts).getByText("Paste notes and split them into facts"));
+      type(within(facts).getByLabelText("Your notes"), "Reduced p99 checkout latency from 800ms to 190ms.");
+      await click(within(facts).getByRole("button", { name: "Suggest facts with AI" }));
+
+      const dialog = await screen.findByRole("dialog");
+      expect(aiCalls).toBe(0);
+      await click(within(dialog).getByRole("button", { name: /accept and continue/i }));
+      expect(await screen.findByText(/AI help is unavailable/i)).toBeInTheDocument();
+      expect(aiCalls).toBe(1);
+   });
+
+   it("D1: fails closed when required_version is null without opening dialog or calling AI", async () => {
+      let aiCalls = 0;
+      const wrapFetch = (base: typeof fetch): typeof fetch => async (input, init) => {
+         const url = new URL(String(input));
+         if (url.pathname === "/me/prep/ai/consent") {
+            return new Response(
+               JSON.stringify({
+                  document_id: "privacy-and-ai-use",
+                  required_version: null,
+                  accepted: false,
+                  accepted_at: null,
+                  withdrawn_at: null,
+                  ai_available: true,
+               }),
+               { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+         }
+         if (url.pathname === "/me/prep/ai/capture") aiCalls += 1;
+         return base(input, init);
+      };
+
+      mount(sampleGraph(), "api", false, {}, wrapFetch);
+      const facts = await screen.findByRole("region", { name: "Facts for Sample: Backend engineer, payments platform" });
+      await click(within(facts).getByText("Paste notes and split them into facts"));
+      type(within(facts).getByLabelText("Your notes"), "Reduced p99 checkout latency from 800ms to 190ms.");
+      await click(within(facts).getByRole("button", { name: "Suggest facts with AI" }));
+
+      expect(await screen.findByText(/AI help is not available right now/i)).toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(aiCalls).toBe(0);
+   });
+
 });
