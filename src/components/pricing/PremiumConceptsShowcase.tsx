@@ -21,7 +21,7 @@ import {
    type PremiumConceptId,
 } from "@/lib/billing/presentation";
 import type { PlanKey } from "@/lib/billing/types";
-import { PREMIUM_BASELINE, PRICING_COPY } from "@/lib/pricing";
+import { PRICING_COPY } from "@/lib/pricing";
 import { PRICING_HREF, TRACKS_ENTRY } from "@/lib/primary-navigation";
 
 interface Props {
@@ -169,16 +169,16 @@ export function PremiumConceptsShowcase({ initialConcept, apiUrl, purchaseOn, cl
                   <div className="grid gap-4 md:grid-cols-3">
                      <article className="rounded-lg border border-border bg-surface p-5">
                         <p className="m-0 text-xs font-semibold tracking-[0.1em] text-premium uppercase">Free stays substantial</p>
-                        <h3 className="m-0 mt-2 text-subsection">Public tracks & story memory</h3>
+                        <h3 className="m-0 mt-2 text-subsection">Public catalog &amp; clear labels</h3>
                         <p className="mt-2 mb-0 text-supporting text-pretty text-muted-foreground">
-                           Read public technical content, view Premium previews, run selected self-guided practice, and keep your behavioral story memory free.
+                           Read public Tracks, Lessons, Knowledge entries, and Problems free. Catalog labels identify Premium Lessons and Problem sections clearly.
                         </p>
                      </article>
                      <article className="rounded-lg border border-border bg-surface p-5">
                         <p className="m-0 text-xs font-semibold tracking-[0.1em] text-premium uppercase">What Premium adds today</p>
-                        <h3 className="m-0 mt-2 text-subsection">All Premium content & practice</h3>
+                        <h3 className="m-0 mt-2 text-subsection">All content marked Premium</h3>
                         <p className="mt-2 mb-0 text-supporting text-pretty text-muted-foreground">
-                           Unlocks all content marked Premium (as of {PREMIUM_BASELINE.asOf}: {PREMIUM_BASELINE.lessons} and {PREMIUM_BASELINE.problemSections}) and all supported self-guided practice.
+                           Unlocks the Lessons and Problem sections marked Premium across the library. Self-guided practice availability is independent of buying Premium.
                         </p>
                      </article>
                      <article className="rounded-lg border border-border bg-surface p-5">
@@ -397,26 +397,26 @@ export function PremiumConceptsShowcase({ initialConcept, apiUrl, purchaseOn, cl
                      <div className="grid gap-4 md:grid-cols-2">
                         <article className="rounded-lg border border-border bg-surface p-5">
                            <Badge variant="outline">Included on Free</Badge>
-                           <h3 className="m-0 mt-3 text-subsection">Public technical tracks & selected self-guided practice</h3>
+                           <h3 className="m-0 mt-3 text-subsection">Public technical tracks &amp; non-paywalled practice</h3>
                            <p className="mt-2 mb-0 text-supporting text-pretty text-muted-foreground">
-                              Read public Lessons, Knowledge entries, and Problems, preview Premium sections, and practice self-guided prompts without a paywall blocking your workspace or attempt history.
+                              Read public Lessons, Knowledge entries, and Problems. When self-guided practice is available, practice-ready content stays Free and is never paywalled by these plans.
                            </p>
                         </article>
                         <article className="rounded-lg border border-border bg-surface p-5">
                            <Badge variant="secondary">Premium scope</Badge>
-                           <h3 className="m-0 mt-3 text-subsection">All Premium content & supported self-guided practice</h3>
+                           <h3 className="m-0 mt-3 text-subsection">All Premium Lessons &amp; Problem sections</h3>
                            <p className="mt-2 mb-0 text-supporting text-pretty text-muted-foreground">
-                              Unlocks every Premium Lesson and Problem section across tracks plus all supported self-guided practice. AI technical evaluation and allowances become available only after release acceptance — capacity limits never trigger an upgrade prompt.
+                              Unlocks the Lessons and Problem sections marked Premium across tracks. AI technical evaluation and allowances become available only after release acceptance — capacity limits never trigger an upgrade prompt.
                            </p>
                         </article>
                      </div>
                   ) : (
                      <div className="grid gap-4 md:grid-cols-2">
                         <article className="rounded-lg border border-border bg-surface p-5">
-                           <Badge variant="outline">Included on Free</Badge>
-                           <h3 className="m-0 mt-3 text-subsection">Behavioral story memory & full data control</h3>
+                           <Badge variant="outline">Preservation boundary (when available)</Badge>
+                           <h3 className="m-0 mt-3 text-subsection">Behavioral story memory &amp; full data control</h3>
                            <p className="mt-2 mb-0 text-supporting text-pretty text-muted-foreground">
-                              Record experiences, confirmed facts, and story maps, and keep full export, delete, and manual preparation access on Free. Upgrade prompts never imply data loss.
+                              When Behavioral preparation is available, your experiences, confirmed facts, story maps, exports, deletion, and manual preparation remain available without Premium. Upgrade prompts never imply data loss.
                            </p>
                         </article>
                         <article className="rounded-lg border border-border bg-surface p-5">

@@ -1,5 +1,5 @@
 import type { BillingStatus, PlanKey } from "@/lib/billing/types";
-import { PLANS, PREMIUM_BASELINE } from "@/lib/pricing";
+import { PLANS } from "@/lib/pricing";
 
 export type PremiumConceptId = "product-value" | "comparison" | "personalized" | "interview-prep";
 
@@ -19,7 +19,7 @@ export const PREMIUM_CONCEPTS: readonly PremiumConceptMeta[] = [
       shortLabel: "Product value",
       eyebrow: "Concept 1 · Product-value-led",
       heading: "Focused engineering study, with clear Free and Premium boundaries",
-      lead: "Most InterviewNotes tracks, lessons, knowledge entries, and self-guided practice problems stay free. Premium opens the deeper material marked Premium, priced in plain US dollars with no hidden terms.",
+      lead: "Public InterviewNotes tracks, lessons, knowledge entries, and problems stay free. Premium opens the Lessons and Problem sections marked Premium, priced in plain US dollars with no hidden terms.",
    },
    {
       id: "comparison",
@@ -106,33 +106,33 @@ export const COMPARISON_ROWS: readonly ComparisonRow[] = [
    {
       id: "free-catalog",
       category: "content",
-      label: "Public technical content and Premium previews",
-      detail: "Public Lessons, Knowledge entries, Problems, and previews of Premium items remain free to read.",
+      label: "Public technical content and Premium labels",
+      detail: "Public Lessons, Knowledge entries, and Problems remain free to read. Public catalog labels identify which Lessons and Problem sections require Premium.",
       free: "Included",
       premium: "Included",
    },
    {
       id: "self-guided-practice",
       category: "content",
-      label: "Self-guided technical practice",
-      detail: "Free includes selected self-guided practice; Premium covers all supported self-guided practice.",
-      free: "Selected practice",
-      premium: "All supported practice",
+      label: "Self-guided technical practice (independent of Premium)",
+      detail: "When self-guided practice is available, practice-ready content is Free and is never paywalled by these plans.",
+      free: "Free when available",
+      premium: "Same — not paywalled",
    },
    {
       id: "behavioral-memory",
       category: "content",
-      label: "Behavioral story memory, export, and deletion",
-      detail: "Your own behavioral experiences, story maps, data exports, and deletion controls stay available on Free.",
-      free: "Included",
-      premium: "Included",
+      label: "Behavioral story memory, export, and deletion (when available)",
+      detail: "When Behavioral preparation is available, existing stories, exports, deletion, and manual preparation remain available without Premium.",
+      free: "Preserved when available",
+      premium: "Preserved when available",
    },
    {
       id: "premium-catalog",
       category: "content",
       label: "All content marked Premium",
-      detail: `As of ${PREMIUM_BASELINE.asOf}: ${PREMIUM_BASELINE.lessons} and ${PREMIUM_BASELINE.problemSections}, labelled wherever it appears.`,
-      free: "Previews only",
+      detail: "Opens the Lessons and Problem sections marked Premium across the catalog; labels show exactly what is included.",
+      free: "Not included (labels shown)",
       premium: "Included (all plans)",
    },
    {
@@ -179,7 +179,7 @@ export const COMMERCIAL_POLICY_FAQ: readonly PolicyFaqItem[] = [
    {
       id: "what-you-buy",
       question: "What am I buying, and what features do I receive?",
-      answer: `Free includes public technical content, Premium previews, selected self-guided practice, and behavioral story memory. Premium unlocks all content marked Premium (as of ${PREMIUM_BASELINE.asOf}: ${PREMIUM_BASELINE.lessons} and ${PREMIUM_BASELINE.problemSections}) and all supported self-guided practice. Planned AI interview allowances, advanced evaluation within limits, and limited voice practice are conditional on release acceptance and measured AI cost — they are not represented as available before release acceptance.`,
+      answer: "Public Tracks, Lessons, Knowledge entries, and Problems not marked Premium are free to read, and catalog labels show exactly which Lessons and Problem sections require Premium. Buying Premium unlocks all Lessons and Problem sections marked Premium. Self-guided technical practice availability is independent of buying Premium and is not paywalled by these plans; when Behavioral preparation is available, existing stories, export, deletion, and manual access stay available. Planned AI interview allowances, advanced evaluation within limits, and limited voice practice are conditional on release acceptance and measured AI cost — they are not represented as available before release acceptance.",
    },
    {
       id: "access-duration",
@@ -199,7 +199,7 @@ export const COMMERCIAL_POLICY_FAQ: readonly PolicyFaqItem[] = [
    {
       id: "refunds-support",
       question: "How are billing support and refund inquiries handled?",
-      answer: "Commercial refund and tax terms are not promised automatically on this page. For billing questions or refund inquiries, contact support@interviewnotes.io (never send card details by email). If a refund is processed, the billing grant ends and Account Billing updates to show that Premium has ended.",
+      answer: "Commercial refund and tax terms are not promised on this page. Send billing or refund inquiries to support@interviewnotes.io (never send card details by email).",
    },
    {
       id: "duplicate-blocked",

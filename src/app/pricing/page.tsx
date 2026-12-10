@@ -6,7 +6,7 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { ComparisonTable } from "@/components/pricing/ComparisonTable";
 import { PlanCards } from "@/components/pricing/PlanCards";
 import { PurchaseEntry } from "@/components/pricing/PurchaseEntry";
-import { PREMIUM_BASELINE, PRICING_COPY } from "@/lib/pricing";
+import { PRICING_COPY } from "@/lib/pricing";
 
 export function generateMetadata(): Metadata {
    return withPreviewRobots({
@@ -47,8 +47,7 @@ export default function PricingPage() {
                   <section aria-labelledby="compare-heading" className="flex flex-col gap-4">
                      <h2 id="compare-heading" className="m-0 text-section">What Premium includes today</h2>
                      <p className="m-0 max-w-2xl text-body text-pretty text-muted-foreground">
-                        Premium opens the content marked Premium. As of {PREMIUM_BASELINE.asOf}, the published Premium material is {PREMIUM_BASELINE.lessons} and{" "}
-                        {PREMIUM_BASELINE.problemSections}. It is a small set, and the rest of the library stays free.
+                        Premium opens the Lessons and Problem sections marked Premium. Labels across Tracks, Lessons, and Problems show exactly what is included, and the rest of the library stays free.
                      </p>
                      <ComparisonTable />
                   </section>
@@ -77,7 +76,7 @@ export default function PricingPage() {
                         <div>
                            <dt className="text-supporting font-semibold text-foreground">Duplicate protection &amp; billing support</dt>
                            <dd className="m-0 mt-1 text-supporting text-pretty text-muted-foreground">
-                              Accounts with active or confirming Premium access cannot start a second overlapping checkout. Manage renewals, payment recovery, and billing history in Account Billing, or email support@interviewnotes.io for billing inquiries.
+                              Accounts with active or confirming Premium access cannot start a second overlapping checkout. Commercial refund and tax terms are not promised on this page; send billing or refund inquiries to support@interviewnotes.io (never include card details), and manage renewals, payment recovery, and billing history in Account Billing.
                            </dd>
                         </div>
                      </dl>

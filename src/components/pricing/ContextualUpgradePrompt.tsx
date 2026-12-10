@@ -55,7 +55,7 @@ function defaultBody(surface: UpgradePromptSurface, reason: UpgradePromptReason,
       }
       return `Your current account plan does not include this AI action${actionClause}. Your existing information and free access remain available.`;
    }
-   return "Most InterviewNotes tracks, lessons, and self-guided practice remain free. Premium unlocks material marked Premium across the library.";
+   return "Public InterviewNotes tracks, lessons, knowledge entries, and problems remain free. Premium unlocks the Lessons and Problem sections marked Premium across the library.";
 }
 
 /**
