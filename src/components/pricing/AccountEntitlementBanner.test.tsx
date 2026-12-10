@@ -115,4 +115,28 @@ describe("AccountEntitlementBanner", () => {
       expect(screen.getByText("Grace access until January 12, 2027")).toBeInTheDocument();
       expect(screen.queryByText(/January 5, 2027/)).toBeNull();
    });
+
+   it("handles past_due with null grace_until without falling back to stale active_until and keeps recovery guidance", async () => {
+      render(
+         <AccountEntitlementBanner
+            apiUrl="http://api.test"
+            client={makeClient(
+               ok({
+                  premium: true,
+                  source: "stripe",
+                  plan: "annual",
+                  state: "past_due",
+                  active_until: "2027-01-05T00:00:00Z",
+                  grace_until: null,
+                  renews: true,
+               }),
+            )}
+         />,
+      );
+      await waitFor(() => expect(screen.getByText("Renewal payment needs attention")).toBeInTheDocument());
+      expect(screen.getByText("Grace period active")).toBeInTheDocument();
+      expect(screen.getByText(/Update your payment method in Account Billing/)).toBeInTheDocument();
+      expect(screen.queryByText(/Current period ends/i)).toBeNull();
+      expect(screen.queryByText(/January 5, 2027/)).toBeNull();
+   });
 });

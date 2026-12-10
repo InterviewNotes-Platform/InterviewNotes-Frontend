@@ -423,7 +423,7 @@ export function PremiumConceptsShowcase({ initialConcept, apiUrl, purchaseOn, cl
                            <Badge variant="secondary">Conditional AI & voice roadmap</Badge>
                            <h3 className="m-0 mt-3 text-subsection">Server-governed AI & voice allowances</h3>
                            <p className="mt-2 mb-0 text-supporting text-pretty text-muted-foreground">
-                              AI behavioral interview allowances, advanced evaluation within limits, and limited voice practice are gated behind release acceptance and measured AI cost quotas. Only an explicit server `ai_not_entitled` response routes here.
+                              AI behavioral interview allowances, advanced evaluation within limits, and limited voice practice are gated behind release acceptance and measured AI cost quotas. Only an explicit server entitlement denial routes here.
                            </p>
                         </article>
                      </div>

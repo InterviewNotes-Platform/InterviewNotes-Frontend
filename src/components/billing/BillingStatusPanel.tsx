@@ -476,7 +476,12 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
                                              : "—")}
                                     </td>
                                     <td className="py-2 text-muted-foreground">
-                                       {row.refund_state !== "none" ? `Refund: ${row.refund_state}` : row.dispute_state !== "none" ? `Dispute: ${row.dispute_state}` : "None"}
+                                       {[
+                                          row.refund_state !== "none" ? `Refund: ${row.refund_state}` : null,
+                                          row.dispute_state !== "none" ? `Dispute: ${row.dispute_state}` : null,
+                                       ]
+                                          .filter(Boolean)
+                                          .join(" · ") || "None"}
                                     </td>
                                  </tr>
                               ))}

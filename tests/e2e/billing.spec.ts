@@ -78,7 +78,9 @@ test("inline billing history viewer loads local records on demand without leakin
    await page.goto("/account/billing");
    await page.getByRole("button", { name: "View billing history" }).click();
    await expect(page.getByText("Account billing history")).toBeVisible();
-   await expect(page.locator("[data-billing-history-table]")).toBeVisible();
+   const historyTable = page.locator("[data-billing-history-table]");
+   await expect(historyTable).toBeVisible();
+   expect(await historyTable.innerText()).not.toMatch(/\b(cus|sub|cs|in)_/);
    await page.getByRole("button", { name: "Hide billing history" }).click();
    await expect(page.locator("[data-billing-history-table]")).toHaveCount(0);
 });

@@ -102,8 +102,10 @@ export function AccountEntitlementBanner({ apiUrl, client: injected, signInRedir
                                  ? "Cancellation scheduled"
                                  : `${planLabel(status)} · Active`}
                      </Badge>
-                     {status.state === "past_due" && graceUntil ? (
-                        <span className="text-supporting text-muted-foreground">Grace access until {graceUntil}</span>
+                     {status.state === "past_due" ? (
+                        <span className="text-supporting text-muted-foreground">
+                           {graceUntil ? `Grace access until ${graceUntil}` : "Grace period active"}
+                        </span>
                      ) : activeUntil ? (
                         <span className="text-supporting text-muted-foreground">
                            {status.renews ? `Current period ends ${activeUntil}` : `Active until ${activeUntil}`}
@@ -115,9 +117,11 @@ export function AccountEntitlementBanner({ apiUrl, client: injected, signInRedir
                   <p className="mt-2 mb-0 text-body text-pretty text-foreground">
                      {duplicatePurchaseExplanation(status)}
                   </p>
-                  {status.state === "past_due" && graceUntil ? (
+                  {status.state === "past_due" ? (
                      <p className="mt-1 mb-0 text-supporting text-destructive">
-                        Grace period runs until {graceUntil}. Update your payment method in Account Billing.
+                        {graceUntil
+                           ? `Grace period runs until ${graceUntil}. Update your payment method in Account Billing.`
+                           : "Your renewal payment needs attention. Update your payment method in Account Billing."}
                      </p>
                   ) : null}
                </div>

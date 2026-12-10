@@ -73,6 +73,7 @@ describe("PremiumConceptsShowcase", () => {
       expect(document.querySelector('[data-concept-panel="interview-prep"]')).not.toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Behavioral Story Memory & Prep" }));
       expect(screen.getByText(/Behavioral story memory & full data control/)).toBeInTheDocument();
+      expect(document.body.textContent).not.toContain("ai_not_entitled");
       fireEvent.click(screen.getByRole("button", { name: "Behavioral V2" }));
       expect(document.querySelector('[data-upgrade-prompt="behavioral"]')).not.toBeNull();
    });

@@ -353,8 +353,8 @@ describe("BillingStatusPanel", () => {
                grace_until: null,
                subscription_status: null,
                cancel_at_period_end: false,
-               refund_state: "none",
-               dispute_state: "none",
+               refund_state: "partial",
+               dispute_state: "open",
             },
          ],
       };
@@ -369,6 +369,7 @@ describe("BillingStatusPanel", () => {
       expect(rows).toHaveLength(2);
       expect(rows[0].textContent).not.toContain("Permanent");
       expect(rows[1].textContent).toContain("Permanent");
+      expect(rows[1].textContent).toContain("Refund: partial · Dispute: open");
 
       // Refresh status clears cached inline history so reopening re-fetches
       fireEvent.click(screen.getByRole("button", { name: "Refresh status" }));
