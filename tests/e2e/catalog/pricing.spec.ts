@@ -6,6 +6,7 @@ const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 const PREMIUM_LESSON = canonical("lesson.catalog-e2e-premium");
 const NOT_CLAIMED = /discord|coupon|promo|discount|trial|\d+-day refund|money[- ]back|refund guarantee|refund policy|tax[- ](included|exempt|deductible)|unlimited|gpt|openai|groq/i;
 const STALE_BASELINE = /one Lesson|four sections|10 November 2026|small set/i;
+const PRACTICE_ACCESS_CLAIM = /never paywalled|not paywalled|non-paywalled|independent of (buying )?Premium|practice-ready content stays Free|All supported (self-guided )?practice|Premium (unlocks|covers)[^.]*practice|selected self-guided practice/i;
 
 test("/pricing answers 200 with the three plans, no purchase control and the unavailable statement", async ({ page }) => {
    const response = await page.goto("/pricing");
@@ -24,6 +25,7 @@ test("/pricing answers 200 with the three plans, no purchase control and the una
    const bodyText = await main.innerText();
    expect(bodyText).not.toMatch(NOT_CLAIMED);
    expect(bodyText).not.toMatch(STALE_BASELINE);
+   expect(bodyText).not.toMatch(PRACTICE_ACCESS_CLAIM);
    expect(bodyText).toMatch(/Commercial refund and tax terms are not promised on this page/i);
 });
 

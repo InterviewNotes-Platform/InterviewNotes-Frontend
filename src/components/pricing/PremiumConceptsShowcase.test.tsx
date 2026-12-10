@@ -46,7 +46,9 @@ describe("PremiumConceptsShowcase", () => {
 
       // Concept 1: Product-value-led plan term inspector & honest copy boundaries
       expect(document.querySelector('[data-concept-panel="product-value"]')).not.toBeNull();
-      expect(document.body.textContent).not.toMatch(/one Lesson|four sections|10 November 2026|small set|Premium previews|All supported (self-guided )?practice/i);
+      expect(document.body.textContent).not.toMatch(
+         /one Lesson|four sections|10 November 2026|small set|Premium previews|never paywalled|not paywalled|non-paywalled|independent of (buying )?Premium|practice-ready content stays Free|All supported (self-guided )?practice|Premium (unlocks|covers)[^.]*practice/i,
+      );
       fireEvent.click(screen.getByRole("button", { name: "3-year · $100" }));
       expect(screen.getByText("36 months from payment confirmation")).toBeInTheDocument();
 

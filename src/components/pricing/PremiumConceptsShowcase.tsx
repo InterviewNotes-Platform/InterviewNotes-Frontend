@@ -46,7 +46,7 @@ const FOCUS_OPTIONS: readonly { id: LearnerFocus; label: string; detail: string 
 
 const COMPARISON_FILTERS: readonly { id: ComparisonCategory; label: string }[] = [
    { id: "all", label: "All rows" },
-   { id: "content", label: "Content & practice" },
+   { id: "content", label: "Catalog content" },
    { id: "ai", label: "AI & voice (conditional)" },
    { id: "billing", label: "Billing & protection" },
 ];
@@ -178,7 +178,7 @@ export function PremiumConceptsShowcase({ initialConcept, apiUrl, purchaseOn, cl
                         <p className="m-0 text-xs font-semibold tracking-[0.1em] text-premium uppercase">What Premium adds today</p>
                         <h3 className="m-0 mt-2 text-subsection">All content marked Premium</h3>
                         <p className="mt-2 mb-0 text-supporting text-pretty text-muted-foreground">
-                           Unlocks the Lessons and Problem sections marked Premium across the library. Self-guided practice availability is independent of buying Premium.
+                           Unlocks the Lessons and Problem sections marked Premium across the library. Self-guided practice terms will be shown here when Practice launches.
                         </p>
                      </article>
                      <article className="rounded-lg border border-border bg-surface p-5">
@@ -397,9 +397,9 @@ export function PremiumConceptsShowcase({ initialConcept, apiUrl, purchaseOn, cl
                      <div className="grid gap-4 md:grid-cols-2">
                         <article className="rounded-lg border border-border bg-surface p-5">
                            <Badge variant="outline">Included on Free</Badge>
-                           <h3 className="m-0 mt-3 text-subsection">Public technical tracks &amp; non-paywalled practice</h3>
+                           <h3 className="m-0 mt-3 text-subsection">Public technical tracks &amp; catalog</h3>
                            <p className="mt-2 mb-0 text-supporting text-pretty text-muted-foreground">
-                              Read public Lessons, Knowledge entries, and Problems. When self-guided practice is available, practice-ready content stays Free and is never paywalled by these plans.
+                              Read public Lessons, Knowledge entries, and Problems free. Self-guided practice terms will be shown here when Practice launches.
                            </p>
                         </article>
                         <article className="rounded-lg border border-border bg-surface p-5">

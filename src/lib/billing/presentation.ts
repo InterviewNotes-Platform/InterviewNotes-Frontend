@@ -43,7 +43,7 @@ export const PREMIUM_CONCEPTS: readonly PremiumConceptMeta[] = [
       shortLabel: "Technical + Behavioral",
       eyebrow: "Concept 4 · Technical & Behavioral preparation",
       heading: "Structured preparation across technical design and behavioral stories",
-      lead: "See what is free today across Technical Practice and Behavioral preparation, what Premium unlocks now, and how account entitlements govern future capabilities.",
+      lead: "See what catalog content is free today, what Premium unlocks now, and how account entitlements govern future capabilities.",
    },
 ] as const;
 
@@ -112,14 +112,6 @@ export const COMPARISON_ROWS: readonly ComparisonRow[] = [
       premium: "Included",
    },
    {
-      id: "self-guided-practice",
-      category: "content",
-      label: "Self-guided technical practice (independent of Premium)",
-      detail: "When self-guided practice is available, practice-ready content is Free and is never paywalled by these plans.",
-      free: "Free when available",
-      premium: "Same — not paywalled",
-   },
-   {
       id: "behavioral-memory",
       category: "content",
       label: "Behavioral story memory, export, and deletion (when available)",
@@ -179,7 +171,7 @@ export const COMMERCIAL_POLICY_FAQ: readonly PolicyFaqItem[] = [
    {
       id: "what-you-buy",
       question: "What am I buying, and what features do I receive?",
-      answer: "Public Tracks, Lessons, Knowledge entries, and Problems not marked Premium are free to read, and catalog labels show exactly which Lessons and Problem sections require Premium. Buying Premium unlocks all Lessons and Problem sections marked Premium. Self-guided technical practice availability is independent of buying Premium and is not paywalled by these plans; when Behavioral preparation is available, existing stories, export, deletion, and manual access stay available. Planned AI interview allowances, advanced evaluation within limits, and limited voice practice are conditional on release acceptance and measured AI cost — they are not represented as available before release acceptance.",
+      answer: "Public Tracks, Lessons, Knowledge entries, and Problems not marked Premium are free to read, and catalog labels show exactly which Lessons and Problem sections require Premium. Buying Premium unlocks all Lessons and Problem sections marked Premium. Self-guided practice terms will be shown here when Practice launches; when Behavioral preparation is available, existing stories, export, deletion, and manual access stay available. Planned AI interview allowances, advanced evaluation within limits, and limited voice practice are conditional on release acceptance and measured AI cost — they are not represented as available before release acceptance.",
    },
    {
       id: "access-duration",

@@ -42,7 +42,8 @@ describe("ContextualUpgradePrompt", () => {
          />,
       );
       expect(screen.getByText("Paid access is not available yet.")).toBeInTheDocument();
-      expect(screen.getByText(/Self-guided practice, your workspace, and your existing attempt history remain available/)).toBeInTheDocument();
+      expect(screen.getByText(/Your workspace and your existing attempt history remain available/)).toBeInTheDocument();
+      expect(document.body.textContent).not.toMatch(/never paywalled|not paywalled|independent of (buying )?Premium|All supported (self-guided )?practice|Self-guided practice/i);
       expect(screen.queryByRole("link", { name: "Review Premium plans" })).toBeNull();
    });
 });

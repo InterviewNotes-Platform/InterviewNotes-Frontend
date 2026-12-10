@@ -51,7 +51,7 @@ function defaultBody(surface: UpgradePromptSurface, reason: UpgradePromptReason,
          return `Your current account plan does not include this AI action${actionClause}. Nothing was saved or changed; your existing stories, exports, deletion controls, and manual preparation remain available.`;
       }
       if (surface === "technical-practice") {
-         return `Your current account plan does not include this AI action${actionClause}. Self-guided practice, your workspace, and your existing attempt history remain available.`;
+         return `Your current account plan does not include this AI action${actionClause}. Your workspace and your existing attempt history remain available.`;
       }
       return `Your current account plan does not include this AI action${actionClause}. Your existing information and free access remain available.`;
    }

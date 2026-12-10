@@ -10,6 +10,7 @@ afterEach(() => vi.unstubAllEnvs());
 const FORBIDDEN_PAGE = /discord|priority|coupon|promo|discount|trial|\d+-day refund|money[- ]back|refund guarantee|refund policy|guarantee|tax[- ](included|exempt|deductible)|unlimited|gpt|openai|groq|accura|offer letter|stripe|best value|save \d/i;
 const FORBIDDEN_STATIC_DATA = /discord|priority|coupon|promo|discount|trial|refund|guarantee|tax|unlimited|gpt|openai|groq|accura|offer letter|stripe|best value|save \d/i;
 const STALE_BASELINE = /one Lesson|four sections|10 November 2026|small set/i;
+const PRACTICE_ACCESS_CLAIM = /never paywalled|not paywalled|non-paywalled|independent of (buying )?Premium|practice-ready content stays Free|All supported (self-guided )?practice|Premium (unlocks|covers)[^.]*practice|selected self-guided practice/i;
 
 describe("/pricing", () => {
    it("shows the three plans with the accepted amounts, currency and billing terms", () => {
@@ -63,6 +64,7 @@ describe("/pricing", () => {
       expect(within(table).getAllByRole("rowheader")).toHaveLength(2);
       expect(within(table).getAllByRole("row")).toHaveLength(3);
       expect(container.textContent).not.toMatch(STALE_BASELINE);
+      expect(container.textContent).not.toMatch(PRACTICE_ACCESS_CLAIM);
       expect(container.textContent).toMatch(/Commercial refund and tax terms are not promised on this page/i);
       expect(container.textContent).toMatch(/support@interviewnotes\.io/i);
    });
