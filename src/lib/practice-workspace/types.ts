@@ -668,6 +668,7 @@ export interface ExportEventData {
    kind: EventKind;
    text: string;
    created_at: string;
+   baseline_stage_fields?: Partial<Record<Position, Record<string, string>>> | null;
 }
 
 /** PROVISIONAL (M2): `result` stays opaque until the evaluation contract is frozen. */
