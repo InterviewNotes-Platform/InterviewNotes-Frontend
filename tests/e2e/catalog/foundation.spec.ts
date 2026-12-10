@@ -95,11 +95,23 @@ test.describe("motion", () => {
       const link = () => page.getByRole("main").getByRole("link").first();
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await page.goto(LESSON);
+      await expect(page.locator("html")).toHaveAttribute("data-scroll-behavior", "smooth");
       await expect(page.locator("html")).toHaveCSS("scroll-behavior", "smooth");
       await expect(link()).not.toHaveCSS("transition-duration", "1e-05s");
 
       await page.emulateMedia({ reducedMotion: "reduce" });
       await expect(page.locator("html")).toHaveCSS("scroll-behavior", "auto");
       await expect(link()).toHaveCSS("transition-duration", "1e-05s");
+   });
+
+   test("following Next lesson from the bottom of a lesson lands at the top without smooth-scrolling up", async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.goto(LESSON);
+      const next = page.getByRole("link", { name: /^Next lesson: / }).first();
+      await next.scrollIntoViewIfNeeded();
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+
+      await Promise.all([page.waitForURL((url) => url.pathname !== LESSON), next.click()]);
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
    });
 });

@@ -11,7 +11,7 @@ async function sample() {
    installFakeAttempts(api, { consent: { requiredVersion: "v1", accepted: true } });
    const token = api.signIn("ada");
    const client = createPracticeClient({ baseUrl: API, getAccessToken: async () => token, fetch: api.fetch });
-   const created = await client.createAttempt({ content_id: "problem.incident-handoff-summary", mode: "self", target_seniority: "mid" }, "guard-key-aaaaaaaaaa");
+   const created = await client.createAttempt({ content_id: "problem.incident-handoff-summary", mode: "self", target_seniority: "junior" }, "guard-key-aaaaaaaaaa");
    if (created.status !== "ok") throw new Error("seed");
    const detail = await client.getAttempt(created.data.id);
    if (detail.status !== "ok") throw new Error("seed");

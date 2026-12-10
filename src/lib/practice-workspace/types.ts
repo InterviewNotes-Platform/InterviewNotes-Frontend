@@ -4,7 +4,7 @@
  * A change here needs an owner-recorded contract amendment and a new manifest hash; `contract.test.ts` fails otherwise.
  */
 
-export type Seniority = "mid" | "senior" | "staff" | "principal";
+export type Seniority = "junior" | "mid" | "senior" | "staff" | "principal";
 export type Position = "frame" | "requirements" | "design" | "ml_reasoning" | "evaluate_and_scale" | "depth_and_trade_offs" | "follow_ups";
 export type StageStatus = "not_started" | "in_progress" | "done" | "skipped";
 export type AttemptStatus = "active" | "submitted" | "evaluating" | "evaluated" | "evaluation_failed" | "ended_by_reveal" | "abandoned";

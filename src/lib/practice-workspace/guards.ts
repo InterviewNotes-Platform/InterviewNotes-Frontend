@@ -53,7 +53,7 @@ const arrayOf = <T>(check: (value: unknown) => value is T) => (value: unknown): 
 export const POSITIONS = ["frame", "requirements", "design", "ml_reasoning", "evaluate_and_scale", "depth_and_trade_offs", "follow_ups"] as const;
 const STAGE_STATUSES = ["not_started", "in_progress", "done", "skipped"] as const;
 const ATTEMPT_STATUSES = ["active", "submitted", "evaluating", "evaluated", "evaluation_failed", "ended_by_reveal", "abandoned"] as const;
-const SENIORITIES = ["mid", "senior", "staff", "principal"] as const;
+const SENIORITIES = ["junior", "mid", "senior", "staff", "principal"] as const;
 const CONSENT_STATES = ["accepted", "required", "outdated"] as const;
 
 const isPosition = oneOf(POSITIONS);

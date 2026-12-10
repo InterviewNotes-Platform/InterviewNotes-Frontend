@@ -80,7 +80,7 @@ function managementText(status: BillingStatus): string {
    if (status.plan === "annual" && status.state === "canceling") return "The Annual subscription is already set not to renew. You can resume renewal here if it was stopped by mistake. The secure billing portal still hosts invoice history.";
    if (status.plan === "annual" && status.state === "past_due") return "The Annual subscription is in its renewal recovery period. Use the secure billing portal for any payment-method action; never send card details by email.";
    if (status.plan === "three_year" || status.plan === "lifetime") return "This plan is a one-time payment and does not renew, so there is no renewal to cancel. The secure billing portal hosts invoice history.";
-   if (status.plan === "manual") return "This Premium grant is managed by InterviewNotes, not by a checkout subscription.";
+   if (status.plan === "manual" && status.premium) return "This Premium grant is managed by InterviewNotes, not by a checkout subscription.";
    return "No active subscription is available to manage.";
 }
 
@@ -267,7 +267,7 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
                <dl className="m-0 grid min-w-40 grid-cols-1 gap-2 text-sm">
                   <div>
                      <dt className="text-muted-foreground">Plan</dt>
-                     <dd className="m-0 font-medium text-foreground">{planName(status.plan)}</dd>
+                     <dd className="m-0 font-medium text-foreground">{status.plan === "manual" && !status.premium ? "No active paid plan" : planName(status.plan)}</dd>
                   </div>
                   <div>
                      <dt className="text-muted-foreground">Premium</dt>

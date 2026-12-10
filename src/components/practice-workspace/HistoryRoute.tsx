@@ -7,7 +7,7 @@ import { AttemptDataControls, PracticeDataControls } from "./PracticeDataControl
 import type { AttemptListItem, AttemptStatus, Seniority } from "@/lib/practice-workspace/types";
 import { usePracticeSession } from "./practiceSession";
 
-export const SENIORITY_NAME: Readonly<Record<Seniority, string>> = { mid: "Mid", senior: "Senior", staff: "Staff", principal: "Principal" };
+export const SENIORITY_NAME: Readonly<Record<Seniority, string>> = { junior: "Junior", mid: "Mid", senior: "Senior", staff: "Staff", principal: "Principal" };
 
 const STATUS_NAME: Readonly<Record<AttemptStatus, string>> = {
    active: "In progress",

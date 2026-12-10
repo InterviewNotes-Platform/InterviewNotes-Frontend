@@ -64,7 +64,7 @@ export const FAKE_PROBLEMS: Record<string, FakeProblem> = {
       category: "ml_system_design",
       title: "Synthetic Problem: a summary that stays current",
       spine: ML_SPINE,
-      seniorities: ["mid", "senior"],
+      seniorities: ["junior", "mid", "senior"],
       clarifications: [
          { id: "clarify-order", title: "Do events arrive in order?", answer: "Synthetic answer D: mostly, with occasional late events." },
          { id: "clarify-cost", title: "What matters about cost?", answer: "Synthetic answer E: spend should track how often the summary changes." },
