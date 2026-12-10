@@ -186,6 +186,8 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
    const [historyOpen, setHistoryOpen] = useState(false);
    const heading = useRef<HTMLHeadingElement>(null);
    const reload = () => {
+      setHistoryExport(null);
+      setHistoryOpen(false);
       setView({ kind: "loading" });
       setAttempt((count) => count + 1);
    };
@@ -505,7 +507,7 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
                   </div>
                   <div>
                      <dt className="font-semibold text-foreground">Refund inquiries</dt>
-                     <dd className="m-0 mt-1">For billing or refund inquiries, email support@interviewnotes.io (never include card numbers). Processed refunds end the billing grant.</dd>
+                     <dd className="m-0 mt-1">For billing or refund inquiries, email support@interviewnotes.io (never include card numbers). A processed full refund ends the paid access grant, including Lifetime subject to applicable law; partial-refund and dispute handling follow support review and mandatory consumer rights are unaffected.</dd>
                   </div>
                </dl>
             </Disclosure>

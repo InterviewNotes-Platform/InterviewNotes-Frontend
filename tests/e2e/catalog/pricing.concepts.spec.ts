@@ -10,6 +10,17 @@ test("review-only /pricing/concepts returns 404 by default on the production ser
    expect(response.status()).toBe(404);
 });
 
+test.describe("Production /pricing (purchase-on, signed-out guest)", () => {
+   test.use({ baseURL: PURCHASE_ORIGIN, identity: "signed-out" });
+
+   test("routes guest Sign in back to /pricing instead of /pricing/concepts", async ({ page }) => {
+      await page.goto("/pricing");
+      const banner = page.locator('[data-account-entitlement="signed-out"]');
+      await expect(banner).toBeVisible();
+      await expect(banner.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login?redirect=%2Fpricing");
+   });
+});
+
 test.describe("Production /pricing (purchase-on, existing Premium account)", () => {
    test.use({ baseURL: PURCHASE_ORIGIN, identity: "entitled" });
 

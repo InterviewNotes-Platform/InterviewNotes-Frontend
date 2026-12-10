@@ -294,9 +294,87 @@ describe("BillingStatusPanel", () => {
       expect(screen.queryByText("Account billing history")).toBeNull();
    });
 
-   it("renders a dedicated failed-payment recovery callout for past_due accounts", async () => {
+   it("renders a dedicated failed-payment recovery callout for past_due accounts and shows grace_until as access cutoff", async () => {
       setup(ok({ premium: true, source: "stripe", plan: "annual", state: "past_due", active_until: "2027-01-05T00:00:00Z", grace_until: "2027-01-12T00:00:00Z" }));
       await waitFor(() => expect(screen.getByRole("heading", { name: "Failed-payment recovery" })).toBeInTheDocument());
       expect(document.querySelector('[data-payment-recovery="past_due"]')).not.toBeNull();
+      expect(screen.getByText("Access through").nextElementSibling).toHaveTextContent("January 12, 2027");
+   });
+
+   it("points past_due recovery to billing support when portal management is disabled", async () => {
+      setup(
+         ok({
+            premium: true,
+            source: "stripe",
+            plan: "annual",
+            state: "past_due",
+            active_until: "2027-01-05T00:00:00Z",
+            grace_until: "2027-01-12T00:00:00Z",
+            purchase_enabled: false,
+         }),
+      );
+      await waitFor(() => expect(screen.getByRole("heading", { name: "Failed-payment recovery" })).toBeInTheDocument());
+      const callout = document.querySelector('[data-payment-recovery="past_due"]');
+      expect(callout?.textContent).toMatch(/Contact billing support/i);
+      expect(callout?.textContent).not.toMatch(/Open Manage billing/i);
+   });
+
+   it("does not label unfinished Lifetime checkouts as Permanent, leaks no provider IDs, and clears history cache on Refresh status", async () => {
+      const { getExport } = setup(ok({ premium: true, source: "stripe", plan: "lifetime", state: "active", active_until: null, renews: false }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "View billing history" })).toBeInTheDocument());
+
+      const payload: BillingExport = {
+         format_version: 1,
+         exported_at: "2026-12-10T00:00:00Z",
+         access: { source: "stripe", plan: "lifetime", premium: true, active_until: null, grace_until: null },
+         purchases: [
+            {
+               plan: "lifetime",
+               status: "open",
+               livemode: false,
+               created_at: "2026-11-09T09:30:00Z",
+               updated_at: "2026-11-09T09:30:00Z",
+               paid_at: null,
+               access_until: null,
+               grace_until: null,
+               subscription_status: null,
+               cancel_at_period_end: false,
+               refund_state: "none",
+               dispute_state: "none",
+            },
+            {
+               plan: "lifetime",
+               status: "fulfilled",
+               livemode: false,
+               created_at: "2026-11-10T09:30:00Z",
+               updated_at: "2026-11-10T09:31:00Z",
+               paid_at: "2026-11-10T09:31:00Z",
+               access_until: null,
+               grace_until: null,
+               subscription_status: null,
+               cancel_at_period_end: false,
+               refund_state: "none",
+               dispute_state: "none",
+            },
+         ],
+      };
+
+      getExport.mockResolvedValue({ status: "ok", data: payload });
+      fireEvent.click(screen.getByRole("button", { name: "View billing history" }));
+      await waitFor(() => expect(screen.getByText("Account billing history")).toBeInTheDocument());
+
+      const table = document.querySelector("[data-billing-history-table]")!;
+      expect(table.textContent).not.toMatch(/\b(cus_|sub_|cs_|in_)/);
+      const rows = Array.from(table.querySelectorAll("tbody tr"));
+      expect(rows).toHaveLength(2);
+      expect(rows[0].textContent).not.toContain("Permanent");
+      expect(rows[1].textContent).toContain("Permanent");
+
+      // Refresh status clears cached inline history so reopening re-fetches
+      fireEvent.click(screen.getByRole("button", { name: "Refresh status" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "View billing history" })).toBeInTheDocument());
+      expect(screen.queryByText("Account billing history")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "View billing history" }));
+      await waitFor(() => expect(getExport).toHaveBeenCalledTimes(2));
    });
 });

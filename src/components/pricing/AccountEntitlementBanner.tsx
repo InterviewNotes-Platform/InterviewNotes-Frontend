@@ -153,7 +153,7 @@ export function AccountEntitlementBanner({ apiUrl, client: injected, signInRedir
                   {status.state === "refunded" ? <Badge variant="outline">Previous grant refunded</Badge> : null}
                </div>
                <p className="mt-2 mb-0 text-supporting text-pretty text-muted-foreground">
-                  Your account has Free access (public technical content, Premium previews, selected self-guided practice, and behavioral story memory). Choose any plan below when purchasing is open.
+                  Your account has Free access to all published content not marked Premium. Choose any plan below when purchasing is open.
                </p>
             </div>
             <Link

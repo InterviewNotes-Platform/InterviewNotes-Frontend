@@ -438,9 +438,9 @@ export function PremiumConceptsShowcase({ initialConcept, apiUrl, purchaseOn, cl
                            </p>
                         </div>
                         <div className="flex flex-wrap gap-2" role="group" aria-label="Preview upgrade prompt surface">
-                           <Button type="button" size="sm" variant={promptPreviewSurface === "catalog" ? "default" : "outline"} onClick={() => setPromptPreviewSurface("catalog")} className="min-h-11 px-3">Catalog</Button>
-                           <Button type="button" size="sm" variant={promptPreviewSurface === "technical-practice" ? "default" : "outline"} onClick={() => setPromptPreviewSurface("technical-practice")} className="min-h-11 px-3">Technical Practice</Button>
-                           <Button type="button" size="sm" variant={promptPreviewSurface === "behavioral" ? "default" : "outline"} onClick={() => setPromptPreviewSurface("behavioral")} className="min-h-11 px-3">Behavioral V2</Button>
+                           <Button type="button" size="sm" aria-pressed={promptPreviewSurface === "catalog"} variant={promptPreviewSurface === "catalog" ? "default" : "outline"} onClick={() => setPromptPreviewSurface("catalog")} className="min-h-11 px-3">Catalog</Button>
+                           <Button type="button" size="sm" aria-pressed={promptPreviewSurface === "technical-practice"} variant={promptPreviewSurface === "technical-practice" ? "default" : "outline"} onClick={() => setPromptPreviewSurface("technical-practice")} className="min-h-11 px-3">Technical Practice</Button>
+                           <Button type="button" size="sm" aria-pressed={promptPreviewSurface === "behavioral"} variant={promptPreviewSurface === "behavioral" ? "default" : "outline"} onClick={() => setPromptPreviewSurface("behavioral")} className="min-h-11 px-3">Behavioral V2</Button>
                         </div>
                      </div>
                      <ContextualUpgradePrompt

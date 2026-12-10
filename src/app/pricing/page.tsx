@@ -59,7 +59,7 @@ export default function PricingPage() {
                         <div>
                            <dt className="text-supporting font-semibold text-foreground">Launch scope &amp; future AI</dt>
                            <dd className="m-0 mt-1 text-supporting text-pretty text-muted-foreground">
-                              Free covers public technical content, Premium previews, selected self-guided practice, and behavioral story memory. Premium unlocks all content marked Premium and all supported self-guided practice. AI interview allowances, advanced evaluation, and limited voice appear only after release acceptance.
+                              Everything not marked Premium across published Tracks, Lessons, Knowledge entries, and Problems is free to read. Premium opens the Lessons and Problem sections marked Premium. Future AI interview allowances, advanced evaluation, and limited voice are not part of launch availability and appear only after release acceptance.
                            </dd>
                         </div>
                         <div>
@@ -77,7 +77,7 @@ export default function PricingPage() {
                         <div>
                            <dt className="text-supporting font-semibold text-foreground">Duplicate protection &amp; billing support</dt>
                            <dd className="m-0 mt-1 text-supporting text-pretty text-muted-foreground">
-                              Accounts with active or confirming Premium access cannot start a second overlapping checkout. Manage renewals, payment recovery, and invoice history in Account Billing, or write to support@interviewnotes.io for billing questions.
+                              Accounts with active or confirming Premium access cannot start a second overlapping checkout. Manage renewals, payment recovery, and billing history in Account Billing, or email support@interviewnotes.io for billing or charge-reversal inquiries (a processed full reversal ends the paid access grant; mandatory consumer rights are unaffected).
                            </dd>
                         </div>
                      </dl>
