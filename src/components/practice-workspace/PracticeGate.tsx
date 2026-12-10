@@ -17,6 +17,8 @@ export interface PracticeGateProps {
    fetch?: typeof fetch;
    /** The signed-in user, when the caller knows it (tests); otherwise it follows the browser's auth events. */
    owner?: SessionOwner;
+   /** The route a signed-out caller returns to after signing in. */
+   signInRedirect?: string;
    /** Rendered only when the backend says practice is available to this caller; it reads the session with `usePracticeSession`. */
    children?: ReactNode;
 }
@@ -42,10 +44,11 @@ export function PracticeGate({ owner: given, ...props }: PracticeGateProps) {
    return <GateSession key={generation} owner={owner ?? null} {...props} />;
 }
 
-function GateSession({ apiUrl, getAccessToken, fetch: fetchImpl, owner, children }: Omit<PracticeGateProps, "owner"> & { owner: string | null }) {
+function GateSession({ apiUrl, getAccessToken, fetch: fetchImpl, owner, signInRedirect = "/practice", children }: Omit<PracticeGateProps, "owner"> & { owner: string | null }) {
    const session = useBoundPractice({ apiUrl, getAccessToken, fetch: fetchImpl, owner });
 
    const [availability, setAvailability] = useState<Availability | "checking">("checking");
+   const [checks, setChecks] = useState(0);
 
    useEffect(() => {
       if (!session) return;
@@ -57,7 +60,7 @@ function GateSession({ apiUrl, getAccessToken, fetch: fetchImpl, owner, children
       return () => {
          current = false;
       };
-   }, [session]);
+   }, [session, checks]);
 
    if (!apiUrl) return <PracticeUnavailable />;
    if (availability === "checking" || !session) {
@@ -73,10 +76,34 @@ function GateSession({ apiUrl, getAccessToken, fetch: fetchImpl, owner, children
          <div role="status" className="rounded-lg bg-surface px-6 py-12 text-center">
             <p className="mb-4 text-body text-muted-foreground last:mb-0">Sign in to use practice.</p>
             <Button asChild className="bg-foreground text-background hover:bg-foreground/90 h-8 text-sm">
-               <Link href={`/login?redirect=${encodeURIComponent("/practice")}`} prefetch={false}>
+               <Link href={`/login?redirect=${encodeURIComponent(signInRedirect)}`} prefetch={false}>
                   Sign in
                </Link>
             </Button>
+         </div>
+      );
+   }
+   if (availability.state === "unavailable" && availability.reason === "error") {
+      return (
+         <div role="status" className="rounded-lg bg-surface px-6 py-12 text-center">
+            <p className="mb-4 text-body text-muted-foreground last:mb-0">We could not check whether Practice is available. You can try again.</p>
+            <div className="flex flex-wrap justify-center gap-3">
+               <Button
+                  type="button"
+                  className="bg-foreground text-background hover:bg-foreground/90 h-8 text-sm"
+                  onClick={() => {
+                     setAvailability("checking");
+                     setChecks((count) => count + 1);
+                  }}
+               >
+                  Check again
+               </Button>
+               <Button asChild variant="outline" className="h-8 text-sm">
+                  <Link href="/practice" prefetch={false}>
+                     Browse Problems
+                  </Link>
+               </Button>
+            </div>
          </div>
       );
    }

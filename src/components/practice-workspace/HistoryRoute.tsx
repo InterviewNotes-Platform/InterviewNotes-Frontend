@@ -133,7 +133,13 @@ export function HistoryRoute({ titles = {} }: { titles?: Readonly<Record<string,
             {heading}
             <div role="alert" className="mt-8 rounded-lg bg-surface px-6 py-8">
                <p className="m-0 mb-4 text-body text-muted-foreground">{load.signedOut ? "Your session has ended. Sign in again to see your attempts." : "We could not load your attempts. Nothing was changed."}</p>
-               {load.signedOut ? null : (
+               {load.signedOut ? (
+                  <Button asChild className="min-h-11">
+                     <Link href={`/login?redirect=${encodeURIComponent("/practice/history")}`} prefetch={false}>
+                        Sign in
+                     </Link>
+                  </Button>
+               ) : (
                   <Button type="button" className="min-h-11" onClick={retry}>
                      Try again
                   </Button>

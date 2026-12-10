@@ -16,7 +16,7 @@ export default async function PracticeHistoryPage() {
    const titles = await loadProblemTitles();
    // The browser calls the API directly with the user's token, so it needs a public base URL.
    return (
-      <PracticeGate apiUrl={process.env.NEXT_PUBLIC_API_URL || null}>
+      <PracticeGate apiUrl={process.env.NEXT_PUBLIC_API_URL || null} signInRedirect="/practice/history">
          <HistoryRoute titles={titles} />
       </PracticeGate>
    );
