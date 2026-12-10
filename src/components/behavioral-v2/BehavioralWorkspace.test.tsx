@@ -1026,12 +1026,16 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(screen.queryByRole("tab", { name: /Text mock/ })).toBeNull();
    });
 
-   it("against the API: export and delete-all go to the Prepare data page; journal recovery is visibly disabled", async () => {
+   it("against the API: export and delete-all go to the Prepare data page; backup copy reflects API mode", async () => {
       mount(sampleGraph(), "api");
       expect(await screen.findByRole("link", { name: "your preparation data" })).toHaveAttribute("href", "/prepare/data");
+      expect(screen.getByRole("link", { name: "the preparation data page" })).toHaveAttribute("href", "/prepare/data");
       expect(screen.queryByRole("button", { name: "Delete all" })).toBeNull();
       expect(screen.queryByRole("button", { name: /Deletion journal/i })).toBeNull();
-      expect(screen.getByText(/deletion journal keeps it deleted/)).toHaveTextContent(/not running yet.*nothing for you to do here/);
+      const journal = screen.getByText(/deletion journal keeps it deleted/);
+      expect(journal).not.toHaveTextContent(/not running yet/i);
+      expect(journal).not.toHaveTextContent(/no real career data/i);
+      expect(journal).toHaveTextContent(/nothing for you to do here/);
       expect(screen.queryByRole("button", { name: "Reset sample" })).toBeNull();
    });
 
@@ -1442,6 +1446,145 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(api.snapshotRecall().cards).toEqual([]);
       expect(api.snapshotRecall().rehearsals).toHaveLength(1);
       expect(api.snapshot().stories.some((story) => story.id === "sty-sample-migration")).toBe(true);
+   });
+
+   it("D1: opens inline ConsentDialog before sending AI data in API mode and never checks consent on load", async () => {
+      let accepted = false;
+      let consentReads = 0;
+      let aiCalls = 0;
+      const wrapFetch = (base: typeof fetch): typeof fetch => async (input, init) => {
+         const url = new URL(String(input));
+         if (url.pathname === "/me/prep/ai/consent") {
+            if ((init?.method ?? "GET") === "GET") {
+               consentReads += 1;
+               return new Response(
+                  JSON.stringify({
+                     document_id: "privacy-and-ai-use",
+                     required_version: "2026-11-01",
+                     accepted,
+                     accepted_at: accepted ? "2026-12-01T00:00:00Z" : null,
+                     withdrawn_at: null,
+                     ai_available: true,
+                  }),
+                  { status: 200, headers: { "Content-Type": "application/json" } },
+               );
+            }
+            if (init?.method === "POST") {
+               accepted = true;
+               return new Response(
+                  JSON.stringify({
+                     document_id: "privacy-and-ai-use",
+                     required_version: "2026-11-01",
+                     accepted: true,
+                     accepted_at: "2026-12-01T00:00:00Z",
+                     withdrawn_at: null,
+                     ai_available: true,
+                  }),
+                  { status: 200, headers: { "Content-Type": "application/json" } },
+               );
+            }
+         }
+         if (url.pathname.endsWith("/ai/capture")) aiCalls += 1;
+         return base(input, init);
+      };
+
+      mount(sampleGraph(), "api", false, {}, wrapFetch);
+      const facts = await screen.findByRole("region", { name: "Facts for Sample: Backend engineer, payments platform" });
+      expect(consentReads).toBe(0);
+
+      await click(within(facts).getByText("Paste notes and split them into facts"));
+      type(within(facts).getByLabelText("Your notes"), "Reduced p99 checkout latency from 800ms to 190ms.");
+      await click(within(facts).getByRole("button", { name: "Suggest facts with AI" }));
+
+      const dialog = await screen.findByRole("dialog");
+      expect(aiCalls).toBe(0);
+      await click(within(dialog).getByRole("button", { name: /decline|don't use|cancel/i }));
+      expect(aiCalls).toBe(0);
+      expect(await screen.findByText(/AI help was not used/i)).toBeInTheDocument();
+
+      await click(within(facts).getByRole("button", { name: "Suggest facts with AI" }));
+      const dialog2 = await screen.findByRole("dialog");
+      await click(within(dialog2).getByRole("button", { name: /accept|agree|continue/i }));
+      expect(await within(facts).findByText(/AI suggestions from your notes/)).toBeInTheDocument();
+      expect(aiCalls).toBe(1);
+   });
+
+   it("D3 & D4: shows calm Premium locked panels with /pricing links instead of red alerts on ai_not_entitled preloads", async () => {
+      const wrapFetch = (base: typeof fetch): typeof fetch => async (input, init) => {
+         const url = new URL(String(input));
+         if (
+            url.pathname === "/me/prep/imports" ||
+            url.pathname === "/me/prep/recall" ||
+            url.pathname === "/me/prep/promotion" ||
+            url.pathname === "/me/prep/practice-sessions" ||
+            url.pathname === "/me/prep/check-in"
+         ) {
+            return new Response(JSON.stringify({ code: "ai_not_entitled" }), { status: 403, headers: { "Content-Type": "application/json" } });
+         }
+         return base(input, init);
+      };
+
+      mount(sampleGraph(), "api", false, {
+         importEnabled: true,
+         jdFitEnabled: true,
+         recallEnabled: true,
+         checkInEnabled: true,
+         promotionEnabled: true,
+         textMockEnabled: true,
+      }, wrapFetch);
+
+      await screen.findByRole("tab", { name: /Timeline/ });
+      expect(screen.getByRole("tab", { name: /Check-in.*Premium/ })).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: /Recall.*Premium/ })).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: /Promotion.*Premium/ })).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: /Text mock.*Premium/ })).toBeInTheDocument();
+
+      // DataPanel import metadata preload returns ai_not_entitled -> calm notice with /pricing link, zero role="alert"
+      expect(await screen.findByText(/Résumé and profile import metadata is available on Premium/)).toBeInTheDocument();
+      expect(screen.queryAllByRole("alert")).toHaveLength(0);
+
+      // Opening Premium tabs shows calm locked panels with /pricing links and zero role="alert"
+      await click(screen.getByRole("tab", { name: /Recall/ }));
+      expect(await screen.findByRole("region", { name: "Recall practice requires Premium" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Compare Free and Premium plans" })).toHaveAttribute("href", "/pricing");
+      expect(screen.queryAllByRole("alert")).toHaveLength(0);
+
+      await click(screen.getByRole("tab", { name: /Promotion/ }));
+      expect(await screen.findByRole("region", { name: "Promotion readiness requires Premium" })).toBeInTheDocument();
+      expect(screen.queryAllByRole("alert")).toHaveLength(0);
+
+      await click(screen.getByRole("tab", { name: /Text mock/ }));
+      expect(await screen.findByRole("region", { name: "Text mock practice requires Premium" })).toBeInTheDocument();
+      expect(screen.queryAllByRole("alert")).toHaveLength(0);
+
+      await click(screen.getByRole("tab", { name: /Check-in/ }));
+      expect(await screen.findByRole("region", { name: "Weekly check-in requires Premium" })).toBeInTheDocument();
+      expect(screen.queryAllByRole("alert")).toHaveLength(0);
+   });
+
+   it("D5: hides all voice and fake-transcript copy in PracticeView when voiceEnabled is false", async () => {
+      mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: false });
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      expect(await screen.findByRole("heading", { name: "Start a mock session" })).toBeInTheDocument();
+      expect(document.body.textContent).not.toMatch(/voice|fake transcript|raw audio/i);
+
+      await click(screen.getByRole("button", { name: "Start session" }));
+      expect(await screen.findByLabelText(/^Your answer/)).toBeInTheDocument();
+      expect(document.body.textContent).not.toMatch(/voice|fake transcript|raw audio/i);
+   });
+
+   it("D7: updates provenance label from 'not yet yours' to confirmed wording after confirming an imported fact", async () => {
+      mount(sampleGraph(), "fake", false, { importEnabled: true });
+      const facts = await screen.findByRole("region", { name: "Facts for Sample: Backend engineer, payments platform" });
+      await click(within(facts).getByText("Import résumé or profile text"));
+      const form = within(facts).getByRole("form", { name: "Import text into Sample: Backend engineer, payments platform" });
+      type(within(form).getByLabelText(/^Pasted résumé or profile text/), "I led migration project CODEXXYZ. Delivery improved by 40% after CODEXXYZ ended.");
+      await click(within(form).getByRole("button", { name: "Extract facts to review" }));
+
+      expect((await within(facts).findAllByText("Imported, not yet yours")).length).toBeGreaterThan(0);
+      const confirmButtons = within(facts).getAllByRole("button", { name: /^Confirm/ });
+      await click(confirmButtons[confirmButtons.length - 1]);
+      expect(await within(facts).findByText("Imported from your text, confirmed")).toBeInTheDocument();
    });
 
 });

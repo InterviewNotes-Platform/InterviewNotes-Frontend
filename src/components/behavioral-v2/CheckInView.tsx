@@ -9,6 +9,8 @@ import { aiFailureMessage, type CaptureResult } from "@/lib/behavioral-v2/ai";
 import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import type { CheckInState, Graph } from "@/lib/behavioral-v2/types";
 import { CLAIM_KIND_LABEL, dateLabel, failureText, PANEL, SELECT } from "./ui";
+import { consentOutcomeMessage, useBehavioralConsent } from "./BehavioralConsentContext";
+import { PremiumBadge, PremiumLockedPanel, PricingLink } from "./PremiumGate";
 import type { GraphActions } from "./useBehavioralGraph";
 
 type Props = {
@@ -30,18 +32,21 @@ const isoDay = (value: string | null) => (value ? dateLabel(value.slice(0, 10)) 
  * answer in memory, asks for extraction, and chooses which extracted facts become suggested graph facts.
  */
 export function CheckInView({ graph, client, actions, answer, onAnswerChange, targetChoice, onTargetChoice }: Props) {
+   const consent = useBehavioralConsent();
    const [state, setState] = useState<CheckInState | null>(null);
+   const [locked, setLocked] = useState(false);
    const [loadError, setLoadError] = useState<string | null>(null);
    const [weekdayDraft, setWeekdayDraft] = useState(currentWeekday());
    const [cadenceDraft, setCadenceDraft] = useState<"off" | "weekly">("weekly");
    const [capture, setCapture] = useState<{ targetId: string; result: CaptureResult } | null>(null);
    const [picked, setPicked] = useState<Set<number>>(new Set());
    const [aiPending, setAiPending] = useState(false);
-   const [aiError, setAiError] = useState<string | null>(null);
+   const [aiError, setAiError] = useState<{ message: string; entitlement?: boolean } | null>(null);
    const [confirmingReset, setConfirmingReset] = useState(false);
 
    const applyState = useCallback((next: CheckInState) => {
       setState(next);
+      setLocked(false);
       setLoadError(null);
       if (next.preference) {
          setCadenceDraft(next.preference.cadence as "off" | "weekly");
@@ -52,7 +57,14 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
    const reload = async () => {
       const result = await client.getCheckIn();
       if (result.status === "ok") applyState(result.data);
-      else setLoadError(failureText(result));
+      else if (result.status === "entitlement") {
+         setState(null);
+         setLocked(true);
+         setLoadError(null);
+      } else {
+         setLocked(false);
+         setLoadError(failureText(result));
+      }
       return result;
    };
 
@@ -61,7 +73,14 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
       void client.getCheckIn().then((result) => {
          if (!live) return;
          if (result.status === "ok") applyState(result.data);
-         else setLoadError(failureText(result));
+         else if (result.status === "entitlement") {
+            setState(null);
+            setLocked(true);
+            setLoadError(null);
+         } else {
+            setLocked(false);
+            setLoadError(failureText(result));
+         }
       });
       return () => {
          live = false;
@@ -146,12 +165,28 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
       setAiPending(true);
       setAiError(null);
       try {
-         const result = await client.ai.capture({ experience_title: target?.title ?? "Your work", organization: target?.organization || null, text: answer });
+         const outcome = await consent.ask();
+         if (outcome !== "granted") {
+            setAiError({ message: consentOutcomeMessage(outcome) });
+            return;
+         }
+         let result = await client.ai.capture({ experience_title: target?.title ?? "Your work", organization: target?.organization || null, text: answer });
+         if (result.status === "failed" && result.code === "ai_consent_required" && consent.active) {
+            const again = await consent.ask();
+            if (again !== "granted") {
+               setAiError({ message: consentOutcomeMessage(again) });
+               return;
+            }
+            result = await client.ai.capture({ experience_title: target?.title ?? "Your work", organization: target?.organization || null, text: answer });
+         }
          if (result.status === "ok") {
             setCapture({ targetId: target?.id ?? "", result: result.data });
             setPicked(new Set());
          } else {
-            setAiError(result.status === "unauthenticated" ? "Your session has ended. Sign in again, then try again. Nothing was saved." : aiFailureMessage(result.code, "capture", result.info));
+            setAiError({
+               message: result.status === "unauthenticated" ? "Your session has ended. Sign in again, then try again. Nothing was saved." : aiFailureMessage(result.code, "capture", result.info),
+               entitlement: result.status === "failed" && result.code === "ai_not_entitled",
+            });
          }
       } finally {
          setAiPending(false);
@@ -202,6 +237,14 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
       }
    };
 
+   if (locked) {
+      return (
+         <PremiumLockedPanel
+            title="Weekly check-in"
+            description="Weekly reflection check-ins require Premium. Your timeline, story map, readiness, company plans, and export/delete remain available on Free."
+         />
+      );
+   }
    if (loadError) return <p role="alert">{loadError}</p>;
    if (!state) return <p role="status">Loading check-in…</p>;
 
@@ -211,11 +254,14 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
       return (
          <section className={`${PANEL} mx-auto max-w-2xl space-y-4`} aria-labelledby="bv2-checkin-setup">
             <div className="space-y-1">
-               <h3 id="bv2-checkin-setup" className="text-h4 font-semibold">
-                  Weekly check-in
-               </h3>
+               <div className="flex flex-wrap items-center gap-2">
+                  <h3 id="bv2-checkin-setup" className="text-h4 font-semibold">
+                     Weekly check-in
+                  </h3>
+                  <PremiumBadge />
+               </div>
                <p className="text-muted-foreground text-sm">
-                  A short in-app prompt helps you add what changed while it is fresh. There is no scheduler, email, push or background job.
+                  A short in-app prompt helps you add what changed while it is fresh. There is no scheduler, email, push or background job. Turning on weekly check-ins requires Premium; <PricingLink />.
                </p>
             </div>
             <Field label="Weekly prompt day" description="Server UTC. You can change or turn off the check-in at any time.">
@@ -239,9 +285,12 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
          <section className={`${PANEL} space-y-5`} aria-labelledby="bv2-checkin-main">
             <div className="flex flex-wrap items-start justify-between gap-3">
                <div className="space-y-1">
-                  <h3 id="bv2-checkin-main" className="text-h4 font-semibold">
-                     Weekly check-in
-                  </h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                     <h3 id="bv2-checkin-main" className="text-h4 font-semibold">
+                        Weekly check-in
+                     </h3>
+                     <PremiumBadge />
+                  </div>
                   <p className="text-muted-foreground text-sm">In-app only. The prompt and this answer box are not stored.</p>
                </div>
                <Badge variant={state.active ? "default" : "outline"}>{state.active ? "Open" : state.due ? "Ready" : preference.cadence === "off" ? "Off" : "Waiting"}</Badge>
@@ -290,8 +339,21 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
                      <span className="text-muted-foreground text-xs">Sends this answer with the selected experience title and organization to the capture action. Nothing is saved until you choose.</span>
                   </div>
                   {aiError ? (
-                     <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm">
-                        {aiError}
+                     <p
+                        role="alert"
+                        className={
+                           aiError.entitlement
+                              ? "rounded-lg border border-border bg-muted/40 p-3 text-sm"
+                              : "rounded-lg border border-destructive/40 p-3 text-sm"
+                        }
+                     >
+                        {aiError.message}
+                        {aiError.entitlement ? (
+                           <>
+                              {" "}
+                              <PricingLink />.
+                           </>
+                        ) : null}
                      </p>
                   ) : null}
 

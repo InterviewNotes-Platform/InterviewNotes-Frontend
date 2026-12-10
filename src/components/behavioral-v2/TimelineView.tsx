@@ -12,6 +12,8 @@ import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import { claimsOf, deletionImpact, isGrounded, storiesOfExperience, timeline } from "@/lib/behavioral-v2/derive";
 import { CLAIM_KINDS, EXPERIENCE_KINDS, IMPORT_SOURCES, type ClaimKind, type Experience, type ExperienceKind, type Graph, type ImportSource } from "@/lib/behavioral-v2/types";
 import { FactRow } from "./FactRow";
+import { consentOutcomeMessage, useBehavioralConsent } from "./BehavioralConsentContext";
+import { PremiumBadge, PricingLink } from "./PremiumGate";
 import type { GraphActions } from "./useBehavioralGraph";
 import { CLAIM_KIND_LABEL, EXPERIENCE_KIND_LABEL, PANEL, SELECT, monthLabel } from "./ui";
 
@@ -329,11 +331,25 @@ function ClaimForm({ experience, client, actions }: { experience: Experience; cl
 }
 
 function ImportForm({ experience, client, actions }: { experience: Experience; client: BehavioralClient; actions: GraphActions }) {
+   const consent = useBehavioralConsent();
    const [source, setSource] = useState<ImportSource>("resume_text");
    const [pasted, setPasted] = useState("");
    const [missing, setMissing] = useState<string[]>([]);
    const submit = async () => {
-      const result = await actions.run(() => client.createImport({ experience_id: experience.id, source, text: pasted.trim() }), "");
+      const outcome = await consent.ask();
+      if (outcome !== "granted") {
+         actions.announce("error", consentOutcomeMessage(outcome));
+         return;
+      }
+      let result = await actions.run(() => client.createImport({ experience_id: experience.id, source, text: pasted.trim() }), "");
+      if (result.status === "ai_error" && result.code === "ai_consent_required" && consent.active) {
+         const again = await consent.ask();
+         if (again !== "granted") {
+            actions.announce("error", consentOutcomeMessage(again));
+            return;
+         }
+         result = await actions.run(() => client.createImport({ experience_id: experience.id, source, text: pasted.trim() }), "");
+      }
       if (result.status !== "ok") return;
       const count = result.data.claims.length;
       setMissing(result.data.missing);
@@ -347,7 +363,10 @@ function ImportForm({ experience, client, actions }: { experience: Experience; c
    };
    return (
       <details className="rounded-lg border border-dashed border-border p-3">
-         <summary className="cursor-pointer text-sm font-medium">Import résumé or profile text</summary>
+         <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-sm font-medium">
+            <span>Import résumé or profile text</span>
+            <PremiumBadge />
+         </summary>
          <form
             className="mt-3 space-y-3"
             aria-label={`Import text into ${experience.title}`}
@@ -357,7 +376,7 @@ function ImportForm({ experience, client, actions }: { experience: Experience; c
             }}
          >
             <p className="text-muted-foreground text-sm">
-               Paste text you already have. It is processed once into facts to review. The full pasted text is not stored; extracted facts and their short excerpts stay unconfirmed until you decide. No upload, scraping or external collection.
+               Paste text you already have. It is processed once into facts to review. The full pasted text is not stored; extracted facts and their short excerpts stay unconfirmed until you decide. No upload, scraping or external collection. Requires Premium; <PricingLink />.
             </p>
             <div className="grid gap-3 md:grid-cols-[12rem_1fr]">
                <Field label="Text source">

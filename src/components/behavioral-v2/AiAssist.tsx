@@ -10,6 +10,8 @@ import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import { timeline } from "@/lib/behavioral-v2/derive";
 import type { Claim, Experience, Framework, Graph } from "@/lib/behavioral-v2/types";
 import type { GraphActions } from "./useBehavioralGraph";
+import { consentOutcomeMessage, useBehavioralConsent } from "./BehavioralConsentContext";
+import { PricingLink } from "./PremiumGate";
 import { CLAIM_KIND_LABEL, PANEL } from "./ui";
 
 type Action = Parameters<typeof aiFailureMessage>[1];
@@ -17,27 +19,59 @@ const MAX_CONTEXT = 20;
 
 /** The data on success; otherwise the user is told why, and that nothing was saved. */
 function useAiCall() {
+   const consent = useBehavioralConsent();
    const [pending, setPending] = useState(false);
    const [error, setError] = useState<string | null>(null);
+   const [entitlementError, setEntitlementError] = useState(false);
    async function call<T>(action: Action, send: () => Promise<AiResult<T>>): Promise<T | null> {
       setPending(true);
       setError(null);
+      setEntitlementError(false);
       try {
-         const result = await send();
+         const outcome = await consent.ask();
+         if (outcome !== "granted") {
+            setError(consentOutcomeMessage(outcome));
+            return null;
+         }
+         let result = await send();
+         if (result.status === "failed" && result.code === "ai_consent_required" && consent.active) {
+            const again = await consent.ask();
+            if (again !== "granted") {
+               setError(consentOutcomeMessage(again));
+               return null;
+            }
+            result = await send();
+         }
          if (result.status === "ok") return result.data;
+         setEntitlementError(result.status === "failed" && result.code === "ai_not_entitled");
          setError(result.status === "unauthenticated" ? "Your session has ended. Sign in again, then try again. Nothing was saved." : aiFailureMessage(result.code, action, result.info));
          return null;
       } finally {
          setPending(false);
       }
    }
-   return { pending, error, call, clear: () => setError(null) };
+   return {
+      pending,
+      error,
+      entitlementError,
+      call,
+      clear: () => {
+         setError(null);
+         setEntitlementError(false);
+      },
+   };
 }
 
-function AiError({ message }: { message: string | null }) {
+function AiError({ message, entitlement = false }: { message: string | null; entitlement?: boolean }) {
    return message ? (
-      <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm">
+      <p role="alert" className={entitlement ? "rounded-lg border border-border bg-muted/40 p-3 text-sm" : "rounded-lg border border-destructive/40 p-3 text-sm"}>
          {message}
+         {entitlement ? (
+            <>
+               {" "}
+               <PricingLink />.
+            </>
+         ) : null}
       </p>
    ) : null;
 }
@@ -132,7 +166,7 @@ export function CaptureAssist({
                {confidential ? "AI help is off for confidential notes." : "Sends the notes above with this experience's title and organization. Nothing is saved until you choose."}
             </span>
          </div>
-         <AiError message={ai.error} />
+         <AiError message={ai.error} entitlement={ai.entitlementError} />
          {result && !confidential ? (
             <section aria-labelledby={heading} className={`${PANEL} space-y-3`}>
                <h4 id={heading} className="font-semibold">
@@ -277,7 +311,7 @@ export function StoryDraftAssist({ graph, client, actions, onCreated, onCancel }
                </Button>
             </div>
          )}
-         <AiError message={ai.error} />
+         <AiError message={ai.error} entitlement={ai.entitlementError} />
          {draft ? (
             <div className="space-y-3 border-t border-border pt-4" aria-live="polite">
                <p className="text-sm">

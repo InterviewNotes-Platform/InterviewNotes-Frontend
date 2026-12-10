@@ -23,4 +23,13 @@ describe("failureText", () => {
    it("keeps ordinary field failures generic", () => {
       expect(failureText({ status: "invalid", fields: [{ field: "title", reason: "required" }] })).toBe("Not saved: title is required.");
    });
+
+   it("maps coded AI errors to exact user-facing messages instead of generic save failures", () => {
+      expect(failureText({ status: "ai_error", code: "ai_consent_required" })).toMatch(/needs your consent first/i);
+      expect(failureText({ status: "ai_error", code: "ai_disabled" })).toMatch(/isn't available for your account/i);
+      expect(failureText({ status: "ai_error", code: "ai_input_too_large" })).toMatch(/too long for AI help/i);
+      expect(failureText({ status: "ai_error", code: "ai_quota_exhausted", info: { window: "month" } })).toMatch(/this month's AI help/i);
+      expect(failureText({ status: "ai_error", code: "ai_busy", info: { retryAfterSeconds: 20 } })).toMatch(/about 20 seconds/i);
+      expect(failureText({ status: "ai_error", code: "ai_unavailable" })).toMatch(/unavailable right now/i);
+   });
 });

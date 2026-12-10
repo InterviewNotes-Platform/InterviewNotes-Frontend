@@ -467,7 +467,7 @@ function Mappings({ story, graph, client, actions, competencies }: Pick<Props, "
                   {facts.length ? `For ${FRAMEWORK_LABELS[framework]}, the framework chosen below. Reads only this story's confirmed facts; suggestions are saved unaccepted.` : "Link a confirmed fact first; AI reads confirmed facts only."}
                </span>
             </div>
-            <AiError message={assist.error} />
+            <AiError message={assist.error} entitlement={assist.entitlementError} />
             <Missing heading="Missing for a mapping" items={assist.missing} />
          </div>
          <form

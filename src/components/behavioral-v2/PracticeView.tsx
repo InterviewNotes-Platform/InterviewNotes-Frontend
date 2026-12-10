@@ -9,6 +9,8 @@ import { aiFailureMessage, type MockDebriefResult } from "@/lib/behavioral-v2/ai
 import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import type { Graph, PracticeSession, PracticeTurn, QuestionOption } from "@/lib/behavioral-v2/types";
 import { CLAIM_KIND_LABEL, PANEL, SELECT, failureText } from "./ui";
+import { consentOutcomeMessage, useBehavioralConsent } from "./BehavioralConsentContext";
+import { PremiumBadge, PremiumLockedPanel, PricingLink } from "./PremiumGate";
 import { VoiceRecorder } from "./VoiceRecorder";
 import { clearAnswerDraft, clearAnswerDrafts, readAnswerDraft, writeAnswerDraft } from "./practiceDrafts";
 import type { GraphActions } from "./useBehavioralGraph";
@@ -35,6 +37,7 @@ function writeSessionParam(id: string | null) {
 /** Mock practice: transcript text only, explicit feedback generation, and fact post-back only as suggestions. */
 export function PracticeView({ graph, client, actions, questions, voiceEnabled = false, initialSessionId = null }: Props) {
    const [sessions, setSessions] = useState<PracticeSession[] | null>(null);
+   const [locked, setLocked] = useState(false);
    const [loadError, setLoadError] = useState<string | null>(null);
    const [selectedId, setSelectedId] = useState<string | null>(() => (typeof window === "undefined" ? initialSessionId ?? null : new URLSearchParams(window.location.search).get(SESSION_PARAM)));
    const [missionId, setMissionId] = useState("");
@@ -45,8 +48,18 @@ export function PracticeView({ graph, client, actions, questions, voiceEnabled =
       let live = true;
       void client.listPracticeSessions().then((result) => {
          if (!live) return;
-         if (result.status === "ok") setSessions(result.data);
-         else setLoadError(failureText(result));
+         if (result.status === "ok") {
+            setSessions(result.data);
+            setLocked(false);
+            setLoadError(null);
+         } else if (result.status === "entitlement") {
+            setSessions(null);
+            setLocked(true);
+            setLoadError(null);
+         } else {
+            setLocked(false);
+            setLoadError(failureText(result));
+         }
       });
       return () => {
          live = false;
@@ -64,7 +77,14 @@ export function PracticeView({ graph, client, actions, questions, voiceEnabled =
    };
    const replace = (row: PracticeSession) => setSessions((rows) => rows?.map((session) => (session.id === row.id ? row : session)) ?? [row]);
    const create = async () => {
-      const result = await actions.run(() => client.createPracticeSession({ mission_id: missionId || null, mode, turns: [] }), mode === "voice" ? "Voice mock started. No audio has been recorded." : "Text mock started. No audio is involved.");
+      const result = await actions.run(
+         () => client.createPracticeSession({ mission_id: missionId || null, mode: voiceEnabled ? mode : "text", turns: [] }),
+         voiceEnabled
+            ? mode === "voice"
+               ? "Voice mock started. No audio has been recorded."
+               : "Text mock started. No audio is involved."
+            : "Text mock started.",
+      );
       if (result.status === "ok") {
          setSessions((rows) => [result.data, ...(rows ?? [])]);
          selectSession(result.data.id);
@@ -72,6 +92,14 @@ export function PracticeView({ graph, client, actions, questions, voiceEnabled =
       }
    };
 
+   if (locked) {
+      return (
+         <PremiumLockedPanel
+            title="Text mock practice"
+            description="Starting text mock sessions and requesting AI debriefs require Premium. Your timeline, story map, readiness, company plans, and export/delete remain available on Free."
+         />
+      );
+   }
    if (loadError) return <p role="alert">{loadError}</p>;
    if (!sessions) return <p role="status">Loading text mock sessions…</p>;
 
@@ -79,11 +107,14 @@ export function PracticeView({ graph, client, actions, questions, voiceEnabled =
       <div className="space-y-6">
          <section className={`${PANEL} space-y-4`} aria-labelledby="bv2-practice-start">
             <div className="space-y-1">
-               <h3 id="bv2-practice-start" className="text-h4 font-semibold">
-                  Start a mock session
-               </h3>
+               <div className="flex flex-wrap items-center gap-2">
+                  <h3 id="bv2-practice-start" className="text-h4 font-semibold">
+                     Start a mock session
+                  </h3>
+                  <PremiumBadge />
+               </div>
                <p className="text-muted-foreground text-sm">
-                  Answer one prompt at a time. Only the prompt snapshot and answer text you deliberately add are stored; raw audio is never stored. Feedback is generated only when you ask.
+                  Answer one prompt at a time. Only the prompt snapshot and answer text you deliberately add are stored{voiceEnabled ? "; raw audio is never stored" : ""}. Feedback is generated only when you ask. Starting new sessions and AI debriefs require Premium; any saved transcripts stay readable and deletable on Free. <PricingLink />.
                </p>
             </div>
             <div className={`grid gap-3 sm:items-end ${voiceEnabled ? "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]" : "sm:grid-cols-[minmax(0,1fr)_auto]"}`}>
@@ -136,7 +167,11 @@ export function PracticeView({ graph, client, actions, questions, voiceEnabled =
          ) : (
             <div className={`${PANEL} space-y-2`}>
                <h3 className="text-h4 font-semibold">No mock sessions yet</h3>
-               <p className="text-muted-foreground text-sm">Start one above, answer in your own words or—when voice is enabled—record then edit a fake transcript, then ask for a debrief. Facts in the debrief never become confirmed automatically.</p>
+               <p className="text-muted-foreground text-sm">
+                  {voiceEnabled
+                     ? "Start one above, answer in your own words or—when voice is enabled—record then edit a fake transcript, then ask for a debrief. Facts in the debrief never become confirmed automatically."
+                     : "Start one above, answer in your own words, then ask for a debrief. Facts in the debrief never become confirmed automatically."}
+               </p>
             </div>
          )}
       </div>
@@ -196,8 +231,9 @@ function SessionDetail({
    const [questionKey, setQuestionKey] = useState(storedDraft?.questionKey ?? "custom");
    const [prompt, setPrompt] = useState(storedDraft?.prompt ?? "");
    const [answer, setAnswer] = useState(storedDraft?.answer ?? "");
+   const consent = useBehavioralConsent();
    const [draft, setDraft] = useState<MockDebriefResult | null>(null);
-   const [aiError, setAiError] = useState<string | null>(null);
+   const [aiError, setAiError] = useState<{ message: string; entitlement?: boolean } | null>(null);
    const [aiPending, setAiPending] = useState(false);
    const [experienceId, setExperienceId] = useState("");
    const [confirmDelete, setConfirmDelete] = useState(false);
@@ -274,7 +310,20 @@ function SessionDetail({
       setAiError(null);
       const replayed = session.debrief?.turns_covered === session.turns.length;
       try {
-         const result = await client.ai.mockDebrief({ turns: session.turns, session_id: session.id });
+         const outcome = await consent.ask();
+         if (outcome !== "granted") {
+            setAiError({ message: consentOutcomeMessage(outcome) });
+            return;
+         }
+         let result = await client.ai.mockDebrief({ turns: session.turns, session_id: session.id });
+         if (result.status === "failed" && result.code === "ai_consent_required" && consent.active) {
+            const again = await consent.ask();
+            if (again !== "granted") {
+               setAiError({ message: consentOutcomeMessage(again) });
+               return;
+            }
+            result = await client.ai.mockDebrief({ turns: session.turns, session_id: session.id });
+         }
          if (result.status === "ok") {
             const fresh = await client.getPracticeSession(session.id);
             if (fresh.status === "ok") {
@@ -283,7 +332,7 @@ function SessionDetail({
                if (sameTranscript) setDraft(replayed ? null : result.data);
                else {
                   setDraft(null);
-                  setAiError("This session changed while feedback was written, so that feedback was discarded. Review the transcript, then ask again.");
+                  setAiError({ message: "This session changed while feedback was written, so that feedback was discarded. Review the transcript, then ask again." });
                }
             } else {
                setDraft(result.data);
@@ -297,7 +346,7 @@ function SessionDetail({
                     : result.status === "unauthenticated"
                       ? "Your session has ended. Sign in again, then try again. Nothing was saved."
                       : aiFailureMessage(result.status === "failed" ? result.code : null, "debrief", result.status === "failed" ? result.info : undefined);
-            setAiError(message);
+            setAiError({ message, entitlement: result.status === "failed" && result.code === "ai_not_entitled" });
          }
       } finally {
          setAiPending(false);
@@ -393,7 +442,15 @@ function SessionDetail({
                {session.mode === "voice" && voiceEnabled ? (
                   <VoiceRecorder client={client} sessionId={session.id} disabled={actions.busy || aiPending} onTranscript={(transcript) => setAnswer((current) => (current ? `${current}\n\n${transcript}` : transcript))} />
                ) : null}
-               <Field label="Your answer" description="Up to 10,000 characters. Type directly, or edit a fake voice transcript before adding it. Once added, this turn is append-only." required>
+               <Field
+                  label="Your answer"
+                  description={
+                     session.mode === "voice" && voiceEnabled
+                        ? "Up to 10,000 characters. Type directly, or edit a fake voice transcript before adding it. Once added, this turn is append-only."
+                        : "Up to 10,000 characters. Once added, this turn is append-only."
+                  }
+                  required
+               >
                   <Textarea rows={7} maxLength={10000} value={answer} onChange={(event) => setAnswer(event.target.value)} placeholder="Answer in your own words" />
                </Field>
                <Button type="button" disabled={!canAdd} onClick={() => void append()}>
@@ -417,7 +474,24 @@ function SessionDetail({
                   {aiPending ? "Writing…" : debriefCurrent ? "Feedback up to date" : draft || session.debrief ? "Refresh feedback" : "Get feedback"}
                </Button>
             </div>
-            {aiError ? <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm">{aiError}</p> : null}
+            {aiError ? (
+               <p
+                  role="alert"
+                  className={
+                     aiError.entitlement
+                        ? "rounded-lg border border-border bg-muted/40 p-3 text-sm"
+                        : "rounded-lg border border-destructive/40 p-3 text-sm"
+                  }
+               >
+                  {aiError.message}
+                  {aiError.entitlement ? (
+                     <>
+                        {" "}
+                        <PricingLink />.
+                     </>
+                  ) : null}
+               </p>
+            ) : null}
             {session.debrief ? <Feedback strengths={session.debrief.strengths} missing={session.debrief.missing} title="Saved feedback" /> : null}
             {draft ? (
                <div className="space-y-4 rounded-xl border border-border p-3">
