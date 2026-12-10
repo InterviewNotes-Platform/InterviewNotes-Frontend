@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { PremiumMark } from "./EntryRow";
 
 const trackHref = (track: CatalogTrack) => catalogEntryHref({ ...track, type: "track" });
-const CRUMB_LINK = "min-w-0 truncate font-medium text-foreground transition-micro hover:text-primary";
+const CRUMB_LINK = "min-w-0 truncate text-muted-foreground transition-micro hover:text-foreground";
 
 /** Home Track and module above the title: navigation context, not part of the item's URL. */
 export function TrackBreadcrumb({ placement }: { placement: TrackPlacement }) {
@@ -55,16 +55,16 @@ export function LessonBreadcrumb({
    const href = trackHref(placement.track);
    const moduleHref = moduleLocation(placement.track, placement.module);
    return (
-      <div className="mb-6 text-supporting text-muted-foreground">
+      <div className="mb-5 space-y-1.5 text-supporting text-muted-foreground">
          <nav aria-label="Breadcrumb">
             <ol className="m-0 flex min-w-0 list-none items-center gap-2 p-0">
                <li className="shrink-0">
-                  <Link href={TRACKS_INDEX_HREF} prefetch={false} className="font-medium text-foreground transition-micro hover:text-primary">
+                  <Link href={TRACKS_INDEX_HREF} prefetch={false} className="text-muted-foreground transition-micro hover:text-foreground">
                      Tracks
                   </Link>
                </li>
                <li className="flex min-w-0 items-center gap-2">
-                  <span aria-hidden="true">/</span>
+                  <span aria-hidden="true" className="text-muted-foreground/60">/</span>
                   {href ? (
                      <Link href={href} prefetch={false} className={CRUMB_LINK}>
                         {placement.track.title}
@@ -74,7 +74,7 @@ export function LessonBreadcrumb({
                   )}
                </li>
                <li className="flex min-w-0 items-center gap-2">
-                  <span aria-hidden="true">/</span>
+                  <span aria-hidden="true" className="text-muted-foreground/60">/</span>
                   {moduleHref ? (
                      <Link href={moduleHref} prefetch={false} className={CRUMB_LINK}>
                         {placement.module.title}

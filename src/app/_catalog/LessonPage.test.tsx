@@ -153,6 +153,7 @@ describe("a Lesson's orientation", () => {
       const position = screen.getByText("Module 1 of 1 · Lesson 2 of 3");
       expect(position).not.toHaveTextContent(/complet|continue|resume|progress/i);
       expect(position.previousElementSibling).toBe(crumbs);
+      expect(document.querySelector(".lesson-kicker")).toBeNull();
    });
 
    it("shows no Module location, position or invented metadata when the Track does not place the Lesson", async () => {
@@ -160,6 +161,7 @@ describe("a Lesson's orientation", () => {
       await show();
       expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).not.toBeInTheDocument();
       expect(screen.queryByText(/Module \d+ of/)).not.toBeInTheDocument();
+      expect(document.querySelector(".lesson-kicker")).toHaveTextContent(/^Lesson$/);
       expect(heading("Synthetic Lesson", 1)).toBeInTheDocument();
    });
 
