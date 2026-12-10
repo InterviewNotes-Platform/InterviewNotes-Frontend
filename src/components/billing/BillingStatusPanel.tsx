@@ -378,9 +378,13 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
             <section aria-labelledby="payment-recovery" data-payment-recovery="past_due" className="flex flex-col gap-2 rounded-lg border border-destructive/40 bg-surface p-5">
                <h2 id="payment-recovery" className="m-0 text-subsection text-foreground">Failed-payment recovery</h2>
                <p className="m-0 text-body text-pretty text-muted-foreground">
-                  {graceUntil
-                     ? `Your access stays available through the grace period ending ${graceUntil}. Open Manage billing below to update your payment method in the hosted portal before the grace period closes.`
-                     : "Open Manage billing below to update your payment method in the hosted portal."}
+                  {hasPortalHistory(status) && status.purchase_enabled
+                     ? graceUntil
+                        ? `Your access stays available through the grace period ending ${graceUntil}. Open Manage billing below to update your payment method in the hosted portal before the grace period closes.`
+                        : "Open Manage billing below to update your payment method in the hosted portal."
+                     : graceUntil
+                        ? `Your access stays available through the grace period ending ${graceUntil}. Billing management is currently disabled; use Contact billing support below before the grace period closes.`
+                        : "Billing management is currently disabled; use Contact billing support below for help updating your payment method."}
                </p>
             </section>
          )}
