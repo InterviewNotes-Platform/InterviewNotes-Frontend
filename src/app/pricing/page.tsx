@@ -52,6 +52,36 @@ export default function PricingPage() {
                      </p>
                      <ComparisonTable />
                   </section>
+
+                  <section aria-labelledby="commercial-terms-heading" className="flex flex-col gap-4">
+                     <h2 id="commercial-terms-heading" className="m-0 text-section">Before you buy: access, renewals, and billing</h2>
+                     <dl className="m-0 grid gap-4 rounded-xl border border-border bg-surface p-6 md:grid-cols-2">
+                        <div>
+                           <dt className="text-supporting font-semibold text-foreground">Launch scope &amp; future AI</dt>
+                           <dd className="m-0 mt-1 text-supporting text-pretty text-muted-foreground">
+                              Free covers public technical content, Premium previews, selected self-guided practice, and behavioral story memory. Premium unlocks all content marked Premium and all supported self-guided practice. AI interview allowances, advanced evaluation, and limited voice appear only after release acceptance.
+                           </dd>
+                        </div>
+                        <div>
+                           <dt className="text-supporting font-semibold text-foreground">Duration &amp; renewal</dt>
+                           <dd className="m-0 mt-1 text-supporting text-pretty text-muted-foreground">
+                              Annual bills $50 USD every 12 months automatically until canceled. 3-year is $100 USD once for 36 months and does not renew. Lifetime is $150 USD once for permanent access and does not renew.
+                           </dd>
+                        </div>
+                        <div>
+                           <dt className="text-supporting font-semibold text-foreground">Cancellation &amp; upgrades</dt>
+                           <dd className="m-0 mt-1 text-supporting text-pretty text-muted-foreground">
+                              Cancel Annual renewal anytime in Account Billing; access continues through the end of the paid period, and you can resume before then. Existing Annual or 3-year customers can move to a longer plan at full price from Account Billing without proration.
+                           </dd>
+                        </div>
+                        <div>
+                           <dt className="text-supporting font-semibold text-foreground">Duplicate protection &amp; billing support</dt>
+                           <dd className="m-0 mt-1 text-supporting text-pretty text-muted-foreground">
+                              Accounts with active or confirming Premium access cannot start a second overlapping checkout. Manage renewals, payment recovery, and invoice history in Account Billing, or write to support@interviewnotes.io for billing questions.
+                           </dd>
+                        </div>
+                     </dl>
+                  </section>
                </div>
             </PageContainer>
             <Footer />

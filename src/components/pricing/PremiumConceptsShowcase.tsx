@@ -104,16 +104,19 @@ export function PremiumConceptsShowcase({ initialConcept, apiUrl, purchaseOn, cl
       <div className="mx-auto flex max-w-5xl flex-col gap-10">
          <header className="flex flex-col gap-4 border-b border-border pb-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
-               <p className="m-0 text-xs font-semibold tracking-[0.12em] text-premium uppercase">Premium Concepts</p>
+               <div className="flex flex-wrap items-center gap-2.5">
+                  <p className="m-0 text-xs font-semibold tracking-[0.12em] text-premium uppercase">Premium Concepts</p>
+                  <Badge variant="outline">Review-only concept surface</Badge>
+               </div>
                <div className="flex flex-wrap items-center gap-4 text-supporting">
-                  <Link href={PRICING_HREF} className="font-medium text-foreground underline underline-offset-4">Standard Pricing</Link>
+                  <Link href={PRICING_HREF} className="font-medium text-foreground underline underline-offset-4">Production Pricing</Link>
                   <Link href="/account/billing" className="font-medium text-foreground underline underline-offset-4">Account Billing</Link>
                </div>
             </div>
             <div className="max-w-3xl">
                <h1 className="m-0 text-title text-balance">Explore four interactive Premium experiences</h1>
                <p className="mt-3 mb-0 text-body text-pretty text-muted-foreground">
-                  Every concept uses the approved USD pricing (Annual $50/year, 3-year $100 one-time, Lifetime $150 one-time), honest launch availability, and the live checkout and account-billing flow.
+                  Review-only concepts gated off in production; the single public commercial experience lives at Pricing. Every concept uses the approved USD plans (Annual $50/year, 3-year $100 one-time, Lifetime $150 one-time), honest launch availability, and the live checkout and account-billing flow.
                </p>
             </div>
             <div role="tablist" aria-label="Premium page concepts" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
