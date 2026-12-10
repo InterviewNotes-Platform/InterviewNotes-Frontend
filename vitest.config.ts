@@ -12,6 +12,8 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
+    // See src/test/setup.ts: heavy render tests exceeded 5 s only when the machine was saturated (load average ~28).
+    testTimeout: 20_000,
     include: ["src/**/*.test.{ts,tsx}", "tests/leak/**/*.test.ts", "tests/release/**/*.test.ts"],
   },
 });
