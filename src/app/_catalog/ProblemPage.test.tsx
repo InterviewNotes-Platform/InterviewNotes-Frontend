@@ -821,7 +821,7 @@ describe("page-level reveal state (S-RVL-6 … S-RVL-10, S-AX-4, S-AX-5, S-PST-1
             window.history.pushState(null, "", "#deep-two");
             navigation.dispatchEvent(new Event("currententrychange"));
             await waitFor(() => expect(opened()).toContain("Show reference: Deep dive: caching"));
-            expect(document.getElementById("deep-two")).toHaveFocus();
+            await waitFor(() => expect(document.getElementById("deep-two")).toHaveFocus());
          } finally {
             Reflect.deleteProperty(window, "navigation");
          }
