@@ -62,6 +62,38 @@ describe("Behavioral V2 client over the fake", () => {
       expect(await otherDenial.listImports()).toEqual({ status: "unavailable", cause: "upstream" });
    });
 
+   it("maps exact coded AI errors on import while keeping uncoded responses as upstream failures", async () => {
+      const runWith = (status: number, body: unknown, headers: Record<string, string> = { "Content-Type": "application/json" }) =>
+         createBehavioralClient({
+            baseUrl: "https://api.test",
+            getAccessToken: async () => "t",
+            fetch: async () => new Response(body === null ? null : JSON.stringify(body), { status, headers }),
+         }).createImport({ experience_id: "exp-1", source: "resume_text", text: "Led payment migration." });
+
+      expect(await runWith(403, { code: "ai_consent_required", required_version: "2026-11-01" })).toEqual({
+         status: "ai_error",
+         code: "ai_consent_required",
+         info: { requiredVersion: "2026-11-01" },
+      });
+      expect(await runWith(403, { code: "ai_disabled" })).toEqual({ status: "ai_error", code: "ai_disabled" });
+      expect(await runWith(413, { code: "ai_input_too_large" })).toEqual({ status: "ai_error", code: "ai_input_too_large" });
+      expect(await runWith(429, { code: "ai_quota_exhausted", window: "day" })).toEqual({
+         status: "ai_error",
+         code: "ai_quota_exhausted",
+         info: { window: "day" },
+      });
+      expect(await runWith(429, { code: "ai_busy", retry_after_seconds: 15 })).toEqual({
+         status: "ai_error",
+         code: "ai_busy",
+         info: { retryAfterSeconds: 15 },
+      });
+      expect(await runWith(503, { code: "ai_unavailable" })).toEqual({ status: "ai_error", code: "ai_unavailable" });
+
+      expect(await runWith(403, null, {})).toEqual({ status: "unavailable", cause: "upstream" });
+      expect(await runWith(429, { code: "rate_limited" })).toEqual({ status: "unavailable", cause: "upstream" });
+      expect(await runWith(503, { code: "maintenance" })).toEqual({ status: "unavailable", cause: "upstream" });
+   });
+
    it("accepts a pre-missions API graph as having no company plans", async () => {
       const legacy: Partial<typeof graphOutSample> = structuredClone(graphOutSample);
       delete legacy.missions;

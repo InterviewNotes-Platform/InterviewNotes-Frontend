@@ -9,6 +9,8 @@ import { aiFailureMessage, type JdFitResult } from "@/lib/behavioral-v2/ai";
 import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import type { Competency, Graph } from "@/lib/behavioral-v2/types";
 import { cn } from "@/lib/utils";
+import { consentOutcomeMessage, useBehavioralConsent } from "./BehavioralConsentContext";
+import { PremiumBadge, PricingLink } from "./PremiumGate";
 import { PANEL } from "./ui";
 
 const MAX_JD_CHARS = 20_000;
@@ -31,9 +33,10 @@ type Props = {
  * export. Coverage words are server-derived preparation states, never a score of the person or the employer.
  */
 export function RoleFitPanel({ graph, client, competencies, onFindStories, onOpenStory }: Props) {
+   const consent = useBehavioralConsent();
    const [text, setText] = useState("");
    const [pending, setPending] = useState(false);
-   const [error, setError] = useState<string | null>(null);
+   const [error, setError] = useState<{ message: string; entitlement?: boolean } | null>(null);
    const [result, setResult] = useState<JdFitResult | null>(null);
    const labels = new Map(competencies.filter((c) => c.framework === "general").map((c) => [c.id, c]));
 
@@ -43,11 +46,29 @@ export function RoleFitPanel({ graph, client, competencies, onFindStories, onOpe
       setPending(true);
       setError(null);
       try {
-         const answer = await client.ai.jdFit({ text });
+         const outcome = await consent.ask();
+         if (outcome !== "granted") {
+            setResult(null);
+            setError({ message: consentOutcomeMessage(outcome) });
+            return;
+         }
+         let answer = await client.ai.jdFit({ text });
+         if (answer.status === "failed" && answer.code === "ai_consent_required" && consent.active) {
+            const again = await consent.ask();
+            if (again !== "granted") {
+               setResult(null);
+               setError({ message: consentOutcomeMessage(again) });
+               return;
+            }
+            answer = await client.ai.jdFit({ text });
+         }
          if (answer.status === "ok") setResult(answer.data);
          else {
             setResult(null);
-            setError(answer.status === "unauthenticated" ? "Your session has ended. Sign in again, then try again. Nothing was saved." : aiFailureMessage(answer.code, "fit", answer.info));
+            setError({
+               message: answer.status === "unauthenticated" ? "Your session has ended. Sign in again, then try again. Nothing was saved." : aiFailureMessage(answer.code, "fit", answer.info),
+               entitlement: answer.status === "failed" && answer.code === "ai_not_entitled",
+            });
          }
       } finally {
          setPending(false);
@@ -57,11 +78,14 @@ export function RoleFitPanel({ graph, client, competencies, onFindStories, onOpe
    return (
       <section aria-labelledby="bv2-jd-fit" className={`${PANEL} space-y-4`}>
          <div className="space-y-1">
-            <h3 id="bv2-jd-fit" className="text-h4 font-semibold">
-               Check a job description
-            </h3>
+            <div className="flex flex-wrap items-center gap-2">
+               <h3 id="bv2-jd-fit" className="text-h4 font-semibold">
+                  Check a job description
+               </h3>
+               <PremiumBadge />
+            </div>
             <p className="text-muted-foreground text-sm">
-               Paste text you already have. It is checked once and never saved; no link is fetched and no employer or job board is contacted.
+               Paste text you already have. It is checked once and never saved; no link is fetched and no employer or job board is contacted. Requires Premium; <PricingLink />.
             </p>
          </div>
          <form className="space-y-3" onSubmit={(event) => void submit(event)}>
@@ -86,8 +110,21 @@ export function RoleFitPanel({ graph, client, competencies, onFindStories, onOpe
             </div>
          </form>
          {error ? (
-            <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm">
-               {error}
+            <p
+               role="alert"
+               className={
+                  error.entitlement
+                     ? "rounded-lg border border-border bg-muted/40 p-3 text-sm"
+                     : "rounded-lg border border-destructive/40 p-3 text-sm"
+               }
+            >
+               {error.message}
+               {error.entitlement ? (
+                  <>
+                     {" "}
+                     <PricingLink />.
+                  </>
+               ) : null}
             </p>
          ) : null}
          {result ? (

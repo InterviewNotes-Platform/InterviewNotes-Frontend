@@ -108,7 +108,7 @@ export function isJdFitResult(v: unknown): v is JdFitResult {
    return isRecord(v) && onlyKeys(v, ["competencies", "missing"]) && isList(v.competencies, 10, isJdFitCompetency) && isList(v.missing, 10, isGap);
 }
 
-function errorInfo(p: Record<string, unknown>, retryAfter: string | null): AiErrorInfo | undefined {
+export function readAiErrorInfo(p: Record<string, unknown>, retryAfter: string | null): AiErrorInfo | undefined {
    const info: AiErrorInfo = {};
    if (p.window === "day" || p.window === "month") info.window = p.window;
    if (typeof p.resets_at === "string" && !Number.isNaN(Date.parse(p.resets_at))) info.resetsAt = p.resets_at;
@@ -156,7 +156,7 @@ export function createBehavioralAiClient(config: PrepClientConfig) {
          }
          if (!response.ok) {
             const code = isRecord(payload) && typeof payload.code === "string" ? payload.code : null;
-            const info = isRecord(payload) ? errorInfo(payload, response.headers.get("Retry-After")) : undefined;
+            const info = isRecord(payload) ? readAiErrorInfo(payload, response.headers.get("Retry-After")) : undefined;
             return { status: "failed", code, cause: "upstream", ...(info && { info }) };
          }
          return isRecord(payload) && onlyKeys(payload, ["action", "result"]) && payload.action === action && isResult(payload.result)
