@@ -18,7 +18,7 @@ test.describe("Production /pricing (purchase-on, existing Premium account)", () 
       expect(scripted.ok()).toBe(true);
       await page.goto("/pricing");
 
-      await expect(page.locator('[data-account-entitlement="active"]')).toContainText("Your account already has Premium");
+      await expect(page.locator('[data-account-entitlement="active"]')).toContainText("Annual · Active");
       await expect(page.locator('[data-account-entitlement="active"]')).toContainText(/already have an active Annual subscription/);
       await expect(page.getByRole("heading", { level: 2, name: "Before you buy: access, renewals, and billing" })).toBeVisible();
    });
@@ -28,7 +28,7 @@ test.describe("Premium concepts (purchase-on, Free account)", () => {
    test.use({ baseURL: PURCHASE_ORIGIN, identity: "unentitled" });
 
    test.beforeEach(async ({ request }) => {
-      const scripted = await request.put(`${PURCHASE_BILLING_API_ORIGIN}/__billing?status=free&scope=unentitled`);
+      const scripted = await request.put(`${PURCHASE_BILLING_API_ORIGIN}/__billing?status=none&scope=unentitled`);
       expect(scripted.ok()).toBe(true);
    });
 
