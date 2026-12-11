@@ -77,6 +77,12 @@ describe("CatalogBody inline math", () => {
       expect(container.querySelector("code")).toBeNull();
    });
 
+   it("typesets consecutive TeX expressions whose quote marks would otherwise form Markdown code", () => {
+      const { container } = renderText("Compare \\(\\text{``one''}\\) with \\(\\text{``two''}\\).");
+      expect(container.querySelectorAll(".katex")).toHaveLength(2);
+      expect(container.querySelector("code")).toBeNull();
+   });
+
    it("keeps later heading anchors on their source lines after multiline math", () => {
       render(
          <CatalogBody

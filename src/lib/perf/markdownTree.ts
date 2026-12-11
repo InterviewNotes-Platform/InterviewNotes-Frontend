@@ -34,20 +34,24 @@ function contains(node: Root | Nodes, position: number): boolean {
 }
 
 /** Whether a source position is inside Markdown syntax whose contents must remain literal. */
-function isLiteralPosition(node: Root | Nodes, position: number): boolean {
+function isLiteralPosition(node: Root | Nodes, position: number, mathSpans: [number, number][]): boolean {
    if (!contains(node, position)) return false;
+   const range = rangeOf(node);
+   // A code span reported inside already-accepted math is an artifact of Markdown seeing TeX quote backticks;
+   // the math source is atomic, so it cannot open Markdown syntax.
+   if (range !== null && mathSpans.some(([start, end]) => range[0] >= start && range[0] < end)) return false;
    if (LITERAL_TYPES.has(node.type)) return true;
    if ((node.type === "link" || node.type === "image") && !childrenOf(node).some((child) => contains(child, position))) return true;
-   return childrenOf(node).some((child) => isLiteralPosition(child, position));
+   return childrenOf(node).some((child) => isLiteralPosition(child, position, mathSpans));
 }
 
-function findMath(text: string, protectedOpener: (start: number) => boolean): MathCandidate[] {
+function findMath(text: string, accept: (candidate: MathCandidate) => boolean): MathCandidate[] {
    const found: MathCandidate[] = [];
    let at = 0;
    while (at < text.length) {
       const start = text.indexOf("\\(", at);
       if (start === -1) return found;
-      if (text[start - 1] === "\\" || !protectedOpener(start)) {
+      if (text[start - 1] === "\\") {
          at = start + 2;
          continue;
       }
@@ -57,7 +61,12 @@ function findMath(text: string, protectedOpener: (start: number) => boolean): Ma
          at = start + 2;
          continue;
       }
-      found.push({ start, end: close + 2, source: text.slice(start + 2, close) });
+      const candidate = { start, end: close + 2, source: text.slice(start + 2, close) };
+      if (!accept(candidate)) {
+         at = start + 2;
+         continue;
+      }
+      found.push(candidate);
       at = close + 2;
    }
    return found;
@@ -73,7 +82,12 @@ function findMath(text: string, protectedOpener: (start: number) => boolean): Ma
 export function protectInlineMath(text: string): string {
    if (!text.includes("\\(")) return text;
    const tree = parser.parse(text) as unknown as Root;
-   const candidates = findMath(text, (start) => !isLiteralPosition(tree, start));
+   const mathSpans: [number, number][] = [];
+   const candidates = findMath(text, (candidate) => {
+      if (isLiteralPosition(tree, candidate.start, mathSpans)) return false;
+      mathSpans.push([candidate.start, candidate.end]);
+      return true;
+   });
    let out = text;
    for (const { start, end, source } of candidates.reverse()) {
       // Keep source line numbers stable; the zero-width character stops a padding line becoming a blank line.
