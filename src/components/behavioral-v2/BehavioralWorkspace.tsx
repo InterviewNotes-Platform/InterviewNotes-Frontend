@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { createConsentClient } from "@/components/prepare/ai/consent/consentClient";
 import { Button } from "@/components/ui/button";
 import { createBehavioralClient, type BehavioralClient } from "@/lib/behavioral-v2/client";
-import { EMPTY_GRAPH, isGrounded, pendingClaims, readiness } from "@/lib/behavioral-v2/derive";
+import { EMPTY_GRAPH, isGrounded, isStale, pendingClaims } from "@/lib/behavioral-v2/derive";
 import { createFakeBehavioralApi, type ClaimRevision } from "@/lib/behavioral-v2/fake";
 import { sampleGraph } from "@/lib/behavioral-v2/fixture";
 import type { GraphSource } from "@/lib/behavioral-v2/flag";
@@ -28,7 +28,7 @@ import { useBehavioralGraph } from "./useBehavioralGraph";
 import { VIEWS, type View } from "./views";
 
 
-const PREMIUM_VIEWS: ReadonlySet<View> = new Set(["checkin", "recall", "promotion", "practice"]);
+const PREMIUM_VIEWS: ReadonlySet<View> = new Set(["checkin", "recall", "promotion"]);
 
 export const STORAGE_KEY = "interviewnotes.behavioral-v2.fake-graph.v1";
 
@@ -286,9 +286,8 @@ export function BehavioralWorkspace(props: Props) {
 function Workspace({ client, source, competencies, questions, questionsReadable = true, jdFitEnabled = false, importEnabled = false, recallEnabled = false, checkInEnabled = false, promotionEnabled = false, initialView = "timeline", initialPracticeSessionId = null, missionsEnabled = false, textMockEnabled = false, voiceEnabled = false, onReset }: Props & { client: BehavioralClient; onReset?: (sample: boolean) => void }) {
    const { graph, loadError, notice, busy, run, announce, revision } = useBehavioralGraph(client);
    const actions = useMemo(() => ({ run, busy, announce }), [run, busy, announce]);
-   const views = VIEWS.filter((v) => (missionsEnabled || v !== "missions") && (recallEnabled || v !== "recall") && (textMockEnabled || v !== "practice") && (checkInEnabled || v !== "checkin") && (promotionEnabled || v !== "promotion")) as View[];
-   const initialAllowed = (initialView !== "missions" || missionsEnabled) && (initialView !== "recall" || recallEnabled) && (initialView !== "practice" || textMockEnabled) && (initialView !== "checkin" || checkInEnabled) && (initialView !== "promotion" || promotionEnabled);
-   const [view, setView] = useState<View>(initialAllowed ? initialView : "timeline");
+   const views: View[] = VIEWS.filter((v) => (missionsEnabled || v !== "missions") && (recallEnabled || v !== "recall") && (checkInEnabled || v !== "checkin") && (promotionEnabled || v !== "promotion"));
+   const [view, setView] = useState<View>(views.includes(initialView) ? initialView : "timeline");
    const [storyId, setStoryId] = useState<string | null>(null);
    const [experienceId, setExperienceId] = useState<string | null>(null);
    const [startExperience, setStartExperience] = useState(false);
@@ -328,8 +327,8 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
    if (!graph) return <p role="status">Loading your experience graph…</p>;
 
    const pending = pendingClaims(graph).length;
-   const grounded = graph.stories.filter((s) => isGrounded(graph, s.id)).length;
-   const ready = readiness(graph, competencies, framework);
+   const staleStories = graph.stories.filter((s) => isStale(graph, s.id)).length;
+   const grounded = graph.stories.filter((s) => !isStale(graph, s.id) && isGrounded(graph, s.id)).length;
    const labels: Record<View, string> = {
       room: "Room",
       timeline: "Timeline",
@@ -339,7 +338,7 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
       readiness: "Evidence Grid",
       promotion: "Promotion",
       missions: "Company plans",
-      practice: "Text mock",
+      data: "Data",
    };
 
    const onTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {
@@ -353,7 +352,7 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
 
    return (
       <div className="min-w-0 space-y-5">
-         <div role="tablist" aria-label="Behavioral preparation views" className="grid grid-cols-3 gap-x-1 border-y border-border sm:flex sm:flex-wrap">
+         <div role="tablist" aria-label="Behavioral preparation views" className="flex max-w-full gap-x-1 overflow-x-auto border-y border-border">
             {views.map((v) => (
                <button
                   key={v}
@@ -369,7 +368,7 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
                   onClick={() => go(v)}
                   onKeyDown={onTabKey}
                   className={cn(
-                     "flex min-h-11 flex-col items-start justify-center gap-0.5 border-b-2 px-2 py-1 text-left text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:flex-row sm:items-center sm:gap-2 sm:px-3",
+                     "flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 px-3 text-sm font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                      view === v ? "border-primary bg-card text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
                   )}
                >
@@ -404,41 +403,27 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
          <section role="tabpanel" id={`bv2-panel-${view}`} aria-labelledby={`bv2-tab-${view}`} tabIndex={0} className="min-w-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
             <h2 className="sr-only">{labels[view]}</h2>
             {view === "room" ? (
-               <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,1fr)]">
-                  <section className="space-y-4 rounded-xl border border-border bg-card p-5 sm:p-7">
-                     <p className="font-mono text-xs tracking-wide text-muted-foreground uppercase">Prepare · Answer · Review</p>
-                     <h3 className="text-h3 font-semibold">{graph.experiences.length ? "Practice with evidence" : "Start with one experience"}</h3>
-                     <p className="max-w-prose text-sm text-muted-foreground">
-                        {graph.experiences.length
-                           ? "Choose a story, check the evidence behind it, and rehearse how you’ll tell it."
-                           : "Add a role, project, or incident. Capture what you did and what changed, then turn your confirmed facts into a story."}
-                     </p>
+               <div className="space-y-5">
+                  <section aria-label="Manual preparation" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
+                     <div className="space-y-1">
+                        <h3 className="text-h4 font-semibold">{graph.experiences.length ? "Prepare with your own evidence" : "Start with one experience"}</h3>
+                        <p className="max-w-prose text-sm text-muted-foreground">
+                           {graph.experiences.length
+                              ? `Manual prep is available on Free. ${grounded} current, grounded ${grounded === 1 ? "story" : "stories"}${staleStories ? `; ${staleStories} ${staleStories === 1 ? "needs" : "need"} review` : ""}.`
+                              : "Free: capture a role, project, or incident, then build a story from confirmed facts."}
+                        </p>
+                        {importEnabled && !graph.experiences.length ? <p className="text-sm text-muted-foreground">You can paste résumé or profile text after adding an experience.</p> : null}
+                     </div>
                      <div className="flex flex-wrap gap-2">
-                        {textMockEnabled && graph.experiences.length ? <Button onClick={() => openView("practice")}>Open text mock</Button> : null}
-                        <Button variant={textMockEnabled && graph.experiences.length ? "outline" : "default"} onClick={() => {
-                           setStartExperience(!graph.experiences.length);
+                        {graph.experiences.length ? <Button onClick={() => openView("stories")}>Review stories</Button> : <Button onClick={() => {
+                           setStartExperience(true);
                            openView("timeline");
-                        }}>
-                           {graph.experiences.length ? "Open experiences" : "Add an experience"}
-                        </Button>
-                        {importEnabled && !graph.experiences.length ? <p className="w-full text-sm text-muted-foreground">You can paste résumé or profile text after adding an experience.</p> : null}
+                        }}>Add an experience</Button>}
+                        <Button variant="outline" onClick={() => openView("readiness")}>Open Evidence Grid</Button>
+                        {pending ? <Button variant="ghost" onClick={() => openView("timeline")}>Review {pending} {pending === 1 ? "fact" : "facts"}</Button> : null}
                      </div>
                   </section>
-                  <section className="space-y-3 border-t border-border pt-4 lg:border-t-0 lg:border-l lg:pt-1 lg:pl-5">
-                     <h3 className="text-h4 font-semibold">Before the interview</h3>
-                     <ul className="divide-y divide-border border-y border-border text-sm">
-                        <li className="flex flex-wrap items-center justify-between gap-1 py-2">
-                           <span>{pending ? `${pending} ${pending === 1 ? "fact to review" : "facts to review"}` : `${grounded} grounded ${grounded === 1 ? "story" : "stories"}`}</span>
-                           <Button variant="ghost" size="sm" onClick={() => openView(pending ? "timeline" : "stories")}>{pending ? "Review facts" : "Open story map"}</Button>
-                        </li>
-                        <li className="flex flex-wrap items-center justify-between gap-1 py-2">
-                           <span>{ready.gap} {ready.gap === 1 ? "competency gap" : "competency gaps"}</span>
-                           <Button variant="ghost" size="sm" onClick={() => openView("readiness")}>Open Evidence Grid</Button>
-                        </li>
-                        {missionsEnabled ? <li className="py-2"><Button variant="outline" size="sm" onClick={() => openView("missions")}>Choose a company plan</Button></li> : null}
-                     </ul>
-                     <p className="text-sm text-muted-foreground">On Free, you can prepare manually with your timeline, stories, and Evidence Grid. <a href="#bv2-data" className="font-medium underline underline-offset-4">Export and deletion</a> remain available.{textMockEnabled ? " Text mocks and AI debriefs require Premium." : ""}</p>
-                  </section>
+                  {textMockEnabled ? <PracticeView graph={graph} client={client} actions={actions} questions={questions} voiceEnabled={voiceEnabled} initialSessionId={initialPracticeSessionId} onReviewFacts={(id) => id ? openExperience(id) : openView("timeline")} onReviewEvidence={() => openView("readiness")} onRehearse={recallEnabled ? () => openView("recall") : undefined} /> : null}
                </div>
             ) : view === "timeline" ? (
                <TimelineView
@@ -505,11 +490,10 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
                   onOpenStories={() => openView("stories")}
                />
             ) : (
-               <PracticeView graph={graph} client={client} actions={actions} questions={questions} voiceEnabled={voiceEnabled} initialSessionId={initialPracticeSessionId} onReviewFacts={(id) => id ? openExperience(id) : openView("timeline")} onReviewEvidence={() => openView("readiness")} onRehearse={recallEnabled ? () => openView("recall") : undefined} />
+               <DataPanel client={client} actions={actions} source={source} importEnabled={importEnabled} refreshKey={graph} onReset={onReset} />
             )}
          </section>
 
-         <DataPanel client={client} actions={actions} source={source} importEnabled={importEnabled} refreshKey={graph} onReset={onReset} />
       </div>
    );
 }
