@@ -194,15 +194,15 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                      variant="design"
                      overlay={
                         detail.mode === "ai" ? (
-                           <div className="absolute left-3 top-3 z-40 w-[min(26rem,calc(100%-1.5rem))]">
-                              <Button type="button" variant="outline" className="min-h-11 bg-background/95 shadow-lg" aria-expanded={aiOpen} aria-controls="ai-critique-panel" onClick={() => setAiOpen((open) => !open)}>
+                           <div className={`absolute left-3 top-3 z-40 flex max-h-[calc(100%_-_1.5rem)] flex-col overflow-hidden ${aiOpen ? "w-[min(26rem,calc(100%_-_1.5rem))]" : "w-fit"}`}>
+                              <Button type="button" variant="outline" className="min-h-11 shrink-0 bg-background/95 shadow-lg" aria-expanded={aiOpen} aria-controls="ai-critique-panel" onClick={() => setAiOpen((open) => !open)}>
                                  {aiOpen ? "Hide AI" : "Check board (AI)"}
                               </Button>
-                              <div id="ai-critique-panel" hidden={!aiOpen} className="mt-2 overflow-hidden rounded-lg border border-border bg-background shadow-xl">
-                                 <div className="border-b border-border px-3 py-2">
+                              <div id="ai-critique-panel" hidden={!aiOpen} className="mt-2 flex min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-background shadow-xl">
+                                 <div className="shrink-0 border-b border-border px-3 py-2">
                                     <p className="m-0 text-supporting font-semibold text-muted-foreground">AI critique · pull only</p>
                                  </div>
-                                 <div className="max-h-[55dvh] overflow-y-auto">
+                                 <div className="min-h-0 flex-1 overflow-y-auto">
                                     <AiPracticePanel attemptId={detail.id} position={active} readOnly={readOnly} />
                                  </div>
                               </div>

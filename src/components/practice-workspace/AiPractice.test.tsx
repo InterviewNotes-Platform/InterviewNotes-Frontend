@@ -167,6 +167,20 @@ describe("the active AI interviewer", () => {
       expect(((await screen.findByRole("textbox", { name: "Your answer or question" })) as HTMLTextAreaElement).value).toBe("A draft while the board stays primary");
    });
 
+   it("fits the collapsed AI control to its trigger and constrains the open panel inside the editor body", async () => {
+      const rig = await seedAi();
+      await renderAttempt(rig, { openAi: false });
+      const open = screen.getByRole("button", { name: "Check board (AI)" });
+      const overlay = open.parentElement as HTMLElement;
+      expect(overlay).toHaveClass("w-fit", "max-h-[calc(100%_-_1.5rem)]", "overflow-hidden");
+      expect(open).toHaveClass("shrink-0");
+      fireEvent.click(open);
+      expect(overlay).toHaveClass("w-[min(26rem,calc(100%_-_1.5rem))]");
+      const panel = document.getElementById("ai-critique-panel") as HTMLElement;
+      expect(panel).toHaveClass("flex", "min-h-0", "flex-col", "overflow-hidden");
+      expect(panel.lastElementChild).toHaveClass("min-h-0", "flex-1", "overflow-y-auto");
+   });
+
    it("sends a learner turn and shows the interviewer reply, stage check and nudge", async () => {
       const rig = await seedAi();
       await renderAttempt(rig);
