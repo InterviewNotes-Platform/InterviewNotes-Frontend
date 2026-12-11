@@ -96,6 +96,11 @@
 
 /* Connections */
 .pg-editor .react-flow__edge-path.pg-edge { stroke: var(--pg-edge); stroke-width: 1.6; }
+.pg-editor .react-flow__edge-path.pg-edge-async_message { stroke-dasharray: 8 5; }
+.pg-editor .react-flow__edge-path.pg-edge-read { stroke-dasharray: 2 5; stroke-linecap: round; }
+.pg-editor .react-flow__edge-path.pg-edge-write { stroke-dasharray: 12 4 2 4; }
+.pg-editor .react-flow__edge-path.pg-edge-stream { stroke-width: 2.4; }
+.pg-editor .react-flow__edge-path.pg-edge-batch { stroke-dasharray: 4 4; }
 .pg-editor .react-flow__edge-path.pg-edge.is-selected { stroke: var(--primary); stroke-width: 2.6; }
 .pg-editor .react-flow__edge:focus-visible .react-flow__edge-path { stroke: var(--ring); stroke-width: 3; }
 .pg-editor .react-flow__edge:focus { outline: none; }

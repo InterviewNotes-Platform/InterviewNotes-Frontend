@@ -648,18 +648,31 @@ describe("the attempt's one diagram (T14)", () => {
       expect(field("Core entities")).toBeInTheDocument();
    });
 
-   it("offers the same graph beside every stage after Design, and none before it", async () => {
+   it("collapses and reopens the written notes sheet without losing the stage fields", async () => {
+      await openWithDiagram();
+      goTo("Design");
+      const toggle = screen.getByRole("button", { name: "Hide notes sheet" });
+      expect(toggle).toHaveAttribute("aria-expanded", "true");
+      expect(field("Core entities")).toBeInTheDocument();
+      fireEvent.click(toggle);
+      expect(screen.getByRole("button", { name: "Open notes sheet" })).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByRole("textbox", { name: "Core entities" })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Open notes sheet" }));
+      expect(field("Core entities")).toBeInTheDocument();
+   });
+
+   it("keeps the same graph visible as the primary surface at every stage", async () => {
       shown.length = 0;
       await openWithDiagram();
+      await screen.findByText("", { selector: "[data-diagram-stub=design]" });
+      const firstEngine = lastEngine();
       expect(screen.queryByRole("button", { name: "Your design" })).not.toBeInTheDocument();
       goTo("Design");
       await screen.findByText("", { selector: "[data-diagram-stub=design]" });
-      const designEngine = lastEngine();
+      expect(lastEngine()).toBe(firstEngine);
       goTo("Follow-ups");
-      fireEvent.click(screen.getByRole("button", { name: "Your design" }));
-      await screen.findByText("", { selector: "[data-diagram-stub=split]" });
-      expect(lastEngine()).toBe(designEngine);
-      expect(screen.getByRole("button", { name: "Done with the diagram" })).toHaveAttribute("aria-expanded", "true");
+      await screen.findByText("", { selector: "[data-diagram-stub=design]" });
+      expect(lastEngine()).toBe(firstEngine);
    });
 
    it("counts the diagram in the attempt's one save status and leave guard, and stops it when the attempt ends", async () => {
