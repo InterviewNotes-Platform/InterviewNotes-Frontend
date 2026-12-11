@@ -39,6 +39,7 @@ export function ReadinessView({ graph, client, competencies, framework, jdFitEna
    const [includeConfidential, setIncludeConfidential] = useState(false);
    const [selection, setSelection] = useState<{ framework: Framework; competencyId: string; storyId: string } | null>(null);
    const detailRef = useRef<HTMLElement>(null);
+   const selectedCellRef = useRef<HTMLButtonElement>(null);
    const result = readiness(graph, competencies, framework);
    const pending = pendingClaims(graph).length;
    const stale = graph.stories.filter((s) => isStale(graph, s.id));
@@ -101,8 +102,8 @@ export function ReadinessView({ graph, client, competencies, framework, jdFitEna
                         {result.rows.map(({ competency, coverage, stories }) => (
                            <tr key={competency.id} className="align-top">
                               <th scope="row" className="sticky left-0 z-10 border-t border-r border-border bg-card px-3 py-2 font-normal">
-                                 <p className="font-semibold">{competency.label}</p>
-                                 <p aria-label={COVERAGE[coverage].detail} className={cn("text-xs font-medium", coverage === "covered" ? "text-[var(--primary-text)]" : "text-muted-foreground")}>{COVERAGE[coverage].label}</p>
+                                 <span className="block font-semibold">{competency.label}</span>
+                                 <span className={cn("block text-xs font-medium", coverage === "covered" ? "text-[var(--primary-text)]" : "text-muted-foreground")}>{COVERAGE[coverage].label}<span className="sr-only">: {COVERAGE[coverage].detail}</span></span>
                                  {coverage !== "covered" ? <Button size="sm" variant="link" className="h-auto min-h-11 px-0" onClick={() => onFindStories(competency)} aria-label={`Find stories for ${competency.label}`}>Find stories</Button> : null}
                               </th>
                               {columns.map(({ story, stale, grounded }, index) => {
@@ -112,7 +113,7 @@ export function ReadinessView({ graph, client, competencies, framework, jdFitEna
                                  const selected = selectedRow?.competency.id === competency.id && selectedColumn?.story.id === story.id;
                                  return (
                                     <td key={story.id} className={cn("border-t border-border p-1", index > 0 && "border-l", counted && "bg-primary/5")}>
-                                       <button type="button" aria-pressed={selected} aria-controls="bv2-cell-detail" aria-label={`Review ${story.title} for ${competency.label}: ${status.label}, ${status.reason}`} className={cn("min-h-11 w-full rounded px-2 py-1 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring hover:bg-accent", selected && "bg-accent")} onClick={() => {
+                                       <button type="button" ref={selected ? selectedCellRef : undefined} aria-pressed={selected} aria-controls="bv2-cell-detail" aria-label={`Review ${story.title} for ${competency.label}: ${status.label}, ${status.reason}`} className={cn("min-h-11 w-full rounded px-2 py-1 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring hover:bg-primary/10", selected && "bg-primary/15")} onClick={() => {
                                           setSelection({ framework, competencyId: competency.id, storyId: story.id });
                                           requestAnimationFrame(() => detailRef.current?.focus());
                                        }}>
@@ -141,7 +142,10 @@ export function ReadinessView({ graph, client, competencies, framework, jdFitEna
                            </ul>
                         )}
                         <p className="text-xs text-muted-foreground">{selectedColumn.facts.length} pinned {selectedColumn.facts.length === 1 ? "fact" : "facts"}.{selectedColumn.confidential ? " Includes confidential evidence." : ""}</p>
-                        <Button size="sm" variant="outline" className="min-h-11" onClick={() => onOpenStory(selectedColumn.story.id)}>Open story evidence</Button>
+                        <div className="flex flex-wrap gap-1">
+                           <Button size="sm" variant="outline" className="min-h-11" onClick={() => onOpenStory(selectedColumn.story.id)}>Open story evidence</Button>
+                           <Button size="sm" variant="ghost" className="min-h-11" onClick={() => selectedCellRef.current?.focus()}>Back to cell</Button>
+                        </div>
                      </>
                   ) : <p className="text-sm text-muted-foreground">Select a cell to see what counts and what to do next.</p>}
                </section>

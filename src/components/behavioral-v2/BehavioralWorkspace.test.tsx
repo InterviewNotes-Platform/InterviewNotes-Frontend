@@ -151,6 +151,9 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(reviewCell());
       const detail = () => screen.getByRole("region", { name: "Cell evidence" });
       expect(within(detail()).getByText(/Counts: accepted mapping/)).toBeInTheDocument();
+      await vi.waitFor(() => expect(detail()).toHaveFocus());
+      await click(within(detail()).getByRole("button", { name: "Back to cell" }));
+      expect(reviewCell()).toHaveFocus();
       await click(within(detail()).getByRole("button", { name: "Open story evidence" }));
       const evidence = screen.getByRole("region", { name: "Evidence" });
       await click(within(evidence).getByRole("button", { name: /Correct: Checkout p99/ }));
