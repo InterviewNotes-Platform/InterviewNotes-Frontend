@@ -432,6 +432,37 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       }
    });
 
+   it("warns when a debrief suggestion is saved only to a different experience", async () => {
+      mount(sampleGraph(), "fake", false, { textMockEnabled: true });
+      await click(await screen.findByRole("tab", { name: "Room" }));
+      await click(await screen.findByRole("button", { name: "Start session" }));
+      type(await screen.findByLabelText(/^Prompt shown to you/), "Tell me about the migration.");
+      type(screen.getByLabelText(/Your answer/), "I owned the migration plan.");
+      await click(screen.getByRole("button", { name: "Add answer" }));
+      await click(screen.getByRole("button", { name: "Get feedback" }));
+      const target = await screen.findByLabelText("Experience for saved facts");
+      type(target, "exp-sample-migration");
+      await click(screen.getByRole("button", { name: "Save as suggestion" }));
+      expect(screen.getByRole("button", { name: "Saved" })).toBeDisabled();
+
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      try {
+         type(target, "exp-sample-platform");
+         expect(screen.getByRole("button", { name: "Save as suggestion" })).toBeEnabled();
+         await click(screen.getByRole("button", { name: "All sessions" }));
+         expect(confirm).toHaveBeenCalledTimes(1);
+         expect(target).toBeInTheDocument();
+
+         type(target, "exp-sample-migration");
+         expect(screen.getByRole("button", { name: "Saved" })).toBeDisabled();
+         await click(screen.getByRole("button", { name: "All sessions" }));
+         expect(confirm).toHaveBeenCalledTimes(1);
+         expect(await screen.findByRole("button", { name: "Start session" })).toBeInTheDocument();
+      } finally {
+         confirm.mockRestore();
+      }
+   });
+
    it("practices a text mock, persists debrief feedback and posts a debrief fact only as a suggestion", async () => {
       const api = mount(sampleGraph(), "fake", false, { textMockEnabled: true });
       await click(await screen.findByRole("tab", { name: "Room" }));
