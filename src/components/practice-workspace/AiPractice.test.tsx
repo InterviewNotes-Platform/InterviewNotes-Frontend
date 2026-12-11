@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installFakeDiagram } from "@/lib/practice-graph/fakeDiagram";
@@ -17,7 +17,9 @@ vi.mock("next/link", async () => {
 });
 vi.mock("@/components/practice-graph/DiagramEditorLoader", async () => {
    const { createElement } = await import("react");
-   return { DiagramEditorLoader: () => createElement("div", { "data-diagram-stub": "true" }) };
+   return {
+      DiagramEditorLoader: (props: { canvasOverlay?: ReactNode }) => createElement("div", null, props.canvasOverlay, createElement("div", { "data-diagram-stub": "true" })),
+   };
 });
 
 import { AttemptRoute } from "./AttemptRoute";

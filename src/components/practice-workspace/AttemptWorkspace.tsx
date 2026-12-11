@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import { DiagramEditorLoader } from "@/components/practice-graph/DiagramEditorLoader";
 import { Button } from "@/components/ui/button";
@@ -51,7 +51,7 @@ function resumeStage(positions: readonly Position[], statuses: ReadonlyMap<Posit
 }
 
 /** The one diagram of the attempt, wherever it is shown: loading, a retry when it could not be read, or the editor. */
-function DiagramArea({ diagram, readOnly, variant }: { diagram: DiagramState; readOnly: boolean; variant: "design" | "split" }) {
+function DiagramArea({ diagram, readOnly, variant, overlay }: { diagram: DiagramState; readOnly: boolean; variant: "design" | "split"; overlay?: ReactNode }) {
    if (diagram.kind === "loading") {
       return (
          <p role="status" className="py-12 text-center text-body text-muted-foreground">
@@ -69,7 +69,7 @@ function DiagramArea({ diagram, readOnly, variant }: { diagram: DiagramState; re
          </div>
       );
    }
-   return <DiagramEditorLoader engine={diagram.engine} refusal={diagram.refusal} readOnly={readOnly} variant={variant} />;
+   return <DiagramEditorLoader engine={diagram.engine} refusal={diagram.refusal} readOnly={readOnly} variant={variant} canvasOverlay={overlay} />;
 }
 
 /**
@@ -187,23 +187,29 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                      {STAGE_COPY[active].intent} {active === "design" ? "Draw it on the canvas, or build it in the Outline; the written notes stay in the sheet below." : "Use the board as your working model while you write this stage."}
                   </p>
                </div>
-               <div className="relative min-w-0">
-                  <DiagramArea diagram={diagram} readOnly={readOnly} variant="design" />
-                  {detail.mode === "ai" ? (
-                     <div className="mt-3 lg:absolute lg:left-4 lg:top-4 lg:z-40 lg:mt-0 lg:w-[min(26rem,calc(100%-2rem))]">
-                        <Button type="button" variant="outline" className="min-h-11 bg-background/95 shadow-lg" aria-expanded={aiOpen} aria-controls="ai-critique-panel" onClick={() => setAiOpen((open) => !open)}>
-                           {aiOpen ? "Hide AI" : "Check board (AI)"}
-                        </Button>
-                        <div id="ai-critique-panel" hidden={!aiOpen} className="mt-2 overflow-hidden rounded-lg border border-border bg-background shadow-xl">
-                           <div className="border-b border-border px-3 py-2">
-                              <p className="m-0 text-supporting font-semibold text-muted-foreground">AI critique · pull only</p>
+               <div className="min-w-0">
+                  <DiagramArea
+                     diagram={diagram}
+                     readOnly={readOnly}
+                     variant="design"
+                     overlay={
+                        detail.mode === "ai" ? (
+                           <div className="absolute left-3 top-3 z-40 w-[min(26rem,calc(100%-1.5rem))]">
+                              <Button type="button" variant="outline" className="min-h-11 bg-background/95 shadow-lg" aria-expanded={aiOpen} aria-controls="ai-critique-panel" onClick={() => setAiOpen((open) => !open)}>
+                                 {aiOpen ? "Hide AI" : "Check board (AI)"}
+                              </Button>
+                              <div id="ai-critique-panel" hidden={!aiOpen} className="mt-2 overflow-hidden rounded-lg border border-border bg-background shadow-xl">
+                                 <div className="border-b border-border px-3 py-2">
+                                    <p className="m-0 text-supporting font-semibold text-muted-foreground">AI critique · pull only</p>
+                                 </div>
+                                 <div className="max-h-[55dvh] overflow-y-auto">
+                                    <AiPracticePanel attemptId={detail.id} position={active} readOnly={readOnly} />
+                                 </div>
+                              </div>
                            </div>
-                           <div className="max-h-[55dvh] overflow-y-auto">
-                              <AiPracticePanel attemptId={detail.id} position={active} readOnly={readOnly} />
-                           </div>
-                        </div>
-                     </div>
-                  ) : null}
+                        ) : undefined
+                     }
+                  />
                </div>
             </section>
 

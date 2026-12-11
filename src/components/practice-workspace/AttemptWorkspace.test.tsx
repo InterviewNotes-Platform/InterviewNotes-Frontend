@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPracticeClient } from "@/lib/practice-workspace/client";
@@ -19,9 +19,9 @@ const shown: { engine: unknown; variant: string; readOnly: boolean }[] = [];
 vi.mock("@/components/practice-graph/DiagramEditorLoader", async () => {
    const { createElement } = await import("react");
    return {
-      DiagramEditorLoader: (props: { engine: unknown; variant: string; readOnly: boolean }) => {
+      DiagramEditorLoader: (props: { engine: unknown; variant: string; readOnly: boolean; canvasOverlay?: ReactNode }) => {
          shown.push(props);
-         return createElement("div", { "data-diagram-stub": props.variant });
+         return createElement("div", null, props.canvasOverlay, createElement("div", { "data-diagram-stub": props.variant }));
       },
    };
 });
