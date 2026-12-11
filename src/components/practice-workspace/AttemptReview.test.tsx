@@ -112,7 +112,7 @@ describe("the review of an ended attempt (T15, Design B)", () => {
    it("explains the reference wait during evaluation without calling it abandoned", async () => {
       const r = await rig("evaluating", ok());
       const copy = await screen.findByText(/Your submission is being evaluated/);
-      expect(copy).toHaveTextContent("The reference comparison will be available when evaluation finishes.");
+      expect(copy).toHaveTextContent("This reference panel will update when evaluation finishes.");
       expect(copy).not.toHaveTextContent(/abandoned/i);
       expect(r.calls("get_reference")).toHaveLength(0);
    });

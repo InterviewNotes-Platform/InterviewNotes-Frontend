@@ -103,7 +103,7 @@ function ReferencePanel({ load, retry }: { load: ReferenceLoad; retry: () => voi
 }
 
 function referenceUnavailableCopy(status: AttemptStatus) {
-   if (status === "evaluating") return "Your submission is being evaluated. The reference comparison will be available when evaluation finishes.";
+   if (status === "evaluating") return "Your submission is being evaluated. This reference panel will update when evaluation finishes.";
    if (status === "abandoned") return "An abandoned attempt has no reference comparison. Practise again to submit a new attempt.";
    return "Submit this attempt to compare your work with the reference.";
 }
