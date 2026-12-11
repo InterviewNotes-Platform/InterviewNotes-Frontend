@@ -71,6 +71,19 @@ describe("CatalogBody inline math", () => {
       expect(container.querySelector("code")).toBeNull();
    });
 
+   it("keeps later heading anchors on their source lines after multiline math", () => {
+      render(
+         <CatalogBody
+            body={{ format: "markdown@1", text: "## Before\n\n\\(a +\nb\\)\n\n## After" }}
+            reading={{ headings: [
+               { id: "before", level: 2, text: "Before" },
+               { id: "after", level: 2, text: "After" },
+            ] }}
+         />,
+      );
+      expect(screen.getByRole("heading", { name: "After" })).toHaveAttribute("id", "after");
+   });
+
    it("degrades malformed TeX to readable source without throwing", () => {
       const { container } = renderText("Broken \\(\\definitely-not-a-command{x}\\) input.");
       expect(container.querySelector(".katex")).toBeNull();

@@ -78,6 +78,7 @@ export function protectInlineMath(text: string): string {
    const candidates = findMath(text, (start) => !isLiteralPosition(tree, start));
    let out = text;
    for (const { start, end, source } of candidates.reverse()) {
+      // Keep source line numbers stable; the zero-width character stops a padding line becoming a blank line.
       const padding = "\n\u200b".repeat((source.match(/\n/g) ?? []).length);
       out = `${out.slice(0, start)}\`${INLINE_MATH_SENTINEL}${encodeURIComponent(source)}${padding}\`${out.slice(end)}`;
    }
@@ -87,7 +88,7 @@ export function protectInlineMath(text: string): string {
 export function inlineMathSource(text: string): string | null {
    if (!text.startsWith(INLINE_MATH_SENTINEL)) return null;
    try {
-      return decodeURIComponent(text.slice(INLINE_MATH_SENTINEL.length));
+      return decodeURIComponent(text.slice(INLINE_MATH_SENTINEL.length).replace(/(?:\n\u200b)+$/, ""));
    } catch {
       return null;
    }
