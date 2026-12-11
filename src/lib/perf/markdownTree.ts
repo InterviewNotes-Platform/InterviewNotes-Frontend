@@ -34,15 +34,20 @@ function contains(node: Root | Nodes, position: number): boolean {
 }
 
 /** Whether a source position is inside Markdown syntax whose contents must remain literal. */
-function isLiteralPosition(node: Root | Nodes, position: number, mathSpans: [number, number][]): boolean {
+function isLiteralPosition(node: Root | Nodes, position: number): boolean {
    if (!contains(node, position)) return false;
-   const range = rangeOf(node);
-   // A code span reported inside already-accepted math is an artifact of Markdown seeing TeX quote backticks;
-   // the math source is atomic, so it cannot open Markdown syntax.
-   if (range !== null && mathSpans.some(([start, end]) => range[0] >= start && range[0] < end)) return false;
    if (LITERAL_TYPES.has(node.type)) return true;
    if ((node.type === "link" || node.type === "image") && !childrenOf(node).some((child) => contains(child, position))) return true;
-   return childrenOf(node).some((child) => isLiteralPosition(child, position, mathSpans));
+   return childrenOf(node).some((child) => isLiteralPosition(child, position));
+}
+
+function maskRange(text: string, start: number, end: number): string {
+   const mask = text
+      .slice(start, end)
+      .split("")
+      .map((char) => (char === "\n" ? char : "x"))
+      .join("");
+   return `${text.slice(0, start)}${mask}${text.slice(end)}`;
 }
 
 function findMath(text: string, accept: (candidate: MathCandidate) => boolean): MathCandidate[] {
@@ -81,11 +86,12 @@ function findMath(text: string, accept: (candidate: MathCandidate) => boolean): 
  */
 export function protectInlineMath(text: string): string {
    if (!text.includes("\\(")) return text;
-   const tree = parser.parse(text) as unknown as Root;
-   const mathSpans: [number, number][] = [];
+   let masked = text;
+   let tree = parser.parse(masked) as unknown as Root;
    const candidates = findMath(text, (candidate) => {
-      if (isLiteralPosition(tree, candidate.start, mathSpans)) return false;
-      mathSpans.push([candidate.start, candidate.end]);
+      if (isLiteralPosition(tree, candidate.start)) return false;
+      masked = maskRange(masked, candidate.start, candidate.end);
+      tree = parser.parse(masked) as unknown as Root;
       return true;
    });
    let out = text;

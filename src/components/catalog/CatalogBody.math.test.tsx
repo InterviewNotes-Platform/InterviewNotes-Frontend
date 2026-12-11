@@ -90,6 +90,14 @@ describe("CatalogBody inline math", () => {
       expect(annotation?.textContent).toBe("a +\nb");
    });
 
+   it("does not let TeX quote artifacts rewrite an intervening link destination", () => {
+      const { container } = renderText(
+         "\\(\\text{``one''}\\) [label](https://example.test/a-\\(b\\)) and \\(\\text{``two''}\\).",
+      );
+      expect(container.querySelectorAll(".katex")).toHaveLength(2);
+      expect(screen.getByRole("link", { name: "label" })).toHaveAttribute("href", "https://example.test/a-(b)");
+   });
+
    it("keeps later heading anchors on their source lines after multiline math", () => {
       render(
          <CatalogBody
