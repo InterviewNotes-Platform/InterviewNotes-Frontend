@@ -49,13 +49,13 @@ export function MobileMenu({ active, user, loading, onSignOut }: MobileMenuProps
     return (
         <Sheet open={open} onOpenChange={changeOpen}>
             <SheetTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label="Menu" className="-mr-3 size-11 hover:bg-secondary md:hidden">
+                <Button variant="ghost" size="icon" aria-label="Menu" className="-mr-3 size-11 hover:bg-secondary lg:hidden">
                     <Menu className="size-6" />
                 </Button>
             </SheetTrigger>
             <SheetContent
                 data-mobile-menu
-                className="gap-0 data-[state=closed]:duration-150 data-[state=open]:duration-200"
+                className="gap-0 overflow-y-auto data-[state=closed]:duration-150 data-[state=open]:duration-200"
                 onOpenAutoFocus={focusFirstDestination}
             >
                 <SheetHeader className="h-16 justify-center border-b px-6 py-0">

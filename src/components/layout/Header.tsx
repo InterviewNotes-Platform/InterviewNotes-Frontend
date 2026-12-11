@@ -35,7 +35,7 @@ export function Header() {
                     <Link href="/" prefetch={false} className="relative shrink-0 whitespace-nowrap text-lg font-bold after:absolute after:inset-x-0 after:-inset-y-2">
                         <BrandMark />
                     </Link>
-                    <nav aria-label="Primary" className="hidden md:block">
+                    <nav aria-label="Primary" className="hidden lg:block">
                         <ul className="flex items-center">
                             {primaryNav().map(({ area, label, href }) => (
                                 <li key={label}>
@@ -54,7 +54,7 @@ export function Header() {
                         </ul>
                     </nav>
                 </div>
-                <div className="hidden shrink-0 items-center gap-2 md:flex">
+                <div className="hidden shrink-0 items-center gap-2 lg:flex">
                     <Button asChild variant="outline" className="h-8 border-gold/50 text-sm font-semibold text-premium hover:bg-gold/10 hover:text-premium">
                         <Link href={PREMIUM_HREF} prefetch={false}>Premium</Link>
                     </Button>
