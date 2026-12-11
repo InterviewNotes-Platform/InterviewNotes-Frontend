@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { createConsentClient } from "@/components/prepare/ai/consent/consentClient";
+import { Button } from "@/components/ui/button";
 import { createBehavioralClient, type BehavioralClient } from "@/lib/behavioral-v2/client";
 import { EMPTY_GRAPH, isGrounded, pendingClaims, readiness } from "@/lib/behavioral-v2/derive";
 import { createFakeBehavioralApi, type ClaimRevision } from "@/lib/behavioral-v2/fake";
@@ -290,25 +291,32 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
    const [view, setView] = useState<View>(initialAllowed ? initialView : "timeline");
    const [storyId, setStoryId] = useState<string | null>(null);
    const [experienceId, setExperienceId] = useState<string | null>(null);
+   const [startExperience, setStartExperience] = useState(false);
    const [draftExperienceId, setDraftExperienceId] = useState<string | null>(null);
    const [filter, setFilter] = useState<Competency | null>(null);
    const [framework, setFramework] = useState<Framework>("general");
    const [checkInAnswer, setCheckInAnswer] = useState("");
    const [checkInTarget, setCheckInTarget] = useState("");
-   const tabs = useRef<Record<View, HTMLButtonElement | null>>({ timeline: null, checkin: null, stories: null, recall: null, readiness: null, promotion: null, missions: null, practice: null });
+   const tabs = useRef<Partial<Record<View, HTMLButtonElement | null>>>({});
 
-   const go = useCallback((next: View) => {
+   const go = (next: View) => {
       setView(next);
+      if (next !== "timeline") setStartExperience(false);
       const url = new URL(window.location.href);
       url.searchParams.set("view", next);
       window.history.replaceState(window.history.state, "", url);
-   }, []);
+   };
+
+   const openView = (next: View) => {
+      go(next);
+      tabs.current[next]?.focus();
+   };
 
    const openStory = (id: string) => {
       setStoryId(id);
       setFilter(null);
       setDraftExperienceId(null);
-      go("stories");
+      openView("stories");
    };
    const openExperience = (id: string) => {
       setExperienceId(id);
@@ -322,19 +330,16 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
    const pending = pendingClaims(graph).length;
    const grounded = graph.stories.filter((s) => isGrounded(graph, s.id)).length;
    const ready = readiness(graph, competencies, framework);
-   const LABELS: Record<View, { label: string; hint: string; count: string }> = {
-      timeline: { label: "Timeline", hint: "Your experiences and facts", count: pending ? `${pending} to confirm` : `${graph.experiences.length}` },
-      stories: { label: "Story map", hint: "Stories, evidence, mappings", count: `${grounded}/${graph.stories.length} grounded` },
-      checkin: { label: "Check-in", hint: "Weekly reflection", count: "In-app only" },
-      recall: { label: "Recall", hint: "Flashcards and rehearsal", count: "Spaced practice" },
-      readiness: { label: "Readiness", hint: "Coverage and next steps", count: `${ready.gap} gaps` },
-      promotion: { label: "Promotion", hint: "Evidence and packet", count: "Inside lens" },
-      missions: {
-         label: "Company plans",
-         hint: "Targets, coverage, prep sheet",
-         count: graph.missions.length ? `${graph.missions.filter((m) => m.status === "active").length} active` : "None yet",
-      },
-      practice: { label: "Text mock", hint: "Answer, feedback, facts", count: "Transcript only" },
+   const labels: Record<View, string> = {
+      room: "Room",
+      timeline: "Timeline",
+      stories: "Story map",
+      checkin: "Check-in",
+      recall: "Recall",
+      readiness: "Evidence Grid",
+      promotion: "Promotion",
+      missions: "Company plans",
+      practice: "Text mock",
    };
 
    const onTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {
@@ -343,15 +348,12 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
          event.key === "ArrowRight" ? views[(i + 1) % views.length] : event.key === "ArrowLeft" ? views[(i + views.length - 1) % views.length] : event.key === "Home" ? views[0] : event.key === "End" ? views[views.length - 1] : null;
       if (!next) return;
       event.preventDefault();
-      go(next);
-      tabs.current[next]?.focus();
+      openView(next);
    };
 
-   const tabColumns = views.length >= 8 ? "grid-cols-2 sm:grid-cols-4 xl:grid-cols-8" : views.length === 7 ? "grid-cols-2 sm:grid-cols-4 xl:grid-cols-7" : views.length === 6 ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6" : views.length === 5 ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5" : views.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3";
-
    return (
-      <div className="space-y-6">
-         <div role="tablist" aria-label="Behavioral preparation views" className={cn("grid gap-1 rounded-xl border border-border bg-muted/40 p-1", tabColumns)}>
+      <div className="min-w-0 space-y-5">
+         <div role="tablist" aria-label="Behavioral preparation views" className="grid grid-cols-3 gap-x-1 border-y border-border sm:flex sm:flex-wrap">
             {views.map((v) => (
                <button
                   key={v}
@@ -362,26 +364,22 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
                   role="tab"
                   id={`bv2-tab-${v}`}
                   aria-selected={view === v}
-                  aria-controls={`bv2-panel-${v}`}
+                  aria-controls={view === v ? `bv2-panel-${v}` : undefined}
                   tabIndex={view === v ? 0 : -1}
                   onClick={() => go(v)}
                   onKeyDown={onTabKey}
                   className={cn(
-                     "flex min-h-11 flex-col items-start rounded-lg px-2 py-2 text-left transition-micro focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none sm:px-3",
-                     view === v ? "bg-card shadow-xs" : "text-muted-foreground hover:text-foreground",
+                     "flex min-h-11 flex-col items-start justify-center gap-0.5 border-b-2 px-2 py-1 text-left text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:flex-row sm:items-center sm:gap-2 sm:px-3",
+                     view === v ? "border-primary bg-card text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
                   )}
                >
-                  <span className="flex w-full flex-wrap items-center justify-between gap-1">
-                     <span className="text-sm font-semibold whitespace-nowrap">{LABELS[v].label}</span>
-                     {PREMIUM_VIEWS.has(v) ? <PremiumBadge compact /> : null}
-                  </span>
-                  <span className="hidden text-xs sm:block">{LABELS[v].hint}</span>
-                  <span className="text-xs">{LABELS[v].count}</span>
+                  {labels[v]}
+                  {PREMIUM_VIEWS.has(v) ? <PremiumBadge compact /> : null}
                </button>
             ))}
          </div>
 
-         <div aria-live="polite" role="status" className={cn("min-h-6 text-sm", notice?.tone === "error" && "sr-only")}>
+         <div aria-live="polite" role="status" className={cn("text-sm", notice?.tone !== "status" && "sr-only")}>
             {notice?.tone === "status" ? notice.text : ""}
          </div>
          {notice?.tone === "error" ? (
@@ -403,21 +401,59 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
             </p>
          ) : null}
 
-         <section role="tabpanel" id={`bv2-panel-${view}`} aria-labelledby={`bv2-tab-${view}`} tabIndex={0} className="outline-none">
-            <h2 className="sr-only">{LABELS[view].label}</h2>
-            {view === "timeline" ? (
+         <section role="tabpanel" id={`bv2-panel-${view}`} aria-labelledby={`bv2-tab-${view}`} tabIndex={0} className="min-w-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
+            <h2 className="sr-only">{labels[view]}</h2>
+            {view === "room" ? (
+               <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,1fr)]">
+                  <section className="space-y-4 rounded-xl border border-border bg-card p-5 sm:p-7">
+                     <p className="font-mono text-xs tracking-wide text-muted-foreground uppercase">Prepare · Answer · Review</p>
+                     <h3 className="text-h3 font-semibold">{graph.experiences.length ? "Practice with evidence" : "Start with one experience"}</h3>
+                     <p className="max-w-prose text-sm text-muted-foreground">
+                        {graph.experiences.length
+                           ? "Choose a story, check the evidence behind it, and rehearse how you’ll tell it."
+                           : "Add a role, project, or incident. Capture what you did and what changed, then turn your confirmed facts into a story."}
+                     </p>
+                     <div className="flex flex-wrap gap-2">
+                        {textMockEnabled && graph.experiences.length ? <Button onClick={() => openView("practice")}>Open text mock</Button> : null}
+                        <Button variant={textMockEnabled && graph.experiences.length ? "outline" : "default"} onClick={() => {
+                           setStartExperience(!graph.experiences.length);
+                           openView("timeline");
+                        }}>
+                           {graph.experiences.length ? "Open experiences" : "Add an experience"}
+                        </Button>
+                        {importEnabled && !graph.experiences.length ? <p className="w-full text-sm text-muted-foreground">You can paste résumé or profile text after adding an experience.</p> : null}
+                     </div>
+                  </section>
+                  <section className="space-y-3 border-t border-border pt-4 lg:border-t-0 lg:border-l lg:pt-1 lg:pl-5">
+                     <h3 className="text-h4 font-semibold">Before the interview</h3>
+                     <ul className="divide-y divide-border border-y border-border text-sm">
+                        <li className="flex flex-wrap items-center justify-between gap-1 py-2">
+                           <span>{pending ? `${pending} ${pending === 1 ? "fact to review" : "facts to review"}` : `${grounded} grounded ${grounded === 1 ? "story" : "stories"}`}</span>
+                           <Button variant="ghost" size="sm" onClick={() => openView(pending ? "timeline" : "stories")}>{pending ? "Review facts" : "Open story map"}</Button>
+                        </li>
+                        <li className="flex flex-wrap items-center justify-between gap-1 py-2">
+                           <span>{ready.gap} {ready.gap === 1 ? "competency gap" : "competency gaps"}</span>
+                           <Button variant="ghost" size="sm" onClick={() => openView("readiness")}>Open Evidence Grid</Button>
+                        </li>
+                        {missionsEnabled ? <li className="py-2"><Button variant="outline" size="sm" onClick={() => openView("missions")}>Choose a company plan</Button></li> : null}
+                     </ul>
+                     <p className="text-sm text-muted-foreground">On Free, you can prepare manually with your timeline, stories, and Evidence Grid. <a href="#bv2-data" className="font-medium underline underline-offset-4">Export and deletion</a> remain available.{textMockEnabled ? " Text mocks and AI debriefs require Premium." : ""}</p>
+                  </section>
+               </div>
+            ) : view === "timeline" ? (
                <TimelineView
                   graph={graph}
                   client={client}
                   actions={actions}
                   importEnabled={importEnabled}
+                  startExperience={startExperience}
                   focusExperienceId={experienceId}
                   onOpenStory={openStory}
                   onStartStory={(id) => {
                      setStoryId(null);
                      setFilter(null);
                      setDraftExperienceId(id);
-                     go("stories");
+                     openView("stories");
                   }}
                />
             ) : view === "stories" ? (
@@ -454,9 +490,9 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
                      setFilter(c);
                      setStoryId(null);
                      setDraftExperienceId(null);
-                     go("stories");
+                     openView("stories");
                   }}
-                  onReviewFacts={() => go("timeline")}
+                  onReviewFacts={() => openView("timeline")}
                   onOpenStory={openStory}
                />
             ) : view === "missions" ? (
@@ -466,10 +502,10 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
                   actions={actions}
                   competencies={competencies}
                   onOpenStory={openStory}
-                  onOpenStories={() => go("stories")}
+                  onOpenStories={() => openView("stories")}
                />
             ) : (
-               <PracticeView graph={graph} client={client} actions={actions} questions={questions} voiceEnabled={voiceEnabled} initialSessionId={initialPracticeSessionId} />
+               <PracticeView graph={graph} client={client} actions={actions} questions={questions} voiceEnabled={voiceEnabled} initialSessionId={initialPracticeSessionId} onReviewFacts={(id) => id ? openExperience(id) : openView("timeline")} onReviewEvidence={() => openView("readiness")} onRehearse={recallEnabled ? () => openView("recall") : undefined} />
             )}
          </section>
 

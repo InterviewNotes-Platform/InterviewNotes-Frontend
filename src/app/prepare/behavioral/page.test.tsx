@@ -150,13 +150,14 @@ describe("/prepare/behavioral", () => {
     });
 
 
-    it("passes voice only when its exact public flag is true", async () => {
+    it("keeps voice deferred in the product even when the local voice flag is set", async () => {
         vi.stubEnv("NEXT_PUBLIC_PREP_ENABLED", "true");
         vi.stubEnv("NEXT_PUBLIC_BEHAVIORAL_V2_ENABLED", "true");
         vi.stubEnv("NEXT_PUBLIC_BEHAVIORAL_V2_TEXT_MOCK_ENABLED", "true");
         vi.stubEnv("NEXT_PUBLIC_BEHAVIORAL_V2_VOICE_ENABLED", "true");
         render(await run("practice"));
-        expect(JSON.parse(screen.getByTestId("ws").textContent ?? "{}")).toMatchObject({ voice: true });
+        expect(JSON.parse(screen.getByTestId("ws").textContent ?? "{}")).toMatchObject({ view: "practice", textMock: true, voice: false });
+        expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("The Interview Room");
     });
 
     it("sends a signed-out user to sign in when the source is the API", async () => {

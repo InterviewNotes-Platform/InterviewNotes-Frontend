@@ -22,6 +22,9 @@ type Props = {
    questions: readonly QuestionOption[];
    voiceEnabled?: boolean;
    initialSessionId?: string | null;
+   onReviewFacts: (experienceId: string) => void;
+   onReviewEvidence: () => void;
+   onRehearse?: () => void;
 };
 
 const MAX_TURNS = 10;
@@ -35,7 +38,7 @@ function writeSessionParam(id: string | null) {
 }
 
 /** Mock practice: transcript text only, explicit feedback generation, and fact post-back only as suggestions. */
-export function PracticeView({ graph, client, actions, questions, voiceEnabled = false, initialSessionId = null }: Props) {
+export function PracticeView({ graph, client, actions, questions, voiceEnabled = false, initialSessionId = null, onReviewFacts, onReviewEvidence, onRehearse }: Props) {
    const [sessions, setSessions] = useState<PracticeSession[] | null>(null);
    const [locked, setLocked] = useState(false);
    const [loadError, setLoadError] = useState<string | null>(null);
@@ -96,7 +99,7 @@ export function PracticeView({ graph, client, actions, questions, voiceEnabled =
       return (
          <PremiumLockedPanel
             title="Text mock practice"
-            description="Starting text mock sessions and requesting AI debriefs require Premium. Your timeline, story map, readiness, company plans, and export/delete remain available on Free."
+            description="Starting text mock sessions and requesting AI debriefs require Premium. You can prepare manually with your timeline, story map, and Evidence Grid on Free. Privacy export and deletion remain available."
          />
       );
    }
@@ -105,7 +108,7 @@ export function PracticeView({ graph, client, actions, questions, voiceEnabled =
 
    return (
       <div className="space-y-6">
-         <section className={`${PANEL} space-y-4`} aria-labelledby="bv2-practice-start">
+         {!selected ? <section className={`${PANEL} space-y-4`} aria-labelledby="bv2-practice-start">
             <div className="space-y-1">
                <div className="flex flex-wrap items-center gap-2">
                   <h3 id="bv2-practice-start" className="text-h4 font-semibold">
@@ -114,7 +117,7 @@ export function PracticeView({ graph, client, actions, questions, voiceEnabled =
                   <PremiumBadge />
                </div>
                <p className="text-muted-foreground text-sm">
-                  Answer one prompt at a time. Only the prompt snapshot and answer text you deliberately add are stored{voiceEnabled ? "; raw audio is never stored" : ""}. Feedback is generated only when you ask. Text mock practice and AI debriefs require Premium; privacy export and deletion stay available on Free. <PricingLink />.
+                  Answer one prompt at a time. Feedback is generated only when you ask. Text mock practice and AI debriefs require Premium; privacy export and deletion stay available on Free.
                </p>
             </div>
             <div className={`grid gap-3 sm:items-end ${voiceEnabled ? "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]" : "sm:grid-cols-[minmax(0,1fr)_auto]"}`}>
@@ -140,7 +143,7 @@ export function PracticeView({ graph, client, actions, questions, voiceEnabled =
                   Start session
                </Button>
             </div>
-         </section>
+         </section> : null}
 
          {selected ? (
             <SessionDetail
@@ -151,6 +154,9 @@ export function PracticeView({ graph, client, actions, questions, voiceEnabled =
                actions={actions}
                questions={questions}
                voiceEnabled={voiceEnabled}
+               onReviewFacts={onReviewFacts}
+               onReviewEvidence={onReviewEvidence}
+               onRehearse={onRehearse}
                onSession={replace}
                onBack={() => selectSession(null)}
                onDelete={(row) => {
@@ -159,11 +165,14 @@ export function PracticeView({ graph, client, actions, questions, voiceEnabled =
                }}
             />
          ) : sessions.length ? (
-            <ol className="space-y-3" aria-label="Text mock sessions">
-               {sessions.map((session) => (
-                  <SessionRow key={session.id} session={session} graph={graph} onOpen={() => selectSession(session.id)} />
-               ))}
-            </ol>
+            <section aria-labelledby="bv2-history" className="space-y-3">
+               <h3 id="bv2-history" className="text-h4 font-semibold">Session history</h3>
+               <ol className="space-y-3" aria-label="Text mock sessions">
+                  {sessions.map((session) => (
+                     <SessionRow key={session.id} session={session} graph={graph} onOpen={() => selectSession(session.id)} />
+                  ))}
+               </ol>
+            </section>
          ) : (
             <div className={`${PANEL} space-y-2`}>
                <h3 className="text-h4 font-semibold">No mock sessions yet</h3>
@@ -213,6 +222,9 @@ function SessionDetail({
    actions,
    questions,
    voiceEnabled,
+   onReviewFacts,
+   onReviewEvidence,
+   onRehearse,
    onSession,
    onBack,
    onDelete,
@@ -223,6 +235,9 @@ function SessionDetail({
    actions: GraphActions;
    questions: readonly QuestionOption[];
    voiceEnabled: boolean;
+   onReviewFacts: Props["onReviewFacts"];
+   onReviewEvidence: Props["onReviewEvidence"];
+   onRehearse: Props["onRehearse"];
    onSession: (row: PracticeSession) => void;
    onBack: () => void;
    onDelete: (row: PracticeSession) => void;
@@ -371,12 +386,13 @@ function SessionDetail({
    };
 
    return (
-      <div className="space-y-6">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+         <div className="min-w-0 space-y-4">
          <section className={`${PANEL} space-y-4`} aria-labelledby="bv2-practice-detail">
             <div className="flex flex-wrap items-start justify-between gap-3">
                <div className="space-y-1">
                   <h3 id="bv2-practice-detail" className="text-h4 font-semibold">
-                     {session.mode === "voice" ? "Voice mock session" : "Text mock session"}
+                     {session.mode === "voice" ? (voiceEnabled ? "Voice mock session" : "Saved practice transcript") : "Text mock session"}
                   </h3>
                   <p className="text-muted-foreground text-sm">{missionLabel(graph, session.mission_id)}</p>
                </div>
@@ -404,8 +420,8 @@ function SessionDetail({
                <ol className="space-y-3" aria-label="Transcript">
                   {session.turns.map((turn, index) => (
                      <li key={index} className="rounded-xl border border-border p-3">
-                        <p className="text-sm font-medium">Prompt {index + 1}: {turn.prompt_snapshot}</p>
-                        <p className="mt-2 whitespace-pre-wrap text-sm">{turn.transcript}</p>
+                        <p className="text-sm font-medium wrap-anywhere">Prompt {index + 1}: {turn.prompt_snapshot}</p>
+                        <p className="mt-3 border-l-2 border-primary/30 pl-3 text-sm wrap-anywhere whitespace-pre-wrap">{turn.transcript}</p>
                      </li>
                   ))}
                </ol>
@@ -464,12 +480,20 @@ function SessionDetail({
             </div>
          )}
 
-         <section className={`${PANEL} space-y-4`} aria-labelledby="bv2-debrief">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-               <div className="space-y-1">
-                  <h3 id="bv2-debrief" className="text-h4 font-semibold">Debrief</h3>
-                  <p className="text-muted-foreground text-sm">The AI action reads only these transcripts in this request. Coaching feedback is stored with this session; suggested facts are not stored with it, and replaying saved feedback does not recreate them.</p>
+         </div>
+         <section className={`${PANEL} min-w-0 space-y-4`} aria-labelledby="bv2-debrief">
+            <div className="space-y-3">
+               <h3 id="bv2-debrief" className="text-h4 font-semibold">Debrief</h3>
+               <div className="space-y-2 border-y border-border py-3 text-sm">
+                  <h4 className="font-medium">What feedback uses</h4>
+                  <p className="text-muted-foreground">Only the submitted prompt and answer text above. Unsaved answers and facts from your timeline or story map are not sent.</p>
+                  {session.turns.length ? (
+                     <ol className="space-y-1 text-muted-foreground">
+                        {session.turns.map((turn, index) => <li key={index} className="wrap-anywhere">{index + 1}. {turn.prompt_snapshot}</li>)}
+                     </ol>
+                  ) : null}
                </div>
+               <p className="text-sm text-muted-foreground">Feedback is saved with this session. Suggested facts are not stored with it, and replaying saved feedback does not recreate them.</p>
                <Button type="button" variant="outline" size="sm" disabled={!session.turns.length || debriefCurrent || aiPending || actions.busy} onClick={() => void debrief()}>
                   {aiPending ? "Writing…" : debriefCurrent ? "Feedback up to date" : draft || session.debrief ? "Refresh feedback" : "Get feedback"}
                </Button>
@@ -503,7 +527,7 @@ function SessionDetail({
                   </div>
                   <div className="space-y-3 border-t border-border pt-3">
                      <h4 className="font-semibold">Suggested facts</h4>
-                     <p className="text-muted-foreground text-sm">Choose an experience, then save only the facts you recognize. They enter the timeline as suggestions, never as confirmed facts.</p>
+                     <p className="text-muted-foreground text-sm">These suggestions come from your answers, not from confirmed evidence. Choose an experience and save only what you recognize.</p>
                      <Field label="Experience for saved facts">
                         <select className={SELECT} value={experienceId} onChange={(event) => setExperienceId(event.target.value)}>
                            <option value="">Choose an experience</option>
@@ -517,7 +541,10 @@ function SessionDetail({
                            {draft.suggested_claims.map((fact, index) => (
                               <li key={index} className="flex flex-col gap-2 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:gap-3">
                                  <Badge variant="outline">{CLAIM_KIND_LABEL[fact.kind]}</Badge>
-                                 <span className="min-w-0 flex-1 text-sm">{fact.text}</span>
+                                 <div className="min-w-0 flex-1 space-y-1 text-sm wrap-anywhere">
+                                    <p>{fact.text}</p>
+                                    {fact.source_excerpt && fact.source_excerpt !== fact.text ? <p className="text-xs text-muted-foreground">From your answer: “{fact.source_excerpt}”</p> : null}
+                                 </div>
                                  <Button type="button" size="sm" variant="outline" className="self-start sm:self-auto" disabled={!experienceId || actions.busy || factAlreadySaved(fact)} onClick={() => void saveFact(index)}>
                                     {factAlreadySaved(fact) ? "Saved" : "Save as suggestion"}
                                  </Button>
@@ -527,6 +554,16 @@ function SessionDetail({
                      ) : (
                         <p className="text-muted-foreground text-sm">No fact was extractable from the transcript.</p>
                      )}
+                  </div>
+               </div>
+            ) : null}
+            {session.debrief || draft ? (
+               <div className="space-y-2 border-t border-border pt-3">
+                  <h4 className="font-medium">After the debrief</h4>
+                  <div className="flex flex-wrap gap-2">
+                     <Button size="sm" variant="outline" onClick={() => onReviewFacts(experienceId)}>Review facts in timeline</Button>
+                     <Button size="sm" variant="outline" onClick={onReviewEvidence}>Check Evidence Grid</Button>
+                     {onRehearse ? <Button size="sm" variant="outline" onClick={onRehearse}>Open recall and rehearsal</Button> : null}
                   </div>
                </div>
             ) : null}

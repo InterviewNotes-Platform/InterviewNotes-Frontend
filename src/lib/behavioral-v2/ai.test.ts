@@ -232,6 +232,16 @@ describe("Behavioral AI client against the backend exchange samples", () => {
       expect(ending.data.competencies[0].excerpt).toMatch(/accountable for payroll\.$/);
    });
 
+   it.each([
+      [403, { code: "ai_not_entitled" }, "ai_not_entitled"],
+      [403, {}, null],
+      [503, { code: "ai_not_entitled" }, null],
+      [429, { code: "ai_busy" }, "ai_busy"],
+   ])("requires a coded entitlement 403 before presenting an upgrade (HTTP %s)", async (status, payload, code) => {
+      const client = replay(status, payload);
+      expect(await client.jdFit({ text: "This role owns the rollout." })).toMatchObject({ status: "failed", code });
+   });
+
    it("never sends without a token and never echoes an unknown code", async () => {
       let called = false;
       const client = createBehavioralAiClient({ baseUrl: "http://api.local", getAccessToken: async () => null, fetch: async () => ((called = true), new Response()) });

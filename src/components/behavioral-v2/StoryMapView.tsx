@@ -24,9 +24,9 @@ import { FRAMEWORKS, type Competency, type Framework, type Graph, type MappingCr
 import type { FieldIssue, Story } from "@/lib/prep/types";
 import { cn } from "@/lib/utils";
 import { AiError, aiContextOf, Missing, StoryDraftAssist, useMappingAssist } from "./AiAssist";
-import { ConfidentialBadge } from "./FactRow";
+import { FactRow } from "./FactRow";
 import type { GraphActions } from "./useBehavioralGraph";
-import { CLAIM_KIND_LABEL, PANEL, SELECT } from "./ui";
+import { PANEL, SELECT } from "./ui";
 
 type Props = {
    graph: Graph;
@@ -250,7 +250,7 @@ function StoryDetail({ story, graph, client, actions, competencies, questions, q
                <h4 id={`${heading}-evidence`} className="font-semibold">
                   Evidence
                </h4>
-               <Badge variant={gaps.length ? "outline" : "default"}>{gaps.length ? "Needs evidence" : "Grounded"}</Badge>
+               <Badge variant={gaps.length || isStale(graph, story.id) ? "outline" : "default"}>{isStale(graph, story.id) ? "Needs review" : gaps.length ? "Needs evidence" : "Grounded"}</Badge>
             </div>
             {gaps.length ? (
                <ul className="text-muted-foreground list-disc pl-5 text-sm">
@@ -262,15 +262,8 @@ function StoryDetail({ story, graph, client, actions, competencies, questions, q
             {linked.length ? (
                <ul className="space-y-2">
                   {linked.map(({ claim, pinned }) => (
-                     <li key={claim.id} className="rounded-lg border border-border p-3">
-                        <p className="text-body">{claim.text}</p>
-                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                           <Badge variant="secondary">{CLAIM_KIND_LABEL[claim.kind]}</Badge>
-                           <Badge variant={claim.status === "confirmed" ? "default" : "outline"}>{claim.status === "confirmed" ? "Confirmed" : "Unconfirmed"}</Badge>
-                           {claim.sensitivity === "confidential" ? <ConfidentialBadge /> : null}
-                           {claim.version > pinned ? <Badge variant="outline">Changed since this story used it</Badge> : null}
-                        </div>
-                        <div className="mt-2 flex flex-wrap gap-2">
+                     <FactRow key={`${claim.id}-${claim.version}`} claim={claim} client={client} actions={actions} pinnedVersion={pinned} storyActions={
+                        <div className="mt-2 flex flex-wrap gap-2 border-t border-border pt-2">
                            {claim.version > pinned ? (
                               <Button size="sm" variant="outline" disabled={actions.busy} onClick={() => void actions.run(() => client.reviewStory(story.id), "Marked reviewed against the corrected facts.")}>
                                  Mark reviewed
@@ -279,8 +272,9 @@ function StoryDetail({ story, graph, client, actions, competencies, questions, q
                            <Button size="sm" variant="ghost" disabled={actions.busy} onClick={() => void actions.run(() => client.setStoryGraph(story.id, { experience_ids: [...experienceIds], claim_ids: [...linkedIds].filter((x) => x !== claim.id) }), "Fact unlinked from the story.")} aria-label={`Unlink: ${claim.text}`}>
                               Unlink
                            </Button>
+                           <Button size="sm" variant="ghost" onClick={() => onOpenExperience(claim.experience_id)}>Open experience</Button>
                         </div>
-                     </li>
+                     } />
                   ))}
                </ul>
             ) : null}
