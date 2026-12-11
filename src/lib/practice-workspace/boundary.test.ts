@@ -52,6 +52,7 @@ describe("practice foundations", () => {
             "components/practice-workspace/PracticeDataPrivacyControls.tsx",
             "components/practice-workspace/SelfReviewStep.tsx",
             "components/practice-workspace/reviewState.ts",
+            "components/practice-workspace/useEvaluationBudget.ts",
             "components/practice-workspace/useFinish.ts",
             "components/practice-workspace/HistoryRoute.tsx",
             "components/practice-workspace/PracticeEntry.tsx",
