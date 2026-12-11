@@ -15,7 +15,7 @@ test.describe("mobile menu", () => {
 
     test("opens, closes and restores focus from the keyboard", async ({ page }) => {
         await page.goto("/login");
-        const trigger = page.getByRole("button", { name: "Menu" });
+        const trigger = page.getByRole("button", { name: "Menu", exact: true });
 
         await page.keyboard.press("Tab");
         await page.keyboard.press("Tab");
