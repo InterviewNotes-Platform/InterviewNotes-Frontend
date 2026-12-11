@@ -70,6 +70,18 @@ test.describe("the long Lesson", () => {
       for (const { id } of HEADINGS) expect(html, `heading ${id}`).toContain(`id="${id}"`);
    });
 
+   test("typesets inline TeX in the reading flow without exposing its delimiters", async ({ page }) => {
+      await page.goto(route);
+      const maths = main(page).locator(".katex");
+      await expect(maths).toHaveCount(1);
+      await expect(maths.first()).toBeVisible();
+      const sentence = main(page).getByText(/Inline arithmetic/);
+      await expect(sentence).toContainText("must remain part of the sentence.");
+      await expect(sentence).not.toContainText("\\(");
+      await expect(sentence).not.toContainText("\\)");
+      expect(await overflows(page)).toBe(false);
+   });
+
    test("has one h1, an ordered heading outline and the Tracks / Track / Module breadcrumb", async ({ page }) => {
       await page.goto(route);
       await expect(main(page).getByRole("heading", { level: 1 })).toHaveCount(1);

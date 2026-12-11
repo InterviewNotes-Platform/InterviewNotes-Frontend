@@ -20,7 +20,8 @@ import type { CatalogBody as CatalogBodyData, CatalogHeading } from "@/lib/catal
 import { cn } from "@/lib/utils";
 import { canonicalParts, headingIds, parseBlocks, partLabel, type Block, type CalloutKind } from "./blocks";
 import { knowledgeCoverage, type KnowledgeCoverage } from "./knowledgeRefs";
-import { sharedParse } from "@/lib/perf/markdownTree";
+import { inlineMathSource, sharedParse } from "@/lib/perf/markdownTree";
+import { InlineMath } from "@/components/mdx/InlineMath";
 
 type HastElement = NonNullable<ExtraProps["node"]>;
 
@@ -131,6 +132,9 @@ const components: Components = {
    td: styled("td", "border-b border-border px-3 py-2 align-top"),
    code: ({ node, className, children, ...props }) => {
       void node;
+      const text = Children.toArray(children).join("");
+      const math = inlineMathSource(text);
+      if (!className && math !== null) return <InlineMath source={math} />;
       const style = className ?? "rounded-sm bg-code-surface px-1.5 py-0.5 font-mono text-[0.875em]";
       return <code className={style} {...props}>{children}</code>;
    },
