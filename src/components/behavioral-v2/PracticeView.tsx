@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -23,6 +23,8 @@ type Props = {
    questions: readonly QuestionOption[];
    voiceEnabled?: boolean;
    initialSessionId?: string | null;
+   onUnsavedSuggestionsChange: (unsaved: boolean) => void;
+   confirmLeaveSession: () => boolean;
    onReviewFacts: (experienceId: string) => void;
    onReviewEvidence: () => void;
    onRehearse?: () => void;
@@ -39,7 +41,7 @@ function writeSessionParam(id: string | null) {
 }
 
 /** Mock practice: transcript text only, explicit feedback generation, and fact post-back only as suggestions. */
-export function PracticeView({ graph, client, actions, questions, voiceEnabled = false, initialSessionId = null, onReviewFacts, onReviewEvidence, onRehearse }: Props) {
+export function PracticeView({ graph, client, actions, questions, voiceEnabled = false, initialSessionId = null, onUnsavedSuggestionsChange, confirmLeaveSession, onReviewFacts, onReviewEvidence, onRehearse }: Props) {
    const [sessions, setSessions] = useState<PracticeSession[] | null>(null);
    const [locked, setLocked] = useState(false);
    const [loadError, setLoadError] = useState<string | null>(null);
@@ -174,6 +176,8 @@ export function PracticeView({ graph, client, actions, questions, voiceEnabled =
                actions={actions}
                questions={questions}
                voiceEnabled={voiceEnabled}
+               onUnsavedSuggestionsChange={onUnsavedSuggestionsChange}
+               confirmLeaveSession={confirmLeaveSession}
                onReviewFacts={onReviewFacts}
                onReviewEvidence={onReviewEvidence}
                onRehearse={onRehearse}
@@ -223,6 +227,8 @@ function SessionDetail({
    actions,
    questions,
    voiceEnabled,
+   onUnsavedSuggestionsChange,
+   confirmLeaveSession,
    onReviewFacts,
    onReviewEvidence,
    onRehearse,
@@ -237,6 +243,8 @@ function SessionDetail({
    actions: GraphActions;
    questions: readonly QuestionOption[];
    voiceEnabled: boolean;
+   onUnsavedSuggestionsChange: Props["onUnsavedSuggestionsChange"];
+   confirmLeaveSession: Props["confirmLeaveSession"];
    onReviewFacts: Props["onReviewFacts"];
    onReviewEvidence: Props["onReviewEvidence"];
    onRehearse: Props["onRehearse"];
@@ -261,20 +269,24 @@ function SessionDetail({
    const canAdd = prompt.trim().length > 0 && answer.trim().length > 0 && session.turns.length < MAX_TURNS && !actions.busy && !aiPending;
    const experiences = graph.experiences.filter((experience) => experience.status === "active");
 
-   const factAlreadySaved = (fact: MockDebriefResult["suggested_claims"][number], targetExperienceId?: string) =>
+   const factAlreadySaved = (fact: MockDebriefResult["suggested_claims"][number]) =>
       graph.claims.some(
          (claim) =>
-            (targetExperienceId === undefined || claim.experience_id === targetExperienceId) &&
+            claim.experience_id === experienceId &&
             claim.provenance === "debrief" &&
             claim.kind === fact.kind &&
             claim.text === fact.text &&
             (claim.source_excerpt ?? null) === (fact.source_excerpt ?? null),
       );
 
+   const hasUnsavedSuggestions = draft?.suggested_claims.some((fact) => !factAlreadySaved(fact)) ?? false;
+   useLayoutEffect(() => {
+      onUnsavedSuggestionsChange(hasUnsavedSuggestions);
+      return () => onUnsavedSuggestionsChange(false);
+   }, [hasUnsavedSuggestions, onUnsavedSuggestionsChange]);
+
    const leaveSession = (navigate: () => void) => {
-      if (draft?.suggested_claims.some((fact) => !factAlreadySaved(fact)) &&
-         !window.confirm("Leave this session and discard the unsaved fact suggestions? Your saved feedback will still be available.")) return;
-      navigate();
+      if (confirmLeaveSession()) navigate();
    };
 
    useEffect(() => {
@@ -556,8 +568,8 @@ function SessionDetail({
                                     <p>{fact.text}</p>
                                     {fact.source_excerpt && fact.source_excerpt !== fact.text ? <p className="text-xs text-muted-foreground">From your answer: “{fact.source_excerpt}”</p> : null}
                                  </div>
-                                 <Button type="button" size="sm" variant="outline" className="self-start sm:self-auto" disabled={!experienceId || actions.busy || factAlreadySaved(fact, experienceId)} onClick={() => void saveFact(index)}>
-                                    {factAlreadySaved(fact, experienceId) ? "Saved" : "Save as suggestion"}
+                                 <Button type="button" size="sm" variant="outline" className="self-start sm:self-auto" disabled={!experienceId || actions.busy || factAlreadySaved(fact)} onClick={() => void saveFact(index)}>
+                                    {factAlreadySaved(fact) ? "Saved" : "Save as suggestion"}
                                  </Button>
                               </li>
                            ))}
@@ -572,9 +584,9 @@ function SessionDetail({
                <div className="space-y-2 border-t border-border pt-3">
                   <h4 className="font-medium">After the debrief</h4>
                   <div className="flex flex-wrap gap-2">
-                     <Button size="sm" variant="outline" onClick={() => leaveSession(() => onReviewFacts(experienceId))}>Review facts in timeline</Button>
-                     <Button size="sm" variant="outline" onClick={() => leaveSession(onReviewEvidence)}>Check Evidence Grid</Button>
-                     {onRehearse ? <Button size="sm" variant="outline" onClick={() => leaveSession(onRehearse)}>Open recall and rehearsal</Button> : null}
+                     <Button size="sm" variant="outline" onClick={() => onReviewFacts(experienceId)}>Review facts in timeline</Button>
+                     <Button size="sm" variant="outline" onClick={onReviewEvidence}>Check Evidence Grid</Button>
+                     {onRehearse ? <Button size="sm" variant="outline" onClick={onRehearse}>Open recall and rehearsal</Button> : null}
                   </div>
                </div>
             ) : null}
