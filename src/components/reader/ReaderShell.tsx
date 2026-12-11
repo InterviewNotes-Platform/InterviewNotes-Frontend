@@ -6,6 +6,8 @@ import { ListTree, NotebookPen, PanelLeftClose, PanelLeftOpen } from "lucide-rea
 import { TrackDrawer } from "@/components/curriculum/TrackDrawer";
 import { TrackSidebar } from "@/components/curriculum/TrackSidebar";
 import { Footer } from "@/components/layout/Footer";
+import type { StoryApiProps } from "@/components/prepare/stories/useStoryClient";
+import { CompletionMarksProvider } from "@/components/track/CompletionMarks";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import type { TrackSidebarOutline } from "@/lib/catalog/outline";
 import { inertPage } from "@/lib/inertPage";
@@ -36,6 +38,8 @@ export interface ReaderShellProps {
     * remounts and moves between reader pages.
     */
    tools?: ReactNode;
+   /** Present when the build offers preparation: the sidebar then marks the entries a signed-in learner completed. */
+   itemState?: StoryApiProps;
    children: ReactNode;
 }
 
@@ -125,7 +129,19 @@ function ToolsSheet({ tools }: { tools: ReactNode }) {
  * its own `<main>`; the global header stays the only site navigation. Track orientation comes only from `outline`, and a
  * locked page has neither it nor the reading controls.
  */
-export function ReaderShell({ access, surface, outline, expandWide = false, tools, children }: ReaderShellProps) {
+export function ReaderShell({ itemState, ...props }: ReaderShellProps) {
+   const current = props.access === "readable" ? props.outline?.groups.flatMap(({ entries }) => entries).find((entry) => entry.current)?.id : undefined;
+   const shell = <Shell {...props} />;
+   return itemState && props.access === "readable" ? (
+      <CompletionMarksProvider {...itemState} skip={current ?? null}>
+         {shell}
+      </CompletionMarksProvider>
+   ) : (
+      shell
+   );
+}
+
+function Shell({ access, surface, outline, expandWide = false, tools, children }: Omit<ReaderShellProps, "itemState">) {
    const orientation = readerOrientation(access, outline);
    const track = orientation.outline;
    const [mode, setMode] = useState<ReaderMode>("study");

@@ -86,7 +86,7 @@ export default async function TrackPage({ params }: PageProps) {
    return (
       <>
          <PreviewMarker />
-         <ReaderShell access="readable" surface="desk" outline={outline}>
+         <ReaderShell access="readable" surface="desk" outline={outline} itemState={prepEnabled() ? { apiUrl: prepApiUrl() } : undefined}>
             <PageContainer as="main" className="py-6 md:py-10">
                <div className="-mx-4 max-w-[60rem] border-y border-border bg-[var(--reader-paper)] px-4 py-10 md:mx-auto md:rounded-xl md:border md:px-12 md:py-14">
                   <ReadingColumn>
