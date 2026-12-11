@@ -1,11 +1,13 @@
 "use client";
 
 import { useId, useState, useSyncExternalStore } from "react";
-import { ChevronRight, PencilRuler } from "lucide-react";
-import { filterOutline, type TrackSidebarOutline } from "@/lib/catalog/outline";
+import { CheckCircle2, ChevronRight, PencilRuler } from "lucide-react";
+import { filterOutline, type OutlineEntry, type OutlineGroup, type TrackSidebarOutline } from "@/lib/catalog/outline";
 import { cn } from "@/lib/utils";
 import { PremiumMark } from "@/components/catalog/EntryRow";
 import { PendingLink } from "@/components/navigation/PendingLink";
+import { useCompletionMark, useMarksEnabled } from "@/components/track/CompletionMarks";
+import { ModuleOpenContext } from "@/components/track/ModuleSection";
 
 const subscribe = () => () => {};
 /** False in the server HTML and while hydrating, so the filter, which needs JavaScript, is absent until it can work. */
@@ -74,57 +76,83 @@ export function TrackSidebar({
          {filtering && count === 0 ? <p className="m-0 text-supporting text-muted-foreground">{NO_MATCH}</p> : null}
          <div className="space-y-1">
             {groups.map((group) => (
-               <details key={group.key} open={filtering || group.current} className="group border-t border-border pt-1">
-                  <summary
-                     className={cn(
-                        "flex cursor-pointer list-none items-start gap-2 py-1.5 text-supporting [&::-webkit-details-marker]:hidden",
-                        touch ? "min-h-11" : "min-h-9"
-                     )}
-                  >
-                     <ChevronRight aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none" />
-                     <span className="min-w-0 flex-1">
-                        <span className="block font-normal text-muted-foreground">Module {group.number}</span>
-                        <span className="block font-semibold text-foreground">{group.title}</span>
-                     </span>
-                     <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
-                        {group.entries.length}
-                        <span className="sr-only"> {group.entries.length === 1 ? "item" : "items"}</span>
-                     </span>
-                  </summary>
-                  <ol className="m-0 list-none space-y-0.5 p-0 pb-2">
-                     {group.entries.map((entry) => (
-                        <li key={entry.id}>
-                           <PendingLink
-                              href={entry.href}
-                              onClick={onNavigate}
-                              aria-current={entry.current ? "page" : undefined}
-                              className={cn(
-                                 "rounded-md border-l-2 py-1.5 pr-2 pl-3 text-supporting leading-snug transition-micro",
-                                 touch ? "flex min-h-11 flex-col justify-center" : "block",
-                                 entry.current
-                                    ? "border-primary bg-muted font-semibold text-foreground"
-                                    : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                              )}
-                           >
-                              {entry.title}
-                              {entry.kind || entry.access === "premium" ? (
-                                 <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-normal text-muted-foreground">
-                                    {entry.kind ? (
-                                       <span className="inline-flex items-center gap-1">
-                                          <PencilRuler aria-hidden="true" className="size-3.5" />
-                                          {entry.kind}
-                                       </span>
-                                    ) : null}
-                                    {entry.access === "premium" ? <PremiumMark /> : null}
-                                 </span>
-                              ) : null}
-                           </PendingLink>
-                        </li>
-                     ))}
-                  </ol>
-               </details>
+               <SidebarGroup key={group.key} group={group} open={filtering || group.current} touch={touch} onNavigate={onNavigate} />
             ))}
          </div>
       </nav>
+   );
+}
+
+type RowProps = { touch: boolean; onNavigate?: () => void };
+
+/** A Module as a native `<details>`; its rows ask for their completion only while it is open. */
+function SidebarGroup({ group, open, ...row }: RowProps & { group: OutlineGroup; open: boolean }) {
+   const [shown, setShown] = useState(open);
+   return (
+      <details open={open} onToggle={(event) => setShown(event.currentTarget.open)} className="group border-t border-border pt-1">
+         <summary
+            className={cn(
+               "flex cursor-pointer list-none items-start gap-2 py-1.5 text-supporting [&::-webkit-details-marker]:hidden",
+               row.touch ? "min-h-11" : "min-h-9"
+            )}
+         >
+            <ChevronRight aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none" />
+            <span className="min-w-0 flex-1">
+               <span className="block font-normal text-muted-foreground">Module {group.number}</span>
+               <span className="block font-semibold text-foreground">{group.title}</span>
+            </span>
+            <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+               {group.entries.length}
+               <span className="sr-only"> {group.entries.length === 1 ? "item" : "items"}</span>
+            </span>
+         </summary>
+         <ModuleOpenContext value={shown}>
+            <ol className="m-0 list-none space-y-0.5 p-0 pb-2">
+               {group.entries.map((entry) => (
+                  <li key={entry.id}>
+                     <SidebarEntry entry={entry} {...row} />
+                  </li>
+               ))}
+            </ol>
+         </ModuleOpenContext>
+      </details>
+   );
+}
+
+/**
+ * One entry. Where marks can show, the trailing space for the check is kept from the first paint, so nothing moves when
+ * a completion arrives or changes.
+ */
+function SidebarEntry({ entry, touch, onNavigate }: RowProps & { entry: OutlineEntry }) {
+   const marks = useMarksEnabled();
+   const done = useCompletionMark(entry.id) === "complete";
+   return (
+      <PendingLink
+         href={entry.href}
+         onClick={onNavigate}
+         aria-current={entry.current ? "page" : undefined}
+         data-state={done ? "completed" : undefined}
+         className={cn(
+            "relative rounded-md border-l-2 py-1.5 pl-3 text-supporting leading-snug transition-micro",
+            marks ? "pr-8" : "pr-2",
+            touch ? "flex min-h-11 flex-col justify-center" : "block",
+            entry.current ? "border-primary bg-muted font-semibold text-foreground" : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+         )}
+      >
+         {entry.title}
+         {done ? <CheckCircle2 aria-hidden="true" data-slot="sidebar-mark" className="absolute top-2 right-2 size-4 text-primary" /> : null}
+         {entry.kind || entry.access === "premium" ? (
+            <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-normal text-muted-foreground">
+               {entry.kind ? (
+                  <span className="inline-flex items-center gap-1">
+                     <PencilRuler aria-hidden="true" className="size-3.5" />
+                     {entry.kind}
+                  </span>
+               ) : null}
+               {entry.access === "premium" ? <PremiumMark /> : null}
+            </span>
+         ) : null}
+         {done ? <span className="sr-only">, completed</span> : null}
+      </PendingLink>
    );
 }

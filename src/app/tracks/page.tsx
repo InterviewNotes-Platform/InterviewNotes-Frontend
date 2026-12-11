@@ -25,14 +25,13 @@ export default async function TracksPage() {
       <>
          <PreviewMarker />
          <div data-reader data-reader-surface="desk">
-            <PageContainer as="main" className="py-12 md:py-16">
-               <div className="mx-auto max-w-4xl">
-                  <header className="mb-10 max-w-2xl md:mb-12">
+            <PageContainer as="main" className="py-10 md:py-14">
+               <div className="mx-auto max-w-5xl">
+                  <header className="mb-8 max-w-2xl md:mb-10">
                      <p className="m-0 text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">Tracks</p>
-                     <h1 className="m-0 mt-3 text-title text-balance">Learn in order, one Track at a time.</h1>
-                     <p className="mt-4 mb-0 text-body text-pretty text-muted-foreground">
-                        Each Track arranges Lessons and practice problems into modules. Open a Track to see its full curriculum and start where it
-                        recommends; Premium items are marked.
+                     <h1 className="m-0 mt-2.5 text-title text-balance">Learn in order, one Track at a time.</h1>
+                     <p className="mt-3 mb-0 text-body text-pretty text-muted-foreground">
+                        Choose a Track to open its modules, Lessons, and practice problems.
                      </p>
                   </header>
                   <TracksIndex index={tracksIndex(list, outlines)} />

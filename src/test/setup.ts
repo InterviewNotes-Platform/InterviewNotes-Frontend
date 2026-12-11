@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, configure } from "@testing-library/react";
-import { afterEach } from "vitest";
+import { afterEach, vi } from "vitest";
 
 afterEach(cleanup);
 
@@ -15,3 +15,6 @@ class NoopResizeObserver implements ResizeObserver {
   disconnect() {}
 }
 globalThis.ResizeObserver ??= NoopResizeObserver;
+
+// jsdom has no canvas: the completion confetti is a no-op spy in unit tests.
+vi.mock("canvas-confetti", () => ({ default: vi.fn(async () => undefined) }));
