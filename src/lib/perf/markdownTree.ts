@@ -102,7 +102,9 @@ export function protectInlineMath(text: string): string {
       (position, candidate) => isLiteralPosition(tree, position, candidate ? [[candidate.start, candidate.end]] : []),
       (candidate) => {
          masked = maskRange(masked, candidate.start, candidate.end);
-         tree = parser.parse(masked) as unknown as Root;
+         // Emphasis characters cannot hide a code span or link destination. Only reparse when the atomic TeX
+         // carried syntax that can change those literal boundaries; ordinary corpus formulas avoid the extra parse.
+         if (/[`\[\]<!]/.test(candidate.source)) tree = parser.parse(masked) as unknown as Root;
       },
    );
    let out = text;
