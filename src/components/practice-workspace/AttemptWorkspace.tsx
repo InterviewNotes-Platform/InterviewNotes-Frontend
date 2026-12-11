@@ -136,8 +136,8 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
    const back = readerHref(detail.content_id);
 
    return (
-      <div data-practice-workspace="" className="mx-auto w-full max-w-[96rem] px-4 pb-24 md:px-6 lg:px-8 lg:pb-32">
-         <header className="sticky top-0 z-30 -mx-4 grid grid-cols-[minmax(0,1fr)] gap-3 border-b border-border bg-background px-4 py-3 md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
+      <div data-practice-workspace="" className="mx-auto w-full max-w-[96rem] px-4 pb-10 md:px-6 lg:px-8 lg:pb-14">
+         <div className="sticky top-0 z-30 -mx-4 grid grid-cols-[minmax(0,1fr)] gap-3 border-b border-border bg-background px-4 py-3 md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
                <div className="flex min-w-0 items-center gap-3">
                   {back ? (
@@ -157,7 +157,7 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                </div>
             </div>
             <StageNav positions={positions} current={active} statuses={statuses} troubled={summary.troubled} onSelect={go} />
-         </header>
+         </div>
 
          {leaving ? (
             <p role="status" className="m-0 mt-3 text-supporting text-muted-foreground">
@@ -190,37 +190,32 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                <div className="relative min-w-0">
                   <DiagramArea diagram={diagram} readOnly={readOnly} variant="design" />
                   {detail.mode === "ai" ? (
-                     <div className="mt-3 lg:absolute lg:bottom-4 lg:left-4 lg:z-20 lg:mt-0 lg:w-[min(26rem,calc(100%-2rem))]">
+                     <div className="mt-3 lg:absolute lg:bottom-4 lg:left-4 lg:z-40 lg:mt-0 lg:w-[min(26rem,calc(100%-2rem))]">
                         <div id="ai-critique-panel" hidden={!aiOpen} className="overflow-hidden rounded-lg border border-border bg-background shadow-xl">
-                           <div className="flex items-center justify-between gap-3 border-b border-border px-3 py-2">
+                           <div className="border-b border-border px-3 py-2">
                               <p className="m-0 text-supporting font-semibold text-muted-foreground">AI critique · pull only</p>
-                              <Button type="button" variant="outline" className="min-h-11" aria-expanded={aiOpen} aria-controls="ai-critique-panel" onClick={() => setAiOpen(false)}>
-                                 Hide AI
-                              </Button>
                            </div>
                            <div className="max-h-[55dvh] overflow-y-auto">
                               <AiPracticePanel attemptId={detail.id} position={active} readOnly={readOnly} />
                            </div>
                         </div>
-                        {!aiOpen ? (
-                           <Button type="button" variant="outline" className="min-h-11 bg-background/95 shadow-lg" aria-expanded={aiOpen} aria-controls="ai-critique-panel" onClick={() => setAiOpen(true)}>
-                              Check board (AI)
-                           </Button>
-                        ) : null}
+                        <Button type="button" variant="outline" className="mt-2 min-h-11 bg-background/95 shadow-lg" aria-expanded={aiOpen} aria-controls="ai-critique-panel" onClick={() => setAiOpen((open) => !open)}>
+                           {aiOpen ? "Hide AI" : "Check board (AI)"}
+                        </Button>
                      </div>
                   ) : null}
                </div>
             </section>
 
-            <section id="practice-design-notes" aria-label="Written stage notes" className="z-20 mt-2 lg:fixed lg:inset-x-0 lg:bottom-0 lg:z-30 lg:mt-0 lg:px-6">
-               <div className="mx-auto max-w-[96rem] overflow-hidden rounded-lg border border-border bg-background shadow-[0_-8px_24px_rgb(0_0_0/0.10)] lg:rounded-b-none">
+            <section id="practice-design-notes" aria-label="Written stage notes" className="z-20 mt-2">
+               <div className="mx-auto max-w-[96rem] overflow-hidden rounded-lg border border-border bg-background">
                   <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
                      <Button type="button" variant="outline" className="min-h-11" aria-expanded={notesOpen} aria-controls="practice-notes-panel" onClick={() => setNotesOpen((open) => !open)}>
                         {notesOpen ? "Hide notes sheet" : "Open notes sheet"}
                      </Button>
                      <p className="m-0 text-supporting text-muted-foreground">{STAGE_COPY[active].label} writing and guidance</p>
                   </div>
-                  <div id="practice-notes-panel" hidden={!notesOpen} className="overflow-y-auto border-t border-border px-4 py-5 lg:max-h-[36dvh]">
+                  <div id="practice-notes-panel" hidden={!notesOpen} className="border-t border-border px-4 py-5">
                      <div className="grid gap-10 lg:grid-cols-[minmax(0,44rem)_minmax(16rem,20rem)] lg:justify-center lg:gap-14">
                         <StageEditor
                            key={active}

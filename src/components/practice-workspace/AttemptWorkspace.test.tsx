@@ -638,7 +638,7 @@ describe("the attempt's one diagram (T14)", () => {
    }
    const lastEngine = () => shown.at(-1)!.engine as DiagramEngine;
 
-   it("opens the Design stage canvas-first, with the written notes under the diagram", async () => {
+   it("opens the Design stage canvas-first, with the written notes beneath it", async () => {
       shown.length = 0;
       await openWithDiagram();
       goTo("Design");

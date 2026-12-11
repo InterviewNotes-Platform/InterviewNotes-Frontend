@@ -153,7 +153,10 @@ describe("the active AI interviewer", () => {
       expect(screen.queryByRole("textbox", { name: "Your answer or question" })).not.toBeInTheDocument();
       const open = screen.getByRole("button", { name: "Check board (AI)" });
       expect(open).toHaveAttribute("aria-expanded", "false");
+      open.focus();
       fireEvent.click(open);
+      expect(open).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Hide AI" })).toBe(open);
       const box = await screen.findByRole("textbox", { name: "Your answer or question" });
       fireEvent.change(box, { target: { value: "A draft while the board stays primary" } });
       fireEvent.click(screen.getByRole("button", { name: "Hide AI" }));
