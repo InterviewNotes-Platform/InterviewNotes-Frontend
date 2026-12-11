@@ -348,6 +348,40 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(window.location.search).toBe("?view=room");
    });
 
+   it("asks before a debrief shortcut discards unsaved fact suggestions", async () => {
+      mount(sampleGraph(), "fake", false, { textMockEnabled: true, recallEnabled: true });
+      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(screen.getByRole("button", { name: "Start session" }));
+      type(await screen.findByLabelText(/^Prompt shown to you/), "Tell me about the migration.");
+      type(screen.getByLabelText(/Your answer/), "I owned the migration plan. Checkout latency dropped by 40 percent.");
+      await click(screen.getByRole("button", { name: "Add answer" }));
+      await click(screen.getByRole("button", { name: "Get feedback" }));
+      expect(await screen.findByRole("heading", { name: "Suggested facts" })).toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: "Save as suggestion" }).length).toBeGreaterThan(0);
+
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      try {
+         for (const name of ["Review facts in timeline", "Open recall and rehearsal", "Check Evidence Grid"]) {
+            await click(screen.getByRole("button", { name }));
+            expect(screen.getByRole("heading", { name: "Suggested facts" })).toBeInTheDocument();
+         }
+         expect(confirm).toHaveBeenCalledTimes(3);
+         expect(confirm).toHaveBeenLastCalledWith(expect.stringMatching(/unsaved fact suggestions/i));
+
+         confirm.mockReturnValue(true);
+         await click(screen.getByRole("button", { name: "Check Evidence Grid" }));
+         expect(screen.getByRole("tab", { name: "Evidence Grid" })).toHaveAttribute("aria-selected", "true");
+         await click(screen.getByRole("tab", { name: /Text mock/ }));
+         expect(await screen.findByText("Saved feedback")).toBeInTheDocument();
+         expect(screen.getByRole("button", { name: "Feedback up to date" })).toBeDisabled();
+         expect(screen.queryByRole("heading", { name: "Suggested facts" })).not.toBeInTheDocument();
+         await click(screen.getByRole("button", { name: "Check Evidence Grid" }));
+         expect(confirm).toHaveBeenCalledTimes(4);
+      } finally {
+         confirm.mockRestore();
+      }
+   });
+
    it("practices a text mock, persists debrief feedback and posts a debrief fact only as a suggestion", async () => {
       const api = mount(sampleGraph(), "fake", false, { textMockEnabled: true });
       await click(await screen.findByRole("tab", { name: /Text mock/ }));

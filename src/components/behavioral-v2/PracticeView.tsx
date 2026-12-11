@@ -258,18 +258,21 @@ function SessionDetail({
    const canAdd = prompt.trim().length > 0 && answer.trim().length > 0 && session.turns.length < MAX_TURNS && !actions.busy && !aiPending;
    const experiences = graph.experiences.filter((experience) => experience.status === "active");
 
-   const factAlreadySaved = (fact: MockDebriefResult["suggested_claims"][number]) =>
-      Boolean(
-         experienceId &&
-            graph.claims.some(
-               (claim) =>
-                  claim.experience_id === experienceId &&
-                  claim.provenance === "debrief" &&
-                  claim.kind === fact.kind &&
-                  claim.text === fact.text &&
-                  (claim.source_excerpt ?? null) === (fact.source_excerpt ?? null),
-            ),
+   const factAlreadySaved = (fact: MockDebriefResult["suggested_claims"][number], targetExperienceId?: string) =>
+      graph.claims.some(
+         (claim) =>
+            (targetExperienceId === undefined || claim.experience_id === targetExperienceId) &&
+            claim.provenance === "debrief" &&
+            claim.kind === fact.kind &&
+            claim.text === fact.text &&
+            (claim.source_excerpt ?? null) === (fact.source_excerpt ?? null),
       );
+
+   const followDebriefShortcut = (navigate: () => void) => {
+      if (draft?.suggested_claims.some((fact) => !factAlreadySaved(fact)) &&
+         !window.confirm("Leave this session and discard the unsaved fact suggestions? Your saved feedback will still be available.")) return;
+      navigate();
+   };
 
    useEffect(() => {
       if (session.mode !== "text") return;
@@ -545,8 +548,8 @@ function SessionDetail({
                                     <p>{fact.text}</p>
                                     {fact.source_excerpt && fact.source_excerpt !== fact.text ? <p className="text-xs text-muted-foreground">From your answer: “{fact.source_excerpt}”</p> : null}
                                  </div>
-                                 <Button type="button" size="sm" variant="outline" className="self-start sm:self-auto" disabled={!experienceId || actions.busy || factAlreadySaved(fact)} onClick={() => void saveFact(index)}>
-                                    {factAlreadySaved(fact) ? "Saved" : "Save as suggestion"}
+                                 <Button type="button" size="sm" variant="outline" className="self-start sm:self-auto" disabled={!experienceId || actions.busy || factAlreadySaved(fact, experienceId)} onClick={() => void saveFact(index)}>
+                                    {factAlreadySaved(fact, experienceId) ? "Saved" : "Save as suggestion"}
                                  </Button>
                               </li>
                            ))}
@@ -561,9 +564,9 @@ function SessionDetail({
                <div className="space-y-2 border-t border-border pt-3">
                   <h4 className="font-medium">After the debrief</h4>
                   <div className="flex flex-wrap gap-2">
-                     <Button size="sm" variant="outline" onClick={() => onReviewFacts(experienceId)}>Review facts in timeline</Button>
-                     <Button size="sm" variant="outline" onClick={onReviewEvidence}>Check Evidence Grid</Button>
-                     {onRehearse ? <Button size="sm" variant="outline" onClick={onRehearse}>Open recall and rehearsal</Button> : null}
+                     <Button size="sm" variant="outline" onClick={() => followDebriefShortcut(() => onReviewFacts(experienceId))}>Review facts in timeline</Button>
+                     <Button size="sm" variant="outline" onClick={() => followDebriefShortcut(onReviewEvidence)}>Check Evidence Grid</Button>
+                     {onRehearse ? <Button size="sm" variant="outline" onClick={() => followDebriefShortcut(onRehearse)}>Open recall and rehearsal</Button> : null}
                   </div>
                </div>
             ) : null}
