@@ -86,7 +86,7 @@ describe("/tracks (P8-NAV-01)", () => {
    const summary = (slug: string) => ({ id: `track.${slug}`, slug, title: `Track ${slug}`, summary: `About ${slug}` });
    const outlineEntry = (type: string, slug: string, access = "free") => ({ id: `${type}.${slug}`, type, slug, title: `Item ${slug}`, access, primary: true });
 
-   it("lists every published Track with its modules, access and entry links, reading only public Track metadata", async () => {
+   it("lists every published Track with concise scope, access summary, and Track links, reading only public Track metadata", async () => {
       listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [summary("one"), summary("two")] } });
       getCatalogTrack.mockImplementation(async (slug: string) => ({
          status: "ok",
@@ -99,9 +99,10 @@ describe("/tracks (P8-NAV-01)", () => {
       expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
       expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Track one", "Track two"]);
       expect(screen.getByRole("link", { name: "Open Track one" })).toHaveAttribute("href", "/tracks/one");
-      expect(screen.getByRole("link", { name: "Item one-a" })).toHaveAttribute("href", "/lessons/one-a");
-      expect(screen.getByRole("list", { name: "Track two modules" })).toHaveTextContent("Module of two1 lesson · 1 practice problem");
-      expect(screen.getAllByText("1 free item")).toHaveLength(2);
+      expect(screen.getByRole("link", { name: "Open Track two" })).toHaveAttribute("href", "/tracks/two");
+      expect(screen.getAllByText("1 module · 2 items")).toHaveLength(2);
+      expect(screen.getAllByText("1 free · 1 Premium")).toHaveLength(2);
+      expect(screen.queryByRole("list", { name: /modules/i })).not.toBeInTheDocument();
       expect(listCatalogTracks).toHaveBeenCalledExactlyOnceWith();
       expect(getCatalogTrack.mock.calls).toEqual([["one"], ["two"]]);
       expect(getCatalogItem).not.toHaveBeenCalled();
