@@ -102,6 +102,12 @@ function ReferencePanel({ load, retry }: { load: ReferenceLoad; retry: () => voi
    );
 }
 
+function referenceUnavailableCopy(status: AttemptStatus) {
+   if (status === "evaluating") return "Your submission is being evaluated. The reference comparison will be available when evaluation finishes.";
+   if (status === "abandoned") return "An abandoned attempt has no reference comparison. Practise again to submit a new attempt.";
+   return "Submit this attempt to compare your work with the reference.";
+}
+
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
    return (
       <section aria-label={title} className="min-w-0 rounded-lg border border-border bg-background p-4">
@@ -222,7 +228,7 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
                            ))}
                         </div>
                      </Card>
-                     <Card title="Reference">{reviewable ? <ReferencePanel load={load} retry={retry} /> : <p className="m-0 text-body text-muted-foreground">An abandoned attempt has no reference comparison. Practise again to submit a new attempt.</p>}</Card>
+                     <Card title="Reference">{reviewable ? <ReferencePanel load={load} retry={retry} /> : <p className="m-0 text-body text-muted-foreground">{referenceUnavailableCopy(detail.status)}</p>}</Card>
                   </div>
                </>
             ) : null}
