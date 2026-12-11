@@ -56,4 +56,16 @@ describe("sitemap", () => {
       expect(urls).toContain("https://interviewnotes.io/tracks/genai-system-design");
       expect(urls).not.toContain("https://interviewnotes.io/lessons/one");
    });
+
+   it("is empty on a preview deployment rather than publishing production URLs", async () => {
+      vi.clearAllMocks();
+      process.env.CATALOG_PREVIEW_TOKEN = "preview-token-with-enough-length";
+      try {
+         expect(await sitemap()).toEqual([]);
+         expect(listCatalogTracks).not.toHaveBeenCalled();
+         expect(listCatalogItems).not.toHaveBeenCalled();
+      } finally {
+         delete process.env.CATALOG_PREVIEW_TOKEN;
+      }
+   });
 });

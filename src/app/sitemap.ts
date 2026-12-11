@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { listCatalogItems, listCatalogTracks } from "@/lib/catalog/client";
 import { catalogEntryHref } from "@/lib/catalog/routes";
+import { isPreview } from "@/lib/catalog/preview";
 
 const ORIGIN = "https://interviewnotes.io";
 const PAGE_SIZE = 100;
@@ -21,6 +22,9 @@ const absolute = (path: string) => `${ORIGIN}${path}`;
 export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+   // A preview must not publish absolute production URLs; it is a reviewer deployment, never a crawl target.
+   if (isPreview()) return [];
+
    const entries: MetadataRoute.Sitemap = STATIC_ROUTES.map(({ path, priority }) => ({ url: absolute(path), priority }));
 
    const tracks = await listCatalogTracks();
