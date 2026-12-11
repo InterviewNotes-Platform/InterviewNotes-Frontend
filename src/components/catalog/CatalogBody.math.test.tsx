@@ -98,6 +98,12 @@ describe("CatalogBody inline math", () => {
       expect(screen.getByRole("link", { name: "label" })).toHaveAttribute("href", "https://example.test/a-(b)");
    });
 
+   it("does not use an escaped parenthesis in a link destination as a math closer", () => {
+      const { container } = renderText("An unmatched \\( opener keeps [label](https://example.test/a-\\)x) clickable.");
+      expect(container.querySelector(".katex")).toBeNull();
+      expect(screen.getByRole("link", { name: "label" })).toHaveAttribute("href", "https://example.test/a-)x");
+   });
+
    it("keeps later heading anchors on their source lines after multiline math", () => {
       render(
          <CatalogBody

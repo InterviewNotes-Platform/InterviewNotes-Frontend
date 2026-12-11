@@ -34,11 +34,14 @@ function contains(node: Root | Nodes, position: number): boolean {
 }
 
 /** Whether a source position is inside Markdown syntax whose contents must remain literal. */
-function isLiteralPosition(node: Root | Nodes, position: number): boolean {
+function isLiteralPosition(node: Root | Nodes, position: number, atomicSpans: [number, number][]): boolean {
    if (!contains(node, position)) return false;
+   const range = rangeOf(node);
+   // Markdown syntax that begins inside an atomic math span is an artifact of the TeX source, not real syntax.
+   if (LITERAL_TYPES.has(node.type) && range !== null && atomicSpans.some(([start, end]) => range[0] >= start && range[0] < end)) return false;
    if (LITERAL_TYPES.has(node.type)) return true;
    if ((node.type === "link" || node.type === "image") && !childrenOf(node).some((child) => contains(child, position))) return true;
-   return childrenOf(node).some((child) => isLiteralPosition(child, position));
+   return childrenOf(node).some((child) => isLiteralPosition(child, position, atomicSpans));
 }
 
 function maskRange(text: string, start: number, end: number): string {
@@ -50,29 +53,35 @@ function maskRange(text: string, start: number, end: number): string {
    return `${text.slice(0, start)}${mask}${text.slice(end)}`;
 }
 
-function findMath(text: string, accept: (candidate: MathCandidate) => boolean): MathCandidate[] {
+function findMath(text: string, isLiteral: (position: number, candidate: MathCandidate | null) => boolean, accept: (candidate: MathCandidate) => void): MathCandidate[] {
    const found: MathCandidate[] = [];
    let at = 0;
    while (at < text.length) {
       const start = text.indexOf("\\(", at);
       if (start === -1) return found;
-      if (text[start - 1] === "\\") {
+      if (text[start - 1] === "\\" || isLiteral(start, null)) {
          at = start + 2;
          continue;
       }
-      const close = text.indexOf("\\)", start + 2);
-      const paragraphEnd = text.indexOf("\n\n", start + 2);
-      if (close <= start + 2 || (paragraphEnd !== -1 && paragraphEnd < close)) {
-         at = start + 2;
-         continue;
+
+      let closeSearch = start + 2;
+      let accepted = false;
+      for (;;) {
+         const close = text.indexOf("\\)", closeSearch);
+         const paragraphEnd = text.indexOf("\n\n", start + 2);
+         if (close <= start + 2 || (paragraphEnd !== -1 && paragraphEnd < close)) break;
+         const candidate = { start, end: close + 2, source: text.slice(start + 2, close) };
+         if (isLiteral(close, candidate)) {
+            closeSearch = close + 2;
+            continue;
+         }
+         accept(candidate);
+         found.push(candidate);
+         at = close + 2;
+         accepted = true;
+         break;
       }
-      const candidate = { start, end: close + 2, source: text.slice(start + 2, close) };
-      if (!accept(candidate)) {
-         at = start + 2;
-         continue;
-      }
-      found.push(candidate);
-      at = close + 2;
+      if (!accepted) at = start + 2;
    }
    return found;
 }
@@ -88,12 +97,14 @@ export function protectInlineMath(text: string): string {
    if (!text.includes("\\(")) return text;
    let masked = text;
    let tree = parser.parse(masked) as unknown as Root;
-   const candidates = findMath(text, (candidate) => {
-      if (isLiteralPosition(tree, candidate.start)) return false;
-      masked = maskRange(masked, candidate.start, candidate.end);
-      tree = parser.parse(masked) as unknown as Root;
-      return true;
-   });
+   const candidates = findMath(
+      text,
+      (position, candidate) => isLiteralPosition(tree, position, candidate ? [[candidate.start, candidate.end]] : []),
+      (candidate) => {
+         masked = maskRange(masked, candidate.start, candidate.end);
+         tree = parser.parse(masked) as unknown as Root;
+      },
+   );
    let out = text;
    for (const { start, end, source } of candidates.reverse()) {
       // Keep source line numbers stable; the zero-width character stops a padding line becoming a blank line.
