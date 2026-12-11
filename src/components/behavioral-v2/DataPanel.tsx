@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import type { GraphSource } from "@/lib/behavioral-v2/flag";
 import type { ImportBatch } from "@/lib/behavioral-v2/types";
+import { PRIVACY_HREF } from "@/lib/privacy";
 import { clearAllAnswerDrafts } from "./practiceDrafts";
 import { EntitlementNotice, PremiumBadge } from "./PremiumGate";
 import type { GraphActions } from "./useBehavioralGraph";
@@ -41,6 +42,10 @@ export function DataPanel({ client, actions, source, importEnabled = false, refr
          <h2 id="bv2-data" className="text-h4 font-semibold">
             Your data
          </h2>
+         <p className="text-sm">
+            {source === "api" ? "Check whether AI consent is active or withdraw it in " : "The local preview does not send data to an AI provider. Read more in "}
+            <Link href={PRIVACY_HREF} className="underline underline-offset-4">Privacy &amp; AI Use</Link>.
+         </p>
          {source === "api" ? (
             <p className="text-sm">
                Export and delete everything, including this page, from{" "}

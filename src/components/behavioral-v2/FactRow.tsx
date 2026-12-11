@@ -127,7 +127,7 @@ export function FactRow({ claim, client, actions, pinnedVersion, storyActions }:
                ) : null}
                {rejected ? (
                   <p className="text-muted-foreground mt-2 text-xs">Not used anywhere. Removed for good after 30 days.</p>
-               ) : (
+               ) : !suggested || pinnedVersion === undefined ? (
                   <div className="mt-3 flex flex-wrap gap-2">
                      {suggested && pinnedVersion === undefined ? (
                         <Button size="sm" disabled={actions.busy} onClick={() => void decide("confirm")} aria-label={`Confirm: ${claim.text}`}>
@@ -147,7 +147,7 @@ export function FactRow({ claim, client, actions, pinnedVersion, storyActions }:
                         </Button>
                      )}
                   </div>
-               )}
+               ) : null}
                {storyActions}
             </>
          )}

@@ -15,7 +15,11 @@ test("a learner completes the Behavioral preparation journey from Prepare", asyn
    await page.getByRole("link", { name: "Behavioral prep" }).click();
    await expect(page).toHaveURL(/\/prepare\/behavioral$/);
    await expect(page.getByRole("heading", { level: 1, name: "The Interview Room" })).toBeVisible();
+   await expect(page.getByRole("button", { name: "Start session" })).toBeVisible();
+   await expect(page.getByRole("tab", { name: /Text mock/ })).toHaveCount(0);
+   await expect(page.getByRole("button", { name: "Start empty" })).toHaveCount(0);
 
+   await page.getByRole("tab", { name: "Data" }).click();
    await page.getByRole("button", { name: "Start empty" }).click();
    await page.getByRole("button", { name: "Erase and start empty" }).click();
    await expect(page.getByRole("heading", { name: "Start with one experience" })).toBeVisible();
@@ -77,13 +81,17 @@ test("a learner completes the Behavioral preparation journey from Prepare", asyn
    await expect(page.getByRole("heading", { name: "Acme" })).toBeVisible();
    await expect(page.getByText("Readiness by competency")).toBeVisible();
 
-   await page.getByRole("tab", { name: /Text mock/ }).click();
+   await page.getByRole("tab", { name: "Room" }).click();
    await page.getByLabel(/^Company plan/).selectOption({ label: "Acme — Senior backend engineer" });
    await page.getByRole("button", { name: "Start session" }).click();
    await expect(page.getByRole("heading", { name: "Text mock session" })).toBeVisible();
    await page.getByLabel(/^Prompt shown to you/).fill("Tell me about a time you owned a migration.");
    await page.getByLabel(/^Your answer/).fill("At Northwind the billing migration was behind schedule. I owned the cutover plan and partnered with payments. Delivery improved by 40% after launch.");
    await expect(page).toHaveURL(/practice_session=/);
+   const legacy = new URL(page.url());
+   legacy.searchParams.set("view", "practice");
+   await page.goto(legacy.toString());
+   await expect(page.getByRole("tab", { name: "Room", selected: true })).toBeVisible();
    await page.reload();
    await expect(page.getByLabel(/^Prompt shown to you/)).toHaveValue("Tell me about a time you owned a migration.");
    await expect(page.getByLabel(/^Your answer/)).toHaveValue("At Northwind the billing migration was behind schedule. I owned the cutover plan and partnered with payments. Delivery improved by 40% after launch.");

@@ -146,7 +146,7 @@ describe("/prepare/behavioral", () => {
         vi.stubEnv("NEXT_PUBLIC_BEHAVIORAL_V2_ENABLED", "true");
         vi.stubEnv("NEXT_PUBLIC_BEHAVIORAL_V2_TEXT_MOCK_ENABLED", "true");
         render(await run("practice"));
-        expect(JSON.parse(screen.getByTestId("ws").textContent ?? "{}")).toMatchObject({ view: "practice", textMock: true });
+        expect(JSON.parse(screen.getByTestId("ws").textContent ?? "{}")).toMatchObject({ view: "room", textMock: true });
     });
 
 
@@ -156,7 +156,7 @@ describe("/prepare/behavioral", () => {
         vi.stubEnv("NEXT_PUBLIC_BEHAVIORAL_V2_TEXT_MOCK_ENABLED", "true");
         vi.stubEnv("NEXT_PUBLIC_BEHAVIORAL_V2_VOICE_ENABLED", "true");
         render(await run("practice"));
-        expect(JSON.parse(screen.getByTestId("ws").textContent ?? "{}")).toMatchObject({ view: "practice", textMock: true, voice: false });
+        expect(JSON.parse(screen.getByTestId("ws").textContent ?? "{}")).toMatchObject({ view: "room", textMock: true, voice: false });
         expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("The Interview Room");
     });
 
