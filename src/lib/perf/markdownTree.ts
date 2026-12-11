@@ -100,7 +100,7 @@ export function protectInlineMath(text: string): string {
 export function inlineMathSource(text: string): string | null {
    if (!text.startsWith(INLINE_MATH_SENTINEL)) return null;
    try {
-      return decodeURIComponent(text.slice(INLINE_MATH_SENTINEL.length).replace(/(?:\n\u200b)+$/, ""));
+      return decodeURIComponent(text.slice(INLINE_MATH_SENTINEL.length).replace(/(?:[ \n]\u200b)+$/, ""));
    } catch {
       return null;
    }

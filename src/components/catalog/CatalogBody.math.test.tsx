@@ -83,6 +83,13 @@ describe("CatalogBody inline math", () => {
       expect(container.querySelector("code")).toBeNull();
    });
 
+   it("does not put line-padding characters into multiline TeX", () => {
+      const { container } = renderText("A multiline result is \\(a +\nb\\).");
+      const annotation = container.querySelector("annotation");
+      expect(container.querySelectorAll(".katex")).toHaveLength(1);
+      expect(annotation?.textContent).toBe("a +\nb");
+   });
+
    it("keeps later heading anchors on their source lines after multiline math", () => {
       render(
          <CatalogBody
