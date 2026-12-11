@@ -167,12 +167,13 @@ describe("the active AI interviewer", () => {
       expect(((await screen.findByRole("textbox", { name: "Your answer or question" })) as HTMLTextAreaElement).value).toBe("A draft while the board stays primary");
    });
 
-   it("fits the collapsed AI control to its trigger and constrains the open panel inside the editor body", async () => {
+   it("fits the collapsed AI control to its trigger and constrains the open panel without clipping trigger focus", async () => {
       const rig = await seedAi();
       await renderAttempt(rig, { openAi: false });
       const open = screen.getByRole("button", { name: "Check board (AI)" });
       const overlay = open.parentElement as HTMLElement;
-      expect(overlay).toHaveClass("w-fit", "max-h-[calc(100%_-_1.5rem)]", "overflow-hidden");
+      expect(overlay).toHaveClass("w-fit", "max-h-[calc(100%_-_1.5rem)]");
+      expect(overlay).not.toHaveClass("overflow-hidden");
       expect(open).toHaveClass("shrink-0");
       fireEvent.click(open);
       expect(overlay).toHaveClass("w-[min(26rem,calc(100%_-_1.5rem))]");
