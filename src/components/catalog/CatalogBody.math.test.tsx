@@ -59,6 +59,18 @@ describe("CatalogBody inline math", () => {
       expect(container.querySelectorAll("tbody td")).toHaveLength(2);
    });
 
+   it("does not let a literal opening delimiter hide the next expression", () => {
+      const { container } = renderText("Use `\\(` as the opener, then \\(x_i\\).");
+      expect(container.querySelectorAll(".katex")).toHaveLength(1);
+      expect(screen.getByText("\\(")).toBeInTheDocument();
+   });
+
+   it("typesets TeX opening quotes instead of treating them as Markdown code", () => {
+      const { container } = renderText("A quoted result is \\(\\text{``hello''}\\).");
+      expect(container.querySelectorAll(".katex")).toHaveLength(1);
+      expect(container.querySelector("code")).toBeNull();
+   });
+
    it("degrades malformed TeX to readable source without throwing", () => {
       const { container } = renderText("Broken \\(\\definitely-not-a-command{x}\\) input.");
       expect(container.querySelector(".katex")).toBeNull();

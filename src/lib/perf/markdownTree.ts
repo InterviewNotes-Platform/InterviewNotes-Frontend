@@ -28,37 +28,34 @@ function childrenOf(node: Root | Nodes): Nodes[] {
    return "children" in node && Array.isArray(node.children) ? (node.children as Nodes[]) : [];
 }
 
-function overlaps(node: Root | Nodes, start: number, end: number): boolean {
+function contains(node: Root | Nodes, position: number): boolean {
    const range = rangeOf(node);
-   return range !== null && start < range[1] && end > range[0];
+   return range !== null && position >= range[0] && position < range[1];
 }
 
-/** Whether a raw source span belongs to Markdown syntax whose contents must remain literal. */
-function isLiteral(node: Root | Nodes, start: number, end: number): boolean {
-   if (!overlaps(node, start, end)) return false;
+/** Whether a source position is inside Markdown syntax whose contents must remain literal. */
+function isLiteralPosition(node: Root | Nodes, position: number): boolean {
+   if (!contains(node, position)) return false;
    if (LITERAL_TYPES.has(node.type)) return true;
    if (node.type === "link" || node.type === "image") {
-      const startsInLabel = childrenOf(node).some((child) => {
-         const range = rangeOf(child);
-         return range !== null && start >= range[0] && start < range[1];
-      });
-      if (!startsInLabel) return true;
+      return !childrenOf(node).some((child) => contains(child, position));
    }
-   return childrenOf(node).some((child) => isLiteral(child, start, end));
+   return childrenOf(node).some((child) => isLiteralPosition(child, position));
 }
 
-function findMath(text: string): MathCandidate[] {
+function findMath(text: string, protectedOpener: (start: number) => boolean): MathCandidate[] {
    const found: MathCandidate[] = [];
    let at = 0;
    while (at < text.length) {
       const start = text.indexOf("\\(", at);
       if (start === -1) return found;
-      if (text[start - 1] === "\\") {
+      if (text[start - 1] === "\\" || !protectedOpener(start)) {
          at = start + 2;
          continue;
       }
       const close = text.indexOf("\\)", start + 2);
-      if (close <= start + 2) {
+      const paragraphEnd = text.indexOf("\n\n", start + 2);
+      if (close <= start + 2 || (paragraphEnd !== -1 && paragraphEnd < close)) {
          at = start + 2;
          continue;
       }
@@ -78,10 +75,11 @@ function findMath(text: string): MathCandidate[] {
 export function protectInlineMath(text: string): string {
    if (!text.includes("\\(")) return text;
    const tree = parser.parse(text) as unknown as Root;
-   const candidates = findMath(text).filter(({ start, end }) => !isLiteral(tree, start, end));
+   const candidates = findMath(text, (start) => !isLiteralPosition(tree, start));
    let out = text;
    for (const { start, end, source } of candidates.reverse()) {
-      out = `${out.slice(0, start)}\`${INLINE_MATH_SENTINEL}${encodeURIComponent(source)}\`${out.slice(end)}`;
+      const padding = "\n\u200b".repeat((source.match(/\n/g) ?? []).length);
+      out = `${out.slice(0, start)}\`${INLINE_MATH_SENTINEL}${encodeURIComponent(source)}${padding}\`${out.slice(end)}`;
    }
    return out;
 }
