@@ -37,9 +37,7 @@ function contains(node: Root | Nodes, position: number): boolean {
 function isLiteralPosition(node: Root | Nodes, position: number): boolean {
    if (!contains(node, position)) return false;
    if (LITERAL_TYPES.has(node.type)) return true;
-   if (node.type === "link" || node.type === "image") {
-      return !childrenOf(node).some((child) => contains(child, position));
-   }
+   if ((node.type === "link" || node.type === "image") && !childrenOf(node).some((child) => contains(child, position))) return true;
    return childrenOf(node).some((child) => isLiteralPosition(child, position));
 }
 

@@ -53,6 +53,12 @@ describe("CatalogBody inline math", () => {
       expect(screen.getByRole("link", { name: "example" })).toHaveAttribute("href", "https://example.test/a(b)");
    });
 
+   it("keeps a delimiter example in link-label inline code literal", () => {
+      const { container } = renderText("[`\\(x\\)`](https://example.test)");
+      expect(container.querySelector(".katex")).toBeNull();
+      expect(screen.getByRole("link", { name: "\\(x\\)" })).toHaveAttribute("href", "https://example.test");
+   });
+
    it("typesets pipe notation inside a GFM table cell without splitting the row", () => {
       const { container } = renderText("| Term | Formula |\n| --- | --- |\n| norm | \\(\\|x\\|\\) and \\(|y|\\) |");
       expect(container.querySelectorAll(".katex")).toHaveLength(2);
