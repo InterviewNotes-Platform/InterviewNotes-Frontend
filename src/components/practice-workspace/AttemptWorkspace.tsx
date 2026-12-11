@@ -137,41 +137,41 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
 
    return (
       <div data-practice-workspace="" className="mx-auto w-full max-w-[96rem] px-4 pb-10 md:px-6 lg:px-8 lg:pb-14">
-         <div className="sticky top-0 z-30 -mx-4 grid grid-cols-[minmax(0,1fr)] gap-3 border-b border-border bg-background px-4 py-3 md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
-            <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-               <div className="flex min-w-0 items-center gap-3">
-                  {back ? (
-                     <Link href={back} prefetch={false} className="inline-flex min-h-11 items-center gap-1 text-supporting text-muted-foreground transition-micro hover:text-foreground">
-                        <ArrowLeft aria-hidden="true" className="size-4" />
-                        <span>The Problem</span>
-                     </Link>
-                  ) : null}
-                  <p className="m-0 truncate font-[family-name:Iowan_Old_Style,Palatino_Linotype,Palatino,Book_Antiqua,Georgia,serif] text-body font-semibold" title={detail.challenge?.title}>
-                     {detail.challenge?.title ?? "Practice attempt"}
-                  </p>
+         <main className="grid min-w-0 gap-4">
+            <header className="sticky top-0 z-30 -mx-4 grid grid-cols-[minmax(0,1fr)] gap-3 border-b border-border bg-background px-4 py-3 md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
+               <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                  <div className="flex min-w-0 items-center gap-3">
+                     {back ? (
+                        <Link href={back} prefetch={false} className="inline-flex min-h-11 items-center gap-1 text-supporting text-muted-foreground transition-micro hover:text-foreground">
+                           <ArrowLeft aria-hidden="true" className="size-4" />
+                           <span>The Problem</span>
+                        </Link>
+                     ) : null}
+                     <p className="m-0 truncate font-[family-name:Iowan_Old_Style,Palatino_Linotype,Palatino,Book_Antiqua,Georgia,serif] text-body font-semibold" title={detail.challenge?.title}>
+                        {detail.challenge?.title ?? "Practice attempt"}
+                     </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                     <SaveStatus status={summary.state} message={summary.message} />
+                     <BriefDialog challenge={detail.challenge} />
+                     {status === "active" ? <FinishDialog attemptId={detail.id} mode={detail.mode} pending={pending} positions={positions} statuses={statuses} diagram={diagram} finish={finish} onReload={onReload} /> : null}
+                  </div>
                </div>
-               <div className="flex items-center gap-3">
-                  <SaveStatus status={summary.state} message={summary.message} />
-                  <BriefDialog challenge={detail.challenge} />
-                  {status === "active" ? <FinishDialog attemptId={detail.id} mode={detail.mode} pending={pending} positions={positions} statuses={statuses} diagram={diagram} finish={finish} onReload={onReload} /> : null}
-               </div>
-            </div>
-            <StageNav positions={positions} current={active} statuses={statuses} troubled={summary.troubled} onSelect={go} />
-         </div>
+               <StageNav positions={positions} current={active} statuses={statuses} troubled={summary.troubled} onSelect={go} />
+            </header>
 
-         {leaving ? (
-            <p role="status" className="m-0 mt-3 text-supporting text-muted-foreground">
-               Saving before you leave…
-            </p>
-         ) : null}
+            {leaving ? (
+               <p role="status" className="m-0 mt-3 text-supporting text-muted-foreground">
+                  Saving before you leave…
+               </p>
+            ) : null}
 
-         {ended ? (
-            <p role="note" className="mt-6 mb-0 rounded-lg border border-border bg-surface p-4 text-body">
-               {ended}
-            </p>
-         ) : null}
+            {ended ? (
+               <p role="note" className="mt-6 mb-0 rounded-lg border border-border bg-surface p-4 text-body">
+                  {ended}
+               </p>
+            ) : null}
 
-         <main className="mt-4 grid min-w-0 gap-4">
             <section aria-label="Whiteboard workspace" className="grid min-w-0 gap-3">
                <div className="min-w-0">
                   <p className="m-0 text-supporting font-semibold tracking-wide text-primary uppercase">
@@ -190,8 +190,11 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                <div className="relative min-w-0">
                   <DiagramArea diagram={diagram} readOnly={readOnly} variant="design" />
                   {detail.mode === "ai" ? (
-                     <div className="mt-3 lg:absolute lg:bottom-4 lg:left-4 lg:z-40 lg:mt-0 lg:w-[min(26rem,calc(100%-2rem))]">
-                        <div id="ai-critique-panel" hidden={!aiOpen} className="overflow-hidden rounded-lg border border-border bg-background shadow-xl">
+                     <div className="mt-3 lg:absolute lg:left-4 lg:top-4 lg:z-40 lg:mt-0 lg:w-[min(26rem,calc(100%-2rem))]">
+                        <Button type="button" variant="outline" className="min-h-11 bg-background/95 shadow-lg" aria-expanded={aiOpen} aria-controls="ai-critique-panel" onClick={() => setAiOpen((open) => !open)}>
+                           {aiOpen ? "Hide AI" : "Check board (AI)"}
+                        </Button>
+                        <div id="ai-critique-panel" hidden={!aiOpen} className="mt-2 overflow-hidden rounded-lg border border-border bg-background shadow-xl">
                            <div className="border-b border-border px-3 py-2">
                               <p className="m-0 text-supporting font-semibold text-muted-foreground">AI critique · pull only</p>
                            </div>
@@ -199,9 +202,6 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                               <AiPracticePanel attemptId={detail.id} position={active} readOnly={readOnly} />
                            </div>
                         </div>
-                        <Button type="button" variant="outline" className="mt-2 min-h-11 bg-background/95 shadow-lg" aria-expanded={aiOpen} aria-controls="ai-critique-panel" onClick={() => setAiOpen((open) => !open)}>
-                           {aiOpen ? "Hide AI" : "Check board (AI)"}
-                        </Button>
                      </div>
                   ) : null}
                </div>
@@ -240,7 +240,6 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                </div>
             </section>
          </main>
-
       </div>
    );
 }
