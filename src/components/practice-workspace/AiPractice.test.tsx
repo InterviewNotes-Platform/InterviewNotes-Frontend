@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installFakeDiagram } from "@/lib/practice-graph/fakeDiagram";
@@ -17,7 +17,9 @@ vi.mock("next/link", async () => {
 });
 vi.mock("@/components/practice-graph/DiagramEditorLoader", async () => {
    const { createElement } = await import("react");
-   return { DiagramEditorLoader: () => createElement("div", { "data-diagram-stub": "true" }) };
+   return {
+      DiagramEditorLoader: (props: { canvasOverlay?: ReactNode }) => createElement("div", null, props.canvasOverlay, createElement("div", { "data-diagram-stub": "true" })),
+   };
 });
 
 import { AttemptRoute } from "./AttemptRoute";
@@ -53,12 +55,17 @@ async function seedAi(ai: Partial<AiOptions> = {}) {
    return { ...rig, id: created.data.id };
 }
 
-function renderAttempt(rig: Awaited<ReturnType<typeof seedAi>>) {
-   return render(
+async function renderAttempt(rig: Awaited<ReturnType<typeof seedAi>>, options: { openAi?: boolean } = {}) {
+   const view = render(
       <PracticeGate apiUrl={API} owner="ada" getAccessToken={async () => rig.token} fetch={rig.api.fetch}>
          <AttemptRoute attemptId={rig.id} />
       </PracticeGate>
    );
+   if (rig.store.records.get(rig.id)?.attempt.status === "active") {
+      const open = await screen.findByRole("button", { name: "Check board (AI)" });
+      if (options.openAi ?? true) fireEvent.click(open);
+   }
+   return view;
 }
 
 async function settle() {
@@ -142,9 +149,42 @@ describe("starting an AI-guided attempt", () => {
 });
 
 describe("the active AI interviewer", () => {
+   it("keeps AI secondary until it is opened, without losing a draft while hidden", async () => {
+      const rig = await seedAi();
+      await renderAttempt(rig, { openAi: false });
+      expect(screen.queryByRole("textbox", { name: "Your answer or question" })).not.toBeInTheDocument();
+      const open = screen.getByRole("button", { name: "Check board (AI)" });
+      expect(open).toHaveAttribute("aria-expanded", "false");
+      open.focus();
+      fireEvent.click(open);
+      expect(open).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Hide AI" })).toBe(open);
+      const box = await screen.findByRole("textbox", { name: "Your answer or question" });
+      fireEvent.change(box, { target: { value: "A draft while the board stays primary" } });
+      fireEvent.click(screen.getByRole("button", { name: "Hide AI" }));
+      expect(screen.queryByRole("textbox", { name: "Your answer or question" })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Check board (AI)" }));
+      expect(((await screen.findByRole("textbox", { name: "Your answer or question" })) as HTMLTextAreaElement).value).toBe("A draft while the board stays primary");
+   });
+
+   it("fits the collapsed AI control to its trigger and constrains the open panel without clipping trigger focus", async () => {
+      const rig = await seedAi();
+      await renderAttempt(rig, { openAi: false });
+      const open = screen.getByRole("button", { name: "Check board (AI)" });
+      const overlay = open.parentElement as HTMLElement;
+      expect(overlay).toHaveClass("w-fit", "max-h-[calc(100%_-_1.5rem)]");
+      expect(overlay).not.toHaveClass("overflow-hidden");
+      expect(open).toHaveClass("shrink-0");
+      fireEvent.click(open);
+      expect(overlay).toHaveClass("w-[min(26rem,calc(100%_-_1.5rem))]");
+      const panel = document.getElementById("ai-critique-panel") as HTMLElement;
+      expect(panel).toHaveClass("flex", "min-h-0", "flex-col", "overflow-hidden");
+      expect(panel.lastElementChild).toHaveClass("min-h-0", "flex-1", "overflow-y-auto");
+   });
+
    it("sends a learner turn and shows the interviewer reply, stage check and nudge", async () => {
       const rig = await seedAi();
-      renderAttempt(rig);
+      await renderAttempt(rig);
       await screen.findByRole("heading", { level: 1 });
       fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "I would first ask who owns the result." } });
       fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -166,7 +206,7 @@ describe("the active AI interviewer", () => {
       [{ code: "ai_unavailable", status: 503 }, "unavailable"],
    ] as const)("shows %s as an honest interviewer state, never an upgrade prompt", async (forced, expected) => {
       const rig = await seedAi();
-      renderAttempt(rig);
+      await renderAttempt(rig);
       await screen.findByRole("heading", { level: 1 });
       rig.store.setAiFailure(forced);
       fireEvent.click(screen.getByRole("button", { name: "Nudge me" }));
@@ -177,7 +217,7 @@ describe("the active AI interviewer", () => {
 
    it("keeps the conversation and each stage's draft while the design view or stage changes", async () => {
       const rig = await seedAi();
-      renderAttempt(rig);
+      await renderAttempt(rig);
       await screen.findByRole("heading", { level: 1 });
       fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "A frame draft" } });
       fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -190,7 +230,6 @@ describe("the active AI interviewer", () => {
       expect((screen.getByRole("textbox", { name: "Your answer or question" }) as HTMLTextAreaElement).value).toBe("");
 
       fireEvent.change(screen.getByLabelText("Stage"), { target: { value: "follow_ups" } });
-      fireEvent.click(await screen.findByRole("button", { name: "Your design" }));
       expect(screen.getByText(/Synthetic interviewer/)).toBeInTheDocument();
       expect(screen.getAllByRole("heading", { name: "AI interviewer" })).toHaveLength(1);
 
@@ -201,7 +240,7 @@ describe("the active AI interviewer", () => {
 
    it("reuses an unknown turn operation and uses a new key only after a settled refusal", async () => {
       const rig = await seedAi();
-      renderAttempt(rig);
+      await renderAttempt(rig);
       await screen.findByRole("heading", { level: 1 });
       const nudge = () => screen.getByRole("button", { name: "Nudge me" });
       rig.api.failNext("network");
@@ -222,7 +261,7 @@ describe("the active AI interviewer", () => {
 
    it("keeps other actions from releasing an unknown turn, then retries the original body with its key", async () => {
       const rig = await seedAi();
-      renderAttempt(rig);
+      await renderAttempt(rig);
       await screen.findByRole("heading", { level: 1 });
       fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Original answer" } });
       rig.api.failNext("network");
@@ -244,7 +283,7 @@ describe("the active AI interviewer", () => {
 
    it("pins an unknown turn retry to the stage where the turn started", async () => {
       const rig = await seedAi();
-      renderAttempt(rig);
+      await renderAttempt(rig);
       await screen.findByRole("heading", { level: 1 });
       fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Frame answer" } });
       rig.api.failNext("network");
@@ -267,7 +306,7 @@ describe("the active AI interviewer", () => {
 
    it("reuses the original key after the server says that turn is still in progress", async () => {
       const rig = await seedAi();
-      renderAttempt(rig);
+      await renderAttempt(rig);
       await screen.findByRole("heading", { level: 1 });
       fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Still running" } });
       rig.store.setAiFailure({ code: "request_in_progress", status: 409, members: { retry_after_seconds: 2 } });
@@ -283,14 +322,14 @@ describe("the active AI interviewer", () => {
 
    it("rehydrates the server transcript after a reload without repeating the turn", async () => {
       const rig = await seedAi();
-      const first = renderAttempt(rig);
+      const first = await renderAttempt(rig);
       await screen.findByRole("heading", { level: 1 });
       fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "A reload-safe answer" } });
       fireEvent.click(screen.getByRole("button", { name: "Send" }));
       expect(await screen.findByText(/Synthetic interviewer/)).toBeInTheDocument();
       first.unmount();
 
-      renderAttempt(rig);
+      await renderAttempt(rig);
       expect(await screen.findByText("A reload-safe answer")).toBeInTheDocument();
       expect(screen.getByText(/Synthetic interviewer/)).toBeInTheDocument();
       expect(rig.store.calls("stage_turn")).toHaveLength(1);
@@ -329,7 +368,7 @@ describe("the active AI interviewer", () => {
          },
       }));
 
-      renderAttempt(rig);
+      await renderAttempt(rig);
 
       await waitFor(() => expect((screen.getByRole("textbox", { name: "Your answer or question" }) as HTMLTextAreaElement).value).toBe(""));
       expect(screen.getByText("Recovered answer")).toBeInTheDocument();
@@ -355,7 +394,7 @@ describe("the active AI interviewer", () => {
          return { status: 200, body: { events: all.filter((event) => event.seq > after).slice(0, 200), pending: [] } };
       });
 
-      renderAttempt(rig);
+      await renderAttempt(rig);
 
       expect(await screen.findByText("paged answer 201")).toBeInTheDocument();
       expect(rig.store.calls("get_transcript")).toHaveLength(2);
@@ -388,7 +427,7 @@ describe("the active AI interviewer", () => {
          };
       });
 
-      renderAttempt(rig);
+      await renderAttempt(rig);
 
       fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
       expect(await screen.findByText("Server answer")).toBeInTheDocument();
@@ -397,7 +436,7 @@ describe("the active AI interviewer", () => {
 
    it("restores an unresolved turn's draft, stage, body and key after a reload", async () => {
       const rig = await seedAi();
-      const first = renderAttempt(rig);
+      const first = await renderAttempt(rig);
       await screen.findByRole("heading", { level: 1 });
       fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Recovered answer" } });
       rig.api.failNext("network");
@@ -406,7 +445,7 @@ describe("the active AI interviewer", () => {
       expect(rig.store.calls("stage_turn")).toHaveLength(1);
       first.unmount();
 
-      renderAttempt(rig);
+      await renderAttempt(rig);
       expect(await screen.findByText(/could not confirm that the AI/)).toBeInTheDocument();
       expect((screen.getByRole("textbox", { name: "Your answer or question" }) as HTMLTextAreaElement).value).toBe("Recovered answer");
       fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -447,6 +486,7 @@ describe("the active AI interviewer", () => {
          </PracticeGate>
       );
       await screen.findByRole("heading", { level: 1 });
+      fireEvent.click(await screen.findByRole("button", { name: "Check board (AI)" }));
 
       expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", true);
       fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -502,7 +542,7 @@ describe("the active AI interviewer", () => {
          };
       });
 
-      renderAttempt(rig);
+      await renderAttempt(rig);
 
       expect(await screen.findByText(/could not confirm that the AI/)).toBeInTheDocument();
       expect(await screen.findByText("Recovered answer", {}, { timeout: 5000 })).toBeInTheDocument();
@@ -514,20 +554,11 @@ describe("the active AI interviewer", () => {
 
    it("restores an unsent draft after a reload and clears it when the owner signs out", async () => {
       const rig = await seedAi();
-      const first = render(
-         <PracticeGate apiUrl={API} owner="ada" getAccessToken={async () => rig.token} fetch={rig.api.fetch}>
-            <AttemptRoute attemptId={rig.id} />
-         </PracticeGate>
-      );
-      await screen.findByRole("heading", { level: 1 });
+      const first = await renderAttempt(rig);
       fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Only a draft" } });
       first.unmount();
 
-      const second = render(
-         <PracticeGate apiUrl={API} owner="ada" getAccessToken={async () => rig.token} fetch={rig.api.fetch}>
-            <AttemptRoute attemptId={rig.id} />
-         </PracticeGate>
-      );
+      const second = await renderAttempt(rig);
       expect(((await screen.findByRole("textbox", { name: "Your answer or question" })) as HTMLTextAreaElement).value).toBe("Only a draft");
       expect(rig.store.calls("stage_turn")).toHaveLength(0);
 
@@ -541,7 +572,7 @@ describe("the active AI interviewer", () => {
 
    it("does not resolve a repeated answer against the earlier identical transcript entry", async () => {
       const rig = await seedAi();
-      const first = renderAttempt(rig);
+      const first = await renderAttempt(rig);
       await screen.findByRole("heading", { level: 1 });
       fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Same answer" } });
       fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -559,7 +590,7 @@ describe("the active AI interviewer", () => {
 
       const earlier = rig.store.transcript(rig.id).find((entry) => entry.speaker === "learner");
       earlier!.created_at = new Date(Date.now() + 60_000).toISOString();
-      renderAttempt(rig);
+      await renderAttempt(rig);
       await waitFor(() => expect(rig.store.calls("get_transcript").length).toBeGreaterThan(1));
       await settle();
 
@@ -571,7 +602,7 @@ describe("the active AI interviewer", () => {
 
    it("uses only the server transcript after browser closure: answered turns appear, unanswered turns are retyped", async () => {
       const rig = await seedAi();
-      const first = renderAttempt(rig);
+      const first = await renderAttempt(rig);
       await screen.findByRole("heading", { level: 1 });
       fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Never confirmed" } });
       rig.api.failNext("network");
@@ -581,7 +612,7 @@ describe("the active AI interviewer", () => {
       window.sessionStorage.clear();
       first.unmount();
 
-      renderAttempt(rig);
+      await renderAttempt(rig);
       await screen.findByRole("heading", { level: 1 });
       expect(screen.queryByText("Never confirmed")).not.toBeInTheDocument();
       expect((screen.getByRole("textbox", { name: "Your answer or question" }) as HTMLTextAreaElement).value).toBe("");
@@ -603,14 +634,14 @@ describe("the active AI interviewer", () => {
          status: 200,
          body: { events: [], pending: [{ position: "frame", kind, started_at: new Date().toISOString() }] },
       }));
-      renderAttempt(rig);
+      await renderAttempt(rig);
       expect(await screen.findByText(copy)).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Nudge me" })).toHaveProperty("disabled", disabled);
    });
 
    it("says current consent is required after consent is withdrawn", async () => {
       const rig = await seedAi();
-      renderAttempt(rig);
+      await renderAttempt(rig);
       await screen.findByRole("heading", { level: 1 });
       rig.store.setAiConsent({ requiredVersion: PRACTICE_AI_TERMS_VERSION, accepted: false, withdrawn: true });
       fireEvent.click(screen.getByRole("button", { name: "Check this stage" }));
@@ -634,7 +665,7 @@ describe("submitting and the evaluation lifecycle", () => {
    it("shows the server-derived near-limit warning before an AI submit", async () => {
       const rig = await seedAi();
       rig.api.script("get_evaluation_budget", () => ({ status: 200, body: { input_tokens: 7000, input_limit: 8000, near_limit: true, split_required: false, can_evaluate: true } }));
-      renderAttempt(rig);
+      await renderAttempt(rig);
       await screen.findByRole("heading", { level: 1 });
       fireEvent.click(screen.getByRole("button", { name: "Finish" }));
       const dialog = await screen.findByRole("dialog");
@@ -646,7 +677,7 @@ describe("submitting and the evaluation lifecycle", () => {
    it("waits for unsaved work before reading the evaluation budget", async () => {
       const rig = await seedAi();
       rig.api.script("get_evaluation_budget", () => ({ status: 200, body: { input_tokens: 7000, input_limit: 8000, near_limit: true, split_required: false, can_evaluate: true } }));
-      renderAttempt(rig);
+      await renderAttempt(rig);
       await screen.findByRole("heading", { level: 1 });
       fireEvent.change(screen.getByRole("textbox", { name: "Restate the task" }), { target: { value: "A long answer that must be saved first." } });
       fireEvent.click(screen.getByRole("button", { name: "Finish" }));
@@ -663,7 +694,7 @@ describe("submitting and the evaluation lifecycle", () => {
    it("explains a large feasible answer without presenting it as a failure", async () => {
       const rig = await seedAi();
       rig.api.script("get_evaluation_budget", () => ({ status: 200, body: { input_tokens: 9000, input_limit: 8000, near_limit: true, split_required: true, can_evaluate: true } }));
-      renderAttempt(rig);
+      await renderAttempt(rig);
       await screen.findByRole("heading", { level: 1 });
       fireEvent.click(screen.getByRole("button", { name: "Finish" }));
       const dialog = await screen.findByRole("dialog");
@@ -674,7 +705,7 @@ describe("submitting and the evaluation lifecycle", () => {
    it("warns when the current answer cannot evaluate, without inventing a cause", async () => {
       const rig = await seedAi();
       rig.api.script("get_evaluation_budget", () => ({ status: 200, body: { input_tokens: 12000, input_limit: 8000, near_limit: true, split_required: true, can_evaluate: false } }));
-      renderAttempt(rig);
+      await renderAttempt(rig);
       await screen.findByRole("heading", { level: 1 });
       fireEvent.click(screen.getByRole("button", { name: "Finish" }));
       const dialog = await screen.findByRole("dialog");
@@ -686,7 +717,7 @@ describe("submitting and the evaluation lifecycle", () => {
    it("keeps submit available when the additive budget check itself is unavailable", async () => {
       const rig = await seedAi();
       rig.api.script("get_evaluation_budget", () => failure("internal_error", 503));
-      renderAttempt(rig);
+      await renderAttempt(rig);
       await screen.findByRole("heading", { level: 1 });
       fireEvent.click(screen.getByRole("button", { name: "Finish" }));
       const dialog = await screen.findByRole("dialog");
@@ -699,7 +730,7 @@ describe("submitting and the evaluation lifecycle", () => {
    it("explains the server's retryable too-large submit refusal and leaves the attempt active", async () => {
       const rig = await seedAi();
       rig.api.script("submit_attempt", () => failure("ai_input_too_large", 413));
-      renderAttempt(rig);
+      await renderAttempt(rig);
       await screen.findByRole("heading", { level: 1 });
       fireEvent.click(screen.getByRole("button", { name: "Finish" }));
       const dialog = await screen.findByRole("dialog");
@@ -713,7 +744,7 @@ describe("submitting and the evaluation lifecycle", () => {
 
    it("submits to evaluating, polls, and reloads the completed review", async () => {
       const rig = await seedAi();
-      renderAttempt(rig);
+      await renderAttempt(rig);
       await screen.findByRole("heading", { level: 1 });
       fireEvent.click(screen.getByRole("button", { name: "Finish" }));
       const submit = await screen.findByRole("button", { name: "Submit attempt" });
@@ -740,7 +771,7 @@ describe("submitting and the evaluation lifecycle", () => {
       const record = rig.store.records.get(rig.id)!;
       record.attempt.status = "evaluation_failed";
       record.attempt.evaluation = evaluation("failed");
-      renderAttempt(rig);
+      await renderAttempt(rig);
       fireEvent.click(await screen.findByRole("button", { name: /Retry evaluation/ }));
       expect(await screen.findByText("Evaluating your submission")).toBeInTheDocument();
       expect(record.attempt.status).toBe("evaluating");
@@ -753,7 +784,7 @@ describe("submitting and the evaluation lifecycle", () => {
       const record = rig.store.records.get(rig.id)!;
       record.attempt.status = "evaluation_failed";
       record.attempt.evaluation = evaluation("failed");
-      renderAttempt(rig);
+      await renderAttempt(rig);
       const retry = await screen.findByRole("button", { name: /Retry evaluation/ });
       rig.api.failNext("network");
       fireEvent.click(retry);
@@ -770,7 +801,7 @@ describe("submitting and the evaluation lifecycle", () => {
       record.attempt.status = "evaluated";
       record.attempt.evaluation = evaluation("completed", true);
       rig.store.seedEvaluationResult(rig.id);
-      renderAttempt(rig);
+      await renderAttempt(rig);
       expect(await screen.findByText("AI feedback")).toBeInTheDocument();
       expect(screen.getByText(/Partial result/)).toBeInTheDocument();
       expect(screen.getByText("Not assessable this time")).toBeInTheDocument();
@@ -794,7 +825,7 @@ describe("submitting and the evaluation lifecycle", () => {
          { source_id: "node:n_store#label", quote: "Aliased node evidence", alias: "N2" },
          { source_id: "event:50000000-0000-4000-8000-000000000001", quote: "Interview evidence", alias: null },
       ];
-      renderAttempt(rig);
+      await renderAttempt(rig);
       expect(await screen.findByText("Frame · Restate the task")).toBeInTheDocument();
       expect(screen.getByText("Diagram component")).toBeInTheDocument();
       expect(screen.getByText("N2")).toBeInTheDocument();
@@ -808,7 +839,7 @@ describe("submitting and the evaluation lifecycle", () => {
       record.attempt.status = state === "queued" ? "evaluating" : "evaluation_failed";
       record.attempt.evaluation = evaluation(state);
       rig.store.seedEvaluationResult(rig.id);
-      renderAttempt(rig);
+      await renderAttempt(rig);
       expect(await screen.findByText("AI feedback")).toBeInTheDocument();
       expect(screen.getByText(/Partial result/)).toBeInTheDocument();
       expect(rig.store.calls("get_evaluation_result")).toHaveLength(1);
@@ -819,7 +850,7 @@ describe("submitting and the evaluation lifecycle", () => {
       const record = rig.store.records.get(rig.id)!;
       record.attempt.status = "evaluation_failed";
       record.attempt.evaluation = evaluation("failed");
-      renderAttempt(rig);
+      await renderAttempt(rig);
       await waitFor(() => expect(rig.store.calls("get_evaluation_result")).toHaveLength(1));
       await settle();
       expect(screen.queryByText("AI feedback")).not.toBeInTheDocument();
@@ -838,7 +869,7 @@ describe("submitting and the evaluation lifecycle", () => {
          if (calls === 1) return { status: 503, body: { detail: "synthetic outage", code: "internal_error" } };
          return { status: 200, body: record.evaluationResult };
       });
-      renderAttempt(rig);
+      await renderAttempt(rig);
       expect(await screen.findByText(/We could not load the evaluation result/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Try loading feedback again" }));
       expect(await screen.findByText("AI feedback")).toBeInTheDocument();
@@ -869,7 +900,7 @@ describe("submitting and the evaluation lifecycle", () => {
             ],
          },
       }));
-      renderAttempt(rig);
+      await renderAttempt(rig);
       fireEvent.click(await screen.findByRole("button", { name: /Dimension 1/ }));
       const note = screen.getByLabelText(/Your note/) as HTMLTextAreaElement;
       fireEvent.change(note, { target: { value: "Unsaved review note" } });
@@ -904,7 +935,7 @@ describe("submitting and the evaluation lifecycle", () => {
             ],
          },
       }));
-      renderAttempt(rig);
+      await renderAttempt(rig);
       fireEvent.click(await screen.findByRole("button", { name: /Dimension 1/ }));
       fireEvent.change(screen.getByLabelText(/Your note/), { target: { value: "Unsaved close note" } });
       fireEvent.click(await screen.findByRole("button", { name: "Close without evaluation" }));

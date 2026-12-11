@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPracticeClient } from "@/lib/practice-workspace/client";
@@ -19,9 +19,9 @@ const shown: { engine: unknown; variant: string; readOnly: boolean }[] = [];
 vi.mock("@/components/practice-graph/DiagramEditorLoader", async () => {
    const { createElement } = await import("react");
    return {
-      DiagramEditorLoader: (props: { engine: unknown; variant: string; readOnly: boolean }) => {
+      DiagramEditorLoader: (props: { engine: unknown; variant: string; readOnly: boolean; canvasOverlay?: ReactNode }) => {
          shown.push(props);
-         return createElement("div", { "data-diagram-stub": props.variant });
+         return createElement("div", null, props.canvasOverlay, createElement("div", { "data-diagram-stub": props.variant }));
       },
    };
 });
@@ -638,7 +638,7 @@ describe("the attempt's one diagram (T14)", () => {
    }
    const lastEngine = () => shown.at(-1)!.engine as DiagramEngine;
 
-   it("opens the Design stage canvas-first, with the written notes under the diagram", async () => {
+   it("opens the Design stage canvas-first, with the written notes beneath it", async () => {
       shown.length = 0;
       await openWithDiagram();
       goTo("Design");
@@ -648,18 +648,31 @@ describe("the attempt's one diagram (T14)", () => {
       expect(field("Core entities")).toBeInTheDocument();
    });
 
-   it("offers the same graph beside every stage after Design, and none before it", async () => {
+   it("collapses and reopens the written notes sheet without losing the stage fields", async () => {
+      await openWithDiagram();
+      goTo("Design");
+      const toggle = screen.getByRole("button", { name: "Hide notes sheet" });
+      expect(toggle).toHaveAttribute("aria-expanded", "true");
+      expect(field("Core entities")).toBeInTheDocument();
+      fireEvent.click(toggle);
+      expect(screen.getByRole("button", { name: "Open notes sheet" })).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByRole("textbox", { name: "Core entities" })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Open notes sheet" }));
+      expect(field("Core entities")).toBeInTheDocument();
+   });
+
+   it("keeps the same graph visible as the primary surface at every stage", async () => {
       shown.length = 0;
       await openWithDiagram();
+      await screen.findByText("", { selector: "[data-diagram-stub=design]" });
+      const firstEngine = lastEngine();
       expect(screen.queryByRole("button", { name: "Your design" })).not.toBeInTheDocument();
       goTo("Design");
       await screen.findByText("", { selector: "[data-diagram-stub=design]" });
-      const designEngine = lastEngine();
+      expect(lastEngine()).toBe(firstEngine);
       goTo("Follow-ups");
-      fireEvent.click(screen.getByRole("button", { name: "Your design" }));
-      await screen.findByText("", { selector: "[data-diagram-stub=split]" });
-      expect(lastEngine()).toBe(designEngine);
-      expect(screen.getByRole("button", { name: "Done with the diagram" })).toHaveAttribute("aria-expanded", "true");
+      await screen.findByText("", { selector: "[data-diagram-stub=design]" });
+      expect(lastEngine()).toBe(firstEngine);
    });
 
    it("counts the diagram in the attempt's one save status and leave guard, and stops it when the attempt ends", async () => {

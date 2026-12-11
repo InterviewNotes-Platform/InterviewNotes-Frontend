@@ -24,7 +24,7 @@ interface Props {
    previous: Position | null;
    next: Position | null;
    onGo: (position: Position) => void;
-   /** The Design stage (T14): the canvas is the stage's main work and these fields are its written notes, under a second-level heading. */
+   /** The canvas stays the primary work surface; these fields are the stage's written notes under a second-level heading. */
    asNotes?: boolean;
 }
 
@@ -51,7 +51,7 @@ export const StageEditor = forwardRef<HTMLHeadingElement, Props>(function StageE
          <div>
             {asNotes ? (
                <h2 ref={headingRef} tabIndex={-1} className="m-0 font-[family-name:Iowan_Old_Style,Palatino_Linotype,Palatino,Book_Antiqua,Georgia,serif] text-subsection outline-none">
-                  Written notes
+                  {position === "design" ? "Written notes" : `${copy.label} notes`}
                </h2>
             ) : (
                <>

@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Network, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft } from "lucide-react";
 import { DiagramEditorLoader } from "@/components/practice-graph/DiagramEditorLoader";
 import { Button } from "@/components/ui/button";
 import { useLeaveGuard } from "@/components/prepare/editor/useLeaveGuard";
@@ -51,7 +51,7 @@ function resumeStage(positions: readonly Position[], statuses: ReadonlyMap<Posit
 }
 
 /** The one diagram of the attempt, wherever it is shown: loading, a retry when it could not be read, or the editor. */
-function DiagramArea({ diagram, readOnly, variant }: { diagram: DiagramState; readOnly: boolean; variant: "design" | "split" }) {
+function DiagramArea({ diagram, readOnly, variant, overlay }: { diagram: DiagramState; readOnly: boolean; variant: "design" | "split"; overlay?: ReactNode }) {
    if (diagram.kind === "loading") {
       return (
          <p role="status" className="py-12 text-center text-body text-muted-foreground">
@@ -69,13 +69,13 @@ function DiagramArea({ diagram, readOnly, variant }: { diagram: DiagramState; re
          </div>
       );
    }
-   return <DiagramEditorLoader engine={diagram.engine} refusal={diagram.refusal} readOnly={readOnly} variant={variant} />;
+   return <DiagramEditorLoader engine={diagram.engine} refusal={diagram.refusal} readOnly={readOnly} variant={variant} canvasOverlay={overlay} />;
 }
 
 /**
- * The self-guided writing workspace (Design D, written stages): stage navigation, one stage's fields at a time, a quiet guide, the Problem
- * brief and one honest save status. State is in memory only; the server holds the attempt. The diagram editor is T14's and arrives through
- * the slot in `StageEditor`.
+ * The active practice workspace (Editorial Canvas): stage navigation, the attempt's one diagram as the primary surface, a collapsible
+ * written-notes sheet, a quiet guide, the Problem brief, pull-open AI and one honest save status. State is in memory only; the server
+ * holds the attempt.
  */
 const NOOP = () => undefined;
 
@@ -87,8 +87,9 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
    const finish = useFinish(detail.id, workspace, onEnded);
    // While an ending is in flight or its outcome is unknown, nothing may change what a retry would mean.
    const readOnly = status !== "active" || finish.locked;
-   // Later stages may open the same diagram beside their written work (Design D); the choice lasts for this visit only.
-   const [split, setSplit] = useState(false);
+   // Editorial Canvas: the board stays visible as the primary work surface; the written sheet and AI are collapsible companions.
+   const [notesOpen, setNotesOpen] = useState(true);
+   const [aiOpen, setAiOpen] = useState(false);
    const guide = useStageGuide(detail, end);
    // Where the learner resumes is decided once, from the saved state they returned to; marking a stage done must not move them off it.
    const [current, setCurrent] = useState<Position | null>(() => {
@@ -128,9 +129,6 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
    }
 
    const index = positions.indexOf(active);
-   // The same graph is reachable from every stage after Design, never from the stages before it.
-   const designAt = positions.indexOf("design");
-   const afterDesign = designAt >= 0 && index > designAt;
    const engine = engines.get(active)!;
    const ended = ENDED[status] ?? null;
    const frame = snapshots.get("frame");
@@ -138,120 +136,116 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
    const back = readerHref(detail.content_id);
 
    return (
-      <div data-practice-workspace="" className="mx-auto w-full max-w-page px-4 pb-24 md:px-6 lg:px-8">
-         <header className="sticky top-0 z-30 -mx-4 grid grid-cols-[minmax(0,1fr)] gap-3 border-b border-border bg-background px-4 py-3 md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
-            <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-               <div className="flex min-w-0 items-center gap-3">
-                  {back ? (
-                     <Link href={back} prefetch={false} className="inline-flex min-h-11 items-center gap-1 text-supporting text-muted-foreground transition-micro hover:text-foreground">
-                        <ArrowLeft aria-hidden="true" className="size-4" />
-                        <span>The Problem</span>
-                     </Link>
-                  ) : null}
-                  <p className="m-0 truncate font-[family-name:Iowan_Old_Style,Palatino_Linotype,Palatino,Book_Antiqua,Georgia,serif] text-body font-semibold" title={detail.challenge?.title}>
-                     {detail.challenge?.title ?? "Practice attempt"}
-                  </p>
+      <div data-practice-workspace="" className="mx-auto w-full max-w-[96rem] px-4 pb-10 md:px-6 lg:px-8 lg:pb-14">
+         <main className="grid min-w-0 gap-4">
+            <header className="sticky top-0 z-30 -mx-4 grid grid-cols-[minmax(0,1fr)] gap-3 border-b border-border bg-background px-4 py-3 md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
+               <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                  <div className="flex min-w-0 items-center gap-3">
+                     {back ? (
+                        <Link href={back} prefetch={false} className="inline-flex min-h-11 items-center gap-1 text-supporting text-muted-foreground transition-micro hover:text-foreground">
+                           <ArrowLeft aria-hidden="true" className="size-4" />
+                           <span>The Problem</span>
+                        </Link>
+                     ) : null}
+                     <p className="m-0 truncate font-[family-name:Iowan_Old_Style,Palatino_Linotype,Palatino,Book_Antiqua,Georgia,serif] text-body font-semibold" title={detail.challenge?.title}>
+                        {detail.challenge?.title ?? "Practice attempt"}
+                     </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                     <SaveStatus status={summary.state} message={summary.message} />
+                     <BriefDialog challenge={detail.challenge} />
+                     {status === "active" ? <FinishDialog attemptId={detail.id} mode={detail.mode} pending={pending} positions={positions} statuses={statuses} diagram={diagram} finish={finish} onReload={onReload} /> : null}
+                  </div>
                </div>
-               <div className="flex items-center gap-3">
-                  <SaveStatus status={summary.state} message={summary.message} />
-                  <BriefDialog challenge={detail.challenge} />
-                  {status === "active" ? <FinishDialog attemptId={detail.id} mode={detail.mode} pending={pending} positions={positions} statuses={statuses} diagram={diagram} finish={finish} onReload={onReload} /> : null}
-               </div>
-            </div>
-            <StageNav positions={positions} current={active} statuses={statuses} troubled={summary.troubled} onSelect={go} />
-         </header>
+               <StageNav positions={positions} current={active} statuses={statuses} troubled={summary.troubled} onSelect={go} />
+            </header>
 
-         {leaving ? (
-            <p role="status" className="m-0 mt-3 text-supporting text-muted-foreground">
-               Saving before you leave…
-            </p>
-         ) : null}
+            {leaving ? (
+               <p role="status" className="m-0 mt-3 text-supporting text-muted-foreground">
+                  Saving before you leave…
+               </p>
+            ) : null}
 
-         {ended ? (
-            <p role="note" className="mt-6 mb-0 rounded-lg border border-border bg-surface p-4 text-body">
-               {ended}
-            </p>
-         ) : null}
+            {ended ? (
+               <p role="note" className="mt-6 mb-0 rounded-lg border border-border bg-surface p-4 text-body">
+                  {ended}
+               </p>
+            ) : null}
 
-         {active === "design" ? (
-            <main className="mt-6 grid min-w-0 gap-8">
-               <div>
+            <section aria-label="Whiteboard workspace" className="grid min-w-0 gap-3">
+               <div className="min-w-0">
                   <p className="m-0 text-supporting font-semibold tracking-wide text-primary uppercase">
-                     Stage {index + 1} of {positions.length}
+                     <span>
+                        Stage {index + 1} of {positions.length}
+                     </span>
+                     <span className="text-muted-foreground"> · Editorial canvas</span>
                   </p>
                   <h1 ref={heading} tabIndex={-1} className="m-0 mt-1 font-[family-name:Iowan_Old_Style,Palatino_Linotype,Palatino,Book_Antiqua,Georgia,serif] text-title outline-none">
-                     {STAGE_COPY.design.label}
+                     {STAGE_COPY[active].label}
                   </h1>
-                  <p className="m-0 mt-2 text-body text-pretty text-muted-foreground">
-                     {STAGE_COPY.design.intent} Draw it on the canvas, or build it in the Outline; <a href="#practice-design-notes" className="underline">written notes</a> are below.
+                  <p className="m-0 mt-2 max-w-3xl text-body text-pretty text-muted-foreground">
+                     {STAGE_COPY[active].intent} {active === "design" ? "Draw it on the canvas, or build it in the Outline; the written notes stay in the sheet below." : "Use the board as your working model while you write this stage."}
                   </p>
                </div>
-               <DiagramArea diagram={diagram} readOnly={readOnly} variant="design" />
-               <div id="practice-design-notes" className="grid gap-10 lg:grid-cols-[minmax(0,44rem)_minmax(16rem,20rem)] lg:justify-center lg:gap-14">
-                  <StageEditor
-                     key={active}
-                     asNotes
-                     attemptId={detail.id}
-                     position={active}
-                     index={index}
-                     total={positions.length}
-                     engine={engine}
+               <div className="min-w-0">
+                  <DiagramArea
+                     diagram={diagram}
                      readOnly={readOnly}
-                     mlSubsections={mlSubsections}
-                     previous={index > 0 ? positions[index - 1] : null}
-                     next={index < positions.length - 1 ? positions[index + 1] : null}
-                     onGo={go}
+                     variant="design"
+                     overlay={
+                        detail.mode === "ai" ? (
+                           <div className={`absolute left-3 top-3 z-40 flex max-h-[calc(100%_-_1.5rem)] flex-col ${aiOpen ? "w-[min(26rem,calc(100%_-_1.5rem))]" : "w-fit"}`}>
+                              <Button type="button" variant="outline" className="min-h-11 shrink-0 bg-background/95 shadow-lg" aria-expanded={aiOpen} aria-controls="ai-critique-panel" onClick={() => setAiOpen((open) => !open)}>
+                                 {aiOpen ? "Hide AI" : "Check board (AI)"}
+                              </Button>
+                              <div id="ai-critique-panel" hidden={!aiOpen} className="mt-2 flex min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-background shadow-xl">
+                                 <div className="shrink-0 border-b border-border px-3 py-2">
+                                    <p className="m-0 text-supporting font-semibold text-muted-foreground">AI critique · pull only</p>
+                                 </div>
+                                 <div className="min-h-0 flex-1 overflow-y-auto">
+                                    <AiPracticePanel attemptId={detail.id} position={active} readOnly={readOnly} />
+                                 </div>
+                              </div>
+                           </div>
+                        ) : undefined
+                     }
                   />
-                  <div className="min-w-0 lg:border-l lg:border-border lg:pl-8">
-                     <p className="m-0 mb-4 text-supporting font-semibold tracking-wide text-muted-foreground uppercase">{STAGE_COPY[active].label}</p>
-                     <StageGuide position={active} challenge={detail.challenge} guide={guide} readOnly={readOnly} ownQuestionsSaved={ownQuestions} />
+               </div>
+            </section>
+
+            <section id="practice-design-notes" aria-label="Written stage notes" className="z-20 mt-2">
+               <div className="mx-auto max-w-[96rem] overflow-hidden rounded-lg border border-border bg-background">
+                  <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
+                     <Button type="button" variant="outline" className="min-h-11" aria-expanded={notesOpen} aria-controls="practice-notes-panel" onClick={() => setNotesOpen((open) => !open)}>
+                        {notesOpen ? "Hide notes sheet" : "Open notes sheet"}
+                     </Button>
+                     <p className="m-0 text-supporting text-muted-foreground">{STAGE_COPY[active].label} writing and guidance</p>
+                  </div>
+                  <div id="practice-notes-panel" hidden={!notesOpen} className="border-t border-border px-4 py-5">
+                     <div className="grid gap-10 lg:grid-cols-[minmax(0,44rem)_minmax(16rem,20rem)] lg:justify-center lg:gap-14">
+                        <StageEditor
+                           key={active}
+                           asNotes
+                           attemptId={detail.id}
+                           position={active}
+                           index={index}
+                           total={positions.length}
+                           engine={engine}
+                           readOnly={readOnly}
+                           mlSubsections={mlSubsections}
+                           previous={index > 0 ? positions[index - 1] : null}
+                           next={index < positions.length - 1 ? positions[index + 1] : null}
+                           onGo={go}
+                        />
+                        <div className="min-w-0 lg:border-l lg:border-border lg:pl-8">
+                           <p className="m-0 mb-4 text-supporting font-semibold tracking-wide text-muted-foreground uppercase">{STAGE_COPY[active].label}</p>
+                           <StageGuide position={active} challenge={detail.challenge} guide={guide} readOnly={readOnly} ownQuestionsSaved={ownQuestions} />
+                        </div>
+                     </div>
                   </div>
                </div>
-            </main>
-         ) : (
-            <div className={split && afterDesign ? "mt-8 grid gap-8 xl:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]" : "mt-8 grid gap-10 lg:grid-cols-[minmax(0,44rem)_minmax(16rem,20rem)] lg:justify-center lg:gap-14"}>
-               <main className="min-w-0">
-                  {afterDesign ? (
-                     <div className="mb-6">
-                        <Button type="button" variant="outline" className="min-h-11" aria-expanded={split} onClick={() => setSplit((open) => !open)}>
-                           {split ? <X aria-hidden="true" /> : <Network aria-hidden="true" />}
-                           {split ? "Done with the diagram" : "Your design"}
-                        </Button>
-                     </div>
-                  ) : null}
-                  <StageEditor
-                     key={active}
-                     ref={heading}
-                     attemptId={detail.id}
-                     position={active}
-                     index={index}
-                     total={positions.length}
-                     engine={engine}
-                     readOnly={readOnly}
-                     mlSubsections={mlSubsections}
-                     previous={index > 0 ? positions[index - 1] : null}
-                     next={index < positions.length - 1 ? positions[index + 1] : null}
-                     onGo={go}
-                  />
-               </main>
-               {split && afterDesign ? (
-                  <section aria-label="Your design" className="min-w-0">
-                     <DiagramArea diagram={diagram} readOnly={readOnly} variant="split" />
-                  </section>
-               ) : (
-                  <div className="min-w-0 lg:border-l lg:border-border lg:pl-8">
-                     <p className="m-0 mb-4 text-supporting font-semibold tracking-wide text-muted-foreground uppercase">{STAGE_COPY[active].label}</p>
-                     <StageGuide position={active} challenge={detail.challenge} guide={guide} readOnly={readOnly} ownQuestionsSaved={ownQuestions} />
-                  </div>
-               )}
-            </div>
-         )}
-
-         {detail.mode === "ai" ? (
-            <div className="mx-auto mt-8 w-full max-w-[44rem]">
-               <AiPracticePanel attemptId={detail.id} position={active} readOnly={readOnly} />
-            </div>
-         ) : null}
+            </section>
+         </main>
       </div>
    );
 }
