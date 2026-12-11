@@ -14,13 +14,14 @@ test("a learner completes the Behavioral preparation journey from Prepare", asyn
    await page.goto("/prepare");
    await page.getByRole("link", { name: "Behavioral prep" }).click();
    await expect(page).toHaveURL(/\/prepare\/behavioral$/);
-   await expect(page.getByRole("heading", { level: 1, name: "Behavioral preparation" })).toBeVisible();
+   await expect(page.getByRole("heading", { level: 1, name: "The Interview Room" })).toBeVisible();
 
    await page.getByRole("button", { name: "Start empty" }).click();
    await page.getByRole("button", { name: "Erase and start empty" }).click();
-   await expect(page.getByText("No experiences yet.")).toBeVisible();
+   await expect(page.getByRole("heading", { name: "Start with one experience" })).toBeVisible();
 
    await page.getByRole("button", { name: "Add an experience" }).click();
+   await expect(page.getByText("No experiences yet.")).toBeVisible();
    await page.getByLabel(/^Title/).fill("Billing engineer");
    await page.getByLabel(/^Organization/).fill("Northwind");
    await page.getByLabel(/^Started/).fill("2024-01");
@@ -59,7 +60,7 @@ test("a learner completes the Behavioral preparation journey from Prepare", asyn
    await story.getByRole("button", { name: "Accept mapping: Ownership and accountability" }).click();
    await expect(story.getByText("Accepted").first()).toBeVisible();
 
-   await page.getByRole("tab", { name: /Readiness/ }).click();
+   await page.getByRole("tab", { name: "Evidence Grid" }).click();
    await page.getByLabel(/^Job description/).fill("You will own production service migrations, partner across cross-functional teams, and mentor engineers.");
    await page.getByRole("button", { name: "Check fit" }).click();
    await expect(page.getByText("Fit against your confirmed stories")).toBeVisible();

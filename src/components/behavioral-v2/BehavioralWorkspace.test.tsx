@@ -108,7 +108,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
 
    it("creates a P7 story from an experience, links evidence, accepts a mapping and links a question; readiness updates", async () => {
       const api = mount(sampleGraph());
-      await click(await screen.findByRole("tab", { name: /Readiness/ }));
+      await click(await screen.findByRole("tab", { name: "Evidence Grid" }));
       expect(screen.getByText(/1 thin · 13 gaps/)).toBeInTheDocument();
 
       await click(screen.getByRole("tab", { name: /Timeline/ }));
@@ -137,8 +137,32 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(within(article).getByRole("button", { name: "Link question" }));
       expect(api.snapshot().story_questions[0]).toMatchObject({ question_id: "alp-ownership-01", question_snapshot: "Tell me about a time you took on something outside your role." });
 
-      await click(screen.getByRole("tab", { name: /Readiness/ }));
+      await click(screen.getByRole("tab", { name: "Evidence Grid" }));
       expect(screen.getByText(/1 covered · 0 thin · 13 gaps/)).toBeInTheDocument();
+   });
+
+   it("opens a counting Evidence Grid cell, corrects a pinned fact, and excludes it until reviewed", async () => {
+      const api = mount(sampleGraph());
+      const grid = await screen.findByRole("tab", { name: /Evidence Grid/ });
+      const reviewCell = () => screen.getByRole("button", { name: /Review Sample: Migrating checkout.* for Ownership/ });
+      await click(grid);
+      expect(within(screen.getByRole("table")).getByText("Counts")).toBeInTheDocument();
+      expect(within(screen.getByRole("table")).getByText("Accept the suggested mapping.")).toBeInTheDocument();
+      await click(reviewCell());
+      const evidence = screen.getByRole("region", { name: "Evidence" });
+      await click(within(evidence).getByRole("button", { name: /Correct: Checkout p99/ }));
+      expect(within(evidence).getByText(/All stories that use this fact will need review/)).toBeInTheDocument();
+      type(within(evidence).getByLabelText(/Fact, in your words/), "Checkout p99 latency dropped from 900 ms to 320 ms.");
+      await click(within(evidence).getByRole("button", { name: "Save correction" }));
+      expect(within(evidence).getByText(/Pinned v1 · current v2/)).toBeInTheDocument();
+      expect(api.snapshot().story_claims.find((claim) => claim.claim_id === "clm-s2")?.claim_version).toBe(1);
+      await click(grid);
+      expect(within(screen.getByRole("table")).queryByText("Counts")).not.toBeInTheDocument();
+      expect(within(screen.getByRole("table")).getAllByText("Review the corrected fact versions.")).toHaveLength(2);
+      await click(reviewCell());
+      await click(screen.getByRole("button", { name: "Mark reviewed" }));
+      await click(grid);
+      expect(within(screen.getByRole("table")).getByText("Counts")).toBeInTheDocument();
    });
 
    it("accepts a suggested mapping only on click, and hides confidential facts from the prep sheet by default", async () => {
@@ -164,7 +188,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       type(within(vendor).getByLabelText("Competency"), "ownership");
       await click(within(vendor).getByRole("button", { name: "Map" }));
 
-      await click(screen.getByRole("tab", { name: /Readiness/ }));
+      await click(screen.getByRole("tab", { name: "Evidence Grid" }));
       const sheet = screen.getByRole("region", { name: "Prep sheet" });
       expect(within(sheet).queryByText(/Negotiated the vendor contract/)).toBeNull();
       expect(within(sheet).getByText("1 confidential fact hidden")).toBeInTheDocument();
@@ -319,9 +343,9 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(map).toHaveAttribute("aria-selected", "true");
       expect(map).toHaveFocus();
       expect(screen.getAllByRole("tab").filter((t) => t.tabIndex === 0)).toEqual([map]);
-      fireEvent.keyDown(map, { key: "End" });
-      expect(screen.getByRole("tab", { name: /Readiness/ })).toHaveFocus();
-      expect(window.location.search).toBe("?view=readiness");
+      fireEvent.keyDown(map, { key: "Home" });
+      expect(screen.getByRole("tab", { name: "Room" })).toHaveFocus();
+      expect(window.location.search).toBe("?view=room");
    });
 
    it("practices a text mock, persists debrief feedback and posts a debrief fact only as a suggestion", async () => {
@@ -1098,7 +1122,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
 
    it("checks pasted job text against confirmed stories without storing the input", async () => {
       const api = mount(sampleGraph(), "fake", false, { jdFitEnabled: true });
-      await click(await screen.findByRole("tab", { name: /Readiness/ }));
+      await click(await screen.findByRole("tab", { name: "Evidence Grid" }));
       const panel = screen.getByRole("region", { name: "Check a job description" });
       const pasted = "This role has ownership of critical production services. You have partnered with cross-functional teams.";
       type(within(panel).getByLabelText(/^Job description/), pasted);
@@ -1118,7 +1142,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
 
    it("keeps pasted job fit hidden unless its capability flag is enabled", async () => {
       mount(sampleGraph());
-      await click(await screen.findByRole("tab", { name: /Readiness/ }));
+      await click(await screen.findByRole("tab", { name: "Evidence Grid" }));
       expect(screen.queryByRole("region", { name: "Check a job description" })).toBeNull();
    });
 

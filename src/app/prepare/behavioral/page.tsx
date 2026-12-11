@@ -4,7 +4,7 @@ import { PrepareFrame } from "@/components/prepare/PrepareFrame";
 import { BehavioralWorkspace } from "@/components/behavioral-v2/BehavioralWorkspace";
 import { VIEWS, type View } from "@/components/behavioral-v2/views";
 import { behavioralCatalog } from "@/lib/behavioral-v2/catalog";
-import { behavioralV2Enabled, behavioralV2ImportEnabled, behavioralV2JdFitEnabled, behavioralV2MissionsEnabled, behavioralV2RecallEnabled, behavioralV2CheckInEnabled, behavioralV2PromotionEnabled, behavioralV2Source, behavioralV2TextMockEnabled, behavioralV2VoiceEnabled } from "@/lib/behavioral-v2/flag";
+import { behavioralV2Enabled, behavioralV2ImportEnabled, behavioralV2JdFitEnabled, behavioralV2MissionsEnabled, behavioralV2RecallEnabled, behavioralV2CheckInEnabled, behavioralV2PromotionEnabled, behavioralV2Source, behavioralV2TextMockEnabled } from "@/lib/behavioral-v2/flag";
 import { prepEnabled } from "@/lib/prep-flag";
 import { hasSession } from "../hasSession";
 import { PREPARE_BEHAVIORAL_HREF } from "./href";
@@ -37,25 +37,20 @@ export default async function BehavioralPage({ searchParams }: { searchParams: P
     const missionsEnabled = behavioralV2MissionsEnabled();
     const recallEnabled = behavioralV2RecallEnabled();
     const textMockEnabled = behavioralV2TextMockEnabled();
-    const voiceEnabled = behavioralV2VoiceEnabled();
     const checkInEnabled = behavioralV2CheckInEnabled();
     const promotionEnabled = behavioralV2PromotionEnabled();
     const view = params.view;
     const practiceSession = Array.isArray(params.practice_session) ? params.practice_session[0] : params.practice_session;
-    const initialView: View = VIEWS.find((v) => v === view && (v !== "missions" || missionsEnabled) && (v !== "recall" || recallEnabled) && (v !== "practice" || textMockEnabled) && (v !== "checkin" || checkInEnabled) && (v !== "promotion" || promotionEnabled)) ?? "timeline";
+    const initialView: View = VIEWS.find((v) => v === view && (v !== "missions" || missionsEnabled) && (v !== "recall" || recallEnabled) && (v !== "practice" || textMockEnabled) && (v !== "checkin" || checkInEnabled) && (v !== "promotion" || promotionEnabled)) ?? (view ? "timeline" : "room");
     const { competencies, questions, questionsReadable } = await behavioralCatalog();
 
     return (
         <PrepareFrame section="behavioral">
-            <header className="mb-6 space-y-2">
-                <p className="text-muted-foreground text-sm">Prepare · Preview</p>
-                <h1 className="text-h2 font-semibold">Behavioral preparation</h1>
-                <p className="text-muted-foreground max-w-2xl text-body">
-                    One record of your experiences. The timeline holds what happened, the story map ties stories to confirmed facts and
-                    competencies, and readiness shows what to prepare next.{missionsEnabled ? " Company plans turn that coverage into an interview checklist." : ""}{textMockEnabled ? ` Text mock practice keeps transcript text only${voiceEnabled ? "; voice uses a separate consent and the local fake" : ""}.` : ""}
-                </p>
+            <header className="mb-5 space-y-2">
+                <p className="font-mono text-xs tracking-wide text-muted-foreground uppercase">Prepare / Behavioral</p>
+                <h1 className="text-h2 font-semibold">The Interview Room</h1>
                 {source === "fake" ? (
-                    <p className="max-w-2xl rounded-lg border border-dashed border-border px-3 py-2 text-sm">
+                    <p className="max-w-2xl text-sm text-muted-foreground">
                         Local preview: data stays in this browser, the sample is synthetic, and no AI service is called.
                     </p>
                 ) : null}
@@ -75,7 +70,6 @@ export default async function BehavioralPage({ searchParams }: { searchParams: P
                 initialPracticeSessionId={initialView === "practice" ? practiceSession ?? null : null}
                 missionsEnabled={missionsEnabled}
                 textMockEnabled={textMockEnabled}
-                voiceEnabled={voiceEnabled}
             />
         </PrepareFrame>
     );
