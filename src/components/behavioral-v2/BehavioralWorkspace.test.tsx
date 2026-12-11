@@ -432,7 +432,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       }
    });
 
-   it("warns when a debrief suggestion is saved only to a different experience", async () => {
+   it("warns when debrief suggestions lack a selected target or are saved only to a different one", async () => {
       mount(sampleGraph(), "fake", false, { textMockEnabled: true });
       await click(await screen.findByRole("tab", { name: "Room" }));
       await click(await screen.findByRole("button", { name: "Start session" }));
@@ -453,10 +453,16 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
          expect(confirm).toHaveBeenCalledTimes(1);
          expect(target).toBeInTheDocument();
 
+         type(target, "");
+         expect(screen.getByRole("button", { name: "Save as suggestion" })).toBeDisabled();
+         await click(screen.getByRole("button", { name: "All sessions" }));
+         expect(confirm).toHaveBeenCalledTimes(2);
+         expect(target).toBeInTheDocument();
+
          type(target, "exp-sample-migration");
          expect(screen.getByRole("button", { name: "Saved" })).toBeDisabled();
          await click(screen.getByRole("button", { name: "All sessions" }));
-         expect(confirm).toHaveBeenCalledTimes(1);
+         expect(confirm).toHaveBeenCalledTimes(2);
          expect(await screen.findByRole("button", { name: "Start session" })).toBeInTheDocument();
       } finally {
          confirm.mockRestore();
