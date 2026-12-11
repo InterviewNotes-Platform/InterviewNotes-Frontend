@@ -27,6 +27,38 @@ describe("CatalogBody inline math", () => {
       expect(screen.getAllByText("\\(x\\)")).toHaveLength(2);
    });
 
+   it("keeps examples in indented, nested fenced, and multiline inline code literal", () => {
+      const text = [
+         "    \\(indented\\)",
+         "",
+         "````text",
+         "```",
+         "\\(nested\\)",
+         "```",
+         "````",
+         "",
+         "`before",
+         "\\(spanning\\)",
+         "after`",
+      ].join("\n");
+      const { container } = renderText(text);
+      expect(container.querySelector(".katex")).toBeNull();
+      expect(screen.getByText(/\\\(indented\\\)/)).toBeInTheDocument();
+      expect(screen.getByText(/\\\(nested\\\)/)).toBeInTheDocument();
+      expect(screen.getByText(/\\\(spanning\\\)/)).toBeInTheDocument();
+   });
+
+   it("does not rewrite escaped parentheses in a link destination", () => {
+      renderText("[example](https://example.test/a\\(b\\))");
+      expect(screen.getByRole("link", { name: "example" })).toHaveAttribute("href", "https://example.test/a(b)");
+   });
+
+   it("typesets pipe notation inside a GFM table cell without splitting the row", () => {
+      const { container } = renderText("| Term | Formula |\n| --- | --- |\n| norm | \\(\\|x\\|\\) and \\(|y|\\) |");
+      expect(container.querySelectorAll(".katex")).toHaveLength(2);
+      expect(container.querySelectorAll("tbody td")).toHaveLength(2);
+   });
+
    it("degrades malformed TeX to readable source without throwing", () => {
       const { container } = renderText("Broken \\(\\definitely-not-a-command{x}\\) input.");
       expect(container.querySelector(".katex")).toBeNull();

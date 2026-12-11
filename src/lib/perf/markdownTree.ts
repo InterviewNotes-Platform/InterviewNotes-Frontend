@@ -1,4 +1,5 @@
 import { cache } from "react";
+import type { Nodes, Root } from "mdast";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified, type Processor } from "unified";
@@ -9,75 +10,89 @@ import { markdownBlocks, parseBlocks } from "@/components/catalog/blocks";
 const parser = unified().use(remarkParse).use(remarkGfm);
 
 const INLINE_MATH_SENTINEL = "\uE000INMATH:";
-const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const LITERAL_TYPES = new Set(["code", "inlineCode", "html", "definition", "yaml", "toml"]);
 
-function nextFence(fence: string | null, line: string): string | null {
-   const match = FENCE.exec(line);
-   if (fence === null) return match ? match[1] : null;
-   return match && match[1].startsWith(fence) && !match[2].trim() ? null : fence;
+interface MathCandidate {
+   start: number;
+   end: number;
+   source: string;
 }
 
-function backticksNeeded(text: string): string {
-   const runs = [0, ...[...text.matchAll(/`+/g)].map((match) => match[0].length)];
-   return "`".repeat(Math.max(...runs) + 1);
+function rangeOf(node: Root | Nodes): [number, number] | null {
+   const start = node.position?.start.offset;
+   const end = node.position?.end.offset;
+   return typeof start === "number" && typeof end === "number" ? [start, end] : null;
 }
 
-/** Protect one line's `\\(…\\)` spans as inline code so Markdown emphasis and escaping never rewrite the expression. */
-function protectMathLine(line: string): string {
-   let out = "";
+function childrenOf(node: Root | Nodes): Nodes[] {
+   return "children" in node && Array.isArray(node.children) ? (node.children as Nodes[]) : [];
+}
+
+function overlaps(node: Root | Nodes, start: number, end: number): boolean {
+   const range = rangeOf(node);
+   return range !== null && start < range[1] && end > range[0];
+}
+
+/** Whether a raw source span belongs to Markdown syntax whose contents must remain literal. */
+function isLiteral(node: Root | Nodes, start: number, end: number): boolean {
+   if (!overlaps(node, start, end)) return false;
+   if (LITERAL_TYPES.has(node.type)) return true;
+   if (node.type === "link" || node.type === "image") {
+      const startsInLabel = childrenOf(node).some((child) => {
+         const range = rangeOf(child);
+         return range !== null && start >= range[0] && start < range[1];
+      });
+      if (!startsInLabel) return true;
+   }
+   return childrenOf(node).some((child) => isLiteral(child, start, end));
+}
+
+function findMath(text: string): MathCandidate[] {
+   const found: MathCandidate[] = [];
    let at = 0;
-   let codeRun = 0;
-   while (at < line.length) {
-      if (line[at] === "`") {
-         let stop = at;
-         while (line[stop] === "`") stop += 1;
-         const run = stop - at;
-         if (codeRun === 0) {
-            const marker = "`".repeat(run);
-            if (line.indexOf(marker, stop) !== -1) codeRun = run;
-         } else if (run === codeRun) {
-            codeRun = 0;
-         }
-         out += line.slice(at, stop);
-         at = stop;
+   while (at < text.length) {
+      const start = text.indexOf("\\(", at);
+      if (start === -1) return found;
+      if (text[start - 1] === "\\") {
+         at = start + 2;
          continue;
       }
-      if (codeRun === 0 && line.startsWith("\\(", at)) {
-         const close = line.indexOf("\\)", at + 2);
-         if (close > at + 2) {
-            const source = line.slice(at + 2, close);
-            const ticks = backticksNeeded(source);
-            out += `${ticks}${INLINE_MATH_SENTINEL}${source}${ticks}`;
-            at = close + 2;
-            continue;
-         }
+      const close = text.indexOf("\\)", start + 2);
+      if (close <= start + 2) {
+         at = start + 2;
+         continue;
       }
-      out += line[at];
-      at += 1;
+      found.push({ start, end: close + 2, source: text.slice(start + 2, close) });
+      at = close + 2;
    }
-   return out;
+   return found;
 }
 
 /**
  * `markdown@1` uses TeX's inline delimiters `\\(…\\)`. CommonMark does not know them: without protection it
  * treats each backslash as escaping punctuation, and `_`/`^` inside the expression as ordinary Markdown tokens.
- * Keep the exact expression inside inline code marked for the catalog renderer; code fences and inline code stay literal.
+ * A first parse tells us which source ranges are real text, so examples in code and link destinations stay literal.
+ * The expression is URI-encoded inside marked inline code: encoding is stable there even in GFM tables, where
+ * backslash-escaped pipes are normalized before inline code is parsed.
  */
 export function protectInlineMath(text: string): string {
    if (!text.includes("\\(")) return text;
-   let fence: string | null = null;
-   return text
-      .split("\n")
-      .map((line) => {
-         const inCode = fence !== null;
-         fence = nextFence(fence, line);
-         return inCode || fence !== null ? line : protectMathLine(line);
-      })
-      .join("\n");
+   const tree = parser.parse(text) as unknown as Root;
+   const candidates = findMath(text).filter(({ start, end }) => !isLiteral(tree, start, end));
+   let out = text;
+   for (const { start, end, source } of candidates.reverse()) {
+      out = `${out.slice(0, start)}\`${INLINE_MATH_SENTINEL}${encodeURIComponent(source)}\`${out.slice(end)}`;
+   }
+   return out;
 }
 
 export function inlineMathSource(text: string): string | null {
-   return text.startsWith(INLINE_MATH_SENTINEL) ? text.slice(INLINE_MATH_SENTINEL.length) : null;
+   if (!text.startsWith(INLINE_MATH_SENTINEL)) return null;
+   try {
+      return decodeURIComponent(text.slice(INLINE_MATH_SENTINEL.length));
+   } catch {
+      return null;
+   }
 }
 
 const parse = (text: string) => (countParse(), parser.parse(protectInlineMath(text)));
