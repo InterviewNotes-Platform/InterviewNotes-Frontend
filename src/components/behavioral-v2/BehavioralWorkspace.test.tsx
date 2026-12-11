@@ -393,6 +393,45 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       }
    });
 
+   it("keeps pending debrief suggestions when Room navigation is cancelled", async () => {
+      mount(sampleGraph(), "fake", false, { textMockEnabled: true });
+      const room = await screen.findByRole("tab", { name: "Room" });
+      await click(room);
+      await click(await screen.findByRole("button", { name: "Start session" }));
+      type(await screen.findByLabelText(/^Prompt shown to you/), "Tell me about the migration.");
+      type(screen.getByLabelText(/Your answer/), "I owned the migration plan.");
+      await click(screen.getByRole("button", { name: "Add answer" }));
+      await click(screen.getByRole("button", { name: "Get feedback" }));
+      expect(await screen.findByRole("button", { name: "Save as suggestion" })).toBeInTheDocument();
+
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      try {
+         const grid = screen.getByRole("tab", { name: "Evidence Grid" });
+         await click(screen.getByRole("button", { name: "Open Evidence Grid" }));
+         expect(confirm).toHaveBeenCalledTimes(1);
+         expect(room).toHaveAttribute("aria-selected", "true");
+         await click(grid);
+         expect(confirm).toHaveBeenCalledTimes(2);
+         room.focus();
+         fireEvent.keyDown(room, { key: "ArrowRight" });
+         expect(confirm).toHaveBeenCalledTimes(3);
+         expect(room).toHaveFocus();
+         expect(room).toHaveAttribute("aria-selected", "true");
+         expect(screen.getByRole("heading", { name: "Suggested facts" })).toBeInTheDocument();
+
+         confirm.mockReturnValue(true);
+         fireEvent.keyDown(room, { key: "ArrowRight" });
+         expect(confirm).toHaveBeenCalledTimes(4);
+         expect(grid).toHaveAttribute("aria-selected", "true");
+         expect(grid).toHaveFocus();
+         await click(room);
+         expect(await screen.findByText("Saved feedback")).toBeInTheDocument();
+         expect(screen.queryByRole("heading", { name: "Suggested facts" })).not.toBeInTheDocument();
+      } finally {
+         confirm.mockRestore();
+      }
+   });
+
    it("practices a text mock, persists debrief feedback and posts a debrief fact only as a suggestion", async () => {
       const api = mount(sampleGraph(), "fake", false, { textMockEnabled: true });
       await click(await screen.findByRole("tab", { name: "Room" }));
