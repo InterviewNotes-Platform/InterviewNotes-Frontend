@@ -26,13 +26,20 @@ describe("preview credential boundary", () => {
       expect(read(readers[0])).toMatch(/^import "server-only";/);
    });
 
-   it("is reached only by the catalog client, the marker and the item page", () => {
+   it("is reached only by the approved server modules", () => {
       const importers = sources.filter((path) => /from "(@\/lib\/catalog\/|\.\/)preview"/.test(read(path)));
       expect(rel(importers)).toEqual([
          "src/app/_catalog/CatalogItemPage.tsx",
          "src/app/_catalog/PreviewMarker.tsx",
+         "src/app/sitemap.ts",
          "src/lib/catalog/client.ts",
       ]);
+   });
+
+   it("the sitemap reads only the deployment boolean, never the credential or delivery headers", () => {
+      const sitemap = read(join(SRC, "app", "sitemap.ts"));
+      expect(sitemap).toContain("isPreview()");
+      expect(sitemap).not.toMatch(/CATALOG_PREVIEW_TOKEN|previewDelivery|X-Preview-Token|headers/i);
    });
 
    it("is never imported, directly or by name, from a client component", () => {

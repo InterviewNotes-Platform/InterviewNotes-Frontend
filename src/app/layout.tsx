@@ -3,13 +3,10 @@ import "./globals.css";
 import { AppShell } from "@/components/layout/AppShell";
 import { SmoothScroll } from "@/components/layout/SmoothScroll";
 import { VercelInsights } from "@/components/layout/VercelInsights";
+import { HOME_METADATA } from "./home-copy";
 import { ThemeProvider } from "@/components/theme-provider";
 
-export const metadata: Metadata = {
-  title: "InterviewNotes - Ace Your Tech Interviews",
-  description: "The complete interview prep platform for SDE 3, Staff & Principal roles. Master System Design, ML System Design, LLD, and more.",
-  keywords: ["System Design Interview", "ML System Design", "LLD", "Tech Interview Prep", "Staff Engineer"],
-};
+export const metadata: Metadata = HOME_METADATA;
 
 export default function RootLayout({
   children,
