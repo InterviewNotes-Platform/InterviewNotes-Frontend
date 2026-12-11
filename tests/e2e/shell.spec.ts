@@ -29,7 +29,7 @@ test.describe("desktop shell", () => {
       await expect(banner(page).getByRole("link", { name: "Premium" })).toHaveAttribute("href", "/pricing");
       await expect(banner(page).getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
       await expect(banner(page).getByRole("button", { name: "Toggle theme" })).toBeVisible();
-      await expect(banner(page).getByRole("button", { name: "Menu" })).toBeHidden();
+      await expect(banner(page).getByRole("button", { name: "Menu", exact: true })).toBeHidden();
    });
 
    test("Tracks opens the /tracks page from another page, the same place as the Browse Tracks actions", async ({ page }) => {
@@ -170,7 +170,7 @@ test.describe("tablet shell at 768px", () => {
       await expect(banner(page).getByRole("link", { name: "Premium" })).toBeHidden();
       await expect(banner(page).getByRole("button", { name: "Account menu" })).toBeHidden();
 
-      const trigger = banner(page).getByRole("button", { name: "Menu" });
+      const trigger = banner(page).getByRole("button", { name: "Menu", exact: true });
       await expect(trigger).toBeVisible();
       await trigger.click();
       const menu = page.getByRole("dialog", { name: "Menu" });
@@ -187,7 +187,7 @@ test.describe("desktop shell boundary at 1024px", () => {
    test("shows the full desktop navigation without overlapping visible controls", async ({ page }) => {
       await page.goto(LESSON);
       await expect(primary(page)).toBeVisible();
-      await expect(banner(page).getByRole("button", { name: "Menu" })).toBeHidden();
+      await expect(banner(page).getByRole("button", { name: "Menu", exact: true })).toBeHidden();
 
       const overlaps = await banner(page).evaluate((root) => {
          const boxes = [...root.querySelectorAll<HTMLElement>("a, button")]
@@ -243,7 +243,7 @@ test.describe("mobile menu at 390px", () => {
 
    test("Tracks opens the same page as the desktop navigation", async ({ page }) => {
       await page.goto("/login");
-      await page.getByRole("button", { name: "Menu" }).click();
+      await page.getByRole("button", { name: "Menu", exact: true }).click();
       await page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Tracks" }).click();
       await expect(page).toHaveURL("/tracks");
    });
@@ -259,7 +259,7 @@ test.describe("mobile menu at 390px", () => {
 
    test("opens onto the first destination and offers destinations, account and theme in 44px targets", async ({ page }) => {
       await page.goto(LESSON);
-      const trigger = page.getByRole("button", { name: "Menu" });
+      const trigger = page.getByRole("button", { name: "Menu", exact: true });
       expect(await trigger.boundingBox()).toMatchObject({ width: 44, height: 44 });
 
       await trigger.click();
@@ -279,7 +279,7 @@ test.describe("mobile menu at 390px", () => {
 
    test("traps focus, closes on Escape or Close, and gives focus back to the trigger", async ({ page }) => {
       await page.goto(LESSON);
-      const trigger = page.getByRole("button", { name: "Menu" });
+      const trigger = page.getByRole("button", { name: "Menu", exact: true });
       const menu = page.getByRole("dialog", { name: "Menu" });
 
       await trigger.click();
@@ -300,7 +300,7 @@ test.describe("mobile menu at 390px", () => {
 
    test("keeps the page behind inert while open, has no WCAG A or AA violation, and restores focus on close (X-12)", async ({ page }) => {
       await page.goto(LESSON);
-      const trigger = page.getByRole("button", { name: "Menu" });
+      const trigger = page.getByRole("button", { name: "Menu", exact: true });
       const menu = page.getByRole("dialog", { name: "Menu" });
 
       await trigger.click();
@@ -319,7 +319,7 @@ test.describe("mobile menu at 390px", () => {
 
    test("closes after a destination is chosen", async ({ page }) => {
       await page.goto(LESSON);
-      await page.getByRole("button", { name: "Menu" }).click();
+      await page.getByRole("button", { name: "Menu", exact: true }).click();
       await page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Sign in" }).click();
       await expect(page).toHaveURL(/\/login$/);
       await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -331,7 +331,7 @@ test.describe("mobile menu at 390px", () => {
       test("short landscape windows scroll to account and theme actions", async ({ page }) => {
          await page.setViewportSize({ width: 812, height: 375 });
          await page.goto(LESSON);
-         await page.getByRole("button", { name: "Menu" }).click();
+         await page.getByRole("button", { name: "Menu", exact: true }).click();
          const menu = page.getByRole("dialog", { name: "Menu" });
          const logout = menu.getByRole("button", { name: "Log out" });
          const theme = menu.getByRole("button", { name: "Toggle theme" });
@@ -343,7 +343,7 @@ test.describe("mobile menu at 390px", () => {
       test("truncates the email inside the menu without widening the page", async ({ page }) => {
          const email = `${"a-very-long-local-part-".repeat(6)}@a-long-company-name-for-layout-testing.invalid`;
          await page.goto(LESSON);
-         await page.getByRole("button", { name: "Menu" }).click();
+         await page.getByRole("button", { name: "Menu", exact: true }).click();
 
          const menu = page.getByRole("dialog", { name: "Menu" });
          const shown = menu.locator("p.truncate");
@@ -371,7 +371,7 @@ test.describe("reduced motion", () => {
 
       test("makes the sheet and navigation transitions effectively instant", async ({ page }) => {
          await page.goto(LESSON);
-         await page.getByRole("button", { name: "Menu" }).click();
+         await page.getByRole("button", { name: "Menu", exact: true }).click();
          await expect(page.getByRole("dialog", { name: "Menu" })).toBeVisible();
          expect(await seconds(page, "[role=dialog]", "animationDuration")).toBeLessThan(0.001);
          expect(await seconds(page, "[role=dialog] nav a", "transitionDuration")).toBeLessThan(0.001);
@@ -383,7 +383,7 @@ test.describe("reduced motion", () => {
 
       test("keeps the quick sheet and link transitions, so the measurement above is meaningful", async ({ page }) => {
          await page.goto(LESSON);
-         await page.getByRole("button", { name: "Menu" }).click();
+         await page.getByRole("button", { name: "Menu", exact: true }).click();
          await expect(page.getByRole("dialog", { name: "Menu" })).toBeVisible();
          expect(await seconds(page, "[role=dialog]", "animationDuration")).toBeGreaterThanOrEqual(0.1);
          expect(await seconds(page, "[role=dialog] nav a", "transitionDuration")).toBeGreaterThanOrEqual(0.1);
