@@ -23,17 +23,18 @@ type Props = {
    actions: GraphActions;
    /** Level 2 résumé/profile-text import capability; default off. */
    importEnabled?: boolean;
+   startExperience?: boolean;
    focusExperienceId: string | null;
    onOpenStory: (storyId: string) => void;
    onStartStory: (experienceId: string) => void;
 };
 
 /** Career Timeline: the long-lived memory. Experiences newest first; each holds its facts, its stories and its capture. */
-export function TimelineView({ graph, client, actions, importEnabled = false, focusExperienceId, onOpenStory, onStartStory }: Props) {
+export function TimelineView({ graph, client, actions, importEnabled = false, startExperience = false, focusExperienceId, onOpenStory, onStartStory }: Props) {
    const experiences = timeline(graph);
    return (
       <div className="space-y-6">
-         <ExperienceForm client={client} actions={actions} />
+         <ExperienceForm client={client} actions={actions} initiallyOpen={startExperience} />
          {experiences.length === 0 ? (
             <p className={PANEL}>No experiences yet. Add a role or project above; facts and stories hang off it.</p>
          ) : (
@@ -57,8 +58,8 @@ export function TimelineView({ graph, client, actions, importEnabled = false, fo
    );
 }
 
-function ExperienceForm({ client, actions, existing, onDone }: { client: BehavioralClient; actions: GraphActions; existing?: Experience; onDone?: () => void }) {
-   const [open, setOpen] = useState(Boolean(existing));
+function ExperienceForm({ client, actions, existing, initiallyOpen = false, onDone }: { client: BehavioralClient; actions: GraphActions; existing?: Experience; initiallyOpen?: boolean; onDone?: () => void }) {
+   const [open, setOpen] = useState(Boolean(existing) || initiallyOpen);
    const [kind, setKind] = useState<ExperienceKind>(existing?.kind ?? "role");
    const [title, setTitle] = useState(existing?.title ?? "");
    const [organization, setOrganization] = useState(existing?.organization ?? "");
