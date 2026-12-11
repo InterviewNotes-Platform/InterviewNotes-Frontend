@@ -589,6 +589,13 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
       });
    });
 
+   api.script("get_evaluation_budget", (request) => {
+      const record = find(request);
+      if (!record) return notFound();
+      if (record.attempt.mode !== "ai" || !active(record)) return failure("invalid_transition", 409);
+      return { status: 200, body: { input_tokens: 1200, input_limit: 8000, near_limit: false, split_required: false, can_evaluate: true } };
+   });
+
    api.script("get_evaluation", (request) => {
       const record = find(request);
       if (!record || !record.attempt.evaluation) return notFound();

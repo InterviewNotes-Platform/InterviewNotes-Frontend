@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { newIdempotencyKey, type PracticeResult } from "@/lib/practice-workspace/client";
+import type { PracticeErrorCode } from "@/lib/practice-workspace/contract";
 import type { Position, SubmitIn } from "@/lib/practice-workspace/types";
 import { usePracticeSession } from "./practiceSession";
 import type { AttemptWorkspaceState } from "./useAttemptWorkspace";
@@ -19,7 +20,7 @@ export type FinishState =
    | { kind: "blocked"; reason: "unsaved" | "diagram_loading" | "diagram_failed" }
    | { kind: "unknown"; action: FinishAction }
    | { kind: "conflict" }
-   | { kind: "failed"; action: FinishAction; signedOut: boolean };
+   | { kind: "failed"; action: FinishAction; signedOut: boolean; code: PracticeErrorCode | null };
 
 type Pending = { action: FinishAction; body?: SubmitIn; key?: string };
 
@@ -50,7 +51,7 @@ export function useFinish(attemptId: string, workspace: Pick<AttemptWorkspaceSta
          if (result.status === "unavailable") return setState({ kind: "unknown", action: job.action });
          pending.current = null;
          if (result.status === "failed" && result.code === "version_conflict") return setState({ kind: "conflict" });
-         setState({ kind: "failed", action: job.action, signedOut: result.status === "unauthenticated" });
+         setState({ kind: "failed", action: job.action, signedOut: result.status === "unauthenticated", code: result.status === "failed" ? result.code : null });
       },
       [client, signal, attemptId, workspace, onEnded]
    );

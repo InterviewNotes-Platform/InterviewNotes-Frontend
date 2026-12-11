@@ -102,6 +102,13 @@ afterEach(() => {
 });
 
 describe("submitting an attempt (T15)", () => {
+   it("does not call the AI evaluation-budget read for a self-guided attempt", async () => {
+      const r = await rig();
+      fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+      await screen.findByRole("dialog");
+      expect(r.calls("get_evaluation_budget")).toHaveLength(0);
+   });
+
    it("settles the unsaved stage text first, then submits the versions the server acknowledged, and opens the review", async () => {
       const r = await rig();
       await screen.findByText("", { selector: "[data-diagram-stub]" }).catch(() => undefined);

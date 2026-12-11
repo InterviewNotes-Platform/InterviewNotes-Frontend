@@ -59,6 +59,15 @@ export interface EvaluationOut {
    updated_at: string;
 }
 
+/** M2 Decision 5: the server-derived final-evaluation input budget for one active AI attempt. Counts and booleans only. */
+export interface EvaluationBudgetOut {
+   input_tokens: number;
+   input_limit: number;
+   near_limit: boolean;
+   split_required: boolean;
+   can_evaluate: boolean;
+}
+
 export type EvaluationSignal = "present" | "partial" | "absent" | "not_applicable";
 export type EvaluationLevel = "not_yet_shown" | "partly_shown" | "clearly_shown";
 
