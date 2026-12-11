@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SaveState } from "@/components/ui/save-status";
 import { useStoryClient, type StoryApiProps } from "@/components/prepare/stories/useStoryClient";
+import { publishCompletion } from "@/components/track/completionEvents";
 import type { FieldIssue, ItemState, PrepResult } from "@/lib/prep/types";
 import { itemStateAvailable } from "./itemStateAvailable";
 
@@ -45,10 +46,15 @@ export function useReaderItem(contentId: string, api: StoryApiProps) {
    const visit = useRef<{ id: string; done: Promise<PrepResult<ItemState>> } | null>(null);
    const [attempt, setAttempt] = useState(0);
 
-   const show = useCallback((next: ReaderView) => {
-      stateRef.current = next.kind === "ready" ? next.state : null;
-      setView(next);
-   }, []);
+   const show = useCallback(
+      (next: ReaderView) => {
+         stateRef.current = next.kind === "ready" ? next.state : null;
+         setView(next);
+         // The Track sidebar's mark for this item follows what the reader shows.
+         if (next.kind === "ready") publishCompletion(contentId, next.state.completed_at !== null);
+      },
+      [contentId]
+   );
    const exclusive = useCallback(<T,>(run: () => Promise<T>): Promise<T> => {
       const next = lane.current.then(run);
       lane.current = next.catch(() => undefined);
@@ -90,11 +96,13 @@ export function useReaderItem(contentId: string, api: StoryApiProps) {
    /**
     * A press is the learner's wish for the state they saw ("on" or "off"), taken when they press. A press on one control
     * while the other's save runs is queued in the lane, not dropped (CO-1); a second press on a control already saving is ignored.
+    * Resolves true only when this press's own write marked the item complete.
     */
    const toggle = useCallback(
-      async (field: ReaderField) => {
+      async (field: ReaderField): Promise<boolean> => {
          const seen = stateRef.current;
-         if (!client || pendingRef.current.has(field) || !seen) return;
+         if (!client || pendingRef.current.has(field) || !seen) return false;
+         let completed = false;
          const wanted = seen[COLUMN[field]] === null;
          if (pendingRef.current.size === 0) failed.current = null;
          pendingRef.current.add(field);
@@ -109,6 +117,7 @@ export function useReaderItem(contentId: string, api: StoryApiProps) {
                const result: PrepResult<ItemState> = await client.updateItemState(contentId, { version: current.version, [field]: wanted });
                if (result.status === "ok") {
                   show({ kind: "ready", state: result.data });
+                  completed = field === "completed" && wanted && result.data.completed_at !== null;
                   return { status: "saved" };
                }
                if (result.status === "notFound" || result.status === "unauthenticated") {
@@ -130,6 +139,7 @@ export function useReaderItem(contentId: string, api: StoryApiProps) {
             if (pendingRef.current.size === 0) setSave(failed.current ?? outcome);
             else if (failed.current) setSave(failed.current);
          }
+         return completed;
       },
       [client, contentId, exclusive, show]
    );

@@ -14,6 +14,7 @@ import { isPreview } from "@/lib/catalog/preview";
 import { catalogHref } from "@/lib/catalog/routes";
 import type { CatalogItemType, CatalogMeta } from "@/lib/catalog/types";
 import { reportRender } from "@/lib/perf/hotpath";
+import { prepApiUrl, prepEnabled } from "@/lib/prep-flag";
 import type { ReaderSurface } from "@/lib/reader/shellPolicy";
 import { CatalogStateNotice } from "./CatalogStateNotice";
 import { KnowledgePage, knowledgeTools } from "./KnowledgePage";
@@ -81,7 +82,12 @@ export async function CatalogItemPage({ type, slug }: { type: CatalogItemType; s
       return (
          <>
             <PreviewMarker />
-            <ReaderShell access="readable" surface={SURFACE[type]} outline={outline} expandWide={type === "lesson"} tools={type === "lesson" ? lessonTools(result.data) : type === "knowledge" ? knowledgeTools(result.data) : undefined}>
+            <ReaderShell
+               access="readable"
+               surface={SURFACE[type]}
+               outline={outline}
+               expandWide={type === "lesson"}
+               itemState={prepEnabled() && (type === "lesson" || type === "problem") ? { apiUrl: prepApiUrl() } : undefined} tools={type === "lesson" ? lessonTools(result.data) : type === "knowledge" ? knowledgeTools(result.data) : undefined}>
                {type === "lesson" || Page === null ? (
                   <LessonPage item={result.data} navigation={navigation} belowBody={belowBody} stayOnDeployment={isPreview()} />
                ) : (
