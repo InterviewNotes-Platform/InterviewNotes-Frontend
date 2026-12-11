@@ -155,7 +155,7 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                <div className="flex items-center gap-3">
                   <SaveStatus status={summary.state} message={summary.message} />
                   <BriefDialog challenge={detail.challenge} />
-                  {status === "active" ? <FinishDialog positions={positions} statuses={statuses} diagram={diagram} finish={finish} onReload={onReload} /> : null}
+                  {status === "active" ? <FinishDialog attemptId={detail.id} mode={detail.mode} pending={pending} positions={positions} statuses={statuses} diagram={diagram} finish={finish} onReload={onReload} /> : null}
                </div>
             </div>
             <StageNav positions={positions} current={active} statuses={statuses} troubled={summary.troubled} onSelect={go} />

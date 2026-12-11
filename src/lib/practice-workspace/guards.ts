@@ -31,6 +31,7 @@ import type {
    TombstoneOut,
    CheckOut,
    CheckQuestionOut,
+   EvaluationBudgetOut,
    EvaluationOut,
    EvaluationResultOut,
    NudgeOut,
@@ -225,6 +226,10 @@ export function isEvaluation(body: unknown): body is EvaluationOut {
       isNullable(isNum)(body.poll_after_seconds) &&
       isStr(body.updated_at)
    );
+}
+
+export function isEvaluationBudget(body: unknown): body is EvaluationBudgetOut {
+   return isRec(body) && isNum(body.input_tokens) && isNum(body.input_limit) && isBool(body.near_limit) && isBool(body.split_required) && isBool(body.can_evaluate);
 }
 
 const isEvaluationSignal = oneOf(["present", "partial", "absent", "not_applicable"] as const);

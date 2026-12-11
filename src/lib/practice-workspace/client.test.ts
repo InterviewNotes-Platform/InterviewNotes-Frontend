@@ -34,6 +34,7 @@ const CALLS: Record<RouteId, (client: PracticeClient) => Promise<unknown>> = {
    stage_check: (c) => c.stageCheck(ID, "frame", KEY),
    get_transcript: (c) => c.getTranscript(ID, { afterSeq: 2, limit: 50 }),
    get_evaluation: (c) => c.getEvaluation(ID),
+   get_evaluation_budget: (c) => c.getEvaluationBudget(ID),
    get_evaluation_result: (c) => c.getEvaluationResult(ID),
    retry_evaluation: (c) => c.retryEvaluation(ID, KEY),
    close_evaluation: (c) => c.closeEvaluation(ID),
@@ -120,6 +121,14 @@ describe("what the backend answers", () => {
       const result = await client.capability();
       expect(result).toMatchObject({ status: "ok", data: { practice_available: false, plan: "premium", ai_available: false } });
       expect(api.requests[0].query).toEqual({});
+   });
+
+   it("evaluation budget: ok only for the required count-and-boolean shape", async () => {
+      const { api, client } = setup();
+      api.script("get_evaluation_budget", { status: 200, body: { input_tokens: 7000, input_limit: 8000, near_limit: true, split_required: false, can_evaluate: true } });
+      expect(await client.getEvaluationBudget(ID)).toEqual({ status: "ok", data: { input_tokens: 7000, input_limit: 8000, near_limit: true, split_required: false, can_evaluate: true } });
+      api.script("get_evaluation_budget", { status: 200, body: { input_tokens: "7000", input_limit: 8000, near_limit: true, split_required: false, can_evaluate: true } });
+      expect(await client.getEvaluationBudget(ID)).toEqual({ status: "unavailable", cause: "malformed" });
    });
 
    it("a disabled flag and a caller outside the rollout are both `disabled`, not a failure", async () => {

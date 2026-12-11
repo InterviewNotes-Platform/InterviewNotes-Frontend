@@ -1,11 +1,11 @@
 import type { ComponentProps } from "react";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installFakeDiagram } from "@/lib/practice-graph/fakeDiagram";
 import { PRACTICE_AI_TERMS_VERSION, PRACTICE_TERMS_VERSION } from "@/lib/practice-terms";
 import { createPracticeClient } from "@/lib/practice-workspace/client";
 import { writeAiResume } from "@/lib/practice-workspace/aiResume";
-import { createFakePracticeApi } from "@/lib/practice-workspace/fakeApi";
+import { createFakePracticeApi, failure } from "@/lib/practice-workspace/fakeApi";
 import { installFakeAttempts, type FakeAttemptsOptions } from "@/lib/practice-workspace/fakeAttempts";
 import type { EvaluationOut } from "@/lib/practice-workspace/types";
 
@@ -631,12 +631,94 @@ function evaluation(state: EvaluationOut["state"], partial = false): EvaluationO
 }
 
 describe("submitting and the evaluation lifecycle", () => {
+   it("shows the server-derived near-limit warning before an AI submit", async () => {
+      const rig = await seedAi();
+      rig.api.script("get_evaluation_budget", () => ({ status: 200, body: { input_tokens: 7000, input_limit: 8000, near_limit: true, split_required: false, can_evaluate: true } }));
+      renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+      const dialog = await screen.findByRole("dialog");
+      const warning = await within(dialog).findByText(/close to the final-evaluation input limit/);
+      expect(warning).toHaveTextContent("estimated 7,000 input tokens; input limit 8,000");
+      expect(rig.store.calls("get_evaluation_budget")).toHaveLength(1);
+   });
+
+   it("waits for unsaved work before reading the evaluation budget", async () => {
+      const rig = await seedAi();
+      rig.api.script("get_evaluation_budget", () => ({ status: 200, body: { input_tokens: 7000, input_limit: 8000, near_limit: true, split_required: false, can_evaluate: true } }));
+      renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.change(screen.getByRole("textbox", { name: "Restate the task" }), { target: { value: "A long answer that must be saved first." } });
+      fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).getByText(/Waiting for your latest work to finish saving/)).toBeInTheDocument();
+      expect(within(dialog).getByRole("button", { name: "Submit attempt" })).toBeDisabled();
+      expect(rig.store.calls("get_evaluation_budget")).toHaveLength(0);
+      expect(await within(dialog).findByText(/close to the final-evaluation input limit/, undefined, { timeout: 5000 })).toBeInTheDocument();
+      await waitFor(() => expect(within(dialog).getByRole("button", { name: "Submit attempt" })).toBeEnabled());
+      expect(rig.store.stage(rig.id, "frame").fields.restate_task).toBe("A long answer that must be saved first.");
+      expect(rig.store.calls("get_evaluation_budget")).toHaveLength(1);
+   });
+
+   it("explains a large feasible answer without presenting it as a failure", async () => {
+      const rig = await seedAi();
+      rig.api.script("get_evaluation_budget", () => ({ status: 200, body: { input_tokens: 9000, input_limit: 8000, near_limit: true, split_required: true, can_evaluate: true } }));
+      renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+      const dialog = await screen.findByRole("dialog");
+      expect(await within(dialog).findByText(/Final evaluation remains available/)).toHaveTextContent("the server may evaluate it in bounded parts");
+      expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+   });
+
+   it("warns when the current answer cannot evaluate, without inventing a cause", async () => {
+      const rig = await seedAi();
+      rig.api.script("get_evaluation_budget", () => ({ status: 200, body: { input_tokens: 12000, input_limit: 8000, near_limit: true, split_required: true, can_evaluate: false } }));
+      renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+      const dialog = await screen.findByRole("dialog");
+      const alert = await within(dialog).findByRole("alert");
+      expect(alert).toHaveTextContent("cannot be evaluated with the available final-evaluation input budget");
+      expect(alert).toHaveTextContent("the attempt will stay active");
+   });
+
+   it("keeps submit available when the additive budget check itself is unavailable", async () => {
+      const rig = await seedAi();
+      rig.api.script("get_evaluation_budget", () => failure("internal_error", 503));
+      renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+      const dialog = await screen.findByRole("dialog");
+      expect(await within(dialog).findByText(/could not check the evaluation input size/)).toBeInTheDocument();
+      await waitFor(() => expect(within(dialog).getByRole("button", { name: "Submit attempt" })).toBeEnabled());
+      fireEvent.click(within(dialog).getByRole("button", { name: "Check again" }));
+      await waitFor(() => expect(rig.store.calls("get_evaluation_budget")).toHaveLength(2));
+   });
+
+   it("explains the server's retryable too-large submit refusal and leaves the attempt active", async () => {
+      const rig = await seedAi();
+      rig.api.script("submit_attempt", () => failure("ai_input_too_large", 413));
+      renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+      const dialog = await screen.findByRole("dialog");
+      const submit = within(dialog).getByRole("button", { name: "Submit attempt" });
+      await waitFor(() => expect(submit).toBeEnabled());
+      fireEvent.click(submit);
+      expect(await within(dialog).findByText(/could not evaluate an answer of this size within the final-evaluation input limits/)).toHaveTextContent("Nothing was submitted or frozen");
+      expect(rig.store.records.get(rig.id)!.attempt.status).toBe("active");
+      expect(screen.queryByText("Evaluating your submission")).not.toBeInTheDocument();
+   });
+
    it("submits to evaluating, polls, and reloads the completed review", async () => {
       const rig = await seedAi();
       renderAttempt(rig);
       await screen.findByRole("heading", { level: 1 });
       fireEvent.click(screen.getByRole("button", { name: "Finish" }));
-      fireEvent.click(await screen.findByRole("button", { name: "Submit attempt" }));
+      const submit = await screen.findByRole("button", { name: "Submit attempt" });
+      await waitFor(() => expect(submit).toBeEnabled());
+      fireEvent.click(submit);
       expect(await screen.findByText("Evaluating your submission")).toBeInTheDocument();
       expect(rig.store.records.get(rig.id)!.attempt.status).toBe("evaluating");
       expect(rig.store.calls("submit_attempt")[0].headers["Idempotency-Key"]).toBeTruthy();
