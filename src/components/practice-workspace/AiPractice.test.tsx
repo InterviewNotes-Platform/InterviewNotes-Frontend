@@ -652,8 +652,10 @@ describe("submitting and the evaluation lifecycle", () => {
       fireEvent.click(screen.getByRole("button", { name: "Finish" }));
       const dialog = await screen.findByRole("dialog");
       expect(within(dialog).getByText(/Waiting for your latest work to finish saving/)).toBeInTheDocument();
+      expect(within(dialog).getByRole("button", { name: "Submit attempt" })).toBeDisabled();
       expect(rig.store.calls("get_evaluation_budget")).toHaveLength(0);
       expect(await within(dialog).findByText(/close to the final-evaluation input limit/, undefined, { timeout: 5000 })).toBeInTheDocument();
+      expect(within(dialog).getByRole("button", { name: "Submit attempt" })).toBeEnabled();
       expect(rig.store.stage(rig.id, "frame").fields.restate_task).toBe("A long answer that must be saved first.");
       expect(rig.store.calls("get_evaluation_budget")).toHaveLength(1);
    });
@@ -701,7 +703,9 @@ describe("submitting and the evaluation lifecycle", () => {
       await screen.findByRole("heading", { level: 1 });
       fireEvent.click(screen.getByRole("button", { name: "Finish" }));
       const dialog = await screen.findByRole("dialog");
-      fireEvent.click(within(dialog).getByRole("button", { name: "Submit attempt" }));
+      const submit = within(dialog).getByRole("button", { name: "Submit attempt" });
+      await waitFor(() => expect(submit).toBeEnabled());
+      fireEvent.click(submit);
       expect(await within(dialog).findByText(/could not evaluate an answer of this size within the final-evaluation input limits/)).toHaveTextContent("Nothing was submitted or frozen");
       expect(rig.store.records.get(rig.id)!.attempt.status).toBe("active");
       expect(screen.queryByText("Evaluating your submission")).not.toBeInTheDocument();
@@ -712,7 +716,9 @@ describe("submitting and the evaluation lifecycle", () => {
       renderAttempt(rig);
       await screen.findByRole("heading", { level: 1 });
       fireEvent.click(screen.getByRole("button", { name: "Finish" }));
-      fireEvent.click(await screen.findByRole("button", { name: "Submit attempt" }));
+      const submit = await screen.findByRole("button", { name: "Submit attempt" });
+      await waitFor(() => expect(submit).toBeEnabled());
+      fireEvent.click(submit);
       expect(await screen.findByText("Evaluating your submission")).toBeInTheDocument();
       expect(rig.store.records.get(rig.id)!.attempt.status).toBe("evaluating");
       expect(rig.store.calls("submit_attempt")[0].headers["Idempotency-Key"]).toBeTruthy();

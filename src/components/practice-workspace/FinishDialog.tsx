@@ -1,7 +1,7 @@
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, Flag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { STAGE_COPY } from "@/lib/practice-workspace/stages";
@@ -63,8 +63,11 @@ function EvaluationBudgetNotice({ state, onRetry }: { state: EvaluationBudgetSta
    );
 }
 
-function EvaluationBudgetCheck({ attemptId, saved }: { attemptId: string; saved: boolean }) {
+function EvaluationBudgetCheck({ attemptId, saved, checkId, onState }: { attemptId: string; saved: boolean; checkId: number; onState: (checkId: number, state: EvaluationBudgetState) => void }) {
    const budget = useEvaluationBudget(attemptId, saved);
+   useEffect(() => {
+      onState(checkId, budget.state);
+   }, [checkId, onState, budget.state]);
    return <EvaluationBudgetNotice state={budget.state} onRetry={budget.refresh} />;
 }
 
@@ -124,9 +127,14 @@ function Message({ state, diagram, onReload, checkAgain }: { state: FinishState;
 export function FinishDialog({ attemptId, mode, pending, positions, statuses, diagram, finish, onReload }: Props) {
    const [open, setOpen] = useState(false);
    const [view, setView] = useState<FinishAction>("submit");
+   const [budgetCheckId, setBudgetCheckId] = useState(0);
+   const [budgetReport, setBudgetReport] = useState<{ checkId: number; state: EvaluationBudgetState } | null>(null);
+   const reportBudget = useCallback((checkId: number, state: EvaluationBudgetState) => setBudgetReport({ checkId, state }), []);
    const busy = finish.state.kind === "working";
    const unresolved = finish.state.kind === "unknown";
    const graph = diagram.kind === "ready" ? diagram.engine.getSnapshot().saved.graph : null;
+   const budgetSettled = budgetReport?.checkId === budgetCheckId && (budgetReport.state.kind === "ready" || budgetReport.state.kind === "unavailable");
+   const budgetChecking = view === "submit" && mode === "ai" && (pending || !budgetSettled);
    const close = (next: boolean) => {
       if (busy || unresolved) return;
       setOpen(next);
@@ -139,7 +147,7 @@ export function FinishDialog({ attemptId, mode, pending, positions, statuses, di
    return (
       <Dialog.Root open={open || busy || unresolved} onOpenChange={close}>
          <Dialog.Trigger asChild>
-            <Button type="button" className="min-h-11 gap-2">
+            <Button type="button" className="min-h-11 gap-2" onClick={() => setBudgetCheckId((value) => value + 1)}>
                <Flag aria-hidden="true" className="size-4" />
                Finish
             </Button>
@@ -155,7 +163,7 @@ export function FinishDialog({ attemptId, mode, pending, positions, statuses, di
                   <div className="grid gap-3 text-body text-muted-foreground">
                      {view === "submit" && mode === "ai" ? (
                         <div aria-live="polite" className="empty:hidden">
-                           <EvaluationBudgetCheck key={pending ? "saving" : "saved"} attemptId={attemptId} saved={!pending} />
+                           <EvaluationBudgetCheck key={pending ? "saving" : "saved"} attemptId={attemptId} saved={!pending} checkId={budgetCheckId} onState={reportBudget} />
                         </div>
                      ) : null}
                      {view === "submit" ? (
@@ -184,7 +192,7 @@ export function FinishDialog({ attemptId, mode, pending, positions, statuses, di
                   <Button type="button" variant="outline" className="min-h-11" disabled={busy || unresolved} onClick={() => (view === "submit" ? close(false) : setView("submit"))}>
                      {view === "submit" ? "Keep working" : "Back"}
                   </Button>
-                  <Button type="button" variant={view === "abandon" ? "destructive" : "default"} className="min-h-11" disabled={busy || unresolved} aria-busy={busy || undefined} onClick={() => finish.start(view)}>
+                  <Button type="button" variant={view === "abandon" ? "destructive" : "default"} className="min-h-11" disabled={busy || unresolved || budgetChecking} aria-busy={busy || undefined} onClick={() => finish.start(view)}>
                      {view === "submit" ? "Submit attempt" : view === "reveal" ? "Reveal the reference" : "Abandon attempt"}
                   </Button>
                </div>

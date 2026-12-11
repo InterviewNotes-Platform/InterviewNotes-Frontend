@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { EvaluationBudgetOut } from "@/lib/practice-workspace/types";
 import { usePracticeSession } from "./practiceSession";
 
@@ -40,6 +40,6 @@ export function useEvaluationBudget(attemptId: string, saved: boolean) {
       setFetched(null);
       setAttempt((value) => value + 1);
    }, []);
-   const state: EvaluationBudgetState = !saved ? { kind: "waiting" } : (fetched ?? { kind: "loading" });
+   const state: EvaluationBudgetState = useMemo(() => (!saved ? { kind: "waiting" } : (fetched ?? { kind: "loading" })), [saved, fetched]);
    return { state, refresh };
 }
