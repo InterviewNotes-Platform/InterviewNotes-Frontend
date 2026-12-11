@@ -655,7 +655,7 @@ describe("submitting and the evaluation lifecycle", () => {
       expect(within(dialog).getByRole("button", { name: "Submit attempt" })).toBeDisabled();
       expect(rig.store.calls("get_evaluation_budget")).toHaveLength(0);
       expect(await within(dialog).findByText(/close to the final-evaluation input limit/, undefined, { timeout: 5000 })).toBeInTheDocument();
-      expect(within(dialog).getByRole("button", { name: "Submit attempt" })).toBeEnabled();
+      await waitFor(() => expect(within(dialog).getByRole("button", { name: "Submit attempt" })).toBeEnabled());
       expect(rig.store.stage(rig.id, "frame").fields.restate_task).toBe("A long answer that must be saved first.");
       expect(rig.store.calls("get_evaluation_budget")).toHaveLength(1);
    });
@@ -691,7 +691,7 @@ describe("submitting and the evaluation lifecycle", () => {
       fireEvent.click(screen.getByRole("button", { name: "Finish" }));
       const dialog = await screen.findByRole("dialog");
       expect(await within(dialog).findByText(/could not check the evaluation input size/)).toBeInTheDocument();
-      expect(within(dialog).getByRole("button", { name: "Submit attempt" })).toBeEnabled();
+      await waitFor(() => expect(within(dialog).getByRole("button", { name: "Submit attempt" })).toBeEnabled());
       fireEvent.click(within(dialog).getByRole("button", { name: "Check again" }));
       await waitFor(() => expect(rig.store.calls("get_evaluation_budget")).toHaveLength(2));
    });
