@@ -1,0 +1,59 @@
+import { describe, expect, it, vi } from "vitest";
+
+const { listCatalogItems, listCatalogTracks } = vi.hoisted(() => ({ listCatalogItems: vi.fn(), listCatalogTracks: vi.fn() }));
+vi.mock("@/lib/catalog/client", () => ({ listCatalogItems, listCatalogTracks }));
+
+import sitemap from "./sitemap";
+
+const item = (type: "knowledge" | "lesson" | "problem", slug: string, access: "free" | "premium" = "free") => ({
+   id: `${type}.${slug}`,
+   type,
+   slug,
+   title: slug,
+   summary: "summary",
+   tags: [],
+   category: null,
+   difficulty: null,
+   level: null,
+   access,
+});
+
+const page = (items: ReturnType<typeof item>[], next_cursor: string | null = null) => ({ status: "ok" as const, data: { items, next_cursor } });
+
+describe("sitemap", () => {
+   it("lists public routes, every catalog page and canonical tracks without duplicates", async () => {
+      listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [{ id: "track.genai", slug: "genai-system-design", title: "GenAI", summary: "" }] } });
+      listCatalogItems
+         .mockResolvedValueOnce(page([item("lesson", "one"), item("problem", "two", "premium")], "lesson.one"))
+         .mockResolvedValueOnce(page([item("knowledge", "three")]));
+
+      const entries = await sitemap();
+      const urls = entries.map(({ url }) => url);
+
+      expect(urls).toEqual([
+         "https://interviewnotes.io/",
+         "https://interviewnotes.io/tracks",
+         "https://interviewnotes.io/knowledge",
+         "https://interviewnotes.io/practice",
+         "https://interviewnotes.io/pricing",
+         "https://interviewnotes.io/privacy",
+         "https://interviewnotes.io/tracks/genai-system-design",
+         "https://interviewnotes.io/lessons/one",
+         "https://interviewnotes.io/problems/two",
+         "https://interviewnotes.io/knowledge/three",
+      ]);
+      expect(new Set(urls).size).toBe(urls.length);
+      expect(listCatalogItems).toHaveBeenNthCalledWith(1, { limit: 100, cursor: undefined });
+      expect(listCatalogItems).toHaveBeenNthCalledWith(2, { limit: 100, cursor: "lesson.one" });
+   });
+
+   it("keeps static and track URLs when the item list is unavailable", async () => {
+      listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [{ id: "track.genai", slug: "genai-system-design", title: "GenAI", summary: "" }] } });
+      listCatalogItems.mockResolvedValue({ status: "unavailable", cause: "upstream" });
+
+      const urls = (await sitemap()).map(({ url }) => url);
+      expect(urls).toContain("https://interviewnotes.io/");
+      expect(urls).toContain("https://interviewnotes.io/tracks/genai-system-design");
+      expect(urls).not.toContain("https://interviewnotes.io/lessons/one");
+   });
+});
