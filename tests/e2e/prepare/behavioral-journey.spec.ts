@@ -104,7 +104,15 @@ test("a learner completes the Behavioral preparation journey from Prepare", asyn
    await page.getByRole("button", { name: "Save as suggestion" }).first().click();
    await expect(page.getByRole("button", { name: "Saved" }).first()).toBeVisible();
 
-   await page.getByRole("tab", { name: /Recall/ }).click();
+   const [discardWarning] = await Promise.all([
+      page.waitForEvent("dialog").then(async (dialog) => {
+         const message = dialog.message();
+         await dialog.accept();
+         return message;
+      }),
+      page.getByRole("tab", { name: /Recall/ }).click(),
+   ]);
+   expect(discardWarning).toContain("discard the unsaved fact suggestions");
    await page.getByLabel(/^Story/).selectOption({ label: "Billing migration" });
    await page.getByRole("button", { name: "Add recall card" }).click();
    await page.getByRole("button", { name: "Show story" }).click();
