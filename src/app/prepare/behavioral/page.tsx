@@ -39,9 +39,9 @@ export default async function BehavioralPage({ searchParams }: { searchParams: P
     const textMockEnabled = behavioralV2TextMockEnabled();
     const checkInEnabled = behavioralV2CheckInEnabled();
     const promotionEnabled = behavioralV2PromotionEnabled();
-    const view = params.view;
+    const view = params.view === "practice" && textMockEnabled ? "room" : params.view;
     const practiceSession = Array.isArray(params.practice_session) ? params.practice_session[0] : params.practice_session;
-    const initialView: View = VIEWS.find((v) => v === view && (v !== "missions" || missionsEnabled) && (v !== "recall" || recallEnabled) && (v !== "practice" || textMockEnabled) && (v !== "checkin" || checkInEnabled) && (v !== "promotion" || promotionEnabled)) ?? (view ? "timeline" : "room");
+    const initialView: View = VIEWS.find((v) => v === view && (v !== "missions" || missionsEnabled) && (v !== "recall" || recallEnabled) && (v !== "checkin" || checkInEnabled) && (v !== "promotion" || promotionEnabled)) ?? (view ? "timeline" : "room");
     const { competencies, questions, questionsReadable } = await behavioralCatalog();
 
     return (
@@ -67,7 +67,7 @@ export default async function BehavioralPage({ searchParams }: { searchParams: P
                 checkInEnabled={checkInEnabled}
                 promotionEnabled={promotionEnabled}
                 initialView={initialView}
-                initialPracticeSessionId={initialView === "practice" ? practiceSession ?? null : null}
+                initialPracticeSessionId={initialView === "room" && textMockEnabled ? practiceSession ?? null : null}
                 missionsEnabled={missionsEnabled}
                 textMockEnabled={textMockEnabled}
             />

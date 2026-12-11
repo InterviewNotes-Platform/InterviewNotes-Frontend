@@ -1,2 +1,2 @@
-export const VIEWS = ["room", "practice", "readiness", "timeline", "stories", "missions", "recall", "checkin", "promotion"] as const;
+export const VIEWS = ["room", "readiness", "timeline", "stories", "missions", "recall", "checkin", "promotion", "data"] as const;
 export type View = (typeof VIEWS)[number];

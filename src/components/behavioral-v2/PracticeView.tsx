@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { aiFailureMessage, type MockDebriefResult } from "@/lib/behavioral-v2/ai";
 import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import type { Graph, PracticeSession, PracticeTurn, QuestionOption } from "@/lib/behavioral-v2/types";
+import { cn } from "@/lib/utils";
 import { CLAIM_KIND_LABEL, PANEL, SELECT, failureText } from "./ui";
 import { consentOutcomeMessage, useBehavioralConsent } from "./BehavioralConsentContext";
 import { PremiumBadge, PremiumLockedPanel, PricingLink } from "./PremiumGate";
@@ -106,9 +107,25 @@ export function PracticeView({ graph, client, actions, questions, voiceEnabled =
    if (loadError) return <p role="alert">{loadError}</p>;
    if (!sessions) return <p role="status">Loading text mock sessions…</p>;
 
-   return (
-      <div className="space-y-6">
-         {!selected ? <section className={`${PANEL} space-y-4`} aria-labelledby="bv2-practice-start">
+   const history = (follow: (navigate: () => void) => void) => (
+      <section aria-labelledby="bv2-history" className={cn("min-w-0 space-y-2 lg:col-start-1 lg:row-start-1", selected && "hidden lg:block")}>
+         <div className="flex flex-wrap items-center gap-2">
+            <h3 id="bv2-history" className="text-sm font-semibold">Text mock sessions</h3>
+            <PremiumBadge compact />
+         </div>
+         {sessions.length ? (
+            <ol className="max-h-80 space-y-1 overflow-y-auto p-1" aria-label="Text mock sessions">
+               {sessions.map((session) => (
+                  <SessionRow key={session.id} session={session} graph={graph} current={session.id === selectedId} onOpen={() => follow(() => selectSession(session.id))} />
+               ))}
+            </ol>
+         ) : <p className="text-sm text-muted-foreground">No mock sessions yet</p>}
+      </section>
+   );
+
+   if (!selected) return (
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(12rem,1fr)_minmax(0,4fr)]">
+         <section className={`${PANEL} space-y-4 lg:col-start-2 lg:row-start-1`} aria-labelledby="bv2-practice-start">
             <div className="space-y-1">
                <div className="flex flex-wrap items-center gap-2">
                   <h3 id="bv2-practice-start" className="text-h4 font-semibold">
@@ -139,13 +156,16 @@ export function PracticeView({ graph, client, actions, questions, voiceEnabled =
                      </select>
                   </Field>
                ) : null}
-               <Button type="button" onClick={() => void create()} disabled={actions.busy || sessions.length >= 100}>
+               <Button type="button" variant="outline" onClick={() => void create()} disabled={actions.busy || sessions.length >= 100}>
                   Start session
                </Button>
             </div>
-         </section> : null}
+         </section>
+         {history((navigate) => navigate())}
+      </div>
+   );
 
-         {selected ? (
+   return (
             <SessionDetail
                key={selected.id}
                session={selected}
@@ -157,6 +177,7 @@ export function PracticeView({ graph, client, actions, questions, voiceEnabled =
                onReviewFacts={onReviewFacts}
                onReviewEvidence={onReviewEvidence}
                onRehearse={onRehearse}
+               renderHistory={history}
                onSession={replace}
                onBack={() => selectSession(null)}
                onDelete={(row) => {
@@ -164,26 +185,6 @@ export function PracticeView({ graph, client, actions, questions, voiceEnabled =
                   selectSession(null);
                }}
             />
-         ) : sessions.length ? (
-            <section aria-labelledby="bv2-history" className="space-y-3">
-               <h3 id="bv2-history" className="text-h4 font-semibold">Session history</h3>
-               <ol className="space-y-3" aria-label="Text mock sessions">
-                  {sessions.map((session) => (
-                     <SessionRow key={session.id} session={session} graph={graph} onOpen={() => selectSession(session.id)} />
-                  ))}
-               </ol>
-            </section>
-         ) : (
-            <div className={`${PANEL} space-y-2`}>
-               <h3 className="text-h4 font-semibold">No mock sessions yet</h3>
-               <p className="text-muted-foreground text-sm">
-                  {voiceEnabled
-                     ? "Start one above, answer in your own words or—when voice is enabled—record then edit a fake transcript, then ask for a debrief. Facts in the debrief never become confirmed automatically."
-                     : "Start one above, answer in your own words, then ask for a debrief. Facts in the debrief never become confirmed automatically."}
-               </p>
-            </div>
-         )}
-      </div>
    );
 }
 
@@ -196,18 +197,18 @@ function missionLabel(graph: Graph, id: string | null) {
    return mission ? `${mission.company} — ${mission.role}` : "No company plan";
 }
 
-function SessionRow({ session, graph, onOpen }: { session: PracticeSession; graph: Graph; onOpen: () => void }) {
+function SessionRow({ session, graph, current, onOpen }: { session: PracticeSession; graph: Graph; current: boolean; onOpen: () => void }) {
    return (
       <li>
-         <button type="button" onClick={onOpen} className="hover:bg-accent/60 focus-visible:border-ring focus-visible:ring-ring/50 w-full rounded-xl border border-border bg-card p-4 text-left transition-colors focus-visible:ring-[3px] focus-visible:outline-none">
-            <span className="flex flex-wrap items-center justify-between gap-3">
+         <button type="button" aria-current={current ? "true" : undefined} onClick={current ? undefined : onOpen} className={cn("hover:bg-accent/60 focus-visible:border-ring focus-visible:ring-ring/50 min-h-11 w-full rounded-md border border-border bg-card px-3 py-2 text-left text-sm focus-visible:ring-[3px] focus-visible:outline-none", current && "border-primary bg-accent/60")}>
+            <span className="flex flex-wrap items-center justify-between gap-1">
                <span className="min-w-0">
                   <span className="block font-semibold">{session.turns.length ? `${session.turns.length} ${session.turns.length === 1 ? "answer" : "answers"}` : "Not started"}</span>
-                  <span className="text-muted-foreground block text-sm">{missionLabel(graph, session.mission_id)}</span>
+                  <span className="text-muted-foreground block text-xs wrap-anywhere">{missionLabel(graph, session.mission_id)}</span>
                </span>
                <span className="flex items-center gap-2">
                   <Badge variant={session.debrief ? "secondary" : "outline"}>{session.debrief ? "Feedback saved" : "No feedback yet"}</Badge>
-                  <span className="text-sm font-medium text-primary">Open →</span>
+                  {current ? null : <span className="text-xs font-medium text-[var(--primary-text)]">Resume</span>}
                </span>
             </span>
          </button>
@@ -225,6 +226,7 @@ function SessionDetail({
    onReviewFacts,
    onReviewEvidence,
    onRehearse,
+   renderHistory,
    onSession,
    onBack,
    onDelete,
@@ -238,6 +240,7 @@ function SessionDetail({
    onReviewFacts: Props["onReviewFacts"];
    onReviewEvidence: Props["onReviewEvidence"];
    onRehearse: Props["onRehearse"];
+   renderHistory: (navigate: (action: () => void) => void) => ReactNode;
    onSession: (row: PracticeSession) => void;
    onBack: () => void;
    onDelete: (row: PracticeSession) => void;
@@ -268,7 +271,7 @@ function SessionDetail({
             (claim.source_excerpt ?? null) === (fact.source_excerpt ?? null),
       );
 
-   const followDebriefShortcut = (navigate: () => void) => {
+   const leaveSession = (navigate: () => void) => {
       if (draft?.suggested_claims.some((fact) => !factAlreadySaved(fact)) &&
          !window.confirm("Leave this session and discard the unsaved fact suggestions? Your saved feedback will still be available.")) return;
       navigate();
@@ -389,7 +392,9 @@ function SessionDetail({
    };
 
    return (
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(12rem,1fr)_minmax(0,4fr)]">
+         {renderHistory(leaveSession)}
+         <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
          <div className="min-w-0 space-y-4">
          <section className={`${PANEL} space-y-4`} aria-labelledby="bv2-practice-detail">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -400,7 +405,7 @@ function SessionDetail({
                   <p className="text-muted-foreground text-sm">{missionLabel(graph, session.mission_id)}</p>
                </div>
                <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="outline" size="sm" onClick={onBack}>
+                  <Button type="button" variant="outline" size="sm" onClick={() => leaveSession(onBack)}>
                      All sessions
                   </Button>
                   {confirmDelete ? (
@@ -486,10 +491,13 @@ function SessionDetail({
          </div>
          <section className={`${PANEL} min-w-0 space-y-4`} aria-labelledby="bv2-debrief">
             <div className="space-y-3">
-               <h3 id="bv2-debrief" className="text-h4 font-semibold">Debrief</h3>
+               <div className="flex flex-wrap items-center gap-2">
+                  <h3 id="bv2-debrief" className="text-h4 font-semibold">Debrief</h3>
+                  <PremiumBadge compact />
+               </div>
                <div className="space-y-2 border-y border-border py-3 text-sm">
                   <h4 className="font-medium">What feedback uses</h4>
-                  <p className="text-muted-foreground">Only the submitted prompt and answer text above. Unsaved answers and facts from your timeline or story map are not sent.</p>
+                  <p className="text-muted-foreground">Only the submitted prompt and answer text in this session’s transcript. Unsaved answers and facts from your timeline or story map are not sent.</p>
                   {session.turns.length ? (
                      <ol className="space-y-1 text-muted-foreground">
                         {session.turns.map((turn, index) => <li key={index} className="wrap-anywhere">{index + 1}. {turn.prompt_snapshot}</li>)}
@@ -564,13 +572,14 @@ function SessionDetail({
                <div className="space-y-2 border-t border-border pt-3">
                   <h4 className="font-medium">After the debrief</h4>
                   <div className="flex flex-wrap gap-2">
-                     <Button size="sm" variant="outline" onClick={() => followDebriefShortcut(() => onReviewFacts(experienceId))}>Review facts in timeline</Button>
-                     <Button size="sm" variant="outline" onClick={() => followDebriefShortcut(onReviewEvidence)}>Check Evidence Grid</Button>
-                     {onRehearse ? <Button size="sm" variant="outline" onClick={() => followDebriefShortcut(onRehearse)}>Open recall and rehearsal</Button> : null}
+                     <Button size="sm" variant="outline" onClick={() => leaveSession(() => onReviewFacts(experienceId))}>Review facts in timeline</Button>
+                     <Button size="sm" variant="outline" onClick={() => leaveSession(onReviewEvidence)}>Check Evidence Grid</Button>
+                     {onRehearse ? <Button size="sm" variant="outline" onClick={() => leaveSession(onRehearse)}>Open recall and rehearsal</Button> : null}
                   </div>
                </div>
             ) : null}
          </section>
+         </div>
       </div>
    );
 }

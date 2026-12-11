@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FRAMEWORK_LABELS } from "@/lib/behavioral-v2/competencies";
-import { groundingGaps, isGrounded, isStale, pendingClaims, prepFacts, readiness, type Coverage } from "@/lib/behavioral-v2/derive";
+import { groundingGaps, isGrounded, isStale, linkedClaims, pendingClaims, prepFacts, readiness, type Coverage } from "@/lib/behavioral-v2/derive";
 import { FRAMEWORKS, type Competency, type Framework, type Graph } from "@/lib/behavioral-v2/types";
 import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import { cn } from "@/lib/utils";
@@ -15,6 +15,12 @@ const COVERAGE: Record<Coverage, { label: string; detail: string }> = {
    thin: { label: "Thin", detail: "One counting story" },
    gap: { label: "Gap", detail: "No counting story" },
 };
+
+function cellStatus({ counted, mapped, accepted, stale, grounded }: { counted: boolean; mapped: boolean; accepted: boolean; stale: boolean; grounded: boolean }) {
+   if (counted) return { symbol: "✓", label: "Counts", reason: "Accepted & current" };
+   if (!mapped) return { symbol: "–", label: "Not mapped", reason: "No mapping" };
+   return { symbol: "○", label: "Doesn’t count", reason: stale ? "Needs review" : !accepted ? "Mapping pending" : !grounded ? "Evidence needed" : "Not counted yet" };
+}
 
 type Props = {
    graph: Graph;
@@ -31,12 +37,23 @@ type Props = {
 /** Interview Mission: what to do next for the chosen framework, read from the same graph. Never a score of the person. */
 export function ReadinessView({ graph, client, competencies, framework, jdFitEnabled = false, onFramework, onFindStories, onReviewFacts, onOpenStory }: Props) {
    const [includeConfidential, setIncludeConfidential] = useState(false);
+   const [selection, setSelection] = useState<{ framework: Framework; competencyId: string; storyId: string } | null>(null);
+   const detailRef = useRef<HTMLElement>(null);
    const result = readiness(graph, competencies, framework);
    const pending = pendingClaims(graph).length;
    const stale = graph.stories.filter((s) => isStale(graph, s.id));
    const ungrounded = graph.stories.filter((s) => !isGrounded(graph, s.id));
    const suggested = graph.mappings.filter((m) => !m.accepted).length;
    const covered = result.rows.filter((r) => r.coverage !== "gap");
+   const columns = graph.stories.map((story) => {
+      const facts = linkedClaims(graph, story.id);
+      return { story, facts, stale: isStale(graph, story.id), grounded: isGrounded(graph, story.id), confidential: facts.some(({ claim }) => claim.sensitivity === "confidential") };
+   });
+   const selectedRow = selection?.framework === framework ? result.rows.find(({ competency }) => competency.id === selection.competencyId) : undefined;
+   const selectedColumn = selectedRow ? columns.find(({ story }) => story.id === selection?.storyId) : undefined;
+   const mappingFor = (storyId: string, competencyId: string) => graph.mappings.find((mapping) => mapping.story_id === storyId && mapping.framework === framework && mapping.competency_id === competencyId);
+   const selectedMapping = selectedRow && selectedColumn ? mappingFor(selectedColumn.story.id, selectedRow.competency.id) : undefined;
+   const selectedCounts = selectedRow?.stories.some((story) => story.id === selectedColumn?.story.id);
 
    return (
       <div className="space-y-6">
@@ -64,44 +81,44 @@ export function ReadinessView({ graph, client, competencies, framework, jdFitEna
                A story counts when its mapping is accepted, its confirmed evidence includes a result or metric, and its fact versions are up to date. Scroll across to compare stories. This measures evidence coverage, not your ability.
             </p>
             {result.rows.length ? (
-               <div role="region" aria-label="Scrollable evidence matrix" tabIndex={0} className="overflow-x-auto rounded-lg border border-border bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-                  <table aria-describedby="bv2-grid-guide" className="w-full border-collapse text-left text-sm">
+               <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(14rem,1fr)] xl:grid-cols-[minmax(0,3fr)_minmax(15rem,1fr)]">
+               <div role="region" aria-label="Scrollable evidence matrix" tabIndex={0} className="min-w-0 overflow-x-auto rounded-lg border border-border bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                  <table aria-describedby="bv2-grid-guide" className="w-full border-separate border-spacing-0 text-left text-sm">
                      <caption className="sr-only">Competencies by story for {FRAMEWORK_LABELS[framework]}</caption>
                      <thead className="bg-muted">
                         <tr>
-                           <th scope="col" className="sticky left-0 min-w-36 bg-muted px-3 py-3">Competency</th>
-                           {graph.stories.map((story) => <th key={story.id} scope="col" className="min-w-44 border-l border-border px-3 py-3 align-top wrap-anywhere">{story.title}</th>)}
+                           <th scope="col" className="sticky left-0 z-20 min-w-32 border-r border-border bg-muted px-3 py-2">Competency</th>
+                           {columns.map(({ story, stale, confidential }, index) => (
+                              <th key={story.id} scope="col" className={cn("min-w-36 px-3 py-2 align-top wrap-anywhere", index > 0 && "border-l border-border")}>
+                                 {story.title}
+                                 {stale ? <span className="block text-xs font-normal text-muted-foreground">Needs review</span> : null}
+                                 {confidential ? <span className="block text-xs font-normal text-muted-foreground">Confidential evidence</span> : null}
+                              </th>
+                           ))}
                         </tr>
                      </thead>
                      <tbody>
                         {result.rows.map(({ competency, coverage, stories }) => (
-                           <tr key={competency.id} className="border-t border-border align-top">
-                              <th scope="row" className="sticky left-0 bg-card px-3 py-3 font-normal">
+                           <tr key={competency.id} className="align-top">
+                              <th scope="row" className="sticky left-0 z-10 border-t border-r border-border bg-card px-3 py-2 font-normal">
                                  <p className="font-semibold">{competency.label}</p>
-                                 <p className={cn("mt-1 text-xs font-medium", coverage === "covered" ? "text-[var(--primary-text)]" : "text-muted-foreground")}>{COVERAGE[coverage].label} · {COVERAGE[coverage].detail}</p>
-                                 {coverage !== "covered" ? <Button size="sm" variant="link" className="h-auto min-h-9 px-0" onClick={() => onFindStories(competency)} aria-label={`Find stories for ${competency.label}`}>Find stories</Button> : null}
+                                 <p aria-label={COVERAGE[coverage].detail} className={cn("text-xs font-medium", coverage === "covered" ? "text-[var(--primary-text)]" : "text-muted-foreground")}>{COVERAGE[coverage].label}</p>
+                                 {coverage !== "covered" ? <Button size="sm" variant="link" className="h-auto min-h-11 px-0" onClick={() => onFindStories(competency)} aria-label={`Find stories for ${competency.label}`}>Find stories</Button> : null}
                               </th>
-                              {graph.stories.map((story) => {
+                              {columns.map(({ story, stale, grounded }, index) => {
                                  const counted = stories.some((item) => item.id === story.id);
-                                 const mapping = graph.mappings.find((item) => item.story_id === story.id && item.framework === framework && item.competency_id === competency.id);
-                                 const gaps = mapping && !counted ? groundingGaps(graph, story.id) : [];
-                                 const staleFact = mapping && !counted && isStale(graph, story.id);
+                                 const mapping = mappingFor(story.id, competency.id);
+                                 const status = cellStatus({ counted, mapped: Boolean(mapping), accepted: mapping?.accepted ?? false, stale, grounded });
+                                 const selected = selectedRow?.competency.id === competency.id && selectedColumn?.story.id === story.id;
                                  return (
-                                    <td key={story.id} className={cn("border-l border-border px-3 py-3", counted && "bg-primary/5")}>
-                                       {counted ? (
-                                          <><p className="font-medium text-[var(--primary-text)]">Counts</p><p className="text-xs text-muted-foreground">Grounded · mapping accepted</p></>
-                                       ) : mapping ? (
-                                          <>
-                                             <p className="font-medium">Doesn’t count</p>
-                                             <ul className="space-y-1 text-xs text-muted-foreground">
-                                                {!mapping.accepted ? <li>Accept the suggested mapping.</li> : null}
-                                                {staleFact ? <li>Review the corrected fact versions.</li> : null}
-                                                {gaps.map((gap) => <li key={gap}>{gap}</li>)}
-                                                {mapping.accepted && !staleFact && !gaps.length ? <li>The service hasn’t counted this story.</li> : null}
-                                             </ul>
-                                          </>
-                                       ) : <p className="text-xs text-muted-foreground">Not mapped</p>}
-                                       {counted || mapping ? <Button size="sm" variant="link" className="h-auto min-h-9 px-0" onClick={() => onOpenStory(story.id)} aria-label={`Review ${story.title} for ${competency.label}`}>Open evidence</Button> : null}
+                                    <td key={story.id} className={cn("border-t border-border p-1", index > 0 && "border-l", counted && "bg-primary/5")}>
+                                       <button type="button" aria-pressed={selected} aria-controls="bv2-cell-detail" aria-label={`Review ${story.title} for ${competency.label}: ${status.label}, ${status.reason}`} className={cn("min-h-11 w-full rounded px-2 py-1 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring hover:bg-accent", selected && "bg-accent")} onClick={() => {
+                                          setSelection({ framework, competencyId: competency.id, storyId: story.id });
+                                          requestAnimationFrame(() => detailRef.current?.focus());
+                                       }}>
+                                          <span className={cn("block font-medium", counted && "text-[var(--primary-text)]")}><span aria-hidden="true">{status.symbol} </span>{status.label}</span>
+                                          <span className="block text-xs text-muted-foreground">{status.reason}</span>
+                                       </button>
                                     </td>
                                  );
                               })}
@@ -109,6 +126,25 @@ export function ReadinessView({ graph, client, competencies, framework, jdFitEna
                         ))}
                      </tbody>
                   </table>
+               </div>
+               <section id="bv2-cell-detail" ref={detailRef} tabIndex={-1} aria-labelledby="bv2-cell-title" className={`${PANEL} min-w-0 space-y-2 focus:outline-2 focus:outline-offset-2 focus:outline-ring`}>
+                  <h4 id="bv2-cell-title" className="font-semibold">Cell evidence</h4>
+                  {selectedColumn && selectedRow ? (
+                     <>
+                        <p className="text-sm font-medium wrap-anywhere">{selectedColumn.story.title} · {selectedRow.competency.label}</p>
+                        {selectedCounts ? <p className="text-sm">Counts: accepted mapping and current, confirmed evidence.</p> : (
+                           <ul className="space-y-1 text-sm text-muted-foreground">
+                              {!selectedMapping ? <li>Map this story to the competency on the story map.</li> : !selectedMapping.accepted ? <li>Accept the suggested mapping.</li> : null}
+                              {selectedColumn.stale ? <li>Review the corrected fact versions.</li> : null}
+                              {groundingGaps(graph, selectedColumn.story.id).map((gap) => <li key={gap}>{gap}</li>)}
+                              {selectedMapping?.accepted && selectedColumn.grounded && !selectedColumn.stale ? <li>The service hasn’t counted this story.</li> : null}
+                           </ul>
+                        )}
+                        <p className="text-xs text-muted-foreground">{selectedColumn.facts.length} pinned {selectedColumn.facts.length === 1 ? "fact" : "facts"}.{selectedColumn.confidential ? " Includes confidential evidence." : ""}</p>
+                        <Button size="sm" variant="outline" className="min-h-11" onClick={() => onOpenStory(selectedColumn.story.id)}>Open story evidence</Button>
+                     </>
+                  ) : <p className="text-sm text-muted-foreground">Select a cell to see what counts and what to do next.</p>}
+               </section>
                </div>
             ) : <p className={PANEL}>No competencies are available for this framework.</p>}
             {!graph.stories.length ? <p className="text-sm text-muted-foreground">No stories yet. Choose “Find stories” on a competency to start mapping one.</p> : null}
