@@ -22,6 +22,7 @@ import { canonicalParts, headingIds, parseBlocks, partLabel, type Block, type Ca
 import { knowledgeCoverage, type KnowledgeCoverage } from "./knowledgeRefs";
 import { inlineMathSource, sharedParse } from "@/lib/perf/markdownTree";
 import { InlineMath } from "@/components/mdx/InlineMath";
+import "katex/dist/katex.min.css";
 
 type HastElement = NonNullable<ExtraProps["node"]>;
 
