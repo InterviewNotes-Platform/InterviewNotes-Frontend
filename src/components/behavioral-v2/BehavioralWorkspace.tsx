@@ -296,19 +296,26 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
    const [framework, setFramework] = useState<Framework>("general");
    const [checkInAnswer, setCheckInAnswer] = useState("");
    const [checkInTarget, setCheckInTarget] = useState("");
+   const [hasUnsavedSuggestions, setHasUnsavedSuggestions] = useState(false);
    const tabs = useRef<Partial<Record<View, HTMLButtonElement | null>>>({});
 
+   const confirmLeaveSession = () =>
+      !hasUnsavedSuggestions || window.confirm("Leave this session and discard the unsaved fact suggestions? Your saved feedback will still be available.");
+
    const go = (next: View) => {
+      if (view === "room" && next !== "room" && !confirmLeaveSession()) return false;
       setView(next);
       if (next !== "timeline") setStartExperience(false);
       const url = new URL(window.location.href);
       url.searchParams.set("view", next);
       window.history.replaceState(window.history.state, "", url);
+      return true;
    };
 
    const openView = (next: View) => {
-      go(next);
+      if (!go(next)) return false;
       tabs.current[next]?.focus();
+      return true;
    };
 
    const openStory = (id: string) => {
@@ -318,8 +325,8 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
       openView("stories");
    };
    const openExperience = (id: string) => {
+      if (!go("timeline")) return;
       setExperienceId(id);
-      go("timeline");
       requestAnimationFrame(() => document.getElementById(`exp-${id}-card`)?.focus());
    };
 
@@ -365,7 +372,9 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
                   aria-selected={view === v}
                   aria-controls={view === v ? `bv2-panel-${v}` : undefined}
                   tabIndex={view === v ? 0 : -1}
-                  onClick={() => go(v)}
+                  onClick={() => {
+                     if (!go(v)) tabs.current[view]?.focus();
+                  }}
                   onKeyDown={onTabKey}
                   className={cn(
                      "flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 px-3 text-sm font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
@@ -416,14 +425,13 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
                      </div>
                      <div className="flex flex-wrap gap-2">
                         {graph.experiences.length ? <Button onClick={() => openView("stories")}>Review stories</Button> : <Button onClick={() => {
-                           setStartExperience(true);
-                           openView("timeline");
+                           if (openView("timeline")) setStartExperience(true);
                         }}>Add an experience</Button>}
                         <Button variant="outline" onClick={() => openView("readiness")}>Open Evidence Grid</Button>
                         {pending ? <Button variant="ghost" onClick={() => openView("timeline")}>Review {pending} {pending === 1 ? "fact" : "facts"}</Button> : null}
                      </div>
                   </section>
-                  {textMockEnabled ? <PracticeView graph={graph} client={client} actions={actions} questions={questions} voiceEnabled={voiceEnabled} initialSessionId={initialPracticeSessionId} onReviewFacts={(id) => id ? openExperience(id) : openView("timeline")} onReviewEvidence={() => openView("readiness")} onRehearse={recallEnabled ? () => openView("recall") : undefined} /> : null}
+                  {textMockEnabled ? <PracticeView graph={graph} client={client} actions={actions} questions={questions} voiceEnabled={voiceEnabled} initialSessionId={initialPracticeSessionId} onUnsavedSuggestionsChange={setHasUnsavedSuggestions} confirmLeaveSession={confirmLeaveSession} onReviewFacts={(id) => id ? openExperience(id) : openView("timeline")} onReviewEvidence={() => openView("readiness")} onRehearse={recallEnabled ? () => openView("recall") : undefined} /> : null}
                </div>
             ) : view === "timeline" ? (
                <TimelineView
