@@ -43,7 +43,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 }
 
 test.describe("checkout start", () => {
-   test.use({ identity: "unentitled" });
+   test.use({ identity: "unentitled_billing" });
 
    test("can start Annual checkout by keyboard; the browser receives only the hosted URL", async ({ page, request }) => {
       await page.route("https://checkout.stripe.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "hosted checkout test double" }));
@@ -56,7 +56,7 @@ test.describe("checkout start", () => {
       await expect(page).toHaveURL(/^https:\/\/checkout\.stripe\.com\/c\/pay\/cs_test_fake\?plan=annual/);
       expect(await page.content()).not.toMatch(/card number|cvc|cvv|expiry/i);
 
-      const log = await (await request.get(`${PURCHASE_BILLING_API_ORIGIN}/__billing-log?scope=unentitled`)).json();
+      const log = await (await request.get(`${PURCHASE_BILLING_API_ORIGIN}/__billing-log?scope=unentitled_billing`)).json();
       expect(log).toContain('POST /me/billing/checkout {"plan":"annual"}');
    });
 
@@ -70,10 +70,10 @@ test.describe("checkout start", () => {
 });
 
 test.describe("checkout return", () => {
-   test.use({ identity: "unentitled" });
+   test.use({ identity: "unentitled_billing" });
 
    test("active status focuses a truthful confirmation and is axe-clean", async ({ page, request }) => {
-      const scripted = await request.put(`${PURCHASE_BILLING_API_ORIGIN}/__billing?status=active&scope=unentitled`);
+      const scripted = await request.put(`${PURCHASE_BILLING_API_ORIGIN}/__billing?status=active&scope=unentitled_billing`);
       expect(scripted.ok()).toBe(true);
       await page.goto("/pricing/return?session_id=cs_test_fake");
       const heading = page.getByRole("heading", { level: 1, name: "Premium is active" });

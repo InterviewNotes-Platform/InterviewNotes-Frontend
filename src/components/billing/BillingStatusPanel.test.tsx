@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BillingStatusPanel } from "./BillingStatusPanel";
 import type { BillingClient } from "@/lib/billing/client";
@@ -31,6 +31,7 @@ const ok = (changes: Partial<BillingStatus>): BillingResult<BillingStatus> => ({
 const heading = () => screen.getByRole("heading", { level: 1 });
 
 afterEach(() => {
+   vi.useRealTimers();
    vi.unstubAllEnvs();
 });
 
@@ -248,9 +249,40 @@ describe("BillingStatusPanel", () => {
       render(<BillingStatusPanel apiUrl="https://api.example.com" client={client} />);
       await waitFor(() => expect(heading()).toHaveTextContent("temporarily unavailable"));
       expect(document.body.textContent).not.toMatch(/payment did not complete|Premium is active/i);
-      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
       await waitFor(() => expect(screen.getByText("Premium is active")).toBeInTheDocument());
       expect(getStatus).toHaveBeenCalledTimes(2);
+   });
+
+   it("shows the cold-start waking message after eight seconds and still accepts a slow success", async () => {
+      vi.useFakeTimers();
+      let finish!: (result: BillingResult<BillingStatus>) => void;
+      const getStatus = vi.fn(() => new Promise<BillingResult<BillingStatus>>((resolve) => {
+         finish = resolve;
+      }));
+      const client = { getStatus, confirm: vi.fn(), startCheckout: vi.fn() } as unknown as BillingClient;
+      render(<BillingStatusPanel apiUrl="https://api.example.com" client={client} />);
+
+      expect(screen.getByRole("status")).toHaveTextContent("Reading your billing status…");
+      act(() => vi.advanceTimersByTime(8_000));
+      expect(screen.getByRole("status")).toHaveTextContent("Waking the billing service; the first read can take up to a minute…");
+      act(() => vi.advanceTimersByTime(28_000));
+      vi.useRealTimers();
+      finish(ok({ premium: true, source: "stripe", plan: "lifetime", state: "active" }));
+      await waitFor(() => expect(screen.getByText("Premium is active")).toBeInTheDocument());
+      expect(screen.queryByText(/temporarily unavailable/)).toBeNull();
+      expect(getStatus).toHaveBeenCalledTimes(1);
+   });
+
+   it("clears the cold-start timer when it unmounts", () => {
+      vi.useFakeTimers();
+      const getStatus = vi.fn(() => new Promise<BillingResult<BillingStatus>>(() => undefined));
+      const client = { getStatus, confirm: vi.fn(), startCheckout: vi.fn() } as unknown as BillingClient;
+      const { unmount } = render(<BillingStatusPanel apiUrl="https://api.example.com" client={client} />);
+      expect(vi.getTimerCount()).toBe(1);
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+      expect(getStatus).toHaveBeenCalledTimes(1);
    });
 
    it("without a public API URL it makes no request", () => {
@@ -370,6 +402,8 @@ describe("BillingStatusPanel", () => {
       expect(rows[0].textContent).not.toContain("Permanent");
       expect(rows[1].textContent).toContain("Permanent");
       expect(rows[1].textContent).toContain("Refund: partial · Dispute: open");
+      expect(table.textContent).toContain("For refund, dispute or renewal questions, email support@interviewnotes.io");
+      expect(table.textContent).toContain("never include card details");
 
       // Refresh status clears cached inline history so reopening re-fetches
       fireEvent.click(screen.getByRole("button", { name: "Refresh status" }));
