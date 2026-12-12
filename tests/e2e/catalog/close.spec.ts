@@ -98,7 +98,7 @@ for (const width of [390, 1440]) {
          const body = page.getByText("P3 Practice Lesson body marker.");
          const next = nextNav(page, practice.title);
          const groups = ["Related Knowledge", "Practice", "Related Problems"].map((name) => page.getByRole("heading", { level: 2, name, exact: true }));
-         const outline = page.getByText(`Full outline of ${practice.title}`);
+         const outline = page.locator("main").getByText(`Full outline of ${practice.title}`);
          const after = [next, ...groups, curriculum(page), ...(sidebar ? [] : [outline])];
          const ys = [await top(body)];
          for (const locator of after) {
