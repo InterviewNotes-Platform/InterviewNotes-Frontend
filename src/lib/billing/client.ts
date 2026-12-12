@@ -1,7 +1,7 @@
 import { safeCheckoutUrl, safePortalUrl } from "./checkout-url";
 import type { BillingExport, BillingPurchaseHistory, BillingResult, BillingStatus, CheckoutIntent, CheckoutRefusal, PlanKey } from "./types";
 
-export const BILLING_TIMEOUT_MS = 30_000;
+export const BILLING_TIMEOUT_MS = 60_000;
 
 export interface BillingClientConfig {
    /** The API origin as the browser reaches it. */
@@ -85,30 +85,36 @@ export function createBillingClient(config: BillingClientConfig) {
    const doFetch = config.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
    const timeoutMs = config.timeoutMs ?? BILLING_TIMEOUT_MS;
 
-   async function call<T>(method: "GET" | "POST", path: string, body: unknown, read: (json: unknown) => T | null): Promise<BillingResult<T>> {
-      const token = await config.getAccessToken().catch(() => null);
-      if (!token) return { status: "unauthenticated" };
-      const controller = new AbortController();
-      let timedOut = false;
-      const timer = setTimeout(() => {
-         timedOut = true;
-         controller.abort();
-      }, timeoutMs);
-      try {
-         const response = await doFetch(`${base}/me/billing${path}`, {
-            method,
-            headers: { Authorization: `Bearer ${token}`, Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
-            body: body === undefined ? undefined : JSON.stringify(body),
-            cache: "no-store",
-            credentials: "omit",
-            signal: controller.signal,
-         });
-         return await interpret(response, read);
-      } catch {
-         return { status: "unavailable", cause: timedOut ? "timeout" : "transport" };
-      } finally {
-         clearTimeout(timer);
-      }
+   /** Only idempotent reads pass `retryRead`; a timed-out mutation may already have reached the provider. */
+   async function call<T>(method: "GET" | "POST", path: string, body: unknown, read: (json: unknown) => T | null, retryRead = false): Promise<BillingResult<T>> {
+      const attempt = async (): Promise<BillingResult<T>> => {
+         const token = await config.getAccessToken().catch(() => null);
+         if (!token) return { status: "unauthenticated" };
+         const controller = new AbortController();
+         let timedOut = false;
+         const timer = setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+         }, timeoutMs);
+         try {
+            const response = await doFetch(`${base}/me/billing${path}`, {
+               method,
+               headers: { Authorization: `Bearer ${token}`, Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+               body: body === undefined ? undefined : JSON.stringify(body),
+               cache: "no-store",
+               credentials: "omit",
+               signal: controller.signal,
+            });
+            return await interpret(response, read);
+         } catch {
+            return { status: "unavailable", cause: timedOut ? "timeout" : "transport" };
+         } finally {
+            clearTimeout(timer);
+         }
+      };
+      const first = await attempt();
+      if (!retryRead || first.status !== "unavailable" || (first.cause !== "timeout" && first.cause !== "transport")) return first;
+      return attempt();
    }
 
    async function interpret<T>(response: Response, read: (json: unknown) => T | null): Promise<BillingResult<T>> {
@@ -152,10 +158,10 @@ export function createBillingClient(config: BillingClientConfig) {
          }),
       /** Asks the backend to verify the returned session with Stripe. The id selects what the backend checks; it proves nothing. */
       confirm: (sessionId: string): Promise<BillingResult<BillingStatus>> => call("POST", "/checkout/confirm", { session_id: sessionId }, status),
-      getStatus: (): Promise<BillingResult<BillingStatus>> => call("GET", "/status", undefined, status),
+      getStatus: (): Promise<BillingResult<BillingStatus>> => call("GET", "/status", undefined, status, true),
       /** Clears a scheduled Annual end-of-period cancellation. No new payment is created. */
       resumeRenewal: (): Promise<BillingResult<BillingStatus>> => call("POST", "/subscription/resume", undefined, status),
-      getExport: (): Promise<BillingResult<BillingExport>> => call("GET", "/export", undefined, (json) => (isBillingExport(json) ? json : null)),
+      getExport: (): Promise<BillingResult<BillingExport>> => call("GET", "/export", undefined, (json) => (isBillingExport(json) ? json : null), true),
    };
 }
 
