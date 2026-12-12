@@ -179,6 +179,7 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
    const client = useBillingClient(apiUrl, injected);
    const [view, setView] = useState<View>(client ? { kind: "loading" } : { kind: "notConfigured" });
    const [attempt, setAttempt] = useState(0);
+   const [wakeNoticeAttempt, setWakeNoticeAttempt] = useState<number | null>(null);
    const [busyAction, setBusyAction] = useState<"portal" | "export" | "history" | "resume" | `checkout-${PlanKey}` | null>(null);
    const [actionMessage, setActionMessage] = useState<string | null>(null);
    const [transitionMessage, setTransitionMessage] = useState<string | null>(null);
@@ -205,6 +206,13 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
          active = false;
       };
    }, [client, attempt]);
+
+   useEffect(() => {
+      if (view.kind !== "loading") return;
+      const loadingAttempt = attempt;
+      const timer = window.setTimeout(() => setWakeNoticeAttempt(loadingAttempt), 8_000);
+      return () => window.clearTimeout(timer);
+   }, [view.kind, attempt]);
 
    useEffect(() => {
       const changed = (event: StorageEvent) => {
@@ -327,9 +335,9 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
       return <Shell heading="Sign in to see billing" body="Your billing status belongs to your signed-in account." actions={<Link href="/login?redirect=%2Faccount%2Fbilling" className={buttonLinkClass}>Sign in</Link>} />;
    }
    if (view.kind === "unavailable") {
-      return <Shell heading="Billing status is temporarily unavailable" body="We could not read your billing status. This does not say whether a payment completed." actions={<Button type="button" onClick={reload} className="min-h-11 px-5">Try again</Button>} />;
+      return <Shell heading="Billing status is temporarily unavailable" body="We could not read your billing status. This does not say whether a payment completed. No payment action was taken or retried." actions={<Button type="button" onClick={reload} className="min-h-11 px-5">Retry</Button>} />;
    }
-   if (view.kind === "loading") return <Shell heading="Billing" body="Reading your billing status…" live />;
+   if (view.kind === "loading") return <Shell heading="Billing" body={wakeNoticeAttempt === attempt ? "Waking the billing service; the first read can take up to a minute…" : "Reading your billing status…"} live />;
 
    const status = view.status;
    const state = stateText(status);
@@ -488,6 +496,11 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
                            </tbody>
                         </table>
                      </div>
+                  )}
+                  {historyExport.purchases.some((row) => row.refund_state !== "none" || row.dispute_state !== "none") && (
+                     <p data-billing-support-guidance className="mt-3 mb-0 text-supporting text-muted-foreground">
+                        Refund and dispute entries are server-verified billing evidence, not actions to reverse here. For refund, dispute or renewal questions, email support@interviewnotes.io; never include card details.
+                     </p>
                   )}
                </div>
             ) : null}

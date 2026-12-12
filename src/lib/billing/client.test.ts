@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createBillingClient, isBillingExport, isBillingStatus, isSessionId } from "./client";
+import { BILLING_TIMEOUT_MS, createBillingClient, isBillingExport, isBillingStatus, isSessionId } from "./client";
 import type { BillingExport, BillingStatus } from "./types";
 
 const STATUS: BillingStatus = { premium: false, source: "none", plan: null, state: "none", active_until: null, grace_until: null, renews: false, purchase_enabled: true };
@@ -66,19 +66,70 @@ describe("billing client", () => {
       for (const [status, body, expected] of cases) expect(await setup(() => json(status, body)).client.startCheckout("annual")).toEqual(expected);
    });
 
-   it("reports a transport failure and a timeout as ambiguous causes, without retrying", async () => {
-      const failing = setup(() => Promise.reject(new TypeError("network")));
-      expect(await failing.client.startCheckout("annual")).toEqual({ status: "unavailable", cause: "transport" });
-      expect(failing.fetchMock).toHaveBeenCalledTimes(1);
-      const hanging = setup(() => new Promise<Response>(() => undefined));
+   it("uses a timeout that covers a cold start", () => {
+      expect(BILLING_TIMEOUT_MS).toBeGreaterThanOrEqual(60_000);
+   });
+
+   it("never retries mutations after transport failure or timeout", async () => {
+      const mutations: [string, (client: ReturnType<typeof createBillingClient>) => Promise<unknown>][] = [
+         ["startCheckout", (client) => client.startCheckout("annual")],
+         ["startPortal", (client) => client.startPortal()],
+         ["confirm", (client) => client.confirm("cs_test_abc")],
+         ["resumeRenewal", (client) => client.resumeRenewal()],
+      ];
+      for (const [name, mutate] of mutations) {
+         const failing = setup(() => Promise.reject(new TypeError("network")));
+         expect(await mutate(failing.client), name).toEqual({ status: "unavailable", cause: "transport" });
+         expect(failing.fetchMock, name).toHaveBeenCalledTimes(1);
+      }
+
+      const hangingFetch = vi.fn<typeof fetch>((_input, init) => new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted")))));
       const slow = createBillingClient({
          baseUrl: "https://api.example.com",
          getAccessToken: async () => "tok",
-         fetch: ((_url: string, init: RequestInit) => new Promise((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(new Error("aborted"))))) as unknown as typeof fetch,
+         fetch: hangingFetch,
+         timeoutMs: 20,
+      });
+      expect(await slow.confirm("cs_test_abc")).toEqual({ status: "unavailable", cause: "timeout" });
+      expect(hangingFetch).toHaveBeenCalledTimes(1);
+   });
+
+   it("retries a status or export read once after transport failure, never more", async () => {
+      const failingThenOk = setup(() => Promise.reject(new TypeError("network")));
+      failingThenOk.fetchMock.mockRejectedValueOnce(new TypeError("network")).mockResolvedValueOnce(json(200, STATUS));
+      expect(await failingThenOk.client.getStatus()).toEqual({ status: "ok", data: STATUS });
+      expect(failingThenOk.fetchMock).toHaveBeenCalledTimes(2);
+
+      const failingTwice = setup(() => Promise.reject(new TypeError("network")));
+      expect(await failingTwice.client.getExport()).toEqual({ status: "unavailable", cause: "transport" });
+      expect(failingTwice.fetchMock).toHaveBeenCalledTimes(2);
+   });
+
+   it("retries a status read once after a timeout", async () => {
+      const hangingThenOk = vi.fn<typeof fetch>();
+      hangingThenOk
+         .mockImplementationOnce((_input, init) => new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted")))))
+         .mockResolvedValueOnce(json(200, STATUS));
+      const slow = createBillingClient({
+         baseUrl: "https://api.example.com",
+         getAccessToken: async () => "tok",
+         fetch: hangingThenOk,
+         timeoutMs: 20,
+      });
+      expect(await slow.getStatus()).toEqual({ status: "ok", data: STATUS });
+      expect(hangingThenOk).toHaveBeenCalledTimes(2);
+   });
+
+   it("returns a genuine read timeout after exactly one retry", async () => {
+      const hanging = vi.fn<typeof fetch>((_input, init) => new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted")))));
+      const slow = createBillingClient({
+         baseUrl: "https://api.example.com",
+         getAccessToken: async () => "tok",
+         fetch: hanging,
          timeoutMs: 20,
       });
       expect(await slow.getStatus()).toEqual({ status: "unavailable", cause: "timeout" });
-      expect(hanging.fetchMock).not.toHaveBeenCalled();
+      expect(hanging).toHaveBeenCalledTimes(2);
    });
 
    it("confirm sends only the session id; status is a GET without a body", async () => {

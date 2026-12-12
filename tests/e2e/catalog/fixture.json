@@ -12,6 +12,18 @@
         "user_metadata": {}
       }
     },
+    "unentitled_billing": {
+      "token": "e2e-unentitled-billing-access-token",
+      "entitled": false,
+      "user": {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "aud": "authenticated",
+        "role": "authenticated",
+        "email": "unentitled-billing@e2e.invalid",
+        "app_metadata": {},
+        "user_metadata": {}
+      }
+    },
     "entitled": {
       "token": "e2e-entitled-access-token",
       "entitled": true,

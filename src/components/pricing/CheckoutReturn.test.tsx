@@ -130,7 +130,7 @@ describe("CheckoutReturn", () => {
    });
 
    it("stops polling when it unmounts", async () => {
-      const { getStatus, unmount } = setup(status("pending"));
+      const { getStatus, unmount } = setupWithWindow(5_000, status("pending"));
       await waitFor(() => expect(getStatus).toHaveBeenCalled());
       unmount();
       const calls = getStatus.mock.calls.length;
