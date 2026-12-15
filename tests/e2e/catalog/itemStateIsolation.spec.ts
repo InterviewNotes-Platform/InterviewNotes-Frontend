@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import fixture from "./fixture.json";
-import { canonical, expect, ITEM_API_ORIGIN, itemStateCalls, itemStateLog, READER_ORIGIN, tagCaller, test } from "./harness";
+import { canonical, expect, ITEM_API_ORIGIN, itemStateCalls, itemStateLog, READER_ORIGIN, sessionCookie, tagCaller, test } from "./harness";
 
 // The item-state double keeps one request log for every test running at once. These are the controls for the tag that
 // keeps one test's log apart from another's: the tests in readerControls.spec.ts and readerNotes.spec.ts that expect silence rely on it.
@@ -69,4 +69,54 @@ test("a browser request that skips the tag is refused and filed as untagged, so 
    expect(await ask(page, `${path}-tagged`, fixture.identities.unentitled.token)).toBe(200);
    expect(await itemStateLog(request, caller)).toEqual([`GET ${path}-tagged`]);
    await context.close();
+});
+
+test("two signed-in accounts keep completion and bookmark state isolated", async ({ browser, request, caller }) => {
+   const content = "lesson.catalog-e2e-second";
+   const users = {
+      first: fixture.identities.unentitled.user.id,
+      second: fixture.identities.entitled.user.id,
+   };
+   await Promise.all([
+      request.delete(`${ITEM_API_ORIGIN}/__item-state?user=${users.first}&content=${content}`),
+      request.delete(`${ITEM_API_ORIGIN}/__item-state?user=${users.second}&content=${content}`),
+   ]);
+
+   const complete = (page: Page) => page.getByRole("button", { name: "Mark complete" });
+   const bookmark = (page: Page) => page.getByRole("button", { name: "Bookmark" });
+   const open = async (identity: "unentitled" | "entitled", label: string) => {
+      const context = await browser.newContext({ baseURL: READER_ORIGIN });
+      await context.addCookies([sessionCookie(identity, READER_ORIGIN)]);
+      await tagCaller(context, `${caller}.${label}`);
+      const page = await context.newPage();
+      await page.goto(canonical(content));
+      await expect(complete(page)).toHaveAttribute("aria-pressed", "false");
+      await expect(bookmark(page)).toHaveAttribute("aria-pressed", "false");
+      return { context, page };
+   };
+
+   const first = await open("unentitled", "first");
+   const second = await open("entitled", "second");
+   try {
+      await complete(first.page).click();
+      await bookmark(first.page).click();
+      await expect(complete(first.page)).toHaveAttribute("aria-pressed", "true");
+      await expect(bookmark(first.page)).toHaveAttribute("aria-pressed", "true");
+
+      await second.page.reload();
+      await expect(complete(second.page)).toHaveAttribute("aria-pressed", "false");
+      await expect(bookmark(second.page)).toHaveAttribute("aria-pressed", "false");
+      await bookmark(second.page).click();
+      await expect(complete(second.page)).toHaveAttribute("aria-pressed", "false");
+      await expect(bookmark(second.page)).toHaveAttribute("aria-pressed", "true");
+
+      await first.page.reload();
+      await expect(complete(first.page)).toHaveAttribute("aria-pressed", "true");
+      await expect(bookmark(first.page)).toHaveAttribute("aria-pressed", "true");
+      await second.page.reload();
+      await expect(complete(second.page)).toHaveAttribute("aria-pressed", "false");
+      await expect(bookmark(second.page)).toHaveAttribute("aria-pressed", "true");
+   } finally {
+      await Promise.all([first.context.close(), second.context.close()]);
+   }
 });
