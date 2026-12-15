@@ -261,29 +261,58 @@ export const test = base.extend<{ identity: Identity; traffic: Traffic; caller: 
          const isAppFetch = (request: Request) => request.resourceType() === "fetch" && request.url().startsWith(origin);
          const requests: string[] = [];
          const requestHeaders: [string, string][] = [];
-         const reads: Promise<Received>[] = [];
+         interface TrackedRead {
+            promise: Promise<Received>;
+            settled: boolean;
+            value?: Received;
+         }
+         const reads: TrackedRead[] = [];
+         const trackRead = (read: Promise<Received>) => {
+            let tracked: TrackedRead;
+            tracked = {
+               promise: read.then((value) => {
+                  tracked.settled = true;
+                  tracked.value = value;
+                  return value;
+               }),
+               settled: false,
+            };
+            reads.push(tracked);
+            return tracked.promise;
+         };
          const consoleErrors: string[] = [];
 
          // Next cancels RSC prefetch streams once it has what it needs, and the browser then drops the body.
          // App fetches (RSC) therefore pass through here, recording the full body the server sent.
          await page.route("**/*", async (route) => {
             if (!isAppFetch(route.request())) return route.fallback();
-            const passed = passThrough(route);
-            reads.push(passed);
+            const passed = trackRead(passThrough(route));
             await passed;
          });
          page.on("request", (request) => {
             requests.push(request.url());
             requestHeaders.push(...Object.entries(request.headers()));
          });
-         page.on("response", (response) => void (isAppFetch(response.request()) || reads.push(read(response))));
+         page.on("response", (response) => void (isAppFetch(response.request()) || trackRead(read(response))));
          page.on("console", (message) => void (message.type() === "error" && consoleErrors.push(message.text())));
          page.on("pageerror", (error) => void consoleErrors.push(error.message));
 
-         const traffic = { requests, responses: () => Promise.all(reads) };
+         const traffic = { requests, responses: () => Promise.all(reads.map((tracked) => tracked.promise)) };
          await provide(traffic);
 
-         const received = await traffic.responses();
+         // A test can finish while Next is still draining a prefetch it no longer needs. Explicit traffic readers
+         // still await every body; this automatic scan bounds teardown and inspects every body that did complete.
+         if (reads.some((tracked) => !tracked.settled)) {
+            let timeout: ReturnType<typeof setTimeout> | undefined;
+            await Promise.race([
+               Promise.allSettled(reads.map((tracked) => tracked.promise)),
+               new Promise<void>((resolve) => {
+                  timeout = setTimeout(resolve, 250);
+               }),
+            ]);
+            if (timeout) clearTimeout(timeout);
+         }
+         const received = reads.filter((tracked) => tracked.settled).map((tracked) => tracked.value!);
          const apiCalls = requests.filter((url) => SERVER_ONLY_ORIGINS.some((origin) => url.startsWith(origin)));
          expect(apiCalls, "the browser called the server-only content API").toEqual([]);
          const apiMentions = received.filter((r) => SERVER_ONLY_ORIGINS.some((origin) => r.text?.includes(origin)));
