@@ -68,7 +68,12 @@ function stateText(status: BillingStatus): { title: string; body: string } {
       case "expired":
          return { title: "Premium has ended", body: "Your paid access period has ended." };
       case "refunded":
-         return { title: "Premium has ended", body: "A processed refund ended this billing grant." };
+         return {
+            title: "Premium has ended",
+            body: status.purchase_enabled && purchaseEnabled()
+               ? "A processed refund ended this billing grant. You can choose a plan again from Pricing; for refund questions, email support@interviewnotes.io."
+               : "A processed refund ended this billing grant. For refund questions, email support@interviewnotes.io; never send card details.",
+         };
       default:
          return { title: "Premium is not active", body: status.purchase_enabled ? "This account does not currently include Premium." : "Purchase is not available right now. Nothing is for sale in this environment." };
    }
@@ -353,7 +358,7 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
          </header>
          <section aria-labelledby="plan-state" className="rounded-lg border border-border bg-surface p-5">
             <div className="flex flex-wrap items-start justify-between gap-4">
-               <div className="min-w-0 flex-1">
+               <div className="min-w-60 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                      <h2 id="plan-state" className="m-0 text-section">{state.title}</h2>
                      <Badge variant={badge.variant}>{badge.label}</Badge>
@@ -509,6 +514,7 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
          <div className="flex flex-wrap items-center gap-4">
             {status.premium && <Link href={TRACKS_ENTRY} className={buttonLinkClass}>Continue reading</Link>}
             {!status.premium && status.purchase_enabled && purchaseEnabled() && <Link href={PRICING_HREF} className={buttonLinkClass}>See plans</Link>}
+            {status.state === "refunded" && !(hasPortalHistory(status) && !status.purchase_enabled) && <a href="mailto:support@interviewnotes.io" className={linkClass}>Contact billing support</a>}
             <Button type="button" variant="outline" onClick={reload} className="min-h-11 px-5">Refresh status</Button>
             <Link href={PRICING_HREF} className={linkClass}>Pricing</Link>
          </div>
