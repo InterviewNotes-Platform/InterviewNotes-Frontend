@@ -121,7 +121,7 @@ test("two signed-in accounts keep completion and bookmark state isolated", async
       if (errors.length) throw errors[0];
    };
 
-   // These fixture identities and this Lesson are used by no other spec, so parallel tests cannot reset continuity or item state beneath this one.
+   // These fixture identities are used by no other spec, so parallel tests cannot reset or write these users' state; this Lesson is not directly referenced by another spec.
    const opened: Opened[] = [];
    try {
       const first = await open("isolation_first", "first");

@@ -1,7 +1,7 @@
 import { test as base, expect, type APIRequestContext, type BrowserContext, type Page, type Request, type Response, type Route } from "@playwright/test";
 import { CATALOG_CANARY } from "../../leak/canaries";
 import { inlinedRsc } from "../../leak/scanner";
-import { isPrefetchHeaders, scanTraffic, type TrafficKind, type TrafficResponse, type UnfinishedResponse } from "../../leak/trafficScan";
+import { isPrefetchHeaders, scanTraffic, type IncompleteAcknowledgement, type TrafficKind, type TrafficResponse, type UnfinishedResponse } from "../../leak/trafficScan";
 import fixture from "./fixture.json";
 
 export const FAKE_API_PORT = 3101;
@@ -230,6 +230,8 @@ export interface Traffic {
    requests: string[];
    /** Every response the page has received so far, with its body. */
    responses(): Promise<Received[]>;
+   /** Narrowly document an HTML/RSC response a test intentionally abandons before completion. */
+   acknowledgeIncomplete(acknowledgement: IncompleteAcknowledgement): void;
 }
 
 export interface InstrumentedTraffic {
@@ -273,6 +275,7 @@ export async function instrumentTraffic(page: Page, baseURL: string): Promise<In
       return tracked.promise;
    };
    const consoleErrors: string[] = [];
+   const incompleteAcknowledgements: IncompleteAcknowledgement[] = [];
 
    // Next cancels RSC prefetch streams once it has what it needs, and the browser then drops the body.
    // App fetches (RSC) therefore pass through here, recording the full body the server sent.
@@ -294,7 +297,11 @@ export async function instrumentTraffic(page: Page, baseURL: string): Promise<In
    page.on("console", (message) => void (message.type() === "error" && consoleErrors.push(message.text())));
    page.on("pageerror", (error) => void consoleErrors.push(error.message));
 
-   const traffic = { requests, responses: () => Promise.all(reads.map((tracked) => tracked.promise)) };
+   const traffic = {
+      requests,
+      responses: () => Promise.all(reads.map((tracked) => tracked.promise)),
+      acknowledgeIncomplete: (acknowledgement: IncompleteAcknowledgement) => void incompleteAcknowledgements.push(acknowledgement),
+   };
    const finish = async () => {
       // A test can finish while Next is still draining a prefetch it no longer needs. Explicit traffic readers
       // still await every body; this automatic scan bounds teardown and inspects every body that did complete.
@@ -310,7 +317,7 @@ export async function instrumentTraffic(page: Page, baseURL: string): Promise<In
       }
       const received = reads.filter((tracked) => tracked.settled).map((tracked) => tracked.value!);
       const unfinished = reads.filter((tracked) => !tracked.settled).map(({ url, kind, prefetch }) => ({ url, kind, prefetch }));
-      const scan = scanTraffic({ serverOnlyOrigins: SERVER_ONLY_ORIGINS, previewTokens: PREVIEW_TOKENS, requests, requestHeaders, received, unfinished, consoleErrors });
+      const scan = scanTraffic({ serverOnlyOrigins: SERVER_ONLY_ORIGINS, previewTokens: PREVIEW_TOKENS, requests, requestHeaders, received, unfinished, incompleteAcknowledgements, consoleErrors });
       expect(scan.apiCalls, "the browser called the server-only content API").toEqual([]);
       expect(scan.apiMentions, "a response revealed the server-only API_URL").toEqual([]);
       expect(scan.tokenRequests, "a preview token reached a URL the browser requested").toEqual([]);
@@ -318,7 +325,7 @@ export async function instrumentTraffic(page: Page, baseURL: string): Promise<In
       expect(scan.tokenResponses, "a response revealed a preview token").toEqual([]);
       expect(
          scan.incompleteSecurityBodies,
-         `an HTML/RSC body the page needed was incomplete; incidental incomplete responses accounted separately: ${scan.incompleteIncidental.length}`,
+         `an HTML/RSC body the page needed was incomplete; explicitly acknowledged: ${scan.acknowledgedSecurityBodies.length}; incidental incomplete responses accounted separately: ${scan.incompleteIncidental.length}`,
       ).toEqual([]);
       expect(scan.consoleErrors, "browser console errors").toEqual([]);
    };

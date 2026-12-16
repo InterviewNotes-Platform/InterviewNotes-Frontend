@@ -14,6 +14,12 @@ export interface UnfinishedResponse {
    prefetch?: boolean;
 }
 
+export interface IncompleteAcknowledgement {
+   /** Why this response is not security evidence for the test, such as an intentionally abandoned slow navigation. */
+   reason: string;
+   matches(entry: UnfinishedResponse): boolean;
+}
+
 export interface TrafficScanInput {
    serverOnlyOrigins: readonly string[];
    previewTokens: readonly string[];
@@ -21,6 +27,7 @@ export interface TrafficScanInput {
    requestHeaders: readonly (readonly [string, string])[];
    received: readonly TrafficResponse[];
    unfinished: readonly UnfinishedResponse[];
+   incompleteAcknowledgements?: readonly IncompleteAcknowledgement[];
    consoleErrors: readonly string[];
 }
 
@@ -31,6 +38,7 @@ export interface TrafficScanResult {
    credentialHeaders: string[];
    tokenResponses: string[];
    incompleteSecurityBodies: string[];
+   acknowledgedSecurityBodies: string[];
    incompleteIncidental: string[];
    consoleErrors: string[];
 }
@@ -52,11 +60,15 @@ export function isPrefetchHeaders(headers: Record<string, string>): boolean {
 export function scanTraffic(input: TrafficScanInput): TrafficScanResult {
    const hasToken = (text: string | null | undefined) => input.previewTokens.some((token) => text?.includes(token));
    const incompleteSecurityBodies: string[] = [];
+   const acknowledgedSecurityBodies: string[] = [];
    const incompleteIncidental: string[] = [];
    const classify = (entry: TrafficResponse | UnfinishedResponse, state: "unreadable" | "unfinished") => {
       const label = `${entry.url} (${state})`;
-      if (sensitive(entry.kind) && !incidental(entry)) incompleteSecurityBodies.push(label);
-      else incompleteIncidental.push(label);
+      if (sensitive(entry.kind) && !incidental(entry)) {
+         const acknowledgement = input.incompleteAcknowledgements?.find((candidate) => candidate.matches(entry));
+         if (acknowledgement) acknowledgedSecurityBodies.push(`${label}: ${acknowledgement.reason}`);
+         else incompleteSecurityBodies.push(label);
+      } else incompleteIncidental.push(label);
    };
    for (const response of input.received) if (response.text === null) classify(response, "unreadable");
    for (const response of input.unfinished) classify(response, "unfinished");
@@ -68,6 +80,7 @@ export function scanTraffic(input: TrafficScanInput): TrafficScanResult {
       credentialHeaders: input.requestHeaders.filter(([name, value]) => name.toLowerCase() === "x-preview-token" || hasToken(value)).map(([name]) => name),
       tokenResponses: input.received.filter((response) => hasToken(response.text)).map((response) => response.url),
       incompleteSecurityBodies,
+      acknowledgedSecurityBodies,
       incompleteIncidental,
       consoleErrors: [...input.consoleErrors],
    };

@@ -427,7 +427,7 @@ test.describe("a slow Track list on the homepage", () => {
       await expect(tracksRegion(page).getByRole("status")).toHaveCount(0);
    });
 
-   test("explains a long wait in text, keeps the whole page usable meanwhile, and acknowledges a click on a link whose destination is also slow", async ({ page, request }) => {
+   test("explains a long wait in text, keeps the whole page usable meanwhile, and acknowledges a click on a link whose destination is also slow", async ({ page, request, traffic }) => {
       await slow(request);
       await page.goto("/");
       await expect(tracksRegion(page).getByRole("status")).toContainText("The server may be starting", { timeout: 10_000 });
@@ -435,6 +435,13 @@ test.describe("a slow Track list on the homepage", () => {
       await expect(page.locator("#knowledge")).toBeVisible();
       await expect(page.locator("#pricing")).toBeVisible();
       // /tracks reads the same slow list, so its destination waits too: the click is acknowledged at once, in the link itself.
+      traffic.acknowledgeIncomplete({
+         reason: "the slow-fault test intentionally ends after click acknowledgement while these page-data responses are still pending",
+         matches: ({ url }) => {
+            const parsed = new URL(url);
+            return parsed.origin === FAULT_ORIGIN && (parsed.pathname === "/" || parsed.pathname === "/tracks") && parsed.searchParams.has("_rsc");
+         },
+      });
       const action = hero(page).getByRole("link", { name: "Browse Tracks" });
       await action.click();
       await expect(action.locator('[data-nav-pending="link"]')).toBeAttached({ timeout: 1000 });

@@ -47,6 +47,26 @@ describe("scanTraffic", () => {
       expect(result.incompleteIncidental).toEqual([]);
    });
 
+   it("requires an explicit acknowledgement for an intentionally abandoned security-sensitive response", () => {
+      const unfinished = [{ url: "http://app.test/tracks?_rsc=slow", kind: "rsc" as const }];
+      const unacknowledged = scanTraffic(input({ unfinished }));
+      expect(unacknowledged.incompleteSecurityBodies).toEqual(["http://app.test/tracks?_rsc=slow (unfinished)"]);
+
+      const acknowledged = scanTraffic(
+         input({
+            unfinished,
+            incompleteAcknowledgements: [
+               {
+                  reason: "the slow-navigation test intentionally ends before this response completes",
+                  matches: (entry) => entry.url.startsWith("http://app.test/tracks?"),
+               },
+            ],
+         }),
+      );
+      expect(acknowledged.incompleteSecurityBodies).toEqual([]);
+      expect(acknowledged.acknowledgedSecurityBodies).toEqual(["http://app.test/tracks?_rsc=slow (unfinished): the slow-navigation test intentionally ends before this response completes"]);
+   });
+
    it("keeps unfinished static resources incidental without hiding a security-sensitive unfinished body", () => {
       const result = scanTraffic(
          input({
