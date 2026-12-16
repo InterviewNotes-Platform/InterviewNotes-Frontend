@@ -222,7 +222,7 @@ async function passThrough(route: Route): Promise<Received> {
       return { url, kind: kindOf("fetch", response.headers()["content-type"] ?? ""), text: body.toString("utf8"), prefetch };
    } catch {
       await route.abort().catch(() => undefined);
-      return { url, kind: "other", text: "", prefetch };
+      return { url, kind: "rsc", text: null, prefetch };
    }
 }
 
