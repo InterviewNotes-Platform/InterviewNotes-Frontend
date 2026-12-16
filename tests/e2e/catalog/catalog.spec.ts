@@ -13,6 +13,7 @@ import {
    track,
    tracksOf,
    type Identity,
+   type Traffic,
 } from "./harness";
 
 const FREE_LESSON = item("lesson.catalog-e2e-free");
@@ -401,6 +402,15 @@ test.describe("a slow Track list on the homepage", () => {
    const trackLinks = (page: Page) => tracksRegion(page).getByRole("list").last().getByRole("link");
    const hero = (page: Page) => page.getByRole("region", { name: /Crack Your Next/ });
 
+   const acknowledgeSlowPageData = (traffic: Traffic) =>
+      traffic.acknowledgeIncomplete({
+         reason: "the slow-fault test intentionally finishes while the 12-second catalog fault leaves these page-data responses pending",
+         matches: ({ url }) => {
+            const parsed = new URL(url);
+            return parsed.origin === FAULT_ORIGIN && (parsed.pathname === "/" || parsed.pathname === "/tracks") && parsed.searchParams.has("_rsc");
+         },
+      });
+
    test("shows the hero and the primary action at once, says the Tracks are loading with no card, then shows them without a reload", async ({ page, request }) => {
       await slow(request);
       const started = Date.now();
@@ -427,7 +437,7 @@ test.describe("a slow Track list on the homepage", () => {
       await expect(tracksRegion(page).getByRole("status")).toHaveCount(0);
    });
 
-   test("explains a long wait in text, keeps the whole page usable meanwhile, and acknowledges a click on a link whose destination is also slow", async ({ page, request }) => {
+   test("explains a long wait in text, keeps the whole page usable meanwhile, and acknowledges a click on a link whose destination is also slow", async ({ page, request, traffic }) => {
       await slow(request);
       await page.goto("/");
       await expect(tracksRegion(page).getByRole("status")).toContainText("The server may be starting", { timeout: 10_000 });
@@ -435,6 +445,7 @@ test.describe("a slow Track list on the homepage", () => {
       await expect(page.locator("#knowledge")).toBeVisible();
       await expect(page.locator("#pricing")).toBeVisible();
       // /tracks reads the same slow list, so its destination waits too: the click is acknowledged at once, in the link itself.
+      acknowledgeSlowPageData(traffic);
       const action = hero(page).getByRole("link", { name: "Browse Tracks" });
       await action.click();
       await expect(action.locator('[data-nav-pending="link"]')).toBeAttached({ timeout: 1000 });
@@ -509,9 +520,10 @@ test.describe("a slow Track list on the homepage", () => {
       await expect(tracksRegion(page).getByText("Tracks could not be loaded right now.")).toHaveCount(0);
    });
 
-   test("honours reduced motion: the skeleton does not animate", async ({ page, request }) => {
+   test("honours reduced motion: the skeleton does not animate", async ({ page, request, traffic }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await slow(request);
+      acknowledgeSlowPageData(traffic);
       await page.goto("/");
       const bars = tracksRegion(page).locator("[data-tracks-skeleton] [class*='motion-safe:animate-pulse']");
       await expect(bars.first()).toBeAttached();
@@ -581,10 +593,11 @@ test.describe("a slow Track list on the homepage", () => {
 
    for (const width of [1280, 390]) {
       for (const motion of ["default", "reduced"] as const) {
-         test(`the pending state has no WCAG A or AA violation and no horizontal overflow at ${width}px${motion === "reduced" ? " with reduced motion" : ""}`, async ({ page, request }) => {
+         test(`the pending state has no WCAG A or AA violation and no horizontal overflow at ${width}px${motion === "reduced" ? " with reduced motion" : ""}`, async ({ page, request, traffic }) => {
             if (motion === "reduced") await page.emulateMedia({ reducedMotion: "reduce" });
             await page.setViewportSize({ width, height: 900 });
             await slow(request);
+            acknowledgeSlowPageData(traffic);
             await page.goto("/");
             await expect(tracksRegion(page).getByRole("status")).toBeVisible();
             await atRest(page, motion);
@@ -593,9 +606,10 @@ test.describe("a slow Track list on the homepage", () => {
          });
       }
 
-      test(`the hero's entrance keeps readable text opaque and sharp, with no WCAG A or AA violation at any instant, at ${width}px`, async ({ page, request }) => {
+      test(`the hero's entrance keeps readable text opaque and sharp, with no WCAG A or AA violation at any instant, at ${width}px`, async ({ page, request, traffic }) => {
          await page.setViewportSize({ width, height: 900 });
          await slow(request);
+         acknowledgeSlowPageData(traffic);
          await holdEntrance(page);
          await page.goto("/");
          await expect(tracksRegion(page).getByRole("status")).toBeVisible();

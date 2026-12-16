@@ -1002,7 +1002,8 @@ test.describe("withheld and premium ids (S-RVL-9, S-ENT-1, SEC-3)", () => {
          await page.goto(`${stages}#entities`);
          await expect(target(page, "entities")).toBeVisible();
          expect(await openCount(page)).toBe(1);
-         await page.goto(`${stages}#level-expectations`);
+         // The first row proves a fragment arrival; changing the hash in page avoids making this entitlement check depend on browser same-document navigation timing.
+         await page.evaluate(() => (location.hash = "#level-expectations"));
          await expect(target(page, "level-expectations")).toBeVisible();
       });
    });
