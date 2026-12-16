@@ -1,6 +1,6 @@
-import type { Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import fixture from "./fixture.json";
-import { canonical, expect, ITEM_API_ORIGIN, itemStateCalls, itemStateLog, READER_ORIGIN, sessionCookie, tagCaller, test } from "./harness";
+import { canonical, expect, instrumentTraffic, ITEM_API_ORIGIN, itemStateCalls, itemStateLog, READER_ORIGIN, sessionCookie, tagCaller, test } from "./harness";
 
 // The item-state double keeps one request log for every test running at once. These are the controls for the tag that
 // keeps one test's log apart from another's: the tests in readerControls.spec.ts and readerNotes.spec.ts that expect silence rely on it.
@@ -74,30 +74,61 @@ test("a browser request that skips the tag is refused and filed as untagged, so 
 test("two signed-in accounts keep completion and bookmark state isolated", async ({ browser, request, caller }) => {
    const content = "lesson.catalog-e2e-second";
    const users = {
-      first: fixture.identities.unentitled.user.id,
-      second: fixture.identities.entitled.user.id,
+      first: fixture.identities.isolation_first.user.id,
+      second: fixture.identities.isolation_second.user.id,
    };
-   await Promise.all([
+   const resets = await Promise.all([
       request.delete(`${ITEM_API_ORIGIN}/__item-state?user=${users.first}&content=${content}`),
       request.delete(`${ITEM_API_ORIGIN}/__item-state?user=${users.second}&content=${content}`),
    ]);
+   expect(resets.map((response) => response.status()), "fixture-state reset failed").toEqual([200, 200]);
 
    const complete = (page: Page) => page.getByRole("button", { name: "Mark complete" });
    const bookmark = (page: Page) => page.getByRole("button", { name: "Bookmark" });
-   const open = async (identity: "unentitled" | "entitled", label: string) => {
+   type Opened = { context: BrowserContext; page: Page; finish: () => Promise<void> };
+   const open = async (identity: "isolation_first" | "isolation_second", label: string): Promise<Opened> => {
       const context = await browser.newContext({ baseURL: READER_ORIGIN });
-      await context.addCookies([sessionCookie(identity, READER_ORIGIN)]);
-      await tagCaller(context, `${caller}.${label}`);
-      const page = await context.newPage();
-      await page.goto(canonical(content));
-      await expect(complete(page)).toHaveAttribute("aria-pressed", "false");
-      await expect(bookmark(page)).toHaveAttribute("aria-pressed", "false");
-      return { context, page };
+      try {
+         await context.addCookies([sessionCookie(identity, READER_ORIGIN)]);
+         await tagCaller(context, `${caller}.${label}`);
+         const page = await context.newPage();
+         const instrumented = await instrumentTraffic(page, READER_ORIGIN);
+         await page.goto(canonical(content));
+         await expect(complete(page)).toHaveAttribute("aria-pressed", "false");
+         await expect(bookmark(page)).toHaveAttribute("aria-pressed", "false");
+         return { context, page, finish: instrumented.finish };
+      } catch (error) {
+         await context.close().catch(() => undefined);
+         throw error;
+      }
+   };
+   const closeAll = async (opened: Opened[]) => {
+      const errors: unknown[] = [];
+      await Promise.all(
+         opened.map(async ({ context, finish }) => {
+            try {
+               await finish();
+            } catch (error) {
+               errors.push(error);
+            }
+            try {
+               await context.close();
+            } catch (error) {
+               errors.push(error);
+            }
+         }),
+      );
+      if (errors.length) throw errors[0];
    };
 
-   const first = await open("unentitled", "first");
-   const second = await open("entitled", "second");
+   // These fixture identities and this Lesson are used by no other spec, so parallel tests cannot reset continuity or item state beneath this one.
+   const opened: Opened[] = [];
    try {
+      const first = await open("isolation_first", "first");
+      opened.push(first);
+      const second = await open("isolation_second", "second");
+      opened.push(second);
+
       await complete(first.page).click();
       await bookmark(first.page).click();
       await expect(complete(first.page)).toHaveAttribute("aria-pressed", "true");
@@ -116,7 +147,15 @@ test("two signed-in accounts keep completion and bookmark state isolated", async
       await second.page.reload();
       await expect(complete(second.page)).toHaveAttribute("aria-pressed", "false");
       await expect(bookmark(second.page)).toHaveAttribute("aria-pressed", "true");
+
+      for (const label of ["first", "second"]) {
+         const lines = itemStateCalls(await itemStateLog(request, `${caller}.${label}`));
+         const writes = lines.filter((line) => line.startsWith("PATCH ") || line.startsWith("POST "));
+         expect(writes.some((line) => line.startsWith("PATCH")), `${label} browser made no tagged state write`).toBe(true);
+         // A signed-in reader may legitimately read continuity state for another item; the isolation boundary is that no write leaves the item under test.
+         expect(writes.every((line) => line.includes(content)), `${label} browser wrote another item: ${lines.join(" | ")}`).toBe(true);
+      }
    } finally {
-      await Promise.all([first.context.close(), second.context.close()]);
+      await closeAll(opened);
    }
 });

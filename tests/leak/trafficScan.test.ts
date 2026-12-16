@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import { isPrefetchHeaders, scanTraffic, type TrafficScanInput } from "./trafficScan";
+
+const input = (overrides: Partial<TrafficScanInput>): TrafficScanInput => ({
+   serverOnlyOrigins: ["http://127.0.0.1:3101"],
+   previewTokens: ["preview-secret"],
+   requests: [],
+   requestHeaders: [],
+   received: [],
+   unfinished: [],
+   consoleErrors: [],
+   ...overrides,
+});
+
+describe("scanTraffic", () => {
+   it("classifies a slow router prefetch left unfinished at teardown as incidental", () => {
+      const result = scanTraffic(input({ unfinished: [{ url: "http://app.test/lessons/free?_rsc=slow", kind: "rsc", prefetch: true }] }));
+      expect(result.incompleteSecurityBodies).toEqual([]);
+      expect(result.incompleteIncidental).toEqual(["http://app.test/lessons/free?_rsc=slow (unfinished)"]);
+   });
+
+   it("classifies a cancelled router prefetch with an unreadable body as incidental", () => {
+      const result = scanTraffic(input({ received: [{ url: "http://app.test/lessons/free?_rsc=cancelled", kind: "rsc", text: null, prefetch: true }] }));
+      expect(result.incompleteSecurityBodies).toEqual([]);
+      expect(result.incompleteIncidental).toEqual(["http://app.test/lessons/free?_rsc=cancelled (unreadable)"]);
+   });
+
+   it("flags a completed response containing a prohibited preview token", () => {
+      const result = scanTraffic(input({ received: [{ url: "http://app.test/lessons/free", kind: "document", text: `<html>${"preview-secret"}</html>` }] }));
+      expect(result.tokenResponses).toEqual(["http://app.test/lessons/free"]);
+   });
+
+   it("flags a completed response revealing the server-only API origin", () => {
+      const result = scanTraffic(input({ received: [{ url: "http://app.test/lessons/free", kind: "rsc", text: "http://127.0.0.1:3101/catalog/items" }] }));
+      expect(result.apiMentions).toEqual(["http://app.test/lessons/free"]);
+   });
+
+   it("flags an unreadable HTML body the page actually needed", () => {
+      const result = scanTraffic(input({ received: [{ url: "http://app.test/lessons/free", kind: "document", text: null }] }));
+      expect(result.incompleteSecurityBodies).toEqual(["http://app.test/lessons/free (unreadable)"]);
+      expect(result.incompleteIncidental).toEqual([]);
+   });
+
+   it("flags an unfinished non-prefetch RSC body the page actually needed", () => {
+      const result = scanTraffic(input({ unfinished: [{ url: "http://app.test/lessons/free?_rsc=needed", kind: "rsc", prefetch: false }] }));
+      expect(result.incompleteSecurityBodies).toEqual(["http://app.test/lessons/free?_rsc=needed (unfinished)"]);
+      expect(result.incompleteIncidental).toEqual([]);
+   });
+
+   it("keeps unfinished static resources incidental without hiding a security-sensitive unfinished body", () => {
+      const result = scanTraffic(
+         input({
+            unfinished: [
+               { url: "http://app.test/_next/static/chunk.js", kind: "other" },
+               { url: "http://app.test/lessons/free", kind: "document" },
+            ],
+         }),
+      );
+      expect(result.incompleteIncidental).toEqual(["http://app.test/_next/static/chunk.js (unfinished)"]);
+      expect(result.incompleteSecurityBodies).toEqual(["http://app.test/lessons/free (unfinished)"]);
+   });
+});
+
+describe("isPrefetchHeaders", () => {
+   it("recognizes Next router prefetch headers case-insensitively", () => {
+      expect(isPrefetchHeaders({ "Next-Router-Prefetch": "1" })).toBe(true);
+      expect(isPrefetchHeaders({ purpose: "prefetch;prerender" })).toBe(true);
+      expect(isPrefetchHeaders({ "sec-purpose": "prefetch" })).toBe(true);
+   });
+
+   it("does not classify an ordinary navigation or data fetch as a prefetch", () => {
+      expect(isPrefetchHeaders({ rsc: "1" })).toBe(false);
+      expect(isPrefetchHeaders({})).toBe(false);
+   });
+});

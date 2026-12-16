@@ -35,6 +35,30 @@
         "app_metadata": {},
         "user_metadata": {}
       }
+    },
+    "isolation_first": {
+      "token": "e2e-isolation-first-access-token",
+      "entitled": false,
+      "user": {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "aud": "authenticated",
+        "role": "authenticated",
+        "email": "isolation-first@e2e.invalid",
+        "app_metadata": {},
+        "user_metadata": {}
+      }
+    },
+    "isolation_second": {
+      "token": "e2e-isolation-second-access-token",
+      "entitled": true,
+      "user": {
+        "id": "00000000-0000-4000-8000-000000000005",
+        "aud": "authenticated",
+        "role": "authenticated",
+        "email": "isolation-second@e2e.invalid",
+        "app_metadata": {},
+        "user_metadata": {}
+      }
     }
   },
   "items": [
