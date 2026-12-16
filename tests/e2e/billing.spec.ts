@@ -135,6 +135,23 @@ test.describe("purchase-enabled billing transitions", () => {
       expect(log.join("\n")).toContain('POST /me/billing/checkout {"plan":"three_year","intent":"renewal"}');
    });
 
+   test("a refunded account has a truthful repurchase path and a keyboard-reachable support action", async ({ page, request }) => {
+      const response = await request.put(`${PURCHASE_BILLING_API_ORIGIN}/__billing?status=refunded&plan=three_year&scope=entitled`);
+      expect(response.ok()).toBe(true);
+      await page.goto("/account/billing");
+
+      await expect(page.getByText(/processed refund ended this billing grant/)).toBeVisible();
+      await expect(page.getByText(/choose a plan again from Pricing/)).toBeVisible();
+      const support = page.getByRole("link", { name: "Contact billing support" });
+      await expect(support).toHaveAttribute("href", "mailto:support@interviewnotes.io");
+      await expect(page.getByRole("link", { name: "See plans" })).toHaveAttribute("href", "/pricing");
+      await tabTo(page, support);
+      await expect(support).toBeFocused();
+
+      const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+      expect(violations.map(({ id, nodes }) => `${id} on ${nodes.length} node(s)`)).toEqual([]);
+   });
+
    test("billing management actions are reachable by keyboard in order", async ({ page, request }) => {
       await activeAnnual(request, "annual", PURCHASE_BILLING_API_ORIGIN);
       await page.goto("/account/billing");

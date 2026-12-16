@@ -229,6 +229,25 @@ describe("BillingStatusPanel", () => {
       }
    });
 
+   it("gives a refunded account a truthful repurchase and support path", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
+      setup(ok({ state: "refunded", source: "stripe", plan: "three_year" }));
+      await waitFor(() => expect(screen.getByText(/processed refund ended this billing grant/)).toBeInTheDocument());
+      expect(document.body.textContent).toMatch(/choose a plan again from Pricing/);
+      expect(document.body.textContent).toContain("support@interviewnotes.io");
+      expect(screen.getByRole("link", { name: "Contact billing support" })).toHaveAttribute("href", "mailto:support@interviewnotes.io");
+      expect(screen.getByRole("link", { name: "See plans" })).toHaveAttribute("href", "/pricing");
+   });
+
+   it("does not invite repurchase while purchases are stopped after a refund", async () => {
+      setup(ok({ state: "refunded", source: "stripe", plan: "three_year", purchase_enabled: false }));
+      await waitFor(() => expect(screen.getByText(/processed refund ended this billing grant/)).toBeInTheDocument());
+      expect(document.body.textContent).not.toMatch(/choose a plan again/i);
+      expect(document.body.textContent).toContain("support@interviewnotes.io");
+      expect(screen.getByRole("link", { name: "Contact billing support" })).toHaveAttribute("href", "mailto:support@interviewnotes.io");
+      expect(screen.queryByRole("link", { name: "See plans" })).toBeNull();
+   });
+
    it("hides the purchase action when the backend says purchase is off", async () => {
       setup(ok({ purchase_enabled: false }));
       await waitFor(() => expect(screen.getByText(/Nothing is for sale/)).toBeInTheDocument());
