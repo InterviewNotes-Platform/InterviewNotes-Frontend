@@ -67,6 +67,23 @@ describe("scanTraffic", () => {
       expect(acknowledged.acknowledgedSecurityBodies).toEqual(["http://app.test/tracks?_rsc=slow (unfinished): the slow-navigation test intentionally ends before this response completes"]);
    });
 
+   it("narrowly acknowledges a slow-fault homepage RSC body a test intentionally abandons", () => {
+      const acknowledgement = {
+         reason: "the slow-fault test intentionally finishes while this page-data response is pending",
+         matches: ({ url }: { url: string }) => {
+            const parsed = new URL(url);
+            return parsed.origin === "http://localhost:3110" && (parsed.pathname === "/" || parsed.pathname === "/tracks") && parsed.searchParams.has("_rsc");
+         },
+      };
+      const unfinished = [{ url: "http://localhost:3110/?_rsc=slow", kind: "rsc" as const }];
+      const acknowledged = scanTraffic(input({ unfinished, incompleteAcknowledgements: [acknowledgement] }));
+      expect(acknowledged.incompleteSecurityBodies).toEqual([]);
+      expect(acknowledged.acknowledgedSecurityBodies).toEqual(["http://localhost:3110/?_rsc=slow (unfinished): the slow-fault test intentionally finishes while this page-data response is pending"]);
+
+      const outsideMatcher = scanTraffic(input({ unfinished: [{ url: "http://localhost:3110/other?_rsc=slow", kind: "rsc" as const }], incompleteAcknowledgements: [acknowledgement] }));
+      expect(outsideMatcher.incompleteSecurityBodies).toEqual(["http://localhost:3110/other?_rsc=slow (unfinished)"]);
+   });
+
    it("keeps unfinished static resources incidental without hiding a security-sensitive unfinished body", () => {
       const result = scanTraffic(
          input({
