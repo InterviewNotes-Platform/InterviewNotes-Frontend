@@ -112,9 +112,12 @@ test.describe("keyboard", () => {
          await banner(page).getByRole("button", { name: "Toggle theme" }).focus();
 
          await page.keyboard.press("Enter");
-         await expect(page.getByRole("menuitem", { name: "Light" })).toBeFocused();
+         await expect(page.getByRole("menuitemradio", { name: "Light" })).toBeFocused();
+         await expect(page.getByRole("menuitemradio", { name: "Light" })).toHaveAttribute("aria-checked", "false");
+         await expect(page.getByRole("menuitemradio", { name: "Dark" })).toHaveAttribute("aria-checked", "false");
+         await expect(page.getByRole("menuitemradio", { name: "System" })).toHaveAttribute("aria-checked", "true");
          await page.keyboard.press("ArrowDown");
-         await expect(page.getByRole("menuitem", { name: "Dark" })).toBeFocused();
+         await expect(page.getByRole("menuitemradio", { name: "Dark" })).toBeFocused();
          await page.keyboard.press("Enter");
          await expect(page.locator("html")).toHaveClass(/dark/);
       });
