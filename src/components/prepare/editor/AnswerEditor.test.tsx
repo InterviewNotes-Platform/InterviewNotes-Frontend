@@ -58,6 +58,9 @@ const stored = async (id: string) => {
 };
 async function save() {
    fireEvent.click(saveButton());
+   // The pre-click "Unsaved changes" state can still be rendered when the click fires; wait for the write's settled state,
+   // not merely for the transient Saving label to be absent.
+   await waitFor(() => expect(status()).not.toBe("Unsaved changes"));
    await waitFor(() => expect(status()).not.toBe("Saving…"));
 }
 const format = (label: string) => fireEvent.click(screen.getByRole("radio", { name: label }));
