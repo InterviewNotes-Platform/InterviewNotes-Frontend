@@ -33,7 +33,7 @@ export const RETURN_COPY = {
    waiting: { heading: "Confirming your payment", body: "Still waiting for confirmation. Premium is shown here only after InterviewNotes confirms the payment." },
    active: { heading: "Premium is active", body: "InterviewNotes has confirmed Premium on your account. Premium pages check your access each time you open them." },
    failed: { heading: "The payment did not complete", body: "Premium has not been added to your account. You can choose a plan again from Pricing." },
-   unconfirmed: { heading: "We have not confirmed a payment yet", body: "Confirmation can take a few minutes. Your account does not show Premium yet. You can check again, and nothing on this page changes your access." },
+   unconfirmed: { heading: "We have not confirmed a payment yet", body: "Confirmation can take a few minutes. Your account does not show Premium yet. You can check again, and nothing on this page changes your access. If it remains unconfirmed, email support@interviewnotes.io; never send card details." },
    inactive: { heading: "Premium is not active", body: "Your account does not currently have active Premium." },
    signIn: { heading: "Sign in to see your payment", body: "Your session has ended or you are signed out. Sign in to see whether Premium is active." },
    notFound: { heading: "We could not match this checkout", body: "This checkout is not linked to your account. If you signed in with a different account, sign in with the one you paid with." },

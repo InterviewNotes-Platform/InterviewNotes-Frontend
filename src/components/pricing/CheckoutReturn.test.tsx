@@ -70,6 +70,7 @@ describe("CheckoutReturn", () => {
       expect(getStatus).toHaveBeenCalled();
       expect(document.body.textContent).not.toMatch(/premium is active/i);
       expect(screen.getByRole("button", { name: "Check again" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Contact billing support" })).toHaveAttribute("href", "mailto:support@interviewnotes.io");
       expect(screen.getByRole("link", { name: "Back to Pricing" })).toHaveAttribute("href", "/pricing");
    });
 

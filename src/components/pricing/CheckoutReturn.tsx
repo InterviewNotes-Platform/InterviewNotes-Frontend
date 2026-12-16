@@ -106,6 +106,7 @@ export function CheckoutReturn({ apiUrl, sessionId, client: injected, pollInterv
             {(kind === "unconfirmed" || kind === "unavailable" || kind === "notFound") && (
                <Button type="button" onClick={() => setAttempt((count) => count + 1)} className="min-h-11 px-5">Check again</Button>
             )}
+            {kind === "unconfirmed" && <a href="mailto:support@interviewnotes.io" className="inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-4">Contact billing support</a>}
             {kind === "signIn" && <Link href="/login?redirect=%2Fpricing" className="inline-flex min-h-11 items-center rounded-md bg-primary px-5 text-sm font-medium text-primary-foreground">Sign in</Link>}
             {!checking && <Link href={PRICING_HREF} className="inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-4">Back to Pricing</Link>}
          </div>
