@@ -50,9 +50,12 @@ export function StoryMapView(props: Props) {
    const [creating, setCreating] = useState(draftExperienceId !== null);
    const [drafting, setDrafting] = useState(false);
    const storiesHeading = useRef<HTMLHeadingElement>(null);
+   const draftButton = useRef<HTMLButtonElement>(null);
+   const newStoryButton = useRef<HTMLButtonElement>(null);
+   const focusSoon = (element: HTMLElement | null) => requestAnimationFrame(() => element?.focus());
    const clearFilter = () => {
       onClearFilter();
-      requestAnimationFrame(() => storiesHeading.current?.focus());
+      focusSoon(storiesHeading.current);
    };
    const stories = filter
       ? graph.stories.filter((s) => mappingsOf(graph, s.id).some((m) => m.framework === filter.framework && m.competency_id === filter.id))
@@ -65,10 +68,10 @@ export function StoryMapView(props: Props) {
             <div className="flex flex-wrap items-center justify-between gap-2">
                <h3 ref={storiesHeading} tabIndex={-1} className="text-h4 font-semibold outline-none">Stories</h3>
                <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="outline" onClick={() => setDrafting(true)}>
+                  <Button ref={draftButton} size="sm" variant="outline" onClick={() => setDrafting(true)}>
                      Draft with AI
                   </Button>
-                  <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
+                  <Button ref={newStoryButton} size="sm" variant="outline" onClick={() => setCreating(true)}>
                      New story
                   </Button>
                </div>
@@ -120,7 +123,10 @@ export function StoryMapView(props: Props) {
                   graph={graph}
                   client={props.client}
                   actions={props.actions}
-                  onCancel={() => setDrafting(false)}
+                  onCancel={() => {
+                     setDrafting(false);
+                     focusSoon(draftButton.current);
+                  }}
                   onCreated={(id) => {
                      setDrafting(false);
                      onSelect(id);
@@ -130,7 +136,10 @@ export function StoryMapView(props: Props) {
             {creating ? (
                <NewStory
                   {...props}
-                  onCancel={() => setCreating(false)}
+                  onCancel={() => {
+                     setCreating(false);
+                     focusSoon(newStoryButton.current);
+                  }}
                   onCreated={(id) => {
                      setCreating(false);
                      onSelect(id);

@@ -153,6 +153,21 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await vi.waitFor(() => expect(screen.getByRole("heading", { name: "Stories" })).toHaveFocus());
    });
 
+   it("returns focus when cancelling inline story creation or AI drafting", async () => {
+      mount(sampleGraph());
+      await click(await screen.findByRole("tab", { name: "Story map" }));
+
+      await click(await screen.findByRole("button", { name: "New story" }));
+      expect(screen.getByRole("form", { name: "New story" })).toBeInTheDocument();
+      await click(screen.getByRole("button", { name: "Cancel" }));
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "New story" })).toHaveFocus());
+
+      await click(screen.getByRole("button", { name: "Draft with AI" }));
+      expect(await screen.findByRole("heading", { name: "Draft a story with AI" })).toBeInTheDocument();
+      await click(screen.getByRole("button", { name: "Cancel" }));
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Draft with AI" })).toHaveFocus());
+   });
+
    it("opens a counting Evidence Grid cell, corrects a pinned fact, and excludes it until reviewed", async () => {
       const api = mount(sampleGraph());
       const grid = await screen.findByRole("tab", { name: /Evidence Grid/ });
