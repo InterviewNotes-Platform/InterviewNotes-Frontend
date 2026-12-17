@@ -13,7 +13,7 @@ const primary = (page: Page) => banner(page).getByRole("navigation", { name: "Pr
 const noHorizontalOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 
 test.describe("security response contract", () => {
-   test("sends baseline protections and report-only CSP on HTML, prefetch/RSC, static assets and practice pages", async ({ request }) => {
+   test("sends baseline protections on every response and report-only CSP on HTML and prefetch/RSC", async ({ request }) => {
       const response = await request.get("/login");
       expect(response.status()).toBe(200);
       for (const headers of [response.headers()]) {
@@ -37,7 +37,11 @@ test.describe("security response contract", () => {
       expect(script, "the production HTML names a static script").toBeTruthy();
       const asset = await request.get(script!);
       expect(asset.status()).toBe(200);
+      expect(asset.headers()["strict-transport-security"]).toBe("max-age=31536000");
+      expect(asset.headers()["x-content-type-options"]).toBe("nosniff");
       expect(asset.headers()["x-frame-options"]).toBe("DENY");
+      expect(asset.headers()["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+      expect(asset.headers()["permissions-policy"]).toContain("microphone=()");
       expect(asset.headers()["cache-control"]).toContain("immutable");
 
       const prefetch = await request.get("/login", { headers: { RSC: "1", "Next-Router-Prefetch": "1" } });
