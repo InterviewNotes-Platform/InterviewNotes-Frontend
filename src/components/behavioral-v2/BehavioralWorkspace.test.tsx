@@ -141,6 +141,18 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(screen.getByText(/1 covered · 0 thin · 13 gaps/)).toBeInTheDocument();
    });
 
+   it("keeps keyboard focus in Story map when clearing a competency filter", async () => {
+      mount(sampleGraph());
+      await click(await screen.findByRole("tab", { name: "Evidence Grid" }));
+      await click(screen.getByRole("button", { name: "Find stories for Navigating ambiguity" }));
+      expect(await screen.findByText("No story is mapped here yet.")).toBeInTheDocument();
+
+      await click(screen.getByRole("button", { name: "Show all" }));
+
+      expect(screen.queryByText("No story is mapped here yet.")).not.toBeInTheDocument();
+      await vi.waitFor(() => expect(screen.getByRole("heading", { name: "Stories" })).toHaveFocus());
+   });
+
    it("opens a counting Evidence Grid cell, corrects a pinned fact, and excludes it until reviewed", async () => {
       const api = mount(sampleGraph());
       const grid = await screen.findByRole("tab", { name: /Evidence Grid/ });

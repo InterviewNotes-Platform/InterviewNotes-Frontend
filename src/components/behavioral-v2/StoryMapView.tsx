@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { StoryFields } from "@/components/prepare/stories/StoryFields";
 import { changesOf, createBodyOf, draftOf, emptyDraft, problemsOf, type StoryDraft } from "@/components/prepare/stories/storyDraft";
 import { Badge } from "@/components/ui/badge";
@@ -49,6 +49,11 @@ export function StoryMapView(props: Props) {
    const { graph, selectedId, onSelect, filter, onClearFilter, draftExperienceId } = props;
    const [creating, setCreating] = useState(draftExperienceId !== null);
    const [drafting, setDrafting] = useState(false);
+   const storiesHeading = useRef<HTMLHeadingElement>(null);
+   const clearFilter = () => {
+      onClearFilter();
+      requestAnimationFrame(() => storiesHeading.current?.focus());
+   };
    const stories = filter
       ? graph.stories.filter((s) => mappingsOf(graph, s.id).some((m) => m.framework === filter.framework && m.competency_id === filter.id))
       : graph.stories;
@@ -58,7 +63,7 @@ export function StoryMapView(props: Props) {
       <div className="grid gap-6 lg:grid-cols-[minmax(16rem,22rem)_1fr]">
          <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-               <h3 className="text-h4 font-semibold">Stories</h3>
+               <h3 ref={storiesHeading} tabIndex={-1} className="text-h4 font-semibold outline-none">Stories</h3>
                <div className="flex flex-wrap gap-2">
                   <Button size="sm" variant="outline" onClick={() => setDrafting(true)}>
                      Draft with AI
@@ -71,7 +76,7 @@ export function StoryMapView(props: Props) {
             {filter ? (
                <p className="flex flex-wrap items-center gap-2 text-sm">
                   Mapped to <strong>{filter.label}</strong>
-                  <Button size="sm" variant="link" className="px-0" onClick={onClearFilter}>
+                  <Button size="sm" variant="link" className="px-0" onClick={clearFilter}>
                      Show all
                   </Button>
                </p>
