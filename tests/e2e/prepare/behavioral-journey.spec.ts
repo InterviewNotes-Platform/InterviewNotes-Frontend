@@ -69,6 +69,10 @@ test("a learner completes the Behavioral preparation journey from Prepare", asyn
    await expect(page.getByText("No story is mapped here yet.")).toBeVisible();
    await page.getByRole("button", { name: "Show all" }).press("Enter");
    await expect(page.getByRole("heading", { name: "Stories" })).toBeFocused();
+   await page.getByRole("button", { name: "New story" }).press("Enter");
+   await expect(page.getByRole("heading", { name: "New story" })).toBeVisible();
+   await page.getByRole("button", { name: "Cancel" }).press("Enter");
+   await expect(page.getByRole("button", { name: "New story" })).toBeFocused();
    await page.getByRole("tab", { name: "Evidence Grid" }).click();
    await page.getByLabel(/^Job description/).fill("You will own production service migrations, partner across cross-functional teams, and mentor engineers.");
    await page.getByRole("button", { name: "Check fit" }).click();
@@ -89,7 +93,7 @@ test("a learner completes the Behavioral preparation journey from Prepare", asyn
    await page.getByRole("tab", { name: "Room" }).click();
    await page.getByLabel(/^Company plan/).selectOption({ label: "Acme — Senior backend engineer" });
    await page.getByRole("button", { name: "Start session" }).click();
-   await expect(page.getByRole("heading", { name: "Text mock session" })).toBeVisible();
+   await expect(page.getByRole("heading", { name: "Text mock session", exact: true })).toBeVisible();
    await page.getByLabel(/^Prompt shown to you/).fill("Tell me about a time you owned a migration.");
    await page.getByLabel(/^Your answer/).fill("At Northwind the billing migration was behind schedule. I owned the cutover plan and partnered with payments. Delivery improved by 40% after launch.");
    await expect(page).toHaveURL(/practice_session=/);
