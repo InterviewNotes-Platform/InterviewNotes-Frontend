@@ -627,7 +627,7 @@ test.describe("themes", () => {
       await page.goto(route);
       await expect(page.locator("html")).not.toHaveClass(/dark/);
       await page.getByRole("banner").getByRole("button", { name: "Toggle theme" }).click();
-      await page.getByRole("menuitem", { name: "Dark" }).click();
+      await page.getByRole("menuitemradio", { name: "Dark" }).click();
       await expect(page.locator("html")).toHaveClass(/dark/);
       // P8-T26: the reader's dark paper
       await expect(page.locator("body")).toHaveCSS("background-color", "rgb(26, 22, 18)");
