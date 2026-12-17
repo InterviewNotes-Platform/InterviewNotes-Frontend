@@ -93,7 +93,7 @@ test("a learner completes the Behavioral preparation journey from Prepare", asyn
    await page.getByRole("tab", { name: "Room" }).click();
    await page.getByLabel(/^Company plan/).selectOption({ label: "Acme — Senior backend engineer" });
    await page.getByRole("button", { name: "Start session" }).click();
-   await expect(page.getByRole("heading", { name: "Text mock session" })).toBeVisible();
+   await expect(page.getByRole("heading", { name: "Text mock session", exact: true })).toBeVisible();
    await page.getByLabel(/^Prompt shown to you/).fill("Tell me about a time you owned a migration.");
    await page.getByLabel(/^Your answer/).fill("At Northwind the billing migration was behind schedule. I owned the cutover plan and partnered with payments. Delivery improved by 40% after launch.");
    await expect(page).toHaveURL(/practice_session=/);
