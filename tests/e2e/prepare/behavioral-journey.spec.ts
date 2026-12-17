@@ -69,6 +69,10 @@ test("a learner completes the Behavioral preparation journey from Prepare", asyn
    await expect(page.getByText("No story is mapped here yet.")).toBeVisible();
    await page.getByRole("button", { name: "Show all" }).press("Enter");
    await expect(page.getByRole("heading", { name: "Stories" })).toBeFocused();
+   await page.getByRole("button", { name: "New story" }).press("Enter");
+   await expect(page.getByRole("heading", { name: "New story" })).toBeVisible();
+   await page.getByRole("button", { name: "Cancel" }).press("Enter");
+   await expect(page.getByRole("button", { name: "New story" })).toBeFocused();
    await page.getByRole("tab", { name: "Evidence Grid" }).click();
    await page.getByLabel(/^Job description/).fill("You will own production service migrations, partner across cross-functional teams, and mentor engineers.");
    await page.getByRole("button", { name: "Check fit" }).click();
