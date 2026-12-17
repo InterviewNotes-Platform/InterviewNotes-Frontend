@@ -38,7 +38,7 @@ test.describe("security response contract", () => {
       const asset = await request.get(script!);
       expect(asset.status()).toBe(200);
       expect(asset.headers()["x-frame-options"]).toBe("DENY");
-      expect(asset.headers()["content-security-policy-report-only"]).toContain("script-src 'self' 'unsafe-inline'");
+      expect(asset.headers()["cache-control"]).toContain("immutable");
 
       const prefetch = await request.get("/login", { headers: { RSC: "1", "Next-Router-Prefetch": "1" } });
       expect(prefetch.headers()["x-content-type-options"]).toBe("nosniff");

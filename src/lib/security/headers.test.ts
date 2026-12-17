@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { contentSecurityPolicyReportOnly, securityHeaderEntries } from "./headers";
 
@@ -39,4 +41,17 @@ describe("security header contract", () => {
       expect(remoteHttp).toContain("connect-src 'self'");
       expect(remoteHttp).not.toContain("http://api.example.test");
    });
+
+   it("keeps Netlify backing-store static assets on the same baseline without overriding their immutable cache", () => {
+      const netlify = readFileSync(join(process.cwd(), "netlify.toml"), "utf8");
+      const staticRule = netlify.match(/\[\[headers\]\]\s+for = "\/_next\/static\/\*"[\s\S]*?(?=\n\[\[|$)/)?.[0] ?? "";
+      expect(staticRule).toContain('Strict-Transport-Security = "max-age=31536000"');
+      expect(staticRule).toContain('X-Content-Type-Options = "nosniff"');
+      expect(staticRule).toContain('X-Frame-Options = "DENY"');
+      expect(staticRule).toContain('Referrer-Policy = "strict-origin-when-cross-origin"');
+      expect(staticRule).toContain('microphone=()');
+      expect(staticRule).not.toContain("Cache-Control");
+      expect(staticRule).not.toContain("Content-Security-Policy");
+   });
+
 });
