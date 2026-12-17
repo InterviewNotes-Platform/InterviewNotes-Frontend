@@ -14,7 +14,8 @@ describe("no shared caching of practice pages (P9-R-PRV-06, P9-AC-09.2)", () => 
 
    it("leaves the Problem index and the reader's headers alone", async () => {
       const rules = await nextConfig.headers!();
-      expect(rules.map((rule) => rule.source).sort()).toEqual(["/practice/attempts/:path*", "/practice/history"]);
+      expect(rules.map((rule) => rule.source).sort()).toEqual(["/:path*", "/practice/attempts/:path*", "/practice/history"]);
+      expect(rules.find((rule) => rule.source === "/:path*")?.headers.some(({ key }) => key === "Cache-Control")).toBe(false);
    });
 
    it("fetches with no-store, sends no cookie, and keeps no browser or Next cache of an answer", () => {

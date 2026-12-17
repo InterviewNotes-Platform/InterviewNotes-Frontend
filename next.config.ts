@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { compatibilityRedirects } from "./src/lib/legacy-redirects";
+import { securityHeaderEntries } from "./src/lib/security/headers";
 
 const nextConfig: NextConfig = {
   // Unset everywhere but the e2e suite, which builds a preview next to the production build.
@@ -9,6 +10,7 @@ const nextConfig: NextConfig = {
   // Practice pages are per learner (P9-R-PRV-06): no shared cache, CDN or browser history cache may keep them. They carry no learner text
   // (the browser fills them from the API), so this is the second lock, not the only one.
   headers: async () => [
+    { source: "/:path*", headers: securityHeaderEntries() },
     { source: "/practice/attempts/:path*", headers: [{ key: "Cache-Control", value: "private, no-store" }] },
     { source: "/practice/history", headers: [{ key: "Cache-Control", value: "private, no-store" }] },
   ],
