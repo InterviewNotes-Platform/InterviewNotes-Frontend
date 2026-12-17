@@ -36,6 +36,8 @@ test.describe("a catalog page while the API is starting (production mode)", () =
             expect(response.headers()["retry-after"]).toBe("15");
             expect(response.headers()["cache-control"]).toBe("private, no-store");
             expect(response.headers()["x-robots-tag"]).toBe("noindex, nofollow");
+            expect(response.headers()["x-frame-options"]).toBe("DENY");
+            expect(response.headers()["content-security-policy-report-only"]).toContain("object-src 'none'");
             const html = await response.text();
             expect(html).toContain(HEADING);
             expect(html).not.toContain(title);

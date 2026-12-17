@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { getSupabaseEnv, hasSupabaseEnv } from '@/lib/supabase/env'
 import { coldStartGate } from '@/lib/coldStart'
+import { applySecurityHeaders } from '@/lib/security/headers'
 
 export async function proxy(request: NextRequest) {
   const starting = await coldStartGate(request.method, request.nextUrl.pathname, {
@@ -10,10 +11,10 @@ export async function proxy(request: NextRequest) {
     API_WAKE_FRESH_MS: process.env.API_WAKE_FRESH_MS,
   // Proxy never sees the `rsc` header (Next strips Flight headers), so an in-app fetch is told apart by Sec-Fetch-Dest.
   }, request.headers.get('sec-fetch-dest') === 'empty')
-  if (starting) return starting
+  if (starting) return applySecurityHeaders(starting)
 
   if (!hasSupabaseEnv()) {
-    return NextResponse.next({ request })
+    return applySecurityHeaders(NextResponse.next({ request }))
   }
   const { url, anonKey } = getSupabaseEnv()
 
@@ -43,7 +44,7 @@ export async function proxy(request: NextRequest) {
   // against the cached JWKS; symmetric-key projects fall back to the Auth server.
   await supabase.auth.getClaims()
 
-  return supabaseResponse
+  return applySecurityHeaders(supabaseResponse)
 }
 
 export const config = {

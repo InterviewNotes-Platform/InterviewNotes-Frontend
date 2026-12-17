@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { canonical, expect, FAKE_AUTH_ORIGIN, legacyCourse, test, track } from "./catalog/harness";
+import { BILLING_API_ORIGIN, canonical, expect, FAKE_API_ORIGIN, FAKE_AUTH_ORIGIN, legacyCourse, test, track } from "./catalog/harness";
 
 // P2-T2 application shell: structure, active area, skip link, account states, mobile menu and legacy reachability.
 const [freeChapter] = legacyCourse.chapters;
@@ -11,6 +11,45 @@ const HREFS = ["/tracks", "/knowledge", "/pricing", "/#faq"];
 const banner = (page: Page) => page.getByRole("banner");
 const primary = (page: Page) => banner(page).getByRole("navigation", { name: "Primary" });
 const noHorizontalOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+
+test.describe("security response contract", () => {
+   test("sends baseline protections and report-only CSP on HTML, prefetch/RSC, static assets and practice pages", async ({ request }) => {
+      const response = await request.get("/login");
+      expect(response.status()).toBe(200);
+      for (const headers of [response.headers()]) {
+         expect(headers["strict-transport-security"]).toBe("max-age=31536000");
+         expect(headers["x-content-type-options"]).toBe("nosniff");
+         expect(headers["x-frame-options"]).toBe("DENY");
+         expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+         expect(headers["permissions-policy"]).toContain("microphone=()");
+         expect(headers["content-security-policy"]).toBeUndefined();
+         expect(headers["content-security-policy-report-only"]).toContain("default-src 'self'");
+      }
+
+      const csp = response.headers()["content-security-policy-report-only"];
+      expect(csp).toContain(`connect-src 'self' ${FAKE_AUTH_ORIGIN} ${BILLING_API_ORIGIN}`);
+      expect(csp).not.toContain(FAKE_API_ORIGIN);
+      expect(csp).toContain("object-src 'none'");
+      expect(csp).toContain("frame-ancestors 'none'");
+
+      const html = await response.text();
+      const script = html.match(/src="(\/_next\/static\/[^"?]+\.js)/)?.[1];
+      expect(script, "the production HTML names a static script").toBeTruthy();
+      const asset = await request.get(script!);
+      expect(asset.status()).toBe(200);
+      expect(asset.headers()["x-frame-options"]).toBe("DENY");
+      expect(asset.headers()["content-security-policy-report-only"]).toContain("script-src 'self' 'unsafe-inline'");
+
+      const prefetch = await request.get("/login", { headers: { RSC: "1", "Next-Router-Prefetch": "1" } });
+      expect(prefetch.headers()["x-content-type-options"]).toBe("nosniff");
+      expect(prefetch.headers()["content-security-policy-report-only"]).toContain("connect-src");
+
+      const practice = await request.get("/practice/history");
+      expect(practice.headers()["cache-control"]).toBe("private, no-store");
+      expect(practice.headers()["x-frame-options"]).toBe("DENY");
+   });
+});
+
 const focusedName = (page: Page) =>
    page.evaluate(() => {
       const element = document.activeElement as HTMLElement;
