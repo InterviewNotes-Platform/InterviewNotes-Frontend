@@ -51,6 +51,7 @@ export function RecallView({ graph, client, actions }: Props) {
    const removeCardButton = useRef<HTMLButtonElement>(null);
    const resetRehearsalButton = useRef<HTMLButtonElement>(null);
    const cancelConfirmButton = useRef<HTMLButtonElement>(null);
+   const recallHeading = useRef<HTMLHeadingElement>(null);
 
    const reload = async () => {
       const result = await client.listRecallCards();
@@ -149,6 +150,7 @@ export function RecallView({ graph, client, actions }: Props) {
          setConfirming(null);
          setRevealed(false);
          await reload();
+         focusSoon(() => recallHeading.current);
       }
    };
 
@@ -168,7 +170,7 @@ export function RecallView({ graph, client, actions }: Props) {
          <section className={`${PANEL} space-y-4`} aria-labelledby="bv2-recall-add">
             <div className="space-y-1">
                <div className="flex flex-wrap items-center gap-2">
-                  <h3 id="bv2-recall-add" className="text-h4 font-semibold">
+                  <h3 id="bv2-recall-add" ref={recallHeading} tabIndex={-1} className="text-h4 font-semibold outline-none">
                      Recall practice
                   </h3>
                   <PremiumBadge />

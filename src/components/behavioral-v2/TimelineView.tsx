@@ -33,14 +33,15 @@ type Props = {
 /** Career Timeline: the long-lived memory. Experiences newest first; each holds its facts, its stories and its capture. */
 export function TimelineView({ graph, client, actions, importEnabled = false, startExperience = false, focusExperienceId, onOpenStory, onStartStory }: Props) {
    const experiences = timeline(graph);
+   const addExperienceButton = useRef<HTMLButtonElement>(null);
    return (
       <div className="space-y-6">
-         <ExperienceForm client={client} actions={actions} initiallyOpen={startExperience} />
+         <ExperienceForm client={client} actions={actions} initiallyOpen={startExperience} launcherRef={addExperienceButton} />
          {experiences.length === 0 ? (
             <p className={PANEL}>No experiences yet. Add a role or project above; facts and stories hang off it.</p>
          ) : (
             <ol className="space-y-4" aria-label="Career timeline, newest first">
-               {experiences.map((experience) => (
+               {experiences.map((experience, index) => (
                   <ExperienceCard
                      key={`${experience.id}-${experience.version}`}
                      experience={experience}
@@ -49,6 +50,10 @@ export function TimelineView({ graph, client, actions, importEnabled = false, st
                      actions={actions}
                      focused={focusExperienceId === experience.id}
                      importEnabled={importEnabled}
+                     deleteFocus={() => {
+                        const neighbor = experiences[index + 1] ?? experiences[index - 1];
+                        return (neighbor ? document.getElementById(`exp-${neighbor.id}-card`) : null) ?? document.getElementById("bv2-add-experience-form") ?? addExperienceButton.current;
+                     }}
                      onOpenStory={onOpenStory}
                      onStartStory={onStartStory}
                   />
@@ -59,9 +64,24 @@ export function TimelineView({ graph, client, actions, importEnabled = false, st
    );
 }
 
-function ExperienceForm({ client, actions, existing, initiallyOpen = false, onDone }: { client: BehavioralClient; actions: GraphActions; existing?: Experience; initiallyOpen?: boolean; onDone?: () => void }) {
+function ExperienceForm({
+   client,
+   actions,
+   existing,
+   initiallyOpen = false,
+   launcherRef,
+   onDone,
+}: {
+   client: BehavioralClient;
+   actions: GraphActions;
+   existing?: Experience;
+   initiallyOpen?: boolean;
+   launcherRef?: { current: HTMLButtonElement | null };
+   onDone?: () => void;
+}) {
    const [open, setOpen] = useState(Boolean(existing) || initiallyOpen);
-   const launcher = useRef<HTMLButtonElement>(null);
+   const ownLauncher = useRef<HTMLButtonElement>(null);
+   const launcher = launcherRef ?? ownLauncher;
    const titleInput = useRef<HTMLInputElement>(null);
    const [kind, setKind] = useState<ExperienceKind>(existing?.kind ?? "role");
    const [title, setTitle] = useState(existing?.title ?? "");
@@ -111,7 +131,9 @@ function ExperienceForm({ client, actions, existing, initiallyOpen = false, onDo
 
    return (
       <form
-         className={existing ? "space-y-4" : `${PANEL} space-y-4`}
+         id={existing ? undefined : "bv2-add-experience-form"}
+         tabIndex={existing ? undefined : -1}
+         className={existing ? "space-y-4" : `${PANEL} space-y-4 outline-none`}
          aria-label={existing ? `Edit ${existing.title}` : "Add an experience"}
          onSubmit={(event) => {
             event.preventDefault();
@@ -174,9 +196,10 @@ function ExperienceCard({
    actions,
    importEnabled = false,
    focused,
+   deleteFocus,
    onOpenStory,
    onStartStory,
-}: Omit<Props, "focusExperienceId"> & { experience: Experience; focused: boolean }) {
+}: Omit<Props, "focusExperienceId"> & { experience: Experience; focused: boolean; deleteFocus: () => HTMLElement | null }) {
    const [editing, setEditing] = useState(false);
    const [confirmDelete, setConfirmDelete] = useState(false);
    const editButton = useRef<HTMLButtonElement>(null);
@@ -195,7 +218,7 @@ function ExperienceCard({
          id={headingId + "-card"}
          tabIndex={-1}
          aria-labelledby={headingId}
-         className={`${PANEL} space-y-4 outline-none ${focused ? "ring-[3px] ring-ring/50" : ""}`}
+         className={`${PANEL} space-y-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 ${focused ? "ring-[3px] ring-ring/50" : ""}`}
       >
          <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
@@ -288,7 +311,10 @@ function ExperienceCard({
                      size="sm"
                      variant="destructive"
                      disabled={actions.busy}
-                     onClick={() => void actions.run(() => client.deleteExperience(experience.id), "Experience deleted.")}
+                     onClick={async () => {
+                        const result = await actions.run(() => client.deleteExperience(experience.id), "Experience deleted.");
+                        if (result.status === "ok") focusSoon(deleteFocus);
+                     }}
                   >
                      Delete
                   </Button>

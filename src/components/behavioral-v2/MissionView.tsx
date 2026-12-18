@@ -35,6 +35,7 @@ const ACTION_LABEL = { capture_story: "Capture a story", strengthen: "Strengthen
 /** Company plans: a small list of targets, each with deterministic coverage, next steps and a printable prep sheet. */
 export function MissionView({ graph, client, actions, competencies, onOpenStory, onOpenStories }: Props) {
    const [selectedId, setSelectedId] = useState<string | null>(null);
+   const addMissionButton = useRef<HTMLButtonElement>(null);
    const selected = graph.missions.find((mission) => mission.id === selectedId) ?? null;
    const ordered = useMemo(
       () =>
@@ -55,12 +56,13 @@ export function MissionView({ graph, client, actions, competencies, onOpenStory,
                actions={actions}
                competencies={competencies}
                onBack={() => setSelectedId(null)}
+               deleteFocus={addMissionButton}
                onOpenStory={onOpenStory}
                onOpenStories={onOpenStories}
             />
          ) : (
             <>
-               <MissionForm client={client} actions={actions} competencies={competencies} onCreated={setSelectedId} />
+               <MissionForm client={client} actions={actions} competencies={competencies} launcherRef={addMissionButton} onCreated={setSelectedId} />
                {ordered.length === 0 ? (
                   <div className={`${PANEL} space-y-2`}>
                      <h3 className="text-h4 font-semibold">No company plans yet</h3>
@@ -131,6 +133,7 @@ function MissionForm({
    actions,
    competencies,
    existing,
+   launcherRef,
    onCreated,
    onDone,
 }: {
@@ -138,11 +141,13 @@ function MissionForm({
    actions: GraphActions;
    competencies: readonly Competency[];
    existing?: Mission;
+   launcherRef?: { current: HTMLButtonElement | null };
    onCreated?: (id: string) => void;
    onDone?: () => void;
 }) {
    const [open, setOpen] = useState(Boolean(existing));
-   const launcher = useRef<HTMLButtonElement>(null);
+   const ownLauncher = useRef<HTMLButtonElement>(null);
+   const launcher = launcherRef ?? ownLauncher;
    const companyInput = useRef<HTMLInputElement>(null);
    const [company, setCompany] = useState(existing?.company ?? "");
    const [role, setRole] = useState(existing?.role ?? "");
@@ -345,9 +350,10 @@ function MissionDetailPanel({
    actions,
    competencies,
    onBack,
+   deleteFocus,
    onOpenStory,
    onOpenStories,
-}: Props & { mission: Mission; onBack: () => void }) {
+}: Props & { mission: Mission; onBack: () => void; deleteFocus: { current: HTMLElement | null } }) {
    const [includeConfidential, setIncludeConfidential] = useState(false);
    const [read, setRead] = useState<{ key: string; detail?: MissionDetail; error?: string } | null>(null);
    const [editing, setEditing] = useState(false);
@@ -382,7 +388,10 @@ function MissionDetailPanel({
 
    const remove = async () => {
       const result = await actions.run(() => client.deleteMission(mission.id), "Company plan deleted. Stories and facts stay in your workspace.");
-      if (result.status === "ok") onBack();
+      if (result.status === "ok") {
+         onBack();
+         focusSoon(() => deleteFocus.current);
+      }
    };
 
    return (
