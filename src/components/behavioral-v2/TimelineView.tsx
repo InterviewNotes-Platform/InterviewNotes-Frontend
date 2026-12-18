@@ -15,7 +15,7 @@ import { FactRow } from "./FactRow";
 import { consentOutcomeMessage, useBehavioralConsent } from "./BehavioralConsentContext";
 import { PremiumBadge, PricingLink } from "./PremiumGate";
 import type { GraphActions } from "./useBehavioralGraph";
-import { CLAIM_KIND_LABEL, EXPERIENCE_KIND_LABEL, PANEL, SELECT, focusSoon, monthLabel } from "./ui";
+import { CLAIM_KIND_LABEL, EXPERIENCE_KIND_LABEL, FOCUS_VISIBLE_RING, PANEL, SELECT, focusSoon, monthLabel } from "./ui";
 
 type Props = {
    graph: Graph;
@@ -133,7 +133,7 @@ function ExperienceForm({
       <form
          id={existing ? undefined : "bv2-add-experience-form"}
          tabIndex={existing ? undefined : -1}
-         className={existing ? "space-y-4" : `${PANEL} space-y-4 outline-none`}
+         className={existing ? "space-y-4" : `${PANEL} space-y-4 ${FOCUS_VISIBLE_RING}`}
          aria-label={existing ? `Edit ${existing.title}` : "Add an experience"}
          onSubmit={(event) => {
             event.preventDefault();

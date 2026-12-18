@@ -9,7 +9,7 @@ import { aiFailureMessage, type MockDebriefResult } from "@/lib/behavioral-v2/ai
 import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import type { Graph, PracticeSession, PracticeTurn, QuestionOption } from "@/lib/behavioral-v2/types";
 import { cn } from "@/lib/utils";
-import { CLAIM_KIND_LABEL, PANEL, SELECT, failureText, focusSoon } from "./ui";
+import { CLAIM_KIND_LABEL, FOCUS_VISIBLE_RING, PANEL, SELECT, failureText, focusSoon } from "./ui";
 import { consentOutcomeMessage, useBehavioralConsent } from "./BehavioralConsentContext";
 import { PremiumBadge, PremiumLockedPanel, PricingLink } from "./PremiumGate";
 import { VoiceRecorder } from "./VoiceRecorder";
@@ -131,7 +131,7 @@ export function PracticeView({ graph, client, actions, questions, voiceEnabled =
          <section className={`${PANEL} space-y-4 lg:col-start-2 lg:row-start-1`} aria-labelledby="bv2-practice-start">
             <div className="space-y-1">
                <div className="flex flex-wrap items-center gap-2">
-                  <h3 id="bv2-practice-start" ref={startHeading} tabIndex={-1} className="text-h4 font-semibold outline-none">
+                  <h3 id="bv2-practice-start" ref={startHeading} tabIndex={-1} className={`rounded-sm text-h4 font-semibold ${FOCUS_VISIBLE_RING}`}>
                      Start a mock session
                   </h3>
                   <PremiumBadge />
@@ -419,7 +419,7 @@ function SessionDetail({
          <section className={`${PANEL} space-y-4`} aria-labelledby="bv2-practice-detail">
             <div className="flex flex-wrap items-start justify-between gap-3">
                <div className="space-y-1">
-                  <h3 id="bv2-practice-detail" ref={sessionHeading} tabIndex={-1} className="text-h4 font-semibold outline-none">
+                  <h3 id="bv2-practice-detail" ref={sessionHeading} tabIndex={-1} className={`rounded-sm text-h4 font-semibold ${FOCUS_VISIBLE_RING}`}>
                      {session.mode === "voice" ? (voiceEnabled ? "Voice mock session" : "Saved practice transcript") : "Text mock session"}
                   </h3>
                   <p className="text-muted-foreground text-sm">{missionLabel(graph, session.mission_id)}</p>

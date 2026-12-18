@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { aiFailureMessage, type CaptureResult } from "@/lib/behavioral-v2/ai";
 import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import type { CheckInState, Graph } from "@/lib/behavioral-v2/types";
-import { CLAIM_KIND_LABEL, dateLabel, failureText, PANEL, SELECT, focusSoon } from "./ui";
+import { CLAIM_KIND_LABEL, dateLabel, failureText, FOCUS_VISIBLE_RING, PANEL, SELECT, focusSoon } from "./ui";
 import { consentOutcomeMessage, useBehavioralConsent } from "./BehavioralConsentContext";
 import { PremiumBadge, PremiumLockedPanel, PricingLink } from "./PremiumGate";
 import type { GraphActions } from "./useBehavioralGraph";
@@ -266,7 +266,7 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
          <section className={`${PANEL} mx-auto max-w-2xl space-y-4`} aria-labelledby="bv2-checkin-setup">
             <div className="space-y-1">
                <div className="flex flex-wrap items-center gap-2">
-                  <h3 id="bv2-checkin-setup" ref={checkinHeading} tabIndex={-1} className="text-h4 font-semibold outline-none">
+                  <h3 id="bv2-checkin-setup" ref={checkinHeading} tabIndex={-1} className={`rounded-sm text-h4 font-semibold ${FOCUS_VISIBLE_RING}`}>
                      Weekly check-in
                   </h3>
                   <PremiumBadge />
@@ -297,7 +297,7 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
             <div className="flex flex-wrap items-start justify-between gap-3">
                <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                     <h3 id="bv2-checkin-main" ref={checkinHeading} tabIndex={-1} className="text-h4 font-semibold outline-none">
+                     <h3 id="bv2-checkin-main" ref={checkinHeading} tabIndex={-1} className={`rounded-sm text-h4 font-semibold ${FOCUS_VISIBLE_RING}`}>
                         Weekly check-in
                      </h3>
                      <PremiumBadge />

@@ -26,7 +26,7 @@ import { cn } from "@/lib/utils";
 import { AiError, aiContextOf, Missing, StoryDraftAssist, useMappingAssist } from "./AiAssist";
 import { FactRow } from "./FactRow";
 import type { GraphActions } from "./useBehavioralGraph";
-import { PANEL, SELECT, focusSoon } from "./ui";
+import { FOCUS_VISIBLE_RING, PANEL, SELECT, focusSoon } from "./ui";
 
 type Props = {
    graph: Graph;
@@ -65,7 +65,7 @@ export function StoryMapView(props: Props) {
       <div className="grid gap-6 lg:grid-cols-[minmax(16rem,22rem)_1fr]">
          <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-               <h3 ref={storiesHeading} tabIndex={-1} className="text-h4 font-semibold outline-none">Stories</h3>
+               <h3 ref={storiesHeading} tabIndex={-1} className={`rounded-sm text-h4 font-semibold ${FOCUS_VISIBLE_RING}`}>Stories</h3>
                <div className="flex flex-wrap gap-2">
                   <Button ref={draftButton} size="sm" variant="outline" onClick={() => setDrafting(true)}>
                      Draft with AI
@@ -221,7 +221,7 @@ function StoryDetail({ story, graph, client, actions, competencies, questions, q
    return (
       <article aria-labelledby={heading} className="space-y-6">
          <header className="space-y-1">
-            <h3 id={heading} ref={storyHeading} tabIndex={-1} className="text-h3 font-semibold break-words outline-none">
+            <h3 id={heading} ref={storyHeading} tabIndex={-1} className={`rounded-sm text-h3 font-semibold break-words ${FOCUS_VISIBLE_RING}`}>
                {story.title}
             </h3>
             <p className="text-muted-foreground text-sm">
@@ -265,7 +265,7 @@ function StoryDetail({ story, graph, client, actions, competencies, questions, q
 
          <section aria-labelledby={`${heading}-evidence`} className={`${PANEL} space-y-3`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-               <h4 id={`${heading}-evidence`} ref={evidenceHeading} tabIndex={-1} className="font-semibold outline-none">
+               <h4 id={`${heading}-evidence`} ref={evidenceHeading} tabIndex={-1} className={`rounded-sm font-semibold ${FOCUS_VISIBLE_RING}`}>
                   Evidence
                </h4>
                <Badge variant={gaps.length || isStale(graph, story.id) ? "outline" : "default"}>{isStale(graph, story.id) ? "Needs review" : gaps.length ? "Needs evidence" : "Grounded"}</Badge>
@@ -420,7 +420,7 @@ function Mappings({ story, graph, client, actions, competencies }: Pick<Props, "
 
    return (
       <section aria-labelledby={heading} className={`${PANEL} space-y-3`}>
-         <h4 id={heading} ref={headingRef} tabIndex={-1} className="font-semibold outline-none">
+         <h4 id={heading} ref={headingRef} tabIndex={-1} className={`rounded-sm font-semibold ${FOCUS_VISIBLE_RING}`}>
             Competencies
          </h4>
          <p className="text-muted-foreground text-sm">Only accepted mappings on grounded stories count toward readiness.</p>
@@ -594,7 +594,7 @@ function Questions({
 
    return (
       <section aria-labelledby={heading} className={`${PANEL} space-y-3`}>
-         <h4 id={heading} ref={headingRef} tabIndex={-1} className="font-semibold outline-none">
+         <h4 id={heading} ref={headingRef} tabIndex={-1} className={`rounded-sm font-semibold ${FOCUS_VISIBLE_RING}`}>
             Questions this story answers
          </h4>
          {linked.length ? (
