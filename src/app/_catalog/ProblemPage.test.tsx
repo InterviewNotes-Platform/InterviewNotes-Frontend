@@ -596,7 +596,7 @@ describe("the Track sidebar and drawer on a placed Problem (A-5, S6-RDR)", () =>
    it("lists the home Track's outline in order from the Track the page already read, marking the current Problem", async () => {
       await show();
       const links = within(sidebar()).getAllByRole("link");
-      expect(links.map((link) => link.getAttribute("href"))).toEqual(["/tracks/home", "/lessons/before", "/problems/rank", "/problems/after", "/lessons/after"]);
+      expect(links.map((link) => link.getAttribute("href"))).toEqual(["/tracks/home", "/lessons/before", "/problems/rank", "/problems/after", "/lessons/after", "/tracks/home"]);
       expect(links.filter((link) => link.getAttribute("aria-current") === "page").map((link) => link.getAttribute("href"))).toEqual(["/problems/rank"]);
       expect(within(sidebar()).getByRole("link", { name: /Title rank/ })).toHaveTextContent("Practice problem");
       expect(within(sidebar()).getAllByText("Premium")).toHaveLength(2);
@@ -619,18 +619,18 @@ describe("the Track sidebar and drawer on a placed Problem (A-5, S6-RDR)", () =>
       await show();
       expect(sidebar().closest("#reader-track-sidebar")).not.toBeNull();
       follows(sidebar(), screen.getByRole("main"));
-      expect(screen.getByText("Full outline of Home Track").closest("details")).toHaveClass("md:hidden");
+      expect(screen.getByText("Full outline of Home Track").closest("details")).toHaveClass("lg:hidden");
    });
 
    // P8-T26: the control is in the shell's top bar, before the page, and shows below md.
    it("offers the shell's Track contents control below md, which opens the same outline", async () => {
       await show();
       const control = screen.getByRole("button", { name: "Track contents" });
-      expect(control.parentElement).toHaveClass("md:hidden");
+      expect(control.parentElement).toHaveClass("lg:hidden");
       follows(control, screen.getByRole("heading", { level: 1 }));
       fireEvent.click(control);
       const drawer = screen.getByRole("dialog", { name: "Home Track" });
-      expect(within(drawer).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/tracks/home", "/lessons/before", "/problems/rank", "/problems/after", "/lessons/after"]);
+      expect(within(drawer).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/tracks/home", "/lessons/before", "/problems/rank", "/problems/after", "/lessons/after", "/tracks/home"]);
       expect(getCatalogTrack).toHaveBeenCalledTimes(1);
    });
 

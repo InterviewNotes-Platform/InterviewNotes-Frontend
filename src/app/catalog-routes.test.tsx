@@ -16,6 +16,7 @@ vi.mock("next/navigation", () => ({
       throw new Error("NEXT_NOT_FOUND");
    },
 }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 vi.mock("@/components/mdx/Mermaid", () => ({ Mermaid: () => null }));
 
 import KnowledgePage, * as knowledgeModule from "./knowledge/[slug]/page";

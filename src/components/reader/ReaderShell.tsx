@@ -1,25 +1,33 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { PendingLink } from "@/components/navigation/PendingLink";
-import { ListTree, NotebookPen, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { ListTree, Maximize, NotebookPen, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { TrackDrawer } from "@/components/curriculum/TrackDrawer";
 import { TrackSidebar } from "@/components/curriculum/TrackSidebar";
 import { Footer } from "@/components/layout/Footer";
 import type { StoryApiProps } from "@/components/prepare/stories/useStoryClient";
 import { CompletionMarksProvider } from "@/components/track/CompletionMarks";
+import type { ContentsEntry } from "@/lib/catalog/lesson";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import type { TrackSidebarOutline } from "@/lib/catalog/outline";
+import { trackIdentityOfHref } from "@/lib/catalog/trackFamily";
 import { inertPage } from "@/lib/inertPage";
+import { DEFAULT_READER_PREFS, initialReaderPrefs, writeReaderPrefs, type ReaderPrefs, type ReadSize } from "@/lib/reader/readerPrefs";
 import { readerOrientation, type ReaderAccess, type ReaderMode, type ReaderSurface } from "@/lib/reader/shellPolicy";
 import { cn } from "@/lib/utils";
 import { ReaderModeProvider, ToolsSheetProvider, useMediaQuery } from "./readerState";
+import { ReadingMenu } from "./ReadingMenu";
+import { ChapterBar, OnThisPage } from "./ReadingPosition";
 
 /** One shell per page, so the sidebar's id is fixed. */
 const SIDEBAR_ID = "reader-track-sidebar";
 const WIDE = "(min-width: 1440px)";
 /** The Margin Folio's breakpoint (§4.9): the tools sit beside the column from here, in a sheet below it. */
 const MARGIN = "(min-width: 1280px)";
+const TABLET = "(min-width: 768px)";
+/** A heading this far down or higher is the section being read, held in place across a Focus change. */
+const READING_LINE = 188;
 
 const BAR_BUTTON =
    "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 text-supporting font-medium text-foreground transition-micro hover:bg-muted md:min-h-9";
@@ -40,42 +48,64 @@ export interface ReaderShellProps {
    tools?: ReactNode;
    /** False on a page that is not reading matter, such as a Module page: no Study/Read control. */
    modeControl?: boolean;
+   /**
+    * The Lesson and Problem layout (FE-3 §7.1): the Track panel from 1024 px, a drawer below it. Without it the rail starts
+    * at 768 px, as on Knowledge and Module pages.
+    */
+   columns?: boolean;
+   /** A Lesson's headings: On this page from 1280 px and the phone's chapter bar, in a `columns` layout. */
+   contents?: readonly ContentsEntry[];
+   /** The device's remembered Study/Read and text size, read on the server (FE-3 §7.3.1). */
+   prefs?: ReaderPrefs;
    /** Present when the build offers preparation: the sidebar then marks the entries a signed-in learner completed. */
    itemState?: StoryApiProps;
    children: ReactNode;
 }
 
-/** Study/Read as a radio group (§4.9): arrows move and select, like native radios. */
-function ModeControl({ mode, onChange }: { mode: ReaderMode; onChange: (mode: ReaderMode) => void }) {
-   const options: { value: ReaderMode; label: string }[] = [
-      { value: "study", label: "Study" },
-      { value: "read", label: "Read" },
-   ];
-   return (
-      <div role="radiogroup" aria-label="Reading mode" className="inline-flex rounded-md border border-border bg-background p-0.5">
-         {options.map(({ value, label }) => (
-            <button
-               key={value}
-               type="button"
-               role="radio"
-               aria-checked={mode === value}
-               tabIndex={mode === value ? 0 : -1}
-               onClick={() => onChange(value)}
-               onKeyDown={(event) => {
-                  if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
-                  event.preventDefault();
-                  const next = mode === "study" ? "read" : "study";
-                  onChange(next);
-                  (event.currentTarget.parentElement?.querySelector(`[data-mode="${next}"]`) as HTMLElement | null)?.focus();
-               }}
-               data-mode={value}
-               className="min-h-11 cursor-pointer rounded-[5px] px-3 text-supporting font-medium text-muted-foreground transition-micro aria-checked:bg-[var(--primary-text)] aria-checked:text-[var(--reader-on-brand)] md:min-h-8"
-            >
-               {label}
-            </button>
-         ))}
-      </div>
-   );
+/** The section being read and where it sits, so entering or leaving Focus keeps it in place. */
+function sectionAnchor(): { element: Element; top: number } | null {
+   let anchor: { element: Element; top: number } | null = null;
+   for (const element of document.querySelectorAll("[data-reader] [data-catalog-body] :is(h2, h3)[id]")) {
+      const top = element.getBoundingClientRect().top;
+      if (top > READING_LINE) break;
+      anchor = { element, top };
+   }
+   return anchor;
+}
+
+/**
+ * Focus (FE-3 §7.3.1): a temporary view, never stored, from 768 px. It ends with the page; Escape leaves it unless something
+ * open, or a text field, has a use for the key first. It changes neither Study/Read nor the text size.
+ */
+function useFocusView() {
+   const [on, setOn] = useState(false);
+   const wide = useMediaQuery(TABLET) !== false;
+   const active = on && wide;
+   const anchor = useRef<ReturnType<typeof sectionAnchor>>(null);
+   function toggle() {
+      anchor.current = sectionAnchor();
+      setOn((value) => !value);
+   }
+   // The Track bar is outside the shell, so the page's root carries the state.
+   useLayoutEffect(() => {
+      document.documentElement.toggleAttribute("data-reader-focus", active);
+      const held = anchor.current;
+      anchor.current = null;
+      if (held) window.scrollBy?.({ top: held.element.getBoundingClientRect().top - held.top, behavior: "instant" });
+      return () => document.documentElement.removeAttribute("data-reader-focus");
+   }, [active]);
+   useEffect(() => {
+      if (!active) return;
+      const onKey = (event: KeyboardEvent) => {
+         if (event.key !== "Escape" || event.defaultPrevented) return;
+         if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]")) return;
+         if (document.querySelector('[role="dialog"], [role="menu"]')) return;
+         toggle();
+      };
+      window.addEventListener("keydown", onKey);
+      return () => window.removeEventListener("keydown", onKey);
+   }, [active]);
+   return { active, toggle };
 }
 
 /** Below 1280 px the page's study tools open in a side sheet; the page behind is inert while it is open. */
@@ -97,9 +127,9 @@ function ToolsSheet({ tools }: { tools: ReactNode }) {
    return (
       <Sheet open={open} onOpenChange={change}>
          <SheetTrigger asChild>
-            <button type="button" className={BAR_BUTTON}>
+            <button type="button" className={cn(BAR_BUTTON, "max-md:min-w-11 max-md:justify-center max-md:px-2")}>
                <NotebookPen aria-hidden="true" className="size-4" />
-               Study tools
+               <span className="max-md:sr-only">Study tools</span>
             </button>
          </SheetTrigger>
          <SheetContent
@@ -143,49 +173,77 @@ export function ReaderShell({ itemState, ...props }: ReaderShellProps) {
    );
 }
 
-function Shell({ access, surface, outline, expandWide = false, tools, modeControl = true, children }: Omit<ReaderShellProps, "itemState">) {
+function Shell({ access, surface, outline, expandWide = false, tools, modeControl = true, columns = false, contents, prefs: served = DEFAULT_READER_PREFS, children }: Omit<ReaderShellProps, "itemState">) {
    const orientation = readerOrientation(access, outline);
    const track = orientation.outline;
-   const [mode, setMode] = useState<ReaderMode>("study");
-   // null follows the default (expanded at 1440 px on the Lesson); a click makes the choice explicit.
+   const [prefs, setPrefs] = useState(() => initialReaderPrefs(served));
+   const { mode, chosenSize } = prefs;
+   // null follows the default (expanded on the Lesson where there is room); a click makes the choice explicit.
    const [chosen, setChosen] = useState<boolean | null>(null);
-   const wide = useMediaQuery(WIDE) === true;
+   // The header's place for a page control, from 768 px.
+   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
+   const focus = useFocusView();
+   const wide = useMediaQuery(columns ? MARGIN : WIDE) === true;
    const margin = useMediaQuery(MARGIN);
-   const expanded = chosen ?? (expandWide && mode === "study" && wide);
+   const tablet = useMediaQuery(TABLET);
    const study = mode === "study";
+   const expanded = !focus.active && (chosen ?? (expandWide && study && wide));
    const readable = access === "readable";
    const hasTools = readable && study && tools != null;
+   const headings = readable && columns && contents && contents.length > 0 ? contents : null;
+   const toolsColumn = hasTools && !focus.active;
+   const onThisPage = headings && !focus.active ? <OnThisPage entries={headings} /> : null;
 
+   function remember(next: ReaderPrefs) {
+      setPrefs(next);
+      writeReaderPrefs(next);
+   }
    function changeMode(next: ReaderMode) {
-      setMode(next);
+      if (next === mode) return;
+      remember({ mode: next, chosenSize });
       // Read collapses the sidebar; Study returns it to its default.
       setChosen(next === "read" ? false : null);
    }
+   function changeSize(next: ReadSize) {
+      remember({ mode, chosenSize: next });
+   }
 
-   const sidebarState = chosen === null ? (expandWide && study ? "auto" : "closed") : chosen ? "open" : "closed";
+   const sidebarState = focus.active ? "closed" : chosen === null ? (expandWide && study ? "auto" : "closed") : chosen ? "open" : "closed";
 
    return (
-      <ReaderModeProvider mode={mode}>
+      <ReaderModeProvider mode={mode} chosenSize={chosenSize} headerSlot={headerSlot}>
          <div
             data-reader
             data-reader-surface={surface}
             data-reader-mode={mode}
             data-reader-sidebar-state={sidebarState}
-            className={cn("reader-shell min-h-[calc(100vh-4rem)] md:grid", track && "md:grid-cols-[var(--reader-rail-width)_minmax(0,1fr)]")}
+            data-reader-layout={columns ? "columns" : undefined}
+            data-reader-toc={headings ? "" : undefined}
+            data-track={columns && track?.href ? trackIdentityOfHref(track.href)?.family : undefined}
+            className={cn(
+               "reader-shell min-h-[calc(100vh-4rem)]",
+               columns ? "lg:grid" : "md:grid",
+               track && (columns ? "lg:grid-cols-[var(--reader-rail-width)_minmax(0,1fr)]" : "md:grid-cols-[var(--reader-rail-width)_minmax(0,1fr)]")
+            )}
          >
             {track ? (
-               <aside aria-label="Track navigation" className="reader-rail sticky top-16 hidden h-[calc(100vh-4rem)] flex-col overflow-y-auto border-r border-border md:flex">
+               <aside
+                  aria-label="Track navigation"
+                  className={cn("reader-rail sticky top-16 hidden h-[calc(100vh-4rem)] flex-col overflow-y-auto border-r border-border", columns ? "lg:flex" : "md:flex")}
+               >
                   <div className="flex flex-col items-center gap-1 py-3 data-[expanded=true]:items-start data-[expanded=true]:px-4" data-expanded={expanded}>
-                     <button
-                        type="button"
-                        aria-expanded={expanded}
-                        aria-controls={SIDEBAR_ID}
-                        onClick={() => setChosen(!expanded)}
-                        className="flex size-11 cursor-pointer items-center justify-center rounded-md text-foreground transition-micro hover:bg-muted"
-                     >
-                        {expanded ? <PanelLeftClose aria-hidden="true" className="size-5" /> : <PanelLeftOpen aria-hidden="true" className="size-5" />}
-                        <span className="sr-only">{expanded ? "Collapse Track sidebar" : "Expand Track sidebar"}</span>
-                     </button>
+                     {focus.active ? null : (
+                        <button
+                           type="button"
+                           aria-expanded={expanded}
+                           aria-controls={SIDEBAR_ID}
+                           onClick={() => setChosen(!expanded)}
+                           className="flex size-11 cursor-pointer items-center justify-center rounded-md text-foreground transition-micro hover:bg-muted"
+                        >
+                           {expanded ? <PanelLeftClose aria-hidden="true" className="size-5" /> : <PanelLeftOpen aria-hidden="true" className="size-5" />}
+                           <span className="sr-only">{expanded ? "Collapse Track sidebar" : "Expand Track sidebar"}</span>
+                        </button>
+                     )}
                      {track.href ? (
                         <PendingLink
                            href={track.href}
@@ -206,16 +264,36 @@ function Shell({ access, surface, outline, expandWide = false, tools, modeContro
                {readable && (modeControl || track) ? (
                   // Without the reading control the bar holds only the drawer button, so it goes where the rail appears.
                   <div className={cn("reader-topbar sticky top-16 z-40 flex min-h-14 items-center gap-2 border-b border-border px-4 md:px-6", !modeControl && "md:hidden")}>
-                     {track ? <TrackDrawer outline={track} below="md" /> : null}
-                     <div className="ml-auto flex items-center gap-2">
+                     {track ? <TrackDrawer outline={track} below={columns ? "lg" : "md"} /> : null}
+                     {headings ? <ChapterBar entries={headings} className="md:hidden" /> : null}
+                     <div className="ml-auto flex shrink-0 items-center gap-1 md:gap-2">
                         {hasTools && margin === false ? <ToolsSheet tools={tools} /> : null}
-                        {modeControl ? <ModeControl mode={mode} onChange={changeMode} /> : null}
+                        {modeControl ? (
+                           <>
+                              <ReadingMenu mode={mode} onModeChange={changeMode} chosenSize={chosenSize} onSizeChange={surface === "paper" ? changeSize : undefined} />
+                              <button type="button" aria-pressed={focus.active} onClick={focus.toggle} className={cn(BAR_BUTTON, "max-md:hidden aria-pressed:bg-muted")}>
+                                 <Maximize aria-hidden="true" className="size-4" />
+                                 Focus
+                              </button>
+                              {tablet === true ? <div ref={setHeaderSlot} data-reader-header-slot className="empty:hidden" /> : null}
+                           </>
+                        ) : null}
                      </div>
                   </div>
                ) : null}
-               <div className={cn(hasTools && "xl:grid xl:grid-cols-[minmax(0,1fr)_17rem] xl:gap-8 xl:pr-8")}>
+               <div
+                  className={cn(
+                     !focus.active && (hasTools || headings) && "xl:grid xl:gap-8 xl:pr-8",
+                     !focus.active && (hasTools ? "xl:grid-cols-[minmax(0,1fr)_17rem]" : headings && "xl:grid-cols-[minmax(0,1fr)_12.5rem]")
+                  )}
+               >
                   <div className="min-w-0">{children}</div>
-                  {hasTools && margin === true ? (
+                  {onThisPage ? (
+                     <div className={cn("hidden self-start py-12 xl:sticky xl:top-32 xl:block", toolsColumn && "xl:max-h-[calc(100vh-8rem)] xl:overflow-y-auto")}>
+                        {onThisPage}
+                        {toolsColumn && margin === true ? <aside aria-label="Study tools">{tools}</aside> : null}
+                     </div>
+                  ) : toolsColumn && margin === true ? (
                      <aside aria-label="Study tools" className="self-start py-12 xl:sticky xl:top-32">
                         {tools}
                      </aside>

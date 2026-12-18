@@ -24,23 +24,19 @@ const main = (page: Page) => page.getByRole("main");
 // under the shell's top bar once that list scrolls away (it replaces the old sticky "Contents" rail and its narrow disclosure).
 const contents = (page: Page) => page.getByRole("navigation", { name: "In this lesson", exact: true });
 const dock = (page: Page) => page.getByRole("navigation", { name: "Lesson sections" });
-const dockToggle = (page: Page) => dock(page).locator('button[aria-controls="lesson-dock-list"]');
-const dockList = (page: Page) => page.locator("#lesson-dock-list");
 const trackContents = (page: Page) => page.getByRole("navigation", { name: "Track contents" });
 // P8-T26: the reader shell's Track rail (expands to the sidebar from 768 px) and the Lesson's study tools (margin from 1280 px).
 const rail = (page: Page) => page.getByRole("complementary", { name: "Track navigation" });
 const expandSidebar = (page: Page) => page.getByRole("button", { name: "Expand Track sidebar" });
 const folio = (page: Page) => page.getByRole("complementary", { name: "Study tools" });
 const toolsButton = (page: Page) => page.getByRole("button", { name: "Study tools" });
-const current = (page: Page) => contents(page).locator('[aria-current="location"]');
+// FE-3 §7.4: from 1280 px On this page replaces the opening contents and the docked bar.
+const onThisPage = (page: Page) => page.getByRole("navigation", { name: "On this page" });
+const current = (page: Page) => onThisPage(page).locator('[aria-current="location"]');
 /** P8-T27: a heading's scroll margin clears the header, the shell's top bar and the docked section bar (lesson-reader.css). */
 const LANDING = 180;
 /** P8-T27: chapter (h2) entries lead with their number, so an entry's text ends with its heading's. */
 const entryText = (text: string) => new RegExp(`${plainHeading(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
-const scrollDown = async (page: Page) => {
-   await page.evaluate(() => window.scrollTo({ top: 2400, behavior: "instant" }));
-   await expect(dock(page)).toBeVisible();
-};
 const heading = (page: Page, id: string) => page.locator(`[id="${id}"]`);
 test.use({ baseURL: LESSON_ORIGIN });
 
@@ -238,32 +234,28 @@ test.describe("desktop contents", () => {
       expect((await trackContents(page).boundingBox())!.x + 256).toBeLessThanOrEqual(column.x);
       expect(await overflows(page)).toBe(false);
 
-      // P8-T26/T27: the folio sticks at the shell's offset (top-32) and the section bar docks under the top bar as the column scrolls
-      await expect(dock(page)).toBeHidden();
+      // FE-3 §7.4: the right column, On this page above the study tools, stays in view as the article scrolls; no bar docks
+      expect((await onThisPage(page).boundingBox())!.x).toBeGreaterThan(column.x + column.width);
       const before = await top(page.locator("[data-lesson-reader]"));
-      await scrollDown(page);
+      await page.evaluate(() => window.scrollTo({ top: 2400, behavior: "instant" }));
       expect(await top(page.locator("[data-lesson-reader]"))).toBeLessThan(before - 2000);
-      await expect.poll(() => top(folio(page))).toBe(128);
-      expect(await top(dock(page))).toBeGreaterThanOrEqual(115);
-      expect(await top(dock(page))).toBeLessThanOrEqual(125);
-      const bar = (await dock(page).boundingBox())!;
-      expect(bar.x + bar.width).toBeLessThanOrEqual(side.x);
+      await expect(onThisPage(page)).toBeInViewport();
+      await expect(dock(page)).toBeHidden();
    });
 
    test("lists the Lesson's h2 and h3 headings, as text, in order, as a labelled navigation", async ({ page }) => {
       await page.goto(route);
-      await expect(contents(page)).toHaveCount(1);
-      // P8-T27: chapter entries are numbered, so each entry ends with its heading's text
-      await expect(contents(page).getByRole("link")).toHaveText(CONTENTS.map(({ text }) => entryText(text)));
-      await expect(contents(page).getByRole("link").first()).toHaveAttribute("href", `#${CONTENTS[0].id}`);
-      // P8-T27: the docked section bar replaces the old disclosure; it is hidden and inert while the opening list is in view
+      await expect(onThisPage(page)).toHaveCount(1);
+      await expect(onThisPage(page).getByRole("link")).toHaveText(CONTENTS.map(({ text }) => entryText(text)));
+      await expect(onThisPage(page).getByRole("link").first()).toHaveAttribute("href", `#${CONTENTS[0].id}`);
+      // FE-3 §7.4: the opening list and the docked bar are not drawn beside it
+      await expect(contents(page)).toBeHidden();
       await expect(dock(page)).toBeHidden();
-      await expect(page.locator(".lesson-dock-bar")).toHaveAttribute("inert", "");
    });
 
    test("a click moves the heading under the header, focuses it and records the section", async ({ page }) => {
       await page.goto(route);
-      await contents(page).getByRole("link", { name: "Sizing the kv_cache budget" }).click();
+      await onThisPage(page).getByRole("link", { name: "Sizing the kv_cache budget" }).click();
       const target = heading(page, "sizing-the-kv-cache-budget");
       // P8-T27: headings land clear of the header, the shell's top bar and the docked section bar
       await expect.poll(() => top(target), { timeout: 5000 }).toBe(LANDING);
@@ -286,7 +278,7 @@ test.describe("desktop contents", () => {
 
    test("works from the keyboard: Enter on an entry puts focus on the heading, with a visible ring, and Tab carries on from there", async ({ page }) => {
       await page.goto(route);
-      const link = contents(page).getByRole("link", { name: "Where the pipeline spends its time" });
+      const link = onThisPage(page).getByRole("link", { name: "Where the pipeline spends its time" });
       await tabTo(page, link);
       await page.keyboard.press("Enter");
       const target = heading(page, "where-the-pipeline-spends-its-time");
@@ -301,7 +293,7 @@ test.describe("desktop contents", () => {
       await expect(page.getByRole("link", { name: "Link to section: Where the pipeline spends its time" })).toHaveCSS("opacity", "1");
    });
 
-   test("Tab order reaches the breadcrumb, prerequisites and contents before the body", async ({ page }) => {
+   test("Tab order reaches the breadcrumb and prerequisites before the body", async ({ page }) => {
       await page.goto(route);
       const order: string[] = [];
       // The Track tab bar (FE-3 §6.1) adds one stop per published Track ahead of the breadcrumb.
@@ -339,13 +331,12 @@ test.describe("at 1024px and 768px", () => {
       expect(await overflows(page)).toBe(false);
    });
 
-   test("768: one column beside the collapsed rail, the contents above the body, no page overflow", async ({ page }) => {
+   test("768: one column with the drawer button, the contents above the body, no page overflow", async ({ page }) => {
       await page.setViewportSize({ width: 768, height: 1024 });
       await page.goto(route);
-      // P8-T26/T27: the rail (not the sheet) from 768 px, collapsed; the opening contents in place of a disclosure
-      await expect(rail(page)).toBeVisible();
-      await expect(trackContents(page)).toBeHidden();
-      await expect(page.getByRole("button", { name: "Track contents" })).toBeHidden();
+      // FE-3 §7.5: below 1024 px the Track panel is a drawer; the opening contents stay
+      await expect(rail(page)).toBeHidden();
+      await expect(page.getByRole("button", { name: "Track contents" })).toBeVisible();
       await expect(contents(page)).toBeVisible();
       expect((await contents(page).boundingBox())!.y).toBeLessThan((await heading(page, CONTENTS[0].id).boundingBox())!.y);
       await expect(folio(page)).toHaveCount(0);
@@ -413,12 +404,12 @@ test.describe("Track sidebar (A-5, S6-RDR)", () => {
    });
 
    test("keeps the Margin Folio beside the column at 1280px and above and moves it to a sheet from 1279px down to 1024px, with no overflow at any width", async ({ page }) => {
-      // P8-T26/T27: the margin column (study tools) replaces the Contents rail; the sidebar is open by default only from 1440 px
+      // FE-3 §7.1: the right column (On this page, study tools) and the open sidebar both start at 1280 px
       for (const [width, margin] of [[1440, true], [1280, true], [1279, false], [1024, false]] as const) {
          await page.setViewportSize({ width, height: 900 });
          await page.goto(route);
          await expect(rail(page), `${width}: rail`).toBeVisible();
-         if (width >= 1440) await expect(trackContents(page), `${width}: sidebar`).toBeVisible();
+         if (width >= 1280) await expect(trackContents(page), `${width}: sidebar`).toBeVisible();
          else await expect(trackContents(page), `${width}: collapsed sidebar`).toBeHidden();
          if (margin) await expect(folio(page), `${width}: margin`).toBeVisible();
          else await expect(folio(page), `${width}: no margin`).toHaveCount(0);
@@ -427,9 +418,9 @@ test.describe("Track sidebar (A-5, S6-RDR)", () => {
       }
    });
 
-   test("below 768px there is no rail or sidebar, and the Track sheet and the Full outline disclosure stay", async ({ page }) => {
-      // P8-T26: the rail now reaches down to 768 px (collapsed); below it, the top bar's Track sheet and the Full outline remain
-      for (const [width, hasRail] of [[1023, true], [768, true], [767, false], [390, false]] as const) {
+   test("below 1024px there is no rail or sidebar, and the Track sheet and the Full outline disclosure stay", async ({ page }) => {
+      // FE-3 §7.5: the rail starts at 1024 px (collapsed); below it, the top bar's Track sheet and the Full outline remain
+      for (const [width, hasRail] of [[1024, true], [1023, false], [768, false], [390, false]] as const) {
          await page.setViewportSize({ width, height: 900 });
          await page.goto(route);
          await expect(trackContents(page), `${width}`).toBeHidden();
@@ -450,61 +441,33 @@ test.describe("Track sidebar (A-5, S6-RDR)", () => {
    });
 });
 
+// FE-3 §7.6: below 768 px the chapter bar and the bottom step bar stand in for the docked bar; the opening contents stay.
 test.describe("phone contents", () => {
    test.use({ viewport: { width: 390, height: 844 } });
+   const PHONE_LANDING = 128;
 
-   test("starts collapsed, opens and closes with the button, and keeps collapsed entries out of the tab order", async ({ page }) => {
+   test("picking an entry focuses the heading and lands it under the header, with no docked bar", async ({ page }) => {
       await page.goto(route);
-      // P8-T27: the section bar docks (and leaves inert) once the opening contents scroll away; its list is the disclosure
-      await expect(page.locator(".lesson-dock-bar")).toHaveAttribute("inert", "");
-      await scrollDown(page);
-      await expect(page.locator(".lesson-dock-bar")).not.toHaveAttribute("inert", "");
-      await expect(dockToggle(page)).toHaveAttribute("aria-expanded", "false");
-      await expect(dockList(page)).toHaveCount(0);
-
-      await dockToggle(page).focus();
-      await page.keyboard.press("Enter");
-      await expect(dockToggle(page)).toHaveAttribute("aria-expanded", "true");
-      await expect(dockList(page).getByRole("link")).toHaveCount(CONTENTS.length);
-      await page.keyboard.press("Space");
-      await expect(dockToggle(page)).toHaveAttribute("aria-expanded", "false");
-      await expect(dockList(page)).toHaveCount(0);
-      await page.keyboard.press("Tab");
-      expect(await page.evaluate(() => document.activeElement?.closest("#lesson-dock-list") !== null)).toBe(false);
-   });
-
-   test("picking an entry closes the panel, focuses the heading and lands it under the header", async ({ page }) => {
-      await page.goto(route);
-      // P8-T27: the docked section bar's list is the phone's contents panel; headings land clear of it
-      await scrollDown(page);
-      await dockToggle(page).click();
-      await dockList(page).getByRole("link", { name: "A back-of-the-envelope estimate" }).click();
+      await contents(page).getByRole("link", { name: "A back-of-the-envelope estimate" }).click();
       const target = heading(page, "a-back-of-the-envelope-estimate");
       await expect(target).toBeFocused();
-      await expect(dockToggle(page)).toHaveAttribute("aria-expanded", "false");
-      await expect.poll(() => top(target), { timeout: 5000 }).toBe(LANDING);
+      await expect.poll(() => top(target), { timeout: 5000 }).toBe(PHONE_LANDING);
       await expect(page).toHaveURL(`${route}#a-back-of-the-envelope-estimate`);
+      await expect(dock(page)).toBeHidden();
    });
 
-   test("is reachable by keyboard alone: open, Tab to an entry, Enter", async ({ page }) => {
+   test("is reachable by keyboard alone: Tab to an entry, Enter", async ({ page }) => {
       await page.goto(route);
-      // P8-T27: the docked section bar's disclosure; Tab passes its Next-in-Track link on the way to the list
-      await scrollDown(page);
-      await dockToggle(page).focus();
-      await page.keyboard.press("Enter");
-      await tabTo(page, dockList(page).getByRole("link").first());
+      await tabTo(page, contents(page).getByRole("link").first());
       await page.keyboard.press("Enter");
       await expect(heading(page, CONTENTS[0].id)).toBeFocused();
-      await expect(dockToggle(page)).toHaveAttribute("aria-expanded", "false");
    });
 
-   test("has 44px touch targets, a breadcrumb that truncates, and no page-level horizontal overflow, even with Contents open", async ({ page }) => {
+   test("has 44px step targets, a breadcrumb that truncates, and no page-level horizontal overflow", async ({ page }) => {
       await page.goto(route);
-      // P8-T27: the docked section bar's controls and list entries are the phone's contents targets
-      await scrollDown(page);
-      for (const control of await dock(page).locator("a, button").all()) expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-      await dockToggle(page).click();
-      for (const link of await dockList(page).getByRole("link").all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      for (const control of await page.getByRole("navigation", { name: "Lesson steps" }).getByRole("link").all()) {
+         expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
       expect(await overflows(page)).toBe(false);
       const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
       expect((await crumbs.boundingBox())!.width).toBeLessThanOrEqual(358);
@@ -642,20 +605,14 @@ test.describe("themes", () => {
 test.describe("reduced motion", () => {
    test.use({ reducedMotion: "reduce", viewport: { width: 390, height: 844 } });
 
-   test("a contents jump lands at once, the panel and its chevron change instantly, and smooth scrolling is off", async ({ page }) => {
+   test("a contents jump lands at once and smooth scrolling is off", async ({ page }) => {
       await page.goto(route);
       await expect(page.locator("html")).toHaveCSS("scroll-behavior", "auto");
-      // P8-T27: the panel is the docked section bar's list; the bar itself and its chevron change without a transition
-      await scrollDown(page);
-      await expect(page.locator(".lesson-dock-bar")).toHaveCSS("transition-duration", "1e-05s");
-      await expect(dockToggle(page).locator("svg")).toHaveCSS("transition-duration", "1e-05s");
-      await dockToggle(page).click();
-      await dockList(page).getByRole("link", { name: "Summary" }).click();
+      await contents(page).getByRole("link", { name: "Summary" }).click();
       const target = heading(page, "summary");
       // no animation to wait for: the heading is already in place a moment after the click
-      await expect.poll(() => top(target), { timeout: 1500 }).toBe(LANDING);
+      await expect.poll(() => top(target), { timeout: 1500 }).toBe(128);
       await expect(target).toBeFocused();
-      await expect(dockToggle(page)).toHaveAttribute("aria-expanded", "false");
    });
 
    test("a diagram is drawn the same size as with motion, so its layout does not depend on it", async ({ page, browser }) => {
@@ -705,7 +662,7 @@ test.describe("access", () => {
          await page.goto(canonical(PREMIUM.id));
          await expect(main(page).getByText(CANARY)).toBeVisible();
          // P8-T27: chapter entries are numbered, so each entry ends with its heading's text
-         await expect(contents(page).getByRole("link")).toHaveText(["Premium reading heading", "Premium reading second heading", "Premium reading subsection"].map(entryText));
+         await expect(onThisPage(page).getByRole("link")).toHaveText(["Premium reading heading", "Premium reading second heading", "Premium reading subsection"].map(entryText));
          await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText(DEEPER.title);
          const practice = page.getByRole("region", { name: "Practice" });
          await expect(practice.getByRole("link")).toHaveText(["Synthetic Premium Practice Problem"]);
@@ -737,6 +694,7 @@ test.describe("preview deployment", () => {
    ].sort();
 
    test("is marked and noindex, keeps every link on this deployment, and sits its contents and headings below the marker", async ({ page }) => {
+      await page.setViewportSize({ width: 1100, height: 800 }); // below 1280 px the docked bar is the section navigation
       await page.goto(route);
       const marker = page.getByRole("complementary", { name: "Preview" });
       await expect(marker).toBeVisible();
@@ -775,7 +733,7 @@ test.describe("preview deployment", () => {
             await link.hover();
          }
          for (const name of ["Prefill and decode", "Summary", "The latency budget"]) {
-            await contents(page).getByRole("link", { name }).click();
+            await onThisPage(page).getByRole("link", { name }).click();
             await page.waitForTimeout(150);
          }
          await page.waitForTimeout(1200); // prefetches, if any, are scheduled once links are in view or hovered
@@ -811,8 +769,8 @@ test.describe("Track contents drawer (A-5, S6-RDR-4, S6-RDR-7)", () => {
    const PLACED = [canonical("lesson.p3-seq-one"), canonical("problem.p3-seq-check")];
    const opener = (page: Page) => page.getByRole("button", { name: "Track contents" });
 
-   // P8-T26: the drawer is the top bar's Track sheet below 768 px (the rail starts at 768), so its widest case is 767
-   for (const width of [390, 767]) {
+   // FE-3 §7.5: the drawer is the top bar's Track sheet below 1024 px, so its widest case is 1023
+   for (const width of [390, 1023]) {
       for (const path of PLACED) {
          test(`${width} ${path}: opens, filters, closes with Escape and returns focus, and picking an entry navigates`, async ({ page, request }) => {
             await page.setViewportSize({ width, height: 900 });
@@ -849,9 +807,9 @@ test.describe("Track contents drawer (A-5, S6-RDR-4, S6-RDR-7)", () => {
       }
    }
 
-   test("768 and 1024: the sidebar shows and the drawer control does not", async ({ page }) => {
-      // P8-T26: from 768 px the shell's rail replaces the drawer; it starts collapsed and one click shows the sidebar
-      for (const width of [768, 1024]) {
+   test("1024: the sidebar shows and the drawer control does not", async ({ page }) => {
+      // FE-3 §7.5: from 1024 px the shell's rail replaces the drawer; it starts collapsed and one click shows the sidebar
+      for (const width of [1024]) {
          await page.setViewportSize({ width, height: 900 });
          for (const path of PLACED) {
             await page.goto(path);

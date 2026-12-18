@@ -219,7 +219,7 @@ test.describe("related content", () => {
          const paths = () => traffic.requests.map((url) => new URL(url).pathname);
 
          await page.goto(canonical(PROBLEM.id));
-         // P8-T26: the reader shell's Track sidebar starts collapsed below 1440 px; expand it so its links are in view too.
+         // The reader shell's Track sidebar starts collapsed on a Problem; expand it so its links are in view too.
          await page.getByRole("button", { name: "Expand Track sidebar" }).click();
          // P8-T26: the sidebar now sits in the shell's "Track navigation" aside beside <main>, so both are page content here.
          const content = main(page).or(page.getByRole("complementary", { name: "Track navigation" }));
@@ -380,8 +380,7 @@ test.describe("failing reads", () => {
       await request.delete(`${FAULT_API_ORIGIN}/__fault`);
       await page.reload();
       await expect(title(page)).toHaveText(lesson.title);
-      // P8-T26: the sidebar is back as a collapsed rail below 1440 px; one click shows it.
-      await page.getByRole("button", { name: "Expand Track sidebar" }).click();
+      // FE-3 §7.1: the sidebar is back, open at 1280 px.
       await expect(sidebar.first()).toBeVisible();
    });
 });

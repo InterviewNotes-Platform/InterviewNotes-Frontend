@@ -124,16 +124,16 @@ describe("TrackSidebar completion marks", () => {
       expect(calls(api)).toContain("GET /item-state/lesson.b");
    });
 
-   it("keeps the trailing space for a mark from the first paint only where marks can show", async () => {
+   it("leads every entry with one state slot from the first paint, so nothing moves when a mark arrives", async () => {
       await setup({ provider: false });
-      expect(link("c").className).toContain("pr-2");
-      expect(link("c").className).not.toContain("pr-8");
+      expect(link("c").firstElementChild?.tagName).toBe("svg");
+      expect(link("c").querySelector('[data-slot="sidebar-mark"]')).toBeNull();
    });
 
    it("reads nothing and marks nothing for a signed-out reader", async () => {
       const { api } = await setup({ signedIn: false });
       await settle();
-      expect(link("c").className).toContain("pr-8");
+      expect(link("c").firstElementChild?.tagName).toBe("svg");
       expect(calls(api)).toEqual([]);
       expect(screen.queryAllByRole("link", { name: /completed/ })).toEqual([]);
    });
