@@ -918,3 +918,31 @@ html:has([data-reveal]) {
   width: 8px;
   height: 8px;
 }
+/* Reading diagrams are numbered in page order (FE-3 §8.2): the header reads "Figure 1 · caption", or "Figure 1" alone. */
+main {
+  counter-reset: diagram;
+}
+
+[data-figure-title]::before {
+  counter-increment: diagram;
+  content: "Figure " counter(diagram);
+}
+
+[data-figure-title]:not(:empty)::before {
+  content: "Figure " counter(diagram) "\00a0\00b7\00a0";
+}
+
+/* The figure header's Expand mark: four corners, drawn in the button's text colour. */
+.expand-icon {
+  width: 1rem;
+  height: 1rem;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+@media (forced-colors: active) {
+  .expand-icon {
+    background: ButtonText;
+    forced-color-adjust: none;
+  }
+}

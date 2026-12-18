@@ -1,14 +1,16 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
+import type { CSSProperties } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockOverflow } from "@/test/overflow";
 
 const svgOf = (width: number) => `<svg viewBox="0 0 ${width} 120" width="100%" style="max-width: ${width}px;"><g/></svg>`;
 const render_ = vi.fn();
-vi.mock("mermaid", () => ({ default: { initialize: vi.fn(), render: (...args: unknown[]) => render_(...args) } }));
+const initialize = vi.fn();
+vi.mock("mermaid", () => ({ default: { initialize: (...args: unknown[]) => initialize(...args), render: (...args: unknown[]) => render_(...args) } }));
 
 import { DrawDiagramNow } from "./diagramLoad";
-import { Mermaid } from "./Mermaid";
+import { Mermaid, PALETTE } from "./Mermaid";
 
 beforeEach(() => render_.mockImplementation(async () => ({ svg: svgOf(1400) })));
 afterEach(() => {
@@ -150,6 +152,45 @@ describe("Mermaid, adaptive", () => {
       render_.mockRejectedValue(new Error("Parse error"));
       render(<Mermaid chart="not a diagram" adaptive />);
       expect(await screen.findByText("Diagram failed to render")).toBeInTheDocument();
+   });
+});
+
+describe("Mermaid, figure header and Track colours (FE-3 §8.2)", () => {
+   it("disables zoom at its limits without dropping focus, and names a zoomed scroll box as one", async () => {
+      const measure = mockOverflow({ scrollWidth: 1400, clientWidth: 736 });
+      const { container } = render(<Mermaid chart="graph LR" adaptive />);
+      await drawn(container);
+      const out = screen.getByRole("button", { name: "Zoom out" });
+      const into = screen.getByRole("button", { name: "Zoom in" });
+      expect(into).toHaveAttribute("aria-disabled", "false");
+      for (let i = 0; i < 8; i++) fireEvent.click(into);
+      measure();
+      expect(into).toHaveAttribute("aria-disabled", "true");
+      expect(into).not.toBeDisabled();
+      expect(screen.getByRole("group", { name: "Zoom" })).toHaveTextContent("400%");
+      expect(screen.getByRole("region", { name: "Diagram, zoomed, scroll to pan" })).toBeInTheDocument();
+      for (let i = 0; i < 12; i++) fireEvent.click(out);
+      expect(out).toHaveAttribute("aria-disabled", "true");
+      expect(into).toHaveAttribute("aria-disabled", "false");
+   });
+
+   const themeVariables = async (track: string | null) => {
+      const style = { "--track-ink": "#5b45a8", "--track-mark": "#8a74d6", "--track-tint": "#eeeaf8" } as CSSProperties;
+      const { container } = render(
+         <div {...(track ? { "data-track": track, style } : {})}>
+            <Mermaid chart="graph LR" adaptive />
+         </div>,
+      );
+      await drawn(container);
+      return initialize.mock.lastCall![0].themeVariables as Record<string, string>;
+   };
+
+   it("draws nodes in the Track's tint and mark, with ink labels and arrows", async () => {
+      expect(await themeVariables("violet")).toMatchObject({ mainBkg: "#eeeaf8", nodeBorder: "#8a74d6", textColor: "#5b45a8", lineColor: "#5b45a8" });
+   });
+
+   it.each([null, "neutral"])("keeps the page palette with no Track family (%s)", async (track) => {
+      expect(await themeVariables(track)).toEqual(PALETTE.light);
    });
 });
 
