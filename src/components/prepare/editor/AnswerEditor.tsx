@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SLOW_NOTICE_MS } from "@/app/prepare/PrepareWorkspace";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -254,10 +254,10 @@ function AnswerForm({ initial, client, catalog, unreadable, ai, signInHref, onDe
 
    // The choice buttons unmount when a choice is made. Focus then goes to the status, or back to the choice if it reopens,
    // unless the reader has already moved on to something else (the status itself still counts as not moved on).
-   useEffect(() => {
+   useLayoutEffect(() => {
       if (!chose.current || (write.phase === "conflict" && write.busy)) return;
       const held = document.activeElement;
-      const lost = !held || held === document.body || held === statusRef.current || choiceRef.current?.contains(held);
+      const lost = !held || !held.isConnected || held === document.body || held === statusRef.current || choiceRef.current?.contains(held);
       if (write.phase !== "saving") chose.current = false;
       if (!lost) return;
       (write.phase === "conflict" ? choiceRef.current : statusRef.current)?.focus();
