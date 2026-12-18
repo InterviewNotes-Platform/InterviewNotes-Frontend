@@ -253,11 +253,9 @@ test.describe("Track navigation", () => {
       const outline = page.getByRole("navigation", { name: `${HOME.title} outline` });
       await expect(outline.getByRole("heading", { level: 2 })).toContainText(HOME.modules.map((m) => m.title));
 
-      // Every module is a collapsible section; open each one so that its rows can be read.
-      for (const [index, group] of HOME.modules.entries()) {
-         const control = outline.getByRole("button", { name: new RegExp(`^Module ${index + 1} ${group.title}`) });
-         if ((await control.getAttribute("aria-expanded")) === "false") await control.click();
-         const rows = page.locator(`[id="${await control.getAttribute("aria-controls")}"]`).getByRole("listitem");
+      // Every Module is a column whose rows are all on the page (FE-3 §6.2).
+      for (const group of HOME.modules) {
+         const rows = outline.getByRole("group", { name: group.title }).getByRole("listitem");
          await expect(rows.getByRole("link")).toContainText(group.items.map((id) => item(id).title));
          for (const [position, id] of group.items.entries()) {
             await expect(rows.nth(position).getByRole("link")).toHaveAttribute("href", canonical(id));
@@ -340,7 +338,7 @@ test.describe("Track navigation", () => {
       await expect(page).toHaveURL(canonical(first.id));
       await expect(title(page)).toHaveText(first.title);
       const outline = page.getByRole("navigation", { name: `${first.title} outline` });
-      await expect(outline.getByRole("link")).toContainText(first.modules.flatMap((m) => m.items.map((id) => item(id).title)));
+      await expect(outline.getByRole("listitem").getByRole("link")).toContainText(first.modules.flatMap((m) => m.items.map((id) => item(id).title)));
    });
 });
 

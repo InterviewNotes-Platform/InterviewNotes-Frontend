@@ -55,7 +55,8 @@ const diagrams = async (page: Page) => {
 
 /** Tab until `target` has focus, so any focus ring comes from real keyboard modality. */
 async function tabTo(page: Page, target: Locator) {
-   for (let stop = 0; stop < 90; stop++) {
+   // A target behind the focus is reached by going round the page, which the Track tab bar makes longer.
+   for (let stop = 0; stop < 160; stop++) {
       await page.keyboard.press("Tab");
       if (await target.evaluate((element) => element === document.activeElement)) return;
    }
@@ -303,7 +304,8 @@ test.describe("desktop contents", () => {
    test("Tab order reaches the breadcrumb, prerequisites and contents before the body", async ({ page }) => {
       await page.goto(route);
       const order: string[] = [];
-      for (let stop = 0; stop < 28; stop++) {
+      // The Track tab bar (FE-3 §6.1) adds one stop per published Track ahead of the breadcrumb.
+      for (let stop = 0; stop < 80; stop++) {
          await page.keyboard.press("Tab");
          order.push(await page.evaluate(() => document.activeElement?.getAttribute("href") ?? document.activeElement?.tagName ?? ""));
       }
@@ -397,8 +399,10 @@ test.describe("Track sidebar (A-5, S6-RDR)", () => {
       // P8-T26: the shell's rail is sticky at the header's height (top-16) and scrolls on its own
       await expect(trackContents(page)).toBeVisible();
       const start = await top(rail(page));
-      expect(start).toBeGreaterThanOrEqual(64);
-      expect(start).toBeLessThanOrEqual(66); // directly under the header
+      // FE-3 §6.1: the Track tab bar is between the header and the rail until the page scrolls past it.
+      const bar = (await page.getByRole("navigation", { name: "Tracks", exact: true }).boundingBox())!;
+      expect(start).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
+      expect(start).toBeLessThanOrEqual(bar.y + bar.height + 2); // directly under it
       const before = await top(trackContents(page));
       await page.evaluate(() => window.scrollTo({ top: 2400, behavior: "instant" }));
       await expect.poll(() => top(rail(page))).toBe(64);

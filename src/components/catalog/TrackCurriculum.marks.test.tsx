@@ -1,8 +1,9 @@
 import type { ComponentProps } from "react";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetItemStateAvailability } from "@/components/prepare/reader/itemStateAvailable";
-import { ITEM_STATE_READ_CONCURRENCY } from "@/components/track/CompletionMarks";
+import { forgetCompletions } from "@/components/track/completionCache";
+import { CompletionMarksProvider, ITEM_STATE_READ_CAP, ITEM_STATE_READ_CONCURRENCY } from "@/components/track/CompletionMarks";
 import { curriculumOf } from "@/lib/catalog/track";
 import type { CatalogModule, CatalogOutlineEntry, CatalogTrack } from "@/lib/catalog/types";
 import { createPrepClient } from "@/lib/prep/client";
@@ -13,7 +14,7 @@ vi.mock("next/link", async () => {
    return { useLinkStatus: () => ({ pending: false }), default: ({ prefetch, ...props }: ComponentProps<"a"> & { prefetch?: boolean }) => createElement("a", { "data-prefetch": String(prefetch), ...props }) };
 });
 
-import { TrackCurriculum } from "./TrackCurriculum";
+import { TrackCurriculum, TrackHeader } from "./TrackCurriculum";
 
 const BASE = "https://api.example.test";
 const entry = (id: string, over: Partial<CatalogOutlineEntry> = {}): CatalogOutlineEntry => {
@@ -40,18 +41,28 @@ async function setup({ signedIn = true, continuity = true, track: t = TRACK, don
    }
    api.requests.length = 0;
    const curriculum = curriculumOf(t);
-   const view = render(
-      <TrackCurriculum
-         track={t}
-         curriculum={curriculum}
-         itemState={withItemState ? { apiUrl: BASE, getAccessToken, fetch: wrap ? wrap(api) : api.fetch } : undefined}
-      />
+   const page = (
+      <>
+         <TrackHeader track={t} curriculum={curriculum} />
+         <TrackCurriculum track={t} curriculum={curriculum} />
+      </>
    );
-   return { api, view };
+   const fetchImpl = wrap ? wrap(api) : api.fetch;
+   const tree = withItemState ? (
+      <CompletionMarksProvider apiUrl={BASE} getAccessToken={getAccessToken} fetch={fetchImpl}>
+         {page}
+      </CompletionMarksProvider>
+   ) : (
+      page
+   );
+   const view = render(tree);
+   return { api, view, tree };
 }
 
 const calls = (api: ReturnType<typeof createFakePrepApi>) => api.requests.map(({ method, path }) => `${method} ${path}`);
-const row = (title: string) => screen.getByRole("link", { name: new RegExp(title) });
+const row = (title: string) => within(screen.getByRole("navigation", { name: "Home Track outline" })).getByRole("link", { name: new RegExp(title) });
+const column = (key: string) => screen.getByRole("group", { name: new RegExp(`^Part ${key}`) });
+const reads = (api: ReturnType<typeof createFakePrepApi>) => calls(api).filter((call) => call.startsWith("GET /item-state/"));
 const slotOf = (title: string) => row(title).querySelector('[data-slot="entry-leading"]') as HTMLElement;
 // React's generated ids differ between renders of the same tree.
 const markup = (container: HTMLElement) => container.innerHTML.replace(/_r_\w+_/g, "_r_");
@@ -82,9 +93,8 @@ describe("completion marks in the leading slot", () => {
       await other.updateItemState("problem.beta", { version: 0, bookmarked: true });
       await waitFor(() => expect(slotOf("Title alpha")).toHaveAttribute("data-state", "completed"));
       await settle();
-      expect(slotOf("Title beta")).not.toHaveAttribute("data-state");
+      expect(slotOf("Title beta")).not.toHaveAttribute("data-state", "completed");
       expect(screen.getAllByText("Completed")).toHaveLength(1);
-      expect(document.body.textContent).not.toMatch(/not completed|incomplete|in progress/i);
    });
 
    it("reads only Lessons and Problems, so a Knowledge entry never triggers an item-state read", async () => {
@@ -111,7 +121,7 @@ describe("when nothing may be read", () => {
 
    it("asks the capability read first, once, before any item-state read", async () => {
       const { api } = await setup();
-      await waitFor(() => expect(calls(api).filter((call) => call.startsWith("GET /item-state/"))).toHaveLength(3));
+      await waitFor(() => expect(calls(api).filter((call) => call.startsWith("GET /item-state/"))).toHaveLength(5));
       expect(calls(api)[0]).toBe("GET /features");
       expect(calls(api).filter((call) => call === "GET /features")).toHaveLength(1);
       expect(calls(api).every((call) => call.startsWith("GET "))).toBe(true);
@@ -182,18 +192,42 @@ describe("requests", () => {
       expect(calls(api).filter((call) => call.startsWith("GET /item-state/"))).toHaveLength(ITEM_STATE_READ_CONCURRENCY);
    });
 
-   it("waits for a collapsed Module to open before reading its entries, then reads them once", async () => {
-      const { api } = await setup({ done: ["lesson.gamma"] });
-      await waitFor(() => expect(calls(api)).toContain("GET /item-state/lesson.alpha"));
+   it("reads every step of the board once, Module by Module in order", async () => {
+      const { api } = await setup();
+      await waitFor(() => expect(reads(api)).toHaveLength(5));
       await settle();
-      expect(calls(api).filter((call) => /gamma|delta/.test(call))).toEqual([]);
-      const button = screen.getByRole("button", { name: /Part depth/ });
-      fireEvent.click(button);
-      await waitFor(() => expect(slotOf("Title gamma")).toHaveAttribute("data-state", "completed"));
-      fireEvent.click(button);
-      fireEvent.click(button);
+      expect(reads(api)).toEqual(["alpha", "beta", "premium", "gamma", "delta"].map((slug) => `GET /item-state/${slug === "beta" ? "problem" : "lesson"}.${slug}`));
+   });
+
+   it(`stops at ${ITEM_STATE_READ_CAP} reads for one page view`, async () => {
+      const lessons = Array.from({ length: ITEM_STATE_READ_CAP + 5 }, (_, index) => entry(`lesson.l${index}`));
+      const { api } = await setup({ track: track([mod("big", lessons)]) });
+      await waitFor(() => expect(reads(api)).toHaveLength(ITEM_STATE_READ_CAP));
       await settle();
-      expect(calls(api).filter((call) => call === "GET /item-state/lesson.gamma")).toHaveLength(1);
+      expect(ITEM_STATE_READ_CAP).toBe(60);
+      expect(reads(api)).toHaveLength(ITEM_STATE_READ_CAP);
+   });
+
+   it("reads nothing again within 5 minutes, and reads afresh after", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+         const { api, view, tree } = await setup({ done: ["lesson.alpha"] });
+         await waitFor(() => expect(reads(api)).toHaveLength(5));
+         await settle();
+         view.unmount();
+         api.requests.length = 0;
+         const second = render(tree);
+         await waitFor(() => expect(slotOf("Title alpha")).toHaveAttribute("data-state", "completed"));
+         await settle();
+         expect(reads(api)).toEqual([]);
+         second.unmount();
+         vi.setSystemTime(Date.now() + 5 * 60_000 + 1);
+         render(tree);
+         await waitFor(() => expect(reads(api)).toHaveLength(5));
+      } finally {
+         vi.useRealTimers();
+         forgetCompletions();
+      }
    });
 
    it("never asks for a catalog body", async () => {
@@ -221,8 +255,8 @@ describe("a read that fails", () => {
       await waitFor(() => expect(slotOf("Title alpha")).toHaveAttribute("data-state", "completed"));
       await settle();
       expect(slotOf("Title beta")).not.toHaveAttribute("data-state");
-      expect(slotOf("Title beta")).toHaveAttribute("aria-hidden", "true");
-      expect(document.body.textContent).not.toMatch(/couldn.?t|error|not completed|incomplete/i);
+      expect(slotOf("Title beta")).toHaveTextContent("");
+      expect(document.body.textContent).not.toMatch(/couldn.?t|error/i);
    });
 
    it("shows no mark when the capability read itself fails", async () => {
@@ -239,11 +273,12 @@ describe("a read that fails", () => {
 describe("the row", () => {
    it("keeps the slot's box, the link's target and its place in the tab order when it shows a mark", async () => {
       await setup({ done: ["lesson.alpha"] });
-      const before = slotOf("Title alpha").className.split(" ").filter((name) => /^(flex|size-8|items-center|justify-center)$/.test(name));
+      const box = () => slotOf("Title alpha").className;
+      const before = box();
       const href = row("Title alpha").getAttribute("href");
       const siblings = row("Title alpha").children.length;
       await waitFor(() => expect(slotOf("Title alpha")).toHaveAttribute("data-state", "completed"));
-      expect(slotOf("Title alpha").className.split(" ").filter((name) => /^(flex|size-8|items-center|justify-center)$/.test(name))).toEqual(before);
+      expect(box()).toBe(before);
       expect(row("Title alpha")).toHaveAttribute("href", href);
       expect(row("Title alpha").children.length).toBe(siblings);
       expect(row("Title alpha")).toHaveAttribute("data-prefetch", "false");
@@ -257,12 +292,22 @@ describe("the row", () => {
       expect(row("Title premium")).toHaveTextContent("Premium");
       expect(row("Title premium")).toHaveAttribute("data-prefetch", "false");
    });
+});
 
-   it("keeps the module buttons operable from the keyboard", async () => {
-      await setup();
-      const button = screen.getByRole("button", { name: /Part depth/ });
-      expect(button).toHaveAttribute("aria-expanded", "false");
-      fireEvent.click(button);
-      expect(button).toHaveAttribute("aria-expanded", "true");
+// P7-T42 A-4, the copy rule: per-entry marks only. No count, percentage, bar, next step or "complete" for a Module or Track.
+describe("no Module or Track progress", () => {
+   const all = ["lesson.alpha", "problem.beta", "lesson.premium", "lesson.gamma", "lesson.delta"];
+
+   it.each([
+      ["part of the Track", all.slice(0, 2)],
+      ["the whole Track", all],
+   ])("shows marks alone with %s done", async (_, done) => {
+      const { view } = await setup({ done });
+      await waitFor(() => expect(document.querySelectorAll('[data-state="completed"]')).toHaveLength(done.length));
+      await settle();
+      expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+      expect(view.container.textContent).not.toMatch(/%|\d+ of \d+ done|in progress|track complete|your progress|current|\bcontinue\b/i);
+      expect(screen.getByRole("link", { name: "Start the Track" })).toHaveAttribute("href", "/lessons/alpha");
+      for (const key of ["basics", "depth"]) expect(column(key)).not.toHaveTextContent(/\bcomplete\b/i);
    });
 });

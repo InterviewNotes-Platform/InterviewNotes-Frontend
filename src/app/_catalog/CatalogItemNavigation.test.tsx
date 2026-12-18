@@ -196,11 +196,9 @@ describe("Track page outline", () => {
       render(await TrackPage(params));
       expect(screen.getByRole("heading", { level: 1, name: "Home Track" })).toBeInTheDocument();
       const outline = within(screen.getByRole("navigation", { name: "Home Track outline" }));
-      expect(outline.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
-         "Module 1 First Module 2 lessons · 1 practice problem",
-         "Module 2 Second Module 1 lesson",
-      ]);
-      expect(outline.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
+      expect(outline.getAllByRole("group").map((column) => column.querySelector("h2")!.textContent)).toEqual(["First Module", "Second Module"]);
+      expect(outline.getAllByRole("group")[0]).toHaveTextContent("2 Lessons · 1 Problem");
+      expect(outline.getAllByRole("listitem").map((row) => within(row).getByRole("link").getAttribute("href"))).toEqual([
          "/lessons/before",
          "/lessons/item",
          "/problems/after",
@@ -211,14 +209,14 @@ describe("Track page outline", () => {
 
    it("starts at the first Lesson of the first module", async () => {
       render(await TrackPage(params));
-      expect(screen.getByRole("link", { name: "Start with Title before" })).toHaveAttribute("href", "/lessons/before");
+      expect(screen.getByRole("link", { name: "Start the Track" })).toHaveAttribute("href", "/lessons/before");
    });
 
-   it("loads no item bodies and no per-reader relationships, only the one Lesson list for summaries", async () => {
+   it("loads no item bodies, no per-reader relationships and no Lesson list", async () => {
       render(await TrackPage(params));
       expect(getCatalogItem).not.toHaveBeenCalled();
       expect(getCatalogRelated).not.toHaveBeenCalled();
-      expect(listCatalogItems).toHaveBeenCalledExactlyOnceWith({ type: "lesson", track: "home", limit: 100, cursor: undefined });
+      expect(listCatalogItems).not.toHaveBeenCalled();
    });
 
    it("marks no current item on the Track's own page", async () => {
