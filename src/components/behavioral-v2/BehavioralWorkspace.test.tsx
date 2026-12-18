@@ -1114,6 +1114,29 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await vi.waitFor(() => expect(screen.queryByRole("button", { name: "Withdraw voice consent" })).toBeNull());
    });
 
+   it("moves focus to the session heading when withdrawal leaves voice unavailable", async () => {
+      const wrapFetch = (base: typeof fetch): typeof fetch => async (input, init) => {
+         const response = await base(input, init);
+         if (String(input).includes("/voice-consent/withdraw") && init?.method === "POST") {
+            const body = (await response.clone().json()) as Record<string, unknown>;
+            return new Response(JSON.stringify({ ...body, voice_available: false }), { status: response.status, headers: response.headers });
+         }
+         return response;
+      };
+      mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: true }, wrapFetch);
+      await click(await screen.findByRole("tab", { name: "Room" }));
+      fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
+      await click(screen.getByRole("button", { name: "Start session" }));
+      await click(await screen.findByRole("button", { name: "Accept voice consent" }));
+
+      const withdraw = await screen.findByRole("button", { name: "Withdraw voice consent" });
+      withdraw.focus();
+      await click(withdraw);
+
+      expect(await screen.findByRole("button", { name: "Accept voice consent" })).toBeDisabled();
+      await vi.waitFor(() => expect(screen.getByRole("heading", { name: "Voice mock session" })).toHaveFocus());
+   });
+
    it("keeps the typed fallback usable when microphone permission is denied", async () => {
       Object.defineProperty(navigator, "mediaDevices", {
          configurable: true,

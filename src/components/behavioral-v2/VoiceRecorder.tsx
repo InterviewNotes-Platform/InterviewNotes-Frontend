@@ -180,7 +180,7 @@ export function VoiceRecorder({ client, sessionId, disabled, onTranscript, recor
          cleanupCapture();
          setPhase((current) => (current === "starting" || current === "recording" ? "idle" : current));
          setConsent(result.data);
-         focusSoon(() => acceptButton.current ?? fallbackFocus?.current ?? null);
+         focusSoon(() => (acceptButton.current?.disabled ? (fallbackFocus?.current ?? null) : (acceptButton.current ?? fallbackFocus?.current ?? null)));
       } else setError(`Voice consent could not be withdrawn. ${FALLBACK}`);
       setPending(false);
    };
