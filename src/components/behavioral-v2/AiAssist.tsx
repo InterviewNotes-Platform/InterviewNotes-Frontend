@@ -105,12 +105,14 @@ export function CaptureAssist({
    actions,
    notes,
    confidential,
+   fallbackFocus,
 }: {
    experience: Experience;
    client: BehavioralClient;
    actions: GraphActions;
    notes: string;
    confidential: boolean;
+   fallbackFocus?: { current: HTMLElement | null };
 }) {
    const ai = useAiCall();
    const [result, setResult] = useState<CaptureResult | null>(null);
@@ -215,7 +217,7 @@ export function CaptureAssist({
                      variant="ghost"
                      onClick={() => {
                         setResult(null);
-                        focusSoon(() => suggestButton.current);
+                        focusSoon(() => (suggestButton.current?.disabled ? (fallbackFocus?.current ?? null) : suggestButton.current));
                      }}
                   >
                      Discard suggestions
@@ -240,8 +242,10 @@ export function StoryDraftAssist({ graph, client, actions, onCreated, onCancel }
    const [title, setTitle] = useState("");
    const [draft, setDraft] = useState<{ sent: ClaimContext[]; result: StoryDraft } | null>(null);
    const previewButton = useRef<HTMLButtonElement>(null);
+   const panel = useRef<HTMLElement>(null);
    const all = groups.flatMap((g) => g.facts);
    const heading = "ai-story-draft";
+   const firstFact = () => panel.current?.querySelector<HTMLInputElement>('input[type="checkbox"]:not(:disabled)') ?? null;
 
    const save = async () => {
       if (!draft) return;
@@ -255,7 +259,7 @@ export function StoryDraftAssist({ graph, client, actions, onCreated, onCancel }
    };
 
    return (
-      <section aria-labelledby={heading} className={`${PANEL} space-y-4`}>
+      <section ref={panel} aria-labelledby={heading} className={`${PANEL} space-y-4`}>
          <h4 id={heading} className="font-semibold">
             Draft a story with AI
          </h4>
@@ -348,7 +352,7 @@ export function StoryDraftAssist({ graph, client, actions, onCreated, onCancel }
                      variant="ghost"
                      onClick={() => {
                         setDraft(null);
-                        focusSoon(() => previewButton.current);
+                        focusSoon(() => (previewButton.current?.disabled ? firstFact() : previewButton.current));
                      }}
                   >
                      Discard draft

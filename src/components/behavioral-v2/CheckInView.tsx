@@ -44,6 +44,7 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
    const [aiError, setAiError] = useState<{ message: string; entitlement?: boolean } | null>(null);
    const [confirmingReset, setConfirmingReset] = useState(false);
    const extractButton = useRef<HTMLButtonElement>(null);
+   const answerInput = useRef<HTMLTextAreaElement>(null);
    const resetButton = useRef<HTMLButtonElement>(null);
    const cancelResetButton = useRef<HTMLButtonElement>(null);
 
@@ -116,7 +117,7 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
 
    const discardCapture = () => {
       setCapture(null);
-      focusSoon(() => extractButton.current);
+      focusSoon(() => (extractButton.current?.disabled ? answerInput.current : extractButton.current));
    };
 
    const create = async () => {
@@ -326,7 +327,7 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
 
                   <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_240px]">
                      <Field label="Your answer" description="Processed only when you ask for suggestions. It is never stored as an answer.">
-                        <Textarea value={answer} onChange={(event) => onAnswerChange(event.target.value)} rows={7} placeholder="What changed this week? Write it in your own words." disabled={actions.busy} />
+                        <Textarea ref={answerInput} value={answer} onChange={(event) => onAnswerChange(event.target.value)} rows={7} placeholder="What changed this week? Write it in your own words." disabled={actions.busy} />
                      </Field>
                      <Field label="Add facts to" description="Chosen facts become unconfirmed suggestions on this experience.">
                         <select className={SELECT} value={targetId} onChange={(event) => chooseTarget(event.target.value)} disabled={actions.busy || !activeExperiences.length}>

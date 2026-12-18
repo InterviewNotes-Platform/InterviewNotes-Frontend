@@ -181,6 +181,14 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(discardDraft);
       await vi.waitFor(() => expect(screen.getByRole("button", { name: "Preview draft" })).toHaveFocus());
 
+      const firstFact = screen.getAllByRole("checkbox")[0];
+      await click(preview);
+      const discardWithoutPickedFacts = await screen.findByRole("button", { name: "Discard draft" });
+      fireEvent.click(firstFact);
+      discardWithoutPickedFacts.focus();
+      await click(discardWithoutPickedFacts);
+      await vi.waitFor(() => expect(firstFact).toHaveFocus());
+
       await click(screen.getByRole("button", { name: "Cancel" }));
       await vi.waitFor(() => expect(screen.getByRole("button", { name: "Draft with AI" })).toHaveFocus());
    });
@@ -246,6 +254,14 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(discard);
 
       await vi.waitFor(() => expect(within(facts).getByRole("button", { name: "Suggest facts with AI" })).toHaveFocus());
+
+      await click(within(facts).getByRole("button", { name: "Suggest facts with AI" }));
+      expect(await screen.findByRole("region", { name: /AI suggestions from your notes/ })).toBeInTheDocument();
+      type(within(facts).getByLabelText("Your notes"), "");
+      const discardEmptyNotes = within(screen.getByRole("region", { name: /AI suggestions from your notes/ })).getByRole("button", { name: "Discard suggestions" });
+      discardEmptyNotes.focus();
+      await click(discardEmptyNotes);
+      await vi.waitFor(() => expect(within(facts).getByLabelText("Your notes")).toHaveFocus());
    });
 
    it("opens a counting Evidence Grid cell, corrects a pinned fact, and excludes it until reviewed", async () => {
@@ -1479,6 +1495,15 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(discard);
       await vi.waitFor(() => expect(screen.getByRole("button", { name: "Suggest facts from answer" })).toHaveFocus());
 
+      await click(screen.getByRole("button", { name: "Suggest facts from answer" }));
+      expect(await screen.findByText("Choose what is accurate")).toBeInTheDocument();
+      type(screen.getByLabelText("Your answer"), "");
+      const discardEmptyAnswer = screen.getByRole("button", { name: "Discard suggestions" });
+      discardEmptyAnswer.focus();
+      await click(discardEmptyAnswer);
+      await vi.waitFor(() => expect(screen.getByLabelText("Your answer")).toHaveFocus());
+
+      type(screen.getByLabelText("Your answer"), answer);
       await click(screen.getByRole("button", { name: "Suggest facts from answer" }));
       expect(await screen.findByText("Choose what is accurate")).toBeInTheDocument();
       fireEvent.click(screen.getAllByRole("checkbox")[0]);

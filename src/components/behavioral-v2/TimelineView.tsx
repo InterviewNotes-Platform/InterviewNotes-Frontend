@@ -461,6 +461,7 @@ function ImportForm({ experience, client, actions }: { experience: Experience; c
 function CaptureForm({ experience, client, actions }: { experience: Experience; client: BehavioralClient; actions: GraphActions }) {
    const [notes, setNotes] = useState("");
    const [confidential, setConfidential] = useState(false);
+   const notesInput = useRef<HTMLTextAreaElement>(null);
    const suggest = async () => {
       const suggestions = captureSuggestions(notes, confidential);
       if (!suggestions.length) {
@@ -498,7 +499,7 @@ function CaptureForm({ experience, client, actions }: { experience: Experience; 
                label="Your notes"
                description="Split into facts keeps each sentence you wrote as a fact to confirm, with no AI. Suggest facts with AI sends these notes with the experience title and organization, and saves nothing until you choose. Nothing counts until you confirm it."
             >
-               <Textarea value={notes} maxLength={6000} onChange={(e) => setNotes(e.target.value)} />
+               <Textarea ref={notesInput} value={notes} maxLength={6000} onChange={(e) => setNotes(e.target.value)} />
             </Field>
             <label className="flex min-h-11 items-center gap-2 text-sm">
                <input type="checkbox" className="size-4" checked={confidential} onChange={(e) => setConfidential(e.target.checked)} />
@@ -507,7 +508,7 @@ function CaptureForm({ experience, client, actions }: { experience: Experience; 
             <Button size="sm" variant="outline" disabled={actions.busy || !notes.trim()} onClick={() => void suggest()}>
                Split into facts
             </Button>
-            <CaptureAssist experience={experience} client={client} actions={actions} notes={notes} confidential={confidential} />
+            <CaptureAssist experience={experience} client={client} actions={actions} notes={notes} confidential={confidential} fallbackFocus={notesInput} />
          </div>
       </details>
    );
