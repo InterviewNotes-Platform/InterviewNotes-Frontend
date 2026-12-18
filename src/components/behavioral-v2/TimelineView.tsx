@@ -52,7 +52,7 @@ export function TimelineView({ graph, client, actions, importEnabled = false, st
                      importEnabled={importEnabled}
                      deleteFocus={() => {
                         const neighbor = experiences[index + 1] ?? experiences[index - 1];
-                        return (neighbor ? document.getElementById(`exp-${neighbor.id}-card`) : null) ?? addExperienceButton.current;
+                        return (neighbor ? document.getElementById(`exp-${neighbor.id}-card`) : null) ?? document.getElementById("bv2-add-experience-form") ?? addExperienceButton.current;
                      }}
                      onOpenStory={onOpenStory}
                      onStartStory={onStartStory}
@@ -131,7 +131,9 @@ function ExperienceForm({
 
    return (
       <form
-         className={existing ? "space-y-4" : `${PANEL} space-y-4`}
+         id={existing ? undefined : "bv2-add-experience-form"}
+         tabIndex={existing ? undefined : -1}
+         className={existing ? "space-y-4" : `${PANEL} space-y-4 outline-none`}
          aria-label={existing ? `Edit ${existing.title}` : "Add an experience"}
          onSubmit={(event) => {
             event.preventDefault();
