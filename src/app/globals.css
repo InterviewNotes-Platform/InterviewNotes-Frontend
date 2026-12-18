@@ -998,3 +998,7 @@ html:has([data-reveal]) {
   width: 8px;
   height: 8px;
 }
+/* The Track pages' phone section bar (FE-3 §8.4) never covers the end of the page. */
+@media (max-width: 767px) {
+  body:has([data-bottom-tabs]) { padding-bottom: calc(65px + env(safe-area-inset-bottom)); } /* 64px tabs and the top border */
+}

@@ -94,7 +94,8 @@ describe("Track page", () => {
       expect(container.querySelector("[data-reader]")).toHaveAttribute("data-track", "neutral");
       expect(screen.queryByRole("complementary", { name: "Track navigation" })).not.toBeInTheDocument();
       expect(screen.queryByRole("radiogroup", { name: "Reading mode" })).not.toBeInTheDocument();
-      expect(container.querySelector("[aria-current]")).toBeNull();
+      // The phone's tab bar marks its own section; nothing in the page itself is marked current.
+      expect([...container.querySelectorAll("[aria-current]")].filter((mark) => !mark.closest("[data-bottom-tabs]"))).toEqual([]);
    });
 
    it("leads back to /tracks through a breadcrumb that names the Track", async () => {

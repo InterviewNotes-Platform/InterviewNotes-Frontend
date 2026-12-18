@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { PreviewMarker, withPreviewRobots } from "@/app/_catalog/PreviewMarker";
 import { TracksIndex } from "@/components/track/TracksIndex";
 import { tabsOf } from "@/components/track/tabList";
+import { BottomTabBar } from "@/components/layout/BottomTabBar";
 import { TrackTabsBar } from "@/components/track/TrackTabsBar";
 import { Footer } from "@/components/layout/Footer";
 import { PageContainer } from "@/components/layout/PageContainer";
@@ -43,6 +44,7 @@ export default async function TracksPage() {
                </div>
             </PageContainer>
             <Footer />
+            <BottomTabBar />
          </div>
       </>
    );

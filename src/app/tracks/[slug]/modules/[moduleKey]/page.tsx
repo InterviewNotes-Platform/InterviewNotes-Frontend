@@ -6,6 +6,7 @@ import { ModuleView } from "@/components/catalog/ModuleView";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { ReaderShell } from "@/components/reader/ReaderShell";
 import { trackTabs } from "@/components/track/tabList";
+import { BottomTabBar } from "@/components/layout/BottomTabBar";
 import { TrackTabsBar } from "@/components/track/TrackTabsBar";
 import { getCatalogTrack, listCatalogTracks } from "@/lib/catalog/client";
 import { outlineOf } from "@/lib/catalog/outline";
@@ -63,6 +64,7 @@ export default async function ModulePage({ params }: PageProps) {
                   </div>
                </PageContainer>
             </ReaderShell>
+            <BottomTabBar />
          </div>
       </>
    );

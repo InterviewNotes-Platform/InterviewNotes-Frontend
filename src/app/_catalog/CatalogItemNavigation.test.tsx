@@ -221,6 +221,7 @@ describe("Track page outline", () => {
 
    it("marks no current item on the Track's own page", async () => {
       render(await TrackPage(params));
-      expect(document.querySelector("[aria-current]")).toBeNull();
+      // The phone section bar outside <main> marks the Tracks section, not an item.
+      expect(screen.getByRole("main").querySelector("[aria-current]")).toBeNull();
    });
 });
