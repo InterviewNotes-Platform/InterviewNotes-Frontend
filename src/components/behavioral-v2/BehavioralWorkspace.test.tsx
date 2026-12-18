@@ -235,6 +235,20 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await vi.waitFor(() => expect(screen.getByRole("listitem", { name: "Sample: Backend engineer, payments platform" })).toHaveFocus());
    });
 
+   it("keeps focus on the visible add form when deleting the final experience", async () => {
+      const base = sampleGraph();
+      mount({ ...base, experiences: [base.experiences[1]], claims: [], stories: [], story_experiences: [], story_claims: [], mappings: [], story_questions: [], missions: [] });
+      await click(await screen.findByRole("tab", { name: /Timeline/ }));
+      await click(screen.getByRole("button", { name: "Add an experience" }));
+      expect(screen.getByRole("form", { name: "Add an experience" })).toBeInTheDocument();
+
+      const card = screen.getByRole("listitem", { name: "Sample: Queue migration" });
+      await click(within(card).getByRole("button", { name: "Delete experience" }));
+      await click(within(card).getByRole("button", { name: "Delete" }));
+
+      await vi.waitFor(() => expect(screen.getByRole("form", { name: "Add an experience" })).toHaveFocus());
+   });
+
    it("returns focus to a fact when cancelling its correction", async () => {
       mount(sampleGraph());
       await click(await screen.findByRole("tab", { name: /Timeline/ }));
