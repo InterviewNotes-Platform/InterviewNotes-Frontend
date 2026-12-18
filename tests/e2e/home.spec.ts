@@ -511,49 +511,38 @@ test("the homepage self-hosts Inter only, sets its headings in the reader's syst
    expect(requests.filter((url) => /\.woff2/.test(url))).toEqual([]);
 });
 
-test.describe("smooth scrolling (Lenis, homepage only; it animates in-page anchors)", () => {
-   test("is the homepage's alone: a client navigation away removes it, and coming back restores one instance", async ({ page }) => {
+test.describe("native scrolling", () => {
+   test("the homepage and client navigation away and back use no custom scroll instance", async ({ page }) => {
       const errors: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));
       page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
+      const instances = () => page.evaluate(() => document.querySelectorAll("html.lenis").length);
       await page.goto("/");
-      await expect(html(page)).toHaveClass(/\blenis\b/);
+      await expect(html(page)).not.toHaveClass(/lenis/);
+      await expect(html(page)).toHaveCSS("scroll-behavior", "auto");
+      expect(await instances()).toBe(0);
       await header(page).getByRole("link", { name: "Knowledge", exact: true }).first().click();
       await expect(page).toHaveURL(/\/knowledge$/);
       await expect(html(page)).not.toHaveClass(/lenis/);
       await page.goBack();
-      await expect(html(page)).toHaveClass(/\blenis\b/);
-      expect(await page.evaluate(() => document.querySelectorAll("html.lenis").length)).toBe(1);
+      await expect(page).toHaveURL(/\/$/);
+      await expect(html(page)).not.toHaveClass(/lenis/);
+      expect(await instances()).toBe(0);
       expect(errors).toEqual([]);
    });
 
-   for (const [name, selector] of [["FAQ", "#faq"]] as const) {
-      test(`the header's ${name} link scrolls with easing, lands the section at its scroll margin, and keeps #${selector.slice(1)} in the URL`, async ({ page }) => {
-         await page.goto("/");
-         await expect(html(page)).toHaveClass(/\blenis\b/);
-         await header(page).getByRole("link", { name, exact: true }).first().click();
-         const seen = await page.evaluate(
-            () =>
-               new Promise<number[]>((resolve) => {
-                  const values: number[] = [];
-                  const end = performance.now() + 1200;
-                  const tick = () => (values.push(Math.round(scrollY)), performance.now() < end ? requestAnimationFrame(tick) : resolve(values));
-                  tick();
-               }),
-         );
-         const final = seen.at(-1)!;
-         expect(final).toBeGreaterThan(900);
-         expect(seen.some((y) => y > 0 && y < final - 50), "an intermediate position was drawn").toBe(true);
-         await expect.poll(() => offBy(page, selector)).toBeLessThanOrEqual(2);
-         expect(Math.abs(await offBy(page, selector))).toBeLessThanOrEqual(2);
-         await expect(page).toHaveURL(new RegExp(`${selector}$`));
-      });
-   }
+   test("the header's FAQ link lands the section at its scroll margin and keeps #faq in the URL", async ({ page }) => {
+      await page.goto("/");
+      await expect(html(page)).toHaveCSS("scroll-behavior", "auto");
+      await header(page).getByRole("link", { name: "FAQ", exact: true }).first().click();
+      await expect(page).toHaveURL(/#faq$/);
+      await expect.poll(async () => Math.abs(await offBy(page, "#faq"))).toBeLessThanOrEqual(2);
+   });
 
    test("a direct load with a fragment lands on the section", async ({ page }) => {
       await page.goto("/#pricing");
-      await expect(html(page)).toHaveClass(/\blenis\b/);
-      await expect.poll(() => offBy(page, "#pricing")).toBeLessThanOrEqual(2);
+      await expect(html(page)).not.toHaveClass(/lenis/);
+      await expect.poll(async () => Math.abs(await offBy(page, "#pricing"))).toBeLessThanOrEqual(2);
    });
 
    test("a link from another route lands on the fragment, and back and forward move through the history", async ({ page }) => {
@@ -565,12 +554,12 @@ test.describe("smooth scrolling (Lenis, homepage only; it animates in-page ancho
       await expect(page).toHaveURL(/\/knowledge$/);
       await page.goForward();
       await expect(page).toHaveURL(/\/#faq$/);
-      await expect(html(page)).toHaveClass(/\blenis\b/);
+      await expect(html(page)).not.toHaveClass(/lenis/);
    });
 
    test("keyboard scrolling and focus are native: Tab reaches the skip link first, and End and Home move the page", async ({ page }) => {
       await page.goto("/");
-      await expect(html(page)).toHaveClass(/\blenis\b/);
+      await expect(html(page)).not.toHaveClass(/lenis/);
       await page.keyboard.press("Tab");
       await expect(page.getByRole("link", { name: /skip to/i })).toBeFocused();
       await page.locator("body").click({ position: { x: 5, y: 300 } });
@@ -590,16 +579,6 @@ test.describe("smooth scrolling (Lenis, homepage only; it animates in-page ancho
          .toBe(true);
       await page.keyboard.press("Home");
       await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
-   });
-
-   test("a keyboard scroll interrupts a running wheel glide", async ({ page }) => {
-      await page.goto("/");
-      await expect(html(page)).toHaveClass(/\blenis\b/);
-      await page.mouse.move(100, 100);
-      await page.mouse.wheel(0, 2400);
-      await expect.poll(() => page.evaluate(() => scrollY), { timeout: 2000 }).toBeGreaterThan(20);
-      await page.keyboard.press("Home");
-      await expect.poll(() => page.evaluate(() => scrollY), { timeout: 1500 }).toBe(0);
    });
 });
 
@@ -643,7 +622,7 @@ test.describe("reduced motion", () => {
       await expect(row.getByRole("figure")).toHaveCount(4);
    });
 
-   test("creates no Lenis instance, so anchors, keyboard and touch scroll natively and the statistics show their final values at once", async ({ page }) => {
+   test("uses native scrolling, so anchors, keyboard and touch scroll natively and the statistics show their final values at once", async ({ page }) => {
       await page.goto("/");
       await expect(html(page)).not.toHaveClass(/lenis/);
       await header(page).getByRole("link", { name: "FAQ", exact: true }).first().click();

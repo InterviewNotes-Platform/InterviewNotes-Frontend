@@ -91,12 +91,12 @@ test.describe("reading measure", () => {
 });
 
 test.describe("motion", () => {
-   test("smooth scrolling and transitions are switched off when the reader prefers reduced motion", async ({ page }) => {
+   test("scrolling is native in either motion preference, while transitions still collapse under reduced motion", async ({ page }) => {
       const link = () => page.getByRole("main").getByRole("link").first();
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await page.goto(LESSON);
-      await expect(page.locator("html")).toHaveAttribute("data-scroll-behavior", "smooth");
-      await expect(page.locator("html")).toHaveCSS("scroll-behavior", "smooth");
+      await expect(page.locator("html")).not.toHaveAttribute("data-scroll-behavior");
+      await expect(page.locator("html")).toHaveCSS("scroll-behavior", "auto");
       await expect(link()).not.toHaveCSS("transition-duration", "1e-05s");
 
       await page.emulateMedia({ reducedMotion: "reduce" });

@@ -121,7 +121,7 @@ async function newPage(browser, fakes, viewport, scheme, options) {
 }
 
 // Two messages every in-app navigation of the site logs in development, with the practice flag off too (checked on the reader's own "Practice" link): not from T13.
-const PRE_EXISTING = /useInsertionEffect must not schedule updates|Detected `scroll-behavior: smooth`/;
+const PRE_EXISTING = /useInsertionEffect must not schedule updates/;
 const shot = async (page, name) => SHOTS && (await page.screenshot({ path: `${SHOTS}/${name}.png` }));
 
 async function audit(page, label, viewport) {

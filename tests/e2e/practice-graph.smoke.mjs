@@ -113,7 +113,6 @@ function makeServer(fakes) {
 
 const axeScan = async (page) => (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations.map((v) => `${v.id} (${v.nodes.length}: ${v.nodes[0]?.target?.join(" ")})`);
 const overflows = (page) => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-const PRE_EXISTING = /Detected `scroll-behavior: smooth`/;
 /** Desktop evidence is the editor itself (with any save-trouble panel); phones are the whole viewport, as a learner sees it. */
 async function shot(page, name, options = {}) {
    if (!SHOTS) return;
@@ -139,7 +138,7 @@ async function newPage(browser, fakes, viewport, scheme = "light") {
    const page = await context.newPage();
    const problems = [];
    page.on("pageerror", (error) => problems.push(`pageerror ${error.message}`));
-   page.on("console", (message) => ["error", "warning"].includes(message.type()) && !/Failed to load resource|favicon|Download the React DevTools/.test(message.text()) && !PRE_EXISTING.test(message.text()) && problems.push(`${message.type()} ${message.text().slice(0, 240)}`));
+   page.on("console", (message) => ["error", "warning"].includes(message.type()) && !/Failed to load resource|favicon|Download the React DevTools/.test(message.text()) && problems.push(`${message.type()} ${message.text().slice(0, 240)}`));
    return { server, context, page, problems };
 }
 
