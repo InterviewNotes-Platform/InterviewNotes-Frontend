@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -12,7 +12,7 @@ import { PRIVACY_HREF } from "@/lib/privacy";
 import { clearAllAnswerDrafts } from "./practiceDrafts";
 import { EntitlementNotice, PremiumBadge } from "./PremiumGate";
 import type { GraphActions } from "./useBehavioralGraph";
-import { failureText, PANEL } from "./ui";
+import { failureText, PANEL, focusSoon } from "./ui";
 
 type Props = { client: BehavioralClient; actions: GraphActions; source: GraphSource; importEnabled?: boolean; refreshKey?: unknown; onReset?: (sample: boolean) => void };
 
@@ -24,6 +24,9 @@ type Props = { client: BehavioralClient; actions: GraphActions; source: GraphSou
 export function DataPanel({ client, actions, source, importEnabled = false, refreshKey, onReset }: Props) {
    const [typed, setTyped] = useState("");
    const [resetTo, setResetTo] = useState<"sample" | "empty" | null>(null);
+   const resetSampleButton = useRef<HTMLButtonElement>(null);
+   const startEmptyButton = useRef<HTMLButtonElement>(null);
+   const cancelResetButton = useRef<HTMLButtonElement>(null);
    const journalNote = useId();
 
    const exportJson = async () => {
@@ -118,17 +121,42 @@ export function DataPanel({ client, actions, source, importEnabled = false, refr
                         <Button size="sm" variant="outline" onClick={() => onReset(resetTo === "sample")}>
                            {resetTo === "sample" ? "Replace with sample" : "Erase and start empty"}
                         </Button>
-                        <Button size="sm" variant="ghost" onClick={() => setResetTo(null)}>
+                        <Button
+                           ref={cancelResetButton}
+                           size="sm"
+                           variant="ghost"
+                           onClick={() => {
+                              const target = resetTo === "sample" ? resetSampleButton : startEmptyButton;
+                              setResetTo(null);
+                              focusSoon(() => target.current);
+                           }}
+                        >
                            Cancel
                         </Button>
                      </div>
                   </div>
                ) : (
                   <div className="flex flex-wrap gap-2">
-                     <Button size="sm" variant="outline" onClick={() => setResetTo("sample")}>
+                     <Button
+                        ref={resetSampleButton}
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                           setResetTo("sample");
+                           focusSoon(() => cancelResetButton.current);
+                        }}
+                     >
                         Reset sample
                      </Button>
-                     <Button size="sm" variant="ghost" onClick={() => setResetTo("empty")}>
+                     <Button
+                        ref={startEmptyButton}
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                           setResetTo("empty");
+                           focusSoon(() => cancelResetButton.current);
+                        }}
+                     >
                         Start empty
                      </Button>
                   </div>
@@ -144,6 +172,8 @@ function ImportMetadata({ client, actions, refreshKey }: { client: BehavioralCli
    const [locked, setLocked] = useState(false);
    const [error, setError] = useState<string | null>(null);
    const [confirming, setConfirming] = useState<string | null>(null);
+   const deleteButtons = useRef(new Map<string, HTMLButtonElement>());
+   const cancelDeleteButton = useRef<HTMLButtonElement>(null);
 
    const load = async () => {
       const result = await client.listImports();
@@ -224,12 +254,33 @@ function ImportMetadata({ client, actions, refreshKey }: { client: BehavioralCli
                            <Button size="sm" variant="destructive" disabled={actions.busy} onClick={() => void remove(row)}>
                               Delete metadata
                            </Button>
-                           <Button size="sm" variant="ghost" disabled={actions.busy} onClick={() => setConfirming(null)}>
+                           <Button
+                              ref={cancelDeleteButton}
+                              size="sm"
+                              variant="ghost"
+                              disabled={actions.busy}
+                              onClick={() => {
+                                 setConfirming(null);
+                                 focusSoon(() => deleteButtons.current.get(row.id) ?? null);
+                              }}
+                           >
                               Cancel
                            </Button>
                         </span>
                      ) : (
-                        <Button size="sm" variant="outline" disabled={actions.busy} onClick={() => setConfirming(row.id)}>
+                        <Button
+                           ref={(element) => {
+                              if (element) deleteButtons.current.set(row.id, element);
+                              else deleteButtons.current.delete(row.id);
+                           }}
+                           size="sm"
+                           variant="outline"
+                           disabled={actions.busy}
+                           onClick={() => {
+                              setConfirming(row.id);
+                              focusSoon(() => cancelDeleteButton.current);
+                           }}
+                        >
                            Delete metadata…
                         </Button>
                      )}

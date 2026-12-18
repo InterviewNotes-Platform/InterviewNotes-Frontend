@@ -26,7 +26,7 @@ import { cn } from "@/lib/utils";
 import { AiError, aiContextOf, Missing, StoryDraftAssist, useMappingAssist } from "./AiAssist";
 import { FactRow } from "./FactRow";
 import type { GraphActions } from "./useBehavioralGraph";
-import { PANEL, SELECT } from "./ui";
+import { PANEL, SELECT, focusSoon } from "./ui";
 
 type Props = {
    graph: Graph;
@@ -52,7 +52,6 @@ export function StoryMapView(props: Props) {
    const storiesHeading = useRef<HTMLHeadingElement>(null);
    const draftButton = useRef<HTMLButtonElement>(null);
    const newStoryButton = useRef<HTMLButtonElement>(null);
-   const focusSoon = (element: HTMLElement | null) => requestAnimationFrame(() => element?.focus());
    const clearFilter = () => {
       onClearFilter();
       focusSoon(storiesHeading.current);
@@ -213,6 +212,8 @@ function StoryDetail({ story, graph, client, actions, competencies, questions, q
    const candidates = graph.claims.filter((c) => c.status === "confirmed" && !linkedIds.has(c.id));
    const [claimToLink, setClaimToLink] = useState("");
    const [confirmDelete, setConfirmDelete] = useState(false);
+   const deleteButton = useRef<HTMLButtonElement>(null);
+   const keepButton = useRef<HTMLButtonElement>(null);
    const heading = `story-${story.id}`;
 
    return (
@@ -337,12 +338,28 @@ function StoryDetail({ story, graph, client, actions, competencies, questions, q
                   >
                      Delete story
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>
+                  <Button
+                     ref={keepButton}
+                     size="sm"
+                     variant="ghost"
+                     onClick={() => {
+                        setConfirmDelete(false);
+                        focusSoon(() => deleteButton.current);
+                     }}
+                  >
                      Keep
                   </Button>
                </>
             ) : (
-               <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(true)}>
+               <Button
+                  ref={deleteButton}
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                     setConfirmDelete(true);
+                     focusSoon(() => keepButton.current);
+                  }}
+               >
                   Delete story
                </Button>
             )}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -15,7 +15,7 @@ import { FactRow } from "./FactRow";
 import { consentOutcomeMessage, useBehavioralConsent } from "./BehavioralConsentContext";
 import { PremiumBadge, PricingLink } from "./PremiumGate";
 import type { GraphActions } from "./useBehavioralGraph";
-import { CLAIM_KIND_LABEL, EXPERIENCE_KIND_LABEL, PANEL, SELECT, monthLabel } from "./ui";
+import { CLAIM_KIND_LABEL, EXPERIENCE_KIND_LABEL, PANEL, SELECT, focusSoon, monthLabel } from "./ui";
 
 type Props = {
    graph: Graph;
@@ -28,6 +28,7 @@ type Props = {
    onOpenStory: (storyId: string) => void;
    onStartStory: (experienceId: string) => void;
 };
+
 
 /** Career Timeline: the long-lived memory. Experiences newest first; each holds its facts, its stories and its capture. */
 export function TimelineView({ graph, client, actions, importEnabled = false, startExperience = false, focusExperienceId, onOpenStory, onStartStory }: Props) {
@@ -60,6 +61,8 @@ export function TimelineView({ graph, client, actions, importEnabled = false, st
 
 function ExperienceForm({ client, actions, existing, initiallyOpen = false, onDone }: { client: BehavioralClient; actions: GraphActions; existing?: Experience; initiallyOpen?: boolean; onDone?: () => void }) {
    const [open, setOpen] = useState(Boolean(existing) || initiallyOpen);
+   const launcher = useRef<HTMLButtonElement>(null);
+   const titleInput = useRef<HTMLInputElement>(null);
    const [kind, setKind] = useState<ExperienceKind>(existing?.kind ?? "role");
    const [title, setTitle] = useState(existing?.title ?? "");
    const [organization, setOrganization] = useState(existing?.organization ?? "");
@@ -73,9 +76,13 @@ function ExperienceForm({ client, actions, existing, initiallyOpen = false, onDo
       ended: ended && started && ended < started ? "The end can't be before the start." : undefined,
    };
 
+   useEffect(() => {
+      if (open) focusSoon(() => titleInput.current);
+   }, [open]);
+
    if (!open) {
       return (
-         <Button variant="outline" onClick={() => setOpen(true)}>
+         <Button ref={launcher} variant="outline" onClick={() => setOpen(true)}>
             Add an experience
          </Button>
       );
@@ -114,7 +121,7 @@ function ExperienceForm({ client, actions, existing, initiallyOpen = false, onDo
          {existing ? null : <h3 className="text-h4 font-semibold">Add an experience</h3>}
          <div className="grid gap-4 md:grid-cols-2">
             <Field label="Title" required error={tried ? problems.title : undefined}>
-               <Input value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Backend engineer, payments" />
+               <Input ref={titleInput} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Backend engineer, payments" />
             </Field>
             <Field label="Organization" description="Your words; we never fill this in.">
                <Input value={organization} maxLength={200} onChange={(e) => setOrganization(e.target.value)} />
@@ -149,6 +156,7 @@ function ExperienceForm({ client, actions, existing, initiallyOpen = false, onDo
                variant="ghost"
                onClick={() => {
                   setOpen(false);
+                  if (!existing) focusSoon(() => launcher.current);
                   onDone?.();
                }}
             >
@@ -171,6 +179,9 @@ function ExperienceCard({
 }: Omit<Props, "focusExperienceId"> & { experience: Experience; focused: boolean }) {
    const [editing, setEditing] = useState(false);
    const [confirmDelete, setConfirmDelete] = useState(false);
+   const editButton = useRef<HTMLButtonElement>(null);
+   const deleteButton = useRef<HTMLButtonElement>(null);
+   const keepButton = useRef<HTMLButtonElement>(null);
    const claims = claimsOf(graph, experience.id);
    const open = claims.filter((c) => c.status !== "rejected");
    const rejected = claims.filter((c) => c.status === "rejected");
@@ -204,7 +215,17 @@ function ExperienceCard({
             </div>
          </div>
 
-         {editing ? <ExperienceForm client={client} actions={actions} existing={experience} onDone={() => setEditing(false)} /> : null}
+         {editing ? (
+            <ExperienceForm
+               client={client}
+               actions={actions}
+               existing={experience}
+               onDone={() => {
+                  setEditing(false);
+                  focusSoon(() => editButton.current);
+               }}
+            />
+         ) : null}
 
          <section aria-label={`Facts for ${experience.title}`} className="space-y-3">
             <h4 className="text-sm font-semibold">Facts</h4>
@@ -253,7 +274,7 @@ function ExperienceCard({
 
          <div className="flex flex-wrap gap-2 border-t border-border pt-3">
             {!editing ? (
-               <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+               <Button ref={editButton} size="sm" variant="ghost" onClick={() => setEditing(true)}>
                   Edit details
                </Button>
             ) : null}
@@ -271,12 +292,28 @@ function ExperienceCard({
                   >
                      Delete
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>
+                  <Button
+                     ref={keepButton}
+                     size="sm"
+                     variant="ghost"
+                     onClick={() => {
+                        setConfirmDelete(false);
+                        focusSoon(() => deleteButton.current);
+                     }}
+                  >
                      Keep
                   </Button>
                </div>
             ) : (
-               <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(true)}>
+               <Button
+                  ref={deleteButton}
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                     setConfirmDelete(true);
+                     focusSoon(() => keepButton.current);
+                  }}
+               >
                   Delete experience
                </Button>
             )}

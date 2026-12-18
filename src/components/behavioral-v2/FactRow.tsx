@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -9,7 +9,7 @@ import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import type { Claim } from "@/lib/behavioral-v2/types";
 import { cn } from "@/lib/utils";
 import type { GraphActions } from "./useBehavioralGraph";
-import { CLAIM_KIND_LABEL } from "./ui";
+import { CLAIM_KIND_LABEL, focusSoon } from "./ui";
 
 const STATUS_LABEL: Record<Claim["status"], string> = { suggested: "Unconfirmed", confirmed: "Confirmed", rejected: "Not accurate" };
 
@@ -43,8 +43,14 @@ export function ConfidentialBadge() {
 export function FactRow({ claim, client, actions, pinnedVersion, storyActions }: { claim: Claim; client: BehavioralClient; actions: GraphActions; pinnedVersion?: number; storyActions?: ReactNode }) {
    const [editing, setEditing] = useState(false);
    const [text, setText] = useState(claim.text);
+   const editButton = useRef<HTMLButtonElement>(null);
+   const textInput = useRef<HTMLTextAreaElement>(null);
    const suggested = claim.status === "suggested";
    const rejected = claim.status === "rejected";
+
+   useEffect(() => {
+      if (editing) focusSoon(() => textInput.current);
+   }, [editing]);
 
    const done = () => {
       setEditing(false);
@@ -87,7 +93,7 @@ export function FactRow({ claim, client, actions, pinnedVersion, storyActions }:
                }}
             >
                <Field label="Fact, in your words" required description={pinnedVersion === undefined ? undefined : "Saving creates a new version. All stories that use this fact will need review."}>
-                  <Textarea value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} className="min-h-20" />
+                  <Textarea ref={textInput} value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} className="min-h-20" />
                </Field>
                <div className="flex flex-wrap gap-2">
                   <Button type="submit" size="sm" disabled={actions.busy || !text.trim()}>
@@ -98,8 +104,9 @@ export function FactRow({ claim, client, actions, pinnedVersion, storyActions }:
                      size="sm"
                      variant="ghost"
                      onClick={() => {
-                        setEditing(false);
                         setText(claim.text);
+                        setEditing(false);
+                        focusSoon(() => editButton.current);
                      }}
                   >
                      Cancel
@@ -134,7 +141,7 @@ export function FactRow({ claim, client, actions, pinnedVersion, storyActions }:
                            Confirm
                         </Button>
                      ) : null}
-                     {!suggested || pinnedVersion === undefined ? <Button size="sm" variant="outline" disabled={actions.busy} onClick={() => setEditing(true)} aria-label={`${suggested ? "Edit" : "Correct"}: ${claim.text}`}>
+                     {!suggested || pinnedVersion === undefined ? <Button ref={editButton} size="sm" variant="outline" disabled={actions.busy} onClick={() => setEditing(true)} aria-label={`${suggested ? "Edit" : "Correct"}: ${claim.text}`}>
                         {suggested ? "Edit and confirm" : "Correct"}
                      </Button> : null}
                      {pinnedVersion !== undefined ? null : suggested ? (

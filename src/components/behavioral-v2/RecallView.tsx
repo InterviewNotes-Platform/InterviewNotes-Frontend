@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -9,7 +9,7 @@ import { nextRecallSchedule } from "@/lib/behavioral-v2/recallSchedule";
 import type { Graph, RecallOut, RecallOutcome, RehearsalStatus } from "@/lib/behavioral-v2/types";
 import { cn } from "@/lib/utils";
 import { PremiumBadge, PremiumLockedPanel, PricingLink } from "./PremiumGate";
-import { dateLabel, failureText, PANEL, SELECT } from "./ui";
+import { dateLabel, failureText, PANEL, SELECT, focusSoon } from "./ui";
 import type { GraphActions } from "./useBehavioralGraph";
 
 type Props = {
@@ -48,6 +48,9 @@ export function RecallView({ graph, client, actions }: Props) {
    const [selectedId, setSelectedId] = useState<string | null>(null);
    const [revealed, setRevealed] = useState(false);
    const [confirming, setConfirming] = useState<"card" | "rehearsal" | null>(null);
+   const removeCardButton = useRef<HTMLButtonElement>(null);
+   const resetRehearsalButton = useRef<HTMLButtonElement>(null);
+   const cancelConfirmButton = useRef<HTMLButtonElement>(null);
 
    const reload = async () => {
       const result = await client.listRecallCards();
@@ -324,17 +327,48 @@ export function RecallView({ graph, client, actions }: Props) {
                               <Button type="button" size="sm" variant="destructive" disabled={actions.busy} onClick={() => void remove(confirming)}>
                                  {confirming === "card" ? "Remove card" : "Reset rehearsal"}
                               </Button>
-                              <Button type="button" size="sm" variant="outline" disabled={actions.busy} onClick={() => setConfirming(null)}>
+                              <Button
+                                 ref={cancelConfirmButton}
+                                 type="button"
+                                 size="sm"
+                                 variant="outline"
+                                 disabled={actions.busy}
+                                 onClick={() => {
+                                    const target = confirming === "card" ? removeCardButton : resetRehearsalButton;
+                                    setConfirming(null);
+                                    focusSoon(() => target.current);
+                                 }}
+                              >
                                  Cancel
                               </Button>
                            </div>
                         ) : (
                            <div className="flex flex-wrap gap-2">
-                              <Button type="button" size="sm" variant="outline" disabled={actions.busy} onClick={() => setConfirming("card")}>
+                              <Button
+                                 ref={removeCardButton}
+                                 type="button"
+                                 size="sm"
+                                 variant="outline"
+                                 disabled={actions.busy}
+                                 onClick={() => {
+                                    setConfirming("card");
+                                    focusSoon(() => cancelConfirmButton.current);
+                                 }}
+                              >
                                  Remove from recall…
                               </Button>
                               {current.rehearsal ? (
-                                 <Button type="button" size="sm" variant="outline" disabled={actions.busy} onClick={() => setConfirming("rehearsal")}>
+                                 <Button
+                                    ref={resetRehearsalButton}
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={actions.busy}
+                                    onClick={() => {
+                                       setConfirming("rehearsal");
+                                       focusSoon(() => cancelConfirmButton.current);
+                                    }}
+                                 >
                                     Reset rehearsal…
                                  </Button>
                               ) : null}

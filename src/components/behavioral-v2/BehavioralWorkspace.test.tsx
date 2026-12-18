@@ -122,6 +122,14 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(story).toMatchObject({ framework: "star", answer_ids: [] });
 
       const article = await screen.findByRole("article", { name: "Second migration story" });
+      const deleteStory = within(article).getByRole("button", { name: "Delete story" });
+      deleteStory.focus();
+      await click(deleteStory);
+      const keepStory = within(article).getByRole("button", { name: "Keep" });
+      keepStory.focus();
+      await click(keepStory);
+      await vi.waitFor(() => expect(within(article).getByRole("button", { name: "Delete story" })).toHaveFocus());
+
       type(within(article).getByLabelText("Link a fact"), "clm-s2");
       await click(within(article).getByRole("button", { name: "Link fact" }));
       expect(await within(article).findByText("Grounded", { selector: "[data-slot=badge]" })).toBeInTheDocument();
@@ -164,8 +172,80 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
 
       await click(screen.getByRole("button", { name: "Draft with AI" }));
       expect(await screen.findByRole("heading", { name: "Draft a story with AI" })).toBeInTheDocument();
+      fireEvent.click(screen.getAllByRole("checkbox")[0]);
+      const preview = screen.getByRole("button", { name: "Preview draft" });
+      preview.focus();
+      await click(preview);
+      const discardDraft = await screen.findByRole("button", { name: "Discard draft" });
+      discardDraft.focus();
+      await click(discardDraft);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Preview draft" })).toHaveFocus());
+
       await click(screen.getByRole("button", { name: "Cancel" }));
       await vi.waitFor(() => expect(screen.getByRole("button", { name: "Draft with AI" })).toHaveFocus());
+   });
+
+   it("returns focus when cancelling Timeline add, edit and delete-confirmation controls", async () => {
+      mount(sampleGraph());
+      await click(await screen.findByRole("tab", { name: /Timeline/ }));
+
+      const add = await screen.findByRole("button", { name: "Add an experience" });
+      add.focus();
+      await click(add);
+      const addForm = screen.getByRole("form", { name: "Add an experience" });
+      const cancelAdd = within(addForm).getByRole("button", { name: "Cancel" });
+      cancelAdd.focus();
+      await click(cancelAdd);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Add an experience" })).toHaveFocus());
+
+      const card = screen.getByRole("listitem", { name: "Sample: Queue migration" });
+      const edit = within(card).getByRole("button", { name: "Edit details" });
+      edit.focus();
+      await click(edit);
+      const editForm = within(card).getByRole("form", { name: "Edit Sample: Queue migration" });
+      const cancelEdit = within(editForm).getByRole("button", { name: "Cancel" });
+      cancelEdit.focus();
+      await click(cancelEdit);
+      await vi.waitFor(() => expect(within(card).getByRole("button", { name: "Edit details" })).toHaveFocus());
+
+      const deleteExperience = within(card).getByRole("button", { name: "Delete experience" });
+      deleteExperience.focus();
+      await click(deleteExperience);
+      const keep = within(card).getByRole("button", { name: "Keep" });
+      keep.focus();
+      await click(keep);
+      await vi.waitFor(() => expect(within(card).getByRole("button", { name: "Delete experience" })).toHaveFocus());
+   });
+
+   it("returns focus to a fact when cancelling its correction", async () => {
+      mount(sampleGraph());
+      await click(await screen.findByRole("tab", { name: /Timeline/ }));
+
+      const correct = screen.getByRole("button", { name: "Correct: I owned the cut-over plan and ran the dual-write rollout." });
+      correct.focus();
+      await click(correct);
+      const cancel = screen.getByRole("button", { name: "Cancel" });
+      cancel.focus();
+      await click(cancel);
+
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Correct: I owned the cut-over plan and ran the dual-write rollout." })).toHaveFocus());
+   });
+
+   it("returns focus when discarding AI capture suggestions", async () => {
+      mount(sampleGraph());
+      const facts = await screen.findByRole("region", { name: "Facts for Sample: Backend engineer, payments platform" });
+      fireEvent.click(within(facts).getByText("Paste notes and split them into facts"));
+      type(within(facts).getByLabelText("Your notes"), "I owned the migration plan. Checkout latency dropped by 40 percent.");
+
+      const suggest = within(facts).getByRole("button", { name: "Suggest facts with AI" });
+      suggest.focus();
+      await click(suggest);
+      const suggestions = await screen.findByRole("region", { name: /AI suggestions from your notes/ });
+      const discard = within(suggestions).getByRole("button", { name: "Discard suggestions" });
+      discard.focus();
+      await click(discard);
+
+      await vi.waitFor(() => expect(within(facts).getByRole("button", { name: "Suggest facts with AI" })).toHaveFocus());
    });
 
    it("opens a counting Evidence Grid cell, corrects a pinned fact, and excludes it until reviewed", async () => {
@@ -289,6 +369,14 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(await screen.findByRole("tab", { name: /Company plans/ }));
       expect(screen.getByText("No company plans yet")).toBeInTheDocument();
 
+      const addPlan = screen.getByRole("button", { name: "Add a company plan" });
+      addPlan.focus();
+      await click(addPlan);
+      const cancelAdd = within(screen.getByRole("form", { name: "Add a company plan" })).getByRole("button", { name: "Cancel" });
+      cancelAdd.focus();
+      await click(cancelAdd);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Add a company plan" })).toHaveFocus());
+
       await click(screen.getByRole("button", { name: "Add a company plan" }));
       const form = screen.getByRole("form", { name: "Add a company plan" });
       type(within(form).getByLabelText(/^Company/), "Acme Robotics");
@@ -305,6 +393,14 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       const mission = api.snapshot().missions.find((m) => m.company === "Acme Robotics");
       expect(mission).toMatchObject({ role: "Senior backend engineer", framework: "general", status: "active", version: 1 });
 
+      const editLauncher = screen.getByRole("button", { name: "Edit" });
+      editLauncher.focus();
+      await click(editLauncher);
+      const cancelEdit = within(screen.getByRole("form", { name: "Edit Acme Robotics" })).getByRole("button", { name: "Cancel" });
+      cancelEdit.focus();
+      await click(cancelEdit);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Edit" })).toHaveFocus());
+
       await click(screen.getByRole("button", { name: "Edit" }));
       const edit = screen.getByRole("form", { name: "Edit Acme Robotics" });
       type(within(edit).getByLabelText(/^Role/), "Staff backend engineer");
@@ -312,6 +408,14 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(within(edit).getByRole("button", { name: "Save company plan" }));
       expect(await screen.findByText("Staff backend engineer")).toBeInTheDocument();
       expect(api.snapshot().missions.find((m) => m.id === mission?.id)).toMatchObject({ role: "Staff backend engineer", status: "done", version: 2 });
+
+      const deletePlan = screen.getByRole("button", { name: "Delete" });
+      deletePlan.focus();
+      await click(deletePlan);
+      const keepPlan = screen.getByRole("button", { name: "Keep plan" });
+      keepPlan.focus();
+      await click(keepPlan);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Delete" })).toHaveFocus());
 
       await click(screen.getByRole("button", { name: "Delete" }));
       await click(screen.getByRole("button", { name: "Confirm delete" }));
@@ -541,6 +645,14 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       const replayed = await direct.getPracticeSession(sessions.data[0].id);
       expect(replayed.status).toBe("ok");
       if (replayed.status === "ok") expect(replayed.data.version).toBe(persistedVersion);
+
+      const deleteSession = screen.getByRole("button", { name: "Delete…" });
+      deleteSession.focus();
+      await click(deleteSession);
+      const cancelDelete = screen.getByRole("button", { name: "Cancel" });
+      cancelDelete.focus();
+      await click(cancelDelete);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Delete…" })).toHaveFocus());
 
       await click(screen.getByRole("button", { name: "Delete…" }));
       await click(screen.getByRole("button", { name: "Delete session" }));
@@ -806,6 +918,22 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await vi.waitFor(() => expect(practiceDraftKeys()).not.toEqual([]));
 
       await click(screen.getByRole("tab", { name: "Data" }));
+      const resetSample = screen.getByRole("button", { name: "Reset sample" });
+      resetSample.focus();
+      await click(resetSample);
+      let cancelReset = screen.getByRole("button", { name: "Cancel" });
+      cancelReset.focus();
+      await click(cancelReset);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Reset sample" })).toHaveFocus());
+
+      const startEmpty = screen.getByRole("button", { name: "Start empty" });
+      startEmpty.focus();
+      await click(startEmpty);
+      cancelReset = screen.getByRole("button", { name: "Cancel" });
+      cancelReset.focus();
+      await click(cancelReset);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Start empty" })).toHaveFocus());
+
       await click(screen.getByRole("button", { name: "Start empty" }));
       await click(screen.getByRole("button", { name: "Erase and start empty" }));
       expect(practiceDraftKeys()).toEqual([]);
@@ -877,8 +1005,17 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(screen.getByText(/Separate voice consent/)).toBeInTheDocument();
       expect(screen.getByLabelText(/Your answer/)).toBeEnabled();
 
+      const typeInstead = screen.getByRole("button", { name: "Type instead" });
+      typeInstead.focus();
+      await click(typeInstead);
+      const reviewConsent = await screen.findByRole("button", { name: "Review voice consent" });
+      await vi.waitFor(() => expect(reviewConsent).toHaveFocus());
+      await click(reviewConsent);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Accept voice consent" })).toHaveFocus());
+
       await click(screen.getByRole("button", { name: "Accept voice consent" }));
       expect(await screen.findByRole("button", { name: "Record answer" })).toBeEnabled();
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Record answer" })).toHaveFocus());
       fireEvent.click(screen.getByRole("button", { name: "Record answer" }));
       expect(await screen.findByText("Recording…")).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Stop recording" }));
@@ -895,8 +1032,11 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       if (listed.status !== "ok") throw new Error("practice session listing failed");
       expect(JSON.stringify(listed.data[0].turns)).not.toContain("incident response");
 
-      await click(screen.getByRole("button", { name: "Withdraw voice consent" }));
+      const withdraw = screen.getByRole("button", { name: "Withdraw voice consent" });
+      withdraw.focus();
+      await click(withdraw);
       expect(await screen.findByText(/Voice consent was not accepted|Separate voice consent/)).toBeInTheDocument();
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Accept voice consent" })).toHaveFocus());
       expect(screen.getByLabelText(/Your answer/)).toBeEnabled();
    });
 
@@ -1249,6 +1389,14 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(screen.getByRole("tab", { name: "Data" }));
       const metadata = screen.getByRole("region", { name: "Import batch metadata" });
       expect(await within(metadata).findByText(/Résumé text/)).toBeInTheDocument();
+      const deleteMetadata = within(metadata).getByRole("button", { name: "Delete metadata…" });
+      deleteMetadata.focus();
+      await click(deleteMetadata);
+      const cancelDelete = within(metadata).getByRole("button", { name: "Cancel" });
+      cancelDelete.focus();
+      await click(cancelDelete);
+      await vi.waitFor(() => expect(within(metadata).getByRole("button", { name: "Delete metadata…" })).toHaveFocus());
+
       await click(within(metadata).getByRole("button", { name: "Delete metadata…" }));
       await click(within(metadata).getByRole("button", { name: "Delete metadata" }));
       expect(await within(metadata).findByText("No import batches yet.")).toBeInTheDocument();
@@ -1322,6 +1470,15 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
 
       const answer = "I reduced the retry backlog. Errors dropped by 30% after the fix.";
       type(screen.getByLabelText("Your answer"), answer);
+      const suggest = screen.getByRole("button", { name: "Suggest facts from answer" });
+      suggest.focus();
+      await click(suggest);
+      expect(await screen.findByText("Choose what is accurate")).toBeInTheDocument();
+      const discard = screen.getByRole("button", { name: "Discard suggestions" });
+      discard.focus();
+      await click(discard);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Suggest facts from answer" })).toHaveFocus());
+
       await click(screen.getByRole("button", { name: "Suggest facts from answer" }));
       expect(await screen.findByText("Choose what is accurate")).toBeInTheDocument();
       fireEvent.click(screen.getAllByRole("checkbox")[0]);
@@ -1335,6 +1492,14 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(await screen.findByText("This week is settled")).toBeInTheDocument();
       expect(screen.queryByLabelText("Your answer")).toBeNull();
       expect(api.snapshotCheckIn()?.snoozed_until).not.toBeNull();
+
+      const reset = screen.getByRole("button", { name: "Reset check-in…" });
+      reset.focus();
+      await click(reset);
+      const cancelReset = screen.getByRole("button", { name: "Cancel" });
+      cancelReset.focus();
+      await click(cancelReset);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Reset check-in…" })).toHaveFocus());
    });
 
    it("posts a check-in fact back with the capture attestation it received", async () => {
@@ -1488,6 +1653,14 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(screen.getByRole("button", { name: "Link evidence" }));
       expect(await screen.findByText(/Covered: 2 confirmed evidence facts/)).toBeInTheDocument();
 
+      const editCriterion = screen.getByRole("button", { name: "Edit criterion" });
+      editCriterion.focus();
+      await click(editCriterion);
+      const cancelEdit = screen.getByRole("button", { name: "Cancel edit" });
+      cancelEdit.focus();
+      await click(cancelEdit);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Edit criterion" })).toHaveFocus());
+
       await click(screen.getByRole("button", { name: "Generate packet" }));
       expect((await screen.findAllByText(/Generated/)).length).toBeGreaterThan(0);
       const packetText = document.querySelector("pre")?.textContent ?? "";
@@ -1502,10 +1675,26 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(screen.getAllByText(/Checkout p99 latency dropped from 900 ms to 300 ms/).length).toBeGreaterThan(0);
       expect(screen.getByText(/never posts, sends or updates an account/)).toBeInTheDocument();
 
+      const removeLink = screen.getAllByRole("button", { name: "Remove link" })[0];
+      removeLink.focus();
+      await click(removeLink);
+      const cancelRemove = screen.getByRole("button", { name: "Cancel" });
+      cancelRemove.focus();
+      await click(cancelRemove);
+      await vi.waitFor(() => expect(screen.getAllByRole("button", { name: "Remove link" })[0]).toHaveFocus());
+
       await click(screen.getAllByRole("button", { name: "Remove link" })[0]);
       await click(screen.getByRole("button", { name: "Confirm remove" }));
       expect(await screen.findByText(/Thin: 1 confirmed evidence fact/)).toBeInTheDocument();
       expect(api.snapshot().claims.some((claim) => claim.id === "clm-s1")).toBe(true);
+
+      const deleteCriterion = screen.getByRole("button", { name: "Delete criterion" });
+      deleteCriterion.focus();
+      await click(deleteCriterion);
+      const cancelDelete = screen.getByRole("button", { name: "Cancel" });
+      cancelDelete.focus();
+      await click(cancelDelete);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Delete criterion" })).toHaveFocus());
 
       await click(screen.getByRole("button", { name: "Delete criterion" }));
       await click(screen.getByRole("button", { name: "Confirm delete" }));
@@ -1620,6 +1809,22 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       type(screen.getByLabelText("Story state"), "ready");
       expect(await screen.findByDisplayValue("Ready")).toBeInTheDocument();
       expect(api.snapshotRecall().rehearsals[0]).toMatchObject({ status: "ready", version: 3 });
+
+      const resetRehearsal = screen.getByRole("button", { name: "Reset rehearsal…" });
+      resetRehearsal.focus();
+      await click(resetRehearsal);
+      let cancel = screen.getByRole("button", { name: "Cancel" });
+      cancel.focus();
+      await click(cancel);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Reset rehearsal…" })).toHaveFocus());
+
+      const removeCard = screen.getByRole("button", { name: "Remove from recall…" });
+      removeCard.focus();
+      await click(removeCard);
+      cancel = screen.getByRole("button", { name: "Cancel" });
+      cancel.focus();
+      await click(cancel);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Remove from recall…" })).toHaveFocus());
 
       await click(screen.getByRole("button", { name: "Remove from recall…" }));
       await click(screen.getByRole("button", { name: "Remove card" }));
