@@ -104,7 +104,9 @@ test("a learner completes the Behavioral preparation journey from Prepare", asyn
    await page.getByRole("button", { name: "Find stories for Navigating ambiguity" }).press("Enter");
    await expect(page.getByText("No story is mapped here yet.")).toBeVisible();
    await page.getByRole("button", { name: "Show all" }).press("Enter");
-   await expect(page.getByRole("heading", { name: "Stories" })).toBeFocused();
+   const storiesHeading = page.getByRole("heading", { name: "Stories" });
+   await expect(storiesHeading).toBeFocused();
+   expect(await storiesHeading.evaluate((element) => getComputedStyle(element).boxShadow), "keyboard focus lands on a visibly ringed target").not.toBe("none");
    await page.getByRole("button", { name: "New story" }).press("Enter");
    await expect(page.getByRole("heading", { name: "New story" })).toBeVisible();
    await page.getByRole("button", { name: "Cancel" }).press("Enter");

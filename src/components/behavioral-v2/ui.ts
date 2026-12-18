@@ -9,6 +9,9 @@ export const SELECT =
 /** A card-like panel in the Prepare palette. */
 export const PANEL = "rounded-xl border border-border bg-card p-4 md:p-5";
 
+/** Stable programmatic-focus targets keep a keyboard-visible indicator after destructive actions. */
+export const FOCUS_VISIBLE_RING = "outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
+
 /** Move focus after React renders; async removals can commit after the first frame, so look again at the second. */
 export const focusSoon = (element: HTMLElement | null | (() => HTMLElement | null)) =>
    requestAnimationFrame(() => requestAnimationFrame(() => (typeof element === "function" ? element() : element)?.focus()));
