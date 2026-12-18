@@ -1,0 +1,62 @@
+import AxeBuilder from "@axe-core/playwright";
+import type { Page } from "@playwright/test";
+import { canonical, expect, item, ITEM_API_ORIGIN, READER_ORIGIN, test } from "./harness";
+
+// FE-3 §5.2: the homepage's Continue card, on the build that has the Prepare flag on and the item-state double as its API.
+const LESSON = item("lesson.p3-seq-one");
+const card = (page: Page) => page.getByRole("region", { name: "Continue learning" });
+const indexReads = (urls: string[]) => urls.filter((url) => new URL(url).pathname === "/api/search-index");
+
+test.use({ baseURL: READER_ORIGIN });
+
+/** The learner's recent list, answered for this page only, so tests running beside this one cannot change it. */
+const visited = (page: Page, ids: string[]) =>
+   page.route(`${ITEM_API_ORIGIN}/me/prep/item-state/recent**`, (route) =>
+      route.fulfill({
+         headers: { "access-control-allow-origin": "*" },
+         json: {
+            items: ids.map((id) => ({ content_id: id, completed_at: null, last_visited_at: "2026-01-02T00:00:00Z", bookmarked_at: null, note: null, version: 1 })),
+            total: ids.length,
+            limit: 5,
+            offset: 0,
+         },
+      })
+   );
+
+test.describe("signed in", () => {
+   test.use({ identity: "unentitled" });
+
+   for (const width of [390, 768, 1440]) {
+      test(`${width}: offers the last visited Lesson between the hero and the Tracks, with no axe violation`, async ({ page }) => {
+         await page.setViewportSize({ width, height: 900 });
+         await visited(page, [LESSON.id]);
+         await page.goto("/");
+         await expect(card(page).getByRole("heading", { name: LESSON.title })).toBeVisible();
+         await expect(card(page).getByRole("link", { name: "Continue reading" })).toHaveAttribute("href", canonical(LESSON.id));
+         await expect(page.getByRole("progressbar")).toHaveCount(0);
+         const hero = (await page.locator("section[aria-labelledby='home-heading']").boundingBox())!;
+         const own = (await card(page).boundingBox())!;
+         expect(own.y).toBeGreaterThanOrEqual(hero.y + hero.height - 1);
+         expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+         const { violations } = await new AxeBuilder({ page }).include("[aria-label='Continue learning']").analyze();
+         expect(violations).toEqual([]);
+      });
+   }
+
+   test("is absent for a learner with nothing visited", async ({ page }) => {
+      await visited(page, []);
+      await page.goto("/");
+      await expect(page.locator("[data-continue-pending]")).toHaveCount(0);
+      await expect(card(page)).toHaveCount(0);
+   });
+});
+
+test("a signed-out visitor gets no card and no index read", async ({ page }) => {
+   const urls: string[] = [];
+   page.on("request", (request) => urls.push(request.url()));
+   await page.goto("/");
+   await page.waitForLoadState("networkidle");
+   await expect(card(page)).toHaveCount(0);
+   expect(indexReads(urls)).toEqual([]);
+   expect(urls.filter((url) => url.startsWith(ITEM_API_ORIGIN))).toEqual([]);
+});
