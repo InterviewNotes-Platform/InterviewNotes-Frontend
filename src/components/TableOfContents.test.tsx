@@ -35,7 +35,7 @@ describe("TableOfContents", () => {
 
     fireEvent.click(link);
 
-    expect(target.scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "start" });
+    expect(target.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
     expect(link).toHaveClass("text-primary");
     target.remove();
   });

@@ -146,10 +146,8 @@ describe("focus and reduced-motion foundation", () => {
       expect(css).toMatch(/:focus-visible\s*{\s*outline:\s*2px solid var\(--ring\);/);
    });
 
-   it("smooth-scrolls only when motion is not reduced", () => {
-      const smooth = [...css.matchAll(/scroll-behavior:\s*smooth/g)];
-      expect(smooth).toHaveLength(1);
-      expect(css.slice(0, smooth[0].index)).toMatch(/@media \(prefers-reduced-motion: no-preference\)\s*{\s*html\s*{\s*$/);
+   it("never opts the page into smooth scrolling", () => {
+      expect(css).not.toMatch(/scroll-behavior:\s*smooth/);
    });
 
    it("keeps the browser's own fragment scroll instant on a page with reveals, which scrolls to its fragment itself", () => {

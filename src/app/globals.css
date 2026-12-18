@@ -839,12 +839,6 @@ main[data-home] a.home-btn.bg-foreground,
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  html {
-    scroll-behavior: smooth;
-  }
-}
-
 /*
  * A Problem page owns its fragment scroll: the browser's own animated scroll to a fragment is fixed before the reveals around
  * the target open and keeps running after the page has scrolled to it, so a deep link can end up past its heading.
