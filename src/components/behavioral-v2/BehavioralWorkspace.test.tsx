@@ -147,6 +147,12 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
 
       await click(screen.getByRole("tab", { name: "Evidence Grid" }));
       expect(screen.getByText(/1 covered · 0 thin · 13 gaps/)).toBeInTheDocument();
+
+      await click(screen.getByRole("tab", { name: "Story map" }));
+      const selectedArticle = await screen.findByRole("article", { name: "Second migration story" });
+      await click(within(selectedArticle).getByRole("button", { name: "Delete story" }));
+      await click(within(selectedArticle).getByRole("button", { name: "Delete story" }));
+      await vi.waitFor(() => expect(screen.getByRole("heading", { name: "Stories" })).toHaveFocus());
    });
 
    it("keeps keyboard focus in Story map when clearing a competency filter", async () => {
@@ -223,6 +229,10 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       keep.focus();
       await click(keep);
       await vi.waitFor(() => expect(within(card).getByRole("button", { name: "Delete experience" })).toHaveFocus());
+
+      await click(within(card).getByRole("button", { name: "Delete experience" }));
+      await click(within(card).getByRole("button", { name: "Delete" }));
+      await vi.waitFor(() => expect(screen.getByRole("listitem", { name: "Sample: Backend engineer, payments platform" })).toHaveFocus());
    });
 
    it("returns focus to a fact when cancelling its correction", async () => {
@@ -437,6 +447,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(screen.getByRole("button", { name: "Confirm delete" }));
       expect(await screen.findByText("No company plans yet")).toBeInTheDocument();
       expect(api.snapshot().missions.some((m) => m.id === mission?.id)).toBe(false);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Add a company plan" })).toHaveFocus());
    });
 
    it("does not silently overwrite a newer company plan after a version conflict", async () => {
@@ -673,6 +684,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(screen.getByRole("button", { name: "Delete…" }));
       await click(screen.getByRole("button", { name: "Delete session" }));
       expect(await screen.findByText("No mock sessions yet")).toBeInTheDocument();
+      await vi.waitFor(() => expect(screen.getByRole("heading", { name: "Start a mock session" })).toHaveFocus());
    });
 
    it("restores an unsubmitted text-mock draft after the workspace unmounts", async () => {
@@ -1380,6 +1392,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(button);
       expect(api.snapshot().experiences).toEqual([]);
       expect(practiceDraftKeys()).toEqual([]);
+      await vi.waitFor(() => expect(screen.getByRole("heading", { name: "Your data" })).toHaveFocus());
       await click(screen.getByRole("tab", { name: "Timeline" }));
       expect(await screen.findByText(/No experiences yet/)).toBeInTheDocument();
    });
@@ -1417,6 +1430,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(within(metadata).getByRole("button", { name: "Delete metadata" }));
       expect(await within(metadata).findByText("No import batches yet.")).toBeInTheDocument();
       expect(api.snapshot().claims.filter((claim) => claim.provenance === "resume_import")).toHaveLength(2);
+      await vi.waitFor(() => expect(within(metadata).getByRole("heading", { name: "Import batch metadata" })).toHaveFocus());
    });
 
    it("shows Premium entitlement messaging for import metadata instead of a generic read failure", async () => {
@@ -1525,6 +1539,11 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       cancelReset.focus();
       await click(cancelReset);
       await vi.waitFor(() => expect(screen.getByRole("button", { name: "Reset check-in…" })).toHaveFocus());
+
+      await click(screen.getByRole("button", { name: "Reset check-in…" }));
+      await click(screen.getByRole("button", { name: "Remove preference" }));
+      expect(await screen.findByRole("heading", { name: "Weekly check-in" })).toBeInTheDocument();
+      await vi.waitFor(() => expect(screen.getByRole("heading", { name: "Weekly check-in" })).toHaveFocus());
    });
 
    it("posts a check-in fact back with the capture attestation it received", async () => {
@@ -1712,6 +1731,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(screen.getByRole("button", { name: "Confirm remove" }));
       expect(await screen.findByText(/Thin: 1 confirmed evidence fact/)).toBeInTheDocument();
       expect(api.snapshot().claims.some((claim) => claim.id === "clm-s1")).toBe(true);
+      await vi.waitFor(() => expect(screen.getByRole("heading", { name: "Mentors engineers" })).toHaveFocus());
 
       const deleteCriterion = screen.getByRole("button", { name: "Delete criterion" });
       deleteCriterion.focus();
@@ -1726,6 +1746,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(await screen.findByText("No criteria yet")).toBeInTheDocument();
       expect(api.snapshot().claims.length).toBeGreaterThan(0);
       expect(window.localStorage.getItem(`${STORAGE_KEY}:promotion`)).toBeNull();
+      await vi.waitFor(() => expect(screen.getByRole("heading", { name: "Promotion readiness" })).toHaveFocus());
    });
 
    it("defaults a new promotion criterion after the highest existing position", async () => {
@@ -1857,6 +1878,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(api.snapshotRecall().cards).toEqual([]);
       expect(api.snapshotRecall().rehearsals).toHaveLength(1);
       expect(api.snapshot().stories.some((story) => story.id === "sty-sample-migration")).toBe(true);
+      await vi.waitFor(() => expect(screen.getByRole("heading", { name: "Recall practice" })).toHaveFocus());
    });
 
    it("D1: opens inline ConsentDialog before sending AI data in API mode and never checks consent on load", async () => {

@@ -41,6 +41,8 @@ export function PromotionView({ graph, graphRevision, client, actions }: Props) 
    const cancelCriterionButton = useRef<HTMLButtonElement>(null);
    const cancelEvidenceButton = useRef<HTMLButtonElement>(null);
    const removeEvidenceButtons = useRef(new Map<string, HTMLButtonElement>());
+   const introHeading = useRef<HTMLHeadingElement>(null);
+   const criterionHeading = useRef<HTMLHeadingElement>(null);
    const [evidenceChoice, setEvidenceChoice] = useState("");
    const [includePacketConfidential, setIncludePacketConfidential] = useState(false);
    const [packet, setPacket] = useState<PromotionPacket | null>(null);
@@ -140,6 +142,7 @@ export function PromotionView({ graph, graphRevision, client, actions }: Props) 
          setConfirmCriterion(null);
          if (selectedId === row.id) setSelectedId(null);
          await reload();
+         focusSoon(() => introHeading.current);
       }
    };
 
@@ -158,6 +161,7 @@ export function PromotionView({ graph, graphRevision, client, actions }: Props) 
       if (result.status === "ok") {
          setConfirmEvidence(null);
          await reload();
+         focusSoon(() => criterionHeading.current);
       }
    };
 
@@ -231,7 +235,7 @@ export function PromotionView({ graph, graphRevision, client, actions }: Props) 
          <section className={`${PANEL} space-y-4`} aria-labelledby="bv2-promotion-intro">
             <div className="space-y-1">
                <div className="flex flex-wrap items-center gap-2">
-                  <h3 id="bv2-promotion-intro" className="text-h4 font-semibold">
+                  <h3 id="bv2-promotion-intro" ref={introHeading} tabIndex={-1} className="text-h4 font-semibold outline-none">
                      Promotion readiness
                   </h3>
                   <PremiumBadge />
@@ -308,7 +312,7 @@ export function PromotionView({ graph, graphRevision, client, actions }: Props) 
                      <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0">
                            <p className="text-muted-foreground text-xs">{selected.criterion.level_name}</p>
-                           <h3 id="bv2-promotion-criterion" className="text-h4 font-semibold">
+                           <h3 id="bv2-promotion-criterion" ref={criterionHeading} tabIndex={-1} className="text-h4 font-semibold outline-none">
                               {selected.criterion.label}
                            </h3>
                            <p className="text-muted-foreground mt-1 text-sm">

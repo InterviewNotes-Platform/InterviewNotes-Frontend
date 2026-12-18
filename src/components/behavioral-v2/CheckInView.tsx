@@ -47,6 +47,7 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
    const answerInput = useRef<HTMLTextAreaElement>(null);
    const resetButton = useRef<HTMLButtonElement>(null);
    const cancelResetButton = useRef<HTMLButtonElement>(null);
+   const checkinHeading = useRef<HTMLHeadingElement>(null);
 
    const applyState = useCallback((next: CheckInState) => {
       setState(next);
@@ -166,6 +167,7 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
          setConfirmingReset(false);
          clearWriting();
          await reload();
+         focusSoon(() => checkinHeading.current);
       }
    };
 
@@ -264,7 +266,7 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
          <section className={`${PANEL} mx-auto max-w-2xl space-y-4`} aria-labelledby="bv2-checkin-setup">
             <div className="space-y-1">
                <div className="flex flex-wrap items-center gap-2">
-                  <h3 id="bv2-checkin-setup" className="text-h4 font-semibold">
+                  <h3 id="bv2-checkin-setup" ref={checkinHeading} tabIndex={-1} className="text-h4 font-semibold outline-none">
                      Weekly check-in
                   </h3>
                   <PremiumBadge />
@@ -295,7 +297,7 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
             <div className="flex flex-wrap items-start justify-between gap-3">
                <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                     <h3 id="bv2-checkin-main" className="text-h4 font-semibold">
+                     <h3 id="bv2-checkin-main" ref={checkinHeading} tabIndex={-1} className="text-h4 font-semibold outline-none">
                         Weekly check-in
                      </h3>
                      <PremiumBadge />

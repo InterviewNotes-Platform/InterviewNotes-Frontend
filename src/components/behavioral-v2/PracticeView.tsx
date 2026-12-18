@@ -48,6 +48,7 @@ export function PracticeView({ graph, client, actions, questions, voiceEnabled =
    const [selectedId, setSelectedId] = useState<string | null>(() => (typeof window === "undefined" ? initialSessionId ?? null : new URLSearchParams(window.location.search).get(SESSION_PARAM)));
    const [missionId, setMissionId] = useState("");
    const [mode, setMode] = useState<"text" | "voice">("text");
+   const startHeading = useRef<HTMLHeadingElement>(null);
    const activeMissions = graph.missions.filter((mission) => mission.status === "active");
 
    useEffect(() => {
@@ -130,7 +131,7 @@ export function PracticeView({ graph, client, actions, questions, voiceEnabled =
          <section className={`${PANEL} space-y-4 lg:col-start-2 lg:row-start-1`} aria-labelledby="bv2-practice-start">
             <div className="space-y-1">
                <div className="flex flex-wrap items-center gap-2">
-                  <h3 id="bv2-practice-start" className="text-h4 font-semibold">
+                  <h3 id="bv2-practice-start" ref={startHeading} tabIndex={-1} className="text-h4 font-semibold outline-none">
                      Start a mock session
                   </h3>
                   <PremiumBadge />
@@ -188,6 +189,7 @@ export function PracticeView({ graph, client, actions, questions, voiceEnabled =
                   setSessions((rows) => rows?.filter((session) => session.id !== row.id) ?? []);
                   selectSession(null);
                }}
+               deleteFocus={startHeading}
             />
    );
 }
@@ -236,6 +238,7 @@ function SessionDetail({
    onSession,
    onBack,
    onDelete,
+   deleteFocus,
 }: {
    session: PracticeSession;
    graph: Graph;
@@ -252,6 +255,7 @@ function SessionDetail({
    onSession: (row: PracticeSession) => void;
    onBack: () => void;
    onDelete: (row: PracticeSession) => void;
+   deleteFocus: { current: HTMLElement | null };
 }) {
    const [storedDraft] = useState(() => (session.mode === "text" ? readAnswerDraft(session.id, session.turns.length) : null));
    const [questionKey, setQuestionKey] = useState(storedDraft?.questionKey ?? "custom");
@@ -403,6 +407,7 @@ function SessionDetail({
       if (result.status === "ok") {
          clearAnswerDrafts(session.id);
          onDelete(session);
+         focusSoon(() => deleteFocus.current);
       }
    };
 

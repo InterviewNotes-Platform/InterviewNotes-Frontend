@@ -147,7 +147,7 @@ export function StoryMapView(props: Props) {
             ) : null}
             {selected ? (
                <div hidden={drafting}>
-                  <StoryDetail key={`${selected.id}-${selected.version}`} story={selected} {...props} />
+                  <StoryDetail key={`${selected.id}-${selected.version}`} story={selected} {...props} deleteFocus={storiesHeading} />
                </div>
             ) : creating || drafting ? null : (
                <p className={PANEL}>Choose a story to see its evidence and mappings.</p>
@@ -202,7 +202,7 @@ function NewStory({ graph, client, actions, draftExperienceId, onCancel, onCreat
    );
 }
 
-function StoryDetail({ story, graph, client, actions, competencies, questions, questionsReadable, onSelect, onOpenExperience }: Props & { story: Story }) {
+function StoryDetail({ story, graph, client, actions, competencies, questions, questionsReadable, onSelect, onOpenExperience, deleteFocus }: Props & { story: Story; deleteFocus: { current: HTMLElement | null } }) {
    const linked = linkedClaims(graph, story.id);
    const gaps = groundingGaps(graph, story.id);
    const experiences = experiencesOfStory(graph, story.id);
@@ -214,12 +214,14 @@ function StoryDetail({ story, graph, client, actions, competencies, questions, q
    const [confirmDelete, setConfirmDelete] = useState(false);
    const deleteButton = useRef<HTMLButtonElement>(null);
    const keepButton = useRef<HTMLButtonElement>(null);
+   const storyHeading = useRef<HTMLHeadingElement>(null);
+   const evidenceHeading = useRef<HTMLHeadingElement>(null);
    const heading = `story-${story.id}`;
 
    return (
       <article aria-labelledby={heading} className="space-y-6">
          <header className="space-y-1">
-            <h3 id={heading} className="text-h3 font-semibold break-words">
+            <h3 id={heading} ref={storyHeading} tabIndex={-1} className="text-h3 font-semibold break-words outline-none">
                {story.title}
             </h3>
             <p className="text-muted-foreground text-sm">
@@ -240,12 +242,13 @@ function StoryDetail({ story, graph, client, actions, competencies, questions, q
                                     className="text-xs underline underline-offset-4 hover:text-foreground"
                                     disabled={actions.busy}
                                     aria-label={`Detach experience: ${x.title}`}
-                                    onClick={() =>
-                                       void actions.run(
+                                    onClick={async () => {
+                                       const result = await actions.run(
                                           () => client.setStoryGraph(story.id, { experience_ids: [...experienceIds].filter((e) => e !== x.id), claim_ids: [...linkedIds] }),
                                           "Experience detached from the story.",
-                                       )
-                                    }
+                                       );
+                                       if (result.status === "ok") focusSoon(() => storyHeading.current);
+                                    }}
                                  >
                                     (detach)
                                  </button>
@@ -262,7 +265,7 @@ function StoryDetail({ story, graph, client, actions, competencies, questions, q
 
          <section aria-labelledby={`${heading}-evidence`} className={`${PANEL} space-y-3`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-               <h4 id={`${heading}-evidence`} className="font-semibold">
+               <h4 id={`${heading}-evidence`} ref={evidenceHeading} tabIndex={-1} className="font-semibold outline-none">
                   Evidence
                </h4>
                <Badge variant={gaps.length || isStale(graph, story.id) ? "outline" : "default"}>{isStale(graph, story.id) ? "Needs review" : gaps.length ? "Needs evidence" : "Grounded"}</Badge>
@@ -284,7 +287,10 @@ function StoryDetail({ story, graph, client, actions, competencies, questions, q
                                  Mark reviewed
                               </Button>
                            ) : null}
-                           <Button size="sm" variant="ghost" disabled={actions.busy} onClick={() => void actions.run(() => client.setStoryGraph(story.id, { experience_ids: [...experienceIds], claim_ids: [...linkedIds].filter((x) => x !== claim.id) }), "Fact unlinked from the story.")} aria-label={`Unlink: ${claim.text}`}>
+                           <Button size="sm" variant="ghost" disabled={actions.busy} onClick={async () => {
+                              const result = await actions.run(() => client.setStoryGraph(story.id, { experience_ids: [...experienceIds], claim_ids: [...linkedIds].filter((x) => x !== claim.id) }), "Fact unlinked from the story.");
+                              if (result.status === "ok") focusSoon(() => evidenceHeading.current);
+                           }} aria-label={`Unlink: ${claim.text}`}>
                               Unlink
                            </Button>
                            <Button size="sm" variant="ghost" onClick={() => onOpenExperience(claim.experience_id)}>Open experience</Button>
@@ -333,7 +339,10 @@ function StoryDetail({ story, graph, client, actions, competencies, questions, q
                      disabled={actions.busy}
                      onClick={async () => {
                         const r = await actions.run(() => client.deleteStory(story.id), "Story deleted.");
-                        if (r.status === "ok") onSelect(null);
+                        if (r.status === "ok") {
+                           onSelect(null);
+                           focusSoon(() => deleteFocus.current);
+                        }
                      }}
                   >
                      Delete story
@@ -405,12 +414,13 @@ function Mappings({ story, graph, client, actions, competencies }: Pick<Props, "
    const options = competencies.filter((c) => c.framework === framework && !taken.has(mappingKey({ framework, competency_id: c.id })));
    const openHints = (hints ?? []).filter((h) => !taken.has(mappingKey(h)));
    const heading = `map-${story.id}`;
+   const headingRef = useRef<HTMLHeadingElement>(null);
    const assist = useMappingAssist(client, actions);
    const facts = aiContextOf(linkedClaims(graph, story.id).map((l) => l.claim));
 
    return (
       <section aria-labelledby={heading} className={`${PANEL} space-y-3`}>
-         <h4 id={heading} className="font-semibold">
+         <h4 id={heading} ref={headingRef} tabIndex={-1} className="font-semibold outline-none">
             Competencies
          </h4>
          <p className="text-muted-foreground text-sm">Only accepted mappings on grounded stories count toward readiness.</p>
@@ -445,7 +455,10 @@ function Mappings({ story, graph, client, actions, competencies }: Pick<Props, "
                         variant="ghost"
                         disabled={actions.busy}
                         aria-label={`${m.accepted ? "Remove" : "Dismiss"} mapping: ${label(m.framework, m.competency_id)}`}
-                        onClick={() => void actions.run(() => client.deleteMapping(story.id, m.framework, m.competency_id), m.accepted ? "Mapping removed." : "Suggestion dismissed.")}
+                        onClick={async () => {
+                           const result = await actions.run(() => client.deleteMapping(story.id, m.framework, m.competency_id), m.accepted ? "Mapping removed." : "Suggestion dismissed.");
+                           if (result.status === "ok") focusSoon(() => headingRef.current);
+                        }}
                      >
                         {m.accepted ? "Remove" : "Dismiss"}
                      </Button>
@@ -469,7 +482,10 @@ function Mappings({ story, graph, client, actions, competencies }: Pick<Props, "
                         size="sm"
                         variant="ghost"
                         aria-label={`Dismiss mapping: ${label(h.framework, h.competency_id)}`}
-                        onClick={() => setHints((all) => (all ?? []).filter((x) => mappingKey(x) !== mappingKey(h)))}
+                        onClick={() => {
+                           setHints((all) => (all ?? []).filter((x) => mappingKey(x) !== mappingKey(h)));
+                           focusSoon(() => headingRef.current);
+                        }}
                      >
                         Dismiss
                      </Button>
@@ -573,11 +589,12 @@ function Questions({
    const options = questions.filter((q) => mapped.has(`${q.framework}:${q.competency_id}`) && !linkedKeys.has(`${q.content_id}#${q.question_id}`));
    const [choice, setChoice] = useState("");
    const heading = `q-${story.id}`;
+   const headingRef = useRef<HTMLHeadingElement>(null);
    const groupLabel = (q: QuestionOption) => competencies.find((c) => c.framework === q.framework && c.id === q.competency_id)?.label ?? q.competency_id;
 
    return (
       <section aria-labelledby={heading} className={`${PANEL} space-y-3`}>
-         <h4 id={heading} className="font-semibold">
+         <h4 id={heading} ref={headingRef} tabIndex={-1} className="font-semibold outline-none">
             Questions this story answers
          </h4>
          {linked.length ? (
@@ -590,7 +607,10 @@ function Questions({
                         variant="ghost"
                         disabled={actions.busy}
                         aria-label={`Unlink question: ${q.question_snapshot}`}
-                        onClick={() => void actions.run(() => client.deleteQuestion(story.id, q.content_id, q.question_id), "Question unlinked.")}
+                        onClick={async () => {
+                           const result = await actions.run(() => client.deleteQuestion(story.id, q.content_id, q.question_id), "Question unlinked.");
+                           if (result.status === "ok") focusSoon(() => headingRef.current);
+                        }}
                      >
                         Unlink
                      </Button>

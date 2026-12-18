@@ -27,6 +27,7 @@ export function DataPanel({ client, actions, source, importEnabled = false, refr
    const resetSampleButton = useRef<HTMLButtonElement>(null);
    const startEmptyButton = useRef<HTMLButtonElement>(null);
    const cancelResetButton = useRef<HTMLButtonElement>(null);
+   const dataHeading = useRef<HTMLHeadingElement>(null);
    const journalNote = useId();
 
    const exportJson = async () => {
@@ -42,7 +43,7 @@ export function DataPanel({ client, actions, source, importEnabled = false, refr
 
    return (
       <section aria-labelledby="bv2-data" className={`${PANEL} space-y-5`}>
-         <h2 id="bv2-data" className="text-h4 font-semibold">
+         <h2 id="bv2-data" ref={dataHeading} tabIndex={-1} className="text-h4 font-semibold outline-none">
             Your data
          </h2>
          <p className="text-sm">
@@ -75,6 +76,7 @@ export function DataPanel({ client, actions, source, importEnabled = false, refr
                      if (r.status === "ok") {
                         clearAllAnswerDrafts();
                         setTyped("");
+                        focusSoon(() => dataHeading.current);
                      }
                   }}
                >
@@ -174,6 +176,7 @@ function ImportMetadata({ client, actions, refreshKey }: { client: BehavioralCli
    const [confirming, setConfirming] = useState<string | null>(null);
    const deleteButtons = useRef(new Map<string, HTMLButtonElement>());
    const cancelDeleteButton = useRef<HTMLButtonElement>(null);
+   const importHeading = useRef<HTMLHeadingElement>(null);
 
    const load = async () => {
       const result = await client.listImports();
@@ -218,6 +221,7 @@ function ImportMetadata({ client, actions, refreshKey }: { client: BehavioralCli
       if (result.status === "ok") {
          setRows((current) => current?.filter((item) => item.id !== row.id) ?? null);
          setConfirming(null);
+         focusSoon(() => importHeading.current);
       }
    };
 
@@ -225,7 +229,7 @@ function ImportMetadata({ client, actions, refreshKey }: { client: BehavioralCli
       <section aria-label="Import batch metadata" className="space-y-2">
          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-               <h3 className="text-sm font-semibold">Import batch metadata</h3>
+               <h3 ref={importHeading} tabIndex={-1} className="text-sm font-semibold outline-none">Import batch metadata</h3>
                <PremiumBadge />
             </div>
             {!locked ? (
