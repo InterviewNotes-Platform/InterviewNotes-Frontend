@@ -9,7 +9,7 @@ import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import type { CoverageStatus, Graph, ProfileSuggestionResult, PromotionCriterion, PromotionPacket, PromotionReadiness } from "@/lib/behavioral-v2/types";
 import { cn } from "@/lib/utils";
 import { PremiumBadge, PremiumLockedPanel, PricingLink } from "./PremiumGate";
-import { CLAIM_KIND_LABEL, failureText, PANEL, SELECT, focusSoon } from "./ui";
+import { CLAIM_KIND_LABEL, failureText, FOCUS_VISIBLE_RING, PANEL, SELECT, focusSoon } from "./ui";
 import type { GraphActions } from "./useBehavioralGraph";
 
 type Props = {
@@ -235,7 +235,7 @@ export function PromotionView({ graph, graphRevision, client, actions }: Props) 
          <section className={`${PANEL} space-y-4`} aria-labelledby="bv2-promotion-intro">
             <div className="space-y-1">
                <div className="flex flex-wrap items-center gap-2">
-                  <h3 id="bv2-promotion-intro" ref={introHeading} tabIndex={-1} className="text-h4 font-semibold outline-none">
+                  <h3 id="bv2-promotion-intro" ref={introHeading} tabIndex={-1} className={`rounded-sm text-h4 font-semibold ${FOCUS_VISIBLE_RING}`}>
                      Promotion readiness
                   </h3>
                   <PremiumBadge />
@@ -312,7 +312,7 @@ export function PromotionView({ graph, graphRevision, client, actions }: Props) 
                      <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0">
                            <p className="text-muted-foreground text-xs">{selected.criterion.level_name}</p>
-                           <h3 id="bv2-promotion-criterion" ref={criterionHeading} tabIndex={-1} className="text-h4 font-semibold outline-none">
+                           <h3 id="bv2-promotion-criterion" ref={criterionHeading} tabIndex={-1} className={`rounded-sm text-h4 font-semibold ${FOCUS_VISIBLE_RING}`}>
                               {selected.criterion.label}
                            </h3>
                            <p className="text-muted-foreground mt-1 text-sm">

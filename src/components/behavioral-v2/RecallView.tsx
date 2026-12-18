@@ -9,7 +9,7 @@ import { nextRecallSchedule } from "@/lib/behavioral-v2/recallSchedule";
 import type { Graph, RecallOut, RecallOutcome, RehearsalStatus } from "@/lib/behavioral-v2/types";
 import { cn } from "@/lib/utils";
 import { PremiumBadge, PremiumLockedPanel, PricingLink } from "./PremiumGate";
-import { dateLabel, failureText, PANEL, SELECT, focusSoon } from "./ui";
+import { dateLabel, failureText, FOCUS_VISIBLE_RING, PANEL, SELECT, focusSoon } from "./ui";
 import type { GraphActions } from "./useBehavioralGraph";
 
 type Props = {
@@ -170,7 +170,7 @@ export function RecallView({ graph, client, actions }: Props) {
          <section className={`${PANEL} space-y-4`} aria-labelledby="bv2-recall-add">
             <div className="space-y-1">
                <div className="flex flex-wrap items-center gap-2">
-                  <h3 id="bv2-recall-add" ref={recallHeading} tabIndex={-1} className="text-h4 font-semibold outline-none">
+                  <h3 id="bv2-recall-add" ref={recallHeading} tabIndex={-1} className={`rounded-sm text-h4 font-semibold ${FOCUS_VISIBLE_RING}`}>
                      Recall practice
                   </h3>
                   <PremiumBadge />

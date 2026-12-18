@@ -12,7 +12,7 @@ import { PRIVACY_HREF } from "@/lib/privacy";
 import { clearAllAnswerDrafts } from "./practiceDrafts";
 import { EntitlementNotice, PremiumBadge } from "./PremiumGate";
 import type { GraphActions } from "./useBehavioralGraph";
-import { failureText, PANEL, focusSoon } from "./ui";
+import { failureText, FOCUS_VISIBLE_RING, PANEL, focusSoon } from "./ui";
 
 type Props = { client: BehavioralClient; actions: GraphActions; source: GraphSource; importEnabled?: boolean; refreshKey?: unknown; onReset?: (sample: boolean) => void };
 
@@ -43,7 +43,7 @@ export function DataPanel({ client, actions, source, importEnabled = false, refr
 
    return (
       <section aria-labelledby="bv2-data" className={`${PANEL} space-y-5`}>
-         <h2 id="bv2-data" ref={dataHeading} tabIndex={-1} className="text-h4 font-semibold outline-none">
+         <h2 id="bv2-data" ref={dataHeading} tabIndex={-1} className={`rounded-sm text-h4 font-semibold ${FOCUS_VISIBLE_RING}`}>
             Your data
          </h2>
          <p className="text-sm">
@@ -229,7 +229,7 @@ function ImportMetadata({ client, actions, refreshKey }: { client: BehavioralCli
       <section aria-label="Import batch metadata" className="space-y-2">
          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-               <h3 ref={importHeading} tabIndex={-1} className="text-sm font-semibold outline-none">Import batch metadata</h3>
+               <h3 ref={importHeading} tabIndex={-1} className={`rounded-sm text-sm font-semibold ${FOCUS_VISIBLE_RING}`}>Import batch metadata</h3>
                <PremiumBadge />
             </div>
             {!locked ? (
