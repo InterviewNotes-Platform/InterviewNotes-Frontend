@@ -8,6 +8,7 @@ import { AccountMenu } from "@/components/layout/AccountMenu";
 import { MobileMenu } from "@/components/layout/MobileMenu";
 import { LinkPending } from "@/components/navigation/LinkPending";
 import { PageContainer } from "@/components/layout/PageContainer";
+import { SearchEntry } from "@/components/search/SearchEntry";
 import { ModeToggle } from "@/components/ui/mode-toggle";
 import { useAuth } from "@/hooks/use-auth";
 import { activeArea, PREFETCH_PRIMARY, PREMIUM_HREF, primaryNav } from "@/lib/primary-navigation";
@@ -54,14 +55,17 @@ export function Header() {
                         </ul>
                     </nav>
                 </div>
-                <div className="hidden shrink-0 items-center gap-2 lg:flex">
-                    <Button asChild variant="outline" className="h-8 border-gold/50 text-sm font-semibold text-premium hover:bg-gold/10 hover:text-premium">
-                        <Link href={PREMIUM_HREF} prefetch={false}>Premium</Link>
-                    </Button>
-                    <ModeToggle />
-                    <AccountMenu user={user} loading={loading} onSignOut={handleSignOut} />
+                <div className="ml-auto flex shrink-0 items-center gap-4 lg:gap-2">
+                    <SearchEntry />
+                    <div className="hidden shrink-0 items-center gap-2 lg:flex">
+                        <Button asChild variant="outline" className="h-8 border-gold/50 text-sm font-semibold text-premium hover:bg-gold/10 hover:text-premium">
+                            <Link href={PREMIUM_HREF} prefetch={false}>Premium</Link>
+                        </Button>
+                        <ModeToggle />
+                        <AccountMenu user={user} loading={loading} onSignOut={handleSignOut} />
+                    </div>
+                    <MobileMenu active={active} user={user} loading={loading} onSignOut={handleSignOut} />
                 </div>
-                <MobileMenu active={active} user={user} loading={loading} onSignOut={handleSignOut} />
             </PageContainer>
         </header>
     );

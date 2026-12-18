@@ -47,13 +47,12 @@ describe("desktop shell", () => {
         expect(within(banner()).getByRole("button", { name: "Toggle theme" })).toBeInTheDocument();
     });
 
-    it("has no Practice entry, purchase affordance or search", () => {
+    it("has no Practice entry or purchase affordance, and one search button", () => {
         render(<Header />);
         expect(screen.queryByRole("link", { name: /practice/i })).toBeNull();
         expect(screen.queryByRole("link", { name: /subscribe|upgrade|buy|checkout|get premium/i })).toBeNull();
-        expect(screen.queryByRole("search")).toBeNull();
         expect(screen.queryByRole("searchbox")).toBeNull();
-        expect(screen.queryByText(/search/i)).toBeNull();
+        expect(within(banner()).getByRole("button", { name: "Search the library" })).toHaveAttribute("aria-keyshortcuts", "Meta+K Control+K");
     });
 
     it("names every icon-only control", () => {

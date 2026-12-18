@@ -101,6 +101,12 @@ describe("catalog browser/Git boundary", () => {
       }
    });
 
+   it("keeps search, which runs in the browser, away from the catalog client", () => {
+      const files = [...sources(join(SRC, "lib", "search")), ...sources(join(SRC, "components", "search"))];
+      expect(files.length).toBeGreaterThan(4);
+      for (const file of files) expect(read(file), file).not.toMatch(/catalog\/client/);
+   });
+
    it("keeps every presentation component free of the client, fetching and effects", () => {
       for (const file of sources(join(SRC, "components", "catalog"))) {
          expect(read(file), file).not.toMatch(/catalog\/client|\bfetch\(|useEffect|process\.env/);
