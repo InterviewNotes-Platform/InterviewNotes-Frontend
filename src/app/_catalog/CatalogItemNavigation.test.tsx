@@ -8,7 +8,7 @@ const { getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack, 
    getCatalogTrack: vi.fn(),
    listCatalogItems: vi.fn(),
 }));
-vi.mock("@/lib/catalog/client", () => ({ getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack, listCatalogItems }));
+vi.mock("@/lib/catalog/client", () => ({ getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack, listCatalogItems, listCatalogTracks: () => Promise.resolve({ status: "ok", data: { tracks: [] } }) }));
 vi.mock("next/navigation", () => ({
    notFound: () => {
       throw new Error("NEXT_NOT_FOUND");

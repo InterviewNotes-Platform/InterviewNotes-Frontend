@@ -48,6 +48,7 @@ beforeEach(() => {
    getCatalogItem.mockResolvedValue({ status: "ok", data: ITEM });
    getCatalogItemMeta.mockResolvedValue({ status: "ok", data: ITEM });
    getCatalogTrack.mockResolvedValue({ status: "ok", data: TRACK });
+   listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [] } });
    getCatalogRelated.mockResolvedValue({ status: "unavailable", cause: "upstream" });
 });
 

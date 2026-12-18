@@ -2,13 +2,14 @@ import type { ComponentProps } from "react";
 import { configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack } = vi.hoisted(() => ({
+const { getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack, listCatalogTracks } = vi.hoisted(() => ({
+   listCatalogTracks: vi.fn(),
    getCatalogItem: vi.fn(),
    getCatalogItemMeta: vi.fn(),
    getCatalogRelated: vi.fn(),
    getCatalogTrack: vi.fn(),
 }));
-vi.mock("@/lib/catalog/client", () => ({ getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack }));
+vi.mock("@/lib/catalog/client", () => ({ getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack, listCatalogTracks }));
 vi.mock("next/navigation", () => ({
    notFound: () => {
       throw new Error("NEXT_NOT_FOUND");
@@ -119,6 +120,7 @@ const headings = (level: number) => main().getAllByRole("heading", { level }).ma
 
 beforeEach(() => {
    vi.clearAllMocks();
+   listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [] } });
    getCatalogItem.mockResolvedValue({ status: "ok", data: PROBLEM });
    getCatalogItemMeta.mockResolvedValue({ status: "ok", data: PROBLEM });
    getCatalogRelated.mockResolvedValue({ status: "ok", data: RELATED });
@@ -575,6 +577,12 @@ describe("the split reader's stages (P8-T29, P8-UX-05; replaces the outline, S-L
 });
 
 describe("the Track sidebar and drawer on a placed Problem (A-5, S6-RDR)", () => {
+   it("marks the home Track in the Track bar as holding this page (FE-3 §6.1)", async () => {
+      listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [{ id: HOME.id, slug: HOME.slug, title: HOME.title, summary: "" }] } });
+      await show();
+      expect(within(screen.getByRole("navigation", { name: "Tracks" })).getByRole("link", { name: HOME.title })).toHaveAttribute("aria-current", "true");
+   });
+
    const sidebar = () => screen.getByRole("navigation", { name: "Track contents" });
    const follows = (a: Element, b: Element) => expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 

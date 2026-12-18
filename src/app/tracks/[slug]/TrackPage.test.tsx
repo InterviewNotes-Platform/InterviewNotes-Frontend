@@ -2,14 +2,15 @@ import type { ComponentProps } from "react";
 import { render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getCatalogTrack, getCatalogItem, getCatalogItemMeta, getCatalogRelated, listCatalogItems } = vi.hoisted(() => ({
+const { getCatalogTrack, getCatalogItem, getCatalogItemMeta, getCatalogRelated, listCatalogItems, listCatalogTracks } = vi.hoisted(() => ({
+   listCatalogTracks: vi.fn(),
    getCatalogTrack: vi.fn(),
    getCatalogItem: vi.fn(),
    getCatalogItemMeta: vi.fn(),
    getCatalogRelated: vi.fn(),
    listCatalogItems: vi.fn(),
 }));
-vi.mock("@/lib/catalog/client", () => ({ getCatalogTrack, getCatalogItem, getCatalogItemMeta, getCatalogRelated, listCatalogItems }));
+vi.mock("@/lib/catalog/client", () => ({ getCatalogTrack, getCatalogItem, getCatalogItemMeta, getCatalogRelated, listCatalogItems, listCatalogTracks }));
 vi.mock("next/navigation", () => ({
    notFound: () => {
       throw new Error("NEXT_NOT_FOUND");
@@ -52,6 +53,7 @@ beforeEach(() => {
    vi.clearAllMocks();
    getCatalogTrack.mockResolvedValue({ status: "ok", data: TRACK });
    listCatalogItems.mockResolvedValue(listed(["alpha", "gamma"]));
+   listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [] } });
 });
 
 afterEach(() => {
@@ -59,6 +61,16 @@ afterEach(() => {
 });
 
 describe("Track page", () => {
+   it("marks its own Track as the current page in the Track bar, and omits the bar when the list fails", async () => {
+      listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [{ id: TRACK.id, slug: TRACK.slug, title: TRACK.title, summary: TRACK.summary }] } });
+      const { unmount } = await view();
+      expect(within(screen.getByRole("navigation", { name: "Tracks" })).getByRole("link", { name: "Curriculum Track" })).toHaveAttribute("aria-current", "page");
+      unmount();
+      listCatalogTracks.mockResolvedValue({ status: "unavailable", cause: "upstream" });
+      await view();
+      expect(screen.queryByRole("navigation", { name: "Tracks" })).not.toBeInTheDocument();
+   });
+
    it("reads the one outline, then lays out proposition, Start, curriculum and context in that order", async () => {
       await view();
       expect(getCatalogTrack).toHaveBeenCalledExactlyOnceWith("curriculum");

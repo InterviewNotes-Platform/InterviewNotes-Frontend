@@ -6,7 +6,10 @@ import { PreviewMarker, withPreviewRobots } from "@/app/_catalog/PreviewMarker";
 import { TrackCurriculum, TrackHeader, TrackSupport } from "@/components/catalog/TrackCurriculum";
 import { PageContainer, ReadingColumn } from "@/components/layout/PageContainer";
 import { ReaderShell } from "@/components/reader/ReaderShell";
-import { getCatalogTrack } from "@/lib/catalog/client";
+import { trackTabs } from "@/components/track/tabList";
+import { TrackTabsBar } from "@/components/track/TrackTabsBar";
+import { getCatalogTrack, listCatalogTracks } from "@/lib/catalog/client";
+import { catalogHref } from "@/lib/catalog/routes";
 import { outlineOf } from "@/lib/catalog/outline";
 import { loadLessonSummaries } from "@/lib/catalog/summaries";
 import { prepApiUrl, prepEnabled } from "@/lib/prep-flag";
@@ -73,7 +76,9 @@ function outlineSummaries(track: CatalogTrack): ReadonlyMap<string, string> | nu
 // Tracks are public and never gated, so unlike item pages this route sends no session.
 export default async function TrackPage({ params }: PageProps) {
    reportRender("track");
-   const result = await getCatalogTrack((await params).slug);
+   const { slug } = await params;
+   // The Track list is read alongside the outline: it only feeds the Track bar, which is omitted if it fails.
+   const [result, list] = await Promise.all([getCatalogTrack(slug), listCatalogTracks()]);
    if (result.status === "notFound") notFound();
    // Newer backends carry the same public summaries in the bounded outline. The bounded list scan remains only
    // as an all-or-none compatibility fallback for an older backend, and only when the outline has a Lesson to describe.
@@ -86,6 +91,7 @@ export default async function TrackPage({ params }: PageProps) {
    return (
       <>
          <PreviewMarker />
+         <TrackTabsBar tabs={trackTabs(list)} current={catalogHref(`track.${slug}`) ?? undefined} level="page" />
          <ReaderShell access="readable" surface="desk" outline={outline} itemState={prepEnabled() ? { apiUrl: prepApiUrl() } : undefined}>
             <PageContainer as="main" className="py-6 md:py-10">
                <div className="-mx-4 max-w-[60rem] border-y border-border bg-[var(--reader-paper)] px-4 py-10 md:mx-auto md:rounded-xl md:border md:px-12 md:py-14">
