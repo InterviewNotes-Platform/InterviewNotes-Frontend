@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { aiFailureMessage, type CaptureResult } from "@/lib/behavioral-v2/ai";
 import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import type { CheckInState, Graph } from "@/lib/behavioral-v2/types";
-import { CLAIM_KIND_LABEL, dateLabel, failureText, PANEL, SELECT } from "./ui";
+import { CLAIM_KIND_LABEL, dateLabel, failureText, PANEL, SELECT, focusSoon } from "./ui";
 import { consentOutcomeMessage, useBehavioralConsent } from "./BehavioralConsentContext";
 import { PremiumBadge, PremiumLockedPanel, PricingLink } from "./PremiumGate";
 import type { GraphActions } from "./useBehavioralGraph";
@@ -43,6 +43,10 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
    const [aiPending, setAiPending] = useState(false);
    const [aiError, setAiError] = useState<{ message: string; entitlement?: boolean } | null>(null);
    const [confirmingReset, setConfirmingReset] = useState(false);
+   const extractButton = useRef<HTMLButtonElement>(null);
+   const answerInput = useRef<HTMLTextAreaElement>(null);
+   const resetButton = useRef<HTMLButtonElement>(null);
+   const cancelResetButton = useRef<HTMLButtonElement>(null);
 
    const applyState = useCallback((next: CheckInState) => {
       setState(next);
@@ -109,6 +113,11 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
       setCapture(null);
       setPicked(new Set());
       setAiError(null);
+   };
+
+   const discardCapture = () => {
+      setCapture(null);
+      focusSoon(() => (extractButton.current?.disabled ? answerInput.current : extractButton.current));
    };
 
    const create = async () => {
@@ -318,7 +327,7 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
 
                   <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_240px]">
                      <Field label="Your answer" description="Processed only when you ask for suggestions. It is never stored as an answer.">
-                        <Textarea value={answer} onChange={(event) => onAnswerChange(event.target.value)} rows={7} placeholder="What changed this week? Write it in your own words." disabled={actions.busy} />
+                        <Textarea ref={answerInput} value={answer} onChange={(event) => onAnswerChange(event.target.value)} rows={7} placeholder="What changed this week? Write it in your own words." disabled={actions.busy} />
                      </Field>
                      <Field label="Add facts to" description="Chosen facts become unconfirmed suggestions on this experience.">
                         <select className={SELECT} value={targetId} onChange={(event) => chooseTarget(event.target.value)} disabled={actions.busy || !activeExperiences.length}>
@@ -333,7 +342,7 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                     <Button type="button" variant="outline" disabled={actions.busy || aiPending || !answer.trim() || !target} onClick={() => void extract()}>
+                     <Button ref={extractButton} type="button" variant="outline" disabled={actions.busy || aiPending || !answer.trim() || !target} onClick={() => void extract()}>
                         {aiPending ? "Suggesting…" : "Suggest facts from answer"}
                      </Button>
                      <span className="text-muted-foreground text-xs">Sends this answer with the selected experience title and organization to the capture action. Nothing is saved until you choose.</span>
@@ -360,7 +369,7 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
                   {captureTargetChanged ? (
                      <section className="space-y-3 rounded-xl border border-border p-4" aria-label="Suggestions for a changed target">
                         <p className="text-muted-foreground text-sm">The target experience changed before these suggestions were saved. They were not filed anywhere; suggest facts again for the current target or discard them.</p>
-                        <Button type="button" size="sm" variant="ghost" onClick={() => setCapture(null)}>
+                        <Button type="button" size="sm" variant="ghost" onClick={discardCapture}>
                            Discard suggestions
                         </Button>
                      </section>
@@ -421,7 +430,7 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
                                  Save {picked.size || ""} selected as suggestions
                               </Button>
                            ) : null}
-                           <Button type="button" size="sm" variant="ghost" onClick={() => setCapture(null)}>
+                           <Button type="button" size="sm" variant="ghost" onClick={discardCapture}>
                               Discard suggestions
                            </Button>
                         </div>
@@ -482,13 +491,33 @@ export function CheckInView({ graph, client, actions, answer, onAnswerChange, ta
                         <Button type="button" size="sm" variant="destructive" disabled={actions.busy} onClick={() => void reset()}>
                            Remove preference
                         </Button>
-                        <Button type="button" size="sm" variant="outline" disabled={actions.busy} onClick={() => setConfirmingReset(false)}>
+                        <Button
+                           ref={cancelResetButton}
+                           type="button"
+                           size="sm"
+                           variant="outline"
+                           disabled={actions.busy}
+                           onClick={() => {
+                              setConfirmingReset(false);
+                              focusSoon(() => resetButton.current);
+                           }}
+                        >
                            Cancel
                         </Button>
                      </div>
                   </div>
                ) : (
-                  <Button type="button" size="sm" variant="ghost" disabled={actions.busy} onClick={() => setConfirmingReset(true)}>
+                  <Button
+                     ref={resetButton}
+                     type="button"
+                     size="sm"
+                     variant="ghost"
+                     disabled={actions.busy}
+                     onClick={() => {
+                        setConfirmingReset(true);
+                        focusSoon(() => cancelResetButton.current);
+                     }}
+                  >
                      Reset check-in…
                   </Button>
                )}

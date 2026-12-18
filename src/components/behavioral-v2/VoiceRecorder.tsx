@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import type { VoiceConsentStatus } from "@/lib/behavioral-v2/types";
 import { blobToMonoPcmWav, VoiceConversionError } from "@/lib/behavioral-v2/voiceWav";
+import { focusSoon } from "./ui";
 
 type Props = {
    client: BehavioralClient;
@@ -12,13 +13,14 @@ type Props = {
    disabled: boolean;
    onTranscript?: (transcript: string) => void;
    recordingEnabled?: boolean;
+   fallbackFocus?: { current: HTMLElement | null };
 };
 
 type Phase = "idle" | "starting" | "recording" | "processing";
 const FALLBACK = "The typed answer box remains fully usable.";
 
 /** Fake-only voice capture: a deliberate gesture, memory-only MediaRecorder clip, editable transcript, typed fallback. */
-export function VoiceRecorder({ client, sessionId, disabled, onTranscript, recordingEnabled = true }: Props) {
+export function VoiceRecorder({ client, sessionId, disabled, onTranscript, recordingEnabled = true, fallbackFocus }: Props) {
    const [consent, setConsent] = useState<VoiceConsentStatus | null>(null);
    const [loadError, setLoadError] = useState<string | null>(null);
    const [error, setError] = useState<string | null>(null);
@@ -33,6 +35,9 @@ export function VoiceRecorder({ client, sessionId, disabled, onTranscript, recor
    const startingRef = useRef(false);
    const startAttemptRef = useRef(0);
    const consentAcceptedRef = useRef(false);
+   const acceptButton = useRef<HTMLButtonElement>(null);
+   const reviewButton = useRef<HTMLButtonElement>(null);
+   const recordButton = useRef<HTMLButtonElement>(null);
 
    useEffect(() => {
       let live = true;
@@ -160,6 +165,7 @@ export function VoiceRecorder({ client, sessionId, disabled, onTranscript, recor
          consentAcceptedRef.current = result.data.accepted === true;
          setConsent(result.data);
          setDeclined(false);
+         focusSoon(() => recordButton.current);
       } else setError(`Voice consent could not be recorded. ${FALLBACK}`);
       setPending(false);
    };
@@ -174,6 +180,7 @@ export function VoiceRecorder({ client, sessionId, disabled, onTranscript, recor
          cleanupCapture();
          setPhase((current) => (current === "starting" || current === "recording" ? "idle" : current));
          setConsent(result.data);
+         focusSoon(() => acceptButton.current ?? fallbackFocus?.current ?? null);
       } else setError(`Voice consent could not be withdrawn. ${FALLBACK}`);
       setPending(false);
    };
@@ -196,14 +203,35 @@ export function VoiceRecorder({ client, sessionId, disabled, onTranscript, recor
             {declined ? (
                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-muted-foreground text-sm">Voice consent was not accepted. Type the answer below instead.</span>
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setDeclined(false)}>Review voice consent</Button>
+                  <Button
+                     ref={reviewButton}
+                     type="button"
+                     variant="ghost"
+                     size="sm"
+                     onClick={() => {
+                        setDeclined(false);
+                        focusSoon(() => acceptButton.current);
+                     }}
+                  >
+                     Review voice consent
+                  </Button>
                </div>
             ) : (
                <div className="flex flex-wrap gap-2">
-                  <Button type="button" size="sm" disabled={pending || !consent.voice_available || !consent.required_version} onClick={() => void accept()}>
+                  <Button ref={acceptButton} type="button" size="sm" disabled={pending || !consent.voice_available || !consent.required_version} onClick={() => void accept()}>
                      Accept voice consent
                   </Button>
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setDeclined(true)}>Type instead</Button>
+                  <Button
+                     type="button"
+                     variant="ghost"
+                     size="sm"
+                     onClick={() => {
+                        setDeclined(true);
+                        focusSoon(() => reviewButton.current);
+                     }}
+                  >
+                     Type instead
+                  </Button>
                   {!consent.voice_available ? <span className="text-muted-foreground self-center text-sm">Voice is unavailable in this configuration. {FALLBACK}</span> : null}
                </div>
             )}
@@ -237,7 +265,7 @@ export function VoiceRecorder({ client, sessionId, disabled, onTranscript, recor
             {phase === "recording" ? (
                <Button type="button" variant="destructive" size="sm" onClick={stop}>Stop recording</Button>
             ) : (
-               <Button type="button" variant="outline" size="sm" disabled={disabled || pending || phase !== "idle"} onClick={() => void start()}>
+               <Button ref={recordButton} type="button" variant="outline" size="sm" disabled={disabled || pending || phase !== "idle"} onClick={() => void start()}>
                   {phase === "starting" ? "Requesting microphone…" : phase === "processing" ? "Transcribing…" : "Record answer"}
                </Button>
             )}

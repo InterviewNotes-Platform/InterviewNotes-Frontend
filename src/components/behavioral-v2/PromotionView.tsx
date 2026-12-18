@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -9,7 +9,7 @@ import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import type { CoverageStatus, Graph, ProfileSuggestionResult, PromotionCriterion, PromotionPacket, PromotionReadiness } from "@/lib/behavioral-v2/types";
 import { cn } from "@/lib/utils";
 import { PremiumBadge, PremiumLockedPanel, PricingLink } from "./PremiumGate";
-import { CLAIM_KIND_LABEL, failureText, PANEL, SELECT } from "./ui";
+import { CLAIM_KIND_LABEL, failureText, PANEL, SELECT, focusSoon } from "./ui";
 import type { GraphActions } from "./useBehavioralGraph";
 
 type Props = {
@@ -36,6 +36,11 @@ export function PromotionView({ graph, graphRevision, client, actions }: Props) 
    const [editing, setEditing] = useState<PromotionCriterion | null>(null);
    const [confirmCriterion, setConfirmCriterion] = useState<string | null>(null);
    const [confirmEvidence, setConfirmEvidence] = useState<string | null>(null);
+   const editCriterionButton = useRef<HTMLButtonElement>(null);
+   const deleteCriterionButton = useRef<HTMLButtonElement>(null);
+   const cancelCriterionButton = useRef<HTMLButtonElement>(null);
+   const cancelEvidenceButton = useRef<HTMLButtonElement>(null);
+   const removeEvidenceButtons = useRef(new Map<string, HTMLButtonElement>());
    const [evidenceChoice, setEvidenceChoice] = useState("");
    const [includePacketConfidential, setIncludePacketConfidential] = useState(false);
    const [packet, setPacket] = useState<PromotionPacket | null>(null);
@@ -236,7 +241,18 @@ export function PromotionView({ graph, graphRevision, client, actions }: Props) 
                   recommendation or prediction. Requires Premium; <PricingLink />.
                </p>
             </div>
-            <CriterionForm key={editing ? `${editing.id}-${editing.version}` : `new-${nextCriterionPosition}`} editing={editing} busy={actions.busy} count={nextCriterionPosition} onCancel={() => setEditing(null)} onCreate={addCriterion} onUpdate={updateCriterion} />
+            <CriterionForm
+               key={editing ? `${editing.id}-${editing.version}` : `new-${nextCriterionPosition}`}
+               editing={editing}
+               busy={actions.busy}
+               count={nextCriterionPosition}
+               onCancel={() => {
+                  setEditing(null);
+                  focusSoon(() => editCriterionButton.current);
+               }}
+               onCreate={addCriterion}
+               onUpdate={updateCriterion}
+            />
          </section>
 
          {!rows.length ? (
@@ -301,7 +317,7 @@ export function PromotionView({ graph, graphRevision, client, actions }: Props) 
                            </p>
                         </div>
                         <div className="flex flex-wrap gap-2">
-                           <Button type="button" variant="outline" size="sm" onClick={() => setEditing(selected.criterion)} disabled={actions.busy}>
+                           <Button ref={editCriterionButton} type="button" variant="outline" size="sm" onClick={() => setEditing(selected.criterion)} disabled={actions.busy}>
                               Edit criterion
                            </Button>
                            {confirmCriterion === selected.criterion.id ? (
@@ -309,12 +325,32 @@ export function PromotionView({ graph, graphRevision, client, actions }: Props) 
                                  <Button type="button" variant="destructive" size="sm" onClick={() => void deleteCriterion(selected.criterion)} disabled={actions.busy}>
                                     Confirm delete
                                  </Button>
-                                 <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmCriterion(null)} disabled={actions.busy}>
+                                 <Button
+                                    ref={cancelCriterionButton}
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => {
+                                       setConfirmCriterion(null);
+                                       focusSoon(() => deleteCriterionButton.current);
+                                    }}
+                                    disabled={actions.busy}
+                                 >
                                     Cancel
                                  </Button>
                               </>
                            ) : (
-                              <Button type="button" variant="outline" size="sm" onClick={() => setConfirmCriterion(selected.criterion.id)} disabled={actions.busy}>
+                              <Button
+                                 ref={deleteCriterionButton}
+                                 type="button"
+                                 variant="outline"
+                                 size="sm"
+                                 onClick={() => {
+                                    setConfirmCriterion(selected.criterion.id);
+                                    focusSoon(() => cancelCriterionButton.current);
+                                 }}
+                                 disabled={actions.busy}
+                              >
                                  Delete criterion
                               </Button>
                            )}
@@ -362,12 +398,35 @@ export function PromotionView({ graph, graphRevision, client, actions }: Props) 
                                           <Button type="button" variant="destructive" size="sm" onClick={() => void removeEvidence(row.claim_id)} disabled={actions.busy}>
                                              Confirm remove
                                           </Button>
-                                          <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmEvidence(null)} disabled={actions.busy}>
+                                          <Button
+                                             ref={cancelEvidenceButton}
+                                             type="button"
+                                             variant="ghost"
+                                             size="sm"
+                                             onClick={() => {
+                                                setConfirmEvidence(null);
+                                                focusSoon(() => removeEvidenceButtons.current.get(row.claim_id) ?? null);
+                                             }}
+                                             disabled={actions.busy}
+                                          >
                                              Cancel
                                           </Button>
                                        </div>
                                     ) : (
-                                       <Button type="button" variant="outline" size="sm" onClick={() => setConfirmEvidence(row.claim_id)} disabled={actions.busy}>
+                                       <Button
+                                          ref={(element) => {
+                                             if (element) removeEvidenceButtons.current.set(row.claim_id, element);
+                                             else removeEvidenceButtons.current.delete(row.claim_id);
+                                          }}
+                                          type="button"
+                                          variant="outline"
+                                          size="sm"
+                                          onClick={() => {
+                                             setConfirmEvidence(row.claim_id);
+                                             focusSoon(() => cancelEvidenceButton.current);
+                                          }}
+                                          disabled={actions.busy}
+                                       >
                                           Remove link
                                        </Button>
                                     )}
@@ -498,7 +557,12 @@ function CriterionForm({
    const [position, setPosition] = useState(editing ? String(editing.position) : String(count));
    const [error, setError] = useState<string | null>(null);
    const [submitting, setSubmitting] = useState(false);
+   const labelInput = useRef<HTMLInputElement>(null);
    const pending = busy || submitting;
+
+   useEffect(() => {
+      if (editing) focusSoon(() => labelInput.current);
+   }, [editing]);
 
    const submit = async (event: FormEvent) => {
       event.preventDefault();
@@ -533,7 +597,7 @@ function CriterionForm({
    return (
       <form onSubmit={(event) => void submit(event)} className="grid gap-3 rounded-xl border border-border p-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_120px_auto] md:items-end">
          <Field label="Criterion" description={editing ? "Edit the criterion exactly as your ladder states it." : "Write the criterion yourself; InterviewNotes does not infer the ladder."} required>
-            <Input value={label} onChange={(event) => setLabel(event.target.value)} maxLength={200} disabled={pending} />
+            <Input ref={labelInput} value={label} onChange={(event) => setLabel(event.target.value)} maxLength={200} disabled={pending} />
          </Field>
          <Field label="Level" required>
             <Input value={level} onChange={(event) => setLevel(event.target.value)} maxLength={80} disabled={pending} placeholder="Senior" />

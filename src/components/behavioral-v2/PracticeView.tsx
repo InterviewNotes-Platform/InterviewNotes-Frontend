@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -9,7 +9,7 @@ import { aiFailureMessage, type MockDebriefResult } from "@/lib/behavioral-v2/ai
 import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import type { Graph, PracticeSession, PracticeTurn, QuestionOption } from "@/lib/behavioral-v2/types";
 import { cn } from "@/lib/utils";
-import { CLAIM_KIND_LABEL, PANEL, SELECT, failureText } from "./ui";
+import { CLAIM_KIND_LABEL, PANEL, SELECT, failureText, focusSoon } from "./ui";
 import { consentOutcomeMessage, useBehavioralConsent } from "./BehavioralConsentContext";
 import { PremiumBadge, PremiumLockedPanel, PricingLink } from "./PremiumGate";
 import { VoiceRecorder } from "./VoiceRecorder";
@@ -263,6 +263,9 @@ function SessionDetail({
    const [aiPending, setAiPending] = useState(false);
    const [experienceId, setExperienceId] = useState("");
    const [confirmDelete, setConfirmDelete] = useState(false);
+   const deleteButton = useRef<HTMLButtonElement>(null);
+   const cancelDeleteButton = useRef<HTMLButtonElement>(null);
+   const sessionHeading = useRef<HTMLHeadingElement>(null);
    const selectedQuestion = useMemo(() => questions.find((q) => `${q.content_id}/${q.question_id}` === questionKey) ?? null, [questions, questionKey]);
    const draftSaved = Boolean(draft && session.debrief && JSON.stringify(session.debrief.strengths) === JSON.stringify(draft.strengths) && JSON.stringify(session.debrief.missing) === JSON.stringify(draft.missing));
    const debriefCurrent = session.debrief?.turns_covered === session.turns.length;
@@ -411,7 +414,7 @@ function SessionDetail({
          <section className={`${PANEL} space-y-4`} aria-labelledby="bv2-practice-detail">
             <div className="flex flex-wrap items-start justify-between gap-3">
                <div className="space-y-1">
-                  <h3 id="bv2-practice-detail" className="text-h4 font-semibold">
+                  <h3 id="bv2-practice-detail" ref={sessionHeading} tabIndex={-1} className="text-h4 font-semibold outline-none">
                      {session.mode === "voice" ? (voiceEnabled ? "Voice mock session" : "Saved practice transcript") : "Text mock session"}
                   </h3>
                   <p className="text-muted-foreground text-sm">{missionLabel(graph, session.mission_id)}</p>
@@ -425,12 +428,30 @@ function SessionDetail({
                         <Button type="button" variant="destructive" size="sm" disabled={actions.busy} onClick={() => void remove()}>
                            Delete session
                         </Button>
-                        <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>
+                        <Button
+                           ref={cancelDeleteButton}
+                           type="button"
+                           variant="ghost"
+                           size="sm"
+                           onClick={() => {
+                              setConfirmDelete(false);
+                              focusSoon(() => deleteButton.current);
+                           }}
+                        >
                            Cancel
                         </Button>
                      </>
                   ) : (
-                     <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmDelete(true)}>
+                     <Button
+                        ref={deleteButton}
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                           setConfirmDelete(true);
+                           focusSoon(() => cancelDeleteButton.current);
+                        }}
+                     >
                         Delete…
                      </Button>
                   )}
@@ -476,7 +497,7 @@ function SessionDetail({
                   />
                </Field>
                {session.mode === "voice" && voiceEnabled ? (
-                  <VoiceRecorder client={client} sessionId={session.id} disabled={actions.busy || aiPending} onTranscript={(transcript) => setAnswer((current) => (current ? `${current}\n\n${transcript}` : transcript))} />
+                  <VoiceRecorder client={client} sessionId={session.id} disabled={actions.busy || aiPending} fallbackFocus={sessionHeading} onTranscript={(transcript) => setAnswer((current) => (current ? `${current}\n\n${transcript}` : transcript))} />
                ) : null}
                <Field
                   label="Your answer"
@@ -496,7 +517,7 @@ function SessionDetail({
          ) : (
             <div className="space-y-3">
                <p className="text-muted-foreground text-sm">This session has the maximum of {MAX_TURNS} answers.</p>
-               {session.mode === "voice" && voiceEnabled ? <VoiceRecorder client={client} sessionId={session.id} disabled={actions.busy || aiPending} recordingEnabled={false} /> : null}
+               {session.mode === "voice" && voiceEnabled ? <VoiceRecorder client={client} sessionId={session.id} disabled={actions.busy || aiPending} fallbackFocus={sessionHeading} recordingEnabled={false} /> : null}
             </div>
          )}
 

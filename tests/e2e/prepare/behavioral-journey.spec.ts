@@ -24,7 +24,17 @@ test("a learner completes the Behavioral preparation journey from Prepare", asyn
    await page.getByRole("button", { name: "Erase and start empty" }).click();
    await expect(page.getByRole("heading", { name: "Start with one experience" })).toBeVisible();
 
-   await page.getByRole("button", { name: "Add an experience" }).click();
+   await page.getByRole("button", { name: "Add an experience" }).press("Enter");
+   const cancelledAddForm = page.getByRole("form", { name: "Add an experience" });
+   await expect(cancelledAddForm).toBeVisible();
+   await expect(cancelledAddForm.getByLabel(/^Title/)).toBeFocused();
+   const cancelAdd = cancelledAddForm.getByRole("button", { name: "Cancel" });
+   await cancelAdd.focus();
+   await page.keyboard.press("Enter");
+   await expect(page.getByRole("button", { name: "Add an experience" })).toBeFocused();
+
+   await page.getByRole("button", { name: "Add an experience" }).press("Enter");
+   await expect(page.getByRole("form", { name: "Add an experience" }).getByLabel(/^Title/)).toBeFocused();
    await expect(page.getByText("No experiences yet.")).toBeVisible();
    await page.getByLabel(/^Title/).fill("Billing engineer");
    await page.getByLabel(/^Organization/).fill("Northwind");
@@ -49,6 +59,32 @@ test("a learner completes the Behavioral preparation journey from Prepare", asyn
    await captureSuggestions.getByRole("checkbox").first().check();
    await captureSuggestions.getByRole("button", { name: /Save .*selected as unconfirmed/ }).click();
    await page.getByRole("button", { name: /Confirm: I partnered with the payments team/ }).click();
+
+   const experienceCard = page.getByRole("listitem", { name: "Billing engineer" });
+   const correctFact = experienceCard.getByRole("button", { name: /Correct: I owned migration project/ });
+   await expect(correctFact).toBeEnabled();
+   await correctFact.focus();
+   await page.keyboard.press("Enter");
+   await expect(experienceCard.getByLabel(/Fact, in your words/)).toBeFocused();
+   const factCancel = experienceCard.getByRole("button", { name: "Cancel" });
+   await factCancel.focus();
+   await page.keyboard.press("Enter");
+   await expect(correctFact).toBeFocused();
+
+   const editDetails = experienceCard.getByRole("button", { name: "Edit details" });
+   await editDetails.press("Enter");
+   const editForm = experienceCard.getByRole("form", { name: "Edit Billing engineer" });
+   await expect(editForm.getByLabel(/^Title/)).toBeFocused();
+   const cancelEdit = editForm.getByRole("button", { name: "Cancel" });
+   await cancelEdit.focus();
+   await page.keyboard.press("Enter");
+   await expect(editDetails).toBeFocused();
+
+   const deleteExperience = experienceCard.getByRole("button", { name: "Delete experience" });
+   await deleteExperience.press("Enter");
+   await expect(experienceCard.getByRole("button", { name: "Keep" })).toBeFocused();
+   await page.keyboard.press("Enter");
+   await expect(deleteExperience).toBeFocused();
 
    await page.getByRole("tab", { name: /Story map/ }).click();
    await page.getByRole("button", { name: "Draft with AI" }).click();

@@ -9,6 +9,9 @@ export const SELECT =
 /** A card-like panel in the Prepare palette. */
 export const PANEL = "rounded-xl border border-border bg-card p-4 md:p-5";
 
+/** Move focus after React renders; pass a callback when the target is remounted. */
+export const focusSoon = (element: HTMLElement | null | (() => HTMLElement | null)) => requestAnimationFrame(() => (typeof element === "function" ? element() : element)?.focus());
+
 export const EXPERIENCE_KIND_LABEL: Record<ExperienceKind, string> = {
    role: "Role",
    project: "Project",
