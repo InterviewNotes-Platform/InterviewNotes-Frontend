@@ -26,6 +26,7 @@ vi.mock("next/link", async () => {
 });
 
 import { CatalogItemPage } from "./CatalogItemPage";
+import { resolveRsc } from "@/test/renderRsc";
 
 const entry = (id: string, over = {}) => {
    const [type, slug] = id.split(".");
@@ -114,7 +115,8 @@ const RELATED = { id: "problem.rank", relations: RELATIONS, placements: [{ track
 beforeAll(() => configure({ defaultHidden: true }));
 afterAll(() => configure({ defaultHidden: false }));
 
-const show = async () => render(await CatalogItemPage({ type: "problem", slug: "rank" }));
+// The Track bar is an async Server Component, so its output is resolved before the client renderer sees the tree.
+const show = async () => render(await resolveRsc(await CatalogItemPage({ type: "problem", slug: "rank" })));
 const main = () => within(document.querySelector("main")!);
 const headings = (level: number) => main().getAllByRole("heading", { level }).map((h) => h.textContent);
 
@@ -581,6 +583,11 @@ describe("the Track sidebar and drawer on a placed Problem (A-5, S6-RDR)", () =>
       listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [{ id: HOME.id, slug: HOME.slug, title: HOME.title, summary: "" }] } });
       await show();
       expect(within(screen.getByRole("navigation", { name: "Tracks" })).getByRole("link", { name: HOME.title })).toHaveAttribute("aria-current", "true");
+   });
+
+   it("never waits for the Track list before the Problem itself", async () => {
+      listCatalogTracks.mockReturnValue(new Promise(() => {}));
+      await expect(CatalogItemPage({ type: "problem", slug: "rank" })).resolves.toBeTruthy();
    });
 
    const sidebar = () => screen.getByRole("navigation", { name: "Track contents" });
