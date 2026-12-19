@@ -47,6 +47,8 @@ test.describe("signed in", () => {
    test("is absent for a learner with nothing visited", async ({ page }) => {
       await visited(page, []);
       await page.goto("/");
+      // The Track cards' percentages read the index after load; let it finish.
+      await page.waitForLoadState("networkidle");
       await expect(page.locator("[data-continue-pending]")).toHaveCount(0);
       await expect(card(page)).toHaveCount(0);
    });

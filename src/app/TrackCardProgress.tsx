@@ -15,7 +15,7 @@ export function TrackCardProgress({ href }: { href: string }) {
    const percent = useContext(Percents).get(href.slice(href.lastIndexOf("/") + 1));
    if (percent === undefined) return null;
    return (
-      <span data-slot="card-progress" className="mt-auto flex items-center gap-3 pt-2 text-xs font-semibold text-muted-foreground tabular-nums">
+      <span data-slot="card-progress" className="mr-auto flex min-w-0 flex-1 items-center gap-2 text-xs font-semibold text-muted-foreground tabular-nums">
          <span aria-hidden="true" className="h-1.5 flex-1 overflow-hidden rounded-full bg-border">
             <span className="block h-full bg-[var(--track-mark)]" style={{ width: `${percent}%` }} />
          </span>

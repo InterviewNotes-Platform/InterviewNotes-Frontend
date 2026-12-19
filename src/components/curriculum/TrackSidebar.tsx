@@ -48,16 +48,19 @@ export function TrackSidebar({
          <p aria-hidden="true" className="m-0 text-xs font-bold tracking-[0.08em] text-muted-foreground uppercase">
             Track
          </p>
-         <p className="m-0 mt-1! text-body font-semibold leading-snug">
-            {href ? (
-               <PendingLink href={href} onClick={onNavigate} className="text-foreground transition-micro hover:text-primary">
-                  {title}
-               </PendingLink>
-            ) : (
-               title
-            )}
-         </p>
-         <SidebarProgress outline={outline} />
+         {/* The bar sits in the gap under the title, so the contents do not move when it arrives. */}
+         <div className="relative mt-1!">
+            <p className="m-0 text-body font-semibold leading-snug">
+               {href ? (
+                  <PendingLink href={href} onClick={onNavigate} className="text-foreground transition-micro hover:text-primary">
+                     {title}
+                  </PendingLink>
+               ) : (
+                  title
+               )}
+            </p>
+            <SidebarProgress outline={outline} />
+         </div>
          {hydrated ? (
             <div>
                <label htmlFor={filterId} className="sr-only">
@@ -106,7 +109,7 @@ function SidebarProgress({ outline: { href, groups } }: { outline: TrackSidebarO
    }, [slug, groups]);
    const progress = useStepProgress(ids);
    return progress ? (
-      <div className="flex items-center gap-3 text-xs font-semibold text-muted-foreground tabular-nums">
+      <div className="absolute inset-x-0 top-full flex items-center gap-3 text-xs font-semibold text-muted-foreground tabular-nums">
          <ProgressBar done={progress.done} total={progress.total} label="Track progress" className="flex-1" />
          <span aria-hidden="true">{percentOf(progress.done, progress.total)}%</span>
       </div>

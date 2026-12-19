@@ -79,7 +79,7 @@ export function ModuleSection({ id, number, title, counts, href, first, steps, t
          data-current={current || undefined}
          className="group/module relative flex min-w-0 scroll-mt-32 flex-col rounded-xl border border-border bg-[var(--reader-paper)] data-[current]:border-foreground max-md:rounded-none max-md:border-0 max-md:bg-transparent"
       >
-         <div className="flex gap-3 py-2 md:p-4">
+         <div className="relative flex gap-3 py-2 md:p-4">
             <span
                aria-hidden="true"
                data-slot="module-ring"
@@ -101,8 +101,11 @@ export function ModuleSection({ id, number, title, counts, href, first, steps, t
                   {title}
                </h2>
                {counts ? <p className="m-0 mt-1 text-supporting text-muted-foreground">{counts}</p> : null}
-               {own ? <ProgressBar done={own.done} total={own.total} label={`Module ${number} progress`} className="mt-2" /> : null}
             </div>
+            {/* In the header's own padding, so nothing moves when it arrives. */}
+            {own ? (
+               <ProgressBar done={own.done} total={own.total} label={`Module ${number} progress`} className="absolute bottom-0 left-13 right-0 md:right-4 md:bottom-1.5 md:left-4" />
+            ) : null}
          </div>
          <div className="hidden group-data-[expanded]/module:block max-md:ml-5 max-md:border-l-2 max-md:border-[var(--track-mark)] max-md:pl-4 md:block md:border-t md:border-border md:px-4 md:py-2">
             <CurrentStepContext value={current ? next : null}>{children}</CurrentStepContext>

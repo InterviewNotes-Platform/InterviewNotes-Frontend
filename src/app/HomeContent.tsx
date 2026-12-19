@@ -239,8 +239,9 @@ function TrackCards({ tracks }: { tracks: HomeTracks }) {
                            <span className="flex flex-1 flex-col gap-2.5 p-6">
                               <h3 className="m-0 text-xl/6 font-semibold tracking-[-0.02em]">{title}</h3>
                               {summary ? <p className="m-0 text-sm/5.5 text-pretty text-muted-foreground">{summary}</p> : null}
-                              <TrackCardProgress href={href} />
                               <span className="mt-auto flex items-center justify-end gap-2 pt-4 text-sm font-semibold text-[var(--track-ink)]">
+                                 {/* In the action's own row, so the card does not grow when it arrives. */}
+                                 <TrackCardProgress href={href} />
                                  {TRACKS.cardAction}
                                  <ArrowRight aria-hidden="true" className="size-4 transition-transform group-hover:translate-x-0.5" />
                               </span>
