@@ -19,7 +19,7 @@ vi.mock("@/components/mdx/Mermaid", () => ({ Mermaid: () => null }));
 import TrackPage from "../tracks/[slug]/page";
 import { CatalogItemPage } from "./CatalogItemPage";
 
-const MODULE_LOCATION = "/tracks/home#m1";
+const MODULE_LOCATION = "/tracks/home/modules/m1";
 const CANONICAL = /^\/(lessons|problems|knowledge|tracks)\/[a-z0-9]+(-[a-z0-9]+)*$/;
 const TRACKS_INDEX = "/tracks"; // the Tracks crumb: the /tracks page (P8 spec §5), the one non-item link a Lesson carries
 const entry = (id: string, over = {}) => {

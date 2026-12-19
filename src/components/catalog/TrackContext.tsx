@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { PendingLink } from "@/components/navigation/PendingLink";
 import type { LessonPosition, Position } from "@/lib/catalog/curriculum";
-import { moduleLocation } from "@/lib/catalog/moduleLocation";
+import { moduleHref } from "@/lib/catalog/moduleLocation";
 import { catalogEntryHref } from "@/lib/catalog/routes";
 import type { TrackPlacement } from "@/lib/catalog/navigation";
 import type { CatalogOutlineEntry, CatalogTrack } from "@/lib/catalog/types";
@@ -53,7 +53,7 @@ export function LessonBreadcrumb({
    contents?: ReactNode;
 }) {
    const href = trackHref(placement.track);
-   const moduleHref = moduleLocation(placement.track, placement.module);
+   const toModule = moduleHref(placement.track, placement.module);
    return (
       <div className="mb-5 space-y-1.5 text-supporting text-muted-foreground">
          <nav aria-label="Breadcrumb">
@@ -75,8 +75,8 @@ export function LessonBreadcrumb({
                </li>
                <li className="flex min-w-0 items-center gap-2">
                   <span aria-hidden="true" className="text-muted-foreground/60">/</span>
-                  {moduleHref ? (
-                     <Link href={moduleHref} prefetch={false} className={CRUMB_LINK}>
+                  {toModule ? (
+                     <Link href={toModule} prefetch={false} className={CRUMB_LINK}>
                         {placement.module.title}
                      </Link>
                   ) : (

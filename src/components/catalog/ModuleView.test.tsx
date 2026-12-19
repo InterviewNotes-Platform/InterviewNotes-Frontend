@@ -41,13 +41,13 @@ describe("Module page (FE-3 §6.4)", () => {
       expect(screen.getByRole("heading", { level: 1, name: "Part basics" })).toBeInTheDocument();
    });
 
-   it("has Lessons open and Practice closed, each counted, and omits a section it has nothing for", () => {
+   it("has Lessons open and Practice closed, each counted, and keeps a section it has nothing for at zero", () => {
       view();
       expect(toggle("Lessons")).toHaveAttribute("aria-expanded", "true");
       expect(toggle("Lessons")).toHaveTextContent("2 Lessons");
       expect(toggle("Practice")).toHaveAttribute("aria-expanded", "false");
       expect(toggle("Practice")).toHaveTextContent("1 Problem");
-      expect(screen.queryByRole("button", { name: /Knowledge/ })).not.toBeInTheDocument();
+      expect(toggle("Knowledge to keep open")).toHaveTextContent("0 entries");
       expect(document.body.textContent).not.toMatch(/You will be able to|Before you start/);
    });
 
@@ -76,7 +76,12 @@ describe("Module page (FE-3 §6.4)", () => {
 
    it("says so for a Module with nothing published", () => {
       view(1);
-      expect(screen.queryByRole("button")).not.toBeInTheDocument();
+      expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
+         expect.stringContaining("0 Lessons"),
+         expect.stringContaining("0 entries"),
+         expect.stringContaining("0 Problems"),
+      ]);
+      expect(within(section("Lessons")).getByText("None in this Module yet")).toBeInTheDocument();
       expect(screen.getByText("No published steps yet")).toBeInTheDocument();
    });
 });

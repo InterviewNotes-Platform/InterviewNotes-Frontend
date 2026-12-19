@@ -75,15 +75,15 @@ test.describe("home Track and placement (AC-6)", () => {
    }
 });
 
-test("Back to module lands on the Module, in view (AC-7)", async ({ page }) => {
+test("Back to module opens the Module's own page (AC-7)", async ({ page }) => {
+   const own = `${canonical(sequence.id)}/modules/tail`;
    await page.goto(canonical("lesson.p3-seq-last"));
    const back = curriculum(page).getByRole("link", { name: /^Back to module/ });
-   await expect(back).toHaveAttribute("href", `${canonical(sequence.id)}#tail`);
+   await expect(back).toHaveAttribute("href", own);
    await expect(curriculum(page)).toContainText("Module 3 of 3");
    await back.click();
-   await expect(page).toHaveURL(`${canonical(sequence.id)}#tail`);
-   await expect(page.locator("#tail")).toBeInViewport({ ratio: 1 });
-   await expect(page.locator("#tail").getByRole("listitem").first()).toBeVisible();
+   await expect(page).toHaveURL(own);
+   await expect(page.getByRole("region", { name: "Lessons", exact: true }).getByRole("listitem").first()).toBeVisible();
 });
 
 for (const width of [390, 1440]) {
