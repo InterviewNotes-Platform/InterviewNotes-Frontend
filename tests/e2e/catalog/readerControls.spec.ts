@@ -11,7 +11,7 @@ const ME = fixture.identities.unentitled.user.id;
 const OFF = fixture.identities.entitled.user.id;
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 // The completed list (FE-3 §10.3 B1) gives the Track tabs their percentages.
-const ITEM_STATE_PATH = /^\/me\/prep\/(features|item-state\/completed\?limit=100&offset=0|item-state\/(lesson|problem)\.[a-z0-9-]+(\/visit)?)$/;
+const ITEM_STATE_PATH = /^\/me\/prep\/(features|item-state\/completed|item-state\/(lesson|problem)\.[a-z0-9-]+(\/visit)?)$/;
 
 test.use({ baseURL: READER_ORIGIN });
 test.describe.configure({ mode: "serial" });
