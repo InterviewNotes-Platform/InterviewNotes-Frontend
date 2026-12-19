@@ -3,6 +3,7 @@ import { Fragment } from "react";
 import { PendingLink } from "@/components/navigation/PendingLink";
 import { ModuleSection } from "@/components/track/ModuleSection";
 import { StepState } from "@/components/track/StepMarks";
+import { TrackProgressCard } from "@/components/track/TrackProgressCard";
 import { Button } from "@/components/ui/button";
 import { isLevelChoiceTrack } from "@/lib/catalog/levelChoice";
 import { moduleFragmentId, moduleHref } from "@/lib/catalog/moduleLocation";
@@ -95,7 +96,8 @@ export function TrackHeader({ track, curriculum, summaries }: { track: CatalogTr
    const summary = curriculumSummary(curriculum);
    const choose = isLevelChoiceTrack(track);
    const { start } = curriculum;
-   const empty = curriculum.modules.every(({ rows }) => rows.length === 0);
+   const steps = curriculum.modules.flatMap(({ rows }) => rows);
+   const empty = steps.length === 0;
    return (
       <>
          <header className="flex flex-col gap-6 rounded-2xl bg-[var(--track-tint)] p-5 md:p-8 lg:flex-row lg:items-center lg:justify-between">
@@ -114,7 +116,11 @@ export function TrackHeader({ track, curriculum, summaries }: { track: CatalogTr
                   </p>
                ) : null}
             </div>
-            {!choose && start ? <StartCard {...start} /> : null}
+            {!choose && start ? (
+               <TrackProgressCard steps={steps.map(({ entry, href }) => ({ id: entry.id, href, title: entry.title }))}>
+                  <StartCard {...start} />
+               </TrackProgressCard>
+            ) : null}
          </header>
          {empty ? <p className="mt-8 mb-0 text-body text-muted-foreground">Nothing is published in this Track yet.</p> : null}
          {choose ? <LevelChoice curriculum={curriculum} summaries={summaries} /> : null}
@@ -156,6 +162,10 @@ export function TrackCurriculum({ track, curriculum }: TrackCurriculumProps) {
    // A Track with no modules has nothing to outline; the header already says so.
    if (curriculum.modules.length === 0) return null;
    const first = curriculum.modules.findIndex(({ rows }) => rows.length > 0);
+   // Levels are alternatives (A-9): no next one, and no count of them.
+   const levels = isLevelChoiceTrack(track);
+   const ids = (rows: PlacedEntry[]) => (levels ? [] : rows.map(({ entry }) => entry.id));
+   const trackSteps = ids(curriculum.modules.flatMap(({ rows }) => rows));
    return (
       <nav aria-label={`${track.title} outline`}>
          <div className="grid gap-4 max-md:gap-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -168,6 +178,8 @@ export function TrackCurriculum({ track, curriculum }: TrackCurriculumProps) {
                   counts={moduleCounts(counts)}
                   href={moduleHref(track, module)}
                   first={index === first}
+                  steps={ids(rows)}
+                  trackSteps={trackSteps}
                >
                   {rows.length ? (
                      <ol role="list" className="m-0 list-none p-0">

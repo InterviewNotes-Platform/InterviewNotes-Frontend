@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetItemStateAvailability } from "@/components/prepare/reader/itemStateAvailable";
 import { CompletionMarksProvider } from "@/components/track/CompletionMarks";
@@ -74,14 +74,15 @@ const settle = () => act(async () => void (await new Promise((resolve) => setTim
 beforeEach(() => forgetItemStateAvailability());
 
 describe("TrackSidebar completion marks", () => {
-   it("marks a completed entry in the open Module, without reading the current item or a closed Module", async () => {
+   it("marks a completed entry, reading the current Module first and never the current item", async () => {
       const { api } = await setup({ done: ["lesson.c"] });
       await waitFor(() => expect(link("c")).toHaveAccessibleName("Title c, completed"));
       expect(link("c")).toHaveAttribute("data-state", "completed");
       expect(link("d")).toHaveAccessibleName("Title d");
       expect(link("d").querySelector('[data-slot="sidebar-mark"]')).toBeNull();
       await settle();
-      expect(calls(api).sort()).toEqual(["GET /features", "GET /item-state/lesson.c", "GET /item-state/lesson.d"]);
+      expect(calls(api).slice(0, 3)).toEqual(["GET /features", "GET /item-state/lesson.c", "GET /item-state/lesson.d"]);
+      expect(calls(api).slice(3).sort()).toEqual(["GET /item-state/lesson.a", "GET /item-state/lesson.b"]);
    });
 
    it("takes the marks down when the session ends, and reads again for whoever signs in next", async () => {
@@ -111,17 +112,13 @@ describe("TrackSidebar completion marks", () => {
       expect(calls(api)).not.toContain("GET /item-state/problem.p");
    });
 
-   it("reads a closed Module's entries only once it is opened", async () => {
-      const { api, view } = await setup({ done: ["lesson.a"] });
+   it("shows the Track's bar once every step is known, the current item from its reader (§10.2.1)", async () => {
+      const { api } = await setup({ done: ["lesson.a"] });
       await settle();
-      expect(calls(api).some((line) => line.includes("lesson.a"))).toBe(false);
-      const first = view.container.querySelectorAll("details")[0];
-      act(() => {
-         first.open = true;
-         fireEvent(first, new Event("toggle"));
-      });
-      await waitFor(() => expect(within(first).getByRole("link", { name: /^Title a/ })).toHaveAccessibleName("Title a, completed"));
-      expect(calls(api)).toContain("GET /item-state/lesson.b");
+      expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+      act(() => publishCompletion("problem.p", false));
+      expect(screen.getByRole("progressbar", { name: "Track progress" })).toHaveAttribute("aria-valuetext", "1 of 5 steps completed");
+      expect(calls(api).filter((line) => line.startsWith("GET /item-state/"))).toHaveLength(4);
    });
 
    it("leads every entry with one state slot from the first paint, so nothing moves when a mark arrives", async () => {

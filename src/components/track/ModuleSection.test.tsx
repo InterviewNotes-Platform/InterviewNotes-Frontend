@@ -12,7 +12,7 @@ const scrollIntoView = vi.fn();
 
 const view = (id: string | null = "depth", first = false) =>
    render(
-      <ModuleSection id={id} number={2} title="Part depth" counts="1 Lesson" href="/tracks/home/modules/depth" first={first}>
+      <ModuleSection id={id} number={2} title="Part depth" counts="1 Lesson" href="/tracks/home/modules/depth" first={first} steps={[]} trackSteps={[]}>
          <p>Steps</p>
       </ModuleSection>
    );

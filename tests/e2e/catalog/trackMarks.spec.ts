@@ -86,17 +86,19 @@ test.describe("signed in, M2 on", () => {
       expect(sent.every((line) => line.startsWith("GET "))).toBe(true);
    });
 
-   test("marks steps only: no progress, percentage or completion for a Module or the Track (P7-T42 A-4)", async ({ page }) => {
+   test("counts the Track and its Modules from recorded completions, and names the next step (§2.2.9)", async ({ page }) => {
       await page.goto(`/tracks/${TRACK}`);
-      await expect(slot(page, /Synthetic Foundations Lesson/)).toHaveAttribute("data-state", "completed");
-      await expect(page.getByRole("progressbar")).toHaveCount(0);
-      await expect(page.getByRole("main")).not.toContainText(/%|\d+ of \d+ done|in progress|track complete|your progress/i);
-      await expect(page.getByRole("main").getByRole("link", { name: "Start the Track" })).toBeVisible();
+      const main = page.getByRole("main");
+      await expect(main.getByRole("progressbar", { name: "Track progress" })).toHaveAttribute("aria-valuetext", "1 of 3 steps completed");
+      await expect(main).toContainText("Module 1 · In progress");
+      await expect(main).toContainText("Module 2 · Not started");
+      await expect(main.getByRole("link", { name: "Continue" })).toHaveAttribute("href", `/problems/${OPEN.split(".")[1]}`);
+      await expect(slot(page, /Synthetic Practice Step/)).toHaveAttribute("data-state", "current");
+      await expect(main).not.toContainText(/streak|stars?\b|you've finished|congratulations/i);
+      expect((await new AxeBuilder({ page }).withTags(TAGS).analyze()).violations).toEqual([]);
       await page.goto(`/tracks/${TRACK}/modules/foundations`);
-      const moduleSlot = page.getByRole("main").getByRole("link", { name: /Synthetic Foundations Lesson/ }).locator('[data-slot="entry-leading"]');
-      await expect(moduleSlot).toHaveAttribute("data-state", "completed");
-      await expect(page.getByRole("progressbar")).toHaveCount(0);
-      await expect(page.getByRole("main")).not.toContainText(/%|\d+ of \d+ done|in progress|complete\b/i);
+      await expect(main).toContainText("Module 1 of 3 · 1 of 2 done");
+      await expect(main.getByRole("button", { name: /^Lessons/ })).toContainText("1 Lesson · 1 done");
    });
 
    test("leaves the mark out of the tab order: the links are the only stops, in order", async ({ page }) => {

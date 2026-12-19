@@ -1,21 +1,33 @@
 "use client";
 
-import { Check, Circle } from "lucide-react";
+import { Check, Circle, CircleDot } from "lucide-react";
+import { createContext, useContext } from "react";
 import { PremiumMark } from "@/components/catalog/EntryRow";
-import { useCompletionMark } from "./CompletionMarks";
+import { useCompletionMark, useStepProgress } from "./CompletionMarks";
 
 /*
- * One step's own completion mark on the Track and Module pages. The copy rule (P7-T42 A-4) allows per-entry marks only:
- * nothing here or on those pages counts, totals or infers a learner's progress through a Module or Track.
+ * The Track and Module pages' own completion marks and counts, all from recorded completions (learning-progress §2.2.9).
  */
+
+/** The learner's next step on the Track page, so its row can say so. */
+export const CurrentStepContext = createContext<string | null>(null);
+
+/** " · 2 of 5 done", once every step is known. `of` false gives " · 2 done" for a section header. */
+export function DoneCount({ ids, of = false }: { ids: string[]; of?: boolean }) {
+   const progress = useStepProgress(ids);
+   return progress ? ` · ${progress.done}${of ? ` of ${progress.total}` : ""} done` : null;
+}
 
 /** A step's leading slot: its mark, in a fixed box so nothing moves when it arrives. */
 export function StepState({ contentId }: { contentId: string }) {
    const own = useCompletionMark(contentId);
+   const current = useContext(CurrentStepContext) === contentId;
    const [state, label, Icon] =
       own === "complete"
          ? (["completed", "Completed", Check] as const)
-         : own === "incomplete"
+         : current
+           ? (["current", "Current", CircleDot] as const)
+           : own === "incomplete"
            ? (["incomplete", "Not started", Circle] as const)
            : ([undefined, null, null] as const);
    return (

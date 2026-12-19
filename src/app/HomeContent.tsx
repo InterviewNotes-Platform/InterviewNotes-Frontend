@@ -17,6 +17,7 @@ import { HeroStage } from "./HeroStage";
 import { HOME_FONT_VARIABLES } from "./home-font";
 import { RotatingTopic } from "./RotatingTopic";
 import { SectionIntro } from "./SectionIntro";
+import { TrackCardProgress, TrackPercentsProvider } from "./TrackCardProgress";
 import { CARD_GRID } from "./tracksGrid";
 import { Testimonials } from "./Testimonials";
 import { FreeChapterRefresh, TracksPending, TracksRetryButton } from "./TracksRetry";
@@ -215,38 +216,41 @@ function TrackCards({ tracks }: { tracks: HomeTracks }) {
    if (tracks.status === "pending") return <TracksPending />;
    if (tracks.status === "ok") {
       return (
-         <ul className={cn("m-0 mx-auto grid list-none grid-cols-1 gap-5 p-0", CARD_GRID(tracks.cards.length))}>
-            {tracks.cards.map(({ id, title, summary, href }, i) => {
-               const { family, shortLabel } = trackIdentityOfHref(href);
-               return (
-                  <li key={id} className="flex">
-                     <PendingLink
-                        href={href}
-                        data-track={family}
-                        style={{ "--s": `${(i % 3) * 4}%` } as CSSProperties}
-                        className="home-lift home-reveal group flex w-full flex-col overflow-hidden wrap-anywhere rounded-[14px] border border-home-line bg-card"
-                     >
-                        <span className="flex items-center gap-3 bg-[var(--track-tint)] px-6 py-4 text-[var(--track-ink)]">
-                           <TrackIcon index={i} />
-                           {shortLabel ? (
-                              <span aria-hidden="true" className="text-sm font-semibold">
-                                 {shortLabel}
-                              </span>
-                           ) : null}
-                        </span>
-                        <span className="flex flex-1 flex-col gap-2.5 p-6">
-                           <h3 className="m-0 text-xl/6 font-semibold tracking-[-0.02em]">{title}</h3>
-                           {summary ? <p className="m-0 text-sm/5.5 text-pretty text-muted-foreground">{summary}</p> : null}
-                           <span className="mt-auto flex items-center justify-end gap-2 pt-4 text-sm font-semibold text-[var(--track-ink)]">
-                              {TRACKS.cardAction}
-                              <ArrowRight aria-hidden="true" className="size-4 transition-transform group-hover:translate-x-0.5" />
+         <TrackPercentsProvider>
+            <ul className={cn("m-0 mx-auto grid list-none grid-cols-1 gap-5 p-0", CARD_GRID(tracks.cards.length))}>
+               {tracks.cards.map(({ id, title, summary, href }, i) => {
+                  const { family, shortLabel } = trackIdentityOfHref(href);
+                  return (
+                     <li key={id} className="flex">
+                        <PendingLink
+                           href={href}
+                           data-track={family}
+                           style={{ "--s": `${(i % 3) * 4}%` } as CSSProperties}
+                           className="home-lift home-reveal group flex w-full flex-col overflow-hidden wrap-anywhere rounded-[14px] border border-home-line bg-card"
+                        >
+                           <span className="flex items-center gap-3 bg-[var(--track-tint)] px-6 py-4 text-[var(--track-ink)]">
+                              <TrackIcon index={i} />
+                              {shortLabel ? (
+                                 <span aria-hidden="true" className="text-sm font-semibold">
+                                    {shortLabel}
+                                 </span>
+                              ) : null}
                            </span>
-                        </span>
-                     </PendingLink>
-                  </li>
-               );
-            })}
-         </ul>
+                           <span className="flex flex-1 flex-col gap-2.5 p-6">
+                              <h3 className="m-0 text-xl/6 font-semibold tracking-[-0.02em]">{title}</h3>
+                              {summary ? <p className="m-0 text-sm/5.5 text-pretty text-muted-foreground">{summary}</p> : null}
+                              <TrackCardProgress href={href} />
+                              <span className="mt-auto flex items-center justify-end gap-2 pt-4 text-sm font-semibold text-[var(--track-ink)]">
+                                 {TRACKS.cardAction}
+                                 <ArrowRight aria-hidden="true" className="size-4 transition-transform group-hover:translate-x-0.5" />
+                              </span>
+                           </span>
+                        </PendingLink>
+                     </li>
+                  );
+               })}
+            </ul>
+         </TrackPercentsProvider>
       );
    }
 

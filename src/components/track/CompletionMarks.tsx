@@ -159,3 +159,26 @@ export function useCompletionMark(contentId: string): "complete" | "incomplete" 
    }, [open, want, contentId, generation]);
    return store?.marks.get(contentId) ?? null;
 }
+
+export interface StepProgress {
+   done: number;
+   total: number;
+   /** The first step not completed, in the order given; null when all are. */
+   next: string | null;
+}
+
+/**
+ * How far these steps are, once every one of them is known; null until then, past the read cap, signed out or with item
+ * state off, so a partial count is never shown (FE-3 §10.2.1).
+ */
+export function useStepProgress(ids: readonly string[]): StepProgress | null {
+   const store = useContext(MarksContext);
+   const want = store?.want;
+   const generation = store?.generation;
+   useEffect(() => {
+      for (const id of ids) want?.(id);
+   }, [ids, want, generation]);
+   if (!store || ids.length === 0 || !ids.every((id) => store.marks.has(id))) return null;
+   const left = ids.filter((id) => store.marks.get(id) !== "complete");
+   return { done: ids.length - left.length, total: ids.length, next: left[0] ?? null };
+}

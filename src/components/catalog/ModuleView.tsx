@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { PendingLink } from "@/components/navigation/PendingLink";
 import { ModulePart } from "@/components/track/ModulePart";
-import { StepChip, StepState } from "@/components/track/StepMarks";
+import { DoneCount, StepChip, StepState } from "@/components/track/StepMarks";
 import { catalogHref, linkableEntries } from "@/lib/catalog/routes";
+import { isLevelChoiceTrack } from "@/lib/catalog/levelChoice";
 import { curriculumOf } from "@/lib/catalog/track";
 import type { CatalogOutlineEntry, CatalogTrack } from "@/lib/catalog/types";
 import { TRACKS_INDEX_HREF } from "@/lib/primary-navigation";
@@ -57,6 +58,8 @@ export function ModuleView({ track, index, summaries }: { track: CatalogTrack; i
    const knowledge = linkableEntries(moduleOfPage.items.filter(({ type }) => type === "knowledge"));
    const trackHref = catalogHref(`track.${track.slug}`);
    const memory = `${track.slug}/${moduleOfPage.key}`;
+   const levels = isLevelChoiceTrack(track);
+   const ids = (list: typeof rows) => (levels ? [] : list.map(({ entry }) => entry.id));
 
    return (
       <>
@@ -88,16 +91,17 @@ export function ModuleView({ track, index, summaries }: { track: CatalogTrack; i
          </div>
          <p className="m-0 mt-3 text-xs font-semibold tracking-[0.08em] text-[var(--track-ink)] uppercase">
             Module {index + 1} of {track.modules.length}
+            <DoneCount ids={ids(rows)} of />
          </p>
          <h1 className="m-0 mt-2 mb-6 text-title text-balance wrap-anywhere font-[family-name:var(--font-reader-serif)]">{moduleOfPage.title}</h1>
          <div className="flex flex-col gap-4">
-            <ModulePart label="Lessons" memoryKey={`${memory}/lessons`} defaultOpen detail={plural(lessons.length, "Lesson")}>
+            <ModulePart label="Lessons" memoryKey={`${memory}/lessons`} defaultOpen detail={<>{plural(lessons.length, "Lesson")}<DoneCount ids={ids(lessons)} /></>}>
                <Rows rows={lessons} summaries={summaries} />
             </ModulePart>
             <ModulePart label="Knowledge to keep open" memoryKey={`${memory}/knowledge`} detail={plural(knowledge.length, "entry", "entries")}>
                <Rows rows={knowledge} summaries={null} />
             </ModulePart>
-            <ModulePart label="Practice" memoryKey={`${memory}/practice`} detail={plural(problems.length, "Problem")}>
+            <ModulePart label="Practice" memoryKey={`${memory}/practice`} detail={<>{plural(problems.length, "Problem")}<DoneCount ids={ids(problems)} /></>}>
                <Rows rows={problems} summaries={null} />
             </ModulePart>
          </div>

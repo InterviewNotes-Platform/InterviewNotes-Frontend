@@ -1,8 +1,12 @@
 "use client";
 
 import { createContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { PendingLink } from "@/components/navigation/PendingLink";
+import { useStepProgress } from "./CompletionMarks";
+import { cn } from "@/lib/utils";
+import { ProgressBar } from "./ProgressBar";
+import { CurrentStepContext } from "./StepMarks";
 
 /** Whether the enclosing Module is open, so a row can wait to ask for anything until it can be seen. */
 export const ModuleOpenContext = createContext(true);
@@ -18,6 +22,9 @@ interface ModuleSectionProps {
    href: string | null;
    /** The first Module with a step, open below 768 px. */
    first: boolean;
+   /** This Module's step ids, and the whole Track's in order. */
+   steps: string[];
+   trackSteps: string[];
    children: ReactNode;
 }
 
@@ -33,11 +40,16 @@ const targetOf = () => {
  * One Module of the Track board (FE-3 §6.2): a column from 768 px, and below it a numbered ring whose steps show only
  * for the first Module or one a URL fragment names (§6.3). A named Module is brought into view at once (S-MOD-5).
  */
-export function ModuleSection({ id, number, title, counts, href, first, children }: ModuleSectionProps) {
+export function ModuleSection({ id, number, title, counts, href, first, steps, trackSteps, children }: ModuleSectionProps) {
    const [arrivals, setArrivals] = useState(0);
    const [targeted, setTargeted] = useState(false);
    const ref = useRef<HTMLElement>(null);
-   const expanded = targeted || first;
+   // Nothing below is shown until it is known: signed out, the column is only "Module n".
+   const own = useStepProgress(steps);
+   const next = useStepProgress(trackSteps)?.next;
+   const current = next != null && steps.includes(next);
+   const state = own && (own.done === own.total ? "Complete" : own.done > 0 ? "In progress" : "Not started");
+   const expanded = targeted || (next != null ? current : first);
    const headingId = `module_${number}_heading`;
 
    useEffect(() => {
@@ -64,26 +76,36 @@ export function ModuleSection({ id, number, title, counts, href, first, children
          role="group"
          aria-labelledby={headingId}
          data-expanded={expanded || undefined}
-         className="group/module relative flex min-w-0 scroll-mt-32 flex-col rounded-xl border border-border bg-[var(--reader-paper)] max-md:rounded-none max-md:border-0 max-md:bg-transparent"
+         data-current={current || undefined}
+         className="group/module relative flex min-w-0 scroll-mt-32 flex-col rounded-xl border border-border bg-[var(--reader-paper)] data-[current]:border-foreground max-md:rounded-none max-md:border-0 max-md:bg-transparent"
       >
          <div className="flex gap-3 py-2 md:p-4">
             <span
                aria-hidden="true"
                data-slot="module-ring"
-               className="flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-border font-semibold text-[var(--track-ink)] md:hidden"
+               className={cn(
+                  "flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-border font-semibold text-[var(--track-ink)] md:hidden",
+                  current && "border-4 border-[var(--track-mark)]",
+                  state === "Complete" && "border-[var(--track-ink)] bg-[var(--track-ink)] text-background"
+               )}
             >
-               {number}
+               {state === "Complete" ? <Check className="size-5" /> : number}
             </span>
             <div className="min-w-0 flex-1">
-               <p className="m-0 text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase">Module {number}</p>
+               <p className="m-0 text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+                  Module {number}
+                  {state ? ` · ${state}` : null}
+                  {current ? <span className="sr-only"> · Current</span> : null}
+               </p>
                <h2 id={headingId} className="m-0 mt-1 text-body font-medium wrap-anywhere font-[family-name:var(--font-reader-serif)] md:text-subsection">
                   {title}
                </h2>
                {counts ? <p className="m-0 mt-1 text-supporting text-muted-foreground">{counts}</p> : null}
+               {own ? <ProgressBar done={own.done} total={own.total} label={`Module ${number} progress`} className="mt-2" /> : null}
             </div>
          </div>
          <div className="hidden group-data-[expanded]/module:block max-md:ml-5 max-md:border-l-2 max-md:border-[var(--track-mark)] max-md:pl-4 md:block md:border-t md:border-border md:px-4 md:py-2">
-            {children}
+            <CurrentStepContext value={current ? next : null}>{children}</CurrentStepContext>
          </div>
          {href ? (
             <p className="m-0 max-md:pl-13 md:mt-auto md:border-t md:border-border md:px-4">

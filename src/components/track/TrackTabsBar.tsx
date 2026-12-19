@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { PendingLink } from "@/components/navigation/PendingLink";
 import type { TrackFamily } from "@/lib/catalog/trackFamily";
+import { useTrackPercents } from "./useTrackPercents";
 
 export interface TrackTab {
    href: string;
@@ -27,6 +28,7 @@ interface TrackTabsBarProps {
  */
 export function TrackTabsBar({ tabs, current, level = "true" }: TrackTabsBarProps) {
    const scroller = useRef<HTMLUListElement>(null);
+   const percents = useTrackPercents();
 
    useEffect(() => {
       const list = scroller.current;
@@ -47,16 +49,22 @@ export function TrackTabsBar({ tabs, current, level = "true" }: TrackTabsBarProp
          <ul ref={scroller} role="list" className="m-0 flex min-w-0 flex-1 list-none items-center gap-2 overflow-x-auto px-4 py-1.5 md:items-stretch md:gap-0.5 md:px-0 md:py-0">
             {tabs.map(({ href, title, shortLabel, family }) => {
                const here = href === current;
+               const percent = percents.get(href.slice(href.lastIndexOf("/") + 1));
                return (
                   <li key={href} data-track={family} className="flex shrink-0">
                      <PendingLink
                         href={href}
-                        aria-label={title}
+                        aria-label={percent === undefined ? title : `${title}, ${percent}% complete`}
                         aria-current={here ? level : undefined}
                         className="relative inline-flex min-h-11 items-center gap-2 rounded-full border border-border px-4 text-sm font-medium whitespace-nowrap text-muted-foreground -outline-offset-2 transition-micro hover:bg-surface hover:text-foreground aria-[current]:border-[var(--track-ink)] aria-[current]:bg-[var(--track-tint)] aria-[current]:font-semibold aria-[current]:text-[var(--track-ink)] md:min-h-13 md:rounded-none md:border-0 md:border-b-[3px] md:border-transparent md:px-3 md:aria-[current]:border-[var(--track-mark)] md:aria-[current]:bg-transparent md:aria-[current]:text-foreground"
                      >
                         <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full bg-[var(--track-mark)]" />
                         {shortLabel ?? title}
+                        {percent === undefined ? null : (
+                           <span aria-hidden="true" className="rounded-full bg-secondary px-1.5 text-xs font-semibold text-muted-foreground tabular-nums">
+                              {percent}%
+                           </span>
+                        )}
                      </PendingLink>
                   </li>
                );

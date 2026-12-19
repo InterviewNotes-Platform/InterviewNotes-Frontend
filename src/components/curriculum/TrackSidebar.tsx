@@ -1,13 +1,15 @@
 "use client";
 
-import { useId, useState, useSyncExternalStore } from "react";
+import { useId, useMemo, useState, useSyncExternalStore } from "react";
 import { ArrowRight, Check, ChevronDown, Circle, CircleDot, PencilRuler } from "lucide-react";
 import { filterOutline, type OutlineEntry, type OutlineGroup, type TrackSidebarOutline } from "@/lib/catalog/outline";
 import { trackIdentityOfHref } from "@/lib/catalog/trackFamily";
 import { cn } from "@/lib/utils";
+import { isLevelChoiceTrack } from "@/lib/catalog/levelChoice";
 import { PremiumMark } from "@/components/catalog/EntryRow";
 import { PendingLink } from "@/components/navigation/PendingLink";
-import { useCompletionMark } from "@/components/track/CompletionMarks";
+import { useCompletionMark, useStepProgress } from "@/components/track/CompletionMarks";
+import { ProgressBar, percentOf } from "@/components/track/ProgressBar";
 import { ModuleOpenContext } from "@/components/track/ModuleSection";
 
 const subscribe = () => () => {};
@@ -55,6 +57,7 @@ export function TrackSidebar({
                title
             )}
          </p>
+         <SidebarProgress outline={outline} />
          {hydrated ? (
             <div>
                <label htmlFor={filterId} className="sr-only">
@@ -91,6 +94,23 @@ export function TrackSidebar({
          ) : null}
       </nav>
    );
+}
+
+/** The Track's bar and percentage (FE-3 §7.2), once every step in it is known. Level-choice Tracks count nothing. */
+function SidebarProgress({ outline: { href, groups } }: { outline: TrackSidebarOutline }) {
+   const slug = href?.slice(href.lastIndexOf("/") + 1) ?? "";
+   // The current Module is asked for first (§10.2.1).
+   const ids = useMemo(() => {
+      const ordered = [...groups].sort((a, b) => Number(b.current) - Number(a.current));
+      return isLevelChoiceTrack({ slug }) ? [] : ordered.flatMap(({ entries }) => entries.map(({ id }) => id)).filter((id) => /^(lesson|problem)\./.test(id));
+   }, [slug, groups]);
+   const progress = useStepProgress(ids);
+   return progress ? (
+      <div className="flex items-center gap-3 text-xs font-semibold text-muted-foreground tabular-nums">
+         <ProgressBar done={progress.done} total={progress.total} label="Track progress" className="flex-1" />
+         <span aria-hidden="true">{percentOf(progress.done, progress.total)}%</span>
+      </div>
+   ) : null;
 }
 
 type RowProps = { touch: boolean; onNavigate?: () => void };

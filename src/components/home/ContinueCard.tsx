@@ -3,30 +3,20 @@
 import { ArrowRight } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { PendingLink } from "@/components/navigation/PendingLink";
+import { ProgressBar } from "@/components/track/ProgressBar";
 import { itemStateAvailable } from "@/components/prepare/reader/itemStateAvailable";
 import { useAuth } from "@/hooks/use-auth";
 import { catalogHref } from "@/lib/catalog/routes";
 import { trackIdentity } from "@/lib/catalog/trackFamily";
 import { chooseContinue, type ContinueChoice } from "@/lib/home/continue";
-import { createPrepClient, type PrepClient } from "@/lib/prep/client";
+import { createPrepClient } from "@/lib/prep/client";
+import { completedIds } from "@/lib/prep/completedIds";
 import { loadSearchIndex } from "@/lib/search/indexClient";
 import { createClient } from "@/lib/supabase/client";
 
 async function sessionToken(): Promise<string | null> {
    const { data } = await createClient().auth.getSession();
    return data.session?.access_token ?? null;
-}
-
-/** Every completed item id; null where the list is not served, and then no Track progress is shown. */
-async function completedIds(client: PrepClient): Promise<Set<string> | null> {
-   const ids = new Set<string>();
-   for (let offset = 0; ; ) {
-      const page = await client.getCompleted({ limit: 100, offset });
-      if (page.status !== "ok") return null;
-      for (const { content_id } of page.data.items) ids.add(content_id);
-      offset += page.data.items.length;
-      if (page.data.items.length === 0 || offset >= page.data.total) return ids;
-   }
 }
 
 const unchanging = () => () => {};
@@ -105,17 +95,7 @@ export function ContinueCard({ apiUrl }: { apiUrl: string }) {
                {position ? <p className="m-0 mt-1 text-supporting text-muted-foreground">{position}</p> : null}
                {progress ? (
                   <div className="mt-3 flex items-center gap-3">
-                     <div
-                        role="progressbar"
-                        aria-label="Track progress"
-                        aria-valuemin={0}
-                        aria-valuemax={progress.total}
-                        aria-valuenow={progress.done}
-                        aria-valuetext={`${progress.done} of ${progress.total} steps completed`}
-                        className="h-1.5 w-40 overflow-hidden rounded-full bg-border"
-                     >
-                        <div className="h-full bg-[var(--track-mark)]" style={{ width: `${(100 * progress.done) / progress.total}%` }} />
-                     </div>
+                     <ProgressBar done={progress.done} total={progress.total} label="Track progress" className="w-40" />
                      <span aria-hidden="true" className="text-supporting text-muted-foreground tabular-nums">
                         {progress.done} of {progress.total}
                      </span>
