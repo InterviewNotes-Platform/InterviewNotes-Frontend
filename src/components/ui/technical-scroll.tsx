@@ -10,11 +10,12 @@ import { cn } from "@/lib/utils";
  */
 export function TechnicalScroll({
    label,
+   labelledBy,
    onScrollsChange,
    className,
    children,
    ...props
-}: Omit<ComponentProps<"div">, "ref"> & { label: string; onScrollsChange?: (scrolls: boolean) => void }) {
+}: Omit<ComponentProps<"div">, "ref"> & { label: string; labelledBy?: string; onScrollsChange?: (scrolls: boolean) => void }) {
    const box = useRef<HTMLDivElement>(null);
    const [scrolls, setScrolls] = useState(false);
 
@@ -35,7 +36,7 @@ export function TechnicalScroll({
          ref={box}
          data-slot="technical-scroll"
          data-scrolls={scrolls}
-         {...(scrolls ? { role: "region", "aria-label": label, tabIndex: 0 } : {})}
+         {...(scrolls ? { role: "region", "aria-label": label, "aria-labelledby": labelledBy, tabIndex: 0 } : {})}
          className={cn("overflow-x-auto", className)}
          {...props}
       >

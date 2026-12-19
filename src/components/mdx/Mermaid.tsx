@@ -271,11 +271,14 @@ export function Mermaid({ chart, adaptive = false, figure }: MermaidProps) {
             />
             <div className="min-w-0 bg-surface/60 p-3 sm:col-span-2">
                <TechnicalScroll
-                  label={zoom > 1 ? `${name}, zoomed, scroll to pan` : name}
+                  // Named by the header ("Figure 1 · caption") and a hint, never the diagram's long text alternative.
+                  label={name}
+                  labelledBy={`${captionId} ${diagramId}-hint`}
                   className="rounded-lg data-[scrolls=true]:border data-[scrolls=true]:border-border data-[scrolls=true]:p-4"
                >
                   <div ref={containerRef} role="img" aria-label={name} className="[&_svg]:mx-auto [&_svg]:block [&_svg]:h-auto" />
                </TechnicalScroll>
+               <span id={`${diagramId}-hint`} hidden>{zoom > 1 ? "zoomed, scroll to pan" : "scroll to pan"}</span>
             </div>
          </figure>
       );
