@@ -300,7 +300,8 @@ test.describe("mobile menu at 390px", () => {
       const logo = await banner(page).getByRole("link", { name: "InterviewNotes" }).boundingBox();
       expect(logo!.height).toBeLessThan(40);
       expect(await noHorizontalOverflow(page)).toBe(true);
-      expect(await page.locator("nav").evaluateAll((navs) => navs.some((nav) => getComputedStyle(nav).position === "fixed"))).toBe(false);
+      // The reader's own step bar (FE-3 §7) is the one fixed navigation here.
+      expect(await page.locator("nav:not([data-step-bar])").evaluateAll((navs) => navs.some((nav) => getComputedStyle(nav).position === "fixed"))).toBe(false);
    });
 
    test("opens onto the first destination and offers destinations, account and theme in 44px targets", async ({ page }) => {
