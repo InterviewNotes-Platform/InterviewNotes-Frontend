@@ -118,9 +118,12 @@ for (const width of [390, 1440]) {
    });
 }
 
-test("a Module keyed like the app shell has no fragment: its link is the plain Track URL", async ({ page }) => {
+test("a Module keyed like the app shell has its own page, and no fragment on the Track page", async ({ page }) => {
    await page.goto(canonical("lesson.p3-edge-shell"));
-   await expect(breadcrumb(page).getByRole("link", { name: "Shell id" })).toHaveAttribute("href", canonical("track.p3-module-edges"));
+   const own = `${canonical("track.p3-module-edges")}/modules/main-content`;
+   await expect(breadcrumb(page).getByRole("link", { name: "Shell id" })).toHaveAttribute("href", own);
+   await page.goto(own);
+   await expect(page.getByRole("heading", { level: 1, name: "Shell id" })).toBeVisible();
    await page.goto(canonical("track.p3-module-edges"));
    await expect(page.locator("#main-content")).toHaveCount(1);
 });
