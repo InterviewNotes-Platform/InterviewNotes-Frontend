@@ -1,16 +1,22 @@
+import type { ComponentProps } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ModuleSection } from "./ModuleSection";
 
+vi.mock("next/link", async () => {
+   const { createElement } = await import("react");
+   return { useLinkStatus: () => ({ pending: false }), default: ({ prefetch, ...props }: ComponentProps<"a"> & { prefetch?: boolean }) => createElement("a", { "data-prefetch": String(prefetch), ...props }) };
+});
+
 const scrollIntoView = vi.fn();
 
-const view = (id: string | null = "depth", defaultOpen = false) =>
+const view = (id: string | null = "depth", first = false) =>
    render(
-      <ModuleSection id={id} title="Part depth" defaultOpen={defaultOpen}>
-         <button type="button">Inside</button>
+      <ModuleSection id={id} number={2} title="Part depth" counts="1 Lesson" href="/tracks/home/modules/depth" first={first} steps={[]} trackSteps={[]}>
+         <p>Steps</p>
       </ModuleSection>
    );
-const button = () => screen.getByRole("button", { name: /Part depth/ });
+const section = () => screen.getByRole("group", { name: "Part depth" });
 
 beforeEach(() => {
    Element.prototype.scrollIntoView = scrollIntoView;
@@ -32,56 +38,52 @@ describe("ModuleSection", () => {
       expect(container.firstElementChild).not.toHaveAttribute("id");
    });
 
-   it("stays collapsed, inert and unscrolled with no fragment or a fragment for another Module", () => {
+   it("is closed below 768 px, and unscrolled, with no fragment or a fragment for another Module", () => {
       window.location.hash = "#elsewhere";
       view();
-      expect(button()).toHaveAttribute("aria-expanded", "false");
-      expect(document.getElementById(button().getAttribute("aria-controls")!)).toHaveAttribute("inert");
+      expect(section()).not.toHaveAttribute("data-expanded");
       expect(scrollIntoView).not.toHaveBeenCalled();
    });
 
-   it("opens at once and scrolls into view when the page loads on its fragment, without moving focus", () => {
+   it("is the open one when it is the first", () => {
+      view("depth", true);
+      expect(section()).toHaveAttribute("data-expanded");
+   });
+
+   it("opens and scrolls into view when the page loads on its fragment, without moving focus", () => {
       window.location.hash = "#depth";
       view();
-      expect(button()).toHaveAttribute("aria-expanded", "true");
-      expect(document.getElementById(button().getAttribute("aria-controls")!)).not.toHaveAttribute("inert");
-      expect(document.getElementById(button().getAttribute("aria-controls")!)).toHaveClass("transition-none");
+      expect(section()).toHaveAttribute("data-expanded");
       expect(scrollIntoView).toHaveBeenCalledWith({ block: "start", behavior: "instant" });
       expect(document.body).toHaveFocus();
    });
 
-   it("opens on hashchange, and a later non-matching fragment does nothing", () => {
+   it("follows hashchange, and a later non-matching fragment scrolls nothing", () => {
       view();
       act(() => {
          window.location.hash = "#depth";
          fireEvent(window, new HashChangeEvent("hashchange"));
       });
-      expect(button()).toHaveAttribute("aria-expanded", "true");
+      expect(section()).toHaveAttribute("data-expanded");
       expect(scrollIntoView).toHaveBeenCalledTimes(1);
       act(() => {
          window.location.hash = "#nothing";
          fireEvent(window, new HashChangeEvent("hashchange"));
       });
+      expect(section()).toHaveAttribute("data-expanded");
       expect(scrollIntoView).toHaveBeenCalledTimes(1);
    });
 
    it("survives a malformed fragment", () => {
       window.location.hash = "#%E0%A4%A";
       expect(() => view()).not.toThrow();
-      expect(button()).toHaveAttribute("aria-expanded", "false");
-   });
-
-   it("lets the reader toggle it afterwards, with its transition back", () => {
-      window.location.hash = "#depth";
-      view();
-      fireEvent.click(button());
-      expect(button()).toHaveAttribute("aria-expanded", "false");
-      expect(document.getElementById(button().getAttribute("aria-controls")!)).not.toHaveClass("transition-none");
+      expect(section()).not.toHaveAttribute("data-expanded");
    });
 
    it("ignores a fragment for a Module that has none", () => {
       window.location.hash = "#depth";
       view(null);
-      expect(button()).toHaveAttribute("aria-expanded", "false");
+      expect(section()).not.toHaveAttribute("data-expanded");
+      expect(scrollIntoView).not.toHaveBeenCalled();
    });
 });

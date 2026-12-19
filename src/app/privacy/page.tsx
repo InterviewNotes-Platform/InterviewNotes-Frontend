@@ -113,7 +113,7 @@ export default function PrivacyPage() {
                      <p>
                         You sign in with Google. Our authentication provider, Supabase, keeps the account record Google
                         shares, such as your email address and name, and a record of Premium access if you have it. Cookies
-                        keep you signed in, and your browser remembers your light or dark theme.
+                        keep you signed in, and your browser remembers your light or dark theme and, in the reader, your Study or Read choice and text size (a cookie named <code>in_reader_prefs</code>, kept for a year, with nothing else in it).
                      </p>
                   </Subsection>
                   <Subsection title="Your preparation content">

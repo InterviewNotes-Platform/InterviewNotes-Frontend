@@ -29,6 +29,7 @@ describe("catalog browser/Git boundary", () => {
          "components/catalog/LessonClose.tsx",
          "components/catalog/LessonHeader.tsx",
          "components/catalog/LessonRelated.tsx",
+         "components/catalog/ModuleView.tsx",
          "components/catalog/PracticeFilters.tsx",
          "components/catalog/ProblemHeader.tsx",
          "components/catalog/ProblemPreparation.tsx",
@@ -99,6 +100,12 @@ describe("catalog browser/Git boundary", () => {
          const text = read(file);
          if (/^\s*["']use client["']/.test(text)) expect(text, file).not.toMatch(/lib\/catalog\/client/);
       }
+   });
+
+   it("keeps search, which runs in the browser, away from the catalog client", () => {
+      const files = [...sources(join(SRC, "lib", "search")), ...sources(join(SRC, "components", "search"))];
+      expect(files.length).toBeGreaterThan(4);
+      for (const file of files) expect(read(file), file).not.toMatch(/catalog\/client/);
    });
 
    it("keeps every presentation component free of the client, fetching and effects", () => {

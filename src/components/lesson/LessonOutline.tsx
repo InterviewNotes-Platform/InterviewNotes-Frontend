@@ -29,7 +29,7 @@ export function chapterNumbers(entries: readonly ContentsEntry[]): Map<string, n
 }
 
 /** The chapter an entry belongs to: itself, or the last h2 before it. */
-function chapterOf(entries: readonly ContentsEntry[], id: string | null): ContentsEntry | null {
+export function chapterOf(entries: readonly ContentsEntry[], id: string | null): ContentsEntry | null {
    let chapter: ContentsEntry | null = null;
    for (const entry of entries) {
       if (entry.level === 2) chapter = entry;
@@ -39,7 +39,7 @@ function chapterOf(entries: readonly ContentsEntry[], id: string | null): Conten
 }
 
 /** A real fragment link (history entry, deep link, back/forward); focus follows to the heading without a second scroll. */
-function jumpProps(id: string, choose: (id: string) => void, after?: () => void) {
+export function jumpProps(id: string, choose: (id: string) => void, after?: () => void) {
    return {
       href: `#${id}`,
       onClick: (event: MouseEvent) => {

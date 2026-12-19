@@ -332,6 +332,11 @@ function itemStateApi(req, res, path, body) {
    if (head === "features" && req.method === "GET") return user ? respond(res, 200, { item_state_available: !continuityOff.has(user) }) : respond(res, 401, { code: "unauthenticated" });
    if (head !== "item-state" || (user && continuityOff.has(user))) return respond(res, 404, { code: "not_found" });
    if (!user) return respond(res, 401, { code: "unauthenticated" });
+   // FE-3 §10.3 B1: the caller's completed rows. The fixtures hold far fewer than one page.
+   if (contentId === "completed" && req.method === "GET" && !tail) {
+      const items = [...itemRows].filter(([key, row]) => key.startsWith(`${user}|`) && row.completed_at).map(([, row]) => row);
+      return respond(res, 200, { items, total: items.length, limit: 100, offset: 0 });
+   }
    if (!CONTENT_ID.test(contentId ?? "")) return respond(res, 422, { code: "validation_error", fields: [{ field: "content_id", reason: "invalid_format" }] });
    const key = `${user}|${contentId}`;
    const row = itemRows.get(key);

@@ -17,18 +17,6 @@
 [data-reader-mode="read"] [data-lesson-reader][data-read-size="17.5"] { --lesson-body-size: 1.09375rem; }
 [data-reader-mode="read"] [data-lesson-reader][data-read-size="19.5"] { --lesson-body-size: 1.21875rem; }
 [data-reader-mode="read"] [data-lesson-reader][data-read-size="21.5"] { --lesson-body-size: 1.34375rem; }
-[data-lesson-reader] .lesson-read-size-holder { display: flex; justify-content: center; margin-bottom: 1.5rem; }
-[data-lesson-reader] .lesson-read-size { display: inline-flex; gap: 0.25rem; border: 1px solid var(--border); border-radius: 0.5rem; padding: 0.125rem; background: var(--reader-paper, var(--background)); }
-[data-lesson-reader] .lesson-read-size button {
-  min-width: 2.75rem; min-height: 2.75rem; border-radius: 0.375rem; cursor: pointer; font-family: var(--lesson-serif); color: var(--foreground);
-}
-[data-lesson-reader] .lesson-read-size button[aria-checked="true"] { background: var(--primary-text); color: var(--reader-on-brand, #fff); }
-@media (min-width: 1280px) {
-  /* Beside the column, following the reader down the page (the margin is empty in Read) */
-  [data-lesson-reader] .lesson-read-size-holder { position: sticky; top: 184px; z-index: 29; height: 0; margin: 0; display: block; }
-  [data-lesson-reader] .lesson-read-size { position: absolute; left: calc(100% + 1.5rem); top: 0; flex-direction: column; }
-}
-
 /* Title page */
 [data-lesson-reader] .lesson-opening { text-align: center; }
 [data-lesson-reader] .lesson-kicker {

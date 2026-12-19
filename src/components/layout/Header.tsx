@@ -1,32 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { BrandMark } from "@/components/layout/BrandMark";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { MobileMenu } from "@/components/layout/MobileMenu";
 import { LinkPending } from "@/components/navigation/LinkPending";
 import { PageContainer } from "@/components/layout/PageContainer";
+import { SearchEntry } from "@/components/search/SearchEntry";
 import { ModeToggle } from "@/components/ui/mode-toggle";
 import { useAuth } from "@/hooks/use-auth";
+import { useSignOut } from "@/hooks/use-sign-out";
 import { activeArea, PREFETCH_PRIMARY, PREMIUM_HREF, primaryNav } from "@/lib/primary-navigation";
-import { mayLeave } from "@/lib/leave-guard";
-import { createClient } from "@/lib/supabase/client";
 
 // Legacy pages size themselves against this header (calc(100vh - 4rem), sticky top-16): keep h-16 + 1px border.
 export function Header() {
     const { user, loading } = useAuth();
-    const router = useRouter();
     const active = activeArea(usePathname());
-
-    const handleSignOut = async () => {
-        if (!(await mayLeave())) return;
-        const supabase = createClient();
-        await supabase.auth.signOut();
-        router.push("/");
-        router.refresh();
-    };
+    const handleSignOut = useSignOut();
 
     return (
         <header data-site-header className="sticky top-0 z-50 w-full border-b border-border bg-background">
@@ -54,14 +46,17 @@ export function Header() {
                         </ul>
                     </nav>
                 </div>
-                <div className="hidden shrink-0 items-center gap-2 lg:flex">
-                    <Button asChild variant="outline" className="h-8 border-gold/50 text-sm font-semibold text-premium hover:bg-gold/10 hover:text-premium">
-                        <Link href={PREMIUM_HREF} prefetch={false}>Premium</Link>
-                    </Button>
-                    <ModeToggle />
-                    <AccountMenu user={user} loading={loading} onSignOut={handleSignOut} />
+                <div className="ml-auto flex shrink-0 items-center gap-4 lg:gap-2">
+                    <SearchEntry />
+                    <div className="hidden shrink-0 items-center gap-2 lg:flex">
+                        <Button asChild variant="outline" className="h-8 border-gold/50 text-sm font-semibold text-premium hover:bg-gold/10 hover:text-premium">
+                            <Link href={PREMIUM_HREF} prefetch={false}>Premium</Link>
+                        </Button>
+                        <ModeToggle />
+                        <AccountMenu user={user} loading={loading} onSignOut={handleSignOut} />
+                    </div>
+                    <MobileMenu active={active} user={user} loading={loading} onSignOut={handleSignOut} />
                 </div>
-                <MobileMenu active={active} user={user} loading={loading} onSignOut={handleSignOut} />
             </PageContainer>
         </header>
     );

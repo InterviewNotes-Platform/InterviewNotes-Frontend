@@ -47,7 +47,8 @@ export type PrepClientConfig = {
 
 type Reader<T> = (response: Response) => Promise<{ value: T } | null>;
 
-type Call = { method: string; path: string; body?: unknown; accept?: string };
+/** `token` sends the call as that session, not whoever is signed in by the time it leaves. */
+type Call = { method: string; path: string; body?: unknown; accept?: string; token?: string };
 
 function jsonReader<T>(isValid: (body: unknown) => body is T): Reader<T> {
    return async (response) => {
@@ -89,8 +90,8 @@ export function createPrepClient(config: PrepClientConfig) {
    const doFetch = config.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
    const timeoutMs = config.timeoutMs ?? PERSONAL_DATA_TIMEOUT_MS;
 
-   async function call<T>({ method, path, body, accept }: Call, read: Reader<T>): Promise<PrepResult<T>> {
-      const token = await config.getAccessToken().catch(() => null);
+   async function call<T>({ method, path, body, accept, token: asked }: Call, read: Reader<T>): Promise<PrepResult<T>> {
+      const token = asked ?? (await config.getAccessToken().catch(() => null));
       if (!token) return { status: "unauthenticated" };
 
       const controller = new AbortController();
@@ -202,8 +203,8 @@ export function createPrepClient(config: PrepClientConfig) {
       /** M2 availability (§15.9). The one read that is safe while M2 is off; a 404 means "not available". */
       getFeatures: (): Promise<PrepResult<PrepFeatures>> => call({ method: "GET", path: "/features" }, jsonReader(isFeatures)),
       /** No row reads as `version` 0 with nulls (§15.3). Call only after `getFeatures` says item state is available. */
-      getItemState: (contentId: string): Promise<PrepResult<ItemState>> =>
-         call({ method: "GET", path: `/item-state/${id(contentId)}` }, jsonReader(isItemState)),
+      getItemState: (contentId: string, token?: string): Promise<PrepResult<ItemState>> =>
+         call({ method: "GET", path: `/item-state/${id(contentId)}`, token }, jsonReader(isItemState)),
       /** The first write for an item with no row sends `version` 0. */
       updateItemState: (contentId: string, body: ItemStateUpdate): Promise<PrepResult<ItemState>> =>
          call({ method: "PATCH", path: `/item-state/${id(contentId)}`, body }, jsonReader(isItemState)),
@@ -217,6 +218,10 @@ export function createPrepClient(config: PrepClientConfig) {
       /** The caller's rows with a bookmark, newest first then `content_id` (§15.5). Same precondition as `getRecent`. */
       getBookmarks: (params: ItemStateListParams = {}): Promise<PrepResult<Page<ItemState>>> =>
          call({ method: "GET", path: `/item-state/bookmarks${query(params)}` }, jsonReader(itemStatePage)),
+
+      /** The caller's completed rows, paged like `getRecent` (FE-3 §10.3). A backend without the list answers 404. */
+      getCompleted: (params: ItemStateListParams = {}, token?: string): Promise<PrepResult<Page<ItemState>>> =>
+         call({ method: "GET", path: `/item-state/completed${query(params)}`, token }, jsonReader(itemStatePage)),
 
       exportJson: (): Promise<PrepResult<PrepExport>> =>
          call({ method: "GET", path: "/export?format=json" }, jsonReader(isExport)),

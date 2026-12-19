@@ -25,17 +25,16 @@ const PREMIUM_FIRST = track("p2-t4-premium-first");
 const main = (page: Page) => page.getByRole("main");
 const h1 = (page: Page) => main(page).getByRole("heading", { level: 1 });
 const outline = (page: Page, t: FixtureTrack) => page.getByRole("navigation", { name: `${t.title} outline` });
-// The control reads "Module <n> <title> <counts>", n being the Module's place among all of the Track's Modules.
-const moduleControl = (page: Page, t: FixtureTrack, key: string) =>
-   outline(page, t).getByRole("button", {
-      name: new RegExp(`^Module ${t.modules.findIndex((m) => m.key === key) + 1} ${t.modules.find((m) => m.key === key)!.title}`),
-   });
+// Each Module is a column of the board, a group named by the Module's title (FE-3 §6.2).
+const column = (page: Page, t: FixtureTrack, key: string) =>
+   outline(page, t).getByRole("group", { name: t.modules.find((m) => m.key === key)!.title });
+const rowsOf = (page: Page, t: FixtureTrack, key: string) => column(page, t, key).getByRole("listitem");
 const countsOf = (ids: string[]) => {
    const lessons = ids.filter((id) => item(id).type === "lesson").length;
    const problems = ids.length - lessons;
-   return [lessons ? plural(lessons, "lesson") : "", problems ? plural(problems, "practice problem") : ""].filter(Boolean).join(" · ");
+   return [lessons ? plural(lessons, "Lesson") : "", problems ? plural(problems, "Problem") : ""].filter(Boolean).join(" · ");
 };
-const panelOf = async (page: Page, control: Locator) => page.locator(`[id="${await control.getAttribute("aria-controls")}"]`);
+const startLink = (page: Page) => main(page).getByRole("link", { name: "Start the Track", exact: true });
 const overflows = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
 
 /** Tab until `target` has focus, so any focus ring comes from real keyboard modality. */
@@ -66,7 +65,7 @@ test.describe("/tracks", () => {
 });
 
 test.describe("Track page", () => {
-   test("puts the proposition first, then Start, then the curriculum, then supporting context", async ({ page }) => {
+   test("puts the proposition first, then Start, then the board", async ({ page }) => {
       await page.goto(canonical(CURRICULUM.id));
       await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
       await expect(h1(page)).toHaveText(CURRICULUM.title);
@@ -77,18 +76,15 @@ test.describe("Track page", () => {
       await expect(main(page).getByText(counts, { exact: true })).toBeVisible();
 
       const y = async (locator: Locator) => (await locator.boundingBox())!.y;
-      const start = main(page).getByRole("link", { name: "Start" });
-      const first = outline(page, CURRICULUM);
-      const support = main(page).getByRole("region", { name: "In this Track" });
-      expect(await y(h1(page))).toBeLessThan(await y(start));
-      expect(await y(start)).toBeLessThan(await y(first));
-      expect(await y(first)).toBeLessThan(await y(support));
+      expect(await y(h1(page))).toBeLessThan(await y(startLink(page)));
+      expect(await y(startLink(page))).toBeLessThan(await y(outline(page, CURRICULUM)));
    });
 
    test("Start points at the first linkable entry in curriculum order and begins the Track", async ({ page }) => {
       await page.goto(canonical(CURRICULUM.id));
-      const start = main(page).getByRole("link", { name: `Start with ${LESSON.title}`, exact: true });
+      const start = startLink(page);
       await expect(start).toHaveAttribute("href", canonical(LESSON.id));
+      await expect(start).toHaveAccessibleDescription(LESSON.title);
       await expect(main(page).getByText("Recommended starting point")).toBeVisible();
 
       await start.click();
@@ -99,7 +95,7 @@ test.describe("Track page", () => {
 
    test("Start on another Track follows that Track's own order", async ({ page }) => {
       await page.goto(canonical(HOME.id));
-      await expect(main(page).getByRole("link", { name: "Start" })).toHaveAttribute("href", canonical(HOME.modules[0].items[0]));
+      await expect(startLink(page)).toHaveAttribute("href", canonical(HOME.modules[0].items[0]));
    });
 
    test("a Track with nothing published has a calm start state and no invented destination", async ({ page }) => {
@@ -111,30 +107,29 @@ test.describe("Track page", () => {
       await expect(outline(page, EMPTY_TRACK)).toHaveCount(0);
    });
 
-   test("modules are h2 sections: the first open, the rest collapsed, each numbered with its Lesson and Problem counts", async ({ page }) => {
+   test("each Module is a column: its number, title and counts, its steps in order, and its own page", async ({ page }) => {
       await page.goto(canonical(CURRICULUM.id));
-      const nav = outline(page, CURRICULUM);
-      await expect(nav.getByRole("heading", { level: 2 })).toHaveCount(CURRICULUM.modules.length);
+      await expect(outline(page, CURRICULUM).getByRole("heading", { level: 2 })).toHaveText(CURRICULUM.modules.map((m) => m.title));
       for (const [index, module] of CURRICULUM.modules.entries()) {
-         const control = moduleControl(page, CURRICULUM, module.key);
-         const name = `Module ${index + 1} ${module.title} ${countsOf(module.items)}`.trim();
-         await expect(control).toHaveAccessibleName(name);
-         await expect(control).toHaveAttribute("aria-expanded", index === 0 ? "true" : "false");
-         await expect(await panelOf(page, control)).toHaveCount(1);
+         const box = column(page, CURRICULUM, module.key);
+         await expect(box).toContainText(`Module ${index + 1}`);
+         if (module.items.length) await expect(box).toContainText(countsOf(module.items));
+         await expect(box.getByRole("link", { name: `Open Module ${index + 1}: ${module.title}` })).toHaveAttribute(
+            "href",
+            `${canonical(CURRICULUM.id)}/modules/${module.key}`
+         );
       }
+      await expect(outline(page, CURRICULUM).getByRole("button")).toHaveCount(0);
       await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
    });
 
-   test("entries show their type, premium state and a fixed leading slot, in curriculum order", async ({ page }) => {
+   test("steps label a Problem, mark Premium and keep a fixed leading slot, in curriculum order", async ({ page }) => {
       await page.goto(canonical(CURRICULUM.id));
-      const rows = (await panelOf(page, moduleControl(page, CURRICULUM, FOUNDATIONS.key))).getByRole("listitem");
+      const rows = rowsOf(page, CURRICULUM, FOUNDATIONS.key);
       await expect(rows).toHaveCount(FOUNDATIONS.items.length);
       await expect(rows.nth(0).getByRole("link")).toContainText(LESSON.title);
-      await expect(rows.nth(0).getByText("Lesson", { exact: true })).toBeVisible();
-      await expect(rows.nth(0)).toContainText(LESSON.summary);
       await expect(rows.nth(1).getByRole("link")).toContainText(PRACTICE.title);
-      await expect(rows.nth(1).getByText("Practice problem", { exact: true })).toBeVisible();
-      await expect(rows.nth(1)).not.toContainText(PRACTICE.summary);
+      await expect(rows.nth(1).getByText("Problem", { exact: true })).toBeVisible();
       await expect(rows.getByText("Premium", { exact: true })).toHaveCount(0);
 
       const slots = rows.locator('[data-slot="entry-leading"]');
@@ -145,15 +140,10 @@ test.describe("Track page", () => {
       }
    });
 
-   test("expanding a module reveals its premium entry, linkable and marked, without its body", async ({ page, traffic }) => {
+   test("a later Module's premium step is shown, linkable and marked, without its body", async ({ page, traffic }) => {
       const route = canonical(CURRICULUM.id);
       await page.goto(route);
-      const control = moduleControl(page, CURRICULUM, DEPTH.key);
-      const panel = await panelOf(page, control);
-      await expect(panel.locator("a")).toBeHidden();
-      await control.click();
-      await expect(control).toHaveAttribute("aria-expanded", "true");
-      const row = panel.getByRole("link");
+      const row = rowsOf(page, CURRICULUM, DEPTH.key).getByRole("link");
       await expect(row).toBeVisible();
       await expect(row).toContainText(PREMIUM.title);
       await expect(row.getByText("Premium", { exact: true })).toBeVisible();
@@ -167,40 +157,27 @@ test.describe("Track page", () => {
 
    test("an empty module is a real section that says so", async ({ page }) => {
       await page.goto(canonical(CURRICULUM.id));
-      const control = moduleControl(page, CURRICULUM, NEXT.key);
-      await expect(control).toHaveAccessibleName(`Module ${CURRICULUM.modules.length} ${NEXT.title}`);
-      await control.click();
-      await expect(main(page).getByText("No published items in this Module yet.")).toBeVisible();
-      await expect((await panelOf(page, control)).locator("a")).toHaveCount(0);
+      await expect(column(page, CURRICULUM, NEXT.key)).toContainText("No published steps yet");
+      await expect(rowsOf(page, CURRICULUM, NEXT.key)).toHaveCount(0);
    });
 
-   test("supporting context lists the outline's own Problem placements, and never Knowledge", async ({ page }) => {
-      const problem = item("problem.catalog-e2e-related");
-      for (const [t, expected] of [
-         [HOME, problem],
-         [CURRICULUM, PRACTICE],
-      ] as const) {
+   test("the board never lists Knowledge", async ({ page }) => {
+      for (const t of [HOME, CURRICULUM]) {
          await page.goto(canonical(t.id));
-         const support = main(page).getByRole("region", { name: "In this Track" });
-         await expect(support.getByRole("heading", { level: 3 })).toHaveText(["Practice"]);
-         await expect(support.getByRole("link")).toHaveText([expected.title]);
-         await expect(support.getByRole("link")).toHaveAttribute("href", canonical(expected.id));
          await expect(main(page).getByText(/knowledge/i)).toHaveCount(0);
       }
    });
 
-   test("no Module has a URL of its own, and every link is a canonical item route", async ({ page, request }) => {
+   test("every link in the board is a canonical item route or a Module page, and nothing else is a Module URL", async ({ page, request }) => {
       await page.goto(canonical(CURRICULUM.id));
-      for (const control of await outline(page, CURRICULUM).getByRole("button").all()) await control.click();
-      // The breadcrumb's `/tracks` step (P8-T30) is the one link that is not an item route.
+      // The breadcrumb's `/tracks` step (P8-T30) is the one link that is neither.
       await expect(main(page).getByRole("navigation", { name: "Breadcrumb" }).getByRole("link")).toHaveAttribute("href", "/tracks");
       const hrefs = await main(page).locator("a[href]:not(nav[aria-label=Breadcrumb] a)").evaluateAll((links) => links.map((link) => link.getAttribute("href") ?? ""));
       expect(hrefs.length).toBeGreaterThan(0);
-      for (const href of hrefs) expect(href).toMatch(/^\/(lessons|problems|knowledge)\/[a-z0-9]+(-[a-z0-9]+)*$/);
+      for (const href of hrefs) expect(href).toMatch(/^(\/(lessons|problems)\/[a-z0-9]+(-[a-z0-9]+)*|\/tracks\/[a-z0-9-]+\/modules\/[a-z0-9-]+)$/);
 
-      for (const path of [`${canonical(CURRICULUM.id)}/${FOUNDATIONS.key}`, `/modules/${FOUNDATIONS.key}`, `/tracks/${FOUNDATIONS.key}`]) {
-         expect((await request.get(path)).status(), path).toBe(404);
-      }
+      const paths = [`${canonical(CURRICULUM.id)}/${FOUNDATIONS.key}`, `/modules/${FOUNDATIONS.key}`, `/tracks/${FOUNDATIONS.key}`, `${canonical(CURRICULUM.id)}/modules/no-such-module`];
+      for (const path of paths) expect((await request.get(path)).status(), path).toBe(404);
    });
 
    test.describe("request discipline", () => {
@@ -214,29 +191,26 @@ test.describe("Track page", () => {
             .slice(since)
             .map(({ path, query }) => (query ? `${path}?${query}` : path))
             .filter((path) => path.includes("p2-t4-") && path !== LESSON_PRACTICE_READ);
-      // P3 §17.2: the outline, then one Lesson list page (the fixture fits in one), and no item, meta or Git read.
-      const TRACK_READS = [`/catalog/tracks/${CURRICULUM.slug}`, `/catalog/items?type=lesson&track=${CURRICULUM.slug}&limit=100`];
+      // The board needs the outline alone: no Lesson list, and no item, meta or Git read.
+      const TRACK_READS = [`/catalog/tracks/${CURRICULUM.slug}`];
       const logged = async (request: APIRequestContext) =>
          ((await (await request.get(`${PREVIEW_API_ORIGIN}/__catalog-log`)).json()) as unknown[]).length;
 
-      test("rendering the Track reads the outline and one Lesson list page: no entry is fetched for it", async ({ request }) => {
+      test("rendering the Track reads its outline alone: no entry is fetched for it", async ({ request }) => {
          const since = await logged(request);
          expect((await request.get(canonical(CURRICULUM.id))).status()).toBe(200);
          expect(await reads(request, since)).toEqual(TRACK_READS);
       });
 
-      test("in a browser too: opening every module, hovering and focusing entries reads nothing more", async ({ page, request }) => {
+      test("in a browser too: hovering and focusing steps reads nothing more", async ({ page, request }) => {
          const since = await logged(request);
          await page.goto(canonical(CURRICULUM.id));
          await expect(h1(page)).toHaveText(CURRICULUM.title);
-         for (const control of await outline(page, CURRICULUM).getByRole("button").all()) {
-            if ((await control.getAttribute("aria-expanded")) === "false") await control.click();
-         }
          for (const row of await outline(page, CURRICULUM).getByRole("link").all()) await row.hover();
-         await main(page).getByRole("link", { name: "Start" }).hover();
+         await startLink(page).hover();
          await page.waitForTimeout(1000); // prefetches, if any, are scheduled once links are in view or hovered
 
-         expect(await reads(request, since), "the Track page read more than its outline and summary list").toEqual(TRACK_READS);
+         expect(await reads(request, since), "the Track page read more than its outline").toEqual(TRACK_READS);
 
          // Only following a link reads the next page.
          await outline(page, CURRICULUM).getByRole("link", { name: new RegExp(LESSON.title) }).click();
@@ -249,16 +223,14 @@ test.describe("Track page", () => {
       // Tall enough that every link is in view at once, so any prefetch would be scheduled together.
       test.use({ viewport: { width: 1280, height: 2400 } });
 
-      test("no entry is prefetched, free or premium; only a click requests it", async ({ page, traffic }) => {
+      test("no step or Module page is prefetched, free or premium; only a click requests it", async ({ page, traffic }) => {
          const paths = () => traffic.requests.map((url) => new URL(url).pathname);
          await page.goto(canonical(CURRICULUM.id));
-         for (const control of await outline(page, CURRICULUM).getByRole("button").all()) {
-            if ((await control.getAttribute("aria-expanded")) === "false") await control.click();
-         }
          const entries = [LESSON, PRACTICE, PREMIUM].map((entry) => canonical(entry.id));
-         await expect(outline(page, CURRICULUM).getByRole("link")).toHaveCount(entries.length);
+         await expect(outline(page, CURRICULUM).getByRole("listitem")).toHaveCount(entries.length);
          await page.waitForTimeout(1000);
-         for (const entry of entries) expect(paths(), `${entry} was prefetched`).not.toContain(entry);
+         const modules = CURRICULUM.modules.map((m) => `${canonical(CURRICULUM.id)}/modules/${m.key}`);
+         for (const path of [...entries, ...modules]) expect(paths(), `${path} was prefetched`).not.toContain(path);
 
          await outline(page, CURRICULUM).getByRole("link", { name: new RegExp(PREMIUM.title) }).click();
          await expect(page).toHaveURL(canonical(PREMIUM.id));
@@ -281,10 +253,10 @@ test.describe("Start into a premium first entry", () => {
          test.use({ identity });
 
          test("Start still points at the premium Lesson, marked Premium, and the item page withholds the body", async ({ page, traffic }) => {
-            const start = main(page).getByRole("link", { name: `Start with ${PREMIUM.title}`, exact: true });
             await page.goto(route);
+            const start = startLink(page);
             await expect(start).toHaveAttribute("href", target);
-            await expect(main(page).getByText("Recommended starting point").locator("..")).toContainText("Premium");
+            await expect(start).toHaveAccessibleDescription(new RegExp(`Premium.*${PREMIUM.title}`));
             await expectNoCanary(page, traffic, route, identity);
 
             await start.click();
@@ -300,8 +272,8 @@ test.describe("Start into a premium first entry", () => {
 
       test("the same Start releases the body, because the item page decides, not the Track page", async ({ page }) => {
          await page.goto(route);
-         await expect(main(page).getByRole("link", { name: "Start" })).toHaveAttribute("href", target);
-         await main(page).getByRole("link", { name: "Start" }).click();
+         await expect(startLink(page)).toHaveAttribute("href", target);
+         await startLink(page).click();
          await expect(page).toHaveURL(target);
          await expect(main(page).getByText(CANARY)).toBeVisible();
       });
@@ -315,7 +287,7 @@ test.describe("Start into a premium first entry", () => {
 
    test("the premium entry keeps its place in order: premium first, free second, both linkable", async ({ page }) => {
       await page.goto(route);
-      const rows = (await panelOf(page, moduleControl(page, PREMIUM_FIRST, "opening"))).getByRole("listitem");
+      const rows = rowsOf(page, PREMIUM_FIRST, "opening");
       await expect(rows.getByRole("link")).toHaveCount(2);
       await expect(rows.nth(0).getByRole("link")).toHaveAttribute("href", target);
       await expect(rows.nth(0)).toContainText("Premium");
@@ -324,81 +296,33 @@ test.describe("Start into a premium first entry", () => {
    });
 });
 
-test.describe("module disclosure by keyboard", () => {
-   test("Tab reaches the control; Enter and Space toggle it; collapsed rows are never a tab stop", async ({ page }) => {
+test.describe("the board by keyboard", () => {
+   test("Tab walks each Module's steps and then its page link, in order, with visible focus", async ({ page }) => {
       await page.goto(canonical(CURRICULUM.id));
-      const foundations = moduleControl(page, CURRICULUM, FOUNDATIONS.key);
-      const depth = moduleControl(page, CURRICULUM, DEPTH.key);
-      const next = moduleControl(page, CURRICULUM, NEXT.key);
-      const depthRow = (await panelOf(page, depth)).getByRole("link");
-
-      await tabTo(page, foundations);
-      await expect(foundations).toHaveCSS("outline-style", "solid");
-      await expect(foundations).toHaveCSS("outline-width", "2px");
-      // The open module's entries are tab stops; the collapsed module's are skipped, straight to the next control.
-      await page.keyboard.press("Tab");
-      await expect(outline(page, CURRICULUM).getByRole("link", { name: new RegExp(LESSON.title) })).toBeFocused();
-      await page.keyboard.press("Tab");
-      await expect(outline(page, CURRICULUM).getByRole("link", { name: new RegExp(PRACTICE.title) })).toBeFocused();
-      await page.keyboard.press("Tab");
-      await expect(depth).toBeFocused();
-      await expect(depth).toHaveAttribute("aria-expanded", "false");
-      await page.keyboard.press("Tab");
-      await expect(next).toBeFocused();
-
-      await page.keyboard.press("Shift+Tab");
-      await page.keyboard.press("Enter");
-      await expect(depth).toBeFocused();
-      await expect(depth).toHaveAttribute("aria-expanded", "true");
-      await page.keyboard.press("Tab");
-      await expect(depthRow).toBeFocused();
-      await page.keyboard.press("Shift+Tab");
-      await expect(depth).toBeFocused();
-
-      await page.keyboard.press("Space");
-      await expect(depth).toHaveAttribute("aria-expanded", "false");
-      await expect(depth).toBeFocused();
-      await page.keyboard.press("Tab");
-      await expect(next).toBeFocused();
+      const nav = outline(page, CURRICULUM);
+      const first = nav.getByRole("link", { name: new RegExp(LESSON.title) });
+      await tabTo(page, first);
+      await expect(first).toHaveCSS("outline-style", "solid");
+      await expect(first).toHaveCSS("outline-width", "2px");
+      for (const next of [
+         nav.getByRole("link", { name: new RegExp(PRACTICE.title) }),
+         nav.getByRole("link", { name: `Open Module 1: ${FOUNDATIONS.title}` }),
+         nav.getByRole("link", { name: new RegExp(PREMIUM.title) }),
+         nav.getByRole("link", { name: `Open Module 2: ${DEPTH.title}` }),
+         nav.getByRole("link", { name: `Open Module 3: ${NEXT.title}` }),
+      ]) {
+         await page.keyboard.press("Tab");
+         await expect(next).toBeFocused();
+      }
    });
 
    test("Start is reachable by keyboard, shows focus and activates with Enter", async ({ page }) => {
       await page.goto(canonical(CURRICULUM.id));
-      const start = main(page).getByRole("link", { name: "Start" });
+      const start = startLink(page);
       await tabTo(page, start);
       await expect(start).toHaveCSS("outline-style", "solid");
       await page.keyboard.press("Enter");
       await expect(page).toHaveURL(canonical(LESSON.id));
-   });
-});
-
-test.describe("motion", () => {
-   const seconds = (duration: string) => duration.split(",").map((value) => parseFloat(value));
-
-   test("module panels animate briefly by default", async ({ page }) => {
-      await page.goto(canonical(CURRICULUM.id));
-      const panel = await panelOf(page, moduleControl(page, CURRICULUM, DEPTH.key));
-      const duration = await panel.evaluate((el) => getComputedStyle(el).transitionDuration);
-      expect(Math.max(...seconds(duration))).toBeCloseTo(0.2, 2);
-   });
-
-   test.describe("with reduced motion", () => {
-      test.use({ reducedMotion: "reduce" });
-
-      test("module panels and their chevrons change instantly", async ({ page }) => {
-         await page.goto(canonical(CURRICULUM.id));
-         const control = moduleControl(page, CURRICULUM, DEPTH.key);
-         const panel = await panelOf(page, control);
-         const chevron = control.locator("svg");
-         for (const element of [panel, chevron]) {
-            const duration = await element.evaluate((el) => getComputedStyle(el).transitionDuration);
-            expect(Math.max(...seconds(duration)), "non-essential motion was not disabled").toBeLessThan(0.001);
-         }
-         await control.click();
-         await expect(panel.locator("a")).toBeVisible();
-         await control.click();
-         await expect(panel.locator("a")).toBeHidden();
-      });
    });
 });
 
@@ -410,47 +334,43 @@ test.describe("Track page responsive", () => {
       { width: 390, height: 844 },
    ];
    for (const { width, height } of viewports) {
-      test(`has no horizontal overflow, with every module open, at ${width}x${height}`, async ({ page }) => {
+      test(`has no horizontal overflow at ${width}x${height}`, async ({ page }) => {
          await page.setViewportSize({ width, height });
          for (const t of [CURRICULUM, HOME, EMPTY_TRACK]) {
             await page.goto(canonical(t.id));
-            for (const control of await page.getByRole("navigation", { name: `${t.title} outline` }).getByRole("button").all()) {
-               if ((await control.getAttribute("aria-expanded")) === "false") await control.click();
-            }
+            await expect(h1(page)).toBeVisible();
             expect(await overflows(page), `${t.slug} overflows at ${width}px`).toBe(false);
          }
       });
    }
 
-   test("wraps the Start label inside the content column whatever the font, at 320px", async ({ page }) => {
+   test("keeps the Start card inside the page at 320px", async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 568 });
       await page.goto(canonical(CURRICULUM.id));
-      const start = main(page).getByRole("link", { name: "Start" });
-      const column = await main(page).evaluate((el) => {
-         const { right } = el.getBoundingClientRect();
-         return right - parseFloat(getComputedStyle(el).paddingRight);
-      });
-      const box = (await start.boundingBox())!;
-      expect(box.x + box.width, "Start runs past the content column").toBeLessThanOrEqual(column + 0.5);
-      expect(box.height, "Start label did not wrap").toBeGreaterThan(44);
+      const box = (await startLink(page).boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(320);
+      expect(box.height).toBeGreaterThanOrEqual(44);
       expect(await overflows(page)).toBe(false);
    });
 
    test.describe("on a phone", () => {
       test.use({ viewport: { width: 390, height: 844 } });
 
-      test("keeps Start in the first screen and every control at least 44px tall", async ({ page }) => {
+      test("keeps Start in the first screen, opens only the first Module as rings, with 44px rows", async ({ page }) => {
          await page.goto(canonical(CURRICULUM.id));
-         const start = main(page).getByRole("link", { name: "Start" });
-         await expect(start).toBeInViewport();
-         expect((await start.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-         for (const control of await outline(page, CURRICULUM).getByRole("button").all()) {
-            expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-         }
-         await moduleControl(page, CURRICULUM, FOUNDATIONS.key).scrollIntoViewIfNeeded();
-         for (const row of await (await panelOf(page, moduleControl(page, CURRICULUM, FOUNDATIONS.key))).getByRole("link").all()) {
+         await expect(startLink(page)).toBeInViewport();
+         await expect(column(page, CURRICULUM, FOUNDATIONS.key).locator('[data-slot="module-ring"]')).toBeVisible();
+         await expect(rowsOf(page, CURRICULUM, FOUNDATIONS.key).first()).toBeVisible();
+         await expect(rowsOf(page, CURRICULUM, DEPTH.key)).toHaveCount(0);
+         for (const row of await rowsOf(page, CURRICULUM, FOUNDATIONS.key).getByRole("link").all()) {
             expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
          }
+         // A closed Module's whole row opens its page.
+         const depth = column(page, CURRICULUM, DEPTH.key);
+         const box = (await depth.boundingBox())!;
+         expect(box.height).toBeGreaterThanOrEqual(44);
+         await depth.click({ position: { x: 20, y: 20 } });
+         await expect(page).toHaveURL(`${canonical(CURRICULUM.id)}/modules/${DEPTH.key}`);
       });
    });
 });
@@ -461,12 +381,7 @@ test.describe("Learn flow", () => {
       await page.locator("#tracks").getByRole("link", { name: new RegExp(CURRICULUM.title) }).first().click();
       await expect(page).toHaveURL(canonical(CURRICULUM.id));
 
-      const depth = moduleControl(page, CURRICULUM, DEPTH.key);
-      await depth.click();
-      await expect(depth).toHaveAttribute("aria-expanded", "true");
-
-      const foundations = await panelOf(page, moduleControl(page, CURRICULUM, FOUNDATIONS.key));
-      await foundations.getByRole("link", { name: new RegExp(LESSON.title) }).click();
+      await column(page, CURRICULUM, FOUNDATIONS.key).getByRole("link", { name: new RegExp(LESSON.title) }).click();
       await expect(page).toHaveURL(canonical(LESSON.id));
       await expect(h1(page)).toHaveText(LESSON.title);
 
@@ -475,9 +390,7 @@ test.describe("Learn flow", () => {
       await breadcrumb.getByRole("link", { name: CURRICULUM.title }).click();
       await expect(page).toHaveURL(canonical(CURRICULUM.id));
 
-      await (await panelOf(page, moduleControl(page, CURRICULUM, FOUNDATIONS.key)))
-         .getByRole("link", { name: new RegExp(PRACTICE.title) })
-         .click();
+      await column(page, CURRICULUM, FOUNDATIONS.key).getByRole("link", { name: new RegExp(PRACTICE.title) }).click();
       await expect(page).toHaveURL(canonical(PRACTICE.id));
       await expect(h1(page)).toHaveText(PRACTICE.title);
       // A Problem with no spine reads behind one closed reveal (P4 S-SPN-13).
