@@ -5,6 +5,7 @@ import type { SaveState } from "@/components/ui/save-status";
 import { sessionToken, useStoryClient, type StoryApiProps } from "@/components/prepare/stories/useStoryClient";
 import { learnerOf } from "@/components/track/learnerOf";
 import { publishCompletion } from "@/components/track/completionEvents";
+import { dataDeletionEpoch } from "@/lib/prep/dataDeleted";
 import type { FieldIssue, ItemState, PrepResult } from "@/lib/prep/types";
 import { itemStateAvailable } from "./itemStateAvailable";
 
@@ -29,7 +30,8 @@ const LABEL = { completed: "completion", bookmarked: "bookmark" } as const;
  * the item, change completion or bookmark, write the note. Item state lives in memory only. It stays hidden until M2 is
  * known to be on and the reader signed in, and it sends no item-state request before that.
  *
- * Every read and write goes as the learner whose state is held, or not at all: another tab may have signed in.
+ * Every read and write goes as the learner whose state is held, or not at all: another tab may have signed in. After a
+ * Delete all this instance sends and reports nothing more; the reader starts a new one.
  *
  * This is the one owner of the item's `version`. Every write (a toggle or a note) runs through one lane, one at a time,
  * and reads the version from `stateRef` when it starts, so no two writes ever go out with the same stale version.
@@ -51,11 +53,12 @@ export function useReaderItem(contentId: string, api: StoryApiProps, recordOpen 
 
    const { getAccessToken = sessionToken } = api;
    const owner = useRef<string | null>(null);
-   /** The token to send, only while it is still the owner's. */
+   const [epoch] = useState(dataDeletionEpoch);
+   /** The token to send, only while it is still the owner's and nothing has been deleted since. */
    const ownToken = useCallback(async () => {
       const token = await getAccessToken();
-      return token && learnerOf(token) === owner.current ? token : null;
-   }, [getAccessToken]);
+      return token && learnerOf(token) === owner.current && epoch === dataDeletionEpoch() ? token : null;
+   }, [getAccessToken, epoch]);
 
    // `asked` comes with every server answer: the Track sidebar's mark follows what the reader shows, but only while
    // the learner who asked is still the one signed in, so a late answer never marks another learner's page.
@@ -66,10 +69,10 @@ export function useReaderItem(contentId: string, api: StoryApiProps, recordOpen 
          if (next.kind !== "ready" || !asked) return;
          const completed = next.state.completed_at !== null;
          void getAccessToken().then((token) => {
-            if (learnerOf(token) === asked) publishCompletion(contentId, completed, asked);
+            if (learnerOf(token) === asked && epoch === dataDeletionEpoch()) publishCompletion(contentId, completed, asked);
          });
       },
-      [contentId, getAccessToken]
+      [contentId, getAccessToken, epoch]
    );
    const exclusive = useCallback(<T,>(run: () => Promise<T>): Promise<T> => {
       const next = lane.current.then(run);

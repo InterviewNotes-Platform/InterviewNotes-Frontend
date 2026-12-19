@@ -38,7 +38,13 @@ async function open() {
       asked.push({ method: init?.method ?? "GET", token: new Headers(init?.headers).get("Authorization")!.replace("Bearer ", "") });
       return api.fetch(input, init);
    }) as typeof fetch;
-   render(<ReaderControls contentId={ITEM} apiUrl={BASE} getAccessToken={async () => session.token} fetch={fetcher} />);
+   const page = (id: string) => <ReaderControls key={id} contentId={id} apiUrl={BASE} getAccessToken={async () => session.token} fetch={fetcher} />;
+   const view = render(page(ITEM));
+   /** Another Lesson opened afterwards, as the reader pages do it: keyed by the item. */
+   const openAnother = async () => {
+      view.rerender(page("lesson.gamma"));
+      await settle();
+   };
    const bookmark = () => screen.getByRole("button", { name: "Bookmark" });
    await waitFor(() => expect(bookmark()).toHaveAttribute("aria-pressed", "true"));
    asked.length = 0;
@@ -53,7 +59,7 @@ async function open() {
    };
    const openNote = () => fireEvent.click(screen.getByRole("button", { name: /Your note/ }));
    const writes = () => asked.filter(({ method, token }) => token === grace && method !== "GET");
-   return { bookmark, switchToGrace, openNote, writes, asked };
+   return { bookmark, switchToGrace, openNote, openAnother, writes, asked };
 }
 
 beforeEach(() => {
@@ -75,6 +81,13 @@ describe("an open reader when the account changes", () => {
       expect(screen.queryByDisplayValue("Ada's private note")).not.toBeInTheDocument();
       expect(screen.queryByText("Has a note")).not.toBeInTheDocument();
       expect(reader.asked.filter(({ method }) => method !== "GET")).toEqual([]);
+   });
+
+   it("records exactly one visit for a Lesson first opened after the switch", async () => {
+      const reader = await open();
+      await reader.switchToGrace(true);
+      await reader.openAnother();
+      expect(reader.asked.filter(({ method }) => method !== "GET").map(({ method }) => method)).toEqual(["POST"]);
    });
 
    it("sends no press as the new account before this tab has heard of the switch", async () => {
