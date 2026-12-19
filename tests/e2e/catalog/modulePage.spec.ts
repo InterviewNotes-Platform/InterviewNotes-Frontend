@@ -54,7 +54,7 @@ test("an empty Module says so, and an unknown one is a 404", async ({ page, requ
    expect((await request.get(route("no-such-module"))).status()).toBe(404);
 });
 
-for (const width of [390, 768, 1440]) {
+for (const width of [390, 768, 1024, 1280, 1440]) {
    test(`at ${width} the page does not overflow and its rows are at least 44px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(route(FOUNDATIONS.key));

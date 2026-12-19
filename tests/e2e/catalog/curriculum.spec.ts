@@ -95,17 +95,12 @@ for (const width of [390, 1440]) {
    test.describe(`Module location at ${width}`, () => {
       test.use({ viewport: { width, height: 900 } });
 
-      test("the breadcrumb Module link opens that Module below the sticky header", async ({ page }) => {
+      test("the breadcrumb Module link opens that Module's own page", async ({ page }) => {
          await page.goto(canonical("lesson.p3-seq-last"));
          await expect(page.getByText("Module 3 of 3 · Lesson 1 of 1")).toBeVisible();
          await breadcrumb(page).getByRole("link", { name: "Tail" }).click();
-         await expect(page).toHaveURL(`${canonical(sequence.id)}#tail`);
-         await expect(stepsIn(page, "tail")).toBeVisible();
-         await expect(stepsIn(page, "crossing")).toBeVisible({ visible: width >= 768 });
-         const section = page.locator("#tail");
-         await expect(section).toBeInViewport({ ratio: 1 });
-         const header = await page.locator("body > header, header").first().boundingBox();
-         expect((await section.boundingBox())!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
+         await expect(page).toHaveURL(`${canonical(sequence.id)}/modules/tail`);
+         await expect(page.getByRole("heading", { level: 1, name: "Tail" })).toBeVisible();
          expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
       });
 

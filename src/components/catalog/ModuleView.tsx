@@ -18,6 +18,7 @@ interface RowsProps {
 }
 
 function Rows({ rows, summaries }: RowsProps) {
+   if (!rows.length) return <p className="m-0 border-t border-border py-3 text-supporting text-muted-foreground">None in this Module yet</p>;
    return (
       <ul role="list" className="m-0 list-none p-0 pb-1">
          {rows.map(({ entry, href }) => {
@@ -90,21 +91,15 @@ export function ModuleView({ track, index, summaries }: { track: CatalogTrack; i
          </p>
          <h1 className="m-0 mt-2 mb-6 text-title text-balance wrap-anywhere font-[family-name:var(--font-reader-serif)]">{moduleOfPage.title}</h1>
          <div className="flex flex-col gap-4">
-            {lessons.length ? (
-               <ModulePart label="Lessons" memoryKey={`${memory}/lessons`} defaultOpen detail={plural(lessons.length, "Lesson")}>
-                  <Rows rows={lessons} summaries={summaries} />
-               </ModulePart>
-            ) : null}
-            {knowledge.length ? (
-               <ModulePart label="Knowledge to keep open" memoryKey={`${memory}/knowledge`} detail={plural(knowledge.length, "entry", "entries")}>
-                  <Rows rows={knowledge} summaries={null} />
-               </ModulePart>
-            ) : null}
-            {problems.length ? (
-               <ModulePart label="Practice" memoryKey={`${memory}/practice`} detail={plural(problems.length, "Problem")}>
-                  <Rows rows={problems} summaries={null} />
-               </ModulePart>
-            ) : null}
+            <ModulePart label="Lessons" memoryKey={`${memory}/lessons`} defaultOpen detail={plural(lessons.length, "Lesson")}>
+               <Rows rows={lessons} summaries={summaries} />
+            </ModulePart>
+            <ModulePart label="Knowledge to keep open" memoryKey={`${memory}/knowledge`} detail={plural(knowledge.length, "entry", "entries")}>
+               <Rows rows={knowledge} summaries={null} />
+            </ModulePart>
+            <ModulePart label="Practice" memoryKey={`${memory}/practice`} detail={plural(problems.length, "Problem")}>
+               <Rows rows={problems} summaries={null} />
+            </ModulePart>
          </div>
          {rows.length + knowledge.length === 0 ? <p className="m-0 text-body text-muted-foreground">No published steps yet</p> : null}
       </>

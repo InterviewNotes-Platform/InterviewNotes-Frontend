@@ -282,7 +282,7 @@ test.describe("Track navigation", () => {
          await expect(page.getByRole("navigation", { name: `Module: ${module.title}` })).toHaveCount(0);
          await expect(page.getByRole("navigation", { name: "Curriculum" }).getByRole("link", { name: `Back to module: ${module.title}` })).toHaveAttribute(
             "href",
-            `${canonical(HOME.id)}#${module.key}`
+            `${canonical(HOME.id)}/modules/${module.key}`
          );
       } else {
          await expect(page.getByRole("navigation", { name: `Module: ${module.title}` }).locator('[aria-current="page"]')).toHaveText(entry.title);

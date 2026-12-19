@@ -148,7 +148,7 @@ describe("a Lesson's orientation", () => {
    it("links the Module to its location on the Track page and states the position within the home Track", async () => {
       await show();
       const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
-      expect(within(crumbs).getByRole("link", { name: "First Module" })).toHaveAttribute("href", "/tracks/home#m1");
+      expect(within(crumbs).getByRole("link", { name: "First Module" })).toHaveAttribute("href", "/tracks/home/modules/m1");
       expect(within(crumbs).getByRole("link", { name: "First Module" })).toHaveAttribute("data-prefetch", "false");
       const position = screen.getByText("Module 1 of 1 · Lesson 2 of 3");
       expect(position).not.toHaveTextContent(/complet|continue|resume|progress/i);
@@ -453,7 +453,7 @@ describe("a Lesson's close", () => {
       const block = screen.getByRole("navigation", { name: "Curriculum" });
       expect(block).toHaveTextContent("Module 1 of 1");
       const back = within(block).getByRole("link", { name: "Back to module: First Module" });
-      expect(back).toHaveAttribute("href", "/tracks/home#m1");
+      expect(back).toHaveAttribute("href", "/tracks/home/modules/m1");
       expect(back).toHaveAttribute("data-prefetch", "false");
       // P8-T27: Previous moved from this block to the "Previous in the Track" card (§4.2): type, access and Module, public outline only.
       expect(within(block).queryByRole("link", { name: /^Previous lesson/ })).not.toBeInTheDocument();
@@ -521,7 +521,7 @@ describe("a Lesson's close", () => {
    it("is a type-based route for every link except the Tracks index", async () => {
       await show();
       // The site footer (P8-T26) holds the header's site-wide destinations, not catalog links.
-      for (const href of screen.getAllByRole("link").filter((link) => !link.closest("footer")).map((link) => link.getAttribute("href")!).filter((href) => !href.startsWith("#") && href !== "/tracks" && href !== "/tracks/home#m1")) {
+      for (const href of screen.getAllByRole("link").filter((link) => !link.closest("footer")).map((link) => link.getAttribute("href")!).filter((href) => !href.startsWith("#") && href !== "/tracks" && href !== "/tracks/home/modules/m1")) {
          expect(href).toMatch(/^\/(lessons|problems|knowledge|tracks)\/[a-z0-9]+(-[a-z0-9]+)*$/);
       }
    });
