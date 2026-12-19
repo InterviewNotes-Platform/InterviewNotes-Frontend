@@ -1,8 +1,9 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { itemStateAvailable } from "@/components/prepare/reader/itemStateAvailable";
 import { sessionToken, useStoryClient, type StoryApiProps } from "@/components/prepare/stories/useStoryClient";
+import { useSessionGeneration } from "@/hooks/use-session-owner";
 import { cachedCompletion, claimCompletions, rememberCompletion } from "./completionCache";
 import { subscribeCompletion } from "./completionEvents";
 import { ModuleOpenContext } from "./ModuleSection";
@@ -13,7 +14,7 @@ export const ITEM_STATE_READ_CONCURRENCY = 4;
 export const ITEM_STATE_READ_CAP = 60;
 
 type Marks = ReadonlyMap<string, "complete" | "incomplete">;
-type Store = { marks: Marks; want: (contentId: string) => void };
+type Store = { marks: Marks; want: (contentId: string) => void; generation: number };
 
 const MarksContext = createContext<Store | null>(null);
 
@@ -48,6 +49,24 @@ function MarksStore({ children, skip = null, ...api }: ProviderProps) {
    const available = useRef<Promise<boolean> | null>(null);
    const { apiUrl, getAccessToken = sessionToken } = api;
 
+   // A sign-out or another user, in this tab or another, takes every mark down and asks again as whoever is there now.
+   const generation = useSessionGeneration();
+   const [shown, setShown] = useState(generation);
+   if (shown !== generation) {
+      setShown(generation);
+      setMarks(new Map());
+      setAvailableOn(false);
+   }
+   const epoch = useRef(generation);
+   // Before the rows' own effects ask again.
+   useLayoutEffect(() => {
+      epoch.current = generation;
+      asked.current.clear();
+      wanted.current = [];
+      reads.current = 0;
+      available.current = null;
+   }, [generation]);
+
    useEffect(() => {
       live.current = true;
       return () => {
@@ -78,9 +97,11 @@ function MarksStore({ children, skip = null, ...api }: ProviderProps) {
          if (reads.current >= ITEM_STATE_READ_CAP) continue;
          reads.current += 1;
          inFlight.current += 1;
+         const asking = epoch.current;
          void client
             .getItemState(contentId)
             .then((result) => {
+               if (asking !== epoch.current) return;
                if (result.status === "notFound" || result.status === "unauthenticated") wanted.current = [];
                if (result.status !== "ok") return;
                rememberCompletion(contentId, Boolean(result.data.completed_at));
@@ -102,12 +123,14 @@ function MarksStore({ children, skip = null, ...api }: ProviderProps) {
          if (!client || !apiUrl || !readable(contentId) || contentId === skip || asked.current.has(contentId)) return;
          asked.current.add(contentId);
          wanted.current.push(contentId);
+         const asking = epoch.current;
          available.current ??= itemStateAvailable(apiUrl, client).then(async (on) => {
-            claimCompletions(await getAccessToken());
+            const token = await getAccessToken();
+            if (asking === epoch.current) claimCompletions(token);
             return on;
          });
          void available.current.then((on) => {
-            if (on && live.current) {
+            if (on && live.current && asking === epoch.current) {
                setAvailableOn(true);
                pokeDrain();
             }
@@ -116,7 +139,7 @@ function MarksStore({ children, skip = null, ...api }: ProviderProps) {
       [client, apiUrl, skip, getAccessToken]
    );
 
-   const store = useMemo(() => ({ marks, want }), [marks, want]);
+   const store = useMemo(() => ({ marks, want, generation: shown }), [marks, want, shown]);
    return <MarksContext value={store}>{children}</MarksContext>;
 }
 
@@ -130,8 +153,9 @@ export function useCompletionMark(contentId: string): "complete" | "incomplete" 
    const store = useContext(MarksContext);
    const open = useContext(ModuleOpenContext);
    const want = store?.want;
+   const generation = store?.generation;
    useEffect(() => {
       if (open) want?.(contentId);
-   }, [open, want, contentId]);
+   }, [open, want, contentId, generation]);
    return store?.marks.get(contentId) ?? null;
 }

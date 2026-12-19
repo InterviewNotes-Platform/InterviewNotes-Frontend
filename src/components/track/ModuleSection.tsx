@@ -83,7 +83,7 @@ export function ModuleSection({ id, number, title, counts, href, first, children
             </div>
          </div>
          <div className="hidden group-data-[expanded]/module:block max-md:ml-5 max-md:border-l-2 max-md:border-[var(--track-mark)] max-md:pl-4 md:block md:border-t md:border-border md:px-4 md:py-2">
-            <ModuleOpenContext value>{children}</ModuleOpenContext>
+            {children}
          </div>
          {href ? (
             <p className="m-0 max-md:pl-13 md:mt-auto md:border-t md:border-border md:px-4">
