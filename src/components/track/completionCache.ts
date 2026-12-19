@@ -4,12 +4,22 @@ import { subscribeCompletion } from "./completionEvents";
 export const COMPLETION_TTL_MS = 5 * 60_000;
 
 const entries = new Map<string, { completed: boolean; at: number }>();
-let owner: string | null = null;
+/** undefined until the first claim; null while signed out. */
+let owner: string | null | undefined;
+let session = 0;
 
 /** Binds the cache to the session asking; signing out or a change of user empties it. */
 export function claimCompletions(token: string | null): void {
-   if (token !== owner) entries.clear();
+   if (token !== owner) {
+      entries.clear();
+      if (owner !== undefined) session += 1;
+   }
    owner = token;
+}
+
+/** Taken before a read or write starts, so its late answer cannot be filed under the next learner. */
+export function completionSession(): number {
+   return session;
 }
 
 export function cachedCompletion(contentId: string): boolean | undefined {
@@ -17,15 +27,15 @@ export function cachedCompletion(contentId: string): boolean | undefined {
    return entry && Date.now() - entry.at < COMPLETION_TTL_MS ? entry.completed : undefined;
 }
 
-/** A failed read is never passed here, so it is never cached. */
-export function rememberCompletion(contentId: string, completed: boolean): void {
-   if (owner !== null) entries.set(contentId, { completed, at: Date.now() });
+/** A failed read is never passed here, so it is never cached. `asked` is the session the answer was asked in. */
+export function rememberCompletion(contentId: string, completed: boolean, asked: number = session): void {
+   if (owner && asked === session) entries.set(contentId, { completed, at: Date.now() });
 }
 
 /** Test seam. */
 export function forgetCompletions(): void {
    entries.clear();
-   owner = null;
+   owner = undefined;
 }
 
-subscribeCompletion(rememberCompletion);
+subscribeCompletion((contentId, completed) => rememberCompletion(contentId, completed));
