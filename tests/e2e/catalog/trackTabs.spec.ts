@@ -51,3 +51,59 @@ for (const width of [390, 768, 1440]) {
       expect(await tabs(page).locator("ul").evaluate((row) => getComputedStyle(row).scrollBehavior)).toBe("auto");
    });
 }
+
+for (const scheme of ["light", "dark"] as const) {
+   for (const width of [390, 768, 1440]) {
+      test(`FE-3R tinted pills are visibly tinted and readable in ${scheme} at ${width}`, async ({ page }) => {
+         await page.setViewportSize({ width, height: 900 });
+         await page.emulateMedia({ colorScheme: scheme });
+         await page.goto("/tracks");
+         const inactiveFacts = await tabs(page).evaluate((nav) => {
+            const links = [...nav.querySelectorAll<HTMLAnchorElement>("a")];
+            const inactive = links.find((link) => link.getAttribute("href") === "/tracks/behavioral-interview-preparation")!;
+            const style = getComputedStyle(inactive);
+            return {
+               background: style.backgroundColor,
+               borderRadius: style.borderRadius,
+               color: style.color,
+               icons: nav.querySelectorAll("[data-slot=track-icon] svg").length,
+               links: links.length,
+            };
+         });
+
+         await page.goto(canonical(LEVELS.id));
+         const facts = await tabs(page).evaluate((nav) => {
+            const current = nav.querySelector<HTMLAnchorElement>("[aria-current]")!;
+            const style = getComputedStyle(current);
+            return {
+               current: {
+                  background: style.backgroundColor,
+                  borderRadius: style.borderRadius,
+                  boxShadow: style.boxShadow,
+                  color: style.color,
+                  fontWeight: Number(style.fontWeight),
+               },
+            };
+         });
+
+         expect(inactiveFacts.icons).toBe(inactiveFacts.links);
+         expect(facts.current.borderRadius).toBe("9999px");
+         expect(inactiveFacts.borderRadius).toBe("9999px");
+         expect(facts.current.fontWeight).toBeGreaterThanOrEqual(600);
+         expect(facts.current.boxShadow).not.toBe("none");
+         if (scheme === "light") {
+            expect(facts.current.background).toBe("rgb(217, 103, 154)");
+            expect(facts.current.color).toBe("rgb(28, 25, 21)");
+            expect(inactiveFacts.background).toBe("rgb(248, 228, 238)");
+            expect(inactiveFacts.color).toBe("rgb(160, 53, 100)");
+         } else {
+            expect(facts.current.background).toBe("rgb(217, 103, 154)");
+            expect(facts.current.color).toBe("rgb(18, 16, 13)");
+            expect(inactiveFacts.background).toBe("rgb(53, 25, 42)");
+            expect(inactiveFacts.color).toBe("rgb(240, 163, 198)");
+         }
+         expect(await overflows(page)).toBe(false);
+         await page.screenshot({ path: `test-results/track-tabs-${scheme}-${width}.png` });
+      });
+   }
+}
