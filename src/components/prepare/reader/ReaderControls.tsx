@@ -6,6 +6,7 @@ import { useReaderHeaderSlot } from "@/components/reader/readerState";
 import type { StoryApiProps } from "@/components/prepare/stories/useStoryClient";
 import { Button } from "@/components/ui/button";
 import { SaveStatus } from "@/components/ui/save-status";
+import { useLearnerDataGeneration } from "@/hooks/use-session-owner";
 import { celebrateCompletion } from "@/lib/celebrate";
 import { cn } from "@/lib/utils";
 import { ItemNote } from "./ItemNote";
@@ -22,8 +23,15 @@ interface Props extends StoryApiProps {
  * It renders nothing (the same markup as before M2) until the browser has a session and the server says item state is on;
  * once shown, the buttons keep their size while the state loads, so nothing moves when it arrives.
  */
-export function ReaderControls({ contentId, ...api }: Props) {
-   const { view, save, pending, toggle, retry, writeNote, readLatest } = useReaderItem(contentId, api);
+export function ReaderControls(props: Props) {
+   // Another account, or a Delete all in another tab, starts the reader from nothing: no state or draft carries over.
+   const generation = useLearnerDataGeneration();
+   return <Controls key={generation} reopened={generation > 0} {...props} />;
+}
+
+/** `reopened` is the page already open when that happened: it is read again, and no new visit is recorded for it. */
+function Controls({ contentId, reopened, ...api }: Props & { reopened: boolean }) {
+   const { view, save, pending, toggle, retry, writeNote, readLatest } = useReaderItem(contentId, api, !reopened);
    // From 768 px the bookmark sits in the reader header (FE-3 §7.3); the state stays here, shared with the rest.
    const header = useReaderHeaderSlot();
    if (view.kind === "hidden") return null;

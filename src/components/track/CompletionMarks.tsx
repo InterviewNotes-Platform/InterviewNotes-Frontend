@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { itemStateAvailable } from "@/components/prepare/reader/itemStateAvailable";
 import { sessionToken, useStoryClient, type StoryApiProps } from "@/components/prepare/stories/useStoryClient";
-import { useSessionGeneration } from "@/hooks/use-session-owner";
+import { useLearnerDataGeneration } from "@/hooks/use-session-owner";
 import { cachedCompletion, claimCompletions, completedList, completionLearner, rememberCompletion } from "./completionCache";
 import { subscribeCompletion } from "./completionEvents";
 import { learnerOf } from "./learnerOf";
@@ -52,8 +52,8 @@ function MarksStore({ children, skip = null, ...api }: ProviderProps) {
    const listed = useRef<ReadonlySet<string> | null>(null);
    const { apiUrl, getAccessToken = sessionToken } = api;
 
-   // A sign-out or another user, in this tab or another, takes every mark down and asks again as whoever is there now.
-   const generation = useSessionGeneration();
+   // A sign-out or another user, in this tab or another, or a Delete all in another, takes every mark down and asks again.
+   const generation = useLearnerDataGeneration();
    const [shown, setShown] = useState(generation);
    if (shown !== generation) {
       setShown(generation);

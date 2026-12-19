@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { homePlacement } from "@/lib/catalog/curriculum";
 import { trackIdentity } from "@/lib/catalog/trackFamily";
 import { mayLeave } from "@/lib/leave-guard";
-import { useSessionGeneration } from "@/hooks/use-session-owner";
+import { useLearnerDataGeneration } from "@/hooks/use-session-owner";
 import { prepApiUrl, prepEnabled } from "@/lib/prep-flag";
 import { loadSearchIndex } from "@/lib/search/indexClient";
 import { highlight, searchRows } from "@/lib/search/match";
@@ -67,7 +67,7 @@ function useRecent(): string[] {
    const apiUrl = prepEnabled() ? prepApiUrl() : null;
    const client = useStoryClient({ apiUrl });
    // Kept with the session it was read for, so a sign-out in another tab takes the list down.
-   const generation = useSessionGeneration();
+   const generation = useLearnerDataGeneration();
    const [recent, setRecent] = useState<{ generation: number; ids: string[] }>({ generation: 0, ids: [] });
    useEffect(() => {
       if (!client || !apiUrl) return;
