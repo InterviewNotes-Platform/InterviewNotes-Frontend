@@ -58,8 +58,21 @@ function EvaluationBudgetNotice({ state, onRetry }: { state: EvaluationBudgetSta
    if (!budget.near_limit && !budget.split_required && budget.can_evaluate) return null;
    const estimate = `estimated ${budget.input_tokens.toLocaleString()} input tokens; input limit ${budget.input_limit.toLocaleString()}`;
    const blocked = !budget.can_evaluate;
+   const inputInfeasible = budget.input_infeasible === true;
+   const budgetExceeded = budget.attempt_budget_exceeded === true;
+   const shorteningCanFit = budget.budget_shortening_can_fit === true;
    const text = blocked
-      ? `The server reports that this answer cannot be evaluated with the available final-evaluation input budget (${estimate}). Revise or shorten the answer, then check again. Submitting it unchanged is expected to fail before freezing; the attempt will stay active.`
+      ? budgetExceeded && inputInfeasible
+        ? shorteningCanFit
+          ? `The server reports that this answer both cannot be evaluated within the final-evaluation input limits, even in bounded parts, and does not fit the remaining final-evaluation token budget (${estimate}). A shorter or revised submission must pass both checks before evaluation can occur. Submitting it unchanged is expected to fail before freezing, and the attempt will stay active.`
+          : `The server reports that this answer both cannot be evaluated within the final-evaluation input limits, even in bounded parts, and does not fit the remaining final-evaluation token budget (${estimate}). The budget check cannot be satisfied by shortening this answer, so shortening alone cannot restore evaluation. Submitting it unchanged is expected to fail before freezing, and the attempt will stay active.`
+        : budgetExceeded && !shorteningCanFit
+          ? `The server reports that final evaluation cannot fit within this attempt's remaining token budget, even for the smallest possible evaluation input, because earlier AI usage is counted (${estimate}). Shortening the answer cannot restore evaluation for this attempt. Submitting freezes and preserves your work; evaluation is expected to stop before a result is produced. You can close without evaluation for self-guided review, or retry only if the same submission later fits.`
+          : budgetExceeded && shorteningCanFit
+            ? `The server reports that this answer does not fit the remaining final-evaluation token budget (${estimate}). A shorter submission can still be evaluated. Revise or shorten the answer, then check again; submitting it unchanged is expected to fail before freezing, and the attempt will stay active.`
+            : inputInfeasible
+              ? `The server reports that this answer cannot be evaluated within the final-evaluation input limits, even in bounded parts (${estimate}). Revise or shorten the answer, then check again. Submitting it unchanged is expected to fail before freezing; the attempt will stay active.`
+              : `The server reports that this answer cannot be evaluated with the available final-evaluation input budget (${estimate}). Revise or shorten the answer, then check again. Submitting it unchanged is expected to fail before freezing; the attempt will stay active.`
       : budget.split_required
         ? `This answer is large (${estimate}). Final evaluation remains available; the server may evaluate it in bounded parts because of its length.`
         : `This answer is close to the final-evaluation input limit (${estimate}). You can still submit; shortening it now reduces the chance that evaluation needs bounded parts.`;

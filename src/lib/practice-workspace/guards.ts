@@ -236,6 +236,9 @@ export function isEvaluationBudget(body: unknown): body is EvaluationBudgetOut {
       isBool(body.near_limit) &&
       isBool(body.split_required) &&
       isBool(body.can_evaluate) &&
+      (body.input_infeasible === undefined || isBool(body.input_infeasible)) &&
+      (body.attempt_budget_exceeded === undefined || isBool(body.attempt_budget_exceeded)) &&
+      (body.budget_shortening_can_fit === undefined || isBool(body.budget_shortening_can_fit)) &&
       (body.final_evaluation_available === undefined || isBool(body.final_evaluation_available))
    );
 }
