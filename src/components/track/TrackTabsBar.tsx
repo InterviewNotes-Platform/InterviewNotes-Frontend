@@ -1,10 +1,22 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { Bot, Code2, FlaskConical, Gauge, Layers, MessagesSquare, ServerCog, Sparkles, type LucideIcon } from "lucide-react";
 import { PendingLink } from "@/components/navigation/PendingLink";
-import type { TrackFamily, TrackIdentity } from "@/lib/catalog/trackFamily";
+import type { TrackFamily, TrackIcon, TrackIdentity } from "@/lib/catalog/trackFamily";
 import { percentOf } from "./ProgressBar";
 import { useTrackCounts } from "./useTrackCounts";
+
+const TRACK_ICONS: Record<TrackIcon, LucideIcon> = {
+   sparkles: Sparkles,
+   gauge: Gauge,
+   bot: Bot,
+   "server-cog": ServerCog,
+   flask: FlaskConical,
+   code: Code2,
+   messages: MessagesSquare,
+   layers: Layers,
+};
 
 export interface TrackTab {
    href: string;
@@ -51,8 +63,9 @@ export function TrackTabsBar({ tabs, current, level = "true" }: TrackTabsBarProp
             Tracks
          </p>
          <ul ref={scroller} role="list" className="m-0 flex min-w-0 flex-1 list-none items-center gap-2 overflow-x-auto px-4 py-1.5 md:items-center md:gap-2 md:px-0 md:py-1">
-            {tabs.map(({ href, title, shortLabel, family, icon: Icon }) => {
+            {tabs.map(({ href, title, shortLabel, family, icon }) => {
                const here = href === current;
+               const Icon = TRACK_ICONS[icon];
                const count = counts.get(href.slice(href.lastIndexOf("/") + 1));
                const percent = count && percentOf(count.done, count.total);
                return (
