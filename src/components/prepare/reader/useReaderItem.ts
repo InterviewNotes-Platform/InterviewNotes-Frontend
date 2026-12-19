@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SaveState } from "@/components/ui/save-status";
 import { useStoryClient, type StoryApiProps } from "@/components/prepare/stories/useStoryClient";
+import { completionSession } from "@/components/track/completionCache";
 import { publishCompletion } from "@/components/track/completionEvents";
 import type { FieldIssue, ItemState, PrepResult } from "@/lib/prep/types";
 import { itemStateAvailable } from "./itemStateAvailable";
@@ -46,12 +47,13 @@ export function useReaderItem(contentId: string, api: StoryApiProps) {
    const visit = useRef<{ id: string; done: Promise<PrepResult<ItemState>> } | null>(null);
    const [attempt, setAttempt] = useState(0);
 
+   // `asked` is the session a server answer was asked in: another learner's late answer is not published.
    const show = useCallback(
-      (next: ReaderView) => {
+      (next: ReaderView, asked: number = completionSession()) => {
          stateRef.current = next.kind === "ready" ? next.state : null;
          setView(next);
          // The Track sidebar's mark for this item follows what the reader shows.
-         if (next.kind === "ready") publishCompletion(contentId, next.state.completed_at !== null);
+         if (next.kind === "ready" && asked === completionSession()) publishCompletion(contentId, next.state.completed_at !== null);
       },
       [contentId]
    );
@@ -71,6 +73,7 @@ export function useReaderItem(contentId: string, api: StoryApiProps) {
          // One visit per open, kept across a repeated effect. The read waits for it: a first visit creates the row.
          // The visit's own answer is the fresh row (§15.4), so it is the state: a separate read would only repeat
          // the same row one round trip later. A failed visit answers nothing, and the read runs as it did before.
+         const asked = completionSession();
          let issued = false;
          if (visit.current?.id !== contentId) {
             visit.current = { id: contentId, done: client.recordVisit(contentId) };
@@ -81,7 +84,7 @@ export function useReaderItem(contentId: string, api: StoryApiProps) {
          // after who knows which writes, and the row from visit time could be stale: then the read runs as before.
          const result = issued && visited.status === "ok" ? visited : await client.getItemState(contentId);
          if (!live) return;
-         show(result.status === "ok" ? { kind: "ready", state: result.data } : result.status === "unavailable" ? { kind: "failed" } : { kind: "hidden" });
+         show(result.status === "ok" ? { kind: "ready", state: result.data } : result.status === "unavailable" ? { kind: "failed" } : { kind: "hidden" }, asked);
       })();
       return () => {
          live = false;
@@ -114,9 +117,10 @@ export function useReaderItem(contentId: string, api: StoryApiProps) {
                const current = stateRef.current;
                if (!current) return { status: "idle" };
                if ((current[COLUMN[field]] !== null) === wanted) return { status: "saved" };
+               const asked = completionSession();
                const result: PrepResult<ItemState> = await client.updateItemState(contentId, { version: current.version, [field]: wanted });
                if (result.status === "ok") {
-                  show({ kind: "ready", state: result.data });
+                  show({ kind: "ready", state: result.data }, asked);
                   completed = field === "completed" && wanted && result.data.completed_at !== null;
                   return { status: "saved" };
                }
@@ -126,7 +130,7 @@ export function useReaderItem(contentId: string, api: StoryApiProps) {
                }
                // A conflict, or a write whose outcome is unknown, is answered by reading again: nothing is overwritten.
                const fresh = await client.getItemState(contentId);
-               if (fresh.status === "ok") show({ kind: "ready", state: fresh.data });
+               if (fresh.status === "ok") show({ kind: "ready", state: fresh.data }, asked);
                const applied = fresh.status === "ok" && (fresh.data[COLUMN[field]] !== null) === wanted;
                return result.status === "conflict" || !applied
                   ? { status: "error", message: result.status === "conflict" ? `This changed elsewhere. Showing the latest ${LABEL[field]}; try again if you still want to.` : `Couldn't save the ${LABEL[field]}. Try again.` }
@@ -148,10 +152,11 @@ export function useReaderItem(contentId: string, api: StoryApiProps) {
    const readLatest = useCallback(
       async (before?: (latest: ItemState) => void): Promise<ItemState | null> => {
          if (!client) return null;
+         const asked = completionSession();
          const fresh = await client.getItemState(contentId);
          if (fresh.status !== "ok") return null;
          before?.(fresh.data);
-         show({ kind: "ready", state: fresh.data });
+         show({ kind: "ready", state: fresh.data }, asked);
          return fresh.data;
       },
       [client, contentId, show]
@@ -174,10 +179,11 @@ export function useReaderItem(contentId: string, api: StoryApiProps) {
             }
             const current = stateRef.current;
             if (!current) return { status: "gone" };
+            const asked = completionSession();
             const result = await client.updateItemState(contentId, { version: current.version, note });
             switch (result.status) {
                case "ok":
-                  show({ kind: "ready", state: result.data });
+                  show({ kind: "ready", state: result.data }, asked);
                   return { status: "ok", state: result.data };
                case "invalid":
                   return { status: "invalid", fields: result.fields };
