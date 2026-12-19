@@ -219,7 +219,7 @@ test.describe("related content", () => {
          const paths = () => traffic.requests.map((url) => new URL(url).pathname);
 
          await page.goto(canonical(PROBLEM.id));
-         // P8-T26: the reader shell's Track sidebar starts collapsed below 1440 px; expand it so its links are in view too.
+         // The reader shell's Track sidebar starts collapsed on a Problem; expand it so its links are in view too.
          await page.getByRole("button", { name: "Expand Track sidebar" }).click();
          // P8-T26: the sidebar now sits in the shell's "Track navigation" aside beside <main>, so both are page content here.
          const content = main(page).or(page.getByRole("complementary", { name: "Track navigation" }));
@@ -253,11 +253,9 @@ test.describe("Track navigation", () => {
       const outline = page.getByRole("navigation", { name: `${HOME.title} outline` });
       await expect(outline.getByRole("heading", { level: 2 })).toContainText(HOME.modules.map((m) => m.title));
 
-      // Every module is a collapsible section; open each one so that its rows can be read.
-      for (const [index, group] of HOME.modules.entries()) {
-         const control = outline.getByRole("button", { name: new RegExp(`^Module ${index + 1} ${group.title}`) });
-         if ((await control.getAttribute("aria-expanded")) === "false") await control.click();
-         const rows = page.locator(`[id="${await control.getAttribute("aria-controls")}"]`).getByRole("listitem");
+      // Every Module is a column whose rows are all on the page (FE-3 §6.2).
+      for (const group of HOME.modules) {
+         const rows = outline.getByRole("group", { name: group.title }).getByRole("listitem");
          await expect(rows.getByRole("link")).toContainText(group.items.map((id) => item(id).title));
          for (const [position, id] of group.items.entries()) {
             await expect(rows.nth(position).getByRole("link")).toHaveAttribute("href", canonical(id));
@@ -284,7 +282,7 @@ test.describe("Track navigation", () => {
          await expect(page.getByRole("navigation", { name: `Module: ${module.title}` })).toHaveCount(0);
          await expect(page.getByRole("navigation", { name: "Curriculum" }).getByRole("link", { name: `Back to module: ${module.title}` })).toHaveAttribute(
             "href",
-            `${canonical(HOME.id)}#${module.key}`
+            `${canonical(HOME.id)}/modules/${module.key}`
          );
       } else {
          await expect(page.getByRole("navigation", { name: `Module: ${module.title}` }).locator('[aria-current="page"]')).toHaveText(entry.title);
@@ -340,7 +338,7 @@ test.describe("Track navigation", () => {
       await expect(page).toHaveURL(canonical(first.id));
       await expect(title(page)).toHaveText(first.title);
       const outline = page.getByRole("navigation", { name: `${first.title} outline` });
-      await expect(outline.getByRole("link")).toContainText(first.modules.flatMap((m) => m.items.map((id) => item(id).title)));
+      await expect(outline.getByRole("listitem").getByRole("link")).toContainText(first.modules.flatMap((m) => m.items.map((id) => item(id).title)));
    });
 });
 
@@ -382,8 +380,7 @@ test.describe("failing reads", () => {
       await request.delete(`${FAULT_API_ORIGIN}/__fault`);
       await page.reload();
       await expect(title(page)).toHaveText(lesson.title);
-      // P8-T26: the sidebar is back as a collapsed rail below 1440 px; one click shows it.
-      await page.getByRole("button", { name: "Expand Track sidebar" }).click();
+      // FE-3 §7.1: the sidebar is back, open at 1280 px.
       await expect(sidebar.first()).toBeVisible();
    });
 });

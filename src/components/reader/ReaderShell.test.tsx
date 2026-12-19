@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TrackSidebarOutline } from "@/lib/catalog/outline";
 import { PRIMARY_NAV } from "@/lib/primary-navigation";
 import { PRIVACY_HREF } from "@/lib/privacy";
+import { forgetWrittenReaderPrefs } from "@/lib/reader/readerPrefs";
 import { readerOrientation } from "@/lib/reader/shellPolicy";
 import { ReaderShell } from "./ReaderShell";
 import { ReaderToolStoreProvider, useReaderMode, useReaderToolState } from "./readerState";
@@ -72,6 +73,9 @@ beforeEach(() => {
    }));
 });
 afterEach(() => {
+   // The mode is remembered on the device (FE-3 §7.3.1): each test starts with no preference.
+   forgetWrittenReaderPrefs();
+   document.cookie = "in_reader_prefs=; Path=/; Max-Age=0";
    listeners.clear();
    vi.unstubAllGlobals();
 });
@@ -85,6 +89,12 @@ function ScratchFixture() {
          <input value={text} onChange={(event) => setText(event.target.value)} />
       </label>
    );
+}
+
+/** The mode radios live in the header's Reading menu (FE-3 §7.3). */
+function modeRadio(name: "Study" | "Read") {
+   if (!screen.queryByRole("radiogroup", { name: "Reading mode" })) fireEvent.click(screen.getByRole("button", { name: "Reading preferences" }));
+   return screen.getByRole("radio", { name });
 }
 
 describe("readerOrientation (S-LSN-18)", () => {
@@ -132,7 +142,7 @@ describe("ReaderShell", () => {
          </ReaderShell>
       );
       expect(shell()).toHaveAttribute("data-reader-surface", "desk");
-      fireEvent.click(screen.getByRole("radio", { name: "Read" }));
+      fireEvent.click(modeRadio("Read"));
       expect(shell()).toHaveAttribute("data-reader-mode", "read");
       expect(screen.queryByRole("complementary", { name: "Track navigation" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Track contents" })).not.toBeInTheDocument();
@@ -176,11 +186,11 @@ describe("ReaderShell", () => {
             {page}
          </ReaderShell>
       );
-      const study = screen.getByRole("radio", { name: "Study" });
+      const study = modeRadio("Study");
       expect(study).toHaveAttribute("aria-checked", "true");
       expect(screen.getByRole("complementary", { name: "Study tools" })).toHaveTextContent("Margin tools");
       fireEvent.keyDown(study, { key: "ArrowRight" });
-      const read = screen.getByRole("radio", { name: "Read" });
+      const read = modeRadio("Read");
       expect(read).toHaveAttribute("aria-checked", "true");
       expect(read).toHaveFocus();
       expect(shell()).toHaveAttribute("data-reader-mode", "read");
@@ -188,7 +198,7 @@ describe("ReaderShell", () => {
       expect(screen.queryByRole("complementary", { name: "Study tools" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Study tools" })).not.toBeInTheDocument();
       expect(screen.getByRole("main")).toHaveTextContent("Page body");
-      fireEvent.click(screen.getByRole("radio", { name: "Study" }));
+      fireEvent.click(modeRadio("Study"));
       expect(shell()).toHaveAttribute("data-reader-sidebar-state", "auto");
    });
 
@@ -202,7 +212,7 @@ describe("ReaderShell", () => {
       expect(opener.parentElement).toHaveClass("md:hidden");
       fireEvent.click(opener);
       const sheet = screen.getByRole("dialog", { name: "Home Track" });
-      expect(within(sheet).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/tracks/home", "/lessons/a", "/lessons/b"]);
+      expect(within(sheet).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/tracks/home", "/lessons/a", "/lessons/b", "/tracks/home"]);
       expect(shell().closest("[inert]")).not.toBeNull();
       fireEvent.keyDown(sheet, { key: "Escape" });
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -235,9 +245,9 @@ describe("ReaderShell", () => {
          { wrapper: ReaderToolStoreProvider }
       );
       fireEvent.change(screen.getByRole("textbox", { name: /Scratch/ }), { target: { value: "kv cache note" } });
-      fireEvent.click(screen.getByRole("radio", { name: "Read" }));
+      fireEvent.click(modeRadio("Read"));
       expect(screen.queryByRole("textbox", { name: /Scratch/ })).not.toBeInTheDocument();
-      fireEvent.click(screen.getByRole("radio", { name: "Study" }));
+      fireEvent.click(modeRadio("Study"));
       expect(screen.getByRole("textbox", { name: "Scratch (study)" })).toHaveValue("kv cache note");
    });
 
@@ -282,11 +292,13 @@ describe("ReaderShell", () => {
       const { rerender, unmount } = render(at("/lessons/a"));
       act(() => auth.emit("user-1"));
       fireEvent.change(scratch(), { target: { value: "kv cache note" } });
-      fireEvent.click(screen.getByRole("radio", { name: "Read" }));
+      fireEvent.click(modeRadio("Read"));
 
       rerender(at("/knowledge/b"));
       expect(screen.getByRole("main")).toHaveTextContent("/knowledge/b");
-      expect(shell()).toHaveAttribute("data-reader-mode", "study");
+      // The mode is remembered on the device (FE-3 §7.3.1), so the next page opens in Read.
+      expect(shell()).toHaveAttribute("data-reader-mode", "read");
+      fireEvent.click(modeRadio("Study"));
       expect(scratch()).toHaveValue("kv cache note");
 
       rerender(

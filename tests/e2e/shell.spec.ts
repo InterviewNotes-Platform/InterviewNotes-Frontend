@@ -121,7 +121,7 @@ test.describe("active area", () => {
 });
 
 test.describe("keyboard", () => {
-   test("the skip link is the first Tab stop, becomes visible and focuses the content wrapper", async ({ page }) => {
+   test("the skip link is the first Tab stop, becomes visible and focuses the content past the Track bar", async ({ page }) => {
       await page.goto(LESSON);
       await page.keyboard.press("Tab");
 
@@ -130,7 +130,7 @@ test.describe("keyboard", () => {
       expect((await skip.boundingBox())!.width).toBeGreaterThan(80);
 
       await page.keyboard.press("Enter");
-      await expect(page.locator("#main-content")).toBeFocused();
+      await expect(page.getByRole("main")).toBeFocused();
       await expect(page.getByRole("main")).toHaveCount(1);
    });
 
@@ -300,7 +300,8 @@ test.describe("mobile menu at 390px", () => {
       const logo = await banner(page).getByRole("link", { name: "InterviewNotes" }).boundingBox();
       expect(logo!.height).toBeLessThan(40);
       expect(await noHorizontalOverflow(page)).toBe(true);
-      expect(await page.locator("nav").evaluateAll((navs) => navs.some((nav) => getComputedStyle(nav).position === "fixed"))).toBe(false);
+      // The reader's own step bar (FE-3 §7) is the one fixed navigation here.
+      expect(await page.locator("nav:not([data-step-bar])").evaluateAll((navs) => navs.some((nav) => getComputedStyle(nav).position === "fixed"))).toBe(false);
    });
 
    test("opens onto the first destination and offers destinations, account and theme in 44px targets", async ({ page }) => {

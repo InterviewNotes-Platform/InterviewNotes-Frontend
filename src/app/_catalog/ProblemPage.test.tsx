@@ -2,13 +2,14 @@ import type { ComponentProps } from "react";
 import { configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack } = vi.hoisted(() => ({
+const { getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack, listCatalogTracks } = vi.hoisted(() => ({
+   listCatalogTracks: vi.fn(),
    getCatalogItem: vi.fn(),
    getCatalogItemMeta: vi.fn(),
    getCatalogRelated: vi.fn(),
    getCatalogTrack: vi.fn(),
 }));
-vi.mock("@/lib/catalog/client", () => ({ getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack }));
+vi.mock("@/lib/catalog/client", () => ({ getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack, listCatalogTracks }));
 vi.mock("next/navigation", () => ({
    notFound: () => {
       throw new Error("NEXT_NOT_FOUND");
@@ -25,6 +26,7 @@ vi.mock("next/link", async () => {
 });
 
 import { CatalogItemPage } from "./CatalogItemPage";
+import { resolveRsc } from "@/test/renderRsc";
 
 const entry = (id: string, over = {}) => {
    const [type, slug] = id.split(".");
@@ -113,12 +115,14 @@ const RELATED = { id: "problem.rank", relations: RELATIONS, placements: [{ track
 beforeAll(() => configure({ defaultHidden: true }));
 afterAll(() => configure({ defaultHidden: false }));
 
-const show = async () => render(await CatalogItemPage({ type: "problem", slug: "rank" }));
+// The Track bar is an async Server Component, so its output is resolved before the client renderer sees the tree.
+const show = async () => render(await resolveRsc(await CatalogItemPage({ type: "problem", slug: "rank" })));
 const main = () => within(document.querySelector("main")!);
 const headings = (level: number) => main().getAllByRole("heading", { level }).map((h) => h.textContent);
 
 beforeEach(() => {
    vi.clearAllMocks();
+   listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [] } });
    getCatalogItem.mockResolvedValue({ status: "ok", data: PROBLEM });
    getCatalogItemMeta.mockResolvedValue({ status: "ok", data: PROBLEM });
    getCatalogRelated.mockResolvedValue({ status: "ok", data: RELATED });
@@ -575,13 +579,24 @@ describe("the split reader's stages (P8-T29, P8-UX-05; replaces the outline, S-L
 });
 
 describe("the Track sidebar and drawer on a placed Problem (A-5, S6-RDR)", () => {
+   it("marks the home Track in the Track bar as holding this page (FE-3 §6.1)", async () => {
+      listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [{ id: HOME.id, slug: HOME.slug, title: HOME.title, summary: "" }] } });
+      await show();
+      expect(within(screen.getByRole("navigation", { name: "Tracks" })).getByRole("link", { name: HOME.title })).toHaveAttribute("aria-current", "true");
+   });
+
+   it("never waits for the Track list before the Problem itself", async () => {
+      listCatalogTracks.mockReturnValue(new Promise(() => {}));
+      await expect(CatalogItemPage({ type: "problem", slug: "rank" })).resolves.toBeTruthy();
+   });
+
    const sidebar = () => screen.getByRole("navigation", { name: "Track contents" });
    const follows = (a: Element, b: Element) => expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
    it("lists the home Track's outline in order from the Track the page already read, marking the current Problem", async () => {
       await show();
       const links = within(sidebar()).getAllByRole("link");
-      expect(links.map((link) => link.getAttribute("href"))).toEqual(["/tracks/home", "/lessons/before", "/problems/rank", "/problems/after", "/lessons/after"]);
+      expect(links.map((link) => link.getAttribute("href"))).toEqual(["/tracks/home", "/lessons/before", "/problems/rank", "/problems/after", "/lessons/after", "/tracks/home"]);
       expect(links.filter((link) => link.getAttribute("aria-current") === "page").map((link) => link.getAttribute("href"))).toEqual(["/problems/rank"]);
       expect(within(sidebar()).getByRole("link", { name: /Title rank/ })).toHaveTextContent("Practice problem");
       expect(within(sidebar()).getAllByText("Premium")).toHaveLength(2);
@@ -604,18 +619,18 @@ describe("the Track sidebar and drawer on a placed Problem (A-5, S6-RDR)", () =>
       await show();
       expect(sidebar().closest("#reader-track-sidebar")).not.toBeNull();
       follows(sidebar(), screen.getByRole("main"));
-      expect(screen.getByText("Full outline of Home Track").closest("details")).toHaveClass("md:hidden");
+      expect(screen.getByText("Full outline of Home Track").closest("details")).toHaveClass("lg:hidden");
    });
 
    // P8-T26: the control is in the shell's top bar, before the page, and shows below md.
    it("offers the shell's Track contents control below md, which opens the same outline", async () => {
       await show();
       const control = screen.getByRole("button", { name: "Track contents" });
-      expect(control.parentElement).toHaveClass("md:hidden");
+      expect(control.parentElement).toHaveClass("lg:hidden");
       follows(control, screen.getByRole("heading", { level: 1 }));
       fireEvent.click(control);
       const drawer = screen.getByRole("dialog", { name: "Home Track" });
-      expect(within(drawer).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/tracks/home", "/lessons/before", "/problems/rank", "/problems/after", "/lessons/after"]);
+      expect(within(drawer).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/tracks/home", "/lessons/before", "/problems/rank", "/problems/after", "/lessons/after", "/tracks/home"]);
       expect(getCatalogTrack).toHaveBeenCalledTimes(1);
    });
 

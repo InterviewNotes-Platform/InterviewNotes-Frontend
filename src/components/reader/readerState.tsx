@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createClient } from "@/lib/supabase/client";
+import type { ReadSize } from "@/lib/reader/readerPrefs";
 import type { ReaderMode } from "@/lib/reader/shellPolicy";
 
 type Update<T> = T | ((previous: T) => T);
@@ -69,9 +70,33 @@ export function useToolsSheet(): CloseToolsSheet | null {
    return useContext(ToolsSheetContext);
 }
 
-/** The reading mode of one page's shell; it does not carry across pages. */
-export function ReaderModeProvider({ mode, children }: { mode: ReaderMode; children: ReactNode }) {
-   return <ModeContext.Provider value={mode}>{children}</ModeContext.Provider>;
+const SizeContext = createContext<ReadSize | null>(null);
+const HeaderSlotContext = createContext<HTMLElement | null>(null);
+
+/** The reading mode and chosen text size of one page's shell (FE-3 §7.3.1), and its header's slot for page controls. */
+export function ReaderModeProvider({ mode, chosenSize = null, headerSlot = null, children }: {
+   mode: ReaderMode;
+   chosenSize?: ReadSize | null;
+   headerSlot?: HTMLElement | null;
+   children: ReactNode;
+}) {
+   return (
+      <ModeContext.Provider value={mode}>
+         <SizeContext.Provider value={chosenSize}>
+            <HeaderSlotContext.Provider value={headerSlot}>{children}</HeaderSlotContext.Provider>
+         </SizeContext.Provider>
+      </ModeContext.Provider>
+   );
+}
+
+/** The chosen text size; null keeps the page's responsive default. */
+export function useReaderSize(): ReadSize | null {
+   return useContext(SizeContext);
+}
+
+/** Where a page control sits in the reader header; null where there is no header for it, so it stays in the page. */
+export function useReaderHeaderSlot(): HTMLElement | null {
+   return useContext(HeaderSlotContext);
 }
 
 function required<T>(value: T | null, hook: string, where: string): T {

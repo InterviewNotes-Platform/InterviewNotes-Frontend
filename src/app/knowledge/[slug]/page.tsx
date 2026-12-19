@@ -1,4 +1,6 @@
+import { cookies } from "next/headers";
 import { CatalogItemPage, catalogItemMetadata } from "@/app/_catalog/CatalogItemPage";
+import { readReaderPrefs } from "@/lib/reader/readerPrefs";
 
 // The response depends on the caller's session, so it is never built or cached statically.
 export const dynamic = "force-dynamic";
@@ -12,5 +14,5 @@ export async function generateMetadata({ params }: PageProps) {
 }
 
 export default async function Page({ params }: PageProps) {
-   return <CatalogItemPage type="knowledge" slug={(await params).slug} />;
+   return <CatalogItemPage type="knowledge" slug={(await params).slug} prefs={readReaderPrefs(await cookies())} />;
 }

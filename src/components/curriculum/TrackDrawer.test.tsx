@@ -47,7 +47,7 @@ describe("TrackDrawer (S6-RDR-7, S6-A11Y-3)", () => {
       show();
       fireEvent.click(trigger());
       const nav = within(dialog()).getByRole("navigation", { name: "Track contents" });
-      expect(within(nav).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/tracks/t", "/lessons/a", "/lessons/b", "/lessons/c", "/problems/p"]);
+      expect(within(nav).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/tracks/t", "/lessons/a", "/lessons/b", "/lessons/c", "/problems/p", "/tracks/t"]);
       expect(within(nav).getByRole("link", { name: /Title c/ })).toHaveAttribute("aria-current", "page");
       expect(within(nav).getByRole("searchbox", { name: "Filter by title" })).toBeInTheDocument();
    });
@@ -94,7 +94,7 @@ describe("TrackDrawer (S6-RDR-7, S6-A11Y-3)", () => {
       show();
       fireEvent.click(trigger());
       fireEvent.change(within(dialog()).getByRole("searchbox"), { target: { value: "title p" } });
-      expect(within(dialog()).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/tracks/t", "/problems/p"]);
+      expect(within(dialog()).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/tracks/t", "/problems/p", "/tracks/t"]);
       expect(dialog().querySelectorAll("details:not([open]) a")).toHaveLength(0);
    });
 });

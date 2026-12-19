@@ -73,11 +73,11 @@ describe("TrackSidebar title filter (S6-RDR-4, S6-A11Y-4)", () => {
       const { container } = renderSidebar("lesson.a");
       expect(open(container)).toEqual([true, false]);
       type("TITLE C");
-      expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/tracks/t", "/lessons/c"]);
+      expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/tracks/t", "/lessons/c", "/tracks/t"]);
       expect(open(container)).toEqual([true]);
       type("title");
       expect(open(container)).toEqual([true, true]);
-      expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/tracks/t", "/lessons/a", "/lessons/b", "/lessons/c", "/problems/p"]);
+      expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/tracks/t", "/lessons/a", "/lessons/b", "/lessons/c", "/problems/p", "/tracks/t"]);
    });
 
    it("announces the result politely, says No entries match when empty, and restores the list when cleared", () => {

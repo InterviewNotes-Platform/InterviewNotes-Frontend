@@ -1,12 +1,13 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getCatalogItem, getCatalogItemMeta, getCatalogRelated } = vi.hoisted(() => ({
+const { getCatalogItem, getCatalogItemMeta, getCatalogRelated, listCatalogTracks } = vi.hoisted(() => ({
    getCatalogItem: vi.fn(),
+   listCatalogTracks: vi.fn(),
    getCatalogItemMeta: vi.fn(),
    getCatalogRelated: vi.fn(),
 }));
-vi.mock("@/lib/catalog/client", () => ({ getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack: vi.fn() }));
+vi.mock("@/lib/catalog/client", () => ({ getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack: vi.fn(), listCatalogTracks }));
 vi.mock("next/navigation", () => ({
    notFound: () => {
       throw new Error("NEXT_NOT_FOUND");
@@ -55,6 +56,7 @@ async function show(type: "lesson" | "problem" | "knowledge", slug: string) {
 beforeEach(() => {
    vi.clearAllMocks();
    getCatalogItemMeta.mockResolvedValue({ status: "ok", data: META });
+   listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [] } });
    getCatalogRelated.mockResolvedValue({ status: "unavailable", cause: "upstream" });
 });
 
@@ -106,6 +108,9 @@ describe("CatalogItemPage states", () => {
       getCatalogItem.mockResolvedValue({ status: "unentitled" });
       await show("lesson", "dynamic-batching");
       expect(getCatalogItemMeta).toHaveBeenCalledWith("lesson", "dynamic-batching");
+      // No Track bar on a locked page, so the Track list is not even read (S-LSN-18).
+      expect(listCatalogTracks).not.toHaveBeenCalled();
+      expect(screen.queryByRole("navigation", { name: "Tracks" })).not.toBeInTheDocument();
    });
 
    it("shows the not-found page for an unknown item", async () => {
