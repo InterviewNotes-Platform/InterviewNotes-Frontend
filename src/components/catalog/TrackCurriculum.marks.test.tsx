@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetItemStateAvailability } from "@/components/prepare/reader/itemStateAvailable";
-import { cachedCompletion, claimCompletions, forgetCompletions } from "@/components/track/completionCache";
+import { cachedCompletion, claimCompletions, COMPLETION_TTL_MS, forgetCompletions } from "@/components/track/completionCache";
 import { CompletionMarksProvider, ITEM_STATE_READ_CAP, ITEM_STATE_READ_CONCURRENCY } from "@/components/track/CompletionMarks";
 import { curriculumOf } from "@/lib/catalog/track";
 import type { CatalogModule, CatalogOutlineEntry, CatalogTrack } from "@/lib/catalog/types";
@@ -29,10 +29,11 @@ const TRACK = track([
    mod("depth", [entry("lesson.gamma"), entry("lesson.delta")]),
 ]);
 
-type Options = { signedIn?: boolean; continuity?: boolean; track?: CatalogTrack; done?: string[]; fetch?: (api: ReturnType<typeof createFakePrepApi>) => typeof fetch; withItemState?: boolean };
+type Options = { signedIn?: boolean; continuity?: boolean; track?: CatalogTrack; done?: string[]; fetch?: (api: ReturnType<typeof createFakePrepApi>) => typeof fetch; withItemState?: boolean; list?: boolean };
 
-async function setup({ signedIn = true, continuity = true, track: t = TRACK, done = [], fetch: wrap, withItemState = true }: Options = {}) {
-   const api = createFakePrepApi({ continuity });
+async function setup({ signedIn = true, continuity = true, track: t = TRACK, done = [], fetch: wrap, withItemState = true, list = false }: Options = {}) {
+   // Per-item reads are what a backend without the completed list gets (§10.2.1); `list` serves it.
+   const api = createFakePrepApi({ continuity, completedList: list });
    const token = signedIn ? api.signIn("ada") : null;
    const getAccessToken = async () => token;
    if (token) {
@@ -62,7 +63,9 @@ async function setup({ signedIn = true, continuity = true, track: t = TRACK, don
 const calls = (api: ReturnType<typeof createFakePrepApi>) => api.requests.map(({ method, path }) => `${method} ${path}`);
 const row = (title: string) => within(screen.getByRole("navigation", { name: "Home Track outline" })).getByRole("link", { name: new RegExp(title) });
 const column = (key: string) => screen.getByRole("group", { name: new RegExp(`^Part ${key}`) });
-const reads = (api: ReturnType<typeof createFakePrepApi>) => calls(api).filter((call) => call.startsWith("GET /item-state/"));
+// One item's own read, not the completed list.
+const PER_ITEM = /\/item-state\/(lesson|problem)\./;
+const reads = (api: ReturnType<typeof createFakePrepApi>) => calls(api).filter((call) => call.startsWith("GET ") && PER_ITEM.test(call));
 const slotOf = (title: string) => row(title).querySelector('[data-slot="entry-leading"]') as HTMLElement;
 // React's generated ids differ between renders of the same tree.
 const markup = (container: HTMLElement) => container.innerHTML.replace(/_r_\w+_/g, "_r_");
@@ -151,7 +154,7 @@ describe("requests", () => {
          track: track([mod("big", lessons)]),
          fetch: (inner) =>
             (async (input, init) => {
-               if (!String(input).includes("/item-state/")) return inner.fetch(input, init);
+               if (!PER_ITEM.test(String(input))) return inner.fetch(input, init);
                active += 1;
                peak = Math.max(peak, active);
                await new Promise<void>((resolve) => releases.push(resolve));
@@ -163,13 +166,13 @@ describe("requests", () => {
       expect(ITEM_STATE_READ_CONCURRENCY).toBe(4);
       await settle();
       expect(releases.length).toBe(4);
-      while (calls(api).filter((call) => call.startsWith("GET /item-state/")).length < 10) {
+      while (reads(api).length < 10) {
          await act(async () => releases.splice(0).forEach((release) => release()));
          await settle();
       }
       await act(async () => releases.splice(0).forEach((release) => release()));
       expect(peak).toBe(4);
-      expect(calls(api).filter((call) => call.startsWith("GET /item-state/"))).toHaveLength(10);
+      expect(reads(api)).toHaveLength(10);
    });
 
    it("starts no further read once the page is left, though more than four are queued", async () => {
@@ -179,7 +182,7 @@ describe("requests", () => {
          track: track([mod("big", lessons)]),
          fetch: (inner) =>
             (async (input, init) => {
-               if (!String(input).includes("/item-state/")) return inner.fetch(input, init);
+               if (!PER_ITEM.test(String(input))) return inner.fetch(input, init);
                await new Promise<void>((resolve) => releases.push(resolve));
                return inner.fetch(input, init);
             }) as typeof fetch,
@@ -189,7 +192,7 @@ describe("requests", () => {
       await act(async () => releases.splice(0).forEach((release) => release()));
       await settle();
       expect(releases).toEqual([]);
-      expect(calls(api).filter((call) => call.startsWith("GET /item-state/"))).toHaveLength(ITEM_STATE_READ_CONCURRENCY);
+      expect(reads(api)).toHaveLength(ITEM_STATE_READ_CONCURRENCY);
    });
 
    it("reads every step of the board once, Module by Module in order", async () => {
@@ -242,6 +245,52 @@ describe("requests", () => {
       await settle();
       expect(urls.length).toBeGreaterThan(0);
       expect(urls.every((url) => url.startsWith(`${BASE}/me/prep/`))).toBe(true);
+   });
+});
+
+describe("with the completed list (B1, §10.2.1)", () => {
+   const LIST = "GET /item-state/completed?limit=100&offset=0";
+   const lists = (api: ReturnType<typeof createFakePrepApi>) => calls(api).filter((call) => call.startsWith("GET /item-state/"));
+
+   it("reads the list once and no item, and marks every row from it", async () => {
+      const { api } = await setup({ list: true, done: ["lesson.alpha", "lesson.delta"] });
+      await waitFor(() => expect(slotOf("Title delta")).toHaveAttribute("data-state", "completed"));
+      await settle();
+      expect(slotOf("Title alpha")).toHaveAttribute("data-state", "completed");
+      expect(slotOf("Title gamma")).not.toHaveAttribute("data-state", "completed");
+      expect(lists(api)).toEqual([expect.stringMatching(/^GET \/item-state\/completed/)]);
+   });
+
+   it("reads nothing again within 5 minutes, then the list afresh", async () => {
+      const clock = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+      const { api, view, tree } = await setup({ list: true, done: ["lesson.alpha"] });
+      await waitFor(() => expect(slotOf("Title alpha")).toHaveAttribute("data-state", "completed"));
+      for (const [later, expected] of [[1_000_000 + COMPLETION_TTL_MS - 1, 1], [1_000_000 + COMPLETION_TTL_MS, 2]] as const) {
+         view.unmount();
+         clock.mockReturnValue(later);
+         const again = render(tree);
+         await waitFor(() => expect(slotOf("Title alpha")).toHaveAttribute("data-state", "completed"));
+         await settle();
+         expect(lists(api)).toHaveLength(expected);
+         again.unmount();
+      }
+      clock.mockRestore();
+   });
+
+   it("shows no mark when the list cannot be read, and does not read item by item instead", async () => {
+      const { api } = await setup({
+         list: true,
+         done: ["lesson.alpha"],
+         fetch: (inner) =>
+            (async (input, init) => {
+               if (!String(input).includes("/item-state/completed")) return inner.fetch(input, init);
+               return new Response("{}", { status: 503 });
+            }) as typeof fetch,
+      });
+      await settle();
+      await settle();
+      expect(slotOf("Title alpha")).not.toHaveAttribute("data-state");
+      expect(lists(api).filter((call) => call !== LIST)).toEqual([]);
    });
 });
 

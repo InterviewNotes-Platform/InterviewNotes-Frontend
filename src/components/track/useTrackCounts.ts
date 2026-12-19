@@ -6,31 +6,32 @@ import { sessionToken } from "@/components/prepare/stories/useStoryClient";
 import { useSessionOwner } from "@/hooks/use-session-owner";
 import { isLevelChoiceTrack } from "@/lib/catalog/levelChoice";
 import { createPrepClient } from "@/lib/prep/client";
-import { completedIds } from "@/lib/prep/completedIds";
 import { prepApiUrl, prepEnabled } from "@/lib/prep-flag";
 import { loadSearchIndex } from "@/lib/search/indexClient";
 import type { SearchIndex } from "@/lib/search/searchIndex";
-import { percentOf } from "./ProgressBar";
+import { completedList } from "./completionCache";
 import { subscribeCompletion } from "./completionEvents";
 
-const NONE: ReadonlyMap<string, number> = new Map();
+export type TrackCounts = ReadonlyMap<string, { done: number; total: number }>;
 
-function percents(index: SearchIndex, completed: ReadonlySet<string>): Map<string, number> {
+const NONE: TrackCounts = new Map();
+
+function counts(index: SearchIndex, completed: ReadonlySet<string>): TrackCounts {
    const steps = new Set(index.items.filter(({ type }) => type === "lesson" || type === "problem").map(({ content_id }) => content_id));
    return new Map(
       index.tracks.flatMap((track) => {
          // Levels are alternatives (A-9), so no share of them is progress.
          const own = isLevelChoiceTrack(track) ? [] : track.modules.flatMap(({ items }) => items).filter((id) => steps.has(id));
-         return own.length ? [[track.slug, percentOf(own.filter((id) => completed.has(id)).length, own.length)] as const] : [];
+         return own.length ? [[track.slug, { done: own.filter((id) => completed.has(id)).length, total: own.length }] as const] : [];
       })
    );
 }
 
 /**
- * Each Track's completed share by slug, for the signed-in learner: from the completed list and the public outlines.
+ * Each Track's completed steps by slug, for the signed-in learner: from the completed list and the public outlines.
  * Empty, so nothing is shown, when signed out, with item state off, or where the list is not served (AC-21).
  */
-export function useTrackPercents(): ReadonlyMap<string, number> {
+export function useTrackCounts(): TrackCounts {
    const apiUrl = prepEnabled() ? prepApiUrl() : null;
    const owner = useSessionOwner();
    const [read, setRead] = useState<{ owner: string; index: SearchIndex; completed: ReadonlySet<string> }>();
@@ -41,10 +42,10 @@ export function useTrackPercents(): ReadonlyMap<string, number> {
       const load = async () => {
          const client = createPrepClient({ baseUrl: apiUrl, getAccessToken: sessionToken });
          if (!(await itemStateAvailable(apiUrl, client))) return;
-         const completed = await completedIds(client);
-         if (!completed) return;
+         const completed = await completedList(client, await sessionToken());
+         if (!(completed instanceof Set)) return;
          const index = await loadSearchIndex();
-         if (live) setRead({ owner, index, completed });
+         if (live) setRead({ owner, index, completed: new Set(completed) });
       };
       load().catch((error) => console.error("Track progress:", error));
       return () => {
@@ -67,5 +68,5 @@ export function useTrackPercents(): ReadonlyMap<string, number> {
    );
 
    // Another learner's read is never shown, even for the render that sees the change.
-   return useMemo(() => (read && read.owner === owner ? percents(read.index, read.completed) : NONE), [read, owner]);
+   return useMemo(() => (read && read.owner === owner ? counts(read.index, read.completed) : NONE), [read, owner]);
 }

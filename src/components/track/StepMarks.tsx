@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Circle, CircleDot } from "lucide-react";
-import { createContext, useContext } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { PremiumMark } from "@/components/catalog/EntryRow";
 import { useCompletionMark, useStepProgress } from "./CompletionMarks";
 
@@ -11,6 +11,11 @@ import { useCompletionMark, useStepProgress } from "./CompletionMarks";
 
 /** The learner's next step on the Track page, so its row can say so. */
 export const CurrentStepContext = createContext<string | null>(null);
+
+/** Marks the learner's next step of the whole Track for the rows below, once every step is known. */
+export function CurrentStep({ trackSteps, children }: { trackSteps: string[]; children: ReactNode }) {
+   return <CurrentStepContext value={useStepProgress(trackSteps)?.next ?? null}>{children}</CurrentStepContext>;
+}
 
 /** " · 2 of 5 done", once every step is known. `of` false gives " · 2 done" for a section header. */
 export function DoneCount({ ids, of = false }: { ids: string[]; of?: boolean }) {
@@ -38,11 +43,14 @@ export function StepState({ contentId }: { contentId: string }) {
    );
 }
 
-/** The one chip of a Module page row: Done, then Free or Premium. */
+/** The one chip of a Module page row: Done, else Current, else Free or Premium (FE-3 §6.4). */
 export function StepChip({ contentId, premium }: { contentId: string; premium: boolean }) {
    const done = useCompletionMark(contentId) === "complete";
-   if (!done && premium) return <PremiumMark />;
+   const current = useContext(CurrentStepContext) === contentId;
+   if (!done && !current && premium) return <PremiumMark />;
    return (
-      <span className="inline-flex shrink-0 items-center rounded-full bg-[var(--track-tint)] px-2.5 py-0.5 text-xs font-semibold text-[var(--track-ink)]">{done ? "Done" : "Free"}</span>
+      <span className="inline-flex shrink-0 items-center rounded-full bg-[var(--track-tint)] px-2.5 py-0.5 text-xs font-semibold text-[var(--track-ink)]">
+         {done ? "Done" : current ? "Current" : "Free"}
+      </span>
    );
 }

@@ -2,6 +2,7 @@ import type { ComponentProps } from "react";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetItemStateAvailability } from "@/components/prepare/reader/itemStateAvailable";
+import { ModuleView } from "@/components/catalog/ModuleView";
 import { TrackCurriculum, TrackHeader } from "@/components/catalog/TrackCurriculum";
 import { curriculumOf } from "@/lib/catalog/track";
 import type { CatalogOutlineEntry, CatalogTrack } from "@/lib/catalog/types";
@@ -88,5 +89,22 @@ describe("Track page progress (FE-3 §6.2)", () => {
       await view([], options);
       expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
       expect(document.body.textContent).not.toMatch(/Your progress|Not started ·|Module 1 ·|%/);
+   });
+});
+
+describe("Module page current step (FE-3 §6.4)", () => {
+   it("says Current on the learner's next step, ahead of Free", async () => {
+      const api = createFakePrepApi({ continuity: true });
+      const token = api.signIn("ada");
+      const getAccessToken = async () => token;
+      await createPrepClient({ baseUrl: BASE, getAccessToken, fetch: api.fetch }).updateItemState("lesson.a", { version: 0, completed: true });
+      render(
+         <CompletionMarksProvider apiUrl={BASE} getAccessToken={getAccessToken} fetch={api.fetch}>
+            <ModuleView track={track("t")} index={1} summaries={null} />
+         </CompletionMarksProvider>
+      );
+      const row = () => screen.getByRole("link", { name: /Title b/ });
+      await waitFor(() => expect(row()).toHaveTextContent(/Current\s*Title b.*Current/));
+      expect(row().querySelector('[data-state="current"]')).not.toBeNull();
    });
 });

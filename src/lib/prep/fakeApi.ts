@@ -24,7 +24,7 @@ function failure(status: number, code: string, extra: object = {}): Response {
    return respond(status, { detail: code, code, ...extra });
 }
 
-export function createFakePrepApi(options: { enabled?: boolean; continuity?: boolean } = {}) {
+export function createFakePrepApi(options: { enabled?: boolean; continuity?: boolean; completedList?: boolean } = {}) {
    const stores = new Map<string, Store>();
    const tokens = new Map<string, string>();
    const items = new Map<string, Map<string, ItemRow>>();
@@ -240,7 +240,9 @@ export function createFakePrepApi(options: { enabled?: boolean; continuity?: boo
          }
       }
       if (head === "features" && method === "GET") return respond(200, { item_state_available: continuity });
-      if (head === "item-state" && parts[1] === "completed" && method === "GET") return completedList(user, params);
+      // Without B1, "completed" is read as an item id and refused, as the backend does.
+      if (head === "item-state" && parts[1] === "completed" && method === "GET")
+         return options.completedList === false ? respond(422, { code: "validation_error", fields: [{ field: "content_id", reason: "invalid_value" }] }) : completedList(user, params);
       if (head === "item-state") return itemRoute(user, method, parts.slice(1), body);
       if (head === "preferences") {
          const stored = store.preference;

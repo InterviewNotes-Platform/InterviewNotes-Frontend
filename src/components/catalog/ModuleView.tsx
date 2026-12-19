@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { PendingLink } from "@/components/navigation/PendingLink";
 import { ModulePart } from "@/components/track/ModulePart";
-import { DoneCount, StepChip, StepState } from "@/components/track/StepMarks";
+import { CurrentStep, DoneCount, StepChip, StepState } from "@/components/track/StepMarks";
 import { catalogHref, linkableEntries } from "@/lib/catalog/routes";
 import { isLevelChoiceTrack } from "@/lib/catalog/levelChoice";
 import { curriculumOf } from "@/lib/catalog/track";
@@ -60,6 +60,7 @@ export function ModuleView({ track, index, summaries }: { track: CatalogTrack; i
    const memory = `${track.slug}/${moduleOfPage.key}`;
    const levels = isLevelChoiceTrack(track);
    const ids = (list: typeof rows) => (levels ? [] : list.map(({ entry }) => entry.id));
+   const trackSteps = ids(curriculumOf(track).modules.flatMap((part) => part.rows));
 
    return (
       <>
@@ -94,17 +95,19 @@ export function ModuleView({ track, index, summaries }: { track: CatalogTrack; i
             <DoneCount ids={ids(rows)} of />
          </p>
          <h1 className="m-0 mt-2 mb-6 text-title text-balance wrap-anywhere font-[family-name:var(--font-reader-serif)]">{moduleOfPage.title}</h1>
-         <div className="flex flex-col gap-4">
-            <ModulePart label="Lessons" memoryKey={`${memory}/lessons`} defaultOpen detail={<>{plural(lessons.length, "Lesson")}<DoneCount ids={ids(lessons)} /></>}>
-               <Rows rows={lessons} summaries={summaries} />
-            </ModulePart>
-            <ModulePart label="Knowledge to keep open" memoryKey={`${memory}/knowledge`} detail={plural(knowledge.length, "entry", "entries")}>
-               <Rows rows={knowledge} summaries={null} />
-            </ModulePart>
-            <ModulePart label="Practice" memoryKey={`${memory}/practice`} detail={<>{plural(problems.length, "Problem")}<DoneCount ids={ids(problems)} /></>}>
-               <Rows rows={problems} summaries={null} />
-            </ModulePart>
-         </div>
+         <CurrentStep trackSteps={trackSteps}>
+            <div className="flex flex-col gap-4">
+               <ModulePart label="Lessons" memoryKey={`${memory}/lessons`} defaultOpen detail={<>{plural(lessons.length, "Lesson")}<DoneCount ids={ids(lessons)} /></>}>
+                  <Rows rows={lessons} summaries={summaries} />
+               </ModulePart>
+               <ModulePart label="Knowledge to keep open" memoryKey={`${memory}/knowledge`} detail={plural(knowledge.length, "entry", "entries")}>
+                  <Rows rows={knowledge} summaries={null} />
+               </ModulePart>
+               <ModulePart label="Practice" memoryKey={`${memory}/practice`} detail={<>{plural(problems.length, "Problem")}<DoneCount ids={ids(problems)} /></>}>
+                  <Rows rows={problems} summaries={null} />
+               </ModulePart>
+            </div>
+         </CurrentStep>
          {rows.length + knowledge.length === 0 ? <p className="m-0 text-body text-muted-foreground">No published steps yet</p> : null}
       </>
    );

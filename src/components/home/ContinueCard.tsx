@@ -10,7 +10,7 @@ import { catalogHref } from "@/lib/catalog/routes";
 import { trackIdentity } from "@/lib/catalog/trackFamily";
 import { chooseContinue, type ContinueChoice } from "@/lib/home/continue";
 import { createPrepClient } from "@/lib/prep/client";
-import { completedIds } from "@/lib/prep/completedIds";
+import { completedList } from "@/components/track/completionCache";
 import { loadSearchIndex } from "@/lib/search/indexClient";
 import { createClient } from "@/lib/supabase/client";
 
@@ -30,12 +30,12 @@ async function read(apiUrl: string): Promise<ContinueChoice | null> {
    const recent = await client.getRecent({ limit: 5 });
    if (recent.status !== "ok") throw new Error(`recent: ${recent.status}`);
    if (recent.data.items.length === 0) return null;
-   const [index, completed] = await Promise.all([loadSearchIndex(), completedIds(client)]);
+   const [index, completed] = await Promise.all([loadSearchIndex(), sessionToken().then((token) => completedList(client, token))]);
    const isCompleted = async (id: string) => {
       const state = await client.getItemState(id);
       return state.status === "ok" ? state.data.completed_at !== null : null;
    };
-   return chooseContinue(recent.data.items, index, isCompleted, completed);
+   return chooseContinue(recent.data.items, index, isCompleted, completed instanceof Set ? completed : null);
 }
 
 const SHELL = "mx-auto w-full max-w-5xl px-4 pt-10 md:px-6";

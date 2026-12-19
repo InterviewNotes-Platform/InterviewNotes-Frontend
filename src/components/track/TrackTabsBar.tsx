@@ -3,7 +3,8 @@
 import { useEffect, useRef } from "react";
 import { PendingLink } from "@/components/navigation/PendingLink";
 import type { TrackFamily } from "@/lib/catalog/trackFamily";
-import { useTrackPercents } from "./useTrackPercents";
+import { percentOf } from "./ProgressBar";
+import { useTrackCounts } from "./useTrackCounts";
 
 export interface TrackTab {
    href: string;
@@ -28,7 +29,7 @@ interface TrackTabsBarProps {
  */
 export function TrackTabsBar({ tabs, current, level = "true" }: TrackTabsBarProps) {
    const scroller = useRef<HTMLUListElement>(null);
-   const percents = useTrackPercents();
+   const counts = useTrackCounts();
 
    useEffect(() => {
       const list = scroller.current;
@@ -49,7 +50,8 @@ export function TrackTabsBar({ tabs, current, level = "true" }: TrackTabsBarProp
          <ul ref={scroller} role="list" className="m-0 flex min-w-0 flex-1 list-none items-center gap-2 overflow-x-auto px-4 py-1.5 md:items-stretch md:gap-0.5 md:px-0 md:py-0">
             {tabs.map(({ href, title, shortLabel, family }) => {
                const here = href === current;
-               const percent = percents.get(href.slice(href.lastIndexOf("/") + 1));
+               const count = counts.get(href.slice(href.lastIndexOf("/") + 1));
+               const percent = count && percentOf(count.done, count.total);
                return (
                   <li key={href} data-track={family} className="flex shrink-0">
                      <PendingLink

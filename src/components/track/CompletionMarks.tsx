@@ -4,11 +4,11 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { itemStateAvailable } from "@/components/prepare/reader/itemStateAvailable";
 import { sessionToken, useStoryClient, type StoryApiProps } from "@/components/prepare/stories/useStoryClient";
 import { useSessionGeneration } from "@/hooks/use-session-owner";
-import { cachedCompletion, claimCompletions, completionLearner, rememberCompletion } from "./completionCache";
+import { cachedCompletion, claimCompletions, completedList, completionLearner, rememberCompletion } from "./completionCache";
 import { subscribeCompletion } from "./completionEvents";
 import { ModuleOpenContext } from "./ModuleSection";
 
-/** At most this many per-item reads are in flight at once (P7-T46; the bound F-5 leaves to this task). */
+/** Without the completed list (B1): at most this many per-item reads are in flight at once (P7-T46; the bound F-5 leaves to this task). */
 export const ITEM_STATE_READ_CONCURRENCY = 4;
 /** At most this many per-item reads for one page view (FE-3 §10.2.1); rows past it show no mark. */
 export const ITEM_STATE_READ_CAP = 60;
@@ -47,6 +47,8 @@ function MarksStore({ children, skip = null, ...api }: ProviderProps) {
    const reads = useRef(0);
    const live = useRef(true);
    const available = useRef<Promise<boolean> | null>(null);
+   // The learner's completed list where it is served: it answers every row, and no item is read on its own.
+   const listed = useRef<ReadonlySet<string> | null>(null);
    const { apiUrl, getAccessToken = sessionToken } = api;
 
    // A sign-out or another user, in this tab or another, takes every mark down and asks again as whoever is there now.
@@ -65,6 +67,7 @@ function MarksStore({ children, skip = null, ...api }: ProviderProps) {
       wanted.current = [];
       reads.current = 0;
       available.current = null;
+      listed.current = null;
    }, [generation]);
 
    useEffect(() => {
@@ -86,6 +89,12 @@ function MarksStore({ children, skip = null, ...api }: ProviderProps) {
    );
 
    const drain = useCallback(() => {
+      const list = listed.current;
+      if (list) {
+         const ids = wanted.current.splice(0);
+         if (ids.length) setMarks((previous) => new Map([...previous, ...ids.map((id) => [id, list.has(id) ? "complete" : "incomplete"] as const)]));
+         return;
+      }
       // Once the page is left, reads already in flight finish but none is started.
       while (client && live.current && inFlight.current < ITEM_STATE_READ_CONCURRENCY && wanted.current.length > 0) {
          const contentId = wanted.current.shift()!;
@@ -127,8 +136,13 @@ function MarksStore({ children, skip = null, ...api }: ProviderProps) {
          const asking = epoch.current;
          available.current ??= itemStateAvailable(apiUrl, client).then(async (on) => {
             const token = await getAccessToken();
-            if (asking === epoch.current) claimCompletions(token);
-            return on;
+            if (asking !== epoch.current) return false;
+            claimCompletions(token);
+            if (!on) return false;
+            const list = await completedList(client, token);
+            if (list instanceof Set && asking === epoch.current) listed.current = list;
+            // A failed list read shows nothing: it is not a reason to read every item instead.
+            return list !== null;
          });
          void available.current.then((on) => {
             if (on && live.current && asking === epoch.current) {

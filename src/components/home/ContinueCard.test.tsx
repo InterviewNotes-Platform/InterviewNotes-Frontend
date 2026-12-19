@@ -1,18 +1,21 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetItemStateAvailability } from "@/components/prepare/reader/itemStateAvailable";
+import { forgetCompletions } from "@/components/track/completionCache";
 import { ContinueCard } from "./ContinueCard";
 
 const auth = vi.hoisted(() => ({ user: null as { email: string } | null, loading: false }));
 const api = vi.hoisted(() => ({ getFeatures: vi.fn(), getRecent: vi.fn(), getItemState: vi.fn(), getCompleted: vi.fn(), loadSearchIndex: vi.fn() }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ ...auth }) }));
 vi.mock("@/lib/prep/client", () => ({ createPrepClient: () => api }));
+vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ auth: { getSession: async () => ({ data: { session: { access_token: "token-learner" } } }) } }) }));
 vi.mock("@/lib/search/indexClient", () => ({ loadSearchIndex: api.loadSearchIndex }));
 
 const item = { content_id: "problem.p", completed_at: null, last_visited_at: "2026-01-01T00:00:00Z", bookmarked_at: null, note: null, version: 1 };
 
 beforeEach(() => {
    forgetItemStateAvailability();
+   forgetCompletions();
    vi.clearAllMocks();
    auth.user = { email: "learner@example.test" };
    auth.loading = false;

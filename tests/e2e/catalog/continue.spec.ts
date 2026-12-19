@@ -54,6 +54,34 @@ test.describe("signed in", () => {
    });
 });
 
+test.describe("the Track cards", () => {
+   test.use({ identity: "unentitled" });
+
+   for (const width of [390, 768, 1440]) {
+      // FE-3 §5.3: a bar with "n of m done", in the card's own action row.
+      test(`${width}: progress arrives as "n of m done" without growing a card`, async ({ page }) => {
+         await page.setViewportSize({ width, height: 900 });
+         let release = () => {};
+         const held = new Promise<void>((resolve) => (release = resolve));
+         await visited(page, []);
+         await page.route(`${ITEM_API_ORIGIN}/me/prep/item-state/completed**`, async (route) => {
+            await held;
+            await route.fulfill(list([LESSON.id], "2026-01-02T00:00:00Z"));
+         });
+         await page.goto("/");
+         const cards = page.locator("li > a[data-track]");
+         await expect(cards.first()).toBeVisible();
+         const heights = () => cards.evaluateAll((links) => links.map((link) => (link as HTMLElement).offsetHeight));
+         const before = await heights();
+         release();
+         const progress = page.locator('[data-slot="card-progress"]');
+         await expect(progress.first()).toHaveText(/^\d+ of \d+ done$/);
+         expect(await heights()).toEqual(before);
+         expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+      });
+   }
+});
+
 test("a signed-out visitor gets no card and no index read", async ({ page }) => {
    const urls: string[] = [];
    page.on("request", (request) => urls.push(request.url()));

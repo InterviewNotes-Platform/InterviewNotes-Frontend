@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
+import { forgetCompletions } from "@/components/track/completionCache";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { inertPage } from "@/lib/inertPage";
@@ -66,6 +67,7 @@ export function DeleteSection({ client, onDeleted }: { client: PrepClient | null
         setAttempt({ phase: "pending" });
         const result = await client.deleteAll();
         if (result.status === "ok") {
+            forgetCompletions();
             releasePage.current?.();
             releasePage.current = undefined;
             setAttempt({ phase: "idle" });

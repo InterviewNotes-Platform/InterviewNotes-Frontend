@@ -17,7 +17,7 @@ import { HeroStage } from "./HeroStage";
 import { HOME_FONT_VARIABLES } from "./home-font";
 import { RotatingTopic } from "./RotatingTopic";
 import { SectionIntro } from "./SectionIntro";
-import { TrackCardProgress, TrackPercentsProvider } from "./TrackCardProgress";
+import { TrackCardProgress, TrackCountsProvider } from "./TrackCardProgress";
 import { CARD_GRID } from "./tracksGrid";
 import { Testimonials } from "./Testimonials";
 import { FreeChapterRefresh, TracksPending, TracksRetryButton } from "./TracksRetry";
@@ -216,7 +216,7 @@ function TrackCards({ tracks }: { tracks: HomeTracks }) {
    if (tracks.status === "pending") return <TracksPending />;
    if (tracks.status === "ok") {
       return (
-         <TrackPercentsProvider>
+         <TrackCountsProvider>
             <ul className={cn("m-0 mx-auto grid list-none grid-cols-1 gap-5 p-0", CARD_GRID(tracks.cards.length))}>
                {tracks.cards.map(({ id, title, summary, href }, i) => {
                   const { family, shortLabel } = trackIdentityOfHref(href);
@@ -251,7 +251,7 @@ function TrackCards({ tracks }: { tracks: HomeTracks }) {
                   );
                })}
             </ul>
-         </TrackPercentsProvider>
+         </TrackCountsProvider>
       );
    }
 

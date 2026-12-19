@@ -51,7 +51,7 @@ test.describe("signed in, M2 on", () => {
    test("marks the completed Lesson, leaves the others plain, and moves nothing when the mark arrives", async ({ page }) => {
       let release = () => {};
       const held = new Promise<void>((resolve) => (release = resolve));
-      await page.route(`${ITEM_API_ORIGIN}/me/prep/item-state/*`, async (route) => {
+      await page.route(`${ITEM_API_ORIGIN}/me/prep/item-state/**`, async (route) => {
          await held;
          await route.fallback();
       });
@@ -71,18 +71,18 @@ test.describe("signed in, M2 on", () => {
       await expect(row(page, foundations)).toHaveAttribute("href", /\/lessons\//);
    });
 
-   test("asks for the capability, then reads each of the Track's steps once, and writes nothing", async ({ page }) => {
+   test("asks for the capability, then reads the completed list once and no item, and writes nothing", async ({ page }) => {
       const sent = own(page);
       const origins = new Set<string>();
       page.on("request", (made) => origins.add(new URL(made.url()).origin));
       await page.goto(`/tracks/${TRACK}`);
       await expect(slot(page, /Synthetic Foundations Lesson/)).toHaveAttribute("data-state", "completed");
-      await expect.poll(() => sent.filter((line) => line.includes(HIDDEN)).length).toBe(1);
       await page.waitForTimeout(500);
       // The browser reaches no catalog origin: beyond the app and its sign-in service, it calls only the item-state API.
       expect([...origins].filter((origin) => origin !== READER_ORIGIN && origin !== FAKE_AUTH_ORIGIN)).toEqual([ITEM_API_ORIGIN]);
       expect(sent[0]).toBe("GET /me/prep/features");
-      for (const id of [DONE, OPEN, HIDDEN]) expect(sent.filter((line) => line.includes(id))).toEqual([`GET /me/prep/item-state/${id}`]);
+      // §10.2.1 with B1: the tab bar and the rows share one list read, and no item is read on its own.
+      expect(sent.filter((line) => line.includes("/item-state/"))).toEqual(["GET /me/prep/item-state/completed"]);
       expect(sent.every((line) => line.startsWith("GET "))).toBe(true);
    });
 

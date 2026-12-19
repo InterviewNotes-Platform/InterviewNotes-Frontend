@@ -45,7 +45,8 @@ const TRACK: CatalogTrack = {
 };
 
 async function setup({ done = [] as string[], current = "problem.p", provider = true, signedIn = true } = {}) {
-   const api = createFakePrepApi({ continuity: true });
+   // Without the completed list, so the per-item reads of §10.2.1 are what runs.
+   const api = createFakePrepApi({ continuity: true, completedList: false });
    const token = signedIn ? api.signIn("ada") : null;
    const session = { token };
    const getAccessToken = async () => session.token;
@@ -81,8 +82,8 @@ describe("TrackSidebar completion marks", () => {
       expect(link("d")).toHaveAccessibleName("Title d");
       expect(link("d").querySelector('[data-slot="sidebar-mark"]')).toBeNull();
       await settle();
-      expect(calls(api).slice(0, 3)).toEqual(["GET /features", "GET /item-state/lesson.c", "GET /item-state/lesson.d"]);
-      expect(calls(api).slice(3).sort()).toEqual(["GET /item-state/lesson.a", "GET /item-state/lesson.b"]);
+      expect(calls(api).slice(0, 4)).toEqual(["GET /features", "GET /item-state/completed?limit=100&offset=0", "GET /item-state/lesson.c", "GET /item-state/lesson.d"]);
+      expect(calls(api).slice(4).sort()).toEqual(["GET /item-state/lesson.a", "GET /item-state/lesson.b"]);
    });
 
    it("takes the marks down when the session ends, and reads again for whoever signs in next", async () => {
@@ -118,7 +119,7 @@ describe("TrackSidebar completion marks", () => {
       expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
       act(() => publishCompletion("problem.p", false, "token-ada"));
       expect(screen.getByRole("progressbar", { name: "Track progress" })).toHaveAttribute("aria-valuetext", "1 of 5 steps completed");
-      expect(calls(api).filter((line) => line.startsWith("GET /item-state/"))).toHaveLength(4);
+      expect(calls(api).filter((line) => /^GET \/item-state\/(lesson|problem)\./.test(line))).toHaveLength(4);
    });
 
    it("leads every entry with one state slot from the first paint, so nothing moves when a mark arrives", async () => {
