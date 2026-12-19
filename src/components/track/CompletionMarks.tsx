@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { itemStateAvailable } from "@/components/prepare/reader/itemStateAvailable";
 import { sessionToken, useStoryClient, type StoryApiProps } from "@/components/prepare/stories/useStoryClient";
 import { useSessionGeneration } from "@/hooks/use-session-owner";
-import { cachedCompletion, claimCompletions, rememberCompletion } from "./completionCache";
+import { cachedCompletion, claimCompletions, completionSession, rememberCompletion } from "./completionCache";
 import { subscribeCompletion } from "./completionEvents";
 import { ModuleOpenContext } from "./ModuleSection";
 
@@ -98,13 +98,14 @@ function MarksStore({ children, skip = null, ...api }: ProviderProps) {
          reads.current += 1;
          inFlight.current += 1;
          const asking = epoch.current;
+         const session = completionSession();
          void client
             .getItemState(contentId)
             .then((result) => {
                if (asking !== epoch.current) return;
                if (result.status === "notFound" || result.status === "unauthenticated") wanted.current = [];
                if (result.status !== "ok") return;
-               rememberCompletion(contentId, Boolean(result.data.completed_at));
+               rememberCompletion(contentId, Boolean(result.data.completed_at), session);
                if (!live.current) return;
                setMarks((previous) => new Map(previous).set(contentId, result.data.completed_at ? "complete" : "incomplete"));
             })

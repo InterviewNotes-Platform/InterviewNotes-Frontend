@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetItemStateAvailability } from "@/components/prepare/reader/itemStateAvailable";
-import { forgetCompletions } from "@/components/track/completionCache";
+import { cachedCompletion, claimCompletions, forgetCompletions } from "@/components/track/completionCache";
 import { CompletionMarksProvider, ITEM_STATE_READ_CAP, ITEM_STATE_READ_CONCURRENCY } from "@/components/track/CompletionMarks";
 import { curriculumOf } from "@/lib/catalog/track";
 import type { CatalogModule, CatalogOutlineEntry, CatalogTrack } from "@/lib/catalog/types";
@@ -242,6 +242,35 @@ describe("requests", () => {
       await settle();
       expect(urls.length).toBeGreaterThan(0);
       expect(urls.every((url) => url.startsWith(`${BASE}/me/prep/`))).toBe(true);
+   });
+});
+
+describe("a session that changes under a read", () => {
+   it("never files a late answer under the next learner", async () => {
+      forgetCompletions();
+      const releases: (() => void)[] = [];
+      let answered = 0;
+      const { view } = await setup({
+         done: ["lesson.alpha"],
+         fetch: (inner) =>
+            (async (input, init) => {
+               if (!String(input).includes("/item-state/")) return inner.fetch(input, init);
+               await new Promise<void>((resolve) => releases.push(resolve));
+               const response = await inner.fetch(input, init);
+               answered += 1;
+               return response;
+            }) as typeof fetch,
+      });
+      await waitFor(() => expect(releases.length).toBeGreaterThan(0));
+      view.unmount();
+      // Another account signs in and its first page claims the cache while the old reads are still out.
+      claimCompletions("token-grace");
+      const sent = releases.length;
+      await act(async () => releases.splice(0).forEach((release) => release()));
+      await waitFor(() => expect(answered).toBe(sent));
+      await settle();
+      expect(cachedCompletion("lesson.alpha")).toBeUndefined();
+      forgetCompletions();
    });
 });
 
