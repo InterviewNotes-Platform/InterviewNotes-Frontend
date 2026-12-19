@@ -824,3 +824,25 @@ test.describe("Track contents drawer (A-5, S6-RDR-4, S6-RDR-7)", () => {
       }
    });
 });
+
+// FE-3 §7.6: the phone's chip above the title; wider screens keep the breadcrumb alone.
+test.describe("place chip", () => {
+   for (const colorScheme of ["light", "dark"] as const) {
+      test(`${colorScheme}: names the Module and chapter at 390px, follows the reading position, and is gone from 768px`, async ({ page }) => {
+         await page.emulateMedia({ colorScheme });
+         await page.setViewportSize({ width: 390, height: 844 });
+         await page.goto(route);
+         const chip = page.locator('[data-slot="place-chip"]');
+         const chapters = HEADINGS.filter(({ level }) => level === 2);
+         await expect(chip).toBeVisible();
+         await expect(chip).toHaveText(new RegExp(`· Module 1 · chapter 1 of ${chapters.length}$`));
+         expect(await overflows(page)).toBe(false);
+         await heading(page, chapters[1].id).evaluate((element) => element.scrollIntoView());
+         await expect(chip).toHaveText(new RegExp(`chapter 2 of ${chapters.length}$`));
+         for (const width of [768, 1440]) {
+            await page.setViewportSize({ width, height: 900 });
+            await expect(chip).toBeHidden();
+         }
+      });
+   }
+});

@@ -11,7 +11,7 @@ import { LessonOutline, type Neighbour } from "@/components/lesson/LessonOutline
 import { LessonReaderFrame } from "@/components/lesson/LessonReaderFrame";
 import "@/components/lesson/lesson-reader.css";
 import { PageContainer } from "@/components/layout/PageContainer";
-import { LessonStepBar } from "@/components/reader/ReadingPosition";
+import { LessonStepBar, PlaceChip } from "@/components/reader/ReadingPosition";
 import { ReaderControls } from "@/components/prepare/reader/ReaderControls";
 import { lessonPosition } from "@/lib/catalog/curriculum";
 import { isLevelChoiceTrack, levelsOf } from "@/lib/catalog/levelChoice";
@@ -19,6 +19,7 @@ import { contentsOf, knowledgeSupport, lessonRelations, prerequisitesOf, type Co
 import { practiceCandidates, practiceRow } from "@/lib/catalog/practiceStep";
 import type { ItemEnrichment, ItemNavigationCore } from "@/lib/catalog/navigation";
 import { catalogEntryHref } from "@/lib/catalog/routes";
+import { trackIdentity } from "@/lib/catalog/trackFamily";
 import type { CatalogItem, CatalogOutlineEntry } from "@/lib/catalog/types";
 import { collectionOfContent } from "@/lib/prep/collections";
 import { questionsOf } from "@/lib/prep/questions";
@@ -157,6 +158,7 @@ export function LessonPage({
                         <LessonBreadcrumb placement={home} position={position} levels={levels?.length} />
                      </div>
                   ) : null}
+                  {home && position ? <PlaceChip entries={contents} track={trackIdentity(home.track.slug).shortLabel ?? home.track.title} module={position.module.index} /> : null}
                   <LessonOpening meta={item} kicker={kicker} counts={counts} />
                   {prepEnabled() ? <ReaderControls key={item.id} contentId={item.id} apiUrl={prepApiUrl()} /> : null}
                   {navigation ? <BuildsOn rows={prerequisites} /> : null}

@@ -6,6 +6,7 @@ import { sessionToken, useStoryClient, type StoryApiProps } from "@/components/p
 import { useSessionGeneration } from "@/hooks/use-session-owner";
 import { cachedCompletion, claimCompletions, completedList, completionLearner, rememberCompletion } from "./completionCache";
 import { subscribeCompletion } from "./completionEvents";
+import { learnerOf } from "./learnerOf";
 import { ModuleOpenContext } from "./ModuleSection";
 
 /** Without the completed list (B1): at most this many per-item reads are in flight at once (P7-T46; the bound F-5 leaves to this task). */
@@ -108,9 +109,11 @@ function MarksStore({ children, skip = null, ...api }: ProviderProps) {
          inFlight.current += 1;
          const asking = epoch.current;
          const learner = completionLearner();
-         void client
-            .getItemState(contentId)
-            .then((result) => {
+         void getAccessToken()
+            .then(async (token) => {
+               // Sent as the learner it is filed under, or not at all: another tab may have signed in.
+               if (!token || learnerOf(token) !== learner) return;
+               const result = await client.getItemState(contentId, token);
                if (asking !== epoch.current) return;
                if (result.status === "notFound" || result.status === "unauthenticated") wanted.current = [];
                if (result.status !== "ok") return;
@@ -118,12 +121,13 @@ function MarksStore({ children, skip = null, ...api }: ProviderProps) {
                if (!live.current) return;
                setMarks((previous) => new Map(previous).set(contentId, result.data.completed_at ? "complete" : "incomplete"));
             })
+            .catch((error) => console.error("Completion mark:", error))
             .finally(() => {
                inFlight.current -= 1;
                if (live.current) pokeDrain();
             });
       }
-   }, [client]);
+   }, [client, getAccessToken]);
 
    useEffect(() => {
       if (availableOn) drain();
@@ -184,15 +188,16 @@ export interface StepProgress {
 
 /**
  * How far these steps are, once every one of them is known; null until then, past the read cap, signed out or with item
- * state off, so a partial count is never shown (FE-3 §10.2.1).
+ * state off, so a partial count is never shown (FE-3 §10.2.1). `first` are read before the rest; `next` follows `ids`.
  */
-export function useStepProgress(ids: readonly string[]): StepProgress | null {
+export function useStepProgress(ids: readonly string[], first?: readonly string[]): StepProgress | null {
    const store = useContext(MarksContext);
    const want = store?.want;
    const generation = store?.generation;
    useEffect(() => {
+      for (const id of first ?? []) want?.(id);
       for (const id of ids) want?.(id);
-   }, [ids, want, generation]);
+   }, [ids, first, want, generation]);
    if (!store || ids.length === 0 || !ids.every((id) => store.marks.has(id))) return null;
    const left = ids.filter((id) => store.marks.get(id) !== "complete");
    return { done: ids.length - left.length, total: ids.length, next: left[0] ?? null };

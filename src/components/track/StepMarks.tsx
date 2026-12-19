@@ -12,9 +12,9 @@ import { useCompletionMark, useStepProgress } from "./CompletionMarks";
 /** The learner's next step on the Track page, so its row can say so. */
 export const CurrentStepContext = createContext<string | null>(null);
 
-/** Marks the learner's next step of the whole Track for the rows below, once every step is known. */
-export function CurrentStep({ trackSteps, children }: { trackSteps: string[]; children: ReactNode }) {
-   return <CurrentStepContext value={useStepProgress(trackSteps)?.next ?? null}>{children}</CurrentStepContext>;
+/** Marks the learner's next step of the whole Track for the rows below, once every step is known. `first` are read first. */
+export function CurrentStep({ trackSteps, first, children }: { trackSteps: string[]; first?: string[]; children: ReactNode }) {
+   return <CurrentStepContext value={useStepProgress(trackSteps, first)?.next ?? null}>{children}</CurrentStepContext>;
 }
 
 /** " · 2 of 5 done", once every step is known. `of` false gives " · 2 done" for a section header. */

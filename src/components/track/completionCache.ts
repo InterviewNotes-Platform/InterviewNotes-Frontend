@@ -39,13 +39,14 @@ const mark = (ids: Set<string>, contentId: string, completed: boolean) => (compl
 export function completedList(client: Pick<PrepClient, "getCompleted">, token: string | null): Promise<CompletedList> {
    claimCompletions(token);
    const learner = owner;
-   if (!learner) return Promise.resolve(null);
+   if (!token || !learner) return Promise.resolve(null);
    if (!list || Date.now() - list.at >= COMPLETION_TTL_MS) {
       const published = new Map<string, boolean>();
       const entry: NonNullable<typeof list> = {
          at: Date.now(),
          published,
-         read: completedIds(client).then((answer) => {
+         // Every page goes as the learner who started it, so a sign-in elsewhere cannot mix two lists.
+         read: completedIds(client, token).then((answer) => {
             if (answer instanceof Set) {
                published.forEach((completed, contentId) => mark(answer, contentId, completed));
                entry.ids = answer;

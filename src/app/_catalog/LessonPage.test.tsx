@@ -153,6 +153,7 @@ describe("a Lesson's orientation", () => {
       const position = screen.getByText("Module 1 of 1 · Lesson 2 of 3");
       expect(position).not.toHaveTextContent(/complet|continue|resume|progress/i);
       expect(position.previousElementSibling).toBe(crumbs);
+      expect(document.querySelector('[data-slot="place-chip"]')).toHaveTextContent(/^Home.* · Module 1( · chapter 1 of \d+)?$/);
       expect(document.querySelector(".lesson-kicker")).toBeNull();
    });
 

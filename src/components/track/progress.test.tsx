@@ -9,8 +9,9 @@ import type { CatalogOutlineEntry, CatalogTrack } from "@/lib/catalog/types";
 import { createPrepClient } from "@/lib/prep/client";
 import { createFakePrepApi } from "@/lib/prep/fakeApi";
 import { CompletionMarksProvider } from "./CompletionMarks";
-import { forgetCompletions } from "./completionCache";
+import { cachedCompletion, forgetCompletions } from "./completionCache";
 import { publishCompletion } from "./completionEvents";
+import { CurrentStep } from "./StepMarks";
 
 vi.mock("next/link", async () => {
    const { createElement } = await import("react");
@@ -106,5 +107,60 @@ describe("Module page current step (FE-3 §6.4)", () => {
       const row = () => screen.getByRole("link", { name: /Title b/ });
       await waitFor(() => expect(row()).toHaveTextContent(/Current\s*Title b.*Current/));
       expect(row().querySelector('[data-state="current"]')).not.toBeNull();
+   });
+});
+
+/** A signed-in learner against a backend without the completed list, so each step is read on its own. */
+function perItem() {
+   const api = createFakePrepApi({ continuity: true, completedList: false });
+   const reads = () => api.requests.map(({ path }) => path.replace("/item-state/", "")).filter((path) => /^(lesson|problem)\./.test(path));
+   return { api, reads, token: api.signIn("ada") };
+}
+
+describe("per-item fallback on a Module page (§10.2.1)", () => {
+   it("asks for the Module's own steps before the rest of the Track, and still finds the next step in Track order", async () => {
+      const { api, reads, token } = perItem();
+      render(
+         <CompletionMarksProvider apiUrl={BASE} getAccessToken={async () => token} fetch={api.fetch}>
+            <CurrentStep trackSteps={["lesson.a", "lesson.b", "problem.p", "lesson.c"]} first={["lesson.c"]}>
+               <span />
+            </CurrentStep>
+         </CompletionMarksProvider>
+      );
+      await waitFor(() => expect(reads()).toHaveLength(4));
+      expect(reads()).toEqual(["lesson.c", "lesson.a", "lesson.b", "problem.p"]);
+   });
+
+   it("marks a later Module within the 60-read budget", async () => {
+      const { api, reads, token } = perItem();
+      const long = track("t");
+      long.modules[0].items = Array.from({ length: 70 }, (_, n) => entry(`lesson.early${n}`));
+      render(
+         <CompletionMarksProvider apiUrl={BASE} getAccessToken={async () => token} fetch={api.fetch}>
+            <ModuleView track={long} index={1} summaries={null} />
+         </CompletionMarksProvider>
+      );
+      await waitFor(() => expect(reads()).toHaveLength(60));
+      expect(reads().slice(0, 2)).toEqual(["lesson.b", "problem.p"]);
+      expect(screen.getByRole("link", { name: /Title b/ }).querySelector('[data-state="incomplete"]')).not.toBeNull();
+   });
+
+   it("sends no read once another account is signed in, and files nothing", async () => {
+      const { api, reads, token } = perItem();
+      let session = token;
+      const other = api.signIn("grace");
+      const switching = (async (input, init) => {
+         // The sign-in elsewhere lands after this page has bound its reads to ada.
+         if (String(input).includes("/item-state/completed")) session = other;
+         return api.fetch(input, init);
+      }) as typeof fetch;
+      render(
+         <CompletionMarksProvider apiUrl={BASE} getAccessToken={async () => session} fetch={switching}>
+            <ModuleView track={track("t")} index={1} summaries={null} />
+         </CompletionMarksProvider>
+      );
+      await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 50))));
+      expect(reads()).toEqual([]);
+      expect(cachedCompletion("lesson.b")).toBeUndefined();
    });
 });

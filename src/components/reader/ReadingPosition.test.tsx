@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { LessonStepBar } from "./ReadingPosition";
+import { LessonStepBar, PlaceChip } from "./ReadingPosition";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/lessons/a", useRouter: () => ({ push: vi.fn() }) }));
 
@@ -30,5 +30,20 @@ describe("LessonStepBar", () => {
    it("is absent with nowhere to go", () => {
       const { container } = render(<LessonStepBar entries={[]} previous={null} next={null} />);
       expect(container).toBeEmptyDOMElement();
+   });
+});
+
+describe("PlaceChip (FE-3 §7.6)", () => {
+   const chip = () => document.querySelector('[data-slot="place-chip"]')!;
+
+   it("names the Track, the Module and the chapter being read, the first one above its heading", () => {
+      render(<PlaceChip entries={[...CONTENTS, { id: "two", level: 2, text: "Two" }]} track="GenAI" module={3} />);
+      expect(chip()).toHaveTextContent("GenAI · Module 3 · chapter 1 of 2");
+      expect(chip()).toHaveClass("md:hidden");
+   });
+
+   it("names no chapter for a Lesson without any", () => {
+      render(<PlaceChip entries={[]} track="GenAI" module={1} />);
+      expect(chip().textContent).toBe("GenAI · Module 1");
    });
 });

@@ -81,6 +81,18 @@ export function ChapterBar({ entries, className }: { entries: readonly ContentsE
    );
 }
 
+/** The phone's chip above the title (§7.6): the Track, the Module and the chapter being read. */
+export function PlaceChip({ entries, track, module }: { entries: readonly ContentsEntry[]; track: string; module: number }) {
+   const { chapters, current } = useReadingPosition(entries);
+   const chapter = chapters.length > 0 ? ` · chapter ${Math.max(current, 1)} of ${chapters.length}` : "";
+   return (
+      <p data-slot="place-chip" className="m-0 mb-4 inline-block rounded-full bg-[var(--track-tint,var(--muted))] px-3 py-1 text-xs font-semibold text-[var(--track-ink,var(--foreground))] md:hidden">
+         {track} · Module {module}
+         {chapter}
+      </p>
+   );
+}
+
 const ROUND = "flex size-11 shrink-0 items-center justify-center rounded-full border border-border text-foreground no-underline transition-micro hover:bg-muted";
 const NEXT =
    "flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-md bg-[var(--primary-text)] px-4 text-body font-semibold text-[var(--reader-on-brand)] no-underline";

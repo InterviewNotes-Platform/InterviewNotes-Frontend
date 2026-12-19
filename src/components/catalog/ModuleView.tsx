@@ -95,7 +95,8 @@ export function ModuleView({ track, index, summaries }: { track: CatalogTrack; i
             <DoneCount ids={ids(rows)} of />
          </p>
          <h1 className="m-0 mt-2 mb-6 text-title text-balance wrap-anywhere font-[family-name:var(--font-reader-serif)]">{moduleOfPage.title}</h1>
-         <CurrentStep trackSteps={trackSteps}>
+         {/* This Module is read first (§10.2.1). */}
+         <CurrentStep trackSteps={trackSteps} first={ids(rows)}>
             <div className="flex flex-col gap-4">
                <ModulePart label="Lessons" memoryKey={`${memory}/lessons`} defaultOpen detail={<>{plural(lessons.length, "Lesson")}<DoneCount ids={ids(lessons)} /></>}>
                   <Rows rows={lessons} summaries={summaries} />

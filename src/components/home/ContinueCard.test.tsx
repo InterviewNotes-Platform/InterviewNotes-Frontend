@@ -58,7 +58,8 @@ describe("ContinueCard", () => {
       const bar = await screen.findByRole("progressbar", { name: "Track progress" });
       expect(bar).toHaveAttribute("aria-valuetext", "0 of 1 steps completed");
       expect(card()).toHaveTextContent("0 of 1");
-      expect(api.getCompleted.mock.calls).toEqual([[{ limit: 100, offset: 0 }], [{ limit: 100, offset: 1 }]]);
+      // Both pages are sent as the learner who started the read.
+      expect(api.getCompleted.mock.calls).toEqual([[{ limit: 100, offset: 0 }, "token-learner"], [{ limit: 100, offset: 1 }, "token-learner"]]);
    });
 
    it("says a finished Track is complete and links to it", async () => {
