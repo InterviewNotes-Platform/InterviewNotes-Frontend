@@ -10,18 +10,19 @@ const indexReads = (urls: string[]) => urls.filter((url) => new URL(url).pathnam
 test.use({ baseURL: READER_ORIGIN });
 
 /** The learner's recent list, answered for this page only, so tests running beside this one cannot change it. */
-const visited = (page: Page, ids: string[]) =>
-   page.route(`${ITEM_API_ORIGIN}/me/prep/item-state/recent**`, (route) =>
-      route.fulfill({
-         headers: { "access-control-allow-origin": "*" },
-         json: {
-            items: ids.map((id) => ({ content_id: id, completed_at: null, last_visited_at: "2026-01-02T00:00:00Z", bookmarked_at: null, note: null, version: 1 })),
-            total: ids.length,
-            limit: 5,
-            offset: 0,
-         },
-      })
-   );
+const list = (ids: string[], completedAt: string | null) => ({
+   headers: { "access-control-allow-origin": "*" },
+   json: {
+      items: ids.map((id) => ({ content_id: id, completed_at: completedAt, last_visited_at: "2026-01-02T00:00:00Z", bookmarked_at: null, note: null, version: 1 })),
+      total: ids.length,
+      limit: 100,
+      offset: 0,
+   },
+});
+const visited = async (page: Page, ids: string[], completed: string[] = []) => {
+   await page.route(`${ITEM_API_ORIGIN}/me/prep/item-state/recent**`, (route) => route.fulfill(list(ids, null)));
+   await page.route(`${ITEM_API_ORIGIN}/me/prep/item-state/completed**`, (route) => route.fulfill(list(completed, "2026-01-02T00:00:00Z")));
+};
 
 test.describe("signed in", () => {
    test.use({ identity: "unentitled" });
@@ -33,7 +34,7 @@ test.describe("signed in", () => {
          await page.goto("/");
          await expect(card(page).getByRole("heading", { name: LESSON.title })).toBeVisible();
          await expect(card(page).getByRole("link", { name: "Continue reading" })).toHaveAttribute("href", canonical(LESSON.id));
-         await expect(page.getByRole("progressbar")).toHaveCount(0);
+         await expect(card(page).getByRole("progressbar", { name: "Track progress" })).toHaveAttribute("aria-valuetext", /^0 of \d+ steps completed$/);
          const hero = (await page.locator("section[aria-labelledby='home-heading']").boundingBox())!;
          const own = (await card(page).boundingBox())!;
          expect(own.y).toBeGreaterThanOrEqual(hero.y + hero.height - 1);

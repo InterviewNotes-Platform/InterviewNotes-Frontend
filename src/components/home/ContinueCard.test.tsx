@@ -4,7 +4,7 @@ import { forgetItemStateAvailability } from "@/components/prepare/reader/itemSta
 import { ContinueCard } from "./ContinueCard";
 
 const auth = vi.hoisted(() => ({ user: null as { email: string } | null }));
-const api = vi.hoisted(() => ({ getFeatures: vi.fn(), getRecent: vi.fn(), getItemState: vi.fn(), loadSearchIndex: vi.fn() }));
+const api = vi.hoisted(() => ({ getFeatures: vi.fn(), getRecent: vi.fn(), getItemState: vi.fn(), getCompleted: vi.fn(), loadSearchIndex: vi.fn() }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ ...auth, loading: false }) }));
 vi.mock("@/lib/prep/client", () => ({ createPrepClient: () => api }));
 vi.mock("@/lib/search/indexClient", () => ({ loadSearchIndex: api.loadSearchIndex }));
@@ -17,6 +17,7 @@ beforeEach(() => {
    auth.user = { email: "learner@example.test" };
    api.getFeatures.mockResolvedValue({ status: "ok", data: { item_state_available: true } });
    api.getRecent.mockResolvedValue({ status: "ok", data: { items: [item], total: 1, limit: 5, offset: 0 } });
+   api.getCompleted.mockResolvedValue({ status: "notFound" });
    api.loadSearchIndex.mockResolvedValue({
       items: [
          {
@@ -43,6 +44,26 @@ describe("ContinueCard", () => {
       expect(screen.getByRole("link", { name: "Continue practising" })).toHaveAttribute("href", "/problems/p");
       expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
       expect(api.getRecent).toHaveBeenCalledWith({ limit: 5 });
+   });
+
+   it("shows the Track's progress once the completed list is read, page by page", async () => {
+      const page = (ids: string[]) => ({ status: "ok", data: { items: ids.map((content_id) => ({ ...item, content_id })), total: 2, limit: 100, offset: 0 } });
+      api.getCompleted.mockResolvedValueOnce(page(["lesson.elsewhere"])).mockResolvedValueOnce(page(["problem.other"]));
+      render(<ContinueCard apiUrl="http://api.test" />);
+      const bar = await screen.findByRole("progressbar", { name: "Track progress" });
+      expect(bar).toHaveAttribute("aria-valuetext", "0 of 1 steps completed");
+      expect(card()).toHaveTextContent("0 of 1");
+      expect(api.getCompleted.mock.calls).toEqual([[{ limit: 100, offset: 0 }], [{ limit: 100, offset: 1 }]]);
+   });
+
+   it("says a finished Track is complete and links to it", async () => {
+      api.getRecent.mockResolvedValue({ status: "ok", data: { items: [{ ...item, completed_at: "2026-01-01T00:00:00Z" }], total: 1, limit: 5, offset: 0 } });
+      api.getCompleted.mockResolvedValue({ status: "ok", data: { items: [item], total: 1, limit: 100, offset: 0 } });
+      render(<ContinueCard apiUrl="http://api.test" />);
+      expect(await screen.findByRole("heading", { name: "GenAI System Design" })).toBeInTheDocument();
+      expect(card()).toHaveTextContent("Track complete");
+      expect(screen.getByRole("link", { name: "Open the Track" })).toHaveAttribute("href", "/tracks/genai-system-design");
+      expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
    });
 
    it("renders and reads nothing for a signed-out visitor", () => {
