@@ -12,6 +12,23 @@ vi.mock("next/link", async () => {
    return { default: ({ prefetch, ...props }: React.ComponentProps<"a"> & { prefetch?: boolean }) => createElement("a", { "data-prefetch": String(prefetch), ...props }) };
 });
 
+type Listener = (event: string, session: { user: { id: string } } | null) => void;
+const learner = vi.hoisted(() => ({ client: null as null | { getRecent: () => Promise<unknown> }, listeners: new Set<Listener>() }));
+vi.mock("@/lib/prep-flag", () => ({ prepEnabled: () => true, prepApiUrl: () => "https://api.example.test" }));
+vi.mock("@/components/prepare/stories/useStoryClient", () => ({ useStoryClient: () => learner.client }));
+vi.mock("@/components/prepare/reader/itemStateAvailable", () => ({ itemStateAvailable: async () => true }));
+vi.mock("@/lib/supabase/client", () => ({
+   createClient: () => ({
+      auth: {
+         onAuthStateChange: (listener: Listener) => {
+            learner.listeners.add(listener);
+            return { data: { subscription: { unsubscribe: () => learner.listeners.delete(listener) } } };
+         },
+      },
+   }),
+}));
+const signedInAs = (id: string | null) => act(() => learner.listeners.forEach((listener) => listener("SIGNED_IN", id ? { user: { id } } : null)));
+
 const row = (id: string, title: string, over: Partial<SearchRow> = {}): SearchRow => {
    const [type, slug] = id.split(".");
    return { content_id: id, type: type as SearchRow["type"], slug, title, summary: "", tags: [], access: "free", href: `/${type}s/${slug}`, placements: [], ...over };
@@ -46,6 +63,7 @@ beforeEach(() => {
    fetchIndex.mockReset().mockImplementation(async () => json(INDEX));
    vi.stubGlobal("fetch", fetchIndex);
    forgetSearchIndex();
+   learner.client = null;
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -76,6 +94,48 @@ describe("search palette", () => {
       await screen.findByRole("listbox");
       expect(fetchIndex).toHaveBeenCalledTimes(1);
       expect(fetchIndex).toHaveBeenCalledWith("/api/search-index");
+   });
+
+   it("stays usable when ⌘K is pressed again while it is open", async () => {
+      await open();
+      const close = screen.getByRole("button", { name: "Close" });
+      close.focus();
+      fireEvent.keyDown(close, { key: "k", metaKey: true });
+      expect(screen.getByRole("dialog").closest("[inert]")).toBeNull();
+      press("Escape");
+      await waitFor(() => expect(screen.queryByRole("combobox")).not.toBeInTheDocument());
+      expect(document.querySelector("[inert]")).toBeNull();
+   });
+
+   it("closes when the page under it changes, however it was left", async () => {
+      const view = render(<SearchEntry />);
+      fireEvent.click(trigger());
+      await screen.findByRole("listbox");
+      nav.pathname = "/lessons/cache";
+      view.rerender(<SearchEntry />);
+      await waitFor(() => expect(screen.queryByRole("combobox")).not.toBeInTheDocument());
+      expect(document.querySelector("[inert]")).toBeNull();
+   });
+
+   it("takes recent visits down when the session ends in another tab", async () => {
+      const getRecent = vi.fn().mockResolvedValue({ status: "ok", data: { items: [{ content_id: "lesson.other" }] } });
+      learner.client = { getRecent };
+      await open();
+      signedInAs("ada");
+      expect(await screen.findByText("Recently visited")).toBeInTheDocument();
+
+      getRecent.mockResolvedValue({ status: "unauthenticated" });
+      signedInAs(null);
+      expect(screen.queryByText("Recently visited")).not.toBeInTheDocument();
+      expect(screen.queryByRole("option", { name: /Other topic/ })).not.toBeInTheDocument();
+   });
+
+   it("leaves an input method's Enter to the input method", async () => {
+      await open();
+      type("cache");
+      fireEvent.keyDown(input(), { key: "Enter", isComposing: true });
+      expect(nav.push).not.toHaveBeenCalled();
+      expect(input()).toBeInTheDocument();
    });
 
    it("leaves ⌘K alone inside a field", () => {

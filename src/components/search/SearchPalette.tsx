@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { homePlacement } from "@/lib/catalog/curriculum";
 import { trackIdentity } from "@/lib/catalog/trackFamily";
 import { mayLeave } from "@/lib/leave-guard";
+import { useSessionGeneration } from "@/hooks/use-session-owner";
 import { prepApiUrl, prepEnabled } from "@/lib/prep-flag";
 import { loadSearchIndex } from "@/lib/search/indexClient";
 import { highlight, searchRows } from "@/lib/search/match";
@@ -59,25 +60,29 @@ function contextTrack(pathname: string, index: SearchIndex): string | null {
    return row ? (homePlacement(row.placements)?.track_slug ?? null) : null;
 }
 
+const NONE: string[] = [];
+
 /** The signed-in learner's recently visited items; empty when signed out or item state is off. */
 function useRecent(): string[] {
    const apiUrl = prepEnabled() ? prepApiUrl() : null;
    const client = useStoryClient({ apiUrl });
-   const [recent, setRecent] = useState<string[]>([]);
+   // Kept with the session it was read for, so a sign-out in another tab takes the list down.
+   const generation = useSessionGeneration();
+   const [recent, setRecent] = useState<{ generation: number; ids: string[] }>({ generation: 0, ids: [] });
    useEffect(() => {
       if (!client || !apiUrl) return;
       let live = true;
       void itemStateAvailable(apiUrl, client)
          .then(async (on) => (on ? client.getRecent({ limit: RECENT_LIMIT }) : null))
          .then((result) => {
-            if (live && result?.status === "ok") setRecent(result.data.items.map(({ content_id }) => content_id));
+            if (live && result?.status === "ok") setRecent({ generation, ids: result.data.items.map(({ content_id }) => content_id) });
          })
          .catch((error) => console.error("search: could not read recent visits:", error));
       return () => {
          live = false;
       };
-   }, [client, apiUrl]);
-   return recent;
+   }, [client, apiUrl, generation]);
+   return recent.generation === generation ? recent.ids : NONE;
 }
 
 const rowOption = (row: SearchRow): Option => ({ key: row.content_id, href: row.href, row, title: row.title });
@@ -161,7 +166,8 @@ function Palette({ close }: { close: () => void }) {
    }
 
    function onKeyDown(event: KeyboardEvent) {
-      if (options.length === 0) return;
+      // An input method's own Enter and arrows choose characters, not results.
+      if (event.nativeEvent.isComposing || options.length === 0) return;
       const move = { ArrowDown: (active + 1) % options.length, ArrowUp: active <= 0 ? options.length - 1 : active - 1, Home: 0, End: options.length - 1 }[event.key];
       if (move !== undefined) {
          event.preventDefault();

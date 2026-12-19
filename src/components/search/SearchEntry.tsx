@@ -1,6 +1,7 @@
 "use client";
 
 import { Search } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { inertPage } from "@/lib/inertPage";
@@ -31,11 +32,22 @@ export function SearchEntry() {
       setOpen(next);
    }, []);
    const show = useCallback(() => {
-      if (!releasePage.current) opener.current = document.activeElement;
+      // Already open: running again would make the dialog's own portal inert.
+      if (releasePage.current) return;
+      opener.current = document.activeElement;
       setUsed(true);
       changeOpen(true);
    }, [changeOpen]);
    useEffect(() => () => releasePage.current?.(), []);
+
+   // However the page was left (a leave guard navigates without the result's own handler), the palette does not follow.
+   const pathname = usePathname();
+   const at = useRef(pathname);
+   useEffect(() => {
+      if (at.current === pathname) return;
+      at.current = pathname;
+      changeOpen(false);
+   }, [pathname, changeOpen]);
 
    useEffect(() => {
       const onKey = (event: KeyboardEvent) => {
