@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QuestionPicker, type CatalogLoad } from "@/components/prepare/picker/QuestionPicker";
+import { cachedCompletion, claimCompletions, completionLearner, rememberCompletion } from "@/components/track/completionCache";
 import { createPrepClient } from "@/lib/prep/client";
 import { createFakePrepApi } from "@/lib/prep/fakeApi";
 import { SLOW_NOTICE_MS } from "./messages";
@@ -333,8 +334,12 @@ describe("delete all", () => {
         expect(dialog()).toBeInTheDocument();
         expect(gate.pending()).toBe(1);
 
+        claimCompletions(token);
+        rememberCompletion("lesson.alpha", true, completionLearner());
         await gate.release();
         await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+        // Delete all takes this tab's completions with it.
+        expect(cachedCompletion("lesson.alpha")).toBeUndefined();
         expect(screen.getByText("The server confirmed the deletion: 2 answers, 1 story, 0 links and your target level deleted.")).toBeInTheDocument();
         expect(writes("/delete-all").map(({ body }) => body)).toEqual([{ confirm: "delete-all" }]);
         expect(trigger()).toHaveFocus();

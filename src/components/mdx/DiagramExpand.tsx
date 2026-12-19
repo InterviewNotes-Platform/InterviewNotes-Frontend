@@ -8,7 +8,7 @@ import { showDiagram, zoomStep } from "./diagram-svg";
 import { viewerReturn } from "./diagramLoad";
 
 interface DiagramExpandProps {
-   /** Inline controls shown in the same footer row, before Expand. */
+   /** Inline controls shown in the same header row, before Expand. */
    controls?: ReactNode;
    /** Accessible name of the diagram: text alternative, else caption, else "Diagram". */
    name: string;
@@ -33,7 +33,7 @@ function sizeDrawing(container: HTMLElement | null, zoom: number) {
 }
 
 /**
- * S-DGM-6 / S-DGM-7: an "Expand diagram" button in the figure footer, on every reading-mode diagram, and the
+ * S-DGM-6 / S-DGM-7: an "Expand diagram" button in the figure header, on every reading-mode diagram, and the
  * modal dialog it opens. The dialog is Radix's (as `sheet.tsx`): focus trap, Escape, backdrop, scroll lock, hidden
  * background and focus return to the trigger all come from it, and the page behind is made inert for as long as it
  * is open. The button stays while the dialog is open.
@@ -84,11 +84,12 @@ export function DiagramExpand({ controls, name, caption, captionId, draw, render
 
    return (
       <Dialog.Root open={open} onOpenChange={changeOpen}>
-         <div className="mt-3 flex flex-wrap items-center gap-2">
+         <div className="flex flex-wrap items-center gap-1 px-3 py-2 sm:justify-end sm:border-b sm:border-border">
             {controls}
             <Dialog.Trigger asChild>
-               <Button ref={trigger} variant="outline" size="sm" aria-describedby={captionId}>
-                  Expand diagram
+               <Button ref={trigger} variant="outline" size="sm" className="h-11 min-w-11 lg:h-9 lg:min-w-9" aria-label="Expand diagram" aria-describedby={captionId}>
+                  {/* A CSS mask, so the drawing stays the figure's only svg. */}
+                  <span aria-hidden="true" className="expand-icon" />
                </Button>
             </Dialog.Trigger>
          </div>

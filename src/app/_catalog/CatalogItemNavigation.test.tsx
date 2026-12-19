@@ -8,7 +8,7 @@ const { getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack, 
    getCatalogTrack: vi.fn(),
    listCatalogItems: vi.fn(),
 }));
-vi.mock("@/lib/catalog/client", () => ({ getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack, listCatalogItems }));
+vi.mock("@/lib/catalog/client", () => ({ getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack, listCatalogItems, listCatalogTracks: () => Promise.resolve({ status: "ok", data: { tracks: [] } }) }));
 vi.mock("next/navigation", () => ({
    notFound: () => {
       throw new Error("NEXT_NOT_FOUND");
@@ -19,7 +19,7 @@ vi.mock("@/components/mdx/Mermaid", () => ({ Mermaid: () => null }));
 import TrackPage from "../tracks/[slug]/page";
 import { CatalogItemPage } from "./CatalogItemPage";
 
-const MODULE_LOCATION = "/tracks/home#m1";
+const MODULE_LOCATION = "/tracks/home/modules/m1";
 const CANONICAL = /^\/(lessons|problems|knowledge|tracks)\/[a-z0-9]+(-[a-z0-9]+)*$/;
 const TRACKS_INDEX = "/tracks"; // the Tracks crumb: the /tracks page (P8 spec §5), the one non-item link a Lesson carries
 const entry = (id: string, over = {}) => {
@@ -196,11 +196,9 @@ describe("Track page outline", () => {
       render(await TrackPage(params));
       expect(screen.getByRole("heading", { level: 1, name: "Home Track" })).toBeInTheDocument();
       const outline = within(screen.getByRole("navigation", { name: "Home Track outline" }));
-      expect(outline.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
-         "Module 1 First Module 2 lessons · 1 practice problem",
-         "Module 2 Second Module 1 lesson",
-      ]);
-      expect(outline.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
+      expect(outline.getAllByRole("group").map((column) => column.querySelector("h2")!.textContent)).toEqual(["First Module", "Second Module"]);
+      expect(outline.getAllByRole("group")[0]).toHaveTextContent("2 Lessons · 1 Problem");
+      expect(outline.getAllByRole("listitem").map((row) => within(row).getByRole("link").getAttribute("href"))).toEqual([
          "/lessons/before",
          "/lessons/item",
          "/problems/after",
@@ -211,18 +209,19 @@ describe("Track page outline", () => {
 
    it("starts at the first Lesson of the first module", async () => {
       render(await TrackPage(params));
-      expect(screen.getByRole("link", { name: "Start with Title before" })).toHaveAttribute("href", "/lessons/before");
+      expect(screen.getByRole("link", { name: "Start the Track" })).toHaveAttribute("href", "/lessons/before");
    });
 
-   it("loads no item bodies and no per-reader relationships, only the one Lesson list for summaries", async () => {
+   it("loads no item bodies, no per-reader relationships and no Lesson list", async () => {
       render(await TrackPage(params));
       expect(getCatalogItem).not.toHaveBeenCalled();
       expect(getCatalogRelated).not.toHaveBeenCalled();
-      expect(listCatalogItems).toHaveBeenCalledExactlyOnceWith({ type: "lesson", track: "home", limit: 100, cursor: undefined });
+      expect(listCatalogItems).not.toHaveBeenCalled();
    });
 
    it("marks no current item on the Track's own page", async () => {
       render(await TrackPage(params));
-      expect(document.querySelector("[aria-current]")).toBeNull();
+      // The phone section bar outside <main> marks the Tracks section, not an item.
+      expect(screen.getByRole("main").querySelector("[aria-current]")).toBeNull();
    });
 });

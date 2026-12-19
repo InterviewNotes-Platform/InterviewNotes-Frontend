@@ -543,6 +543,28 @@
 [data-reader] .reader-rail a[aria-current="page"] { background: var(--reader-brand-soft); border-color: var(--primary-text); color: var(--foreground); }
 
 /* Rail 76 px, sidebar 272 px: open on a click, or by default on the Lesson from 1440 px ("auto"). */
+/* The Track panel carries its family: the current entry takes the family tint (FE-3 §7.2). */
+[data-reader] .reader-rail [data-track] a[aria-current="page"] { background: var(--track-tint); border-color: var(--track-mark); }
+@media (min-width: 768px) {
+  html[data-reader-focus] [data-track-tabs] { display: none; }
+}
+/* On this page replaces the Lesson's opening contents and docked bar from 1280 px (FE-3 §7.4). */
+@media (min-width: 1280px) {
+  [data-reader][data-reader-toc] [data-lesson-reader] :is(.lesson-contents, .lesson-dock) { display: none; }
+}
+/* The phone reader: the chapter bar and the bottom step bar stand in for the docked section bar (FE-3 §7.6). */
+@media (max-width: 767px) {
+  [data-reader][data-reader-layout="columns"] [data-lesson-reader] .lesson-dock { display: none; }
+  [data-reader][data-reader-layout="columns"]:has([data-step-bar]) { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+  [data-reader][data-reader-layout="columns"] [data-lesson-reader] [data-catalog-body] :is(h2, h3)[id] { scroll-margin-top: 128px; }
+}
+[data-step-bar] { height: calc(72px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); }
+/* A Lesson's title page reads from the left edge of its column (FE-3 §7.3). */
+[data-reader][data-reader-layout="columns"] [data-lesson-reader] :is(.lesson-opening, .lesson-orientation, .lesson-kicker) { text-align: left; justify-content: flex-start; }
+[data-reader][data-reader-layout="columns"] [data-lesson-reader] .lesson-standfirst { margin-inline: 0; }
+[data-reader][data-reader-layout="columns"] [data-lesson-reader] .lesson-meta { justify-content: flex-start; }
+[data-reader][data-reader-layout="columns"] [data-lesson-reader] .lesson-orientation [aria-label="Breadcrumb"] ol { justify-content: flex-start; }
+[data-reader][data-reader-layout="columns"] [data-lesson-reader] .lesson-kicker::before { display: none; }
 [data-reader] .reader-sidebar { display: none; }
 [data-reader][data-reader-sidebar-state="open"] { --reader-rail-width: var(--reader-sidebar-width); }
 [data-reader][data-reader-sidebar-state="open"] .reader-sidebar { display: block; }
@@ -551,6 +573,11 @@
   [data-reader][data-reader-sidebar-state="auto"] { --reader-rail-width: var(--reader-sidebar-width); }
   [data-reader][data-reader-sidebar-state="auto"] .reader-sidebar { display: block; }
   [data-reader][data-reader-sidebar-state="auto"] [data-reader-rail-icon] { display: none; }
+}
+@media (min-width: 1280px) {
+  [data-reader][data-reader-layout="columns"][data-reader-sidebar-state="auto"] { --reader-rail-width: var(--reader-sidebar-width); }
+  [data-reader][data-reader-layout="columns"][data-reader-sidebar-state="auto"] .reader-sidebar { display: block; }
+  [data-reader][data-reader-layout="columns"][data-reader-sidebar-state="auto"] [data-reader-rail-icon] { display: none; }
 }
 
 /* Faces inside <main data-home> only (P8-D-073): Inter for text, the reader's system serif (P8-D-071) for h1-h3, and the
@@ -997,4 +1024,37 @@ html:has([data-reveal]) {
 .scrollbar-thin::-webkit-scrollbar {
   width: 8px;
   height: 8px;
+}
+/* The Track pages' phone section bar (FE-3 §8.4) never covers the end of the page. */
+@media (max-width: 767px) {
+  body:has([data-bottom-tabs]) { padding-bottom: calc(65px + env(safe-area-inset-bottom)); } /* 64px tabs and the top border */
+}
+
+/* Reading diagrams are numbered in page order (FE-3 §8.2): the header reads "Figure 1 · caption", or "Figure 1" alone. */
+main {
+  counter-reset: diagram;
+}
+
+[data-figure-title]::before {
+  counter-increment: diagram;
+  content: "Figure " counter(diagram);
+}
+
+[data-figure-title]:not(:empty)::before {
+  content: "Figure " counter(diagram) "\00a0\00b7\00a0";
+}
+
+/* The figure header's Expand mark: four corners, drawn in the button's text colour. */
+.expand-icon {
+  width: 1rem;
+  height: 1rem;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+@media (forced-colors: active) {
+  .expand-icon {
+    background: ButtonText;
+    forced-color-adjust: none;
+  }
 }

@@ -1,12 +1,13 @@
 import AxeBuilder from "@axe-core/playwright";
 import { canonical, eachStage, expect, test } from "./harness";
 
-// One page of each P3 reading shape: a Lesson with code and diagrams, a Lesson with Next and Practice, a Track, a Problem placed in a Track.
+// One page of each P3 reading shape: a Lesson with code and diagrams, a Lesson with Next and Practice, a Track, a Problem placed in a Track, a Module.
 const PAGES = [
    { path: canonical("lesson.p3-technical"), ready: "figure svg" },
    { path: canonical("lesson.p3-prac-lesson"), ready: "h1" },
    { path: canonical("track.p3-sequence"), ready: "h1" },
    { path: canonical("problem.p3-seq-check"), ready: "h1" },
+   { path: `${canonical("track.p2-t4-curriculum")}/modules/foundations`, ready: "h1" },
 ];
 // P4: the fixture Problems that carry a spine, as a signed-out reader (withheld indications, generic link phrases), and the one with the most premium material as an entitled reader.
 const P4_PAGES = [

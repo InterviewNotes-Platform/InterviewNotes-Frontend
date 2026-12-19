@@ -1,17 +1,20 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
-import { CheckCircle2 } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { itemStateAvailable } from "@/components/prepare/reader/itemStateAvailable";
-import { useStoryClient, type StoryApiProps } from "@/components/prepare/stories/useStoryClient";
+import { sessionToken, useStoryClient, type StoryApiProps } from "@/components/prepare/stories/useStoryClient";
+import { useSessionGeneration } from "@/hooks/use-session-owner";
+import { cachedCompletion, claimCompletions, completedList, completionLearner, rememberCompletion } from "./completionCache";
 import { subscribeCompletion } from "./completionEvents";
 import { ModuleOpenContext } from "./ModuleSection";
 
-/** At most this many per-item reads are in flight at once (P7-T46; the bound F-5 leaves to this task). */
+/** Without the completed list (B1): at most this many per-item reads are in flight at once (P7-T46; the bound F-5 leaves to this task). */
 export const ITEM_STATE_READ_CONCURRENCY = 4;
+/** At most this many per-item reads for one page view (FE-3 §10.2.1); rows past it show no mark. */
+export const ITEM_STATE_READ_CAP = 60;
 
 type Marks = ReadonlyMap<string, "complete" | "incomplete">;
-type Store = { marks: Marks; want: (contentId: string) => void };
+type Store = { marks: Marks; want: (contentId: string) => void; generation: number };
 
 const MarksContext = createContext<Store | null>(null);
 
@@ -41,9 +44,31 @@ function MarksStore({ children, skip = null, ...api }: ProviderProps) {
    const wanted = useRef<string[]>([]);
    const asked = useRef(new Set<string>());
    const inFlight = useRef(0);
+   const reads = useRef(0);
    const live = useRef(true);
    const available = useRef<Promise<boolean> | null>(null);
-   const { apiUrl } = api;
+   // The learner's completed list where it is served: it answers every row, and no item is read on its own.
+   const listed = useRef<ReadonlySet<string> | null>(null);
+   const { apiUrl, getAccessToken = sessionToken } = api;
+
+   // A sign-out or another user, in this tab or another, takes every mark down and asks again as whoever is there now.
+   const generation = useSessionGeneration();
+   const [shown, setShown] = useState(generation);
+   if (shown !== generation) {
+      setShown(generation);
+      setMarks(new Map());
+      setAvailableOn(false);
+   }
+   const epoch = useRef(generation);
+   // Before the rows' own effects ask again.
+   useLayoutEffect(() => {
+      epoch.current = generation;
+      asked.current.clear();
+      wanted.current = [];
+      reads.current = 0;
+      available.current = null;
+      listed.current = null;
+   }, [generation]);
 
    useEffect(() => {
       live.current = true;
@@ -64,15 +89,33 @@ function MarksStore({ children, skip = null, ...api }: ProviderProps) {
    );
 
    const drain = useCallback(() => {
+      const list = listed.current;
+      if (list) {
+         const ids = wanted.current.splice(0);
+         if (ids.length) setMarks((previous) => new Map([...previous, ...ids.map((id) => [id, list.has(id) ? "complete" : "incomplete"] as const)]));
+         return;
+      }
       // Once the page is left, reads already in flight finish but none is started.
       while (client && live.current && inFlight.current < ITEM_STATE_READ_CONCURRENCY && wanted.current.length > 0) {
          const contentId = wanted.current.shift()!;
+         const known = cachedCompletion(contentId);
+         if (known !== undefined) {
+            setMarks((previous) => new Map(previous).set(contentId, known ? "complete" : "incomplete"));
+            continue;
+         }
+         if (reads.current >= ITEM_STATE_READ_CAP) continue;
+         reads.current += 1;
          inFlight.current += 1;
+         const asking = epoch.current;
+         const learner = completionLearner();
          void client
             .getItemState(contentId)
             .then((result) => {
+               if (asking !== epoch.current) return;
                if (result.status === "notFound" || result.status === "unauthenticated") wanted.current = [];
-               if (result.status !== "ok" || !live.current) return;
+               if (result.status !== "ok") return;
+               rememberCompletion(contentId, Boolean(result.data.completed_at), learner);
+               if (!live.current) return;
                setMarks((previous) => new Map(previous).set(contentId, result.data.completed_at ? "complete" : "incomplete"));
             })
             .finally(() => {
@@ -90,18 +133,28 @@ function MarksStore({ children, skip = null, ...api }: ProviderProps) {
          if (!client || !apiUrl || !readable(contentId) || contentId === skip || asked.current.has(contentId)) return;
          asked.current.add(contentId);
          wanted.current.push(contentId);
-         available.current ??= itemStateAvailable(apiUrl, client);
+         const asking = epoch.current;
+         available.current ??= itemStateAvailable(apiUrl, client).then(async (on) => {
+            const token = await getAccessToken();
+            if (asking !== epoch.current) return false;
+            claimCompletions(token);
+            if (!on) return false;
+            const list = await completedList(client, token);
+            if (list instanceof Set && asking === epoch.current) listed.current = list;
+            // A failed list read shows nothing: it is not a reason to read every item instead.
+            return list !== null;
+         });
          void available.current.then((on) => {
-            if (on && live.current) {
+            if (on && live.current && asking === epoch.current) {
                setAvailableOn(true);
                pokeDrain();
             }
          });
       },
-      [client, apiUrl, skip]
+      [client, apiUrl, skip, getAccessToken]
    );
 
-   const store = useMemo(() => ({ marks, want }), [marks, want]);
+   const store = useMemo(() => ({ marks, want, generation: shown }), [marks, want, shown]);
    return <MarksContext value={store}>{children}</MarksContext>;
 }
 
@@ -115,28 +168,32 @@ export function useCompletionMark(contentId: string): "complete" | "incomplete" 
    const store = useContext(MarksContext);
    const open = useContext(ModuleOpenContext);
    const want = store?.want;
+   const generation = store?.generation;
    useEffect(() => {
       if (open) want?.(contentId);
-   }, [open, want, contentId]);
+   }, [open, want, contentId, generation]);
    return store?.marks.get(contentId) ?? null;
 }
 
+export interface StepProgress {
+   done: number;
+   total: number;
+   /** The first step not completed, in the order given; null when all are. */
+   next: string | null;
+}
+
 /**
- * A row's leading slot. Without a provider, or until the row's state is known to be complete, it is the plain slot with the
- * type icon; a complete row shows a check in the same 2rem box, named "Completed" for assistive technology.
+ * How far these steps are, once every one of them is known; null until then, past the read cap, signed out or with item
+ * state off, so a partial count is never shown (FE-3 §10.2.1).
  */
-export function EntryLeading({ contentId, children }: { contentId: string; children: ReactNode }) {
-   if (useCompletionMark(contentId) === "complete") {
-      return (
-         <span data-slot="entry-leading" data-state="completed" className="flex size-8 items-center justify-center text-primary">
-            <CheckCircle2 aria-hidden="true" className="size-4" />
-            <span className="sr-only">Completed </span>
-         </span>
-      );
-   }
-   return (
-      <span data-slot="entry-leading" aria-hidden="true" className="flex size-8 items-center justify-center text-muted-foreground">
-         {children}
-      </span>
-   );
+export function useStepProgress(ids: readonly string[]): StepProgress | null {
+   const store = useContext(MarksContext);
+   const want = store?.want;
+   const generation = store?.generation;
+   useEffect(() => {
+      for (const id of ids) want?.(id);
+   }, [ids, want, generation]);
+   if (!store || ids.length === 0 || !ids.every((id) => store.marks.has(id))) return null;
+   const left = ids.filter((id) => store.marks.get(id) !== "complete");
+   return { done: ids.length - left.length, total: ids.length, next: left[0] ?? null };
 }

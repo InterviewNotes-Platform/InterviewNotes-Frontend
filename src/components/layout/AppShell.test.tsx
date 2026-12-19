@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { AppShell, MAIN_CONTENT_ID } from "./AppShell";
 import { useReaderToolState } from "@/components/reader/readerState";
@@ -21,6 +21,18 @@ function shell() {
 }
 
 describe("skip link", () => {
+    it("passes the Track bar: with one on the page it focuses <main> instead", () => {
+        render(<AppShell><nav data-track-tabs="">Tracks</nav><main>Body</main></AppShell>);
+        const followed = fireEvent.click(screen.getByRole("link", { name: "Skip to content" }));
+        expect(followed).toBe(false);
+        expect(screen.getByRole("main")).toHaveFocus();
+    });
+
+    it("follows its fragment where there is no Track bar", () => {
+        render(<AppShell><main>Body</main></AppShell>);
+        expect(fireEvent.click(screen.getByRole("link", { name: "Skip to content" }))).toBe(true);
+    });
+
     it("is the first focusable element, ahead of the header", () => {
         const { container } = shell();
         const first = container.querySelector(FOCUSABLE);

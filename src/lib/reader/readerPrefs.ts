@@ -1,0 +1,58 @@
+import type { ReaderMode } from "./shellPolicy";
+
+/*
+ * The reader's one device preference (FE-3 §7.3.1): Study/Read and the text size, in the first-party cookie
+ * `in_reader_prefs`, value `v1.<mode>.<size>`. A layout preference only; written by nothing but an explicit change.
+ */
+
+/** Read's three type sizes (§4.1), in px; the measure stays 736 px. */
+export const READ_SIZES = [17.5, 19.5, 21.5] as const;
+export type ReadSize = (typeof READ_SIZES)[number];
+
+export interface ReaderPrefs {
+   mode: ReaderMode;
+   /** Null means never chosen (`auto`): the reader keeps its responsive default. */
+   chosenSize: ReadSize | null;
+}
+
+export const DEFAULT_READER_PREFS: ReaderPrefs = { mode: "study", chosenSize: null };
+export const READER_PREFS_COOKIE = "in_reader_prefs";
+const ONE_YEAR = 60 * 60 * 24 * 365;
+const VALUE = /^v1\.(study|read)\.(auto|17\.5|19\.5|21\.5)$/;
+
+/** Anything but an exact value is ignored as a whole. */
+export function parseReaderPrefs(value: string | null | undefined): ReaderPrefs {
+   const found = VALUE.exec(value ?? "");
+   if (!found) return DEFAULT_READER_PREFS;
+   return { mode: found[1] as ReaderMode, chosenSize: found[2] === "auto" ? null : (Number(found[2]) as ReadSize) };
+}
+
+export const serializeReaderPrefs = ({ mode, chosenSize }: ReaderPrefs) => `v1.${mode}.${chosenSize ?? "auto"}`;
+
+/** The server's read, from the request's cookies. */
+export function readReaderPrefs(cookies: { get(name: string): { value: string } | undefined }): ReaderPrefs {
+   return parseReaderPrefs(cookies.get(READER_PREFS_COOKIE)?.value);
+}
+
+let written = false;
+
+export function writeReaderPrefs(prefs: ReaderPrefs): void {
+   const secure = window.location.protocol === "https:" ? "; Secure" : "";
+   document.cookie = `${READER_PREFS_COOKIE}=${serializeReaderPrefs(prefs)}; Path=/; Max-Age=${ONE_YEAR}; SameSite=Lax${secure}`;
+   written = true;
+}
+
+/**
+ * The prefs a newly mounted reader starts from. A page served before this tab's last change (the router's cache, on back or
+ * forward) would be stale, so once the tab has written the cookie it is read back; until then the server's value stands.
+ */
+export function initialReaderPrefs(served: ReaderPrefs): ReaderPrefs {
+   if (!written || typeof document === "undefined") return served;
+   const value = document.cookie.split("; ").find((pair) => pair.startsWith(`${READER_PREFS_COOKIE}=`));
+   return parseReaderPrefs(value?.slice(READER_PREFS_COOKIE.length + 1));
+}
+
+/** Test seam. */
+export function forgetWrittenReaderPrefs(): void {
+   written = false;
+}

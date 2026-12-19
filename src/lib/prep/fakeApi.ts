@@ -24,7 +24,7 @@ function failure(status: number, code: string, extra: object = {}): Response {
    return respond(status, { detail: code, code, ...extra });
 }
 
-export function createFakePrepApi(options: { enabled?: boolean; continuity?: boolean } = {}) {
+export function createFakePrepApi(options: { enabled?: boolean; continuity?: boolean; completedList?: boolean } = {}) {
    const stores = new Map<string, Store>();
    const tokens = new Map<string, string>();
    const items = new Map<string, Map<string, ItemRow>>();
@@ -166,6 +166,16 @@ export function createFakePrepApi(options: { enabled?: boolean; continuity?: boo
    }
 
    /** Item state (api-contract §15): version 0 for no row, 409 on any other mismatch, a visit that never bumps the version. */
+   /** FE-3 §10.3 B1: the caller's completed rows, newest completion first, offset-paged. */
+   function completedList(user: string, params: URLSearchParams): Response {
+      const limit = Number(params.get("limit") ?? 20);
+      const offset = Number(params.get("offset") ?? 0);
+      const rows = [...(items.get(user)?.values() ?? [])]
+         .filter((row) => row.completed_at !== null)
+         .sort((a, b) => b.completed_at!.localeCompare(a.completed_at!) || a.content_id.localeCompare(b.content_id));
+      return respond(200, { items: rows.slice(offset, offset + limit), total: rows.length, limit, offset });
+   }
+
    function itemRoute(user: string, method: string, rest: string[], body: unknown): Response {
       const rows = items.get(user) ?? items.set(user, new Map()).get(user)!;
       const contentId = rest[0] ?? "";
@@ -230,6 +240,9 @@ export function createFakePrepApi(options: { enabled?: boolean; continuity?: boo
          }
       }
       if (head === "features" && method === "GET") return respond(200, { item_state_available: continuity });
+      // Without B1, "completed" is read as an item id and refused, as the backend does.
+      if (head === "item-state" && parts[1] === "completed" && method === "GET")
+         return options.completedList === false ? respond(422, { code: "validation_error", fields: [{ field: "content_id", reason: "invalid_value" }] }) : completedList(user, params);
       if (head === "item-state") return itemRoute(user, method, parts.slice(1), body);
       if (head === "preferences") {
          const stored = store.preference;
