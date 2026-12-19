@@ -130,6 +130,16 @@ test("a Module keyed like the app shell has no fragment: its link is the plain T
    await expect(page.locator("#main-content")).toHaveCount(1);
 });
 
+test("Skip to content passes the Track bar on a Track page and on a Lesson", async ({ page }) => {
+   for (const route of [canonical("track.p3-module-edges"), canonical("lesson.p3-seq-four")]) {
+      await page.goto(route);
+      await expect(page.getByRole("navigation", { name: "Tracks", exact: true })).toBeVisible();
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("main")).toBeFocused();
+   }
+});
+
 test("a deep-linked later Lesson shows its orientation, nothing locked or warned (AC-5)", async ({ page }) => {
    await page.goto(canonical("lesson.p3-seq-four"));
    await expect(breadcrumb(page)).toBeVisible();
