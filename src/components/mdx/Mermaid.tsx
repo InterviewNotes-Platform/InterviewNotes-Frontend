@@ -4,7 +4,7 @@ import { useCallback, useContext, useEffect, useId, useRef, useState, useSyncExt
 import { DiagramExpand } from "./DiagramExpand";
 import { DrawDiagramNow } from "./diagramLoad";
 import { diagramName } from "./fence";
-import { showDiagram, zoomDrawing, zoomStep } from "./diagram-svg";
+import { MAX_ZOOM, MIN_ZOOM, showDiagram, zoomDrawing, zoomStep } from "./diagram-svg";
 import { Button } from "@/components/ui/button";
 import { TechnicalScroll } from "@/components/ui/technical-scroll";
 
@@ -72,13 +72,28 @@ export const PALETTE: Record<Theme, Record<string, string>> = {
    },
 };
 
+/**
+ * The Track's colours for a diagram under a `data-track` wrapper (FE-3 §8.2): nodes are tint edged in mark, labels and
+ * arrows are ink. Read from the CSS tokens, since Mermaid needs literal values; null keeps the page palette.
+ */
+function trackPalette(element: Element | null): Record<string, string> | null {
+   const host = element?.closest<HTMLElement>("[data-track]");
+   if (!host || host.dataset.track === "neutral") return null;
+   const style = getComputedStyle(host);
+   const [ink, mark, tint] = ["--track-ink", "--track-mark", "--track-tint"].map((name) => style.getPropertyValue(name).trim());
+   if (!ink || !mark || !tint) return null;
+   return { primaryColor: tint, mainBkg: tint, primaryBorderColor: mark, nodeBorder: mark, primaryTextColor: ink, textColor: ink, titleColor: ink, lineColor: ink };
+}
+
+const CONTROL = "h-11 min-w-11 lg:h-9 lg:min-w-9 aria-disabled:cursor-not-allowed aria-disabled:opacity-45";
+
 let draws = 0;
 
 /**
  * Draws `chart` in a scratch box that the reduced-motion rule leaves alone (see globals.css). Mermaid draws nothing
  * into an id the document already holds, so a redraw (theme change) must not reuse the previous drawing's id.
  */
-async function drawDiagram(id: string, chart: string, theme: Theme): Promise<string> {
+async function drawDiagram(id: string, chart: string, theme: Theme, host: Element | null): Promise<string> {
    const mermaid = (await import("mermaid")).default;
 
    mermaid.initialize({
@@ -86,7 +101,7 @@ async function drawDiagram(id: string, chart: string, theme: Theme): Promise<str
       securityLevel: "strict",
       theme: "base",
       fontFamily: "var(--font-sans, ui-sans-serif, system-ui, sans-serif)",
-      themeVariables: PALETTE[theme],
+      themeVariables: { ...PALETTE[theme], ...trackPalette(host) },
    });
 
    const scratch = document.body.appendChild(document.createElement("div"));
@@ -163,7 +178,14 @@ export function Mermaid({ chart, adaptive = false, figure }: MermaidProps) {
    const rawId = useId();
    const diagramId = `mermaid-${rawId.replace(/[^a-zA-Z0-9]/g, "")}`;
    const captionId = `${diagramId}-caption`;
-   const drawExpanded = useCallback((id: string) => drawDiagram(id, chart, theme ?? "light"), [chart, theme]);
+   const header = useRef<HTMLElement>(null);
+   const [number, setNumber] = useState<number | null>(null);
+   // The header's CSS counter does not reach the accessibility tree, so the region's name counts the same headers.
+   const numberFigure = useCallback((scrolls: boolean) => {
+      const headers = scrolls ? header.current?.closest("main")?.querySelectorAll("[data-figure-title]") : null;
+      if (headers) setNumber(Array.from(headers).indexOf(header.current!) + 1);
+   }, []);
+   const drawExpanded = useCallback((id: string) => drawDiagram(id, chart, theme ?? "light", containerRef.current), [chart, theme]);
 
    useEffect(() => {
       zoomNow.current = zoom;
@@ -178,7 +200,7 @@ export function Mermaid({ chart, adaptive = false, figure }: MermaidProps) {
 
       (async () => {
          try {
-            const svg = await drawDiagram(diagramId, chart, theme);
+            const svg = await drawDiagram(diagramId, chart, theme, containerRef.current);
             if (cancelled || !containerRef.current) return;
 
             // The container's name speaks for the diagram; the drawing is not announced a second time.
@@ -199,7 +221,7 @@ export function Mermaid({ chart, adaptive = false, figure }: MermaidProps) {
    }, [chart, theme, near, diagramId, adaptive, catalog]);
 
    const caption = figure?.caption ? (
-      <figcaption id={adaptive ? captionId : undefined} className="mt-3 text-supporting text-pretty text-muted-foreground">
+      <figcaption className="mt-3 text-supporting text-pretty text-muted-foreground">
          {figure.caption}
       </figcaption>
    ) : null;
@@ -230,20 +252,23 @@ export function Mermaid({ chart, adaptive = false, figure }: MermaidProps) {
 
    if (adaptive) {
       return (
-         <figure className="my-6">
-            <TechnicalScroll
-               label={name}
-               className="rounded-lg data-[scrolls=true]:border data-[scrolls=true]:border-border data-[scrolls=true]:p-4"
+         <figure className="my-6 grid grid-cols-1 overflow-hidden rounded-xl border border-border sm:grid-cols-[minmax(0,1fr)_auto]">
+            {/* The header: the figure's number and caption (the number is a CSS counter), then its controls. */}
+            <figcaption
+               ref={header}
+               id={captionId}
+               data-figure-title
+               className="flex items-center px-4 pt-3 pb-1 text-supporting font-semibold text-pretty sm:border-b sm:border-border sm:py-2"
             >
-               <div ref={containerRef} role="img" aria-label={name} className="[&_svg]:mx-auto [&_svg]:block [&_svg]:h-auto" />
-            </TechnicalScroll>
+               {figure?.caption}
+            </figcaption>
             <DiagramExpand
                controls={
                   <div role="group" aria-label="Zoom" className="flex items-center gap-1">
-                     <Button variant="outline" size="sm" onClick={() => zoomBy(0.8)} aria-label="Zoom out">−</Button>
+                     <Button variant="outline" size="sm" className={CONTROL} onClick={() => zoomBy(0.8)} aria-disabled={zoom <= MIN_ZOOM} aria-label="Zoom out">−</Button>
                      <span className="min-w-12 text-center text-supporting tabular-nums" aria-live="polite">{Math.round(zoom * 100)}%</span>
-                     <Button variant="outline" size="sm" onClick={() => zoomBy(1.25)} aria-label="Zoom in">+</Button>
-                     <Button variant="outline" size="sm" onClick={() => setZoom(1)}>Reset</Button>
+                     <Button variant="outline" size="sm" className={CONTROL} onClick={() => zoomBy(1.25)} aria-disabled={zoom >= MAX_ZOOM} aria-label="Zoom in">+</Button>
+                     <Button variant="outline" size="sm" className={CONTROL} onClick={() => setZoom(1)}>Reset</Button>
                   </div>
                }
                name={name}
@@ -252,7 +277,16 @@ export function Mermaid({ chart, adaptive = false, figure }: MermaidProps) {
                draw={drawExpanded}
                renderId={diagramId}
             />
-            {caption}
+            <div className="min-w-0 bg-surface/60 p-3 sm:col-span-2">
+               <TechnicalScroll
+                  // The figure and what to do (FE-3 §8.2), never the diagram's long text alternative.
+                  label={`${number ? `Figure ${number}` : "Figure"}, ${zoom > 1 ? "zoomed, " : ""}scroll to pan`}
+                  onScrollsChange={numberFigure}
+                  className="rounded-lg data-[scrolls=true]:border data-[scrolls=true]:border-border data-[scrolls=true]:p-4"
+               >
+                  <div ref={containerRef} role="img" aria-label={name} className="[&_svg]:mx-auto [&_svg]:block [&_svg]:h-auto" />
+               </TechnicalScroll>
+            </div>
          </figure>
       );
    }
