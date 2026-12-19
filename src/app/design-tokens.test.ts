@@ -169,3 +169,33 @@ describe("focus and reduced-motion foundation", () => {
       }
    });
 });
+
+describe("Track colour families (FE-3 §3)", () => {
+   const families = ["violet", "teal", "coral", "green", "blue", "olive", "rose"];
+
+   it.each(families)("%s: ink is AA on its tint and on the page, and the page colour is AA on ink, in both themes", (family) => {
+      for (const [theme, page] of [["", light.background], [".dark ", dark.background]] as const) {
+         const t = declarations(block(`${theme}[data-track="${family}"]`));
+         expect(Object.keys(t).sort()).toEqual(["track-ink", "track-mark", "track-tint"]);
+         expect(contrast(t["track-ink"], t["track-tint"]), `${theme}ink on tint`).toBeGreaterThanOrEqual(4.5);
+         expect(contrast(t["track-ink"], page), `${theme}ink on page, and page on ink`).toBeGreaterThanOrEqual(4.5);
+      }
+   });
+
+   it("gives an unmapped Track the theme's own text and surface colours", () => {
+      expect(declarations(block('[data-track="neutral"]'))).toEqual({
+         "track-ink": "var(--foreground)",
+         "track-mark": "var(--muted-foreground)",
+         "track-tint": "var(--surface)",
+      });
+   });
+
+   it("never uses the Premium gold", () => {
+      const golds = [light.gold, light.premium, dark.gold, dark.premium];
+      for (const family of families) {
+         for (const theme of ["", ".dark "]) {
+            expect(Object.values(declarations(block(`${theme}[data-track="${family}"]`))).filter((v) => golds.includes(v))).toEqual([]);
+         }
+      }
+   });
+});

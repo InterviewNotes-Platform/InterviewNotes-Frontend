@@ -1,5 +1,6 @@
 import { ArrowRight } from "lucide-react";
 import { PendingLink } from "@/components/navigation/PendingLink";
+import { trackIdentityOfHref } from "@/lib/catalog/trackFamily";
 import type { IndexOutline, IndexTrack, TracksIndex as TracksIndexData } from "@/lib/catalog/trackIndex";
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
@@ -21,12 +22,18 @@ function accessNote(outline: IndexOutline | null): string {
 function TrackEntry({ track }: { track: IndexTrack }) {
    const headingId = `track-${track.id.replace(/\W/g, "-")}`;
    const counts = track.outline ? scope(track.outline) : "";
+   const { family, shortLabel } = trackIdentityOfHref(track.href);
    return (
       <li className="flex">
          <article
             aria-labelledby={headingId}
-            className="group relative flex w-full flex-col rounded-xl border border-border bg-[var(--reader-paper)] p-5 transition-micro hover:border-[var(--primary-text)]/55 hover:shadow-sm has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring md:p-6"
+            data-track={family}
+            className="group relative flex w-full flex-col overflow-hidden rounded-[14px] border border-border bg-[var(--reader-paper)] p-5 transition-micro hover:border-[var(--track-ink)]/55 hover:shadow-sm has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring md:p-6"
          >
+            <p aria-hidden="true" className="-mx-5 -mt-5 mb-4 flex items-center gap-2 bg-[var(--track-tint)] px-5 py-3 text-supporting font-semibold text-[var(--track-ink)] md:-mx-6 md:-mt-6 md:px-6">
+               <span className="size-2.5 rounded-full bg-[var(--track-mark)]" />
+               {shortLabel ?? "Track"}
+            </p>
             {counts ? (
                <p className="m-0 text-xs font-medium tracking-[0.06em] text-muted-foreground uppercase tabular-nums">{counts}</p>
             ) : null}
@@ -35,7 +42,7 @@ function TrackEntry({ track }: { track: IndexTrack }) {
                   href={track.href}
                   stretched
                   aria-label={`Open ${track.title}`}
-                  className="text-foreground outline-none transition-micro after:absolute after:inset-0 group-hover:text-[var(--primary-text)]"
+                  className="text-foreground outline-none transition-micro after:absolute after:inset-0 group-hover:text-[var(--track-ink)]"
                >
                   {track.title}
                </PendingLink>
@@ -46,7 +53,7 @@ function TrackEntry({ track }: { track: IndexTrack }) {
             <div className="mt-auto pt-5">
                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border/60 pt-4 text-supporting">
                   <span className="text-muted-foreground tabular-nums">{accessNote(track.outline)}</span>
-                  <span aria-hidden="true" className="ml-auto inline-flex items-center gap-1.5 font-medium text-[var(--primary-text)]">
+                  <span aria-hidden="true" className="ml-auto inline-flex items-center gap-1.5 font-medium text-[var(--track-ink)]">
                      Open Track
                      <ArrowRight className="size-4 transition-transform duration-200 ease-standard group-hover:translate-x-0.5" />
                   </span>
