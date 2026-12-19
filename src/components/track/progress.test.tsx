@@ -75,7 +75,7 @@ describe("Track page progress (FE-3 §6.2)", () => {
    it("says a finished Track is complete, and follows a completion reported on the page", async () => {
       await view(["lesson.a", "lesson.b", "problem.p"]);
       await waitFor(() => expect(bar()).toHaveAttribute("aria-valuenow", "3"));
-      act(() => publishCompletion("lesson.c", true));
+      act(() => publishCompletion("lesson.c", true, "token-ada"));
       expect(screen.getByText("Track complete")).toBeInTheDocument();
       expect(screen.queryByRole("link", { name: /^(Continue|Start the Track)$/ })).not.toBeInTheDocument();
       expect(document.querySelector("[data-current]")).toBeNull();

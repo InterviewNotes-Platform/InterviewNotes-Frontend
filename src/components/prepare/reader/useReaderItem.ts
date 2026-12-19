@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SaveState } from "@/components/ui/save-status";
-import { useStoryClient, type StoryApiProps } from "@/components/prepare/stories/useStoryClient";
-import { completionSession } from "@/components/track/completionCache";
+import { sessionToken, useStoryClient, type StoryApiProps } from "@/components/prepare/stories/useStoryClient";
+import { learnerOf } from "@/components/track/learnerOf";
 import { publishCompletion } from "@/components/track/completionEvents";
 import type { FieldIssue, ItemState, PrepResult } from "@/lib/prep/types";
 import { itemStateAvailable } from "./itemStateAvailable";
@@ -44,18 +44,26 @@ export function useReaderItem(contentId: string, api: StoryApiProps) {
    const stateRef = useRef<ItemState | null>(null);
    // Set when a note write ended without the server's answer and the re-read failed too: the next write reads first.
    const stale = useRef(false);
-   const visit = useRef<{ id: string; done: Promise<PrepResult<ItemState>> } | null>(null);
+   const visit = useRef<{ id: string; asked: Promise<string | null>; done: Promise<PrepResult<ItemState>> } | null>(null);
    const [attempt, setAttempt] = useState(0);
 
-   // `asked` is the session a server answer was asked in: another learner's late answer is not published.
+   const { getAccessToken = sessionToken } = api;
+   /** Who is signed in now; taken as a read or write begins, it is who asked. */
+   const learnerNow = useCallback(() => getAccessToken().then(learnerOf), [getAccessToken]);
+
+   // `asked` comes with every server answer: the Track sidebar's mark follows what the reader shows, but only while
+   // the learner who asked is still the one signed in, so a late answer never marks another learner's page.
    const show = useCallback(
-      (next: ReaderView, asked: number = completionSession()) => {
+      (next: ReaderView, asked?: Promise<string | null>) => {
          stateRef.current = next.kind === "ready" ? next.state : null;
          setView(next);
-         // The Track sidebar's mark for this item follows what the reader shows.
-         if (next.kind === "ready" && asked === completionSession()) publishCompletion(contentId, next.state.completed_at !== null);
+         if (next.kind !== "ready" || !asked) return;
+         const completed = next.state.completed_at !== null;
+         void Promise.all([asked, learnerNow()]).then(([asker, now]) => {
+            if (asker === now) publishCompletion(contentId, completed, asker);
+         });
       },
-      [contentId]
+      [contentId, learnerNow]
    );
    const exclusive = useCallback(<T,>(run: () => Promise<T>): Promise<T> => {
       const next = lane.current.then(run);
@@ -73,23 +81,25 @@ export function useReaderItem(contentId: string, api: StoryApiProps) {
          // One visit per open, kept across a repeated effect. The read waits for it: a first visit creates the row.
          // The visit's own answer is the fresh row (§15.4), so it is the state: a separate read would only repeat
          // the same row one round trip later. A failed visit answers nothing, and the read runs as it did before.
-         const asked = completionSession();
          let issued = false;
          if (visit.current?.id !== contentId) {
-            visit.current = { id: contentId, done: client.recordVisit(contentId) };
+            visit.current = { id: contentId, asked: learnerNow(), done: client.recordVisit(contentId) };
             issued = true;
          }
-         const visited = await visit.current.done;
+         const first = visit.current;
+         const visited = await first.done;
          // The visit's answer is the state only for the run that issued it. A re-run (a retry, a new client) happens
          // after who knows which writes, and the row from visit time could be stale: then the read runs as before.
-         const result = issued && visited.status === "ok" ? visited : await client.getItemState(contentId);
+         const reuse = issued && visited.status === "ok";
+         const asked = reuse ? first.asked : learnerNow();
+         const result = reuse ? visited : await client.getItemState(contentId);
          if (!live) return;
          show(result.status === "ok" ? { kind: "ready", state: result.data } : result.status === "unavailable" ? { kind: "failed" } : { kind: "hidden" }, asked);
       })();
       return () => {
          live = false;
       };
-   }, [client, api.apiUrl, contentId, attempt, show]);
+   }, [client, api.apiUrl, contentId, attempt, show, learnerNow]);
 
    const retry = useCallback(() => {
       show({ kind: "loading" });
@@ -117,7 +127,7 @@ export function useReaderItem(contentId: string, api: StoryApiProps) {
                const current = stateRef.current;
                if (!current) return { status: "idle" };
                if ((current[COLUMN[field]] !== null) === wanted) return { status: "saved" };
-               const asked = completionSession();
+               const asked = learnerNow();
                const result: PrepResult<ItemState> = await client.updateItemState(contentId, { version: current.version, [field]: wanted });
                if (result.status === "ok") {
                   show({ kind: "ready", state: result.data }, asked);
@@ -145,21 +155,21 @@ export function useReaderItem(contentId: string, api: StoryApiProps) {
          }
          return completed;
       },
-      [client, contentId, exclusive, show]
+      [client, contentId, exclusive, show, learnerNow]
    );
 
    /** The server's item now, adopted as the shared state. `before` runs in the same tick, ahead of any render of it. Null when it could not be read. */
    const readLatest = useCallback(
       async (before?: (latest: ItemState) => void): Promise<ItemState | null> => {
          if (!client) return null;
-         const asked = completionSession();
+         const asked = learnerNow();
          const fresh = await client.getItemState(contentId);
          if (fresh.status !== "ok") return null;
          before?.(fresh.data);
          show({ kind: "ready", state: fresh.data }, asked);
          return fresh.data;
       },
-      [client, contentId, show]
+      [client, contentId, show, learnerNow]
    );
 
    /**
@@ -179,7 +189,7 @@ export function useReaderItem(contentId: string, api: StoryApiProps) {
             }
             const current = stateRef.current;
             if (!current) return { status: "gone" };
-            const asked = completionSession();
+            const asked = learnerNow();
             const result = await client.updateItemState(contentId, { version: current.version, note });
             switch (result.status) {
                case "ok":
@@ -200,7 +210,7 @@ export function useReaderItem(contentId: string, api: StoryApiProps) {
                }
             }
          }),
-      [client, contentId, exclusive, readLatest, show]
+      [client, contentId, exclusive, readLatest, show, learnerNow]
    );
 
    return { view, save, pending, toggle, retry, writeNote, readLatest };

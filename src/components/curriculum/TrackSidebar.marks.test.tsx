@@ -105,9 +105,9 @@ describe("TrackSidebar completion marks", () => {
    it("shows the current item's completion as soon as its reader reports it, and clears it when unmarked", async () => {
       const { api } = await setup();
       await settle();
-      act(() => publishCompletion("problem.p", true));
+      act(() => publishCompletion("problem.p", true, "token-ada"));
       expect(screen.getByRole("link", { name: /^Title p/ })).toHaveAccessibleName(/, completed$/);
-      act(() => publishCompletion("problem.p", false));
+      act(() => publishCompletion("problem.p", false, "token-ada"));
       expect(screen.getByRole("link", { name: /^Title p/ })).not.toHaveAccessibleName(/completed/);
       expect(calls(api)).not.toContain("GET /item-state/problem.p");
    });
@@ -116,7 +116,7 @@ describe("TrackSidebar completion marks", () => {
       const { api } = await setup({ done: ["lesson.a"] });
       await settle();
       expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
-      act(() => publishCompletion("problem.p", false));
+      act(() => publishCompletion("problem.p", false, "token-ada"));
       expect(screen.getByRole("progressbar", { name: "Track progress" })).toHaveAttribute("aria-valuetext", "1 of 5 steps completed");
       expect(calls(api).filter((line) => line.startsWith("GET /item-state/"))).toHaveLength(4);
    });
