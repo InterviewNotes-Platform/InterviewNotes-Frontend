@@ -542,7 +542,8 @@ test.describe("technical content", () => {
 
       await wide.getByRole("button", { name: "Zoom in" }).click();
       await expect(wide.getByRole("group", { name: "Zoom" })).toContainText("125%");
-      const frame = wide.getByRole("region", { name: "Diagram" });
+      // FE-3 §8.2: named by the figure's number on the page, then the hint.
+      const frame = wide.getByRole("region", { name: "Figure 2, zoomed, scroll to pan" });
       await expect(frame).toHaveAttribute("tabindex", "0");
       await expect(frame).toHaveCSS("border-top-width", "1px");
       await tabTo(page, frame);
