@@ -714,6 +714,20 @@ describe("submitting and the evaluation lifecycle", () => {
       expect(alert).toHaveTextContent("the attempt will stay active");
    });
 
+   it("explains self-guided completion when final evaluation is not included", async () => {
+      const rig = await seedAi();
+      rig.api.script("get_evaluation_budget", () => ({ status: 200, body: { input_tokens: 1200, input_limit: 8000, near_limit: false, split_required: false, can_evaluate: false, final_evaluation_available: false } }));
+      await renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+      const dialog = await screen.findByRole("dialog");
+      const note = await within(dialog).findByText(/Final AI evaluation is not included in your current plan/);
+      expect(note).toHaveTextContent("no AI score is calculated");
+      expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+      expect(within(dialog).queryByText(/shorten/i)).not.toBeInTheDocument();
+      await waitFor(() => expect(within(dialog).getByRole("button", { name: "Submit attempt" })).toBeEnabled());
+   });
+
    it("keeps submit available when the additive budget check itself is unavailable", async () => {
       const rig = await seedAi();
       rig.api.script("get_evaluation_budget", () => failure("internal_error", 503));

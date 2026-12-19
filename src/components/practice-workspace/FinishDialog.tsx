@@ -47,6 +47,14 @@ function EvaluationBudgetNotice({ state, onRetry }: { state: EvaluationBudgetSta
       );
    }
    const { budget } = state;
+   if (budget.final_evaluation_available === false) {
+      return (
+         <div role="note" className="flex items-start gap-2 rounded-md border border-border bg-surface px-3 py-2">
+            <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <p className="m-0 text-supporting text-foreground">Final AI evaluation is not included in your current plan. Submitting freezes your work for self-guided review; no AI score is calculated.</p>
+         </div>
+      );
+   }
    if (!budget.near_limit && !budget.split_required && budget.can_evaluate) return null;
    const estimate = `estimated ${budget.input_tokens.toLocaleString()} input tokens; input limit ${budget.input_limit.toLocaleString()}`;
    const blocked = !budget.can_evaluate;

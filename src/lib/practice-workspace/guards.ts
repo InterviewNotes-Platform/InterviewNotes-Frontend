@@ -229,7 +229,15 @@ export function isEvaluation(body: unknown): body is EvaluationOut {
 }
 
 export function isEvaluationBudget(body: unknown): body is EvaluationBudgetOut {
-   return isRec(body) && isNum(body.input_tokens) && isNum(body.input_limit) && isBool(body.near_limit) && isBool(body.split_required) && isBool(body.can_evaluate);
+   return (
+      isRec(body) &&
+      isNum(body.input_tokens) &&
+      isNum(body.input_limit) &&
+      isBool(body.near_limit) &&
+      isBool(body.split_required) &&
+      isBool(body.can_evaluate) &&
+      (body.final_evaluation_available === undefined || isBool(body.final_evaluation_available))
+   );
 }
 
 const isEvaluationSignal = oneOf(["present", "partial", "absent", "not_applicable"] as const);

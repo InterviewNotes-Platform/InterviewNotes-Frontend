@@ -66,6 +66,8 @@ export interface EvaluationBudgetOut {
    near_limit: boolean;
    split_required: boolean;
    can_evaluate: boolean;
+   /** Additive M2 policy field; absent only while an older backend revision is serving. */
+   final_evaluation_available?: boolean;
 }
 
 export type EvaluationSignal = "present" | "partial" | "absent" | "not_applicable";
