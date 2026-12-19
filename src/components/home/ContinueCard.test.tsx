@@ -3,9 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetItemStateAvailability } from "@/components/prepare/reader/itemStateAvailable";
 import { ContinueCard } from "./ContinueCard";
 
-const auth = vi.hoisted(() => ({ user: null as { email: string } | null }));
+const auth = vi.hoisted(() => ({ user: null as { email: string } | null, loading: false }));
 const api = vi.hoisted(() => ({ getFeatures: vi.fn(), getRecent: vi.fn(), getItemState: vi.fn(), getCompleted: vi.fn(), loadSearchIndex: vi.fn() }));
-vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ ...auth, loading: false }) }));
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ ...auth }) }));
 vi.mock("@/lib/prep/client", () => ({ createPrepClient: () => api }));
 vi.mock("@/lib/search/indexClient", () => ({ loadSearchIndex: api.loadSearchIndex }));
 
@@ -15,6 +15,8 @@ beforeEach(() => {
    forgetItemStateAvailability();
    vi.clearAllMocks();
    auth.user = { email: "learner@example.test" };
+   auth.loading = false;
+   document.cookie = "sb-test-auth-token.0=; max-age=0";
    api.getFeatures.mockResolvedValue({ status: "ok", data: { item_state_available: true } });
    api.getRecent.mockResolvedValue({ status: "ok", data: { items: [item], total: 1, limit: 5, offset: 0 } });
    api.getCompleted.mockResolvedValue({ status: "notFound" });
@@ -64,6 +66,22 @@ describe("ContinueCard", () => {
       expect(card()).toHaveTextContent("Track complete");
       expect(screen.getByRole("link", { name: "Open the Track" })).toHaveAttribute("href", "/tracks/genai-system-design");
       expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
+   });
+
+   it("holds its place while sign-in is being confirmed, only for a visitor with a stored session", () => {
+      auth.user = null;
+      auth.loading = true;
+      const signedOut = render(<ContinueCard apiUrl="http://api.test" />);
+      expect(signedOut.container).toBeEmptyDOMElement();
+      signedOut.unmount();
+
+      document.cookie = "sb-test-auth-token.0=base64-x";
+      const returning = render(<ContinueCard apiUrl="http://api.test" />);
+      expect(returning.container.querySelector("[data-continue-pending]")).toBeInTheDocument();
+      expect(api.getFeatures).not.toHaveBeenCalled();
+      auth.loading = false;
+      returning.rerender(<ContinueCard apiUrl="http://api.test" />);
+      expect(returning.container).toBeEmptyDOMElement();
    });
 
    it("renders and reads nothing for a signed-out visitor", () => {

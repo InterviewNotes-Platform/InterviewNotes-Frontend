@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowRight } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { PendingLink } from "@/components/navigation/PendingLink";
 import { itemStateAvailable } from "@/components/prepare/reader/itemStateAvailable";
 import { useAuth } from "@/hooks/use-auth";
@@ -29,6 +29,10 @@ async function completedIds(client: PrepClient): Promise<Set<string> | null> {
    }
 }
 
+const unchanging = () => () => {};
+/** A stored Supabase session, possibly in numbered parts: enough to hold the card's place before sign-in is confirmed. */
+const hasSessionCookie = () => /(?:^|; )sb-[^=;]*-auth-token(?:\.\d+)?=/.test(document.cookie);
+
 /** `choice` undefined while the signed-in reads are pending; null when there is nothing to offer. */
 async function read(apiUrl: string): Promise<ContinueChoice | null> {
    const client = createPrepClient({ baseUrl: apiUrl, getAccessToken: sessionToken });
@@ -50,8 +54,9 @@ const BOX = "flex min-h-60 flex-col gap-4 rounded-2xl border border-border bg-ca
 
 /** The homepage's way back to the learner's last Lesson or Problem (FE-3 §5.2). Nothing at all for a signed-out visitor. */
 export function ContinueCard({ apiUrl }: { apiUrl: string }) {
-   const { user } = useAuth();
+   const { user, loading } = useAuth();
    const owner = user?.email;
+   const returning = useSyncExternalStore(unchanging, hasSessionCookie, () => false);
    const [answer, setAnswer] = useState<{ owner: string; choice: ContinueChoice | null }>();
 
    useEffect(() => {
@@ -70,8 +75,9 @@ export function ContinueCard({ apiUrl }: { apiUrl: string }) {
       };
    }, [apiUrl, owner]);
 
-   if (!owner) return null;
-   if (answer?.owner !== owner) {
+   // A visitor with no stored session never sees a place held that then collapses.
+   if (loading ? !returning : !owner) return null;
+   if (!owner || answer?.owner !== owner) {
       return (
          <div className={SHELL} aria-hidden="true" data-continue-pending>
             <div className={BOX} />
