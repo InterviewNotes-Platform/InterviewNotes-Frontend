@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import type { Page } from "@playwright/test";
+import { test as plain, type Page } from "@playwright/test";
 import { CANARY, canonical, expect, expectNoCanary, item, test, track } from "./harness";
 
 // FE-3 §8.1, AC-15 to AC-17: the search palette and its public index.
@@ -91,7 +91,10 @@ test("This Track only narrows to the Track the palette was opened from, and no m
    await expect(page.getByRole("dialog").getByText('No matches for "zzzz-nothing".', { exact: false })).toBeVisible();
 });
 
-test("a palette that cannot load says so in the dialog, and Try again recovers", async ({ page }) => {
+// The plain Playwright test: aborting a chunk is expected to log errors, which the catalog harness rejects.
+plain("a palette that cannot load says so in the dialog, and Try again recovers", async ({ page }) => {
+   const errors: string[] = [];
+   page.on("pageerror", (error) => errors.push(error.message));
    await page.goto(canonical(CURRICULUM.id));
    await page.waitForLoadState("networkidle");
    // Nothing but the palette's own code is left to load.
@@ -101,6 +104,7 @@ test("a palette that cannot load says so in the dialog, and Try again recovers",
    await page.unroute("**/_next/static/**/*.js");
    await page.getByRole("button", { name: "Try again" }).click();
    await expect(input(page)).toBeFocused();
+   expect(errors).toEqual([]);
 });
 
 for (const [width, height] of [
