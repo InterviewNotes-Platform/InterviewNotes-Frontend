@@ -11,6 +11,7 @@ import { trackIdentity } from "@/lib/catalog/trackFamily";
 import { chooseContinue, type ContinueChoice } from "@/lib/home/continue";
 import { createPrepClient } from "@/lib/prep/client";
 import { completedList } from "@/components/track/completionCache";
+import { learnerOf } from "@/components/track/learnerOf";
 import { loadSearchIndex } from "@/lib/search/indexClient";
 import { createClient } from "@/lib/supabase/client";
 
@@ -25,12 +26,20 @@ const hasSessionCookie = () => /(?:^|; )sb-[^=;]*-auth-token(?:\.\d+)?=/.test(do
 
 /** `choice` undefined while the signed-in reads are pending; null when there is nothing to offer. */
 async function read(apiUrl: string): Promise<ContinueChoice | null> {
-   const client = createPrepClient({ baseUrl: apiUrl, getAccessToken: sessionToken });
+   const token = await sessionToken();
+   if (!token) return null;
+   // Every read goes as the learner the card began with, so another account's state is never mixed in.
+   const choice = await choose(apiUrl, createPrepClient({ baseUrl: apiUrl, getAccessToken: async () => token }), token);
+   // And if another account has signed in meanwhile, what was read for the earlier one is not offered.
+   return learnerOf(await sessionToken()) === learnerOf(token) ? choice : null;
+}
+
+async function choose(apiUrl: string, client: ReturnType<typeof createPrepClient>, token: string): Promise<ContinueChoice | null> {
    if (!(await itemStateAvailable(apiUrl, client))) return null;
    const recent = await client.getRecent({ limit: 5 });
    if (recent.status !== "ok") throw new Error(`recent: ${recent.status}`);
    if (recent.data.items.length === 0) return null;
-   const [index, completed] = await Promise.all([loadSearchIndex(), sessionToken().then((token) => completedList(client, token))]);
+   const [index, completed] = await Promise.all([loadSearchIndex(), completedList(client, token)]);
    const isCompleted = async (id: string) => {
       const state = await client.getItemState(id);
       return state.status === "ok" ? state.data.completed_at !== null : null;
