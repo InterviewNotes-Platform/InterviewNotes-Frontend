@@ -178,6 +178,13 @@ export function Mermaid({ chart, adaptive = false, figure }: MermaidProps) {
    const rawId = useId();
    const diagramId = `mermaid-${rawId.replace(/[^a-zA-Z0-9]/g, "")}`;
    const captionId = `${diagramId}-caption`;
+   const header = useRef<HTMLElement>(null);
+   const [number, setNumber] = useState<number | null>(null);
+   // The header's CSS counter does not reach the accessibility tree, so the region's name counts the same headers.
+   const numberFigure = useCallback((scrolls: boolean) => {
+      const headers = scrolls ? header.current?.closest("main")?.querySelectorAll("[data-figure-title]") : null;
+      if (headers) setNumber(Array.from(headers).indexOf(header.current!) + 1);
+   }, []);
    const drawExpanded = useCallback((id: string) => drawDiagram(id, chart, theme ?? "light", containerRef.current), [chart, theme]);
 
    useEffect(() => {
@@ -248,6 +255,7 @@ export function Mermaid({ chart, adaptive = false, figure }: MermaidProps) {
          <figure className="my-6 grid grid-cols-1 overflow-hidden rounded-xl border border-border sm:grid-cols-[minmax(0,1fr)_auto]">
             {/* The header: the figure's number and caption (the number is a CSS counter), then its controls. */}
             <figcaption
+               ref={header}
                id={captionId}
                data-figure-title
                className="flex items-center px-4 pt-3 pb-1 text-supporting font-semibold text-pretty sm:border-b sm:border-border sm:py-2"
@@ -271,14 +279,13 @@ export function Mermaid({ chart, adaptive = false, figure }: MermaidProps) {
             />
             <div className="min-w-0 bg-surface/60 p-3 sm:col-span-2">
                <TechnicalScroll
-                  // Named by the header ("Figure 1 · caption") and a hint, never the diagram's long text alternative.
-                  label={name}
-                  labelledBy={`${captionId} ${diagramId}-hint`}
+                  // The figure and what to do (FE-3 §8.2), never the diagram's long text alternative.
+                  label={`${number ? `Figure ${number}` : "Figure"}, ${zoom > 1 ? "zoomed, " : ""}scroll to pan`}
+                  onScrollsChange={numberFigure}
                   className="rounded-lg data-[scrolls=true]:border data-[scrolls=true]:border-border data-[scrolls=true]:p-4"
                >
                   <div ref={containerRef} role="img" aria-label={name} className="[&_svg]:mx-auto [&_svg]:block [&_svg]:h-auto" />
                </TechnicalScroll>
-               <span id={`${diagramId}-hint`} hidden>{zoom > 1 ? "zoomed, scroll to pan" : "scroll to pan"}</span>
             </div>
          </figure>
       );
