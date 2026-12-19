@@ -254,7 +254,9 @@ describe("search palette", () => {
       expect(screen.getByText("Loading the library…")).toBeInTheDocument();
       await act(async () => answer(json({ code: "unavailable" }, 503)));
       expect(await screen.findByRole("alert")).toHaveTextContent("Search isn't available right now.");
+      screen.getByRole("button", { name: "Try again" }).focus();
       fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(input()).toHaveFocus();
       expect(await screen.findByRole("listbox")).toBeInTheDocument();
       expect(fetchIndex).toHaveBeenCalledTimes(2);
       vi.mocked(console.error).mockRestore();

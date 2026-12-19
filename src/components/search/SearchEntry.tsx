@@ -1,14 +1,14 @@
 "use client";
 
+import * as Dialog from "@radix-ui/react-dialog";
 import { Search } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentType } from "react";
 import { Button } from "@/components/ui/button";
 import { inertPage } from "@/lib/inertPage";
 import { OPEN_SEARCH_EVENT } from "./openSearch";
 
-// The palette and its matching code load on the first open only (AC-17).
-const SearchPalette = lazy(() => import("./SearchPalette"));
+type Palette = ComponentType<{ close: () => void }>;
 
 const unchanging = () => () => {};
 const onApple = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -22,6 +22,9 @@ export function SearchEntry() {
    const apple = useSyncExternalStore(unchanging, onApple, () => true);
    const [open, setOpen] = useState(false);
    const [used, setUsed] = useState(false);
+   const [palette, setPalette] = useState<Palette | "failed" | null>(null);
+   const requested = useRef(false);
+   const dialog = useRef<HTMLDivElement>(null);
    const opener = useRef<Element | null>(null);
    const releasePage = useRef<() => void>(undefined);
 
@@ -31,13 +34,27 @@ export function SearchEntry() {
       releasePage.current = next ? inertPage() : undefined;
       setOpen(next);
    }, []);
+   // The palette and its matching code load on the first open only (AC-17); the dialog is up while they do.
+   const load = useCallback(() => {
+      setPalette(null);
+      import("./SearchPalette")
+         .then(({ default: loaded }) => setPalette(() => loaded))
+         .catch((error) => {
+            console.error("search: could not load the palette:", error);
+            setPalette("failed");
+         });
+   }, []);
    const show = useCallback(() => {
       // Already open: running again would make the dialog's own portal inert.
       if (releasePage.current) return;
       opener.current = document.activeElement;
       setUsed(true);
       changeOpen(true);
-   }, [changeOpen]);
+      if (!requested.current) {
+         requested.current = true;
+         load();
+      }
+   }, [changeOpen, load]);
    useEffect(() => () => releasePage.current?.(), []);
 
    // However the page was left (a leave guard navigates without the result's own handler), the palette does not follow.
@@ -64,9 +81,16 @@ export function SearchEntry() {
       };
    }, [show]);
 
-   const returnFocus = useCallback(() => {
+   const returnFocus = (event: Event) => {
+      event.preventDefault();
       if (opener.current instanceof HTMLElement && opener.current.isConnected) opener.current.focus();
-   }, []);
+   };
+   // The button that asks leaves with the message, so the dialog keeps the focus until the palette takes it.
+   const retry = () => {
+      dialog.current?.focus();
+      load();
+   };
+   const Loaded = typeof palette === "function" ? palette : null;
 
    return (
       <>
@@ -86,9 +110,43 @@ export function SearchEntry() {
             </kbd>
          </Button>
          {used ? (
-            <Suspense fallback={null}>
-               <SearchPalette open={open} onOpenChange={changeOpen} returnFocus={returnFocus} />
-            </Suspense>
+            <Dialog.Root open={open} onOpenChange={changeOpen}>
+               <Dialog.Portal>
+                  <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/50" />
+                  <Dialog.Content
+                     ref={dialog}
+                     aria-describedby={undefined}
+                     data-search-palette
+                     onCloseAutoFocus={returnFocus}
+                     className="fixed inset-0 z-[60] flex flex-col bg-background outline-none md:inset-x-0 md:top-[12vh] md:bottom-auto md:mx-auto md:max-h-[76vh] md:w-[40rem] md:rounded-xl md:border md:border-border md:shadow-lg"
+                  >
+                     <Dialog.Title className="sr-only">Search the library</Dialog.Title>
+                     {Loaded ? (
+                        <Loaded close={() => changeOpen(false)} />
+                     ) : (
+                        <div className="flex items-start justify-between gap-3 p-3">
+                           {palette === "failed" ? (
+                              <div role="alert" className="space-y-3">
+                                 <p className="m-0 text-body text-foreground">Search isn&apos;t available right now.</p>
+                                 <Button type="button" variant="outline" onClick={retry}>
+                                    Try again
+                                 </Button>
+                              </div>
+                           ) : (
+                              <p role="status" className="m-0 self-center text-supporting text-muted-foreground">
+                                 Loading search…
+                              </p>
+                           )}
+                           <Dialog.Close asChild>
+                              <Button type="button" variant="ghost" className="h-11 px-3 text-sm">
+                                 Close
+                              </Button>
+                           </Dialog.Close>
+                        </div>
+                     )}
+                  </Dialog.Content>
+               </Dialog.Portal>
+            </Dialog.Root>
          ) : null}
       </>
    );
