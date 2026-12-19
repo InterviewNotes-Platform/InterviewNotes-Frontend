@@ -294,20 +294,31 @@ describe("the row", () => {
    });
 });
 
-// P7-T42 A-4, the copy rule: per-entry marks only. No count, percentage, bar, next step or "complete" for a Module or Track.
-describe("no Module or Track progress", () => {
+// learning-progress §2.2.9: counts from recorded completions, and no reward copy.
+describe("Module and Track progress", () => {
    const all = ["lesson.alpha", "problem.beta", "lesson.premium", "lesson.gamma", "lesson.delta"];
+   const bar = (name: string) => screen.getByRole("progressbar", { name });
 
    it.each([
-      ["part of the Track", all.slice(0, 2)],
-      ["the whole Track", all],
-   ])("shows marks alone with %s done", async (_, done) => {
-      const { view } = await setup({ done });
-      await waitFor(() => expect(document.querySelectorAll('[data-state="completed"]')).toHaveLength(done.length));
+      ["part of the Track", all.slice(0, 2), "2 of 5 steps", ["2", "0"], [/In progress/, /Not started/]],
+      ["the whole Track", all, "5 of 5 steps", ["3", "2"], [/Complete/, /Complete/]],
+   ] as const)("counts the Track and each Module with %s done", async (_, done, count, modules, states) => {
+      const { view } = await setup({ done: [...done] });
+      await waitFor(() => expect(bar("Track progress")).toHaveAttribute("aria-valuenow", String(done.length)));
+      expect(bar("Track progress")).toHaveAttribute("aria-valuemax", "5");
+      expect(view.container).toHaveTextContent(count);
+      modules.forEach((value, index) => expect(bar(`Module ${index + 1} progress`)).toHaveAttribute("aria-valuenow", value));
+      ["basics", "depth"].forEach((key, index) => expect(column(key)).toHaveTextContent(states[index]));
+      if (done.length === all.length) expect(view.container).toHaveTextContent("Track complete");
+      else expect(screen.getByRole("link", { name: "Continue" })).toHaveAttribute("href", "/lessons/premium");
+      expect(view.container.textContent).not.toMatch(/streak|congratulations|you.ve finished/i);
+   });
+
+   it("counts nothing for a signed-out reader", async () => {
+      const { view } = await setup({ signedIn: false });
       await settle();
       expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
-      expect(view.container.textContent).not.toMatch(/%|\d+ of \d+ done|in progress|track complete|your progress|current|\bcontinue\b/i);
+      expect(view.container.textContent).not.toMatch(/\d+%|not started|in progress|your progress/i);
       expect(screen.getByRole("link", { name: "Start the Track" })).toHaveAttribute("href", "/lessons/alpha");
-      for (const key of ["basics", "depth"]) expect(column(key)).not.toHaveTextContent(/\bcomplete\b/i);
    });
 });
