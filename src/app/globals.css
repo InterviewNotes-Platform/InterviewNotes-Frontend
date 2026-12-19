@@ -301,38 +301,45 @@
   --track-ink: #b8a8ef;
   --track-mark: #8f7ad9;
   --track-tint: #2a2238;
+  --track-on: #12100d;
 }
 .dark [data-track="teal"] {
   --track-ink: #7fd3c8;
   --track-mark: #2aa198;
   --track-tint: #15302c;
+  --track-on: #12100d;
 }
 .dark [data-track="coral"] {
   --track-ink: #f2a58a;
   --track-mark: #e0754f;
   --track-tint: #3a211a;
+  --track-on: #12100d;
 }
 .dark [data-track="green"] {
   --track-ink: #93dcab;
   --track-mark: #3fae68;
   --track-tint: #16301f;
+  --track-on: #12100d;
 }
 .dark [data-track="blue"] {
   --track-ink: #9cbcf5;
   --track-mark: #5b8ae0;
   --track-tint: #1b2638;
+  --track-on: #12100d;
 }
 .dark [data-track="olive"] {
   --track-ink: #cdd27a;
   --track-mark: #9aa33a;
   --track-tint: #2a2c15;
+  --track-on: #12100d;
 }
 .dark [data-track="rose"] {
   --track-ink: #f0a3c6;
   --track-mark: #d9679a;
   --track-tint: #35192a;
+  --track-on: #12100d;
 }
-.dark [data-track] {
+.dark [data-track="neutral"] {
   --track-on: #12100d;
 }
 
