@@ -4,7 +4,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { BookOpen, FileText, ListTree, PenLine, Search } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useId, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { PremiumMark } from "@/components/catalog/EntryRow";
 import { itemStateAvailable } from "@/components/prepare/reader/itemStateAvailable";
 import { useStoryClient } from "@/components/prepare/stories/useStoryClient";
@@ -100,7 +100,8 @@ function Placement({ row, index, track }: { row: SearchRow; index: SearchIndex; 
    );
 }
 
-function Palette({ close }: { close: () => void }) {
+/** The search palette (FE-3 §8.1), inside the dialog its opener holds; that opener also makes the page inert. */
+export default function SearchPalette({ close }: { close: () => void }) {
    const router = useRouter();
    const pathname = usePathname();
    const [load, setLoad] = useState<{ status: "loading" | "failed" } | { status: "ready"; index: SearchIndex }>({ status: "loading" });
@@ -112,6 +113,9 @@ function Palette({ close }: { close: () => void }) {
    const [announced, setAnnounced] = useState("");
    const recent = useRecent();
    const id = useId();
+   const input = useRef<HTMLInputElement>(null);
+   // It can arrive after the dialog has opened, so it takes the focus itself.
+   useEffect(() => input.current?.focus(), []);
 
    useEffect(() => {
       let live = true;
@@ -200,6 +204,7 @@ function Palette({ close }: { close: () => void }) {
          <div className="flex items-center gap-2 border-b border-border px-3">
             <Search aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
             <input
+               ref={input}
                type="text"
                role="combobox"
                aria-label="Search the library"
@@ -247,6 +252,7 @@ function Palette({ close }: { close: () => void }) {
                      type="button"
                      variant="outline"
                      onClick={() => {
+                        input.current?.focus();
                         setLoad({ status: "loading" });
                         setAttempt((n) => n + 1);
                      }}
@@ -321,34 +327,5 @@ function Palette({ close }: { close: () => void }) {
             ) : null}
          </div>
       </>
-   );
-}
-
-interface SearchPaletteProps {
-   open: boolean;
-   onOpenChange: (open: boolean) => void;
-   returnFocus: () => void;
-}
-
-/** The search dialog (FE-3 §8.1): full screen below 768 px, centred from there. Its opener makes the page inert. */
-export default function SearchPalette({ open, onOpenChange, returnFocus }: SearchPaletteProps) {
-   return (
-      <Dialog.Root open={open} onOpenChange={onOpenChange}>
-         <Dialog.Portal>
-            <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/50" />
-            <Dialog.Content
-               aria-describedby={undefined}
-               data-search-palette
-               onCloseAutoFocus={(event) => {
-                  event.preventDefault();
-                  returnFocus();
-               }}
-               className="fixed inset-0 z-[60] flex flex-col bg-background outline-none md:inset-x-0 md:top-[12vh] md:bottom-auto md:mx-auto md:max-h-[76vh] md:w-[40rem] md:rounded-xl md:border md:border-border md:shadow-lg"
-            >
-               <Dialog.Title className="sr-only">Search the library</Dialog.Title>
-               <Palette close={() => onOpenChange(false)} />
-            </Dialog.Content>
-         </Dialog.Portal>
-      </Dialog.Root>
    );
 }

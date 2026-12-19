@@ -91,6 +91,18 @@ test("This Track only narrows to the Track the palette was opened from, and no m
    await expect(page.getByRole("dialog").getByText('No matches for "zzzz-nothing".', { exact: false })).toBeVisible();
 });
 
+test("a palette that cannot load says so in the dialog, and Try again recovers", async ({ page }) => {
+   await page.goto(canonical(CURRICULUM.id));
+   await page.waitForLoadState("networkidle");
+   // Nothing but the palette's own code is left to load.
+   await page.route("**/_next/static/**/*.js", (route) => route.abort());
+   await trigger(page).click();
+   await expect(page.getByRole("dialog").getByRole("alert")).toContainText("Search isn't available right now.");
+   await page.unroute("**/_next/static/**/*.js");
+   await page.getByRole("button", { name: "Try again" }).click();
+   await expect(input(page)).toBeFocused();
+});
+
 for (const [width, height] of [
    [390, 844],
    [768, 1024],
