@@ -78,7 +78,8 @@ test("Start on a Track whose first placement is a Problem opens its first Lesson
    await page.goto(canonical(leading.id));
    const start = page.getByRole("main").getByRole("link", { name: /^Start/ });
    await expect(start).toHaveCount(1);
-   await expect(start).toHaveAccessibleName(`Start with ${first.title}`);
+   await expect(start).toHaveAccessibleName("Start the Track");
+   await expect(start).toHaveAccessibleDescription(first.title);
    await expect(start).toHaveAttribute("href", canonical(first.id));
    await start.click();
    await expect(page).toHaveURL(canonical(first.id));
@@ -87,48 +88,54 @@ test("Start on a Track whose first placement is a Problem opens its first Lesson
 
 // S-MOD-4, S-MOD-5, AC-7 (orientation half): a Lesson's Module link lands on the Track page with that Module open and in view.
 const sequence = track("p3-sequence");
-const moduleOf = (key: string) => sequence.modules.findIndex((m) => m.key === key);
-const controlOf = (page: Page, key: string) =>
-   page.getByRole("navigation", { name: `${sequence.title} outline` }).getByRole("button", { name: new RegExp(`^Module ${moduleOf(key) + 1} `) });
+// A Module's steps: always shown from 768 px, and below it for the current Module or the one a fragment names.
+const stepsIn = (page: Page, key: string) => page.locator(`#${key}`).getByRole("listitem").first();
 
 for (const width of [390, 1440]) {
    test.describe(`Module location at ${width}`, () => {
       test.use({ viewport: { width, height: 900 } });
 
-      test("the breadcrumb Module link opens that Module below the sticky header", async ({ page }) => {
+      test("the breadcrumb Module link opens that Module's own page", async ({ page }) => {
          await page.goto(canonical("lesson.p3-seq-last"));
          await expect(page.getByText("Module 3 of 3 · Lesson 1 of 1")).toBeVisible();
          await breadcrumb(page).getByRole("link", { name: "Tail" }).click();
-         await expect(page).toHaveURL(`${canonical(sequence.id)}#tail`);
-         await expect(controlOf(page, "tail")).toHaveAttribute("aria-expanded", "true");
-         await expect(controlOf(page, "basics")).toHaveAttribute("aria-expanded", "true");
-         await expect(controlOf(page, "crossing")).toHaveAttribute("aria-expanded", "false");
-         const section = page.locator("#tail");
-         await expect(section).toBeInViewport({ ratio: 1 });
-         const header = await page.locator("body > header, header").first().boundingBox();
-         expect((await section.boundingBox())!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
+         await expect(page).toHaveURL(`${canonical(sequence.id)}/modules/tail`);
+         await expect(page.getByRole("heading", { level: 1, name: "Tail" })).toBeVisible();
          expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
       });
 
       test("arriving on a fragment, or changing it, opens that Module; an unknown fragment does nothing", async ({ page }) => {
          await page.goto(`${canonical(sequence.id)}#crossing`);
-         await expect(controlOf(page, "crossing")).toHaveAttribute("aria-expanded", "true");
+         await expect(stepsIn(page, "crossing")).toBeVisible();
          await expect(page.locator("#crossing")).toBeInViewport({ ratio: 1 });
          await page.evaluate(() => (window.location.hash = "#tail"));
-         await expect(controlOf(page, "tail")).toHaveAttribute("aria-expanded", "true");
+         await expect(stepsIn(page, "tail")).toBeVisible();
          await page.evaluate(() => (window.location.hash = "#nowhere"));
          await page.waitForTimeout(100);
-         await expect(controlOf(page, "tail")).toHaveAttribute("aria-expanded", "true");
-         await expect(controlOf(page, "crossing")).toHaveAttribute("aria-expanded", "true");
+         await expect(stepsIn(page, "tail")).toBeVisible();
+         await expect(stepsIn(page, "crossing")).toBeVisible();
       });
    });
 }
 
-test("a Module keyed like the app shell has no fragment: its link is the plain Track URL", async ({ page }) => {
+test("a Module keyed like the app shell has its own page, and no fragment on the Track page", async ({ page }) => {
    await page.goto(canonical("lesson.p3-edge-shell"));
-   await expect(breadcrumb(page).getByRole("link", { name: "Shell id" })).toHaveAttribute("href", canonical("track.p3-module-edges"));
+   const own = `${canonical("track.p3-module-edges")}/modules/main-content`;
+   await expect(breadcrumb(page).getByRole("link", { name: "Shell id" })).toHaveAttribute("href", own);
+   await page.goto(own);
+   await expect(page.getByRole("heading", { level: 1, name: "Shell id" })).toBeVisible();
    await page.goto(canonical("track.p3-module-edges"));
    await expect(page.locator("#main-content")).toHaveCount(1);
+});
+
+test("Skip to content passes the Track bar on a Track page and on a Lesson", async ({ page }) => {
+   for (const route of [canonical("track.p3-module-edges"), canonical("lesson.p3-seq-four")]) {
+      await page.goto(route);
+      await expect(page.getByRole("navigation", { name: "Tracks", exact: true })).toBeVisible();
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("main")).toBeFocused();
+   }
 });
 
 test("a deep-linked later Lesson shows its orientation, nothing locked or warned (AC-5)", async ({ page }) => {

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { PreviewMarker, withPreviewRobots } from "@/app/_catalog/PreviewMarker";
 import { TracksIndex } from "@/components/track/TracksIndex";
+import { tabsOf } from "@/components/track/tabList";
+import { TrackTabsBar } from "@/components/track/TrackTabsBar";
 import { Footer } from "@/components/layout/Footer";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { getCatalogTrack, listCatalogTracks } from "@/lib/catalog/client";
@@ -20,10 +22,13 @@ export function generateMetadata(): Metadata {
 export default async function TracksPage() {
    const list = await listCatalogTracks();
    const outlines = new Map(await Promise.all((listedTracks(list) ?? []).map(async ({ track }) => [track.slug, await getCatalogTrack(track.slug)] as const)));
+   const index = tracksIndex(list, outlines);
 
    return (
       <>
          <PreviewMarker />
+         {/* The same Tracks the page lists: one whose outline is gone gets no tab either. */}
+         <TrackTabsBar tabs={index.status === "ok" ? tabsOf(index.tracks) : []} />
          <div data-reader data-reader-surface="desk">
             <PageContainer as="main" className="py-10 md:py-14">
                <div className="mx-auto max-w-5xl">
@@ -34,7 +39,7 @@ export default async function TracksPage() {
                         Choose a Track to open its modules, Lessons, and practice problems.
                      </p>
                   </header>
-                  <TracksIndex index={tracksIndex(list, outlines)} />
+                  <TracksIndex index={index} />
                </div>
             </PageContainer>
             <Footer />

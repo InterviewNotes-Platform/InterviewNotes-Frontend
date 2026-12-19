@@ -121,7 +121,7 @@ test.describe("active area", () => {
 });
 
 test.describe("keyboard", () => {
-   test("the skip link is the first Tab stop, becomes visible and focuses the content wrapper", async ({ page }) => {
+   test("the skip link is the first Tab stop, becomes visible and focuses the content past the Track bar", async ({ page }) => {
       await page.goto(LESSON);
       await page.keyboard.press("Tab");
 
@@ -130,7 +130,7 @@ test.describe("keyboard", () => {
       expect((await skip.boundingBox())!.width).toBeGreaterThan(80);
 
       await page.keyboard.press("Enter");
-      await expect(page.locator("#main-content")).toBeFocused();
+      await expect(page.getByRole("main")).toBeFocused();
       await expect(page.getByRole("main")).toHaveCount(1);
    });
 

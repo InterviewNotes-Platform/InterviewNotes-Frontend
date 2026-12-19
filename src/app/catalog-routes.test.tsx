@@ -48,6 +48,7 @@ beforeEach(() => {
    getCatalogItem.mockResolvedValue({ status: "ok", data: ITEM });
    getCatalogItemMeta.mockResolvedValue({ status: "ok", data: ITEM });
    getCatalogTrack.mockResolvedValue({ status: "ok", data: TRACK });
+   listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [] } });
    getCatalogRelated.mockResolvedValue({ status: "unavailable", cause: "upstream" });
 });
 
@@ -194,6 +195,8 @@ describe("catalog route security boundary", () => {
          "problems/[slug]/page.tsx",
          "tracks/[slug]/error.tsx",
          "tracks/[slug]/layout.tsx",
+         "tracks/[slug]/modules/[moduleKey]/layout.tsx",
+         "tracks/[slug]/modules/[moduleKey]/page.tsx",
          "tracks/[slug]/page.tsx",
          "tracks/page.tsx",
       ]);
@@ -234,7 +237,8 @@ describe("catalog route security boundary", () => {
    });
 
    it("keeps Track and module context out of the canonical route tree", () => {
-      const routes = ROUTE_DIRS.flatMap(guarded).map((f) => relative(APP, f));
+      // The one Module route (FE-3 §6.4) lives under its Track; no item route takes Track or Module context.
+      const routes = ROUTE_DIRS.flatMap(guarded).map((f) => relative(APP, f)).filter((route) => !route.startsWith("tracks/[slug]/modules/"));
       expect(routes.filter((route) => /\/\[(?!slug\])[^/]+\]/.test(route))).toEqual([]);
    });
 });
@@ -244,7 +248,7 @@ describe("retired /learn; /tracks is a page (P8-NAV-01)", () => {
       const served = [...files(join(APP, "learn")), ...files(join(APP, "tracks"))]
          .map((f) => relative(APP, f))
          .filter((f) => /(^|\/)(page|route)\.tsx?$/.test(f));
-      expect(served.sort()).toEqual(["tracks/[slug]/page.tsx", "tracks/page.tsx"]);
+      expect(served.sort()).toEqual(["tracks/[slug]/modules/[moduleKey]/page.tsx", "tracks/[slug]/page.tsx", "tracks/page.tsx"]);
    });
 
    it("keeps the legacy components and data, which are retired from serving but not deleted", () => {

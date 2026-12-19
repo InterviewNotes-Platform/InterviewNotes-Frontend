@@ -15,3 +15,9 @@ export function moduleLocation(track: CatalogTrack, module: Pick<CatalogModule, 
    const fragment = moduleFragmentId(module);
    return href && fragment ? `${href}#${fragment}` : href;
 }
+
+/** A Module's own page, `/tracks/<slug>/modules/<key>` (FE-3 §6.4); null with no Track route. */
+export function moduleHref(track: CatalogTrack, module: Pick<CatalogModule, "key">): string | null {
+   const href = catalogEntryHref({ ...track, type: "track" });
+   return href ? `${href}/modules/${encodeURIComponent(module.key)}` : null;
+}

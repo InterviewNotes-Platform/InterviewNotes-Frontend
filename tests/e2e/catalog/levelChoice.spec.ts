@@ -63,7 +63,7 @@ test("below 768px the outline keeps the levels in order and marks only the curre
 
 test("an ordinary Track keeps Start, Next lesson and Previous lesson", async ({ page }) => {
    await page.goto(canonical("track.p3-sequence"));
-   await expect(page.getByRole("link", { name: /^Start with / })).toHaveCount(1);
+   await expect(page.getByRole("link", { name: "Start the Track" })).toHaveCount(1);
    await expect(page.getByRole("region", { name: "Choose your level" })).toHaveCount(0);
    await page.goto(canonical("lesson.p3-seq-two"));
    await expect(page.getByRole("navigation", { name: `Next in ${track("p3-sequence").title}` })).toBeVisible();

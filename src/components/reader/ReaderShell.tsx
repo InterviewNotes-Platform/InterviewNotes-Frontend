@@ -38,6 +38,8 @@ export interface ReaderShellProps {
     * remounts and moves between reader pages.
     */
    tools?: ReactNode;
+   /** False on a page that is not reading matter, such as a Module page: no Study/Read control. */
+   modeControl?: boolean;
    /** Present when the build offers preparation: the sidebar then marks the entries a signed-in learner completed. */
    itemState?: StoryApiProps;
    children: ReactNode;
@@ -141,7 +143,7 @@ export function ReaderShell({ itemState, ...props }: ReaderShellProps) {
    );
 }
 
-function Shell({ access, surface, outline, expandWide = false, tools, children }: Omit<ReaderShellProps, "itemState">) {
+function Shell({ access, surface, outline, expandWide = false, tools, modeControl = true, children }: Omit<ReaderShellProps, "itemState">) {
    const orientation = readerOrientation(access, outline);
    const track = orientation.outline;
    const [mode, setMode] = useState<ReaderMode>("study");
@@ -201,12 +203,13 @@ function Shell({ access, surface, outline, expandWide = false, tools, children }
                </aside>
             ) : null}
             <div className="min-w-0">
-               {readable ? (
-                  <div className="reader-topbar sticky top-16 z-40 flex min-h-14 items-center gap-2 border-b border-border px-4 md:px-6">
+               {readable && (modeControl || track) ? (
+                  // Without the reading control the bar holds only the drawer button, so it goes where the rail appears.
+                  <div className={cn("reader-topbar sticky top-16 z-40 flex min-h-14 items-center gap-2 border-b border-border px-4 md:px-6", !modeControl && "md:hidden")}>
                      {track ? <TrackDrawer outline={track} below="md" /> : null}
                      <div className="ml-auto flex items-center gap-2">
                         {hasTools && margin === false ? <ToolsSheet tools={tools} /> : null}
-                        <ModeControl mode={mode} onChange={changeMode} />
+                        {modeControl ? <ModeControl mode={mode} onChange={changeMode} /> : null}
                      </div>
                   </div>
                ) : null}

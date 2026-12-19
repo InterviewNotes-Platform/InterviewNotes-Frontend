@@ -29,6 +29,7 @@ describe("catalog browser/Git boundary", () => {
          "components/catalog/LessonClose.tsx",
          "components/catalog/LessonHeader.tsx",
          "components/catalog/LessonRelated.tsx",
+         "components/catalog/ModuleView.tsx",
          "components/catalog/PracticeFilters.tsx",
          "components/catalog/ProblemHeader.tsx",
          "components/catalog/ProblemPreparation.tsx",
