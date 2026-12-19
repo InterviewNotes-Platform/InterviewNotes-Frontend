@@ -289,7 +289,7 @@ function Shell({ access, surface, outline, expandWide = false, tools, modeContro
                >
                   <div className="min-w-0">{children}</div>
                   {onThisPage ? (
-                     <div className={cn("hidden self-start py-12 xl:sticky xl:top-32 xl:block", toolsColumn && "xl:max-h-[calc(100vh-8rem)] xl:overflow-y-auto")}>
+                     <div className="hidden self-start py-12 xl:sticky xl:top-32 xl:block xl:max-h-[calc(100vh-8rem)] xl:overflow-y-auto">
                         {onThisPage}
                         {toolsColumn && margin === true ? <aside aria-label="Study tools">{tools}</aside> : null}
                      </div>

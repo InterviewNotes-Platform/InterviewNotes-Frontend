@@ -156,6 +156,11 @@ describe("reading position", () => {
       expect(toc.querySelector("progress, [role='progressbar']")).toBeNull();
    });
 
+   it.each(["study", "read"] as const)("keeps a long list inside the window, scrolling on its own, in %s mode", (mode) => {
+      render(shell({ prefs: { mode, chosenSize: null } }));
+      expect(screen.getByRole("navigation", { name: "On this page" }).parentElement).toHaveClass("xl:max-h-[calc(100vh-8rem)]", "xl:overflow-y-auto");
+   });
+
    it("is absent without the columns layout, as on a Knowledge page", () => {
       render(shell({ columns: false, contents: undefined }));
       expect(screen.queryByRole("navigation", { name: "On this page" })).not.toBeInTheDocument();
