@@ -1,6 +1,8 @@
 import "server-only";
 
 import { listCatalogItems } from "./client";
+import { curriculumOf } from "./track";
+import type { CatalogTrack } from "./types";
 
 // P3 §17.2: one bounded scan of the Track's Lesson list. Reaching the cap, or any failed page, yields nothing.
 export const SUMMARY_SCAN_PAGES = 5;
@@ -18,4 +20,24 @@ export async function loadLessonSummaries(track: string): Promise<ReadonlyMap<st
       cursor = result.data.next_cursor;
    }
    return null;
+}
+
+/** Lesson summaries already carried by the bounded outline, all or none; null lets an older backend use the scan. */
+function outlineSummaries(track: CatalogTrack): ReadonlyMap<string, string> | null {
+   const summaries = new Map<string, string>();
+   for (const outlineModule of track.modules) {
+      for (const item of outlineModule.items) {
+         if (item.type !== "lesson") continue;
+         if (typeof item.summary !== "string") return null;
+         summaries.set(item.id, item.summary);
+      }
+   }
+   return summaries;
+}
+
+/** A Track's Lesson summaries: the outline's own, else one bounded scan, and no read at all for a Track with no Lesson. */
+export async function lessonSummariesOf(track: CatalogTrack): Promise<ReadonlyMap<string, string> | null> {
+   const embedded = outlineSummaries(track);
+   if (embedded) return embedded;
+   return curriculumOf(track).counts.lesson ? loadLessonSummaries(track.slug) : null;
 }

@@ -17,9 +17,8 @@ test.describe("mobile menu", () => {
         await page.goto("/login");
         const trigger = page.getByRole("button", { name: "Menu", exact: true });
 
-        await page.keyboard.press("Tab");
-        await page.keyboard.press("Tab");
-        await page.keyboard.press("Tab");
+        // Skip link, logo, the header's search button (FE-3 §8.1), then the menu.
+        for (let stop = 0; stop < 4; stop++) await page.keyboard.press("Tab");
         await expect(trigger).toBeFocused();
         await expect(trigger).toHaveAttribute("aria-expanded", "false");
 

@@ -232,7 +232,8 @@ ended.describe("when the session ends while the page is open", () => {
    };
    const searchAnswers = async (page: Page, text: string) => {
       await page.getByRole("searchbox", { name: "Search answers" }).fill(text);
-      await page.getByRole("button", { name: "Search" }).click();
+      // Exact: the header has its own "Search the library" button.
+      await page.getByRole("button", { name: "Search", exact: true }).click();
    };
 
    ended("the next read finds it ended: the question, the Continue link and the list are gone, and only Sign in is left", async ({ page, prep, consoleErrors }) => {

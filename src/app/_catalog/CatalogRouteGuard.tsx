@@ -16,3 +16,10 @@ export async function TrackRouteGuard({ slug, children }: { slug: string; childr
    if ((await getCatalogTrack(slug)).status === "notFound") notFound();
    return children;
 }
+
+/** A Module key the Track does not have 404s here too (FE-3 §6.4); the Track read is the one the page makes. */
+export async function ModuleRouteGuard({ slug, moduleKey, children }: { slug: string; moduleKey: string; children: ReactNode }) {
+   const result = await getCatalogTrack(slug);
+   if (result.status === "notFound" || (result.status === "ok" && !result.data.modules.some(({ key }) => key === moduleKey))) notFound();
+   return children;
+}

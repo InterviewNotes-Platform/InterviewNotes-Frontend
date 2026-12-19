@@ -121,7 +121,7 @@ test.describe("active area", () => {
 });
 
 test.describe("keyboard", () => {
-   test("the skip link is the first Tab stop, becomes visible and focuses the content wrapper", async ({ page }) => {
+   test("the skip link is the first Tab stop, becomes visible and focuses the content past the Track bar", async ({ page }) => {
       await page.goto(LESSON);
       await page.keyboard.press("Tab");
 
@@ -130,20 +130,20 @@ test.describe("keyboard", () => {
       expect((await skip.boundingBox())!.width).toBeGreaterThan(80);
 
       await page.keyboard.press("Enter");
-      await expect(page.locator("#main-content")).toBeFocused();
+      await expect(page.getByRole("main")).toBeFocused();
       await expect(page.getByRole("main")).toHaveCount(1);
    });
 
-   test("tab order runs skip link, logo, destinations, Premium, theme, account", async ({ page }) => {
+   test("tab order runs skip link, logo, destinations, search, Premium, theme, account", async ({ page }) => {
       await page.goto("/login");
       await expect(banner(page).getByRole("link", { name: "Sign in" })).toBeVisible();
 
       const order: (string | undefined)[] = [];
-      for (let stop = 0; stop < 9; stop++) {
+      for (let stop = 0; stop < 10; stop++) {
          await page.keyboard.press("Tab");
          order.push(await focusedName(page));
       }
-      expect(order).toEqual(["Skip to content", "InterviewNotes", ...NAMES, "Premium", "Toggle theme", "Sign in"]);
+      expect(order).toEqual(["Skip to content", "InterviewNotes", ...NAMES, "Search the library", "Premium", "Toggle theme", "Sign in"]);
    });
 
    test.describe("theme control", () => {

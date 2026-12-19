@@ -218,6 +218,10 @@ export function createPrepClient(config: PrepClientConfig) {
       getBookmarks: (params: ItemStateListParams = {}): Promise<PrepResult<Page<ItemState>>> =>
          call({ method: "GET", path: `/item-state/bookmarks${query(params)}` }, jsonReader(itemStatePage)),
 
+      /** The caller's completed rows, paged like `getRecent` (FE-3 §10.3). A backend without the list answers 404. */
+      getCompleted: (params: ItemStateListParams = {}): Promise<PrepResult<Page<ItemState>>> =>
+         call({ method: "GET", path: `/item-state/completed${query(params)}` }, jsonReader(itemStatePage)),
+
       exportJson: (): Promise<PrepResult<PrepExport>> =>
          call({ method: "GET", path: "/export?format=json" }, jsonReader(isExport)),
       exportMarkdown: (): Promise<PrepResult<string>> =>

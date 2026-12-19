@@ -490,8 +490,11 @@ export function HomeContent({
    freeChapterHref,
    freeChapterPending = false,
    roles = [],
+   continueCard = null,
 }: {
    tracks: HomeTracks;
+   /** The signed-in way back into a Lesson (FE-3 §5.2), between the hero and the Tracks. */
+   continueCard?: ReactNode;
    /** Roles with at least one published item; empty hides the strip. */
    roles?: HomeRole[];
    freeChapterHref: string | null;
@@ -502,6 +505,7 @@ export function HomeContent({
       <>
          <main data-home className={HOME_FONT_VARIABLES}>
             <Hero freeChapterHref={freeChapterHref} freeChapterPending={freeChapterPending} refreshFreeChapter={tracks.status !== "pending"} />
+            {continueCard}
             <Tracks tracks={tracks} />
             <Roles roles={roles} />
             <StatsBand />

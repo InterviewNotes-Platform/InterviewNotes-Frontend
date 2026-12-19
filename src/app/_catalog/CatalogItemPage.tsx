@@ -7,7 +7,9 @@ import { LessonHeader } from "@/components/catalog/LessonHeader";
 import { ProblemHeader } from "@/components/catalog/ProblemHeader";
 import { PageContainer, ReadingColumn } from "@/components/layout/PageContainer";
 import { ReaderShell } from "@/components/reader/ReaderShell";
-import { getCatalogItem, getCatalogItemMeta } from "@/lib/catalog/client";
+import { trackTabs } from "@/components/track/tabList";
+import { TrackTabsBar } from "@/components/track/TrackTabsBar";
+import { getCatalogItem, getCatalogItemMeta, listCatalogTracks } from "@/lib/catalog/client";
 import { loadItemEnrichment, loadItemNavigationCore } from "@/lib/catalog/navigation";
 import { outlineOf } from "@/lib/catalog/outline";
 import { isPreview } from "@/lib/catalog/preview";
@@ -27,6 +29,14 @@ export async function catalogItemMetadata(type: CatalogItemType, slug: string): 
    if (result.status !== "ok") return withPreviewRobots({});
    return withPreviewRobots({ title: result.data.title, description: result.data.summary });
 }
+
+/** The Track bar streams in by itself: the list it needs must never hold back a readable body. */
+async function StreamedTrackBar({ current }: { current?: string }) {
+   return <TrackTabsBar tabs={trackTabs(await listCatalogTracks())} current={current} />;
+}
+
+/** Holds the bar's height until the list arrives, so the page under it does not move. */
+const trackBarSpace = <div aria-hidden="true" data-track-tabs className="min-h-14 border-b border-border md:min-h-13" />;
 
 /** The public teaser for a locked item: metadata only, in the header its type uses when readable. */
 function TeaserHeader({ type, meta }: { type: CatalogItemType; meta: CatalogMeta }) {
@@ -56,7 +66,10 @@ export async function CatalogItemPage({ type, slug }: { type: CatalogItemType; s
       const Page = type === "lesson" ? null : READABLE[type];
       // The authorized body is parsed while any remaining Track reads wait. A newer backend already included
       // `/related` in the item answer; an older one still gets the same ordered fallback item → `/related` read.
-      const [navigation] = await Promise.all([loadItemNavigationCore(type, slug, result.data.related), parseReleasedBodies(result.data)]);
+      const [navigation] = await Promise.all([
+         loadItemNavigationCore(type, slug, result.data.related),
+         parseReleasedBodies(result.data),
+      ]);
       // P8-RSP-03: the close and related sections of a Lesson read one more round trip (the Next Lesson's summary,
       // each Practice row). That read starts now but is not awaited: the page renders through the body without it
       // and streams the sections in behind the first paint, so a reader never waits for them to start reading.
@@ -82,6 +95,12 @@ export async function CatalogItemPage({ type, slug }: { type: CatalogItemType; s
       return (
          <>
             <PreviewMarker />
+            {/* Only a readable Lesson or Problem placed in a Track: a locked page shows no Track orientation (S-LSN-18). */}
+            {type !== "knowledge" && navigation?.home ? (
+               <Suspense fallback={trackBarSpace}>
+                  <StreamedTrackBar current={catalogHref(`track.${navigation.home.track.slug}`) ?? undefined} />
+               </Suspense>
+            ) : null}
             <ReaderShell
                access="readable"
                surface={SURFACE[type]}

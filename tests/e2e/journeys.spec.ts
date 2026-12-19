@@ -55,7 +55,7 @@ test.describe("on a desktop", () => {
 
       await page.getByRole("link", { name: `Open ${SEQUENCE.title}` }).click();
       await expect(page).toHaveURL(canonical(SEQUENCE.id));
-      await main(page).getByRole("link", { name: `Start with ${FIRST.title}`, exact: true }).click();
+      await main(page).getByRole("link", { name: "Start the Track" }).click();
       await expect(page).toHaveURL(canonical(FIRST.id));
       await expect(h1(page)).toHaveText(FIRST.title);
 
