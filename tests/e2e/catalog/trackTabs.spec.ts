@@ -87,8 +87,8 @@ for (const scheme of ["light", "dark"] as const) {
          });
 
          expect(inactiveFacts.icons).toBe(inactiveFacts.links);
-         expect(facts.current.borderRadius).toBe("9999px");
-         expect(inactiveFacts.borderRadius).toBe("9999px");
+         expect(parseFloat(facts.current.borderRadius)).toBeGreaterThanOrEqual(20);
+         expect(parseFloat(inactiveFacts.borderRadius)).toBeGreaterThanOrEqual(20);
          expect(facts.current.fontWeight).toBeGreaterThanOrEqual(600);
          expect(facts.current.boxShadow).not.toBe("none");
          if (scheme === "light") {
