@@ -2,6 +2,7 @@ import { mkdir, rm, stat } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { STAGE } from "../../src/app/home-copy";
+import { trackIdentity } from "../../src/lib/catalog/trackFamily";
 import fixture from "./catalog/fixture.json";
 import { COLD_API_ORIGIN, COLD_ORIGIN, EMPTY_ORIGIN, expect, ISOLATED_API_ORIGIN, ISOLATED_ORIGIN, PREVIEW_ORIGIN, REJECTED_ORIGIN, test } from "./catalog/harness";
 
@@ -136,9 +137,10 @@ test("offers one h1, a card for every published Track in the API's order, and Kn
 test("shows no count, duration or badge on a Track card, and no card the catalog did not list", async ({ page }) => {
    await page.goto("/");
    await expect(tracks(page).getByText(/\b\d+\s*(chapters?|lessons?|modules?|problems?|hours?|h)\b/i)).toHaveCount(0);
-   // A card holds its Track's title, its summary and the Explore cue, and nothing else: no badge, count or access claim.
+   // A card holds its family's short label if it has one, its title, its summary and the Explore cue: no badge, count or access claim.
    for (const [index, catalogTrack] of CATALOG_TRACKS.entries()) {
-      await expect(trackCards(page).nth(index)).toHaveText(`${catalogTrack.title}${catalogTrack.summary}Explore`);
+      const label = trackIdentity(catalogTrack.slug).shortLabel ?? "";
+      await expect(trackCards(page).nth(index)).toHaveText(`${label}${catalogTrack.title}${catalogTrack.summary}Explore`);
    }
    await expect(tracks(page).getByText("Gen AI Native Design")).toHaveCount(0); // a retired static card
    await expect(tracks(page).getByRole("link", { name: /explore tracks/i })).toHaveCount(0);
