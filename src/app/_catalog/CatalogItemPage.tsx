@@ -17,10 +17,11 @@ import { catalogHref } from "@/lib/catalog/routes";
 import type { CatalogItemType, CatalogMeta } from "@/lib/catalog/types";
 import { reportRender } from "@/lib/perf/hotpath";
 import { prepApiUrl, prepEnabled } from "@/lib/prep-flag";
+import type { ReaderPrefs } from "@/lib/reader/readerPrefs";
 import type { ReaderSurface } from "@/lib/reader/shellPolicy";
 import { CatalogStateNotice } from "./CatalogStateNotice";
 import { KnowledgePage, knowledgeTools } from "./KnowledgePage";
-import { LessonClose, LessonPage, lessonTools, StreamedLessonClose } from "./LessonPage";
+import { LessonClose, lessonContents, LessonPage, lessonTools, StreamedLessonClose } from "./LessonPage";
 import { PreviewMarker, withPreviewRobots } from "./PreviewMarker";
 import { ProblemPage } from "./ProblemPage";
 
@@ -57,7 +58,7 @@ const SURFACE: Record<CatalogItemType, ReaderSurface> = { lesson: "paper", knowl
  * Track or related context: it keeps the public header its type uses when readable, and a notice. Both sit in the reader
  * shell, which shows Track orientation only for `access="readable"` (S-LSN-18).
  */
-export async function CatalogItemPage({ type, slug }: { type: CatalogItemType; slug: string }) {
+export async function CatalogItemPage({ type, slug, prefs }: { type: CatalogItemType; slug: string; prefs?: ReaderPrefs }) {
    reportRender(type);
    const result = await getCatalogItem(type, slug, { includeRelated: true });
    if (result.status === "notFound") notFound();
@@ -106,6 +107,9 @@ export async function CatalogItemPage({ type, slug }: { type: CatalogItemType; s
                surface={SURFACE[type]}
                outline={outline}
                expandWide={type === "lesson"}
+               prefs={prefs}
+               columns={type !== "knowledge"}
+               contents={type === "lesson" ? lessonContents(result.data).contents : undefined}
                itemState={prepEnabled() && (type === "lesson" || type === "problem") ? { apiUrl: prepApiUrl() } : undefined} tools={type === "lesson" ? lessonTools(result.data) : type === "knowledge" ? knowledgeTools(result.data) : undefined}>
                {type === "lesson" || Page === null ? (
                   <LessonPage item={result.data} navigation={navigation} belowBody={belowBody} stayOnDeployment={isPreview()} />
@@ -126,7 +130,7 @@ export async function CatalogItemPage({ type, slug }: { type: CatalogItemType; s
    return (
       <>
          <PreviewMarker />
-         <ReaderShell access="locked" surface={SURFACE[type]}>
+         <ReaderShell access="locked" surface={SURFACE[type]} prefs={prefs}>
             <PageContainer as="main" className="py-12 md:py-16">
                <ReadingColumn>
                   {header}

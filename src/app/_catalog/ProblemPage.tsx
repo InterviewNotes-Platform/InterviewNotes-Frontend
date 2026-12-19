@@ -69,7 +69,7 @@ export function ProblemPage({ item, navigation, stayOnDeployment }: { item: Cata
                ) : null}
                {navigation ? (
                   <div className="mt-16 space-y-12 border-t border-border pt-10 empty:hidden">
-                     <CurriculumNavigation navigation={navigation} reading outlineClassName={navigation.home ? "md:hidden" : undefined} />
+                     <CurriculumNavigation navigation={navigation} reading outlineClassName={navigation.home ? "lg:hidden" : undefined} />
                      <AlternateTracks placements={navigation.alternates} />
                   </div>
                ) : null}

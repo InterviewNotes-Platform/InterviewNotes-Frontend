@@ -179,7 +179,7 @@ describe("the Track sidebar (A-5, S6-RDR)", () => {
       await show();
       expect(within(sidebar()).getByRole("link", { name: "Home Track" })).toHaveAttribute("href", "/tracks/home");
       const links = within(sidebar()).getAllByRole("link").slice(1);
-      expect(links.map((link) => link.getAttribute("href"))).toEqual(["/lessons/before", "/lessons/item", "/lessons/after"]);
+      expect(links.map((link) => link.getAttribute("href"))).toEqual(["/lessons/before", "/lessons/item", "/lessons/after", "/tracks/home"]);
       expect(links.filter((link) => link.getAttribute("aria-current") === "page").map((link) => link.getAttribute("href"))).toEqual(["/lessons/item"]);
       expect(within(sidebar()).getByRole("link", { name: /Title after/ })).toHaveTextContent("Premium");
       expect(sidebar().querySelector("details")).toHaveAttribute("open");
@@ -191,18 +191,18 @@ describe("the Track sidebar (A-5, S6-RDR)", () => {
       await show();
       before(sidebar(), screen.getByRole("main"));
       expect(sidebar().closest("#reader-track-sidebar")).not.toBeNull();
-      expect(screen.getByText("Full outline of Home Track").closest("details")).toHaveClass("md:hidden");
+      expect(screen.getByText("Full outline of Home Track").closest("details")).toHaveClass("lg:hidden");
    });
 
    // P8-T26: the drawer's control is in the shell's top bar, before the page, and shows below md.
    it("opens the same outline in a drawer from the shell's Track contents control below md", async () => {
       await show();
       const control = screen.getByRole("button", { name: "Track contents" });
-      expect(control.parentElement).toHaveClass("md:hidden");
+      expect(control.parentElement).toHaveClass("lg:hidden");
       before(control, screen.getByRole("navigation", { name: "Breadcrumb" }));
       fireEvent.click(control);
       const drawer = screen.getByRole("dialog", { name: "Home Track" });
-      expect(within(drawer).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/tracks/home", "/lessons/before", "/lessons/item", "/lessons/after"]);
+      expect(within(drawer).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/tracks/home", "/lessons/before", "/lessons/item", "/lessons/after", "/tracks/home"]);
       expect(getCatalogTrack).toHaveBeenCalledTimes(1);
    });
 
@@ -540,7 +540,8 @@ describe("a Lesson's close", () => {
       await show();
       expect(heading("First section", 2)).toBeInTheDocument();
       expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("link", { name: /Previous|Next/ })).not.toBeInTheDocument();
+      // The phone's step bar outside `main` still steps between the body's own chapters; no neighbour is invented.
+      expect(within(screen.getByRole("main")).queryByRole("link", { name: /Previous|Next/ })).not.toBeInTheDocument();
       expect(document.body).not.toHaveTextContent(/upstream|unavailable/i);
    });
 });

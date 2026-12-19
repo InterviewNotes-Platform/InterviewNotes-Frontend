@@ -40,10 +40,11 @@ test.describe("signed in, M2 on", () => {
          await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
          await expect(complete(page)).toBeFocused();
 
-         await page.keyboard.press("Tab");
-         await expect(bookmark(page)).toBeFocused();
+         // FE-3 §7.3: the bookmark is in the reader's header row, not beside Mark complete.
+         await bookmark(page).focus();
          await page.keyboard.press("Enter");
          await expect(bookmark(page)).toHaveAttribute("aria-pressed", "true");
+         await expect(bookmark(page)).toBeFocused();
 
          await page.reload();
          await expect(complete(page)).toHaveAttribute("aria-pressed", "true");
@@ -69,7 +70,7 @@ test.describe("signed in, M2 on", () => {
       expect(made.every((line) => ITEM_STATE_PATH.test(line.split(" ")[1]))).toBe(true);
    });
 
-   test("writes nothing to the browser: no storage, no database, no address change, no cookie but the session's", async ({ page, request }) => {
+   test("writes nothing to the browser: no storage, no database, no address change, no cookie but the session's and, after a change, the layout preference's", async ({ page, request }) => {
       await reset(request, ME, PROBLEM);
       await page.goto(canonical(PROBLEM));
       await expect(complete(page)).toBeEnabled();
@@ -84,7 +85,9 @@ test.describe("signed in, M2 on", () => {
          cookies: document.cookie.split("; ").filter(Boolean).map((cookie) => cookie.split("=")[0]),
       }));
       expect(kept).toMatchObject({ local: 0, session: 0, databases: 0, address: "" });
-      expect(kept.cookies.every((name) => name.startsWith("sb-"))).toBe(true);
+      // FE-3 §7.3.2: `in_reader_prefs` is allowed, but nothing here changed mode or size, so it is not set.
+      expect(kept.cookies.every((name) => name.startsWith("sb-") || name === "in_reader_prefs")).toBe(true);
+      expect(kept.cookies).not.toContain("in_reader_prefs");
       await complete(page).click();
    });
 
