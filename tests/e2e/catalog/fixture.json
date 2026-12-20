@@ -2207,7 +2207,7 @@
       "relations": {}
     },
     {
-      "id": "lesson.fe3r-retrieval-support",
+      "id": "lesson.zz-fe3r-retrieval-support",
       "type": "lesson",
       "slug": "fe3r-retrieval-support",
       "title": "Synthetic Retrieval Support Lesson",
@@ -2222,7 +2222,7 @@
       "relations": {}
     },
     {
-      "id": "lesson.fe3r-operations-support",
+      "id": "lesson.zz-fe3r-operations-support",
       "type": "lesson",
       "slug": "fe3r-operations-support",
       "title": "Synthetic Operations Support Lesson",
@@ -2237,7 +2237,7 @@
       "relations": {}
     },
     {
-      "id": "problem.fe3r-document-assistant",
+      "id": "problem.zz-fe3r-document-assistant",
       "type": "problem",
       "slug": "fe3r-document-assistant",
       "title": "Synthetic Document Assistant Design",
@@ -2252,7 +2252,7 @@
       "relations": {}
     },
     {
-      "id": "problem.fe3r-semantic-search",
+      "id": "problem.zz-fe3r-semantic-search",
       "type": "problem",
       "slug": "fe3r-semantic-search",
       "title": "Synthetic Semantic Search Design",
@@ -2267,7 +2267,7 @@
       "relations": {}
     },
     {
-      "id": "problem.fe3r-model-gateway",
+      "id": "problem.zz-fe3r-model-gateway",
       "type": "problem",
       "slug": "fe3r-model-gateway",
       "title": "Synthetic Model Gateway Design",
@@ -2282,7 +2282,7 @@
       "relations": {}
     },
     {
-      "id": "problem.fe3r-model-routing",
+      "id": "problem.zz-fe3r-model-routing",
       "type": "problem",
       "slug": "fe3r-model-routing",
       "title": "Synthetic Model Routing Design",
@@ -2519,12 +2519,12 @@
         {
           "key": "retrieval-and-generation",
           "title": "Retrieval and Generation",
-          "items": ["lesson.fe3r-retrieval-support", "problem.fe3r-document-assistant", "problem.fe3r-semantic-search"]
+          "items": ["lesson.zz-fe3r-retrieval-support", "problem.zz-fe3r-document-assistant", "problem.zz-fe3r-semantic-search"]
         },
         {
           "key": "serving-and-operations",
           "title": "Serving and Operations",
-          "items": ["problem.fe3r-model-gateway", "problem.fe3r-model-routing", "lesson.fe3r-operations-support"]
+          "items": ["problem.zz-fe3r-model-gateway", "problem.zz-fe3r-model-routing", "lesson.zz-fe3r-operations-support"]
         }
       ]
     }

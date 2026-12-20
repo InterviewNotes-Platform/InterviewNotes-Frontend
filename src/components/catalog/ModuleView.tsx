@@ -18,10 +18,11 @@ const KIND = { lesson: "Lesson", problem: "Practice problem", knowledge: "Knowle
 interface RowsProps {
    rows: { entry: CatalogOutlineEntry; href: string }[];
    summaries: ReadonlyMap<string, string> | null;
+   emptyText?: string;
 }
 
-function Rows({ rows, summaries }: RowsProps) {
-   if (!rows.length) return <p className="m-0 border-t border-border py-3 text-supporting text-muted-foreground">None in this Module yet</p>;
+function Rows({ rows, summaries, emptyText = "None in this Module yet" }: RowsProps) {
+   if (!rows.length) return <p className="m-0 border-t border-border py-3 text-supporting text-muted-foreground">{emptyText}</p>;
    return (
       <ul role="list" className="m-0 list-none p-0 pb-1">
          {rows.map(({ entry, href }) => {
@@ -106,13 +107,13 @@ export function ModuleView({ track, index, summaries }: { track: CatalogTrack; i
                {designFirst ? (
                   <>
                      <ModulePart label="Worked designs" memoryKey={`${memory}/worked-designs`} defaultOpen detail={plural(problems.length, "worked design")}>
-                        {designRows.length ? <DesignPath rows={designRows} /> : <p className="m-0 border-t border-border py-3 text-supporting text-muted-foreground">None in this Module yet</p>}
+                        {designRows.length ? <DesignPath rows={designRows} /> : <p className="m-0 border-t border-border py-3 text-supporting text-muted-foreground">None in this subdomain yet</p>}
                      </ModulePart>
                      <ModulePart label="Supporting lessons" memoryKey={`${memory}/lessons`} detail={<>{plural(lessons.length, "lesson")}<DoneCount ids={ids(lessons)} /></>}>
-                        <Rows rows={lessons} summaries={summaries} />
+                        <Rows rows={lessons} summaries={summaries} emptyText="None in this subdomain yet" />
                      </ModulePart>
                      <ModulePart label="Knowledge to keep open" memoryKey={`${memory}/knowledge`} detail={plural(knowledge.length, "entry", "entries")}>
-                        <Rows rows={knowledge} summaries={null} />
+                        <Rows rows={knowledge} summaries={null} emptyText="None in this subdomain yet" />
                      </ModulePart>
                   </>
                ) : (
