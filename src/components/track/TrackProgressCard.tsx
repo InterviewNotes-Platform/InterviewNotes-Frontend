@@ -17,7 +17,7 @@ export interface TrackStep {
  * The Track header's "Your progress" card (FE-3 §6.2). Until every step's completion is known, and always for a
  * signed-out visitor, it is whatever the page gave it: the recommended start.
  */
-export function TrackProgressCard({ steps, children }: { steps: TrackStep[]; children: ReactNode }) {
+export function TrackProgressCard({ steps, children, unit = "step", completedVerb }: { steps: TrackStep[]; children: ReactNode; unit?: string; /** Optional outcome word, for example “studied” on a design-first Track. */ completedVerb?: string }) {
    const progress = useStepProgress(useMemo(() => steps.map(({ id }) => id), [steps]));
    if (!progress) return children;
    const { done, total } = progress;
@@ -32,11 +32,11 @@ export function TrackProgressCard({ steps, children }: { steps: TrackStep[]; chi
             <p className="m-0 flex justify-between gap-3 text-xs font-semibold text-muted-foreground tabular-nums">
                <span className="tracking-[0.08em] uppercase">Your progress</span>
                <span>
-                  {done} of {total} steps
+                  {done} of {total} {unit}s{completedVerb ? ` ${completedVerb}` : ""}
                </span>
             </p>
             <div className="mt-2 flex items-center gap-3 text-supporting font-semibold tabular-nums">
-               <ProgressBar done={done} total={total} label="Track progress" className="flex-1" />
+               <ProgressBar done={done} total={total} label="Track progress" unit={unit} className="flex-1" />
                {percentOf(done, total)}%
             </div>
             {next ? (

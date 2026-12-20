@@ -2205,6 +2205,96 @@
       "body": "## P6 Level Four heading\n\nP6 Level Four body marker.\n",
       "headings": [{ "id": "p6-level-four-heading", "level": 2, "text": "P6 Level Four heading" }],
       "relations": {}
+    },
+    {
+      "id": "lesson.fe3r-retrieval-support",
+      "type": "lesson",
+      "slug": "fe3r-retrieval-support",
+      "title": "Synthetic Retrieval Support Lesson",
+      "summary": "Synthetic supporting lesson for retrieval designs.",
+      "tags": ["e2e", "fe3r"],
+      "difficulty": null,
+      "level": "foundational",
+      "access": "free",
+      "home": "genai-system-design",
+      "body": "## Retrieval support heading\n\nSynthetic retrieval support marker.\n",
+      "headings": [{ "id": "retrieval-support-heading", "level": 2, "text": "Retrieval support heading" }],
+      "relations": {}
+    },
+    {
+      "id": "lesson.fe3r-operations-support",
+      "type": "lesson",
+      "slug": "fe3r-operations-support",
+      "title": "Synthetic Operations Support Lesson",
+      "summary": "Synthetic supporting lesson for operating model systems.",
+      "tags": ["e2e", "fe3r"],
+      "difficulty": null,
+      "level": "intermediate",
+      "access": "premium",
+      "home": "genai-system-design",
+      "body": "## Operations support heading\n\nSynthetic operations support marker.\n",
+      "headings": [{ "id": "operations-support-heading", "level": 2, "text": "Operations support heading" }],
+      "relations": {}
+    },
+    {
+      "id": "problem.fe3r-document-assistant",
+      "type": "problem",
+      "slug": "fe3r-document-assistant",
+      "title": "Synthetic Document Assistant Design",
+      "summary": "Synthetic prompt: answer questions from a private document set, with sources.",
+      "tags": ["e2e", "fe3r", "retrieval"],
+      "difficulty": "medium",
+      "level": "intermediate",
+      "access": "free",
+      "home": "genai-system-design",
+      "category": "system_design",
+      "sections": [{ "id": "prompt", "type": "prompt", "title": "Prompt", "access": "free", "text": "Synthetic document assistant prompt marker." }],
+      "relations": {}
+    },
+    {
+      "id": "problem.fe3r-semantic-search",
+      "type": "problem",
+      "slug": "fe3r-semantic-search",
+      "title": "Synthetic Semantic Search Design",
+      "summary": "Synthetic prompt: search support tickets by meaning rather than exact words.",
+      "tags": ["e2e", "fe3r", "retrieval"],
+      "difficulty": "easy",
+      "level": "foundational",
+      "access": "premium",
+      "home": "genai-system-design",
+      "category": "system_design",
+      "sections": [{ "id": "prompt", "type": "prompt", "title": "Prompt", "access": "free", "text": "Synthetic semantic search prompt marker." }],
+      "relations": {}
+    },
+    {
+      "id": "problem.fe3r-model-gateway",
+      "type": "problem",
+      "slug": "fe3r-model-gateway",
+      "title": "Synthetic Model Gateway Design",
+      "summary": "Synthetic prompt: put one governed front door in front of many model versions.",
+      "tags": ["e2e", "fe3r", "serving"],
+      "difficulty": "medium",
+      "level": "intermediate",
+      "access": "free",
+      "home": "genai-system-design",
+      "category": "system_design",
+      "sections": [{ "id": "prompt", "type": "prompt", "title": "Prompt", "access": "free", "text": "Synthetic model gateway prompt marker." }],
+      "relations": {}
+    },
+    {
+      "id": "problem.fe3r-model-routing",
+      "type": "problem",
+      "slug": "fe3r-model-routing",
+      "title": "Synthetic Model Routing Design",
+      "summary": "Synthetic prompt: send each request to the cheapest model that can answer it.",
+      "tags": ["e2e", "fe3r", "serving"],
+      "difficulty": "hard",
+      "level": "advanced",
+      "access": "free",
+      "home": "genai-system-design",
+      "category": "system_design",
+      "sections": [{ "id": "prompt", "type": "prompt", "title": "Prompt", "access": "free", "text": "Synthetic model routing prompt marker." }],
+      "relations": {}
     }
   ],
   "tracks": [
@@ -2417,6 +2507,24 @@
           "key": "choose-your-level",
           "title": "Choose Your Level",
           "items": ["lesson.p6-level-one", "lesson.p6-level-two", "lesson.p6-level-three", "lesson.p6-level-four"]
+        }
+      ]
+    },
+    {
+      "id": "track.genai-system-design",
+      "slug": "genai-system-design",
+      "title": "GenAI System Design",
+      "summary": "Synthetic design-first Track marker.",
+      "modules": [
+        {
+          "key": "retrieval-and-generation",
+          "title": "Retrieval and Generation",
+          "items": ["lesson.fe3r-retrieval-support", "problem.fe3r-document-assistant", "problem.fe3r-semantic-search"]
+        },
+        {
+          "key": "serving-and-operations",
+          "title": "Serving and Operations",
+          "items": ["problem.fe3r-model-gateway", "problem.fe3r-model-routing", "lesson.fe3r-operations-support"]
         }
       ]
     }
