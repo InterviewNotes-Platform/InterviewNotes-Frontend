@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/sheet";
 import { inertPage } from "@/lib/inertPage";
 import { PREFETCH_PRIMARY, PREMIUM_HREF, primaryNav, TRACKS_ENTRY, type NavArea } from "@/lib/primary-navigation";
+import type { PremiumEntitlement } from "@/components/layout/usePremiumEntitlement";
 import { cn } from "@/lib/utils";
 
 interface MobileMenuProps {
@@ -23,6 +24,8 @@ interface MobileMenuProps {
     user: AuthDisplayUser | null;
     loading: boolean;
     onSignOut: () => void;
+    /** Header-owned entitlement state; absent in older call sites and tests, where the menu keeps the upsell row. */
+    entitlement?: PremiumEntitlement;
 }
 
 // Radix skips links when choosing initial focus, which would land on the theme toggle at the bottom.
@@ -33,7 +36,7 @@ function focusFirstDestination(event: Event) {
 
 const accountRow = "flex min-h-11 w-full items-center text-body text-foreground transition-micro hover:text-muted-foreground";
 
-export function MobileMenu({ active, user, loading, onSignOut }: MobileMenuProps) {
+export function MobileMenu({ active, user, loading, onSignOut, entitlement }: MobileMenuProps) {
     const [open, setOpen] = useState(false);
     const releasePage = useRef<() => void>(undefined);
 
@@ -83,13 +86,25 @@ export function MobileMenu({ active, user, loading, onSignOut }: MobileMenuProps
                     </ul>
                 </nav>
                 <div className="mt-auto border-t px-6 py-3">
-                    <Link
-                        href={PREMIUM_HREF}
-                        onClick={close}
-                        className="mb-1 flex min-h-11 items-center text-body font-semibold text-premium transition-micro hover:text-premium/80"
-                    >
-                        Premium
-                    </Link>
+                    {entitlement === "premium" ? (
+                        <Link
+                            href="/account/billing"
+                            onClick={close}
+                            aria-label="Premium active — manage your billing"
+                            className="mb-1 flex min-h-11 items-center text-body font-semibold text-premium transition-micro hover:text-premium/80"
+                        >
+                            <span className="rounded-full bg-gold px-2.5 py-0.5 text-supporting font-semibold text-gold-foreground">Premium</span>
+                            <span className="ml-2 text-supporting font-normal text-muted-foreground">active</span>
+                        </Link>
+                    ) : (
+                        <Link
+                            href={PREMIUM_HREF}
+                            onClick={close}
+                            className="mb-1 flex min-h-11 items-center text-body font-semibold text-premium transition-micro hover:text-premium/80"
+                        >
+                            Premium
+                        </Link>
+                    )}
                     {loading ? null : user ? (
                         <>
                             <p className="truncate py-2 text-supporting text-muted-foreground">{user.email}</p>

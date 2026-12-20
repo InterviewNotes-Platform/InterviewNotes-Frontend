@@ -32,6 +32,19 @@ describe("mobile menu", () => {
         expect(document.activeElement).toBe(within(menu()).getByRole("link", { name: "Tracks" }));
     });
 
+    it("shows the gold active entitlement row linking to billing for a premium member", () => {
+        setup({ user: member, entitlement: "premium" }).open();
+        const row = within(menu()).getByRole("link", { name: "Premium active — manage your billing" });
+        expect(row).toHaveAttribute("href", "/account/billing");
+        expect(within(row).getByText("Premium").className).toContain("bg-gold");
+        expect(within(menu()).queryByRole("link", { name: "Premium" })).toBeNull();
+    });
+
+    it("keeps the pricing upsell row for a free signed-in account", () => {
+        setup({ user: member, entitlement: "free" }).open();
+        expect(within(menu()).getByRole("link", { name: "Premium" })).toHaveAttribute("href", "/pricing");
+    });
+
     it("offers Tracks, Knowledge, Pricing and FAQ, the Premium link, account and theme control", () => {
         setup().open();
         const nav = within(menu()).getByRole("navigation", { name: "Primary" });

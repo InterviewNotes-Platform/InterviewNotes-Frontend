@@ -212,3 +212,44 @@ test.describe("purchase-enabled billing transitions", () => {
       }
    }
 });
+
+test.describe("premium entitlement badge", () => {
+   test("an active premium member sees the gold badge linking to billing and no purchase upsell", async ({ page, request }) => {
+      await activeAnnual(request);
+      await page.goto("/tracks");
+      const badge = page.getByRole("banner").getByRole("link", { name: "Premium active — manage your billing" });
+      await expect(badge).toBeVisible();
+      await expect(badge).toHaveAttribute("href", "/account/billing");
+      expect(await page.getByRole("banner").getByRole("link", { name: "Premium", exact: true }).count()).toBe(0);
+      // Keyboard: the badge is an ordinary focusable link in the header order.
+      await badge.focus();
+      await expect(badge).toBeFocused();
+   });
+
+   test("the badge never appears for a free signed-in account, which keeps the pricing upsell", async ({ page, request }) => {
+      const response = await request.put(`${BILLING_API_ORIGIN}/__billing?status=none&scope=entitled`);
+      expect(response.ok()).toBe(true);
+      await page.goto("/tracks");
+      await expect(page.getByRole("banner").getByRole("link", { name: "Premium", exact: true })).toHaveAttribute("href", "/pricing");
+      expect(await page.getByRole("banner").getByRole("link", { name: "Premium active — manage your billing" }).count()).toBe(0);
+   });
+
+   for (const scheme of ["light", "dark"] as const) {
+      for (const width of [390, 768, 1440]) {
+         test(`the entitlement badge reads correctly in ${scheme} at ${width}`, async ({ page, request }) => {
+            await activeAnnual(request);
+            await page.setViewportSize({ width, height: 900 });
+            await page.emulateMedia({ colorScheme: scheme });
+            await page.goto("/tracks");
+            // The desktop header hides below lg, where the entitlement lives in the mobile menu instead.
+            if (width < 1024) {
+               await page.getByRole("button", { name: "Menu" }).click();
+            }
+            const badge = page.getByRole("link", { name: "Premium active — manage your billing" });
+            await expect(badge).toBeVisible();
+            expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
+            await page.screenshot({ path: `test-results/premium-badge-${scheme}-${width}.png` });
+         });
+      }
+   }
+});
