@@ -85,8 +85,10 @@ describe("Module page (FE-3 §6.4)", () => {
 
    it("puts worked-design cards first on a design-first Track and renames Lessons as supporting", () => {
       render(<ModuleView track={DESIGN_TRACK} index={0} summaries={new Map([["lesson.gamma", "Retrieval basics."]])} />);
+      expect(within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByText("Subdomain 1")).toHaveAttribute("aria-current", "page");
+      expect(screen.getByText("Subdomain 1 of 1")).toBeInTheDocument();
       expect(toggle("Worked designs")).toHaveAttribute("aria-expanded", "true");
-      expect(toggle("Supporting lessons")).toHaveAttribute("aria-expanded", "true");
+      expect(toggle("Supporting lessons")).toHaveAttribute("aria-expanded", "false");
       expect(screen.queryByRole("button", { name: /^Practice/ })).toBeNull();
       const designs = section("Worked designs");
       expect(within(designs).getByRole("link", { name: /Title alpha/ })).toHaveAttribute("href", "/problems/alpha");

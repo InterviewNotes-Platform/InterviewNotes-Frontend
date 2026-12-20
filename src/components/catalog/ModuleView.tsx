@@ -65,6 +65,7 @@ export function ModuleView({ track, index, summaries }: { track: CatalogTrack; i
    const levels = isLevelChoiceTrack(track);
    const ids = (list: typeof rows) => (levels ? [] : list.map(({ entry }) => entry.id));
    const trackSteps = ids(curriculumOf(track).modules.flatMap((part) => part.rows));
+   const container = designFirst ? "Subdomain" : "Module";
 
    return (
       <>
@@ -86,7 +87,7 @@ export function ModuleView({ track, index, summaries }: { track: CatalogTrack; i
                   )}
                </li>
                <li aria-hidden="true">/</li>
-               <li aria-current="page">Module {index + 1}</li>
+               <li aria-current="page">{container} {index + 1}</li>
             </ol>
          </nav>
          <div aria-hidden="true" data-slot="module-segments" className="flex gap-1.5">
@@ -95,7 +96,7 @@ export function ModuleView({ track, index, summaries }: { track: CatalogTrack; i
             ))}
          </div>
          <p className="m-0 mt-3 text-xs font-semibold tracking-[0.08em] text-[var(--track-ink)] uppercase">
-            Module {index + 1} of {track.modules.length}
+            {container} {index + 1} of {track.modules.length}
             <DoneCount ids={ids(rows)} of />
          </p>
          <h1 className="m-0 mt-2 mb-6 text-title text-balance wrap-anywhere font-[family-name:var(--font-reader-serif)]">{moduleOfPage.title}</h1>
@@ -107,7 +108,7 @@ export function ModuleView({ track, index, summaries }: { track: CatalogTrack; i
                      <ModulePart label="Worked designs" memoryKey={`${memory}/worked-designs`} defaultOpen detail={plural(problems.length, "worked design")}>
                         {designRows.length ? <DesignPath rows={designRows} /> : <p className="m-0 border-t border-border py-3 text-supporting text-muted-foreground">None in this Module yet</p>}
                      </ModulePart>
-                     <ModulePart label="Supporting lessons" memoryKey={`${memory}/lessons`} defaultOpen detail={<>{plural(lessons.length, "lesson")}<DoneCount ids={ids(lessons)} /></>}>
+                     <ModulePart label="Supporting lessons" memoryKey={`${memory}/lessons`} detail={<>{plural(lessons.length, "lesson")}<DoneCount ids={ids(lessons)} /></>}>
                         <Rows rows={lessons} summaries={summaries} />
                      </ModulePart>
                      <ModulePart label="Knowledge to keep open" memoryKey={`${memory}/knowledge`} detail={plural(knowledge.length, "entry", "entries")}>

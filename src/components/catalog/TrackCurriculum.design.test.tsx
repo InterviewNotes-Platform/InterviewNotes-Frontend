@@ -52,7 +52,7 @@ describe("design-first Track curriculum", () => {
 
    it("describes Problems as worked designs and Lessons as supporting in the masthead count", () => {
       view();
-      expect(document.querySelector('[data-slot="curriculum-summary"]')).toHaveTextContent("2 modules · 3 worked designs · 2 supporting lessons");
+      expect(document.querySelector('[data-slot="curriculum-summary"]')).toHaveTextContent("2 subdomains · 3 worked designs · 2 supporting lessons");
    });
 
    it("offers same-page jump chips to the subdomains in API order", () => {
@@ -71,6 +71,7 @@ describe("design-first Track curriculum", () => {
       expect(links.slice(0, 2).map((link) => link.getAttribute("href"))).toEqual(["/problems/document-qa", "/problems/ticket-search"]);
       expect(within(retrieval).getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(["Title document-qa", "Title ticket-search"]);
       expect(within(retrieval).getAllByText("Start here")).toHaveLength(1);
+      expect(within(retrieval).getByRole("link", { name: "Open subdomain 1: Part retrieval" })).toHaveAttribute("href", "/tracks/genai-system-design/modules/retrieval");
       expect(document.querySelectorAll('[data-slot="architecture-thumb"]')).toHaveLength(3);
    });
 

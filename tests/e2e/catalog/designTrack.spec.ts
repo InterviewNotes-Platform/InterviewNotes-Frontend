@@ -56,7 +56,11 @@ test("server-renders the subdomain page with worked designs first and Lessons as
    await expect(designs.getByText(FIRST.summary)).toBeVisible();
    expect(await designs.locator('[data-slot="architecture-thumb"]').count()).toBe(2);
 
+   const supportToggle = main(page).getByRole("button", { name: /Supporting lessons/ });
+   await expect(supportToggle).toHaveAttribute("aria-expanded", "false");
    const support = main(page).getByRole("region", { name: "Supporting lessons", exact: true });
+   await expect(support.getByRole("link", { name: SUPPORT.title })).toBeHidden();
+   await supportToggle.click();
    await expect(support.getByRole("link", { name: SUPPORT.title })).toHaveAttribute("href", canonical(SUPPORT.id));
    await expect(main(page).getByRole("region", { name: "Practice", exact: true })).toHaveCount(0);
 });

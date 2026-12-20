@@ -37,7 +37,7 @@ export const moduleCounts = ({ lesson, problem }: Curriculum["counts"]) =>
 /** The design-first header names what Problems mean there: worked designs first, supporting Lessons second. */
 function designCurriculumSummary({ modules, counts }: Curriculum): string {
    return [
-      modules.length ? plural(modules.length, "module") : "",
+      modules.length ? plural(modules.length, "subdomain") : "",
       counts.problem ? plural(counts.problem, "worked design") : "",
       counts.lesson ? plural(counts.lesson, "supporting lesson") : "",
    ]
@@ -87,7 +87,7 @@ function SubdomainJumpLinks({ curriculum }: { curriculum: Curriculum }) {
    return (
       <nav aria-label="Jump to a subdomain" className="mt-4 flex items-center gap-2">
          <span className="shrink-0 text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase">Jump to</span>
-         <ul role="list" className="m-0 flex list-none gap-2 overflow-x-auto p-0">
+         <ul role="list" className="m-0 flex min-w-0 flex-1 list-none gap-2 overflow-x-auto p-0">
             {targets.map(({ id, number, title, designs }) => (
                <li key={id} className="shrink-0">
                   <a
@@ -254,7 +254,7 @@ function DesignModuleSection({ track, module, rows, index }: { track: CatalogTra
          {href ? (
             <p className="m-0 mt-3">
                <PendingLink href={href} className="inline-flex min-h-11 items-center gap-2 text-supporting font-semibold text-[var(--track-ink)] underline-offset-4 hover:underline">
-                  Open Module{" "}
+                  Open subdomain{" "}
                   <span className="sr-only">
                      {index + 1}: {module.title}
                   </span>
