@@ -7,6 +7,8 @@ import type { BillingClient } from "@/lib/billing/client";
 import { RETURN_COPY } from "@/lib/billing/copy";
 import type { BillingResult, BillingStatus } from "@/lib/billing/types";
 import { useBillingClient } from "@/lib/billing/useBillingClient";
+import { writeEntitlementCache } from "@/lib/billing/entitlementCache";
+import { useAuth } from "@/hooks/use-auth";
 import { PRICING_HREF, TRACKS_ENTRY } from "@/lib/primary-navigation";
 
 /** How long, and how often, the page asks the backend before it stops and offers "Check again" (a T33 choice; the contract leaves it open). */
@@ -51,6 +53,7 @@ function terminal(result: BillingResult<BillingStatus>, hasSession: boolean): Ki
 
 export function CheckoutReturn({ apiUrl, sessionId, client: injected, pollIntervalMs = POLL_INTERVAL_MS, pollWindowMs = POLL_WINDOW_MS }: Props) {
    const client = useBillingClient(apiUrl, injected);
+   const { user } = useAuth();
    const [kind, setKind] = useState<Kind>(client ? "confirming" : "notConfigured");
    const [attempt, setAttempt] = useState(0);
    const heading = useRef<HTMLHeadingElement>(null);
@@ -66,17 +69,23 @@ export function CheckoutReturn({ apiUrl, sessionId, client: injected, pollInterv
          for (;;) {
             if (stop.signal.aborted) return;
             const done = terminal(result, sessionId !== null);
-            if (done) return setKind(done);
+            if (done) {
+               // A confirmed entitlement is fresh server truth: remember it in the tab-local cache the shell badge
+               // reads, so a new member sees the badge immediately rather than the pre-purchase state.
+               if (result.status === "ok" && user?.email) writeEntitlementCache(user.email, result.data.premium);
+               return setKind(done);
+            }
             if (Date.now() + pollIntervalMs > deadline) break;
             setKind("waiting");
             await sleep(pollIntervalMs, stop.signal);
             if (stop.signal.aborted) return;
             result = await client.getStatus();
          }
+         if (result.status === "ok" && user?.email) writeEntitlementCache(user.email, result.data.premium);
          setKind(result.status === "ok" ? "unconfirmed" : "unavailable");
       })();
       return () => stop.abort();
-   }, [client, sessionId, attempt, pollIntervalMs, pollWindowMs]);
+   }, [client, sessionId, attempt, pollIntervalMs, pollWindowMs, user]);
 
    useEffect(() => {
       if (kind !== "confirming" && kind !== "waiting") heading.current?.focus();

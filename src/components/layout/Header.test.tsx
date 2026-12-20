@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { User } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearEntitlementCache } from "@/lib/billing/entitlementCache";
 import { registerLeaveGuard } from "@/lib/leave-guard";
 import { Header } from "./Header";
 
@@ -29,6 +30,7 @@ const signedIn = (user: Partial<User>) => (mocks.auth = { user: { user_metadata:
 const PREMIUM_STATUS = { premium: true, source: "stripe", plan: "annual", state: "active", active_until: null, grace_until: null, renews: true, purchase_enabled: true };
 
 beforeEach(() => {
+        clearEntitlementCache();
     mocks.pathname = "/";
     mocks.auth = { user: null, loading: false };
     mocks.signOut.mockReset().mockResolvedValue({});

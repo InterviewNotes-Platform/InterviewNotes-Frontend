@@ -1,6 +1,7 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { BillingClient } from "@/lib/billing/client";
+import { clearEntitlementCache, writeEntitlementCache, readEntitlementCache } from "@/lib/billing/entitlementCache";
 import { usePremiumEntitlement } from "./usePremiumEntitlement";
 
 const mocks = vi.hoisted(() => ({
@@ -18,6 +19,7 @@ vi.mock("@/lib/billing/useBillingClient", () => ({
 const STATUS = { premium: true, source: "stripe", plan: "annual", state: "active", active_until: null, grace_until: null, renews: true, purchase_enabled: true };
 
 beforeEach(() => {
+   clearEntitlementCache();
    mocks.auth = { user: null, loading: false };
    mocks.getStatus.mockReset().mockResolvedValue({ status: "ok", data: STATUS });
 });
@@ -29,10 +31,37 @@ describe("usePremiumEntitlement", () => {
       expect(mocks.getStatus).not.toHaveBeenCalled();
    });
 
-   it("is loading while auth resolves, so the upsell never flashes at a member", () => {
+   it("presents as signedOut while auth resolves, so the upsell never disappears for anonymous visitors", () => {
+      // The server HTML cannot know the visitor is signed in, and most visitors are not: the upsell must stay put
+      // rather than pop in after hydration. Only a known signed-in user with unresolved status sees neither.
       mocks.auth = { user: null, loading: true };
       const { result } = renderHook(() => usePremiumEntitlement());
+      expect(result.current).toBe("signedOut");
+      expect(mocks.getStatus).not.toHaveBeenCalled();
+   });
+
+   it("remembers the resolved entitlement in tab memory keyed by account and does not refetch on a later mount", async () => {
+      mocks.auth = { user: { email: "a@b.c" }, loading: false };
+      const first = renderHook(() => usePremiumEntitlement());
+      await waitFor(() => expect(first.result.current).toBe("premium"));
+      expect(readEntitlementCache("a@b.c")).toBe(true);
+      first.unmount();
+      mocks.getStatus.mockClear();
+      const second = renderHook(() => usePremiumEntitlement());
+      // A cache hit resolves synchronously with no status request: navigation does not cost one request per page load.
+      expect(second.result.current).toBe("premium");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(mocks.getStatus).not.toHaveBeenCalled();
+   });
+
+   it("ignores a cache entry keyed to a different account", async () => {
+      writeEntitlementCache("other@x.y", true);
+      mocks.getStatus.mockResolvedValue({ status: "ok", data: { ...STATUS, premium: false } });
+      mocks.auth = { user: { email: "a@b.c" }, loading: false };
+      const { result } = renderHook(() => usePremiumEntitlement());
       expect(result.current).toBe("loading");
+      await waitFor(() => expect(result.current).toBe("free"));
+      expect(mocks.getStatus).toHaveBeenCalledTimes(1);
    });
 
    it("is premium when the server status says premium", async () => {
