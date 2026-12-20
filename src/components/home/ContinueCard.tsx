@@ -10,6 +10,7 @@ import { catalogHref } from "@/lib/catalog/routes";
 import { trackIdentity } from "@/lib/catalog/trackFamily";
 import { chooseContinue, type ContinueChoice } from "@/lib/home/continue";
 import { createPrepClient } from "@/lib/prep/client";
+import { useDataDeletions } from "@/lib/prep/dataDeleted";
 import { completedList } from "@/components/track/completionCache";
 import { learnerOf } from "@/components/track/learnerOf";
 import { loadSearchIndex } from "@/lib/search/indexClient";
@@ -56,7 +57,8 @@ export function ContinueCard({ apiUrl }: { apiUrl: string }) {
    const { user, loading } = useAuth();
    const owner = user?.email;
    const returning = useSyncExternalStore(unchanging, hasSessionCookie, () => false);
-   const [answer, setAnswer] = useState<{ owner: string; choice: ContinueChoice | null }>();
+   const deletions = useDataDeletions();
+   const [answer, setAnswer] = useState<{ owner: string; deletions: number; choice: ContinueChoice | null }>();
 
    useEffect(() => {
       if (!owner) return;
@@ -67,16 +69,16 @@ export function ContinueCard({ apiUrl }: { apiUrl: string }) {
             return null;
          })
          .then((choice) => {
-            if (live) setAnswer({ owner, choice });
+            if (live) setAnswer({ owner, deletions, choice });
          });
       return () => {
          live = false;
       };
-   }, [apiUrl, owner]);
+   }, [apiUrl, owner, deletions]);
 
    // A visitor with no stored session never sees a place held that then collapses.
    if (loading ? !returning : !owner) return null;
-   if (!owner || answer?.owner !== owner) {
+   if (!owner || answer?.owner !== owner || answer.deletions !== deletions) {
       return (
          <div className={SHELL} aria-hidden="true" data-continue-pending>
             <div className={BOX} />

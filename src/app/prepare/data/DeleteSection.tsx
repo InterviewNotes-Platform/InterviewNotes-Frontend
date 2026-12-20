@@ -6,6 +6,7 @@ import { forgetCompletions } from "@/components/track/completionCache";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { inertPage } from "@/lib/inertPage";
+import { announceDataDeleted } from "@/lib/prep/dataDeleted";
 import type { PrepClient } from "@/lib/prep/client";
 import type { DeleteAllSummary } from "@/lib/prep/types";
 import { problem, SessionEnded, SLOW_NOTICE, useSlow } from "./messages";
@@ -66,8 +67,12 @@ export function DeleteSection({ client, onDeleted }: { client: PrepClient | null
         if (!client || pending) return;
         setAttempt({ phase: "pending" });
         const result = await client.deleteAll();
-        if (result.status === "ok") {
+        // With no answer the deletion may have happened, so every tab reads again rather than show what may be gone.
+        if (result.status === "ok" || result.status === "unavailable") {
             forgetCompletions();
+            announceDataDeleted();
+        }
+        if (result.status === "ok") {
             releasePage.current?.();
             releasePage.current = undefined;
             setAttempt({ phase: "idle" });

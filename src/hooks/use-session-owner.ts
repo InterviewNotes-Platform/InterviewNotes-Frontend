@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useDataDeletions } from "@/lib/prep/dataDeleted";
 import { createClient } from "@/lib/supabase/client";
 
 /** The signed-in user's id, null when signed out, undefined until the session is known. */
@@ -30,4 +31,9 @@ export function useSessionGeneration(): number {
     const [seen, setSeen] = useState<{ owner: SessionOwner; generation: number }>({ owner: undefined, generation: 0 });
     if (owner !== undefined && owner !== seen.owner) setSeen({ owner, generation: seen.owner === undefined ? seen.generation : seen.generation + 1 });
     return seen.generation;
+}
+
+/** The session generation, also advanced by a deletion in another tab: either way, what was read is no longer to be shown. */
+export function useLearnerDataGeneration(): number {
+    return useSessionGeneration() + useDataDeletions();
 }

@@ -268,6 +268,7 @@ export function createFakePrepApi(options: { enabled?: boolean; continuity?: boo
          if ((body as { confirm?: unknown } | null)?.confirm !== "delete-all") return failure(422, "validation_error", { fields: [{ field: "confirm", reason: "invalid_value" }] });
          const deleted = { stories: store.stories.length, answers: store.answers.length, links: store.links.length, preference: store.preference !== null };
          stores.set(user, { stories: [], answers: [], links: [], preference: null });
+         items.delete(user);
          return respond(200, { deleted });
       }
       return failure(404, "not_found");
