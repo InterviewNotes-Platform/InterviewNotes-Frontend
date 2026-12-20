@@ -593,7 +593,7 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
       const record = find(request);
       if (!record) return notFound();
       if (record.attempt.mode !== "ai" || !active(record)) return failure("invalid_transition", 409);
-      return { status: 200, body: { input_tokens: 1200, input_limit: 8000, near_limit: false, split_required: false, can_evaluate: true } };
+      return { status: 200, body: { input_tokens: 1200, input_limit: 8000, near_limit: false, split_required: false, can_evaluate: true, input_infeasible: false, attempt_budget_exceeded: false, budget_shortening_can_fit: false, final_evaluation_available: true } };
    });
 
    api.script("get_evaluation", (request) => {

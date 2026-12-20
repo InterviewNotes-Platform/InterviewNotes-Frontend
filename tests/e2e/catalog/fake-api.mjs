@@ -135,7 +135,7 @@ function trackOut(track) {
       items: module.items.map((itemId) => {
          const item = items.get(itemId);
          const primary = item.home === track.slug;
-         return { id: item.id, type: item.type, slug: item.slug, title: item.title, access: item.access, primary };
+         return { id: item.id, type: item.type, slug: item.slug, title: item.title, summary: item.summary, access: item.access, primary };
       }),
    }));
    return { id, slug, title, summary, modules };

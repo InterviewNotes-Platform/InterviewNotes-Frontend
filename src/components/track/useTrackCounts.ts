@@ -6,6 +6,7 @@ import { sessionToken } from "@/components/prepare/stories/useStoryClient";
 import { useSessionOwner } from "@/hooks/use-session-owner";
 import { isLevelChoiceTrack } from "@/lib/catalog/levelChoice";
 import { createPrepClient } from "@/lib/prep/client";
+import { useDataDeletions } from "@/lib/prep/dataDeleted";
 import { prepApiUrl, prepEnabled } from "@/lib/prep-flag";
 import { loadSearchIndex } from "@/lib/search/indexClient";
 import type { SearchIndex } from "@/lib/search/searchIndex";
@@ -34,7 +35,8 @@ function counts(index: SearchIndex, completed: ReadonlySet<string>): TrackCounts
 export function useTrackCounts(): TrackCounts {
    const apiUrl = prepEnabled() ? prepApiUrl() : null;
    const owner = useSessionOwner();
-   const [read, setRead] = useState<{ owner: string; index: SearchIndex; completed: ReadonlySet<string> }>();
+   const deletions = useDataDeletions();
+   const [read, setRead] = useState<{ owner: string; deletions: number; index: SearchIndex; completed: ReadonlySet<string> }>();
 
    useEffect(() => {
       if (!apiUrl || !owner) return;
@@ -45,13 +47,13 @@ export function useTrackCounts(): TrackCounts {
          const completed = await completedList(client, await sessionToken());
          if (!(completed instanceof Set)) return;
          const index = await loadSearchIndex();
-         if (live) setRead({ owner, index, completed: new Set(completed) });
+         if (live) setRead({ owner, deletions, index, completed: new Set(completed) });
       };
       load().catch((error) => console.error("Track progress:", error));
       return () => {
          live = false;
       };
-   }, [apiUrl, owner]);
+   }, [apiUrl, owner, deletions]);
 
    useEffect(
       () =>
@@ -67,6 +69,6 @@ export function useTrackCounts(): TrackCounts {
       []
    );
 
-   // Another learner's read is never shown, even for the render that sees the change.
-   return useMemo(() => (read && read.owner === owner ? counts(read.index, read.completed) : NONE), [read, owner]);
+   // Another learner's read, or one from before a deletion, is never shown, even for the render that sees the change.
+   return useMemo(() => (read && read.owner === owner && read.deletions === deletions ? counts(read.index, read.completed) : NONE), [read, owner, deletions]);
 }

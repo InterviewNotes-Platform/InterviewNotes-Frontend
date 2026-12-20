@@ -56,7 +56,7 @@ describe("ContinueCard", () => {
       api.getCompleted.mockResolvedValueOnce(page(["lesson.elsewhere"])).mockResolvedValueOnce(page(["problem.other"]));
       render(<ContinueCard apiUrl="http://api.test" />);
       const bar = await screen.findByRole("progressbar", { name: "Track progress" });
-      expect(bar).toHaveAttribute("aria-valuetext", "0 of 1 steps completed");
+      expect(bar).toHaveAttribute("aria-valuetext", "0 of 1 step completed");
       expect(card()).toHaveTextContent("0 of 1");
       // Both pages are sent as the learner who started the read.
       expect(api.getCompleted.mock.calls).toEqual([[{ limit: 100, offset: 0 }, "token-learner"], [{ limit: 100, offset: 1 }, "token-learner"]]);

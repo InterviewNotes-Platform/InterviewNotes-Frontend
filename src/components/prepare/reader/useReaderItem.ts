@@ -5,6 +5,7 @@ import type { SaveState } from "@/components/ui/save-status";
 import { sessionToken, useStoryClient, type StoryApiProps } from "@/components/prepare/stories/useStoryClient";
 import { learnerOf } from "@/components/track/learnerOf";
 import { publishCompletion } from "@/components/track/completionEvents";
+import { dataDeletionEpoch } from "@/lib/prep/dataDeleted";
 import type { FieldIssue, ItemState, PrepResult } from "@/lib/prep/types";
 import { itemStateAvailable } from "./itemStateAvailable";
 
@@ -29,10 +30,13 @@ const LABEL = { completed: "completion", bookmarked: "bookmark" } as const;
  * the item, change completion or bookmark, write the note. Item state lives in memory only. It stays hidden until M2 is
  * known to be on and the reader signed in, and it sends no item-state request before that.
  *
+ * Every read and write goes as the learner whose state is held, or not at all: another tab may have signed in. After a
+ * Delete all this instance sends and reports nothing more; the reader starts a new one.
+ *
  * This is the one owner of the item's `version`. Every write (a toggle or a note) runs through one lane, one at a time,
  * and reads the version from `stateRef` when it starts, so no two writes ever go out with the same stale version.
  */
-export function useReaderItem(contentId: string, api: StoryApiProps) {
+export function useReaderItem(contentId: string, api: StoryApiProps, recordOpen = true) {
    const client = useStoryClient(api);
    const [view, setView] = useState<ReaderView>({ kind: "hidden" });
    const [save, setSave] = useState<ReaderSave>({ status: "idle" });
@@ -44,26 +48,31 @@ export function useReaderItem(contentId: string, api: StoryApiProps) {
    const stateRef = useRef<ItemState | null>(null);
    // Set when a note write ended without the server's answer and the re-read failed too: the next write reads first.
    const stale = useRef(false);
-   const visit = useRef<{ id: string; asked: Promise<string | null>; done: Promise<PrepResult<ItemState>> } | null>(null);
+   const visit = useRef<{ id: string; done: Promise<PrepResult<ItemState>> } | null>(null);
    const [attempt, setAttempt] = useState(0);
 
    const { getAccessToken = sessionToken } = api;
-   /** Who is signed in now; taken as a read or write begins, it is who asked. */
-   const learnerNow = useCallback(() => getAccessToken().then(learnerOf), [getAccessToken]);
+   const owner = useRef<string | null>(null);
+   const [epoch] = useState(dataDeletionEpoch);
+   /** The token to send, only while it is still the owner's and nothing has been deleted since. */
+   const ownToken = useCallback(async () => {
+      const token = await getAccessToken();
+      return token && learnerOf(token) === owner.current && epoch === dataDeletionEpoch() ? token : null;
+   }, [getAccessToken, epoch]);
 
    // `asked` comes with every server answer: the Track sidebar's mark follows what the reader shows, but only while
    // the learner who asked is still the one signed in, so a late answer never marks another learner's page.
    const show = useCallback(
-      (next: ReaderView, asked?: Promise<string | null>) => {
+      (next: ReaderView, asked?: string | null) => {
          stateRef.current = next.kind === "ready" ? next.state : null;
          setView(next);
          if (next.kind !== "ready" || !asked) return;
          const completed = next.state.completed_at !== null;
-         void Promise.all([asked, learnerNow()]).then(([asker, now]) => {
-            if (asker === now) publishCompletion(contentId, completed, asker);
+         void getAccessToken().then((token) => {
+            if (learnerOf(token) === asked && epoch === dataDeletionEpoch()) publishCompletion(contentId, completed, asked);
          });
       },
-      [contentId, learnerNow]
+      [contentId, getAccessToken, epoch]
    );
    const exclusive = useCallback(<T,>(run: () => Promise<T>): Promise<T> => {
       const next = lane.current.then(run);
@@ -78,28 +87,29 @@ export function useReaderItem(contentId: string, api: StoryApiProps) {
       (async () => {
          if (!(await itemStateAvailable(apiUrl, client)) || !live) return;
          show({ kind: "loading" });
+         owner.current ??= learnerOf(await getAccessToken());
+         const token = await ownToken();
+         if (!live) return;
+         if (!token) return show({ kind: "hidden" });
          // One visit per open, kept across a repeated effect. The read waits for it: a first visit creates the row.
          // The visit's own answer is the fresh row (§15.4), so it is the state: a separate read would only repeat
          // the same row one round trip later. A failed visit answers nothing, and the read runs as it did before.
          let issued = false;
-         if (visit.current?.id !== contentId) {
-            visit.current = { id: contentId, asked: learnerNow(), done: client.recordVisit(contentId) };
+         if (recordOpen && visit.current?.id !== contentId) {
+            visit.current = { id: contentId, done: client.recordVisit(contentId, token) };
             issued = true;
          }
-         const first = visit.current;
-         const visited = await first.done;
+         const visited = recordOpen ? await visit.current!.done : null;
          // The visit's answer is the state only for the run that issued it. A re-run (a retry, a new client) happens
          // after who knows which writes, and the row from visit time could be stale: then the read runs as before.
-         const reuse = issued && visited.status === "ok";
-         const asked = reuse ? first.asked : learnerNow();
-         const result = reuse ? visited : await client.getItemState(contentId);
+         const result = issued && visited?.status === "ok" ? visited : await client.getItemState(contentId, token);
          if (!live) return;
-         show(result.status === "ok" ? { kind: "ready", state: result.data } : result.status === "unavailable" ? { kind: "failed" } : { kind: "hidden" }, asked);
+         show(result.status === "ok" ? { kind: "ready", state: result.data } : result.status === "unavailable" ? { kind: "failed" } : { kind: "hidden" }, owner.current);
       })();
       return () => {
          live = false;
       };
-   }, [client, api.apiUrl, contentId, attempt, show, learnerNow]);
+   }, [client, api.apiUrl, contentId, attempt, show, ownToken, getAccessToken, recordOpen]);
 
    const retry = useCallback(() => {
       show({ kind: "loading" });
@@ -127,10 +137,14 @@ export function useReaderItem(contentId: string, api: StoryApiProps) {
                const current = stateRef.current;
                if (!current) return { status: "idle" };
                if ((current[COLUMN[field]] !== null) === wanted) return { status: "saved" };
-               const asked = learnerNow();
-               const result: PrepResult<ItemState> = await client.updateItemState(contentId, { version: current.version, [field]: wanted });
+               const token = await ownToken();
+               if (!token) {
+                  show({ kind: "hidden" });
+                  return { status: "idle" };
+               }
+               const result: PrepResult<ItemState> = await client.updateItemState(contentId, { version: current.version, [field]: wanted }, token);
                if (result.status === "ok") {
-                  show({ kind: "ready", state: result.data }, asked);
+                  show({ kind: "ready", state: result.data }, owner.current);
                   completed = field === "completed" && wanted && result.data.completed_at !== null;
                   return { status: "saved" };
                }
@@ -139,8 +153,8 @@ export function useReaderItem(contentId: string, api: StoryApiProps) {
                   return { status: "idle" };
                }
                // A conflict, or a write whose outcome is unknown, is answered by reading again: nothing is overwritten.
-               const fresh = await client.getItemState(contentId);
-               if (fresh.status === "ok") show({ kind: "ready", state: fresh.data }, asked);
+               const fresh = await client.getItemState(contentId, token);
+               if (fresh.status === "ok") show({ kind: "ready", state: fresh.data }, owner.current);
                const applied = fresh.status === "ok" && (fresh.data[COLUMN[field]] !== null) === wanted;
                return result.status === "conflict" || !applied
                   ? { status: "error", message: result.status === "conflict" ? `This changed elsewhere. Showing the latest ${LABEL[field]}; try again if you still want to.` : `Couldn't save the ${LABEL[field]}. Try again.` }
@@ -155,21 +169,21 @@ export function useReaderItem(contentId: string, api: StoryApiProps) {
          }
          return completed;
       },
-      [client, contentId, exclusive, show, learnerNow]
+      [client, contentId, exclusive, show, ownToken]
    );
 
    /** The server's item now, adopted as the shared state. `before` runs in the same tick, ahead of any render of it. Null when it could not be read. */
    const readLatest = useCallback(
       async (before?: (latest: ItemState) => void): Promise<ItemState | null> => {
-         if (!client) return null;
-         const asked = learnerNow();
-         const fresh = await client.getItemState(contentId);
+         const token = client && (await ownToken());
+         if (!client || !token) return null;
+         const fresh = await client.getItemState(contentId, token);
          if (fresh.status !== "ok") return null;
          before?.(fresh.data);
-         show({ kind: "ready", state: fresh.data }, asked);
+         show({ kind: "ready", state: fresh.data }, owner.current);
          return fresh.data;
       },
-      [client, contentId, show, learnerNow]
+      [client, contentId, show, ownToken]
    );
 
    /**
@@ -189,11 +203,12 @@ export function useReaderItem(contentId: string, api: StoryApiProps) {
             }
             const current = stateRef.current;
             if (!current) return { status: "gone" };
-            const asked = learnerNow();
-            const result = await client.updateItemState(contentId, { version: current.version, note });
+            const token = await ownToken();
+            if (!token) return { status: "signin" };
+            const result = await client.updateItemState(contentId, { version: current.version, note }, token);
             switch (result.status) {
                case "ok":
-                  show({ kind: "ready", state: result.data }, asked);
+                  show({ kind: "ready", state: result.data }, owner.current);
                   return { status: "ok", state: result.data };
                case "invalid":
                   return { status: "invalid", fields: result.fields };
@@ -210,7 +225,7 @@ export function useReaderItem(contentId: string, api: StoryApiProps) {
                }
             }
          }),
-      [client, contentId, exclusive, readLatest, show, learnerNow]
+      [client, contentId, exclusive, readLatest, show, ownToken]
    );
 
    return { view, save, pending, toggle, retry, writeNote, readLatest };

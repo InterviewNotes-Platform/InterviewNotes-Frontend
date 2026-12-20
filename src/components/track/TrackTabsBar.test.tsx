@@ -16,12 +16,13 @@ import { TrackTabsBar } from "./TrackTabsBar";
 const track = (slug: string, title: string) => ({ id: `track.${slug}`, slug, title, summary: "" });
 const LIST = { status: "ok" as const, data: { tracks: [track("genai-system-design", "GenAI System Design"), track("a-new-track", "A New Track")] } };
 
-describe("Track tab bar (FE-3 §6.1)", () => {
+describe("Track tab bar (FE-3R §6.1)", () => {
    it("is a named list of links in the API's order, each named by its full title and never prefetched", () => {
       render(<TrackTabsBar tabs={trackTabs(LIST)} />);
       const links = within(screen.getByRole("navigation", { name: "Tracks" })).getAllByRole("link");
       expect(links.map((link) => link.getAttribute("aria-label"))).toEqual(["GenAI System Design", "A New Track"]);
       expect(links.map((link) => link.textContent)).toEqual(["GenAI", "A New Track"]);
+      expect(links.map((link) => link.querySelector("[data-slot=track-icon]")?.getAttribute("aria-hidden"))).toEqual(["true", "true"]);
       expect(links.map((link) => link.getAttribute("href"))).toEqual(["/tracks/genai-system-design", "/tracks/a-new-track"]);
       for (const link of links) {
          expect(link).not.toHaveAttribute("aria-current");

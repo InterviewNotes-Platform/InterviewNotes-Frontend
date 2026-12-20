@@ -714,6 +714,91 @@ describe("submitting and the evaluation lifecycle", () => {
       expect(alert).toHaveTextContent("the attempt will stay active");
    });
 
+   it("keeps shortening guidance when a shorter submission can fit the evaluation budget", async () => {
+      const rig = await seedAi();
+      rig.api.script("get_evaluation_budget", () => ({ status: 200, body: { input_tokens: 12000, input_limit: 8000, near_limit: true, split_required: true, can_evaluate: false, input_infeasible: false, attempt_budget_exceeded: true, budget_shortening_can_fit: true, final_evaluation_available: true } }));
+      await renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+      const dialog = await screen.findByRole("dialog");
+      const alert = await within(dialog).findByRole("alert");
+      expect(alert).toHaveTextContent("does not fit the remaining final-evaluation token budget");
+      expect(alert).toHaveTextContent("A shorter submission can still be evaluated");
+      expect(alert).toHaveTextContent("the attempt will stay active");
+   });
+
+   it("does not imply shortening alone guarantees evaluation when structural and budget blockers coincide", async () => {
+      const rig = await seedAi();
+      rig.api.script("get_evaluation_budget", () => ({ status: 200, body: { input_tokens: 12000, input_limit: 8000, near_limit: true, split_required: true, can_evaluate: false, input_infeasible: true, attempt_budget_exceeded: true, budget_shortening_can_fit: true, final_evaluation_available: true } }));
+      await renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+      const dialog = await screen.findByRole("dialog");
+      const alert = await within(dialog).findByRole("alert");
+      expect(alert).toHaveTextContent("both cannot be evaluated within the final-evaluation input limits");
+      expect(alert).toHaveTextContent("does not fit the remaining final-evaluation token budget");
+      expect(alert).toHaveTextContent("must pass both checks before evaluation can occur");
+      expect(alert).not.toHaveTextContent("A shorter submission can still be evaluated");
+   });
+
+   it("keeps structural precedence when both blockers apply and even the minimum cannot fit the budget", async () => {
+      const rig = await seedAi();
+      rig.api.script("get_evaluation_budget", () => ({ status: 200, body: { input_tokens: 12000, input_limit: 8000, near_limit: true, split_required: true, can_evaluate: false, input_infeasible: true, attempt_budget_exceeded: true, budget_shortening_can_fit: false, final_evaluation_available: true } }));
+      await renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+      const dialog = await screen.findByRole("dialog");
+      const alert = await within(dialog).findByRole("alert");
+      expect(alert).toHaveTextContent("both cannot be evaluated within the final-evaluation input limits");
+      expect(alert).toHaveTextContent("The budget check cannot be satisfied by shortening this answer");
+      expect(alert).toHaveTextContent("shortening alone cannot restore evaluation");
+      expect(alert).toHaveTextContent("expected to fail before freezing, and the attempt will stay active");
+      expect(alert).not.toHaveTextContent("Submitting freezes and preserves your work");
+      expect(alert).not.toHaveTextContent("A shorter or revised submission must pass both checks before evaluation can occur");
+   });
+
+   it("does not promise that shortening restores evaluation once even the minimum cannot fit", async () => {
+      const rig = await seedAi();
+      rig.api.script("get_evaluation_budget", () => ({ status: 200, body: { input_tokens: 12000, input_limit: 8000, near_limit: true, split_required: true, can_evaluate: false, input_infeasible: false, attempt_budget_exceeded: true, budget_shortening_can_fit: false, final_evaluation_available: true } }));
+      await renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+      const dialog = await screen.findByRole("dialog");
+      const alert = await within(dialog).findByRole("alert");
+      expect(alert).toHaveTextContent("cannot fit within this attempt's remaining token budget, even for the smallest possible evaluation input");
+      expect(alert).toHaveTextContent("Shortening the answer cannot restore evaluation");
+      expect(alert).toHaveTextContent("close without evaluation for self-guided review");
+      expect(alert).toHaveTextContent("retry only if the same submission later fits");
+      expect(alert).not.toHaveTextContent("Revise or shorten");
+   });
+
+   it("distinguishes structural input infeasibility from token-budget exhaustion", async () => {
+      const rig = await seedAi();
+      rig.api.script("get_evaluation_budget", () => ({ status: 200, body: { input_tokens: 12000, input_limit: 8000, near_limit: true, split_required: true, can_evaluate: false, input_infeasible: true, attempt_budget_exceeded: false, budget_shortening_can_fit: false, final_evaluation_available: true } }));
+      await renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+      const dialog = await screen.findByRole("dialog");
+      const alert = await within(dialog).findByRole("alert");
+      expect(alert).toHaveTextContent("within the final-evaluation input limits, even in bounded parts");
+      expect(alert).toHaveTextContent("the attempt will stay active");
+      expect(alert).not.toHaveTextContent("remaining token budget");
+   });
+
+   it("explains self-guided completion when final evaluation is not included", async () => {
+      const rig = await seedAi();
+      rig.api.script("get_evaluation_budget", () => ({ status: 200, body: { input_tokens: 1200, input_limit: 8000, near_limit: false, split_required: false, can_evaluate: false, final_evaluation_available: false } }));
+      await renderAttempt(rig);
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+      const dialog = await screen.findByRole("dialog");
+      const note = await within(dialog).findByText(/Final AI evaluation is not included in your current plan/);
+      expect(note).toHaveTextContent("no AI score is calculated");
+      expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+      expect(within(dialog).queryByText(/shorten/i)).not.toBeInTheDocument();
+      await waitFor(() => expect(within(dialog).getByRole("button", { name: "Submit attempt" })).toBeEnabled());
+   });
+
    it("keeps submit available when the additive budget check itself is unavailable", async () => {
       const rig = await seedAi();
       rig.api.script("get_evaluation_budget", () => failure("internal_error", 503));

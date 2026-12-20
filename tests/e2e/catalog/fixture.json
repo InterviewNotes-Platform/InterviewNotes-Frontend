@@ -1789,7 +1789,7 @@
         {"id": "follow-up-lag-branch", "type": "follow_ups", "title": "The provider returns after an hour. What is replayed?", "access": "free", "text": "P4 sd follow-up branch marker.", "link": "follow-up-lag", "dimension": "trade_off_reasoning", "spine_position": "follow_ups"},
         {"id": "follow-up-ordering", "type": "follow_ups", "title": "Two events race. Which wins?", "access": "free", "text": "P4 sd follow-up ordering marker.", "link": "deep-dive-ordering", "spine_position": "follow_ups"},
         {"id": "follow-up-plain", "type": "follow_ups", "title": "How would you test this?", "access": "free", "text": "P4 sd follow-up plain marker.", "spine_position": "follow_ups"},
-        {"id": "hint-follow-up", "type": "hint", "title": null, "access": "free", "text": "P4 sd follow-up hint marker. What state survives a restart?", "link": "follow-up-lag", "spine_position": "follow_ups"},
+        {"id": "hint-follow-up", "type": "hint", "title": null, "access": "free", "text": "P4 sd follow-up hint marker. What state survives a restart?", "link": "follow-up-lag-branch", "spine_position": "follow_ups"},
         {"id": "reference-design", "type": "reference_design", "title": "Reference design", "access": "free", "text": "P4 sd reference marker. A queue with idempotent workers.", "spine_position": "reference_solution"},
         {"id": "alt-direct", "type": "alternative", "title": "Direct send", "access": "free", "text": "P4 sd alternative decision marker.", "link": "decision-queue", "spine_position": "reference_solution"},
         {"id": "alt-whole", "type": "alternative", "title": "Event log", "access": "free", "text": "P4 sd alternative reference marker.", "link": "reference-design", "spine_position": "reference_solution"},
@@ -1919,7 +1919,7 @@
         {"id": "non-functional", "type": "non_functional_requirements", "title": "Non-functional requirements", "access": "premium", "text": "P4_SENTINEL_STAGE_REFERENCE premium requirements body.", "spine_position": "requirements"},
         {"id": "entities", "type": "core_entities", "title": "Core entities", "access": "premium", "text": "P4_SENTINEL_STAGE_REFERENCE premium entities body.", "spine_position": "design"},
         {"id": "interfaces", "type": "interfaces", "title": "Interfaces", "access": "premium", "text": "P4_SENTINEL_STAGE_REFERENCE premium interfaces body.", "spine_position": "design"},
-        {"id": "high-level-design", "type": "high_level_design", "title": "High-level design", "access": "premium", "text": "P4_SENTINEL_STAGE_REFERENCE premium design body.", "spine_position": "design"},
+        {"id": "high-level-design", "type": "high_level_design", "title": "P4 private high-level design heading", "access": "premium", "text": "P4_SENTINEL_STAGE_REFERENCE premium design body.", "spine_position": "design"},
         {"id": "hint-design-1", "type": "hint", "title": null, "access": "free", "text": "P4 stages design hint one marker. Start from the read path.", "link": "high-level-design", "spine_position": "design"},
         {"id": "hint-design-2", "type": "hint", "title": null, "access": "free", "text": "P4 stages design hint two marker. Then the write path.", "link": "interfaces", "spine_position": "design"},
         {"id": "evaluation", "type": "evaluation", "title": "Evaluation", "access": "premium", "text": "P4_SENTINEL_STAGE_REFERENCE premium evaluation body.", "spine_position": "evaluate_and_scale"},
@@ -2205,6 +2205,96 @@
       "body": "## P6 Level Four heading\n\nP6 Level Four body marker.\n",
       "headings": [{ "id": "p6-level-four-heading", "level": 2, "text": "P6 Level Four heading" }],
       "relations": {}
+    },
+    {
+      "id": "lesson.zz-fe3r-retrieval-support",
+      "type": "lesson",
+      "slug": "zz-fe3r-retrieval-support",
+      "title": "Synthetic Retrieval Support Lesson",
+      "summary": "Synthetic supporting lesson for retrieval designs.",
+      "tags": ["e2e", "fe3r"],
+      "difficulty": null,
+      "level": "foundational",
+      "access": "free",
+      "home": "genai-system-design",
+      "body": "## Retrieval support heading\n\nSynthetic retrieval support marker.\n",
+      "headings": [{ "id": "retrieval-support-heading", "level": 2, "text": "Retrieval support heading" }],
+      "relations": {}
+    },
+    {
+      "id": "lesson.zz-fe3r-operations-support",
+      "type": "lesson",
+      "slug": "zz-fe3r-operations-support",
+      "title": "Synthetic Operations Support Lesson",
+      "summary": "Synthetic supporting lesson for operating model systems.",
+      "tags": ["e2e", "fe3r"],
+      "difficulty": null,
+      "level": "intermediate",
+      "access": "premium",
+      "home": "genai-system-design",
+      "body": "## Operations support heading\n\nSynthetic operations support marker.\n",
+      "headings": [{ "id": "operations-support-heading", "level": 2, "text": "Operations support heading" }],
+      "relations": {}
+    },
+    {
+      "id": "problem.zz-fe3r-document-assistant",
+      "type": "problem",
+      "slug": "zz-fe3r-document-assistant",
+      "title": "Synthetic Document Assistant Design",
+      "summary": "Synthetic prompt: answer questions from a private document set, with sources.",
+      "tags": ["e2e", "fe3r", "retrieval"],
+      "difficulty": "medium",
+      "level": "intermediate",
+      "access": "free",
+      "home": "genai-system-design",
+      "category": "system_design",
+      "sections": [{ "id": "prompt", "type": "prompt", "title": "Prompt", "access": "free", "text": "Synthetic document assistant prompt marker." }],
+      "relations": {}
+    },
+    {
+      "id": "problem.zz-fe3r-semantic-search",
+      "type": "problem",
+      "slug": "zz-fe3r-semantic-search",
+      "title": "Synthetic Semantic Search Design",
+      "summary": "Synthetic prompt: search support tickets by meaning rather than exact words.",
+      "tags": ["e2e", "fe3r", "retrieval"],
+      "difficulty": "easy",
+      "level": "foundational",
+      "access": "premium",
+      "home": "genai-system-design",
+      "category": "system_design",
+      "sections": [{ "id": "prompt", "type": "prompt", "title": "Prompt", "access": "free", "text": "Synthetic semantic search prompt marker." }],
+      "relations": {}
+    },
+    {
+      "id": "problem.zz-fe3r-model-gateway",
+      "type": "problem",
+      "slug": "zz-fe3r-model-gateway",
+      "title": "Synthetic Model Gateway Design",
+      "summary": "Synthetic prompt: put one governed front door in front of many model versions.",
+      "tags": ["e2e", "fe3r", "serving"],
+      "difficulty": "medium",
+      "level": "intermediate",
+      "access": "free",
+      "home": "genai-system-design",
+      "category": "system_design",
+      "sections": [{ "id": "prompt", "type": "prompt", "title": "Prompt", "access": "free", "text": "Synthetic model gateway prompt marker." }],
+      "relations": {}
+    },
+    {
+      "id": "problem.zz-fe3r-model-routing",
+      "type": "problem",
+      "slug": "zz-fe3r-model-routing",
+      "title": "Synthetic Model Routing Design",
+      "summary": "Synthetic prompt: send each request to the cheapest model that can answer it.",
+      "tags": ["e2e", "fe3r", "serving"],
+      "difficulty": "hard",
+      "level": "advanced",
+      "access": "free",
+      "home": "genai-system-design",
+      "category": "system_design",
+      "sections": [{ "id": "prompt", "type": "prompt", "title": "Prompt", "access": "free", "text": "Synthetic model routing prompt marker." }],
+      "relations": {}
     }
   ],
   "tracks": [
@@ -2417,6 +2507,24 @@
           "key": "choose-your-level",
           "title": "Choose Your Level",
           "items": ["lesson.p6-level-one", "lesson.p6-level-two", "lesson.p6-level-three", "lesson.p6-level-four"]
+        }
+      ]
+    },
+    {
+      "id": "track.genai-system-design",
+      "slug": "genai-system-design",
+      "title": "Synthetic Design-First Track",
+      "summary": "Synthetic design-first Track marker.",
+      "modules": [
+        {
+          "key": "retrieval-and-generation",
+          "title": "Retrieval and Generation",
+          "items": ["lesson.zz-fe3r-retrieval-support", "problem.zz-fe3r-document-assistant", "problem.zz-fe3r-semantic-search"]
+        },
+        {
+          "key": "serving-and-operations",
+          "title": "Serving and Operations",
+          "items": ["problem.zz-fe3r-model-gateway", "problem.zz-fe3r-model-routing", "lesson.zz-fe3r-operations-support"]
         }
       ]
     }

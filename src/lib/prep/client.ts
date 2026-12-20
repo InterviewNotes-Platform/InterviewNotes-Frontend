@@ -206,11 +206,11 @@ export function createPrepClient(config: PrepClientConfig) {
       getItemState: (contentId: string, token?: string): Promise<PrepResult<ItemState>> =>
          call({ method: "GET", path: `/item-state/${id(contentId)}`, token }, jsonReader(isItemState)),
       /** The first write for an item with no row sends `version` 0. */
-      updateItemState: (contentId: string, body: ItemStateUpdate): Promise<PrepResult<ItemState>> =>
-         call({ method: "PATCH", path: `/item-state/${id(contentId)}`, body }, jsonReader(isItemState)),
+      updateItemState: (contentId: string, body: ItemStateUpdate, token?: string): Promise<PrepResult<ItemState>> =>
+         call({ method: "PATCH", path: `/item-state/${id(contentId)}`, body, token }, jsonReader(isItemState)),
       /** Last-write-wins, no body, never conflicts and never changes `version` (§15.4). */
-      recordVisit: (contentId: string): Promise<PrepResult<ItemState>> =>
-         call({ method: "POST", path: `/item-state/${id(contentId)}/visit` }, jsonReader(isItemState)),
+      recordVisit: (contentId: string, token?: string): Promise<PrepResult<ItemState>> =>
+         call({ method: "POST", path: `/item-state/${id(contentId)}/visit`, token }, jsonReader(isItemState)),
 
       /** The caller's rows with a last visit, newest first then `content_id` (§15.5). Call only after `getFeatures` says item state is available. */
       getRecent: (params: ItemStateListParams = {}): Promise<PrepResult<Page<ItemState>>> =>

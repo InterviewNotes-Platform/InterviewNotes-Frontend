@@ -1,0 +1,295 @@
+import type { ReactNode } from "react";
+import { CatalogBody } from "@/components/catalog/CatalogBody";
+import { parseBlocks, untargetedSeniorities } from "@/components/catalog/blocks";
+import { CurriculumNavigation } from "@/components/catalog/ItemNavigation";
+import { RelationGroup } from "@/components/catalog/LessonRelated";
+import { HintSequence } from "@/components/catalog/HintSequence";
+import { StudyDisclosure } from "@/components/problem/StudyDisclosure";
+import { RevealProvider } from "@/components/problem/RevealProvider";
+import { ProblemHeader } from "@/components/catalog/ProblemHeader";
+import { ProblemPreparation } from "@/components/catalog/ProblemPreparation";
+import { AlternateTracks } from "@/components/catalog/TrackContext";
+import { PageContainer, ReadingColumn } from "@/components/layout/PageContainer";
+import { PracticeEntry } from "@/components/practice-workspace/PracticeEntry";
+import { ReaderControls } from "@/components/prepare/reader/ReaderControls";
+import { PremiumMark } from "@/components/catalog/EntryRow";
+import type { ItemNavigationCore } from "@/lib/catalog/navigation";
+import { BRANCHES_LABEL, DIMENSION_LABEL, WITHHELD_NOTE, untargetedLine } from "@/lib/catalog/positionCopy";
+import { linkDisplay } from "@/lib/catalog/linkDisplay";
+import { problemRelations, problemSectionHeading } from "@/lib/catalog/problem";
+import { targetedSeniorities } from "@/lib/catalog/practiceEntry";
+import { composeStudyChapters, type StudyChapter, type StudyGroup } from "@/lib/catalog/studyChapters";
+import type { CatalogItem, CatalogSection } from "@/lib/catalog/types";
+import { practiceEnabled } from "@/lib/practice-flag";
+import { prepApiUrl, prepEnabled } from "@/lib/prep-flag";
+import { cn } from "@/lib/utils";
+
+const READING = { headings: [] } as const;
+const EYEBROW = "m-0 text-xs font-bold tracking-[0.08em] text-muted-foreground uppercase";
+const PART_WITHHELD = "Some material in this part is included with full access.";
+
+function sameHeading(left: string | null, right: string): boolean {
+   return left?.trim().toLowerCase() === right.trim().toLowerCase();
+}
+
+/** A section's one-hop link line, when the released payload supports it (§6.5); a withheld target never names that target. */
+function LinkLine({ section, released }: { section: CatalogSection; released: readonly CatalogSection[] }) {
+   const { text, withheld } = linkDisplay(section, released);
+   if (!text) return null;
+   return (
+      <p className="mt-1 mb-2 flex flex-wrap items-center gap-2 text-supporting text-muted-foreground">
+         {withheld ? <PremiumMark /> : null}
+         <span>{text}</span>
+      </p>
+   );
+}
+
+function DimensionLine({ section }: { section: CatalogSection }) {
+   const dimension = (section.type === "follow_ups" || section.type === "rubric_dimension") && section.dimension ? DIMENSION_LABEL.get(section.dimension) : undefined;
+   if (!dimension) return null;
+   return (
+      <p className="mt-1 mb-2 text-supporting text-muted-foreground">
+         <span className="sr-only">Dimension: </span>
+         {dimension}
+      </p>
+   );
+}
+
+function SectionNote({ section, released }: { section: CatalogSection; released: readonly CatalogSection[] }) {
+   return (
+      <>
+         <LinkLine section={section} released={released} />
+         <DimensionLine section={section} />
+      </>
+   );
+}
+
+function StudyHints({ hints, where, reference, explain = false, stayOnDeployment }: { hints: readonly CatalogSection[]; where: string; reference: boolean; explain?: boolean; stayOnDeployment: boolean }) {
+   if (hints.length === 0) return null;
+   return (
+      <div className="mt-6">
+         <HintSequence hints={hints} where={where} reference={reference} explain={explain} body={(hint) => <SectionBody section={hint} stayOnDeployment={stayOnDeployment} headingOffset={3} />} />
+      </div>
+   );
+}
+
+function UnitHints({ group, section, stayOnDeployment }: { group: StudyGroup; section: CatalogSection; stayOnDeployment: boolean }) {
+   const hints = group.unitHints?.get(section.id);
+   if (!hints) return null;
+   // The closing line may point to "the reference" only when the unit's own material is actually closed behind a disclosure.
+   return <StudyHints hints={hints} where={problemSectionHeading(section) ?? "this section"} reference={group.presentation === "disclosures"} explain={group.explainUnit === section.id} stayOnDeployment={stayOnDeployment} />;
+}
+
+function UntargetedSeniorities({ section }: { section: CatalogSection }) {
+   const missing = section.body.format === "markdown@1" ? untargetedSeniorities(parseBlocks(section.body.text)) : [];
+   return missing.map((seniority) => (
+      <p key={seniority} data-untargeted={seniority} className="mt-4 mb-0 text-body text-pretty text-muted-foreground">
+         {untargetedLine(seniority)}
+      </p>
+   ));
+}
+
+function SectionBody({ section, stayOnDeployment, headingOffset }: { section: CatalogSection; stayOnDeployment: boolean; headingOffset: 2 | 3 | 4 }) {
+   return (
+      <>
+         <CatalogBody body={section.body} stayOnDeployment={stayOnDeployment} reading={READING} headingOffset={headingOffset} />
+         {section.type === "level_expectations" ? <UntargetedSeniorities section={section} /> : null}
+      </>
+   );
+}
+
+function visibleHeadingText(section: CatalogSection, chapter: StudyChapter, group: StudyGroup): string | null {
+   const text = problemSectionHeading(section);
+   if (!text) return null;
+   if (group.title && sameHeading(text, group.title)) return null;
+   if (!group.title && group.sections.length === 1 && sameHeading(text, chapter.title)) return null;
+   return text;
+}
+
+function SectionHeading({ text, level }: { text: string | null; level: 3 | 4 }) {
+   if (!text) return null;
+   return level === 4 ? (
+      <h4 className="m-0 mt-6 mb-3 text-body font-semibold text-balance">{text}</h4>
+   ) : (
+      <h3 className="m-0 mt-8 mb-4 text-subsection text-balance first:mt-0">{text}</h3>
+   );
+}
+
+function OpenGroup({ chapter, group, stayOnDeployment, released }: { chapter: StudyChapter; group: StudyGroup; stayOnDeployment: boolean; released: readonly CatalogSection[] }) {
+   return (
+      <div className="mt-8 first:mt-0">
+         {group.title ? <h3 className="m-0 mb-4 text-subsection text-balance">{group.title}</h3> : null}
+         {group.sections.map((section) => {
+            const text = visibleHeadingText(section, chapter, group);
+            const level = group.title ? 4 : 3;
+            const bodyOffset = group.title ? (text ? 4 : 3) : text ? 3 : 2;
+            return (
+               <div key={section.id} id={section.id} className="mt-8 scroll-mt-48 first:mt-0">
+                  <SectionHeading text={text} level={level} />
+                  <SectionNote section={section} released={released} />
+                  <UnitHints group={group} section={section} stayOnDeployment={stayOnDeployment} />
+                  <SectionBody section={section} stayOnDeployment={stayOnDeployment} headingOffset={bodyOffset} />
+               </div>
+            );
+         })}
+      </div>
+   );
+}
+
+function DisclosureGroup({ group, stayOnDeployment, released }: { group: StudyGroup; stayOnDeployment: boolean; released: readonly CatalogSection[] }) {
+   const renderDisclosure = (section: CatalogSection, nested = false) => {
+      const branches = nested ? undefined : group.branches?.get(section.id);
+      return (
+         <div key={section.id} className={nested ? "mt-4" : undefined}>
+            <UnitHints group={group} section={section} stayOnDeployment={stayOnDeployment} />
+            <StudyDisclosure id={section.id} title={problemSectionHeading(section) ?? "Additional detail"} before={<SectionNote section={section} released={released} />} level={nested ? 4 : 3}>
+               <SectionBody section={section} stayOnDeployment={stayOnDeployment} headingOffset={nested ? 4 : 3} />
+               {branches ? (
+                  <div className="mt-6">
+                     <h4 className="m-0 mb-3 text-body font-semibold text-balance">{BRANCHES_LABEL}</h4>
+                     {branches.map((branch) => renderDisclosure(branch, true))}
+                  </div>
+               ) : null}
+            </StudyDisclosure>
+         </div>
+      );
+   };
+   return (
+      <div className="mt-8 divide-y divide-border border-y border-border first:mt-0">
+         {group.title ? <p className={cn(EYEBROW, "py-4")}>{group.title}</p> : null}
+         {group.sections.map((section) => renderDisclosure(section))}
+      </div>
+   );
+}
+
+function Chapter({ chapter, index, stayOnDeployment, released }: { chapter: StudyChapter; index: number; stayOnDeployment: boolean; released: readonly CatalogSection[] }) {
+   const heading = `${chapter.id}-heading`;
+   return (
+      <section id={chapter.id} aria-labelledby={heading} className="mt-16 scroll-mt-48 first:mt-0">
+         <p className={EYEBROW}>Section {index}</p>
+         <h2 id={heading} className="m-0 mt-2 text-section text-balance">
+            {chapter.title}
+         </h2>
+         {chapter.withheld ? (
+            <p role="note" className="mt-4 mb-0 rounded-lg bg-surface p-4 text-supporting text-muted-foreground">
+               {PART_WITHHELD}
+            </p>
+         ) : null}
+         <div className="mt-8">
+            {chapter.groups.map((group) =>
+               group.presentation === "hints" ? (
+                  // A stage-level sequence's chapter reads open in Study, or its target is withheld: never point to a closed reference.
+                  <StudyHints
+                     key={group.key}
+                     hints={group.sections}
+                     where={chapter.title}
+                     reference={false}
+                     explain={group.explain}
+                     stayOnDeployment={stayOnDeployment}
+                  />
+               ) : group.presentation === "disclosures" ? (
+                  <DisclosureGroup key={group.key} group={group} stayOnDeployment={stayOnDeployment} released={released} />
+               ) : (
+                  <OpenGroup key={group.key} chapter={chapter} group={group} stayOnDeployment={stayOnDeployment} released={released} />
+               )
+            )}
+         </div>
+      </section>
+   );
+}
+
+function SectionLinks({ chapters }: { chapters: readonly StudyChapter[] }) {
+   if (chapters.length < 2) return null;
+   return (
+      <nav aria-label="Worked design sections" className="sticky top-30 z-30 -mx-4 mt-10 border-y border-border bg-background/95 px-4 backdrop-blur-sm md:-mx-6 md:px-6">
+         <div className="flex items-center gap-2 overflow-x-auto py-2">
+            <span aria-current="page" className="flex min-h-11 shrink-0 items-center rounded-full bg-[var(--track-tint,var(--muted))] px-3 text-supporting font-semibold text-[var(--track-ink,var(--foreground))]">
+               Study design
+            </span>
+            {chapters.map((chapter, index) => (
+               <a
+                  key={chapter.id}
+                  href={`#${chapter.id}`}
+                  className="flex min-h-11 shrink-0 items-center rounded-full px-3 text-supporting whitespace-nowrap text-muted-foreground no-underline transition-micro hover:bg-muted hover:text-foreground"
+               >
+                  {index + 1}. {chapter.title}
+               </a>
+            ))}
+         </div>
+      </nav>
+   );
+}
+
+function PracticeHandoff({ item }: { item: CatalogItem }) {
+   const practice = practiceEnabled();
+   return (
+      <section aria-label="Study and practice" className="mt-8 rounded-lg border border-border bg-surface p-4 md:p-5">
+         <p className={EYEBROW}>Study design</p>
+         <p className="mt-2 mb-0 max-w-reading text-body text-pretty text-muted-foreground">
+            Read the worked design here.
+            {practice ? " Practice interview starts in the separate interview workspace; its prompt stays free of hints and review material until you ask or submit." : ""}
+         </p>
+         {practice ? <PracticeEntry key={`practice-${item.id}`} contentId={item.id} apiUrl={prepApiUrl()} seniorities={targetedSeniorities(item)} /> : null}
+      </section>
+   );
+}
+
+function RelatedRead({ children }: { children: ReactNode }) {
+   return <div className="mt-16 space-y-12 empty:hidden">{children}</div>;
+}
+
+/**
+ * The Level-0 worked-design Study reader: one reading column, numbered static chapters, native disclosures for deep dives
+ * and transitional review material, and a handoff to the separate Practice workspace. It renders only sections the API released to this caller. The
+ * interactive architecture card, requirement-component traceability, executable quiz, depth filtering, provenance and
+ * minutes are absent because no released contract supplies them yet; nothing here fabricates them.
+ */
+export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { item: CatalogItem; navigation: ItemNavigationCore | null; stayOnDeployment: boolean }) {
+   const chapters = composeStudyChapters(item);
+   const related = navigation ? problemRelations(navigation.relations, item.id) : null;
+
+   return (
+      <RevealProvider>
+         <PageContainer as="main" className="py-10 md:py-14">
+            <ReadingColumn>
+            <ProblemHeader meta={item} placement={navigation?.home} />
+            {prepEnabled() ? <ReaderControls key={item.id} contentId={item.id} apiUrl={prepApiUrl()} /> : null}
+            <PracticeHandoff item={item} />
+            {item.sections_withheld ? (
+               <p role="note" className="mt-8 mb-0 rounded-lg bg-surface p-4 text-supporting text-muted-foreground">
+                  {WITHHELD_NOTE}
+               </p>
+            ) : null}
+            {related ? <ProblemPreparation groups={related.preparation} /> : null}
+            <SectionLinks chapters={chapters} />
+            <div className="mt-14">
+               {item.body ? (
+                  <section aria-labelledby="study-overview-heading" className="mb-16">
+                     <h2 id="study-overview-heading" className="m-0 mb-6 text-section text-balance">
+                        Overview
+                     </h2>
+                     <CatalogBody body={item.body} stayOnDeployment={stayOnDeployment} />
+                  </section>
+               ) : null}
+               {chapters.map((chapter, index) => (
+                  <Chapter key={chapter.id} chapter={chapter} index={index + 1} stayOnDeployment={stayOnDeployment} released={item.sections} />
+               ))}
+            </div>
+            {related ? (
+               <RelatedRead>
+                  <RelationGroup id="problem_related_knowledge" label="Related Knowledge" rows={related.knowledge} withSummary />
+                  <RelationGroup id="problem_related_problems" label="Related Problems" rows={related.problems} />
+                  <RelationGroup id="problem_related_lessons" label="Related Lessons" rows={related.lessons} withSummary />
+               </RelatedRead>
+            ) : null}
+            {navigation ? (
+               <div className="mt-16 space-y-12 border-t border-border pt-10 empty:hidden">
+                  <CurriculumNavigation navigation={navigation} reading outlineClassName={navigation.home ? "lg:hidden" : undefined} />
+                  <AlternateTracks placements={navigation.alternates} />
+               </div>
+            ) : null}
+            </ReadingColumn>
+         </PageContainer>
+      </RevealProvider>
+   );
+}

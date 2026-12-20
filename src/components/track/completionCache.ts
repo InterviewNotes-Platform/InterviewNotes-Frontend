@@ -1,5 +1,6 @@
 import type { PrepClient } from "@/lib/prep/client";
 import { completedIds } from "@/lib/prep/completedIds";
+import { subscribeDataDeleted } from "@/lib/prep/dataDeleted";
 import { subscribeCompletion } from "./completionEvents";
 import { learnerOf } from "./learnerOf";
 
@@ -69,12 +70,15 @@ export function rememberCompletion(contentId: string, completed: boolean, learne
    if (learner && learner === owner) entries.set(contentId, { completed, at: Date.now() });
 }
 
-/** After Delete all, and the test seam: nothing read so far is shown again. */
+/** After Delete all, here or in another tab, and the test seam: nothing read so far is shown again. */
 export function forgetCompletions(): void {
    entries.clear();
    list = null;
    owner = null;
 }
+
+// Registered as this module loads, so it runs before any screen's own listener reads again.
+subscribeDataDeleted(forgetCompletions);
 
 subscribeCompletion((contentId, completed, learner) => {
    rememberCompletion(contentId, completed, learner);
