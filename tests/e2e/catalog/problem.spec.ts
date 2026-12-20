@@ -1,8 +1,9 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { CANARY, PREVIEW_API_ORIGIN, PREVIEW_ORIGIN, canonical, expect, expectNoCanary, exposures, item, test, track } from "./harness";
 
-// FE-3R Level-0 worked-design Study reader. Practice-owned hints, follow-ups, reference material and review material belong to the separate Practice
-// workspace or its post-attempt review; alternatives remain static worked-design comparison material. These tests prove that boundary while proving the static worked design reads.
+// FE-3R Level-0 worked-design Study reader. Until the availability-aware Practice reference boundary exists, released hints,
+// follow-ups, reference material and review material stay available behind closed native controls instead of being silently removed.
+// Alternatives remain open static worked-design comparison material.
 const ML = item("problem.p4-ml-complete");
 const SD = item("problem.p4-sd-complete");
 const ORDER = item("problem.p4-out-of-order");
@@ -26,17 +27,19 @@ const ML_CHAPTERS = [
    "Evaluation and scale",
    "Deep dives",
    "Trade-offs",
-   "Alternative approaches",
-   "Seniority expectations",
+   "Follow-ups",
+   "Reference solution and alternatives",
+   "Seniority and self-review",
 ];
-const SD_CHAPTERS = ["Problem statement", "Requirements", "High-level design", "Low-level design", "Evaluation and scale", "Deep dives", "Trade-offs", "Alternative approaches", "Seniority expectations"];
+const SD_CHAPTERS = ["Problem statement", "Requirements", "High-level design", "Low-level design", "Evaluation and scale", "Deep dives", "Trade-offs", "Follow-ups", "Reference solution and alternatives", "Seniority and self-review"];
 const PREPARATION = ["lesson.p2-t5-primer", "knowledge.p2-t6-embedding", "knowledge.p2-t6-attention", "knowledge.p2-t6-feature-store"];
 
 const main = (page: Page) => page.getByRole("main");
 const chapter = (page: Page, id: string) => main(page).locator(`section#${id}`);
 const chapterHeadings = (page: Page) => main(page).locator('section[id^="study-"] > h2');
 const sectionLinks = (page: Page) => main(page).getByRole("navigation", { name: "Worked design sections" });
-const disclosure = (page: Page, id: string) => page.locator(`#${id} details`);
+const disclosure = (page: Page, id: string) => page.locator(`#${id} > details`);
+const hintDisclosure = (page: Page, id: string) => page.locator(`#${id}`).locator("xpath=ancestor::details[1]");
 const summary = (page: Page, id: string) => page.locator(`#${id} summary`);
 const note = (page: Page) => main(page).locator("[role=note]:not([data-callout])");
 const textOf = (id: string, section: string) => item(id).sections!.find((candidate) => candidate.id === section)!.text;
@@ -69,20 +72,15 @@ test.describe("the Level-0 Study reader initial view", () => {
       });
    }
 
-   test("is server-rendered: released Study sections are in the HTML and Practice-owned sections are absent", async ({ request }) => {
+   test("is server-rendered: every released Study section, including closed transitional material, is in the HTML", async ({ request }) => {
       const html = await (await request.get(route)).text();
-      for (const id of ["prompt", "functional", "high-level-design", "objective", "deep-dive-labels", "decision-model", "level-expectations"]) {
+      for (const id of ["prompt", "functional", "high-level-design", "objective", "deep-dive-labels", "decision-model", "level-expectations", "alt-two-tower"]) {
          expect(html, id).toContain(`id="${id}"`);
          expect(html, id).toContain(textOf(ML.id, id).split("\n")[0]);
       }
-      for (const id of ["alt-two-tower"]) {
-         expect(html, id).toContain(`id="${id}"`);
-         expect(html, id).toContain(textOf(ML.id, id));
-      }
-      for (const id of ["hint-frame", "hint-model", "follow-up-drift", "reference-design", "rubric-ml", "common-mistakes"]) {
-         expect(html, id).not.toContain(`id="${id}"`);
-         expect(html, id).not.toContain(textOf(ML.id, id));
-      }
+      for (const id of ["hint-frame", "hint-model", "follow-up-drift", "reference-design", "rubric-ml", "common-mistakes"]) expect(html, id).toContain(`id="${id}"`);
+      for (const id of ["hint-frame", "hint-model", "follow-up-drift", "reference-design", "common-mistakes"]) expect(html, id).toContain(textOf(ML.id, id));
+      expect(html).toContain("Whether the candidate chooses where each value is computed.");
       expect(html).not.toMatch(/<details[^>]*\sopen/);
    });
 });
@@ -100,7 +98,7 @@ test.describe("spine order and within-position grouping", () => {
 
    test("authored out of spine order, positions still read in spine order", async ({ page }) => {
       await page.goto(canonical(ORDER.id));
-      await expect(chapterHeadings(page)).toHaveText(["Problem statement", "Requirements", "High-level design", "Trade-offs"]);
+      await expect(chapterHeadings(page)).toHaveText(["Problem statement", "Requirements", "High-level design", "Trade-offs", "Follow-ups", "Reference solution", "Self-review"]);
    });
 
    test("high-level design precedes low-level design, and deep dives precede trade-offs, inside their positions", async ({ page }) => {
@@ -114,12 +112,13 @@ test.describe("spine order and within-position grouping", () => {
       await expect(chapter(page, "study-low-level-design").getByRole("heading", { level: 3 })).toHaveText(["Interfaces"]);
    });
 
-   test("a Problem with today's core types reads finished, with no empty practice or review chrome", async ({ page }) => {
+   test("a Problem with today's core types reads finished, with only the reference the API released", async ({ page }) => {
       await page.goto(canonical(TODAY.id));
-      await expect(chapterHeadings(page)).toHaveText(["Problem statement", "Requirements", "High-level design"]);
+      await expect(chapterHeadings(page)).toHaveText(["Problem statement", "Requirements", "High-level design", "Reference solution"]);
       await expect(main(page).getByText(/Practice interview starts in the separate interview workspace/)).toBeVisible();
-      await expect(main(page).getByText(/Reference Solution|Self-review|Follow-ups/)).toHaveCount(0);
-      await expect(sectionLinks(page).getByRole("link")).toHaveCount(3);
+      await expect(main(page).getByText(/Self-review|Follow-ups/)).toHaveCount(0);
+      await expect(disclosure(page, "reference-design")).not.toHaveAttribute("open");
+      await expect(sectionLinks(page).getByRole("link")).toHaveCount(4);
    });
 });
 
@@ -194,11 +193,26 @@ test.describe("deep links", () => {
       await expect(page.locator("#deep-dive-labels")).toBeFocused();
    });
 
-   test("a fragment naming Practice-owned or absent material opens nothing", async ({ page }) => {
-      await page.goto(`${route}#follow-up-drift`);
+   test("a fragment naming a nested follow-up branch opens its ancestors and focuses the branch", async ({ page }) => {
+      await page.goto(`${route}#follow-up-drift-branch`);
+      await expect(disclosure(page, "follow-up-drift")).toHaveAttribute("open");
+      await expect(disclosure(page, "follow-up-drift-branch")).toHaveAttribute("open");
+      await expect(page.locator("#follow-up-drift-branch")).toBeFocused();
       await expect(disclosure(page, "deep-dive-labels")).not.toHaveAttribute("open");
+   });
+
+   test("a fragment naming a hint inside a follow-up branch opens its parent and sequence without forcing the branch answer open", async ({ page }) => {
+      await page.goto(`${canonical(SD.id)}#hint-follow-up`);
+      await expect(disclosure(page, "follow-up-lag")).toHaveAttribute("open");
+      await expect(disclosure(page, "follow-up-lag-branch")).not.toHaveAttribute("open");
+      await expect(hintDisclosure(page, "hint-follow-up")).toHaveAttribute("open");
+      await expect(main(page).getByText(textOf(SD.id, "hint-follow-up"))).toBeVisible();
+   });
+
+   test("a fragment naming absent material opens nothing", async ({ page }) => {
       await page.goto(`${route}#not-in-this-problem`);
       await expect(disclosure(page, "deep-dive-labels")).not.toHaveAttribute("open");
+      await expect(disclosure(page, "follow-up-drift")).not.toHaveAttribute("open");
    });
 });
 
@@ -209,14 +223,14 @@ test.describe("withheld material", () => {
       test.describe(identity, () => {
          test.use({ identity, viewport: { width: 1440, height: 900 } });
 
-         test("keeps safe position-level lock notes and never sends Practice-owned or premium study secrets", async ({ page, request, traffic }) => {
+         test("keeps safe position-level lock notes and never sends withheld premium study secrets", async ({ page, request, traffic }) => {
             await page.goto(stages);
-            await expect(note(page)).toHaveCount(4);
+            await expect(note(page)).toHaveCount(5);
             await expect(note(page).first()).toHaveText("Some material for this Problem is included with full access.");
-            for (const id of ["study-requirements", "study-design", "study-evaluation-scale"]) {
+            for (const id of ["study-requirements", "study-high-level-design", "study-evaluation-scale", "study-follow-ups"]) {
                await expect(chapter(page, id).locator("[role=note]")).toHaveText("Some material in this part is included with full access.");
             }
-            await expect(chapter(page, "study-design").getByText(/Text of|Core entities/)).toHaveCount(0);
+            for (const id of ["entities", "interfaces", "high-level-design"]) await expect(page.locator(`#${id}`)).toHaveCount(0);
             await expect(chapter(page, "study-problem").getByText(firstLine(STAGES.id, "prompt"), { exact: false })).toBeVisible();
 
             const html = await (await request.get(stages)).text();
@@ -233,12 +247,17 @@ test.describe("withheld material", () => {
    test.describe("entitled", () => {
       test.use({ identity: "entitled", viewport: { width: 1440, height: 900 } });
 
-      test("reads the released study material with no lock note, while practice-owned material stays in Practice", async ({ page }) => {
+      test("reads the released study material with no lock note, and keeps transitional material closed", async ({ page }) => {
          await page.goto(stages);
          await expect(note(page)).toHaveCount(0);
          for (const id of ["non-functional", "entities", "interfaces", "high-level-design", "evaluation", "level-expectations"]) await visibleStudyText(page, STAGES.id, id);
-         for (const id of ["hint-design-1", "hint-follow-up", "follow-up-secret", "reference-design", "common-mistakes"]) {
-            await expect(main(page).getByText(textOf(STAGES.id, id))).toHaveCount(0);
+         for (const id of ["hint-design-1", "hint-follow-up"]) {
+            await expect(page.locator(`#${id}`), id).toHaveCount(1);
+            await expect(hintDisclosure(page, id), id).not.toHaveAttribute("open");
+         }
+         for (const id of ["follow-up-secret", "reference-design", "common-mistakes"]) {
+            await expect(page.locator(`#${id}`), id).toHaveCount(1);
+            await expect(disclosure(page, id), id).not.toHaveAttribute("open");
          }
       });
    });
@@ -249,7 +268,7 @@ test.describe("compatibility and unknowns", () => {
 
    test("keeps unknown non-practice material without inventing a chapter for an unknown spine position", async ({ page }) => {
       await page.goto(canonical(UNKNOWN.id));
-      await expect(chapterHeadings(page)).toHaveText(["Problem statement", "Low-level design", "Additional material"]);
+      await expect(chapterHeadings(page)).toHaveText(["Problem statement", "Low-level design", "Follow-ups", "Additional material"]);
       const low = chapter(page, "study-low-level-design");
       await expect(low.getByRole("heading", { level: 3, name: "Additional low-level design" })).toBeVisible();
       await expect(low.getByText(textOf(UNKNOWN.id, "future-unit"))).toBeVisible();
@@ -274,7 +293,7 @@ test.describe("the legacy no-spine frame of a Problem", () => {
    test("is server-rendered as a worked design with the first and last sections in the HTML", async ({ request }) => {
       const html = await (await request.get(rich)).text();
       for (const text of [RICH.title, "T8 prompt marker.", "T8 unknown-type marker."]) expect(html, text).toContain(text);
-      expect(html).not.toContain("T8 reference marker.");
+      expect(html).toContain("T8 reference marker.");
    });
 
    test("uses canonical type fallback ordering and keeps unknown material visible without dropping it", async ({ page }) => {
@@ -288,11 +307,12 @@ test.describe("the legacy no-spine frame of a Problem", () => {
          "Evaluation and scale",
          "Deep dives",
          "Trade-offs",
+         "Reference solution",
          "Additional material",
       ]);
       await expect(chapter(page, "study-additional-material").getByText(/T8 unknown-type marker/)).toBeVisible();
-      await expect(chapter(page, "study-reference-design")).toHaveCount(0);
-      await expect(main(page).getByText(/T8 reference marker/)).toHaveCount(0);
+      await expect(chapter(page, "study-reference-solution")).toBeVisible();
+      await expect(disclosure(page, "reference")).not.toHaveAttribute("open");
    });
 
    test("renders its callouts as notes, its tables, its code and its diagram", async ({ page }) => {
@@ -424,7 +444,7 @@ test.describe("a free Problem with withheld sections, from a backend with no spi
             for (const text of ["T8 gated prompt marker.", "T8 gated functional marker.", "T8 gated design marker.", "T8 gated trade-offs marker."]) {
                await expect(main(page).getByText(text, { exact: false })).toBeVisible();
             }
-            await expect(chapter(page, "study-reference-design")).toHaveCount(0);
+            await expect(chapter(page, "study-reference-solution")).toHaveCount(0);
             await expect(main(page).getByText(/T8 gated follow-ups/)).toHaveCount(0);
             const html = await (await request.get(gated)).text();
             expect(html).not.toContain("T8 gated reference design");
@@ -436,14 +456,13 @@ test.describe("a free Problem with withheld sections, from a backend with no spi
    test.describe("entitled", () => {
       test.use({ identity: "entitled", viewport: { width: 1440, height: 900 } });
 
-      test("keeps released premium reference and follow-up material out of the entitled Study page", async ({ page, traffic }) => {
+      test("keeps released premium reference and follow-up material available but closed on the entitled Study page", async ({ page, traffic }) => {
          await page.goto(gated);
          await expect(note(page)).toHaveCount(0);
-         await expect(chapter(page, "study-reference-design")).toHaveCount(0);
-         await expect(main(page).getByText(/T8 gated reference design/)).toHaveCount(0);
-         await expect(main(page).getByText(/T8 gated follow-ups/)).toHaveCount(0);
-         await expect(main(page).getByText(CANARY)).toHaveCount(0);
-         expect(await exposures(page, await traffic.responses(), CANARY)).toEqual([]);
+         await expect(chapter(page, "study-reference-solution")).toBeVisible();
+         for (const id of ["reference-design", "follow-ups"]) await expect(disclosure(page, id), id).not.toHaveAttribute("open");
+         await expect(main(page).getByText(CANARY)).toHaveCount(2);
+         expect((await exposures(page, await traffic.responses(), CANARY)).length).toBeGreaterThan(0);
       });
    });
 });

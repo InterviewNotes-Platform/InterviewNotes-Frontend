@@ -147,8 +147,9 @@ describe("the Level-0 worked-design Study reader", () => {
          "Evaluation and scale",
          "Deep dives",
          "Trade-offs",
-         "Alternative approaches",
-         "Seniority expectations",
+         "Follow-ups",
+         "Reference solution and alternatives",
+         "Seniority and self-review",
          "Additional material",
       ]);
       for (const [index, id] of ["study-problem", "study-requirements", "study-high-level-design"].entries()) {
@@ -171,25 +172,44 @@ describe("the Level-0 worked-design Study reader", () => {
       expect(dives.compareDocumentPosition(chapter("study-trade-offs")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
    });
 
-   it("shows the static worked-design material openly and leaves only clarifications and deep dives behind disclosures", async () => {
+   it("shows the static worked-design material openly and keeps clarifications, deep dives and transitional review material behind disclosures", async () => {
       await show();
       for (const id of ["prompt", "clarify", "requirements", "nonfunctional", "entities", "interfaces", "hld-two", "hld-one", "objective", "features", "evaluation", "scaling", "trade-offs", "levels", "extra"]) {
          expect(main().getByText(`Text of ${id}.`)).toBeInTheDocument();
       }
-      for (const id of ["question", "deep-two", "deep-one"]) {
+      for (const id of ["question", "deep-two", "deep-one", "follow-up", "reference", "mistakes", "rubric"]) {
          expect(document.querySelector(`#${id} details`)).not.toHaveAttribute("open");
          expect(document.querySelector(`#${id} summary`)).not.toBeNull();
       }
    });
 
-   it("omits Practice-owned hints, follow-ups, reference and review material rather than hiding them in the Study reader", async () => {
+   it("preserves released hints, follow-ups, reference and review material behind closed controls while alternatives and seniority stay open", async () => {
       await show();
       for (const id of ["hint-frame", "hint-requirements", "follow-up", "reference", "mistakes", "rubric"]) {
-         expect(main().queryByText(`Text of ${id}.`)).not.toBeInTheDocument();
+         const details = document.getElementById(id)?.closest("details") ?? document.querySelector(`#${id} details`);
+         expect(details, id).not.toBeNull();
+         expect(details, id).not.toHaveAttribute("open");
       }
-      expect(main().queryByText(/What if traffic doubles/)).not.toBeInTheDocument();
+      expect(main().getByText("What if traffic doubles?")).toBeInTheDocument();
       expect(main().getByText("Text of alternative.")).toBeInTheDocument();
       expect(main().getByText("Text of levels.")).toBeInTheDocument();
+   });
+
+   it("keeps hints ordered, quiet and one at a time in the reading flow", async () => {
+      const sections = [
+         section("prompt", "prompt", "Prompt", "frame"),
+         { ...section("hint-one", "hint", null, "frame"), link: null },
+         { ...section("hint-two", "hint", null, "frame"), link: null },
+      ];
+      getCatalogItem.mockResolvedValue({ status: "ok", data: { ...PROBLEM, sections, spine: [stage("frame")] } });
+      await show();
+      const first = document.querySelector("#hint-one")!.closest("details")!;
+      const secondNested = document.querySelector("#hint-two")!.closest("details");
+      expect(first).not.toHaveAttribute("open");
+      expect(secondNested).not.toBeNull();
+      expect(first.compareDocumentPosition(secondNested!) & Node.DOCUMENT_POSITION_CONTAINED_BY).toBeTruthy();
+      expect(within(first as HTMLElement).getByText("Show a hint")).toBeInTheDocument();
+      expect(within(first as HTMLElement).getByText(/hint 1 of 2/i)).toBeInTheDocument();
    });
 
    it("offers the section links in one sticky reader bar, using native fragment links and no sideways page scroll", async () => {
@@ -243,13 +263,18 @@ describe("deep links into the Study reader", () => {
       expect(window.sessionStorage).toHaveLength(0);
    });
 
-   it("gives every released Study section one stable fragment id and none to Practice-owned material", async () => {
+   it("gives every released Study section one stable fragment id, including transitional review material", async () => {
       await show();
-      for (const { id, type } of ML_SECTIONS) {
-         const count = document.querySelectorAll(`main [id="${id}"]`).length;
-         if (["hint", "follow_ups", "reference_design", "rubric_dimension", "common_mistakes"].includes(type)) expect(count, id).toBe(0);
-         else expect(count, id).toBe(1);
-      }
+      for (const { id } of ML_SECTIONS) expect(document.querySelectorAll(`main [id="${id}"]`).length, id).toBe(1);
+   });
+
+   it("opens a deep-linked closed reference disclosure without weakening its initial closed state", async () => {
+      window.history.replaceState(null, "", "#reference");
+      await show();
+      const details = () => document.querySelector("#reference details")!;
+      expect(details()).not.toHaveAttribute("open");
+      await waitFor(() => expect(details()).toHaveAttribute("open"));
+      await waitFor(() => expect(document.getElementById("reference")).toHaveFocus());
    });
 });
 
@@ -283,7 +308,7 @@ describe("technical content and accessibility", () => {
 
    it("never puts a heading inside a button, and never skips a heading level in the reading column", async () => {
       await show();
-      for (const id of ["question", "deep-two", "deep-one"]) {
+      for (const id of ["question", "deep-two", "deep-one", "follow-up", "reference", "mistakes", "rubric"]) {
          expect(document.querySelector(`#${id} summary h3`)).not.toBeNull();
       }
       const levels = [...document.querySelectorAll("main :is(h1, h2, h3, h4, h5, h6)")].map((heading) => Number(heading.tagName[1]));
@@ -337,7 +362,7 @@ describe("withheld material", () => {
       const notes = screen.getAllByRole("note");
       expect(notes).toHaveLength(4);
       expect(notes[0]).toHaveTextContent(/^Some material for this Problem is included with full access\.$/);
-      for (const id of ["study-requirements", "study-design", "study-evaluation-scale"]) {
+      for (const id of ["study-requirements", "study-high-level-design", "study-evaluation-scale"]) {
          expect(within(chapter(id)).getByRole("note")).toHaveTextContent("Some material in this part is included with full access.");
       }
       expect(document.body).not.toHaveTextContent("withheld secret material");
@@ -387,7 +412,7 @@ describe("material the frontend cannot place", () => {
       const spine = [stage("frame"), stage("p4_future_zone"), surface("reference_solution")];
       getCatalogItem.mockResolvedValue({ status: "ok", data: { ...PROBLEM, sections, spine } });
       await show();
-      expect(chapterHeadings()).toEqual(["Problem statement", "Additional material"]);
+      expect(chapterHeadings()).toEqual(["Problem statement", "Reference solution", "Additional material"]);
       expect(within(chapter("study-additional-material")).getByText("Text of zone.")).toBeInTheDocument();
       expect(main().queryByText("Text of hint-zone.")).not.toBeInTheDocument();
    });
@@ -405,8 +430,9 @@ describe("material the frontend cannot place", () => {
          "Evaluation and scale",
          "Deep dives",
          "Trade-offs",
-         "Alternative approaches",
-         "Seniority expectations",
+         "Follow-ups",
+         "Reference solution and alternatives",
+         "Seniority and self-review",
          "Additional material",
       ]);
    });

@@ -10,12 +10,8 @@ import { ITEM_API_ORIGIN, PREVIEW_DIST, PREVIEW_ORIGIN, PRODUCTION_ORIGIN, READE
 const sorted = (values: string[]) => [...values].sort();
 const holds = (record: object) => PROTECTED_CANARIES.filter((canary) => JSON.stringify(record).includes(canary));
 
-// Practice-owned and post-attempt-review Problem sections are deliberately outside the Study reader's rendered payload.
-const PRACTICE_ONLY_TYPES = new Set(["hint", "follow_ups", "rubric_dimension", "common_mistakes", "reference_design"]);
-const studyVisible = (record: object): object => {
-   const sections = (record as { sections?: { type: string }[] }).sections;
-   return Array.isArray(sections) ? { ...record, sections: sections.filter((section) => !PRACTICE_ONLY_TYPES.has(section.type)) } : record;
-};
+// The transitional Study reader renders every released section, with Practice/review material closed rather than removed.
+const studyVisible = (record: object): object => record;
 
 // Every catalog route the fixture serves, with the canaries its Study surface is meant to carry.
 const ROUTES = [...fixture.items, ...fixture.tracks].map((record) => ({
@@ -28,8 +24,9 @@ const P4_ROUTES = fixture.items
    .filter(({ id }) => id.startsWith("problem.p4-"))
    .map(({ id }) => {
       const sections = item(id).sections ?? [];
-      return { id, route: canonical(id), withheld: sections.filter(({ access }) => access === "premium"), released: sections.find(({ access, type }) => access === "free" && !PRACTICE_ONLY_TYPES.has(type))! };
+      return { id, route: canonical(id), withheld: sections.filter(({ access }) => access === "premium"), released: sections.find(({ access, type }) => access === "free" && type !== "hint")! };
    });
+// Fixture premium section titles are deliberately distinct from approved fixed chapter names, so a title match means the section title leaked rather than public reader chrome.
 // An element id in HTML (id="x") or a prop in an RSC payload ("id":"x", escaped when inlined).
 const idPattern = (id: string) => new RegExp(`id\\\\?"?[=:]\\\\?"${id}\\\\?"`);
 // What a reveal could have left behind (S-PST-1): cookies, storage as sorted key/value pairs, every IndexedDB record, and the address.
@@ -395,7 +392,7 @@ test.describe("positive control: an entitled reader of the production deployment
       await expect(row).toContainText("Premium");
    });
 
-   test("every P4 Problem gives the entitled reader each Study-visible premium section's id and title, never Practice-only material", async ({ page }) => {
+   test("every P4 Problem gives the entitled reader each Study-visible premium section's id and title, including closed transitional material", async ({ page }) => {
       expect(P4_ROUTES.flatMap(({ withheld }) => withheld).length, "the fixture withholds something from others").toBeGreaterThan(0);
       for (const { id, route, withheld } of P4_ROUTES) {
          const html = await (await page.request.get(route)).text();
@@ -406,11 +403,6 @@ test.describe("positive control: an entitled reader of the production deployment
             ["fetched RSC", rsc],
          ] as const) {
             for (const section of withheld) {
-               if (PRACTICE_ONLY_TYPES.has(section.type)) {
-                  expect(text, `${route} ${channel}: Practice-only id ${section.id}`).not.toMatch(idPattern(section.id));
-                  if (section.title) expect(text, `${route} ${channel}: Practice-only title ${section.title}`).not.toMatch(titlePattern(channel, section.title));
-                  continue;
-               }
                expect(text, `${route} ${channel}: premium Study id ${section.id}`).toMatch(idPattern(section.id));
                if (section.title) expect(text, `${route} ${channel}: title ${section.title}`).toMatch(titlePattern(channel, section.title));
             }

@@ -1,6 +1,8 @@
+import { followUpTree } from "./followUpTree";
+import { sequenceHints } from "./hintSequences";
 import type { CatalogItem, CatalogSection, CatalogSpineEntry } from "./types";
 
-export type StudyPresentation = "sections" | "disclosures";
+export type StudyPresentation = "sections" | "disclosures" | "hints";
 
 export interface StudyGroup {
    key: string;
@@ -8,6 +10,14 @@ export interface StudyGroup {
    title: string | null;
    sections: CatalogSection[];
    presentation: StudyPresentation;
+   /** For a unit group, ordered hint sequences keyed by the released unit they target. */
+   unitHints?: ReadonlyMap<string, CatalogSection[]>;
+   /** For a follow-up group, branch follow-ups keyed by their released top-level parent. */
+   branches?: ReadonlyMap<string, CatalogSection[]>;
+   /** The first hint sequence in presentation order carries the one explanatory line. */
+   explain?: boolean;
+   /** The unit whose hint sequence is first in presentation order, when a unit sequence carries the explanation. */
+   explainUnit?: string;
 }
 
 export interface StudyChapter {
@@ -20,10 +30,7 @@ export interface StudyChapter {
    groups: StudyGroup[];
 }
 
-/** Material whose home is the Practice workspace or its post-attempt review, not the worked-design Study reader. */
-const PRACTICE_ONLY = new Set(["hint", "follow_ups", "rubric_dimension", "common_mistakes", "reference_design"]);
-
-const CANONICAL_POSITIONS = ["frame", "requirements", "design", "ml_reasoning", "evaluate_and_scale", "depth_and_trade_offs", "reference_solution", "self_review"] as const;
+const CANONICAL_POSITIONS = ["frame", "requirements", "design", "ml_reasoning", "evaluate_and_scale", "depth_and_trade_offs", "follow_ups", "reference_solution", "self_review"] as const;
 
 /* Legacy fallback only, when an older backend sends no spine at all. With a spine, the spine and section positions win. */
 const TYPE_POSITION = new Map<string, string>([
@@ -49,13 +56,20 @@ const TYPE_POSITION = new Map<string, string>([
    ["production_scaling", "evaluate_and_scale"],
    ["deep_dive", "depth_and_trade_offs"],
    ["trade_offs", "depth_and_trade_offs"],
+   ["follow_ups", "follow_ups"],
    ["reference_design", "reference_solution"],
    ["alternative", "reference_solution"],
    ["level_expectations", "self_review"],
+   ["rubric_dimension", "self_review"],
+   ["common_mistakes", "self_review"],
 ]);
 
-function group(key: string, title: string | null, sections: readonly CatalogSection[], presentation: StudyPresentation = "sections"): StudyGroup | null {
-   return sections.length > 0 ? { key, title, sections: [...sections], presentation } : null;
+function group(key: string, title: string | null, sections: readonly CatalogSection[], presentation: StudyPresentation = "sections", extra: Partial<StudyGroup> = {}): StudyGroup | null {
+   return sections.length > 0 ? { key, title, sections: [...sections], presentation, ...extra } : null;
+}
+
+function hintGroup(key: string, hints: readonly CatalogSection[], explain = false): StudyGroup | null {
+   return group(key, null, hints, "hints", { explain });
 }
 
 function ofTypes(sections: readonly CatalogSection[], types: readonly string[]): CatalogSection[] {
@@ -63,7 +77,7 @@ function ofTypes(sections: readonly CatalogSection[], types: readonly string[]):
 }
 
 function withoutTypes(sections: readonly CatalogSection[], types: readonly string[]): CatalogSection[] {
-   return sections.filter((section) => !types.includes(section.type) && !PRACTICE_ONLY.has(section.type));
+   return sections.filter((section) => !types.includes(section.type));
 }
 
 function groups(...entries: Array<StudyGroup | null>): StudyGroup[] {
@@ -75,7 +89,7 @@ function chapter(id: string, title: string, position: string, withheld: boolean,
 }
 
 function frameChapter(entry: CatalogSpineEntry, sections: readonly CatalogSection[]): StudyChapter[] {
-   const known = ["prompt", "scope_clarification", "clarification", "assumption"];
+   const known = ["prompt", "scope_clarification", "clarification", "assumption", "hint"];
    const result = chapter(
       "study-problem",
       "Problem statement",
@@ -83,6 +97,7 @@ function frameChapter(entry: CatalogSpineEntry, sections: readonly CatalogSectio
       entry.withheld === true,
       groups(
          group("statement", null, ofTypes(sections, ["prompt", "scope_clarification"])),
+         hintGroup("hints", ofTypes(sections, ["hint"])),
          group("clarifications", "Clarifying questions", ofTypes(sections, ["clarification"]), "disclosures"),
          group("assumptions", "Assumptions", ofTypes(sections, ["assumption"])),
          group("additional", "Additional framing", withoutTypes(sections, known))
@@ -92,13 +107,14 @@ function frameChapter(entry: CatalogSpineEntry, sections: readonly CatalogSectio
 }
 
 function requirementsChapter(entry: CatalogSpineEntry, sections: readonly CatalogSection[]): StudyChapter[] {
-   const known = ["functional_requirements", "non_functional_requirements", "constraints"];
+   const known = ["functional_requirements", "non_functional_requirements", "constraints", "hint"];
    const result = chapter(
       "study-requirements",
       "Requirements",
       entry.position,
       entry.withheld === true,
       groups(
+         hintGroup("hints", ofTypes(sections, ["hint"])),
          group("functional", "Functional requirements", ofTypes(sections, ["functional_requirements"])),
          group("non-functional", "Non-functional requirements", ofTypes(sections, ["non_functional_requirements"])),
          group("constraints", "Constraints", ofTypes(sections, ["constraints"])),
@@ -117,8 +133,9 @@ function designChapters(entry: CatalogSpineEntry, sections: readonly CatalogSect
    const high = ofTypes(sections, ["high_level_design"]);
    const entities = ofTypes(sections, ["core_entities"]);
    const interfaces = ofTypes(sections, ["interfaces"]);
-   const lowRest = withoutTypes(sections, ["high_level_design", "core_entities", "interfaces"]);
-   const highGroups = groups(group("entities", "Core entities", entities), group("high-level", null, high));
+   const hints = ofTypes(sections, ["hint"]);
+   const lowRest = withoutTypes(sections, ["high_level_design", "core_entities", "interfaces", "hint"]);
+   const highGroups = groups(hintGroup("hints", hints), group("entities", "Core entities", entities), group("high-level", null, high));
    const lowGroups = groups(group("interfaces", "Interfaces", interfaces), group("additional", "Additional low-level design", lowRest));
    return [
       chapter("study-high-level-design", "High-level design", entry.position, withheld, highGroups),
@@ -127,7 +144,13 @@ function designChapters(entry: CatalogSpineEntry, sections: readonly CatalogSect
 }
 
 function singleChapter(entry: CatalogSpineEntry, sections: readonly CatalogSection[], id: string, title: string): StudyChapter[] {
-   const result = chapter(id, title, entry.position, entry.withheld === true, groups(group("body", null, sections.filter((section) => !PRACTICE_ONLY.has(section.type)))));
+   const result = chapter(
+      id,
+      title,
+      entry.position,
+      entry.withheld === true,
+      groups(hintGroup("hints", ofTypes(sections, ["hint"])), group("body", null, withoutTypes(sections, ["hint"])))
+   );
    return result ? [result] : [];
 }
 
@@ -137,23 +160,54 @@ function depthChapters(entry: CatalogSpineEntry, sections: readonly CatalogSecti
       const result = chapter("study-depth", "Depth and trade-offs", entry.position, withheld, []);
       return result ? [result] : [];
    }
+   const hints = ofTypes(sections, ["hint"]);
    const dives = ofTypes(sections, ["deep_dive"]);
    const tradeOffs = ofTypes(sections, ["trade_offs"]);
-   const rest = withoutTypes(sections, ["deep_dive", "trade_offs"]);
-   const tradeGroups = groups(group("trade-offs", null, tradeOffs), group("additional", "Additional depth material", rest));
+   const rest = withoutTypes(sections, ["deep_dive", "trade_offs", "hint"]);
+   const sequences = sequenceHints(entry.position, hints, [...dives, ...tradeOffs]);
+   const stageHints = hintGroup("hints", sequences.stage);
+   const deepGroup = group("dives", null, dives, "disclosures", { unitHints: sequences.units });
+   const tradeGroups = groups(group("trade-offs", null, tradeOffs, "sections", { unitHints: sequences.units }), group("additional", "Additional depth material", rest));
+   const deepEntries = dives.length > 0 ? groups(stageHints, deepGroup) : [];
+   const tradeEntries = dives.length > 0 ? tradeGroups : groups(stageHints, ...tradeGroups);
    return [
-      chapter("study-deep-dives", "Deep dives", entry.position, withheld, groups(group("dives", null, dives, "disclosures"))),
-      chapter("study-trade-offs", "Trade-offs", entry.position, false, tradeGroups),
+      chapter("study-deep-dives", "Deep dives", entry.position, withheld, deepEntries),
+      chapter("study-trade-offs", "Trade-offs", entry.position, false, tradeEntries),
    ].filter((result): result is StudyChapter => result !== null);
 }
 
-function referenceChapters(entry: CatalogSpineEntry, sections: readonly CatalogSection[]): StudyChapter[] {
-   const alternatives = ofTypes(sections, ["alternative"]);
-   const rest = withoutTypes(sections, ["alternative"]);
-   const entries = groups(group("alternatives", null, alternatives), group("additional", "Additional reference material", rest));
+function followUpsChapter(entry: CatalogSpineEntry, sections: readonly CatalogSection[], released: readonly CatalogSection[]): StudyChapter[] {
+   const hints = ofTypes(sections, ["hint"]);
+   const followUps = ofTypes(sections, ["follow_ups"]);
+   const rest = withoutTypes(sections, ["hint", "follow_ups"]);
+   const sequences = sequenceHints(entry.position, hints, followUps);
+   const tree = followUpTree(followUps, released);
    const result = chapter(
-      alternatives.length > 0 ? "study-alternatives" : "study-reference-material",
-      alternatives.length > 0 ? "Alternative approaches" : "Reference material",
+      "study-follow-ups",
+      "Follow-ups",
+      entry.position,
+      entry.withheld === true,
+      groups(
+         hintGroup("hints", sequences.stage),
+         group("follow-ups", null, tree.top, "disclosures", { unitHints: sequences.units, branches: tree.branches }),
+         group("additional", "Additional follow-up material", rest)
+      )
+   );
+   return result ? [result] : [];
+}
+
+function referenceChapters(entry: CatalogSpineEntry, sections: readonly CatalogSection[]): StudyChapter[] {
+   const reference = ofTypes(sections, ["reference_design"]);
+   const alternatives = ofTypes(sections, ["alternative"]);
+   const rest = withoutTypes(sections, ["reference_design", "alternative"]);
+   const entries = groups(
+      group("reference", null, reference, "disclosures"),
+      group("alternatives", alternatives.length > 0 && reference.length > 0 ? "Alternative approaches" : null, alternatives),
+      group("additional", "Additional reference material", rest)
+   );
+   const result = chapter(
+      reference.length > 0 ? "study-reference-solution" : alternatives.length > 0 ? "study-alternatives" : "study-reference-material",
+      reference.length > 0 ? (alternatives.length > 0 ? "Reference solution and alternatives" : "Reference solution") : alternatives.length > 0 ? "Alternative approaches" : "Reference material",
       entry.position,
       entry.withheld === true,
       entries
@@ -163,18 +217,26 @@ function referenceChapters(entry: CatalogSpineEntry, sections: readonly CatalogS
 
 function seniorityChapter(entry: CatalogSpineEntry, sections: readonly CatalogSection[]): StudyChapter[] {
    const levels = ofTypes(sections, ["level_expectations"]);
-   const additional = withoutTypes(sections, ["level_expectations"]);
+   const rubric = ofTypes(sections, ["rubric_dimension"]);
+   const mistakes = ofTypes(sections, ["common_mistakes"]);
+   const additional = withoutTypes(sections, ["level_expectations", "rubric_dimension", "common_mistakes"]);
+   const review = rubric.length > 0 || mistakes.length > 0;
    const result = chapter(
       "study-seniority",
-      "Seniority expectations",
+      levels.length > 0 ? (review ? "Seniority and self-review" : "Seniority expectations") : "Self-review",
       entry.position,
       entry.withheld === true,
-      groups(group("levels", null, levels), group("additional", "Additional expectations", additional))
+      groups(
+         group("levels", null, levels),
+         group("rubric", rubric.length > 0 ? "Rubric" : null, rubric, "disclosures"),
+         group("mistakes", null, mistakes, "disclosures"),
+         group("additional", "Additional expectations", additional)
+      )
    );
    return result ? [result] : [];
 }
 
-function chaptersFor(entry: CatalogSpineEntry, sections: readonly CatalogSection[]): StudyChapter[] {
+function chaptersFor(entry: CatalogSpineEntry, sections: readonly CatalogSection[], released: readonly CatalogSection[]): StudyChapter[] {
    switch (entry.position) {
       case "frame":
          return frameChapter(entry, sections);
@@ -188,6 +250,8 @@ function chaptersFor(entry: CatalogSpineEntry, sections: readonly CatalogSection
          return singleChapter(entry, sections, "study-evaluation-scale", "Evaluation and scale");
       case "depth_and_trade_offs":
          return depthChapters(entry, sections);
+      case "follow_ups":
+         return followUpsChapter(entry, sections, released);
       case "reference_solution":
          return referenceChapters(entry, sections);
       case "self_review":
@@ -199,10 +263,12 @@ function chaptersFor(entry: CatalogSpineEntry, sections: readonly CatalogSection
 
 /**
  * Composes the Level-0 worked-design Study reader. Position order is the backend spine's; inside a position only
- * type-determined groups are reordered, with authored order inside every group. Practice/review-only sections are not rendered
- * here: the separate Practice workspace owns hints and follow-ups, and its post-attempt review owns reference, rubric and mistakes material;
- * alternatives remain static Study comparison material. Unknown non-practice sections are kept rather than dropped. With no spine (an older backend), known types fall back to their
- * canonical positions; sections that cannot be placed appear as additional material.
+ * type-determined groups are reordered, with authored order inside every group. Because the availability-aware Practice
+ * reference boundary does not exist yet, this transitional reader preserves today's released hints, follow-ups, reference,
+ * rubric and mistakes material behind closed controls instead of silently removing it. Alternatives remain open static Study
+ * comparison material. Unknown sections are kept rather than dropped. With no spine (an older backend), known types fall back
+ * to their canonical positions; sections that cannot be placed appear as additional material, while hints without a valid
+ * interview-stage home are not rendered outside that home.
  */
 export function composeStudyChapters(item: Pick<CatalogItem, "sections" | "spine">): StudyChapter[] {
    const spine = item.spine ?? [];
@@ -215,8 +281,11 @@ export function composeStudyChapters(item: Pick<CatalogItem, "sections" | "spine
    const placed = new Map<string, CatalogSection[]>();
    const loose: CatalogSection[] = [];
    for (const section of item.sections) {
-      if (PRACTICE_ONLY.has(section.type)) continue;
       const position = entries.size > 0 ? (section.spine_position && entries.has(section.spine_position) ? section.spine_position : null) : (TYPE_POSITION.get(section.type) ?? null);
+      if (section.type === "hint") {
+         const stage = position ? entries.get(position) : undefined;
+         if (entries.size === 0 || !stage || stage.kind !== "interview_stage") continue;
+      }
       if (position) placed.set(position, [...(placed.get(position) ?? []), section]);
       else loose.push(section);
    }
@@ -224,9 +293,27 @@ export function composeStudyChapters(item: Pick<CatalogItem, "sections" | "spine
    const chapters: StudyChapter[] = [];
    for (const position of positions) {
       const entry = entries.get(position) ?? { position, kind: "interview_stage" as const, withheld: null };
-      chapters.push(...chaptersFor(entry, placed.get(position) ?? []));
+      chapters.push(...chaptersFor(entry, placed.get(position) ?? [], item.sections));
    }
    const additional = chapter("study-additional-material", "Additional material", "additional", false, groups(group("additional", null, loose)));
    if (additional) chapters.push(additional);
+
+   let explained = false;
+   const unitsInOrder = (studyGroup: StudyGroup) => studyGroup.sections.flatMap((section) => [section, ...(studyGroup.branches?.get(section.id) ?? [])]);
+   for (const studyChapter of chapters) {
+      for (const studyGroup of studyChapter.groups) {
+         if (!explained && studyGroup.presentation === "hints" && studyGroup.sections.length > 0) {
+            studyGroup.explain = true;
+            explained = true;
+         }
+         if (!explained && studyGroup.unitHints) {
+            const unit = unitsInOrder(studyGroup).find(({ id }) => studyGroup.unitHints?.has(id));
+            if (unit) {
+               studyGroup.explainUnit = unit.id;
+               explained = true;
+            }
+         }
+      }
+   }
    return chapters;
 }

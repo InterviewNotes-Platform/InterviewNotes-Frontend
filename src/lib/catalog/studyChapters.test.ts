@@ -59,8 +59,8 @@ describe("composeStudyChapters", () => {
       ).toEqual(["study-deep-dives", "study-trade-offs"]);
    });
 
-   it("omits practice-owned and post-attempt review material from the Study reader", () => {
-      const result = composeStudyChapters({
+   it("preserves released hints, follow-ups, reference and review material while the availability-aware Practice boundary is absent", () => {
+      const input = {
          spine: spineOf("frame", "follow_ups", "reference_solution", "self_review"),
          sections: [
             section("hint", "hint", "frame"),
@@ -69,35 +69,61 @@ describe("composeStudyChapters", () => {
             section("rubric", "rubric_dimension", "self_review"),
             section("mistakes", "common_mistakes", "self_review"),
          ],
-      });
-      expect(result).toEqual([]);
+      };
+      expect(chapterIds(input)).toEqual(["study-problem", "study-follow-ups", "study-reference-solution", "study-seniority"]);
+      expect(sectionIds(input, "study-problem")).toEqual(["hint"]);
+      expect(sectionIds(input, "study-follow-ups")).toEqual(["follow"]);
+      expect(sectionIds(input, "study-reference-solution")).toEqual(["reference"]);
+      expect(sectionIds(input, "study-seniority")).toEqual(["rubric", "mistakes"]);
+      const result = composeStudyChapters(input);
+      expect(result[0].groups[0]).toMatchObject({ presentation: "hints", explain: true });
+      expect(result[1].groups[0]).toMatchObject({ presentation: "disclosures" });
+      expect(result[2].groups[0]).toMatchObject({ presentation: "disclosures" });
+      expect(result[3].groups.map(({ presentation }) => presentation)).toEqual(["disclosures", "disclosures"]);
    });
 
-   it("keeps alternatives as static Study comparison material while the reference design stays in post-attempt review", () => {
+   it("keeps alternatives open as static Study comparison material while the reference design stays closed", () => {
       const input = {
          spine: spineOf("reference_solution"),
          sections: [section("alternative", "alternative", "reference_solution"), section("reference", "reference_design", "reference_solution")],
       };
-      expect(chapterIds(input)).toEqual(["study-alternatives"]);
-      expect(sectionIds(input, "study-alternatives")).toEqual(["alternative"]);
+      expect(chapterIds(input)).toEqual(["study-reference-solution"]);
+      expect(sectionIds(input, "study-reference-solution")).toEqual(["reference", "alternative"]);
+      expect(composeStudyChapters(input)[0].groups.map(({ presentation }) => presentation)).toEqual(["disclosures", "sections"]);
    });
 
-   it("keeps seniority expectations but not the practice review material beside them", () => {
-      expect(
-         chapterIds({
-            spine: spineOf("self_review"),
-            sections: [section("levels", "level_expectations", "self_review"), section("rubric", "rubric_dimension", "self_review")],
-         })
-      ).toEqual(["study-seniority"]);
-      expect(
-         sectionIds(
-            {
-               spine: spineOf("self_review"),
-               sections: [section("levels", "level_expectations", "self_review"), section("rubric", "rubric_dimension", "self_review")],
-            },
-            "study-seniority"
-         )
-      ).toEqual(["levels"]);
+   it("keeps seniority expectations open and rubric material closed beside them", () => {
+      const input = {
+         spine: spineOf("self_review"),
+         sections: [section("levels", "level_expectations", "self_review"), section("rubric", "rubric_dimension", "self_review")],
+      };
+      expect(chapterIds(input)).toEqual(["study-seniority"]);
+      expect(sectionIds(input, "study-seniority")).toEqual(["levels", "rubric"]);
+      expect(composeStudyChapters(input)[0].groups.map(({ presentation }) => presentation)).toEqual(["sections", "disclosures"]);
+   });
+
+   it("assigns unit hints to their released depth target and keeps hints over withheld targets at stage level", () => {
+      const targeted = { ...section("hint-targeted", "hint", "depth_and_trade_offs"), link: { target: "dive", withheld: false } };
+      const withheld = { ...section("hint-withheld", "hint", "depth_and_trade_offs"), link: { target: "missing", withheld: true } };
+      const result = composeStudyChapters({
+         spine: spineOf("depth_and_trade_offs"),
+         sections: [section("dive", "deep_dive", "depth_and_trade_offs"), targeted, withheld],
+      });
+      const deep = result.find(({ id }) => id === "study-deep-dives");
+      expect(deep?.groups.find(({ key }) => key === "hints")?.sections.map(({ id }) => id)).toEqual(["hint-withheld"]);
+      expect(deep?.groups.find(({ key }) => key === "dives")?.unitHints?.get("dive")?.map(({ id }) => id)).toEqual(["hint-targeted"]);
+   });
+
+   it("puts the one hint explanation on the first unit sequence when it precedes later stage sequences", () => {
+      const targeted = { ...section("hint-targeted", "hint", "depth_and_trade_offs"), link: { target: "dive", withheld: false } };
+      const result = composeStudyChapters({
+         spine: spineOf("depth_and_trade_offs", "follow_ups"),
+         sections: [section("dive", "deep_dive", "depth_and_trade_offs"), targeted, section("hint-later", "hint", "follow_ups"), section("follow", "follow_ups", "follow_ups")],
+      });
+      const deep = result.find(({ id }) => id === "study-deep-dives")?.groups.find(({ key }) => key === "dives");
+      const followHints = result.find(({ id }) => id === "study-follow-ups")?.groups.find(({ key }) => key === "hints");
+      expect(deep?.explainUnit).toBe("dive");
+      expect(followHints?.explain).not.toBe(true);
    });
 
    it("keeps a withheld interview position visible without inventing which chapter is locked", () => {
@@ -129,6 +155,6 @@ describe("composeStudyChapters", () => {
          chapterIds({
             sections: [section("reference", "reference_design"), section("trade", "trade_offs"), section("prompt", "prompt"), section("dive", "deep_dive")],
          })
-      ).toEqual(["study-problem", "study-deep-dives", "study-trade-offs"]);
+      ).toEqual(["study-problem", "study-deep-dives", "study-trade-offs", "study-reference-solution"]);
    });
 });

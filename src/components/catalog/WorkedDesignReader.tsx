@@ -3,7 +3,9 @@ import { CatalogBody } from "@/components/catalog/CatalogBody";
 import { parseBlocks, untargetedSeniorities } from "@/components/catalog/blocks";
 import { CurriculumNavigation } from "@/components/catalog/ItemNavigation";
 import { RelationGroup } from "@/components/catalog/LessonRelated";
+import { HintSequence } from "@/components/catalog/HintSequence";
 import { StudyDisclosure } from "@/components/problem/StudyDisclosure";
+import { RevealProvider } from "@/components/problem/RevealProvider";
 import { ProblemHeader } from "@/components/catalog/ProblemHeader";
 import { ProblemPreparation } from "@/components/catalog/ProblemPreparation";
 import { AlternateTracks } from "@/components/catalog/TrackContext";
@@ -12,7 +14,7 @@ import { PracticeEntry } from "@/components/practice-workspace/PracticeEntry";
 import { ReaderControls } from "@/components/prepare/reader/ReaderControls";
 import { PremiumMark } from "@/components/catalog/EntryRow";
 import type { ItemNavigationCore } from "@/lib/catalog/navigation";
-import { WITHHELD_NOTE, untargetedLine } from "@/lib/catalog/positionCopy";
+import { BRANCHES_LABEL, DIMENSION_LABEL, WITHHELD_NOTE, untargetedLine } from "@/lib/catalog/positionCopy";
 import { linkDisplay } from "@/lib/catalog/linkDisplay";
 import { problemRelations, problemSectionHeading } from "@/lib/catalog/problem";
 import { targetedSeniorities } from "@/lib/catalog/practiceEntry";
@@ -40,6 +42,41 @@ function LinkLine({ section, released }: { section: CatalogSection; released: re
          <span>{text}</span>
       </p>
    );
+}
+
+function DimensionLine({ section }: { section: CatalogSection }) {
+   const dimension = (section.type === "follow_ups" || section.type === "rubric_dimension") && section.dimension ? DIMENSION_LABEL.get(section.dimension) : undefined;
+   if (!dimension) return null;
+   return (
+      <p className="mt-1 mb-2 text-supporting text-muted-foreground">
+         <span className="sr-only">Dimension: </span>
+         {dimension}
+      </p>
+   );
+}
+
+function SectionNote({ section, released }: { section: CatalogSection; released: readonly CatalogSection[] }) {
+   return (
+      <>
+         <LinkLine section={section} released={released} />
+         <DimensionLine section={section} />
+      </>
+   );
+}
+
+function StudyHints({ hints, where, reference, explain = false, stayOnDeployment }: { hints: readonly CatalogSection[]; where: string; reference: boolean; explain?: boolean; stayOnDeployment: boolean }) {
+   if (hints.length === 0) return null;
+   return (
+      <div className="mt-6">
+         <HintSequence hints={hints} where={where} reference={reference} explain={explain} body={(hint) => <SectionBody section={hint} stayOnDeployment={stayOnDeployment} headingOffset={3} />} />
+      </div>
+   );
+}
+
+function UnitHints({ group, section, stayOnDeployment }: { group: StudyGroup; section: CatalogSection; stayOnDeployment: boolean }) {
+   const hints = group.unitHints?.get(section.id);
+   if (!hints) return null;
+   return <StudyHints hints={hints} where={problemSectionHeading(section) ?? "this section"} reference explain={group.explainUnit === section.id} stayOnDeployment={stayOnDeployment} />;
 }
 
 function UntargetedSeniorities({ section }: { section: CatalogSection }) {
@@ -88,7 +125,8 @@ function OpenGroup({ chapter, group, stayOnDeployment, released }: { chapter: St
             return (
                <div key={section.id} id={section.id} className="mt-8 scroll-mt-48 first:mt-0">
                   <SectionHeading text={text} level={level} />
-                  <LinkLine section={section} released={released} />
+                  <SectionNote section={section} released={released} />
+                  <UnitHints group={group} section={section} stayOnDeployment={stayOnDeployment} />
                   <SectionBody section={section} stayOnDeployment={stayOnDeployment} headingOffset={bodyOffset} />
                </div>
             );
@@ -98,14 +136,27 @@ function OpenGroup({ chapter, group, stayOnDeployment, released }: { chapter: St
 }
 
 function DisclosureGroup({ group, stayOnDeployment, released }: { group: StudyGroup; stayOnDeployment: boolean; released: readonly CatalogSection[] }) {
+   const renderDisclosure = (section: CatalogSection, nested = false) => {
+      const branches = nested ? undefined : group.branches?.get(section.id);
+      return (
+         <div key={section.id} className={nested ? "mt-4" : undefined}>
+            <UnitHints group={group} section={section} stayOnDeployment={stayOnDeployment} />
+            <StudyDisclosure id={section.id} title={problemSectionHeading(section) ?? "Additional detail"} before={<SectionNote section={section} released={released} />} level={nested ? 4 : 3}>
+               <SectionBody section={section} stayOnDeployment={stayOnDeployment} headingOffset={nested ? 4 : 3} />
+               {branches ? (
+                  <div className="mt-6">
+                     <h4 className="m-0 mb-3 text-body font-semibold text-balance">{BRANCHES_LABEL}</h4>
+                     {branches.map((branch) => renderDisclosure(branch, true))}
+                  </div>
+               ) : null}
+            </StudyDisclosure>
+         </div>
+      );
+   };
    return (
       <div className="mt-8 divide-y divide-border border-y border-border first:mt-0">
          {group.title ? <p className={cn(EYEBROW, "py-4")}>{group.title}</p> : null}
-         {group.sections.map((section) => (
-            <StudyDisclosure key={section.id} id={section.id} title={problemSectionHeading(section) ?? "Additional detail"} before={<LinkLine section={section} released={released} />}>
-               <SectionBody section={section} stayOnDeployment={stayOnDeployment} headingOffset={3} />
-            </StudyDisclosure>
-         ))}
+         {group.sections.map((section) => renderDisclosure(section))}
       </div>
    );
 }
@@ -125,7 +176,16 @@ function Chapter({ chapter, index, stayOnDeployment, released }: { chapter: Stud
          ) : null}
          <div className="mt-8">
             {chapter.groups.map((group) =>
-               group.presentation === "disclosures" ? (
+               group.presentation === "hints" ? (
+                  <StudyHints
+                     key={group.key}
+                     hints={group.sections}
+                     where={chapter.title}
+                     reference={!["depth_and_trade_offs", "follow_ups"].includes(chapter.position) && chapter.groups.some((candidate) => candidate !== group && candidate.sections.length > 0)}
+                     explain={group.explain}
+                     stayOnDeployment={stayOnDeployment}
+                  />
+               ) : group.presentation === "disclosures" ? (
                   <DisclosureGroup key={group.key} group={group} stayOnDeployment={stayOnDeployment} released={released} />
                ) : (
                   <OpenGroup key={group.key} chapter={chapter} group={group} stayOnDeployment={stayOnDeployment} released={released} />
@@ -175,8 +235,8 @@ function RelatedRead({ children }: { children: ReactNode }) {
 }
 
 /**
- * The Level-0 worked-design Study reader: one reading column, numbered static chapters, disclosures for deep dives,
- * and a handoff to the separate Practice workspace. It renders only sections the API released to this caller. The
+ * The Level-0 worked-design Study reader: one reading column, numbered static chapters, native disclosures for deep dives
+ * and transitional review material, and a handoff to the separate Practice workspace. It renders only sections the API released to this caller. The
  * interactive architecture card, requirement-component traceability, executable quiz, depth filtering, provenance and
  * minutes are absent because no released contract supplies them yet; nothing here fabricates them.
  */
@@ -185,8 +245,9 @@ export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { ite
    const related = navigation ? problemRelations(navigation.relations, item.id) : null;
 
    return (
-      <PageContainer as="main" className="py-10 md:py-14">
-         <ReadingColumn>
+      <RevealProvider>
+         <PageContainer as="main" className="py-10 md:py-14">
+            <ReadingColumn>
             <ProblemHeader meta={item} placement={navigation?.home} />
             {prepEnabled() ? <ReaderControls key={item.id} contentId={item.id} apiUrl={prepApiUrl()} /> : null}
             <PracticeHandoff item={item} />
@@ -223,7 +284,8 @@ export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { ite
                   <AlternateTracks placements={navigation.alternates} />
                </div>
             ) : null}
-         </ReadingColumn>
-      </PageContainer>
+            </ReadingColumn>
+         </PageContainer>
+      </RevealProvider>
    );
 }
