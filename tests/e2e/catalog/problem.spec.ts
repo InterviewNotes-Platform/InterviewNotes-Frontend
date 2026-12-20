@@ -61,9 +61,16 @@ test.describe("the Level-0 Study reader initial view", () => {
             await expect(chapterHeadings(page)).toHaveText(ML_CHAPTERS);
             await expect(sectionLinks(page).getByText("Study design")).toBeVisible();
             await expect(sectionLinks(page).getByRole("link", { name: "1. Problem statement" })).toHaveAttribute("href", "#study-problem");
-            for (const id of ["prompt", "scope", "functional", "non-functional", "entities", "interfaces", "high-level-design", "objective", "evaluation", "decision-model", "level-expectations"]) {
+            for (const id of ["prompt", "functional", "non-functional", "entities", "interfaces", "high-level-design", "objective", "evaluation", "decision-model", "level-expectations"]) {
                await visibleStudyText(page, ML.id, id);
             }
+            // The converted scope leads render as labelled chip groups (FE-3R §3 item 2); the strike on exclusions is reinforced by the group label.
+            const statement = chapter(page, "study-problem");
+            await expect(statement.getByText("In scope", { exact: true })).toBeVisible();
+            await expect(statement.getByText("Out of scope", { exact: true })).toBeVisible();
+            await expect(statement.getByText("P4 ml scope marker", { exact: true })).toBeVisible();
+            await expect(statement.getByText("budget pacing", { exact: true })).toBeVisible();
+            await expect(statement, "the bold lead syntax never shows literally").not.toContainText("**In scope**");
             for (const id of ["clarify-freshness", "deep-dive-labels"]) await expect(disclosure(page, id), id).not.toHaveAttribute("open");
             expect(await overflows(page)).toBe(false);
             const measure = await main(page).locator(":scope > div").evaluate((element) => element.getBoundingClientRect().width);
@@ -83,6 +90,23 @@ test.describe("the Level-0 Study reader initial view", () => {
       expect(html).toContain("Whether the candidate chooses where each value is computed.");
       expect(html).not.toMatch(/<details[^>]*\sopen/);
    });
+
+   for (const scheme of ["light", "dark"] as const) {
+      for (const width of [390, 768, 1440]) {
+         test(`FE-3R scope chips are readable in ${scheme} at ${width}`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await page.emulateMedia({ colorScheme: scheme });
+            await page.goto(route);
+            const statement = chapter(page, "study-problem");
+            await statement.scrollIntoViewIfNeeded();
+            await expect(statement.getByText("In scope", { exact: true })).toBeVisible();
+            await expect(statement.getByText("Out of scope", { exact: true })).toBeVisible();
+            await expect(statement.getByText("P4 ml scope marker", { exact: true })).toBeVisible();
+            expect(await overflows(page)).toBe(false);
+            await statement.screenshot({ path: `test-results/scope-chips-${scheme}-${width}.png` });
+         });
+      }
+   }
 });
 
 test.describe("spine order and within-position grouping", () => {

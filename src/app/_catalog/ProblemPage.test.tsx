@@ -272,6 +272,33 @@ describe("the Level-0 worked-design Study reader", () => {
       expect(within(requirements).getByRole("link", { name: "the production surface" })).toHaveAttribute("href", "/problems/rank#top");
    });
 
+   it("renders converted scope leads as labelled in/out-of-scope chip groups, keeping following paragraphs as markdown", async () => {
+      const sections = [
+         section("prompt", "prompt", "Prompt", "frame"),
+         section("scope", "scope_clarification", "Scope", "frame", "**In scope.** The objective, features, and serving.\n\n**Out of scope.** Auction design, pacing.\n\n**Related.** [Calibration](https://example.test/calibration) covers the correction."),
+      ];
+      getCatalogItem.mockResolvedValue({ status: "ok", data: { ...PROBLEM, sections, spine: [stage("frame")] } });
+      await show();
+      const statement = chapter("study-problem");
+      expect(within(statement).getByText("In scope")).toBeInTheDocument();
+      expect(within(statement).getByText("Out of scope")).toBeInTheDocument();
+      expect(within(statement).getByText("The objective")).toBeInTheDocument();
+      expect(within(statement).getByText("pacing")).toBeInTheDocument();
+      // Exclusions carry the strike as visual reinforcement of their group's label.
+      expect(within(statement).getByText("pacing").closest("li")).toHaveClass("line-through");
+      expect(within(statement).getByText("The objective").closest("li")).not.toHaveClass("line-through");
+      // The bold lead syntax never shows literally, and following paragraphs stay ordinary markdown with working links.
+      expect(statement.textContent).not.toContain("**In scope**");
+      expect(within(statement).getByRole("link", { name: "Calibration" })).toHaveAttribute("href", "https://example.test/calibration");
+   });
+
+   it("keeps prose-shaped scope sections in the ordinary markdown flow without chip chrome", async () => {
+      await show();
+      const statement = chapter("study-problem");
+      expect(statement.querySelectorAll("ul li.rounded-full, li.rounded-full")).toHaveLength(0);
+      expect(statement.textContent).toContain("Text of clarify.");
+   });
+
    it("keeps prose-shaped requirements in the ordinary markdown flow without row chrome, in the same columns", async () => {
       await show();
       const requirements = chapter("study-requirements");
