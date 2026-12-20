@@ -4,7 +4,7 @@ import { DesignPath, type DesignPathRow } from "@/components/track/DesignCard";
 import { ModulePart } from "@/components/track/ModulePart";
 import { CurrentStep, DoneCount, StepChip, StepState } from "@/components/track/StepMarks";
 import { catalogHref, linkableEntries } from "@/lib/catalog/routes";
-import { isDesignFirstTrackSlug } from "@/lib/catalog/designFirst";
+import { isDesignFirstTrackSlug, isWorkedDesignEntry } from "@/lib/catalog/designFirst";
 import { isLevelChoiceTrack } from "@/lib/catalog/levelChoice";
 import { curriculumOf } from "@/lib/catalog/track";
 import type { CatalogOutlineEntry, CatalogTrack } from "@/lib/catalog/types";
@@ -55,7 +55,8 @@ function Rows({ rows, summaries, emptyText = "None in this Module yet" }: RowsPr
  */
 export function ModuleView({ track, index, summaries }: { track: CatalogTrack; index: number; summaries: ReadonlyMap<string, string> | null }) {
    const moduleOfPage = track.modules[index];
-   const { rows } = curriculumOf(track).modules[index];
+   const curriculum = curriculumOf(track);
+   const { rows } = curriculum.modules[index];
    const lessons = rows.filter(({ entry }) => entry.type === "lesson");
    const problems = rows.filter(({ entry }) => entry.type === "problem");
    const knowledge = linkableEntries(moduleOfPage.items.filter(({ type }) => type === "knowledge"));
@@ -65,7 +66,10 @@ export function ModuleView({ track, index, summaries }: { track: CatalogTrack; i
    const memory = `${track.slug}/${moduleOfPage.key}`;
    const levels = isLevelChoiceTrack(track);
    const ids = (list: typeof rows) => (levels ? [] : list.map(({ entry }) => entry.id));
-   const trackSteps = ids(curriculumOf(track).modules.flatMap((part) => part.rows));
+   const allRows = curriculum.modules.flatMap((part) => part.rows);
+   const trackProgressRows = designFirst ? allRows.filter(({ entry }) => isWorkedDesignEntry(entry)) : allRows;
+   const moduleProgressRows = designFirst ? problems : rows;
+   const trackSteps = ids(trackProgressRows);
    const container = designFirst ? "Subdomain" : "Module";
 
    return (
@@ -98,11 +102,11 @@ export function ModuleView({ track, index, summaries }: { track: CatalogTrack; i
          </div>
          <p className="m-0 mt-3 text-xs font-semibold tracking-[0.08em] text-[var(--track-ink)] uppercase">
             {container} {index + 1} of {track.modules.length}
-            <DoneCount ids={ids(rows)} of />
+            <DoneCount ids={ids(moduleProgressRows)} of />
          </p>
          <h1 className="m-0 mt-2 mb-6 text-title text-balance wrap-anywhere font-[family-name:var(--font-reader-serif)]">{moduleOfPage.title}</h1>
          {/* This Module is read first (§10.2.1). */}
-         <CurrentStep trackSteps={trackSteps} first={ids(rows)}>
+         <CurrentStep trackSteps={trackSteps} first={ids(moduleProgressRows)}>
             <div className="flex flex-col gap-4">
                {designFirst ? (
                   <>

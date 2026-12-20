@@ -5,7 +5,7 @@ import { useMemo, type ReactNode } from "react";
 import { PendingLink } from "@/components/navigation/PendingLink";
 import { Button } from "@/components/ui/button";
 import { useStepProgress } from "./CompletionMarks";
-import { ProgressBar, percentOf } from "./ProgressBar";
+import { ProgressBar, percentOf, unitNoun } from "./ProgressBar";
 
 export interface TrackStep {
    id: string;
@@ -32,7 +32,7 @@ export function TrackProgressCard({ steps, children, unit = "step", completedVer
             <p className="m-0 flex justify-between gap-3 text-xs font-semibold text-muted-foreground tabular-nums">
                <span className="tracking-[0.08em] uppercase">Your progress</span>
                <span>
-                  {done} of {total} {unit}s{completedVerb ? ` ${completedVerb}` : ""}
+                  {done} of {total} {unitNoun(unit, total)}{completedVerb ? ` ${completedVerb}` : ""}
                </span>
             </p>
             <div className="mt-2 flex items-center gap-3 text-supporting font-semibold tabular-nums">

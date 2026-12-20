@@ -144,8 +144,10 @@ export function TrackHeader({ track, curriculum, summaries }: { track: CatalogTr
    const choose = isLevelChoiceTrack(track);
    const { start } = curriculum;
    const steps = curriculum.modules.flatMap(({ rows }) => rows);
-   const progressSteps = designFirst && curriculum.practice.length ? curriculum.practice : steps;
-   const startStep = designFirst && curriculum.practice.length ? curriculum.practice[0] : start;
+   const designSteps = steps.filter(({ entry }) => isWorkedDesignEntry(entry));
+   const useDesignProgress = designFirst && designSteps.length > 0;
+   const progressSteps = useDesignProgress ? designSteps : steps;
+   const startStep = useDesignProgress ? designSteps[0] : start;
    const empty = steps.length === 0;
    return (
       <>
@@ -168,8 +170,8 @@ export function TrackHeader({ track, curriculum, summaries }: { track: CatalogTr
             {!choose && startStep ? (
                <TrackProgressCard
                   steps={progressSteps.map(({ entry, href }) => ({ id: entry.id, href, title: entry.title }))}
-                  unit={designFirst && curriculum.practice.length ? "design" : "step"}
-                  completedVerb={designFirst && curriculum.practice.length ? "studied" : undefined}
+                  unit={useDesignProgress ? "design" : "step"}
+                  completedVerb={useDesignProgress ? "studied" : undefined}
                >
                   <StartCard {...startStep} />
                </TrackProgressCard>
