@@ -233,6 +233,53 @@ describe("the Level-0 worked-design Study reader", () => {
       expect(screen.getAllByText(/Open the reference when you're ready\./)).toHaveLength(1);
    });
 
+   it("lays out row-shaped functional and non-functional requirements side by side, each row carrying its id", async () => {
+      const sections = [
+         section("prompt", "prompt", "Prompt", "frame"),
+         section("functional", "functional_requirements", "Functional requirements", "requirements", "1. **FR-1: score online.** Score every eligible ad.\n2. **FR-2: emit calibrated probabilities.** Produce `p(click)` probabilities.\n3. **FR-3: availability threshold.** > 99% of requests finish."),
+         section("nonfunctional", "non_functional_requirements", "Non-functional requirements", "requirements", "- **NFR-LAT: serving latency.** Finish within [the budget](https://example.test/budget)."),
+      ];
+      getCatalogItem.mockResolvedValue({ status: "ok", data: { ...PROBLEM, sections, spine: [stage("frame"), stage("requirements")] } });
+      await show();
+      const requirements = chapter("study-requirements");
+      const columns = requirements.querySelector('[class*="min-[1180px]:grid"]');
+      expect(columns).not.toBeNull();
+      expect(columns!.textContent).toContain("Functional requirements");
+      expect(columns!.textContent).toContain("Non-functional requirements");
+      expect(within(requirements).getByText("FR-1")).toBeInTheDocument();
+      expect(within(requirements).getByText("NFR-LAT")).toBeInTheDocument();
+      expect(within(requirements).getByText(/Score every eligible ad\./)).toBeInTheDocument();
+      // The id is lifted out of the row text: it appears once, in its chip.
+      expect(within(requirements).getAllByText("FR-1")).toHaveLength(1);
+      // Inline markdown inside a row renders as markdown: converted requirements carry inline code and links (integrator correction on #201).
+      expect(within(requirements).getByText("p(click)").tagName).toBe("CODE");
+      expect(within(requirements).getByRole("link", { name: "the budget" })).toHaveAttribute("href", "https://example.test/budget");
+      expect(requirements.textContent).not.toContain("`");
+      // A body beginning with `>` is literal text, as it is in the middle of its authored line: extraction must not create a blockquote that swallows the sign.
+      expect(requirements.textContent).toContain("> 99% of requests finish.");
+      expect(requirements.querySelector("blockquote")).toBeNull();
+   });
+
+   it("keeps a first-party row link on the deployment in a preview, exactly as authored outside one", async () => {
+      const sections = [
+         section("prompt", "prompt", "Prompt", "frame"),
+         section("functional", "functional_requirements", "Functional requirements", "requirements", "1. **FR-1: score online.** Score [the production surface](https://interviewnotes.io/problems/rank#top)."),
+      ];
+      getCatalogItem.mockResolvedValue({ status: "ok", data: { ...PROBLEM, sections, spine: [stage("frame"), stage("requirements")] } });
+      vi.stubEnv("CATALOG_PREVIEW_TOKEN", "preview-secret");
+      await show();
+      const requirements = chapter("study-requirements");
+      expect(within(requirements).getByRole("link", { name: "the production surface" })).toHaveAttribute("href", "/problems/rank#top");
+   });
+
+   it("keeps prose-shaped requirements in the ordinary markdown flow without row chrome, in the same columns", async () => {
+      await show();
+      const requirements = chapter("study-requirements");
+      expect(within(requirements).queryByText(/^FR-/)).toBeNull();
+      expect(requirements.querySelectorAll(".font-mono")).toHaveLength(0);
+      expect(requirements.textContent).toContain("Text of requirements.");
+   });
+
    it("offers the section links in one sticky reader bar, using native fragment links and no sideways page scroll", async () => {
       await show();
       const nav = main().getByRole("navigation", { name: "Worked design sections" });

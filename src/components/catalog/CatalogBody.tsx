@@ -33,7 +33,7 @@ const CALLOUTS: Record<CalloutKind, { type: TipType; title: string }> = {
 };
 
 /** `markdown@1` allows only `#anchor`, `https://` and `ref:<id>` links; drop everything else. */
-function safeUrl(url: string): string {
+export function safeUrl(url: string): string {
    if (url.startsWith("#") || /^https:\/\//i.test(url)) return url;
    return url.startsWith("ref:") && catalogHref(url.slice(4)) ? url : "";
 }
