@@ -55,6 +55,12 @@ describe("design-first Track curriculum", () => {
       expect(document.querySelector('[data-slot="curriculum-summary"]')).toHaveTextContent("2 subdomains · 3 worked designs · 2 supporting lessons");
    });
 
+   it("offers the optional curriculum map without replacing the numbered roadmap", () => {
+      view();
+      expect(screen.getByRole("link", { name: "Curriculum map" })).toHaveAttribute("href", "/tracks/genai-system-design/map");
+      expect(screen.getByRole("group", { name: "Part retrieval" })).toBeInTheDocument();
+   });
+
    it("offers same-page jump chips to the subdomains in API order", () => {
       view();
       const map = screen.getByRole("navigation", { name: "Jump to a subdomain" });
@@ -96,6 +102,7 @@ describe("design-first Track curriculum", () => {
          const t = track(DESIGN_TRACK.modules, { id: `track.${slug}`, slug });
          const { unmount } = view(t);
          expect(document.querySelector('[data-slot="architecture-thumb"]')).toBeNull();
+         expect(screen.queryByRole("link", { name: "Curriculum map" })).not.toBeInTheDocument();
          expect(screen.getByRole("group", { name: "Part retrieval" })).toHaveTextContent("Module 1");
          unmount();
       }

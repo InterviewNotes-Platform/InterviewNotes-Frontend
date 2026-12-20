@@ -196,6 +196,7 @@ describe("catalog route security boundary", () => {
          "problems/[slug]/page.tsx",
          "tracks/[slug]/error.tsx",
          "tracks/[slug]/layout.tsx",
+         "tracks/[slug]/map/page.tsx",
          "tracks/[slug]/modules/[moduleKey]/layout.tsx",
          "tracks/[slug]/modules/[moduleKey]/page.tsx",
          "tracks/[slug]/page.tsx",
@@ -245,11 +246,11 @@ describe("catalog route security boundary", () => {
 });
 
 describe("retired /learn; /tracks is a page (P8-NAV-01)", () => {
-   it("serves no page or route handler under /learn, and serves /tracks and /tracks/{slug}", () => {
+   it("serves no page or route handler under /learn, and exactly the Track, module and curriculum-map pages", () => {
       const served = [...files(join(APP, "learn")), ...files(join(APP, "tracks"))]
          .map((f) => relative(APP, f))
          .filter((f) => /(^|\/)(page|route)\.tsx?$/.test(f));
-      expect(served.sort()).toEqual(["tracks/[slug]/modules/[moduleKey]/page.tsx", "tracks/[slug]/page.tsx", "tracks/page.tsx"]);
+      expect(served.sort()).toEqual(["tracks/[slug]/map/page.tsx", "tracks/[slug]/modules/[moduleKey]/page.tsx", "tracks/[slug]/page.tsx", "tracks/page.tsx"]);
    });
 
    it("keeps the legacy components and data, which are retired from serving but not deleted", () => {

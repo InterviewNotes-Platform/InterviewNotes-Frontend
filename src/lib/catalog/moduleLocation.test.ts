@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAIN_CONTENT_ID } from "@/components/layout/AppShell";
-import { moduleFragmentId, moduleLocation, SHELL_IDS } from "./moduleLocation";
+import { moduleFragmentId, moduleLocation, SHELL_IDS, trackMapHref } from "./moduleLocation";
 import type { CatalogTrack } from "./types";
 
 const track = (over: Partial<CatalogTrack> = {}): CatalogTrack => ({ id: "track.home", slug: "home", title: "Home", summary: "", modules: [], ...over });
@@ -22,5 +22,10 @@ describe("moduleLocation", () => {
 
    it("is null when the Track has no canonical route, rather than inventing one", () => {
       expect(moduleLocation(track({ id: "track.other" }), { key: "a" })).toBeNull();
+   });
+
+   it("derives the optional curriculum map only from the canonical Track route", () => {
+      expect(trackMapHref(track())).toBe("/tracks/home/map");
+      expect(trackMapHref(track({ id: "track.other" }))).toBeNull();
    });
 });

@@ -21,3 +21,9 @@ export function moduleHref(track: CatalogTrack, module: Pick<CatalogModule, "key
    const href = catalogEntryHref({ ...track, type: "track" });
    return href ? `${href}/modules/${encodeURIComponent(module.key)}` : null;
 }
+/** A design-first Track's optional curriculum map, `/tracks/<slug>/map`; null with no Track route. */
+export function trackMapHref(track: Pick<CatalogTrack, "id" | "slug">): string | null {
+   const href = catalogEntryHref({ ...track, type: "track" });
+   return href ? `${href}/map` : null;
+}
+
