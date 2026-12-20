@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { PendingLink } from "@/components/navigation/PendingLink";
+import { DesignPath, type DesignPathRow } from "@/components/track/DesignCard";
 import { ModulePart } from "@/components/track/ModulePart";
 import { CurrentStep, DoneCount, StepChip, StepState } from "@/components/track/StepMarks";
 import { catalogHref, linkableEntries } from "@/lib/catalog/routes";
+import { isDesignFirstTrackSlug } from "@/lib/catalog/designFirst";
 import { isLevelChoiceTrack } from "@/lib/catalog/levelChoice";
 import { curriculumOf } from "@/lib/catalog/track";
 import type { CatalogOutlineEntry, CatalogTrack } from "@/lib/catalog/types";
@@ -56,6 +58,8 @@ export function ModuleView({ track, index, summaries }: { track: CatalogTrack; i
    const lessons = rows.filter(({ entry }) => entry.type === "lesson");
    const problems = rows.filter(({ entry }) => entry.type === "problem");
    const knowledge = linkableEntries(moduleOfPage.items.filter(({ type }) => type === "knowledge"));
+   const designFirst = isDesignFirstTrackSlug(track.slug);
+   const designRows: DesignPathRow[] = problems.map(({ entry, href }) => ({ id: entry.id, href, title: entry.title, summary: entry.summary, access: entry.access }));
    const trackHref = catalogHref(`track.${track.slug}`);
    const memory = `${track.slug}/${moduleOfPage.key}`;
    const levels = isLevelChoiceTrack(track);
@@ -98,15 +102,31 @@ export function ModuleView({ track, index, summaries }: { track: CatalogTrack; i
          {/* This Module is read first (§10.2.1). */}
          <CurrentStep trackSteps={trackSteps} first={ids(rows)}>
             <div className="flex flex-col gap-4">
-               <ModulePart label="Lessons" memoryKey={`${memory}/lessons`} defaultOpen detail={<>{plural(lessons.length, "Lesson")}<DoneCount ids={ids(lessons)} /></>}>
-                  <Rows rows={lessons} summaries={summaries} />
-               </ModulePart>
-               <ModulePart label="Knowledge to keep open" memoryKey={`${memory}/knowledge`} detail={plural(knowledge.length, "entry", "entries")}>
-                  <Rows rows={knowledge} summaries={null} />
-               </ModulePart>
-               <ModulePart label="Practice" memoryKey={`${memory}/practice`} detail={<>{plural(problems.length, "Problem")}<DoneCount ids={ids(problems)} /></>}>
-                  <Rows rows={problems} summaries={null} />
-               </ModulePart>
+               {designFirst ? (
+                  <>
+                     <ModulePart label="Worked designs" memoryKey={`${memory}/worked-designs`} defaultOpen detail={plural(problems.length, "worked design")}>
+                        {designRows.length ? <DesignPath rows={designRows} /> : <p className="m-0 border-t border-border py-3 text-supporting text-muted-foreground">None in this Module yet</p>}
+                     </ModulePart>
+                     <ModulePart label="Supporting lessons" memoryKey={`${memory}/lessons`} defaultOpen detail={<>{plural(lessons.length, "lesson")}<DoneCount ids={ids(lessons)} /></>}>
+                        <Rows rows={lessons} summaries={summaries} />
+                     </ModulePart>
+                     <ModulePart label="Knowledge to keep open" memoryKey={`${memory}/knowledge`} detail={plural(knowledge.length, "entry", "entries")}>
+                        <Rows rows={knowledge} summaries={null} />
+                     </ModulePart>
+                  </>
+               ) : (
+                  <>
+                     <ModulePart label="Lessons" memoryKey={`${memory}/lessons`} defaultOpen detail={<>{plural(lessons.length, "Lesson")}<DoneCount ids={ids(lessons)} /></>}>
+                        <Rows rows={lessons} summaries={summaries} />
+                     </ModulePart>
+                     <ModulePart label="Knowledge to keep open" memoryKey={`${memory}/knowledge`} detail={plural(knowledge.length, "entry", "entries")}>
+                        <Rows rows={knowledge} summaries={null} />
+                     </ModulePart>
+                     <ModulePart label="Practice" memoryKey={`${memory}/practice`} detail={<>{plural(problems.length, "Problem")}<DoneCount ids={ids(problems)} /></>}>
+                        <Rows rows={problems} summaries={null} />
+                     </ModulePart>
+                  </>
+               )}
             </div>
          </CurrentStep>
          {rows.length + knowledge.length === 0 ? <p className="m-0 text-body text-muted-foreground">No published steps yet</p> : null}

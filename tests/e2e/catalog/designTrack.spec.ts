@@ -7,6 +7,7 @@ const DESIGN = track("genai-system-design");
 const FIRST = item("problem.fe3r-document-assistant");
 const PREMIUM = item("problem.fe3r-semantic-search");
 const SUPPORT = item("lesson.fe3r-retrieval-support");
+const MODULE = DESIGN.modules[0];
 
 const main = (page: Page) => page.getByRole("main");
 const outline = (page: Page) => page.getByRole("navigation", { name: `${DESIGN.title} outline` });
@@ -41,6 +42,25 @@ test("server-renders the design-first roadmap, direct design cards and collapsed
    await expect(retrieval.getByRole("link", { name: SUPPORT.title })).toHaveAttribute("href", canonical(SUPPORT.id));
 });
 
+
+test("server-renders the subdomain page with worked designs first and Lessons as supporting", async ({ page }) => {
+   const href = `${canonical(DESIGN.id)}/modules/${MODULE.key}`;
+   const response = await page.goto(href);
+   expect(response?.status()).toBe(200);
+   expect(await response!.text()).toContain("Worked designs");
+
+   await expect(main(page).getByRole("heading", { level: 1, name: MODULE.title })).toBeVisible();
+   const designs = main(page).getByRole("region", { name: "Worked designs", exact: true });
+   await expect(designs.getByRole("heading", { level: 3, name: FIRST.title })).toBeVisible();
+   await expect(designs.getByRole("link", { name: FIRST.title, exact: true })).toHaveAttribute("href", canonical(FIRST.id));
+   await expect(designs.getByText(FIRST.summary)).toBeVisible();
+   expect(await designs.locator('[data-slot="architecture-thumb"]').count()).toBe(2);
+
+   const support = main(page).getByRole("region", { name: "Supporting lessons", exact: true });
+   await expect(support.getByRole("link", { name: SUPPORT.title })).toHaveAttribute("href", canonical(SUPPORT.id));
+   await expect(main(page).getByRole("region", { name: "Practice", exact: true })).toHaveCount(0);
+});
+
 test("jump chips use native same-page anchors without custom scrolling", async ({ page }) => {
    await page.goto(canonical(DESIGN.id));
    const target = main(page).getByRole("navigation", { name: "Jump to a subdomain" }).getByRole("link", { name: /Serving and Operations/ });
@@ -69,6 +89,11 @@ for (const colorScheme of ["light", "dark"] as const) {
             expect(await overflows(page)).toBe(false);
             expect(await outline(page).locator("li").first().evaluate((row) => getComputedStyle(row).scrollBehavior)).toBe("auto");
             await page.screenshot({ path: `test-results/design-track-${colorScheme}-${width}.png`, fullPage: true });
+
+            await page.goto(`${canonical(DESIGN.id)}/modules/${MODULE.key}`);
+            await expect(main(page).getByRole("region", { name: "Worked designs", exact: true }).getByRole("heading", { level: 3, name: FIRST.title })).toBeVisible();
+            expect(await overflows(page)).toBe(false);
+            await page.screenshot({ path: `test-results/design-module-${colorScheme}-${width}.png`, fullPage: true });
          });
       });
    }
