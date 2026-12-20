@@ -30,7 +30,7 @@ const track: CatalogTrack = {
    slug: "genai-system-design",
    title: "GenAI System Design",
    summary: "",
-   modules: [mod("retrieval", [entry("lesson.support"), entry("problem.first"), entry("problem.second")]), mod("operations", [entry("lesson.operations")])],
+   modules: [mod("retrieval", [entry("lesson.support"), entry("problem.first"), entry("problem.second")]), mod("operations", [entry("problem.third"), entry("lesson.operations")])],
 };
 
 async function setup(done: string[] = []) {
@@ -55,7 +55,7 @@ const card = (title: string) => screen.getByRole("heading", { level: 3, name: ti
 beforeEach(() => forgetItemStateAvailability());
 
 describe("design path completion", () => {
-   it("moves Start here to the first unfinished design of the subdomain and marks the studied one", async () => {
+   it("moves Start here to the first unfinished worked design and marks the studied one", async () => {
       await setup(["problem.first"]);
       await waitFor(() => expect(within(card("Title first")).getByText("Studied")).toBeInTheDocument());
       expect(within(card("Title first")).queryByText("Start here")).not.toBeInTheDocument();
@@ -64,18 +64,26 @@ describe("design path completion", () => {
       expect(screen.getByText("Start here").compareDocumentPosition(card("Title second")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
    });
 
+   it("moves Start here across a subdomain boundary rather than marking every subdomain's first design", async () => {
+      await setup(["problem.first", "problem.second"]);
+      await waitFor(() => expect(within(card("Title third")).getByText("Not started")).toBeInTheDocument());
+      expect(screen.getAllByText("Start here")).toHaveLength(1);
+      expect(screen.getByText("Start here").compareDocumentPosition(card("Title third")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+   });
+
    it("counts only worked designs in the jump chip and subdomain progress", async () => {
       await setup(["problem.first", "lesson.support"]);
       await waitFor(() => expect(screen.getByText("1 of 2 designs")).toBeInTheDocument());
       const jump = screen.getByRole("navigation", { name: "Jump to a subdomain" });
       const chip = within(jump).getByRole("link", { name: /Part retrieval 1 of 2 designs complete/ });
       expect(chip.textContent).toContain("1/2");
-      expect(screen.getByRole("progressbar", { name: "Subdomain design progress" })).toHaveAttribute("aria-valuetext", "1 of 2 designs completed");
+      const retrieval = screen.getByRole("group", { name: "Part retrieval" });
+      expect(within(retrieval).getByRole("progressbar", { name: "Subdomain design progress" })).toHaveAttribute("aria-valuetext", "1 of 2 designs completed");
    });
 
    it("uses the first unfinished worked design for the header Continue action", async () => {
       await setup(["problem.first"]);
       await waitFor(() => expect(screen.getByRole("link", { name: "Continue" })).toHaveAttribute("href", "/problems/second"));
-      expect(screen.getByText("1 of 2 designs studied")).toBeInTheDocument();
+      expect(screen.getByText("1 of 3 designs studied")).toBeInTheDocument();
    });
 });

@@ -230,7 +230,7 @@ function SupportingLessons({ rows }: { rows: PlacedEntry[] }) {
 }
 
 /** One design-first subdomain: its numbered worked designs, with supporting material secondary and collapsible. */
-function DesignModuleSection({ track, module, rows, index }: { track: CatalogTrack; module: Curriculum["modules"][number]["module"]; rows: PlacedEntry[]; index: number }) {
+function DesignModuleSection({ track, module, rows, index, trackDesignIds, fallbackStartId }: { track: CatalogTrack; module: Curriculum["modules"][number]["module"]; rows: PlacedEntry[]; index: number; trackDesignIds: readonly string[]; fallbackStartId?: string }) {
    const designs = rows.filter(({ entry }) => isWorkedDesignEntry(entry));
    const designRows = designs.map(({ entry, href }) => ({ id: entry.id, href, title: entry.title, summary: entry.summary, access: entry.access }));
    const designIds = designRows.map(({ id }) => id);
@@ -252,7 +252,7 @@ function DesignModuleSection({ track, module, rows, index }: { track: CatalogTra
          </div>
          {designs.length ? (
             <div className="mt-4">
-               <DesignPath rows={designRows} />
+               <DesignPath rows={designRows} progressIds={trackDesignIds} fallbackStartId={fallbackStartId} />
             </div>
          ) : rows.length ? null : (
             <p className="m-0 mt-4 text-supporting text-muted-foreground">No published steps yet</p>
@@ -275,11 +275,12 @@ function DesignModuleSection({ track, module, rows, index }: { track: CatalogTra
 
 /** FE-3R's design-first curriculum map: subdomains in API order, each a numbered path of worked designs. */
 function DesignTrackCurriculum({ track, curriculum }: TrackCurriculumProps) {
+   const designIds = curriculum.modules.flatMap(({ rows }) => rows.filter(({ entry }) => isWorkedDesignEntry(entry)).map(({ entry }) => entry.id));
    return (
       <nav aria-label={`${track.title} outline`}>
          <div className="grid gap-5">
             {curriculum.modules.map(({ module, rows }, index) => (
-               <DesignModuleSection key={module.key} track={track} module={module} rows={rows} index={index} />
+               <DesignModuleSection key={module.key} track={track} module={module} rows={rows} index={index} trackDesignIds={designIds} fallbackStartId={designIds[0]} />
             ))}
          </div>
       </nav>

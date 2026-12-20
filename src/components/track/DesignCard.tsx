@@ -94,11 +94,14 @@ export function DesignCard({ row, number, startHere = false, last = false }: { r
    );
 }
 
-/** The numbered worked-design path for one subdomain. A missing backend state leaves every status chip out. */
-export function DesignPath({ rows }: { rows: DesignPathRow[] }) {
+/**
+ * The numbered worked-design path for one subdomain. On a Track page `progressIds`/`fallbackStartId` cover all of its
+ * designs, so exactly one global first-unfinished design is marked; on a subdomain page they default to this path.
+ */
+export function DesignPath({ rows, progressIds, fallbackStartId }: { rows: DesignPathRow[]; progressIds?: readonly string[]; fallbackStartId?: string }) {
    const ids = useMemo(() => rows.map(({ id }) => id), [rows]);
-   const progress = useStepProgress(ids);
-   const startId = progress ? progress.next : rows[0]?.id;
+   const progress = useStepProgress(progressIds ?? ids);
+   const startId = progress ? progress.next : (fallbackStartId ?? rows[0]?.id);
    return (
       <ol role="list" className="m-0 grid list-none gap-0 p-0">
          {rows.map((row, index) => (
