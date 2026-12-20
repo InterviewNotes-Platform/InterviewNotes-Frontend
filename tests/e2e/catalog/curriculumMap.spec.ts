@@ -46,6 +46,7 @@ test("selecting a tile updates the side panel in place; only Open design navigat
    const panel = main(page).getByRole("complementary");
    await expect(panel.getByRole("heading", { name: FIRST.title })).toBeVisible();
    await expect(panel.getByText(FIRST.summary)).toBeVisible();
+   await page.screenshot({ path: "test-results/curriculum-map-selected.png", fullPage: true });
    const open = panel.getByRole("link", { name: "Open design", exact: true });
    await expect(open).toHaveAttribute("href", canonical(FIRST.id));
    await panel.getByRole("button", { name: "Clear", exact: true }).click();
@@ -91,11 +92,11 @@ test("keyboard selection keeps focus on the tile, shows a visible ring and passe
    await expect(clear).toBeVisible();
    expect((await open.boundingBox())!.height).toBeGreaterThanOrEqual(44);
    expect((await clear.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+   await page.screenshot({ path: "test-results/curriculum-map-selected-keyboard.png", fullPage: true });
+   const results = await new AxeBuilder({ page }).include("main").analyze();
+   expect(results.violations).toEqual([]);
    await clear.focus();
    await page.keyboard.press("Enter");
    await expect(tile).toHaveAttribute("aria-pressed", "false");
    await expect(tile).toBeFocused();
-
-   const results = await new AxeBuilder({ page }).include("main").analyze();
-   expect(results.violations).toEqual([]);
 });
