@@ -2513,7 +2513,7 @@
     {
       "id": "track.genai-system-design",
       "slug": "genai-system-design",
-      "title": "GenAI System Design",
+      "title": "Synthetic Design-First Track",
       "summary": "Synthetic design-first Track marker.",
       "modules": [
         {
