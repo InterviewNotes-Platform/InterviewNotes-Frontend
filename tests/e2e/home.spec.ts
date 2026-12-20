@@ -334,15 +334,30 @@ test("the hero's headline loops through every phrase, in order, for more than tw
    const errors: string[] = [];
    page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
    page.on("pageerror", (error) => errors.push(error.message));
+   const clockStart = Date.UTC(2024, 0, 1);
+   await page.clock.install({ time: clockStart });
+   await page.clock.pauseAt(clockStart + 1);
    await page.goto("/");
    const h1 = hero(page).getByRole("heading", { level: 1 });
    await expect(h1).toHaveAccessibleName("Crack Your Next ML and AI engineering Interview");
    const visibleTopic = () => h1.locator("[aria-hidden='true'] > span").evaluateAll((spans) => spans.filter((s) => getComputedStyle(s).opacity === "1").map((s) => s.textContent));
    await expect.poll(visibleTopic).toEqual([TOPICS[0]]);
+   // Hydration normally finishes well inside one topic step. Fake time is paused, so these small pumps can run React's
+   // timer/rAF work without letting the headline rotate before the measured sequence begins. The pointer parallax custom
+   // property is a harmless hydration signal: HeroMotion's passive effects are registered once it appears.
+   const motion = page.locator("[data-hero-grid]").locator("xpath=..");
+   for (let pump = 0; pump < 40; pump++) {
+      await page.mouse.move(100 + pump, 120);
+      await page.clock.runFor(25);
+      await page.waitForTimeout(10);
+      if (await motion.evaluate((el) => el.style.getPropertyValue("--mx") !== "")) break;
+   }
+   expect(await motion.evaluate((el) => el.style.getPropertyValue("--mx") !== ""), "hero hydration installs its pointer effects").toBe(true);
    const seen: string[] = [];
    for (let step = 1; step <= TOPICS.length * 2 + 1; step++) {
       const next = TOPICS[step % TOPICS.length];
-      await expect.poll(visibleTopic, { timeout: topicStep * 2 }).toEqual([next]);
+      await page.clock.runFor(topicStep + 1);
+      await expect.poll(visibleTopic, { timeout: 1000 }).toEqual([next]);
       seen.push(next);
    }
    expect(seen.slice(TOPICS.length - 1, TOPICS.length + 1), "wraps from the last phrase back to the first").toEqual([TOPICS[0], TOPICS[1]]);
