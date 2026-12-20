@@ -285,6 +285,16 @@ describe("BillingStatusPanel", () => {
       expect(screen.getByRole("link", { name: "See plans" })).toHaveAttribute("href", "/pricing");
    });
 
+   it.each([
+      ["pending", "A payment is being confirmed"],
+      ["failed", "The payment did not complete"],
+   ] as const)("keeps the current %s payment state ahead of a lost older dispute", async (state, title) => {
+      setup(ok({ state, source: "stripe", plan: "three_year", dispute: "lost" }));
+      await waitFor(() => expect(screen.getByText(title)).toBeInTheDocument());
+      expect(screen.queryByText(/The dispute outcome ended this billing grant/)).toBeNull();
+      if (state === "pending") expect(document.body.textContent).not.toMatch(/You can choose a plan again from Pricing/);
+   });
+
    it("does not describe unconfirmed cancellation or renewal-stop recovery as stopped billing", async () => {
       setup(ok({ premium: true, state: "active", source: "stripe", plan: "annual", active_until: "2027-11-10T09:30:00Z", renews: true, cancellation_pending: true }));
       await waitFor(() => expect(screen.getAllByText(/cancellation or renewal-stop recovery is still being confirmed/i).length).toBeGreaterThan(0));

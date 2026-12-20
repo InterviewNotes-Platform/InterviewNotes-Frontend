@@ -55,7 +55,7 @@ function stateText(status: BillingStatus): { title: string; body: string } {
          body: "A payment dispute is being reviewed. Premium is not active while the affected grant is paused.",
       };
    }
-   if (status.dispute === "lost" && !status.premium) {
+   if (status.dispute === "lost" && !status.premium && status.state !== "pending" && status.state !== "failed") {
       return {
          title: "Premium has ended",
          body: "The dispute outcome ended this billing grant, so Premium is not active.",
@@ -449,7 +449,7 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
                      ? status.premium
                         ? "A payment dispute is under review. Your current Premium access is shown above, but checkout is unavailable while the dispute is unresolved. For billing help, email support@interviewnotes.io; never send card details."
                         : "The dispute review is unresolved. The affected Premium access is paused and checkout is unavailable until the dispute closes. For billing help, email support@interviewnotes.io; never send card details."
-                     : `The dispute closed against this payment, so the related Premium access has ended.${status.purchase_enabled && purchaseEnabled() ? " You can choose a plan again from Pricing." : ""} For billing questions, email support@interviewnotes.io; never send card details.`}
+                     : `The dispute closed against this payment, so the related Premium access has ended.${status.purchase_enabled && purchaseEnabled() && status.state !== "pending" ? " You can choose a plan again from Pricing." : ""} For billing questions, email support@interviewnotes.io; never send card details.`}
                </p>
             </section>
          )}
