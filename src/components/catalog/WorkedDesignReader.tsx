@@ -22,6 +22,7 @@ import { linkDisplay } from "@/lib/catalog/linkDisplay";
 import { problemRelations, problemSectionHeading } from "@/lib/catalog/problem";
 import { targetedSeniorities } from "@/lib/catalog/practiceEntry";
 import { parseRequirementRows, type RequirementRow } from "@/lib/catalog/requirementRows";
+import { parseScopeGroups, type ScopeGroups } from "@/lib/catalog/scopeGroups";
 import { catalogHref, firstPartyPath } from "@/lib/catalog/routes";
 import { inlineMathSource, protectInlineMath } from "@/lib/perf/markdownTree";
 import { InlineMath } from "@/components/mdx/InlineMath";
@@ -163,6 +164,38 @@ function RowMarkdown({ text, stayOnDeployment }: { text: string; stayOnDeploymen
    );
 }
 
+/**
+ * The in-scope and out-of-scope chips of a converted scope section (FE-3R §3 item 2). Two labelled groups rather than
+ * one mixed row: the prototype marks exclusions only by strike-through, which a screen reader never announces, so the
+ * group label carries the meaning and the strike stays a visual reinforcement. Items are inline markdown like rows.
+ */
+function ScopeChips({ groups, stayOnDeployment }: { groups: ScopeGroups; stayOnDeployment: boolean }) {
+   const renderGroup = (label: string, items: readonly string[], excluded: boolean) => (
+      <div>
+         <p className="m-0 mb-1.5 text-supporting font-semibold text-muted-foreground">{label}</p>
+         <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+            {items.map((item) => (
+               <li
+                  key={item}
+                  className={cn(
+                     "rounded-full bg-surface px-2.5 py-1 text-supporting",
+                     excluded ? "text-muted-foreground line-through" : undefined,
+                  )}
+               >
+                  <RowMarkdown text={item} stayOnDeployment={stayOnDeployment} />
+               </li>
+            ))}
+         </ul>
+      </div>
+   );
+   return (
+      <div className="mt-2 space-y-3">
+         {renderGroup("In scope", groups.inScope, false)}
+         {renderGroup("Out of scope", groups.outOfScope, true)}
+      </div>
+   );
+}
+
 /** One structured requirement row (FE-3R §3 item 3): its ID and text. Served-by lines, concept links and highlight targets wait for the interaction-data contract. */
 function RequirementRows({ rows, stayOnDeployment }: { rows: readonly RequirementRow[]; stayOnDeployment: boolean }) {
    return (
@@ -185,6 +218,15 @@ function RequirementRows({ rows, stayOnDeployment }: { rows: readonly Requiremen
 function SectionBody({ section, stayOnDeployment, headingOffset }: { section: CatalogSection; stayOnDeployment: boolean; headingOffset: 2 | 3 | 4 }) {
    const rows = section.body.format === "markdown@1" && (section.type === "functional_requirements" || section.type === "non_functional_requirements") ? parseRequirementRows(section.body.text) : null;
    if (rows) return <RequirementRows rows={rows} stayOnDeployment={stayOnDeployment} />;
+   const scope = section.body.format === "markdown@1" && section.type === "scope_clarification" ? parseScopeGroups(section.body.text) : null;
+   if (scope) {
+      return (
+         <>
+            <ScopeChips groups={scope} stayOnDeployment={stayOnDeployment} />
+            {scope.rest ? <CatalogBody body={{ format: "markdown@1", text: scope.rest }} stayOnDeployment={stayOnDeployment} reading={READING} headingOffset={headingOffset} /> : null}
+         </>
+      );
+   }
    return (
       <>
          <CatalogBody body={section.body} stayOnDeployment={stayOnDeployment} reading={READING} headingOffset={headingOffset} />

@@ -169,6 +169,22 @@ test.describe("purchase-enabled billing transitions", () => {
       await expect(exportButton).toBeFocused();
    });
 
+   test("open dispute and cancellation recovery are explicit without offering checkout or resume", async ({ page, request }) => {
+      const response = await request.put(`${PURCHASE_BILLING_API_ORIGIN}/__billing?status=active&plan=annual&dispute=open&cancellation_pending=true&scope=entitled`);
+      expect(response.ok()).toBe(true);
+      await page.goto("/account/billing");
+
+      await expect(page.getByText("Premium is active")).toBeVisible();
+      await expect(page.locator("[data-payment-dispute='open']")).toContainText("checkout is unavailable");
+      await expect(page.locator("[data-cancellation-pending='true']")).toContainText("may still renew");
+      await expect(page.getByRole("heading", { name: "Upgrade or renew" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Resume Annual renewal" })).toHaveCount(0);
+      const support = page.getByRole("link", { name: "Contact billing support" });
+      await expect(support).toHaveAttribute("href", "mailto:support@interviewnotes.io");
+      await tabTo(page, support);
+      await expect(support).toBeFocused();
+   });
+
    for (const colorScheme of ["light", "dark"] as const) {
       for (const width of [390, 768, 1440]) {
          test.describe(`active billing account, ${colorScheme} at ${width}px`, () => {
@@ -180,6 +196,16 @@ test.describe("purchase-enabled billing transitions", () => {
                await expect(page.getByRole("button", { name: "Upgrade to Lifetime" })).toBeVisible();
                const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
                expect(violations.map(({ id, nodes }) => `${id} on ${nodes.length} node(s)`)).toEqual([]);
+               expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+               const disputed = await request.put(`${PURCHASE_BILLING_API_ORIGIN}/__billing?status=active&plan=annual&dispute=open&cancellation_pending=true&scope=entitled`);
+               expect(disputed.ok()).toBe(true);
+               await page.goto("/account/billing");
+               await expect(page.locator("[data-payment-dispute='open']")).toBeVisible();
+               await expect(page.locator("[data-cancellation-pending='true']")).toBeVisible();
+               await page.screenshot({ path: `test-results/billing-dispute-cancellation-${colorScheme}-${width}.png`, fullPage: true });
+               const disputedScan = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+               expect(disputedScan.violations.map(({ id, nodes }) => `${id} on ${nodes.length} node(s)`)).toEqual([]);
                expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
             });
          });

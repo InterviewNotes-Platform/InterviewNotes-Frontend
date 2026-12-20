@@ -1,6 +1,6 @@
 /**
- * Wording for the checkout and return states. Minimal and truthful: no promotion, trial, tax, refund or Discord claim, no
- * statement that a customer was or was not charged, and no support address (none is named yet, payment-spec §12.2).
+ * Wording for the checkout and return states. Minimal and truthful: no promotion, trial, tax, refund or Discord claim and no
+ * statement that a customer was or was not charged. Support wording never asks for card details.
  */
 export function billingWaitText(retryAfterSeconds?: number): string {
    if (!retryAfterSeconds) return "a moment";
@@ -19,6 +19,7 @@ export const CHECKOUT_COPY = {
    subscription: "You already have an active Annual subscription, so this plan cannot be bought right now.",
    manual: "Your access is managed by InterviewNotes, so checkout is not available for this account right now.",
    pending: "A payment for this plan is still being processed, so a new checkout cannot start yet. Check your Premium status again later.",
+   disputed: "A payment dispute is under review for this account, so checkout is unavailable. For billing help, email support@interviewnotes.io; never send card details.",
    transition: "That billing change is not available from Pricing. If you already have Premium, use Billing for an upgrade or renewal.",
    rateLimited: (retryAfterSeconds?: number) => `Please wait ${billingWaitText(retryAfterSeconds)} before trying again. This request did not start checkout.`,
    unavailable: "Checkout is temporarily unavailable. Please try again in a few minutes.",

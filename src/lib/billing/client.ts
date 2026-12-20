@@ -15,12 +15,13 @@ export interface BillingClientConfig {
 const SOURCES = ["none", "manual", "stripe"];
 const PLAN_VALUES = ["manual", "annual", "three_year", "lifetime"];
 const STATES = ["none", "pending", "failed", "active", "canceling", "past_due", "expired", "refunded", "manual"];
-const REFUSALS = ["billing_disabled", "already_entitled", "subscription_active", "subscription_not_resumable", "transition_not_available", "validation_error", "billing_unavailable", "manual_grant_exists", "payment_pending", "billing_rate_limited"];
+const REFUSALS = ["billing_disabled", "already_entitled", "subscription_active", "subscription_not_resumable", "transition_not_available", "validation_error", "billing_unavailable", "manual_grant_exists", "payment_pending", "payment_disputed", "billing_rate_limited"];
 const SESSION_ID = /^cs_(test|live)_[A-Za-z0-9]+$/;
 const PAID_PLANS = ["annual", "three_year", "lifetime"];
 const PURCHASE_STATUSES = ["creating", "open", "expired", "processing", "failed", "fulfilled"];
 const REFUND_STATES = ["none", "partial", "full"];
 const DISPUTE_STATES = ["none", "open", "won", "lost"];
+const STATUS_DISPUTES = ["open", "lost"];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
    return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -39,6 +40,8 @@ export function isBillingStatus(body: unknown): body is BillingStatus {
       nullableText(body.active_until) &&
       nullableText(body.grace_until) &&
       typeof body.renews === "boolean" &&
+      (body.dispute === null || STATUS_DISPUTES.includes(body.dispute as string)) &&
+      typeof body.cancellation_pending === "boolean" &&
       typeof body.purchase_enabled === "boolean"
    );
 }

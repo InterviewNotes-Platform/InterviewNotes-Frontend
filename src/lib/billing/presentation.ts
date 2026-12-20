@@ -147,7 +147,7 @@ export const COMPARISON_ROWS: readonly ComparisonRow[] = [
       id: "duplicate-protection",
       category: "billing",
       label: "Duplicate-purchase protection",
-      detail: "Checkout refuses overlapping purchases when Premium is active, pending, or manually granted.",
+      detail: "Checkout refuses overlapping purchases when Premium is active, pending, manually granted, or a payment dispute is unresolved.",
       free: "N/A",
       premium: "Enforced server-side",
    },
@@ -196,7 +196,7 @@ export const COMMERCIAL_POLICY_FAQ: readonly PolicyFaqItem[] = [
    {
       id: "duplicate-blocked",
       question: "Why is a duplicate purchase blocked?",
-      answer: "To prevent accidental double billing, Pricing checkout refuses new purchase requests when your account already has active Premium, an active Annual subscription, a manual Premium grant, or a payment still being confirmed. Existing Premium holders should use Account Billing for eligible upgrades, renewals, or portal management.",
+      answer: "To prevent accidental double billing, Pricing checkout refuses new purchase requests when your account already has active Premium, an active Annual subscription, a manual Premium grant, a payment still being confirmed, or an unresolved payment dispute. Existing Premium holders should use Account Billing for eligible upgrades, renewals, or portal management.",
    },
 ] as const;
 

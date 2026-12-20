@@ -359,12 +359,12 @@ function itemStateApi(req, res, path, body) {
 }
 
 /**
- * Test double of payment-spec §6.1, §9.1 and §9.2 for `/me/billing`. `PUT /__billing?checkout=<mode>&status=a,b,c&scope=<identity>`
+ * Test double of payment-spec §6.1, §9.1 and §9.2 for `/me/billing`. `PUT /__billing?checkout=<mode>&status=a,b,c&scope=<identity>&dispute=open|lost&cancellation_pending=true`
  * scripts one fixture identity, so parallel purchase/billing specs do not reset each other: checkout modes ok | disabled | entitled |
  * subscription | unavailable | slow | badurl | loopback | malformed; `status` is the state sequence the confirm call and each status
  * read take in turn (the last repeats). It grants nothing: Premium is only what a status says.
  */
-const newBillingScope = () => ({ checkout: "ok", states: ["none"], plan: "annual", reads: 0, log: [] });
+const newBillingScope = () => ({ checkout: "ok", states: ["none"], plan: "annual", dispute: null, cancellationPending: false, reads: 0, log: [] });
 const billingScopes = new Map();
 const billingKey = (identity) => identity?.user.id ?? "anonymous";
 function billingScope(identity) {
@@ -379,7 +379,7 @@ function billingControlKey(query) {
 const SESSION = /^cs_(test|live)_[A-Za-z0-9]+$/;
 function billingBody(state, billing) {
    const premium = ["active", "canceling", "past_due"].includes(state);
-   return { premium, source: state === "none" ? "none" : "stripe", plan: premium ? billing.plan : null, state, active_until: premium && billing.plan !== "lifetime" ? "2027-11-10T09:30:00Z" : null, grace_until: null, renews: state === "active" && billing.plan === "annual", purchase_enabled: true };
+   return { premium, source: state === "none" ? "none" : "stripe", plan: premium ? billing.plan : null, state, active_until: premium && billing.plan !== "lifetime" ? "2027-11-10T09:30:00Z" : null, grace_until: null, renews: state === "active" && billing.plan === "annual", dispute: billing.dispute, cancellation_pending: billing.cancellationPending, purchase_enabled: true };
 }
 function billingApi(req, res, path, body) {
    const identity = identityOf(req);
@@ -399,7 +399,7 @@ function billingApi(req, res, path, body) {
          format_version: 1,
          exported_at: "2026-12-07T00:00:00Z",
          access: { source: "stripe", plan: "annual", premium: true, active_until: "2027-11-10T09:30:00Z", grace_until: null },
-         purchases: [{ plan: "annual", status: "fulfilled", livemode: false, created_at: "2026-11-10T09:30:00Z", updated_at: "2026-11-10T09:30:00Z", paid_at: "2026-11-10T09:30:00Z", access_until: "2027-11-10T09:30:00Z", grace_until: null, subscription_status: "active", cancel_at_period_end: false, refund_state: "none", dispute_state: "none" }],
+         purchases: [{ plan: "annual", status: "fulfilled", livemode: false, created_at: "2026-11-10T09:30:00Z", updated_at: "2026-11-10T09:30:00Z", paid_at: "2026-11-10T09:30:00Z", access_until: "2027-11-10T09:30:00Z", grace_until: null, subscription_status: "active", cancel_at_period_end: false, refund_state: "none", dispute_state: billing.dispute ?? "none" }],
       });
    }
    if (req.method === "POST" && path === "/me/billing/checkout/confirm") {
@@ -415,6 +415,7 @@ function billingApi(req, res, path, body) {
    if (req.method !== "POST" || path !== "/me/billing/checkout") return respond(res, 404, { detail: "Not found", code: "not_found" });
    const checkoutKeys = Object.keys(body).sort().join(",");
    if ((checkoutKeys !== "plan" && checkoutKeys !== "intent,plan") || !["annual", "three_year", "lifetime"].includes(body.plan) || (body.intent !== undefined && !["purchase", "upgrade", "renewal"].includes(body.intent))) return respond(res, 422, { detail: "Invalid", code: "validation_error" });
+   if (billing.dispute === "open") return respond(res, 409, { detail: "Refused", code: "payment_disputed" });
    const refusals = { disabled: [403, "billing_disabled"], entitled: [409, "already_entitled"], subscription: [409, "subscription_active"], unavailable: [503, "billing_unavailable"] };
    if (refusals[billing.checkout]) {
       const [status, code] = refusals[billing.checkout];
@@ -450,7 +451,7 @@ const api = createServer((req, res) => {
    if (path === "/__billing" && req.method === "PUT") {
       const key = billingControlKey(query);
       const billing = newBillingScope();
-      Object.assign(billing, { checkout: query.get("checkout") ?? "ok", states: (query.get("status") ?? "none").split(","), plan: query.get("plan") ?? "annual" });
+      Object.assign(billing, { checkout: query.get("checkout") ?? "ok", states: (query.get("status") ?? "none").split(","), plan: query.get("plan") ?? "annual", dispute: ["open", "lost"].includes(query.get("dispute")) ? query.get("dispute") : null, cancellationPending: query.get("cancellation_pending") === "true" });
       billingScopes.set(key, billing);
       return respond(res, 200, billing);
    }

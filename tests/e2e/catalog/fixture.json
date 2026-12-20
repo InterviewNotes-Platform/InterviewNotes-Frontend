@@ -1825,7 +1825,7 @@
       ],
       "sections": [
         {"id": "prompt", "type": "prompt", "title": "Prompt", "access": "free", "text": "P4 ml prompt marker. Design a synthetic ranking system.", "spine_position": "frame"},
-        {"id": "scope", "type": "scope_clarification", "title": "Scope", "access": "free", "text": "P4 ml scope marker.", "spine_position": "frame"},
+        {"id": "scope", "type": "scope_clarification", "title": "Scope", "access": "free", "text": "**In scope.** P4 ml scope marker, feature engineering, model serving.\n\n**Out of scope.** Auction design, budget pacing.", "spine_position": "frame"},
         {"id": "clarify-freshness", "type": "clarification", "title": "How fresh must the features be?", "access": "free", "text": "::: part name=answer\nP4 ml answer marker. Minutes.\n:::\n\n::: part name=why_it_matters\nFreshness sets the compute path.\n:::", "spine_position": "frame"},
         {"id": "assume-labels", "type": "assumption", "title": "Clicks are a usable label", "access": "free", "text": "P4 ml assumption marker.", "link": "deep-dive-labels", "spine_position": "frame"},
         {"id": "hint-frame", "type": "hint", "title": null, "access": "free", "text": "P4 ml frame hint marker.", "link": "prompt", "spine_position": "frame"},

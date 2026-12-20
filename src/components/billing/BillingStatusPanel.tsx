@@ -49,16 +49,41 @@ function planName(plan: BillingStatus["plan"]): string {
 function stateText(status: BillingStatus): { title: string; body: string } {
    const activeUntil = formatDate(status.active_until);
    const graceUntil = formatDate(status.grace_until);
+   if (status.dispute === "open" && !status.premium) {
+      return {
+         title: "Payment under review",
+         body: "A payment dispute is being reviewed. Premium is not active while the affected grant is paused.",
+      };
+   }
+   if (status.dispute === "lost" && !status.premium && status.state !== "pending" && status.state !== "failed") {
+      return {
+         title: "Premium has ended",
+         body: "The dispute outcome ended this billing grant, so Premium is not active.",
+      };
+   }
    switch (status.state) {
       case "manual":
          return { title: "Premium is active", body: "InterviewNotes has provided Premium on this account." };
       case "active":
          return {
             title: "Premium is active",
-            body: status.renews && activeUntil ? `Your Annual plan renews automatically. The current paid period ends ${activeUntil}.` : activeUntil ? `Your paid access ends ${activeUntil}.` : "Your Premium access does not have an end date.",
+            body: status.cancellation_pending
+               ? "Cancellation or renewal-stop recovery is still being confirmed."
+               : status.renews && activeUntil
+                  ? `Your Annual plan renews automatically. The current paid period ends ${activeUntil}.`
+                  : activeUntil
+                     ? `Your paid access ends ${activeUntil}.`
+                     : "Your Premium access does not have an end date.",
          };
       case "canceling":
-         return { title: "Cancellation is scheduled", body: activeUntil ? `Premium stays active until ${activeUntil}. The plan does not renew after that date.` : "Premium stays active until the end of the paid period. The plan does not renew." };
+         return {
+            title: "Cancellation is scheduled",
+            body: status.cancellation_pending
+               ? "Cancellation or renewal-stop recovery is still being confirmed."
+               : activeUntil
+                  ? `Premium stays active until ${activeUntil}. The plan does not renew after that date.`
+                  : "Premium stays active until the end of the paid period. The plan does not renew.",
+         };
       case "past_due":
          return { title: "A renewal payment needs attention", body: graceUntil ? `The latest renewal payment is not confirmed. Premium stays active during the grace period until ${graceUntil}. If you received a secure payment-update link from the payment provider, use it; never send card details by email.` : "The latest renewal payment is not confirmed. Never send card details by email." };
       case "pending":
@@ -81,6 +106,7 @@ function stateText(status: BillingStatus): { title: string; body: string } {
 
 function managementText(status: BillingStatus): string {
    const portalStopped = hasPortalHistory(status) && !status.purchase_enabled;
+   if (status.cancellation_pending) return "A cancellation or renewal-stop action is still being confirmed. The subscription may still renew until the payment provider confirms it, so this page does not treat future billing as stopped yet. If this remains pending, email support@interviewnotes.io; never send card details.";
    if (portalStopped) return "Billing management is temporarily stopped. Contact support@interviewnotes.io for cancellation, payment-method or invoice help; never send card details by email. This does not change your current paid access.";
    if (status.plan === "annual" && status.state === "active" && status.renews) {
       return "Cancellation stops the next renewal; Premium stays active to the end of the paid period. The secure billing portal hosts cancellation, payment-method and invoice actions available for this environment.";
@@ -103,7 +129,7 @@ interface TransitionAction {
 }
 
 function transitionActions(status: BillingStatus): TransitionAction[] {
-   if (!status.premium || !status.purchase_enabled || !purchaseEnabled() || status.source !== "stripe") return [];
+   if (!status.premium || !status.purchase_enabled || !purchaseEnabled() || status.source !== "stripe" || status.dispute === "open") return [];
    if (status.plan === "annual") {
       return [
          { plan: "three_year", intent: "upgrade", label: "Upgrade to 3-year" },
@@ -120,10 +146,13 @@ function transitionActions(status: BillingStatus): TransitionAction[] {
 }
 
 function canResumeAnnual(status: BillingStatus): boolean {
-   return status.source === "stripe" && status.plan === "annual" && status.state === "canceling" && status.purchase_enabled;
+   return status.source === "stripe" && status.plan === "annual" && status.state === "canceling" && status.purchase_enabled && !status.cancellation_pending;
 }
 
 function statusBadge(status: BillingStatus): { label: string; variant: "default" | "secondary" | "destructive" | "outline" } {
+   if (status.dispute === "open") return { label: "Payment under review", variant: "destructive" };
+   if (status.dispute === "lost") return { label: "Dispute lost", variant: "outline" };
+   if (status.cancellation_pending) return { label: "Renewal stop pending", variant: "outline" };
    switch (status.state) {
       case "active":
       case "manual":
@@ -146,6 +175,7 @@ function statusBadge(status: BillingStatus): { label: string; variant: "default"
 }
 
 function renewalSummary(status: BillingStatus): string {
+   if (status.cancellation_pending) return "Renewal stop unconfirmed";
    if (!status.premium) return "None";
    if (status.plan === "annual") {
       if (status.state === "canceling") return "Ends at period close";
@@ -270,6 +300,7 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
       else if (result.status === "refused" && result.code === "billing_disabled") setTransitionMessage("Purchase is not available right now. No checkout was started.");
       else if (result.status === "refused" && result.code === "transition_not_available") setTransitionMessage("That billing change is not available for this account. Refresh your status before trying again.");
       else if (result.status === "refused" && result.code === "payment_pending") setTransitionMessage("A payment is still being confirmed, so another checkout cannot start yet.");
+      else if (result.status === "refused" && result.code === "payment_disputed") setTransitionMessage("A payment dispute is under review, so checkout is unavailable. Contact support@interviewnotes.io; never send card details.");
       else if (result.status === "refused" && result.code === "billing_rate_limited") setTransitionMessage(`Please wait ${billingWaitText(result.retryAfterSeconds)} before trying again. This request did not start checkout.`);
       else if (result.status === "unavailable" && (result.cause === "timeout" || result.cause === "transport")) setTransitionMessage("We could not confirm whether checkout started. Refresh your billing status before trying again.");
       else setTransitionMessage("Checkout is temporarily unavailable. This does not say whether a payment completed; try again or contact support.");
@@ -350,6 +381,7 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
    const activeUntil = formatDate(status.active_until);
    const graceUntil = formatDate(status.grace_until);
    const transitions = transitionActions(status);
+   const supportNeeded = !(hasPortalHistory(status) && !status.purchase_enabled) && (status.state === "refunded" || status.dispute !== null || status.cancellation_pending);
    return (
       <div data-billing-status={status.state} className="flex max-w-3xl flex-col gap-8">
          <header>
@@ -409,6 +441,18 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
                <p className="m-0 text-supporting text-pretty text-muted-foreground">{duplicatePurchaseExplanation(status)}</p>
             </section>
          )}
+         {status.dispute !== null && (
+            <section aria-labelledby="dispute-info" data-payment-dispute={status.dispute} className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-5">
+               <h2 id="dispute-info" className="m-0 text-subsection text-foreground">{status.dispute === "open" ? "Payment under review" : "Payment dispute closed"}</h2>
+               <p className="m-0 text-supporting text-pretty text-muted-foreground">
+                  {status.dispute === "open"
+                     ? status.premium
+                        ? "A payment dispute is under review. Your current Premium access is shown above, but checkout is unavailable while the dispute is unresolved. For billing help, email support@interviewnotes.io; never send card details."
+                        : "The dispute review is unresolved. The affected Premium access is paused and checkout is unavailable until the dispute closes. For billing help, email support@interviewnotes.io; never send card details."
+                     : `The dispute closed against this payment, so the related Premium access has ended.${status.purchase_enabled && purchaseEnabled() && status.state !== "pending" ? " You can choose a plan again from Pricing." : ""} For billing questions, email support@interviewnotes.io; never send card details.`}
+               </p>
+            </section>
+         )}
          {transitions.length > 0 && (
             <section aria-labelledby="change-plan" className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-5">
                <h2 id="change-plan" className="m-0 text-section">Upgrade or renew</h2>
@@ -431,7 +475,7 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
                {duplicatePurchaseExplanation(status)}
             </div>
          )}
-         <section aria-labelledby="manage-billing" className="flex flex-col gap-3">
+         <section aria-labelledby="manage-billing" data-cancellation-pending={status.cancellation_pending ? "true" : undefined} className="flex flex-col gap-3">
             <h2 id="manage-billing" className="m-0 text-section">Cancellation and billing management</h2>
             <p className="m-0 text-body text-pretty text-muted-foreground">{managementText(status)}</p>
             <div className="flex flex-wrap items-center gap-3">
@@ -513,8 +557,8 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
          </section>
          <div className="flex flex-wrap items-center gap-4">
             {status.premium && <Link href={TRACKS_ENTRY} className={buttonLinkClass}>Continue reading</Link>}
-            {!status.premium && status.purchase_enabled && purchaseEnabled() && <Link href={PRICING_HREF} className={buttonLinkClass}>See plans</Link>}
-            {status.state === "refunded" && !(hasPortalHistory(status) && !status.purchase_enabled) && <a href="mailto:support@interviewnotes.io" className={linkClass}>Contact billing support</a>}
+            {!status.premium && status.dispute !== "open" && status.purchase_enabled && purchaseEnabled() && <Link href={PRICING_HREF} className={buttonLinkClass}>See plans</Link>}
+            {supportNeeded && <a href="mailto:support@interviewnotes.io" className={linkClass}>Contact billing support</a>}
             <Button type="button" variant="outline" onClick={reload} className="min-h-11 px-5">Refresh status</Button>
             <Link href={PRICING_HREF} className={linkClass}>Pricing</Link>
          </div>
