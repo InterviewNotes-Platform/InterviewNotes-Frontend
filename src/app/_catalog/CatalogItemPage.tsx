@@ -49,8 +49,8 @@ function TeaserHeader({ type, meta }: { type: CatalogItemType; meta: CatalogMeta
 /** The composition of a readable Knowledge entry or Problem; the Lesson's composition streams its close (P8-RSP-03) and stands apart. */
 const READABLE = { knowledge: KnowledgePage, problem: ProblemPage } as const;
 
-/** The selected design's surfaces (P8-D-072): Lesson and Knowledge on paper, Problem on the desk. */
-const SURFACE: Record<CatalogItemType, ReaderSurface> = { lesson: "paper", knowledge: "paper", problem: "desk" };
+/** FE-3R keeps every readable catalog item on the paper surface; the worked-design Problem is a reading experience too. */
+const SURFACE: Record<CatalogItemType, ReaderSurface> = { lesson: "paper", knowledge: "paper", problem: "paper" };
 
 /**
  * One canonical page per catalog type + slug. The API decides what this caller may read; the page only presents the

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { problemCategoryLabel } from "@/lib/catalog/problem";
 import type { TrackPlacement } from "@/lib/catalog/navigation";
+import { moduleHref } from "@/lib/catalog/moduleLocation";
 import { catalogEntryHref } from "@/lib/catalog/routes";
 import type { CatalogMeta } from "@/lib/catalog/types";
 import { PRACTICE_HREF } from "@/lib/primary-navigation";
@@ -31,13 +32,38 @@ export function ProblemHeader({
    ].filter(({ value }) => value);
    const category = problemCategoryLabel(meta.category);
    const trackHref = placement && catalogEntryHref({ ...placement.track, type: "track" });
+   const moduleLink = placement && moduleHref(placement.track, placement.module);
 
    return (
       <header>
          <nav aria-label="Breadcrumb" className="mb-6 text-supporting text-muted-foreground">
-            <Link href={PRACTICE_HREF} prefetch={false} className="font-medium text-foreground transition-micro hover:text-primary">
-               Practice
-            </Link>
+            {placement && trackHref ? (
+               <ol className="m-0 flex list-none flex-wrap items-center gap-x-2 gap-y-1 p-0">
+                  <li>
+                     <Link href={trackHref} prefetch={false} className="font-medium text-foreground transition-micro hover:text-primary">
+                        {placement.track.title}
+                     </Link>
+                  </li>
+                  <li aria-hidden="true">/</li>
+                  <li>
+                     {moduleLink ? (
+                        <Link href={moduleLink} prefetch={false} className="font-medium text-foreground transition-micro hover:text-primary">
+                           {placement.module.title}
+                        </Link>
+                     ) : (
+                        placement.module.title
+                     )}
+                  </li>
+                  <li aria-hidden="true">/</li>
+                  <li aria-current="page" className="text-foreground">
+                     Design
+                  </li>
+               </ol>
+            ) : (
+               <Link href={PRACTICE_HREF} prefetch={false} className="font-medium text-foreground transition-micro hover:text-primary">
+                  Practice
+               </Link>
+            )}
          </nav>
          {contents}
          <h1 className="m-0 text-title text-balance">{meta.title}</h1>
