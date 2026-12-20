@@ -76,7 +76,8 @@ function StudyHints({ hints, where, reference, explain = false, stayOnDeployment
 function UnitHints({ group, section, stayOnDeployment }: { group: StudyGroup; section: CatalogSection; stayOnDeployment: boolean }) {
    const hints = group.unitHints?.get(section.id);
    if (!hints) return null;
-   return <StudyHints hints={hints} where={problemSectionHeading(section) ?? "this section"} reference explain={group.explainUnit === section.id} stayOnDeployment={stayOnDeployment} />;
+   // The closing line may point to "the reference" only when the unit's own material is actually closed behind a disclosure.
+   return <StudyHints hints={hints} where={problemSectionHeading(section) ?? "this section"} reference={group.presentation === "disclosures"} explain={group.explainUnit === section.id} stayOnDeployment={stayOnDeployment} />;
 }
 
 function UntargetedSeniorities({ section }: { section: CatalogSection }) {
@@ -177,11 +178,12 @@ function Chapter({ chapter, index, stayOnDeployment, released }: { chapter: Stud
          <div className="mt-8">
             {chapter.groups.map((group) =>
                group.presentation === "hints" ? (
+                  // A stage-level sequence's chapter reads open in Study, or its target is withheld: never point to a closed reference.
                   <StudyHints
                      key={group.key}
                      hints={group.sections}
                      where={chapter.title}
-                     reference={!["depth_and_trade_offs", "follow_ups"].includes(chapter.position) && chapter.groups.some((candidate) => candidate !== group && candidate.sections.length > 0)}
+                     reference={false}
                      explain={group.explain}
                      stayOnDeployment={stayOnDeployment}
                   />
@@ -219,13 +221,15 @@ function SectionLinks({ chapters }: { chapters: readonly StudyChapter[] }) {
 }
 
 function PracticeHandoff({ item }: { item: CatalogItem }) {
+   const practice = practiceEnabled();
    return (
       <section aria-label="Study and practice" className="mt-8 rounded-lg border border-border bg-surface p-4 md:p-5">
          <p className={EYEBROW}>Study design</p>
          <p className="mt-2 mb-0 max-w-reading text-body text-pretty text-muted-foreground">
-            Read the worked design here. Practice interview starts in the separate interview workspace; its prompt stays free of hints and review material until you ask or submit.
+            Read the worked design here.
+            {practice ? " Practice interview starts in the separate interview workspace; its prompt stays free of hints and review material until you ask or submit." : ""}
          </p>
-         {practiceEnabled() ? <PracticeEntry key={`practice-${item.id}`} contentId={item.id} apiUrl={prepApiUrl()} seniorities={targetedSeniorities(item)} /> : null}
+         {practice ? <PracticeEntry key={`practice-${item.id}`} contentId={item.id} apiUrl={prepApiUrl()} seniorities={targetedSeniorities(item)} /> : null}
       </section>
    );
 }

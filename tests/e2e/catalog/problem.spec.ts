@@ -115,7 +115,9 @@ test.describe("spine order and within-position grouping", () => {
    test("a Problem with today's core types reads finished, with only the reference the API released", async ({ page }) => {
       await page.goto(canonical(TODAY.id));
       await expect(chapterHeadings(page)).toHaveText(["Problem statement", "Requirements", "High-level design", "Reference solution"]);
-      await expect(main(page).getByText(/Practice interview starts in the separate interview workspace/)).toBeVisible();
+      // This catalog build has Practice disabled: the handoff orients reading without promising a workspace that is not there.
+      await expect(main(page).getByText(/Read the worked design here\./)).toBeVisible();
+      await expect(main(page).getByText(/Practice interview starts in the separate interview workspace/)).toHaveCount(0);
       await expect(main(page).getByText(/Self-review|Follow-ups/)).toHaveCount(0);
       await expect(disclosure(page, "reference-design")).not.toHaveAttribute("open");
       await expect(sectionLinks(page).getByRole("link")).toHaveCount(4);

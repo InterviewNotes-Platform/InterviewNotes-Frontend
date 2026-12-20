@@ -124,6 +124,7 @@ const chapter = (id: string) => document.querySelector(`main section#${id}`) as 
 
 beforeEach(() => {
    vi.clearAllMocks();
+   vi.unstubAllEnvs();
    listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [] } });
    getCatalogItem.mockResolvedValue({ status: "ok", data: PROBLEM });
    getCatalogItemMeta.mockResolvedValue({ status: "ok", data: PROBLEM });
@@ -212,6 +213,26 @@ describe("the Level-0 worked-design Study reader", () => {
       expect(within(first as HTMLElement).getByText(/hint 1 of 2/i)).toBeInTheDocument();
    });
 
+   it("points hint closing lines at a reference only where the hinted material is actually closed", async () => {
+      const sections = [
+         section("prompt", "prompt", "Prompt", "frame"),
+         { ...section("hint-frame", "hint", null, "frame"), link: null },
+         section("deep-one", "deep_dive", "Deep dive: skew", "depth_and_trade_offs"),
+         section("trade-one", "trade_offs", "Queue or direct send?", "depth_and_trade_offs"),
+         { ...section("hint-deep", "hint", null, "depth_and_trade_offs"), link: { target: "deep-one", withheld: false } },
+         { ...section("hint-trade", "hint", null, "depth_and_trade_offs"), link: { target: "trade-one", withheld: false } },
+      ];
+      getCatalogItem.mockResolvedValue({ status: "ok", data: { ...PROBLEM, sections, spine: [stage("frame"), stage("depth_and_trade_offs")] } });
+      await show();
+      // The stage-level sequence's chapter reads open: no reference line.
+      expect(screen.getByText("No more hints for Problem statement.")).toBeInTheDocument();
+      // The deep dive sits behind a closed disclosure: the reference line is accurate.
+      expect(screen.getByText("No more hints for Deep dive: skew. Open the reference when you're ready.")).toBeInTheDocument();
+      // The trade-off reads open: no reference line.
+      expect(screen.getByText("No more hints for Queue or direct send?.")).toBeInTheDocument();
+      expect(screen.getAllByText(/Open the reference when you're ready\./)).toHaveLength(1);
+   });
+
    it("offers the section links in one sticky reader bar, using native fragment links and no sideways page scroll", async () => {
       await show();
       const nav = main().getByRole("navigation", { name: "Worked design sections" });
@@ -230,12 +251,21 @@ describe("the Level-0 worked-design Study reader", () => {
       expect(container.querySelector("main")?.closest("[data-reader]")).toHaveAttribute("data-reader-surface", "paper");
    });
 
-   it("explains that Practice is a separate workspace without implying that Study itself is scored", async () => {
+   it("explains that Practice is a separate workspace without implying that Study itself is scored, only when Practice is enabled", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PRACTICE_ENABLED", "true");
       await show();
       const handoff = main().getByRole("region", { name: "Study and practice" });
       expect(handoff).toHaveTextContent("Study design");
       expect(handoff).toHaveTextContent("Practice interview starts in the separate interview workspace");
       expect(handoff).not.toHaveTextContent(/score|scored|evaluation result/i);
+   });
+
+   it("never promises a Practice workspace in a build where Practice is disabled", async () => {
+      await show();
+      const handoff = main().getByRole("region", { name: "Study and practice" });
+      expect(handoff).toHaveTextContent("Study design");
+      expect(handoff).toHaveTextContent("Read the worked design here.");
+      expect(handoff).not.toHaveTextContent(/Practice interview starts/);
    });
 
    it("renders the optional item body as an unnumbered overview before the study chapters", async () => {
