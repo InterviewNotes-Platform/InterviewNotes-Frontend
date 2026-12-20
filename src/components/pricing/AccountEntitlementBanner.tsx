@@ -93,14 +93,18 @@ export function AccountEntitlementBanner({ apiUrl, client: injected, signInRedir
             <div className="flex flex-wrap items-start justify-between gap-4">
                <div className="max-w-2xl">
                   <div className="flex flex-wrap items-center gap-2">
-                     <Badge variant={status.state === "past_due" ? "destructive" : "secondary"}>
+                     <Badge variant={status.state === "past_due" || status.dispute === "open" ? "destructive" : "secondary"}>
                         {status.state === "pending"
                            ? "Payment confirming"
-                           : status.state === "past_due"
-                              ? "Renewal payment needs attention"
-                              : status.state === "canceling"
-                                 ? "Cancellation scheduled"
-                                 : `${planLabel(status)} · Active`}
+                           : status.dispute === "open"
+                              ? "Payment under review"
+                              : status.cancellation_pending
+                                 ? "Renewal stop pending"
+                                 : status.state === "past_due"
+                                    ? "Renewal payment needs attention"
+                                    : status.state === "canceling"
+                                       ? "Cancellation scheduled"
+                                       : `${planLabel(status)} · Active`}
                      </Badge>
                      {status.state === "past_due" ? (
                         <span className="text-supporting text-muted-foreground">
@@ -115,7 +119,11 @@ export function AccountEntitlementBanner({ apiUrl, client: injected, signInRedir
                      ) : null}
                   </div>
                   <p className="mt-2 mb-0 text-body text-pretty text-foreground">
-                     {duplicatePurchaseExplanation(status)}
+                     {status.dispute === "open"
+                        ? "A payment dispute is under review. Checkout is unavailable while it is unresolved; Account Billing shows the current access state."
+                        : status.cancellation_pending
+                           ? "Cancellation or renewal-stop recovery is still being confirmed. The subscription may still renew until confirmation."
+                           : duplicatePurchaseExplanation(status)}
                   </p>
                   {status.state === "past_due" ? (
                      <p className="mt-1 mb-0 text-supporting text-destructive">
@@ -153,11 +161,17 @@ export function AccountEntitlementBanner({ apiUrl, client: injected, signInRedir
                <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="outline">Current plan: Free</Badge>
                   {status.state === "failed" ? <Badge variant="destructive">Previous payment did not complete</Badge> : null}
-                  {status.state === "expired" ? <Badge variant="outline">Previous access ended</Badge> : null}
+                  {status.state === "expired" && status.dispute === null ? <Badge variant="outline">Previous access ended</Badge> : null}
                   {status.state === "refunded" ? <Badge variant="outline">Previous grant refunded</Badge> : null}
+                  {status.dispute === "open" ? <Badge variant="destructive">Payment under review</Badge> : null}
+                  {status.dispute === "lost" ? <Badge variant="outline">Payment dispute closed</Badge> : null}
                </div>
                <p className="mt-2 mb-0 text-supporting text-pretty text-muted-foreground">
-                  Your account has Free access to all published content not marked Premium. Choose any plan below when purchasing is open.
+                  {status.dispute === "open"
+                     ? "A payment dispute is under review. The affected Premium access is paused and checkout is unavailable while the review is unresolved."
+                     : status.dispute === "lost"
+                        ? "A payment dispute closed against the related payment, so that Premium access has ended. You can choose a plan again when purchasing is open."
+                        : "Your account has Free access to all published content not marked Premium. Choose any plan below when purchasing is open."}
                </p>
             </div>
             <Link

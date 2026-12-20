@@ -12,6 +12,8 @@ const FREE_STATUS: BillingStatus = {
    active_until: null,
    grace_until: null,
    renews: false,
+   dispute: null,
+   cancellation_pending: false,
    purchase_enabled: true,
 };
 
@@ -23,6 +25,8 @@ const PREMIUM_ANNUAL: BillingStatus = {
    active_until: "2027-11-10T00:00:00Z",
    grace_until: null,
    renews: true,
+   dispute: null,
+   cancellation_pending: false,
    purchase_enabled: true,
 };
 

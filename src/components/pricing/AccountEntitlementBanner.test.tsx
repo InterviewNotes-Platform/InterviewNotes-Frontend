@@ -29,6 +29,8 @@ function ok(overrides: Partial<BillingStatus>): StatusResult {
          active_until: null,
          grace_until: null,
          renews: false,
+         dispute: null,
+         cancellation_pending: false,
          purchase_enabled: true,
          ...overrides,
       },
@@ -92,6 +94,26 @@ describe("AccountEntitlementBanner", () => {
          expect(screen.getByRole("link", { name: "Manage in Account Billing" })).toHaveAttribute("href", "/account/billing");
          unmount();
       }
+   });
+
+   it("explains an open dispute without inviting another purchase", async () => {
+      render(<AccountEntitlementBanner apiUrl="http://api.test" client={makeClient(ok({ source: "stripe", plan: "annual", state: "expired", dispute: "open" }))} />);
+      await waitFor(() => expect(screen.getByText("Payment under review")).toBeInTheDocument());
+      expect(screen.getByText(/checkout is unavailable while the review is unresolved/)).toBeInTheDocument();
+      expect(document.body.textContent).not.toMatch(/Choose any plan below/);
+      expect(screen.getByRole("link", { name: "Account Billing" })).toHaveAttribute("href", "/account/billing");
+   });
+
+   it("shows unconfirmed renewal-stop recovery without claiming billing stopped", async () => {
+      render(
+         <AccountEntitlementBanner
+            apiUrl="http://api.test"
+            client={makeClient(ok({ premium: true, source: "stripe", plan: "annual", state: "active", active_until: "2027-11-10T00:00:00Z", renews: true, cancellation_pending: true }))}
+         />,
+      );
+      await waitFor(() => expect(screen.getByText("Renewal stop pending")).toBeInTheDocument());
+      expect(screen.getByText(/may still renew until confirmation/)).toBeInTheDocument();
+      expect(document.body.textContent).not.toMatch(/billing has stopped|does not renew/i);
    });
 
    it("shows the grace-period end date as the access cutoff for past_due accounts", async () => {
