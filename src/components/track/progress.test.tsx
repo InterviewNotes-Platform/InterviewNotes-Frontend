@@ -11,6 +11,7 @@ import { createFakePrepApi } from "@/lib/prep/fakeApi";
 import { CompletionMarksProvider } from "./CompletionMarks";
 import { cachedCompletion, forgetCompletions } from "./completionCache";
 import { publishCompletion } from "./completionEvents";
+import { ProgressBar } from "./ProgressBar";
 import { CurrentStep } from "./StepMarks";
 
 vi.mock("next/link", async () => {
@@ -93,6 +94,22 @@ describe("Track page progress (FE-3 §6.2)", () => {
    });
 });
 
+describe("progress count grammar", () => {
+   it("uses the singular unit noun for one step or design", () => {
+      render(
+         <>
+            <ProgressBar done={0} total={1} label="One step" />
+            <ProgressBar done={0} total={1} label="One design" unit="design" />
+            <ProgressBar done={0} total={2} label="Two designs" unit="design" />
+         </>
+      );
+      expect(screen.getByRole("progressbar", { name: "One step" })).toHaveAttribute("aria-valuetext", "0 of 1 step completed");
+      expect(screen.getByRole("progressbar", { name: "One design" })).toHaveAttribute("aria-valuetext", "0 of 1 design completed");
+      expect(screen.getByRole("progressbar", { name: "Two designs" })).toHaveAttribute("aria-valuetext", "0 of 2 designs completed");
+   });
+});
+
+
 describe("Module page current step (FE-3 §6.4)", () => {
    it("says Current on the learner's next step, ahead of Free", async () => {
       const api = createFakePrepApi({ continuity: true });
@@ -107,6 +124,20 @@ describe("Module page current step (FE-3 §6.4)", () => {
       const row = () => screen.getByRole("link", { name: /Title b/ });
       await waitFor(() => expect(row()).toHaveTextContent(/Current\s*Title b.*Current/));
       expect(row().querySelector('[data-state="current"]')).not.toBeNull();
+   });
+
+   it("counts only required worked designs in a design-first subdomain, not optional supporting Lessons", async () => {
+      const api = createFakePrepApi({ continuity: true, completedList: true });
+      const token = api.signIn("ada");
+      const getAccessToken = async () => token;
+      await createPrepClient({ baseUrl: BASE, getAccessToken, fetch: api.fetch }).updateItemState("problem.p", { version: 0, completed: true });
+      render(
+         <CompletionMarksProvider apiUrl={BASE} getAccessToken={getAccessToken} fetch={api.fetch}>
+            <ModuleView track={track("genai-system-design")} index={1} summaries={null} />
+         </CompletionMarksProvider>
+      );
+      await waitFor(() => expect(screen.getByText(/Subdomain 2 of 3/)).toHaveTextContent("1 of 1 done"));
+      expect(screen.getByText(/Subdomain 2 of 3/)).not.toHaveTextContent("1 of 2 done");
    });
 });
 

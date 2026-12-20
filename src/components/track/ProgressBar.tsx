@@ -3,8 +3,11 @@ import { cn } from "@/lib/utils";
 /** Floored, so 100% is only ever a finished set. */
 export const percentOf = (done: number, total: number) => Math.floor((100 * done) / total);
 
+/** The unit noun in the count's own number agreement. */
+export const unitNoun = (unit: string, total: number) => (total === 1 ? unit : `${unit}s`);
+
 /** How many of a set of steps are completed. The fill uses the Track's mark, so callers give the count in text too. */
-export function ProgressBar({ done, total, label, className }: { done: number; total: number; label: string; className?: string }) {
+export function ProgressBar({ done, total, label, className, unit = "step" }: { done: number; total: number; label: string; className?: string; unit?: string }) {
    return (
       <div
          role="progressbar"
@@ -12,7 +15,7 @@ export function ProgressBar({ done, total, label, className }: { done: number; t
          aria-valuemin={0}
          aria-valuemax={total}
          aria-valuenow={done}
-         aria-valuetext={`${done} of ${total} steps completed`}
+         aria-valuetext={`${done} of ${total} ${unitNoun(unit, total)} completed`}
          className={cn("h-1.5 overflow-hidden rounded-full bg-border", className)}
       >
          <div className="h-full bg-[var(--track-mark,var(--primary))]" style={{ width: `${percentOf(done, total)}%` }} />

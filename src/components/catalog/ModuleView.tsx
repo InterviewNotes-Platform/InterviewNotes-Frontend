@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { PendingLink } from "@/components/navigation/PendingLink";
+import { DesignPath, type DesignPathRow } from "@/components/track/DesignCard";
 import { ModulePart } from "@/components/track/ModulePart";
 import { CurrentStep, DoneCount, StepChip, StepState } from "@/components/track/StepMarks";
 import { catalogHref, linkableEntries } from "@/lib/catalog/routes";
+import { isDesignFirstTrackSlug, isWorkedDesignEntry } from "@/lib/catalog/designFirst";
 import { isLevelChoiceTrack } from "@/lib/catalog/levelChoice";
 import { curriculumOf } from "@/lib/catalog/track";
 import type { CatalogOutlineEntry, CatalogTrack } from "@/lib/catalog/types";
@@ -16,10 +18,11 @@ const KIND = { lesson: "Lesson", problem: "Practice problem", knowledge: "Knowle
 interface RowsProps {
    rows: { entry: CatalogOutlineEntry; href: string }[];
    summaries: ReadonlyMap<string, string> | null;
+   emptyText?: string;
 }
 
-function Rows({ rows, summaries }: RowsProps) {
-   if (!rows.length) return <p className="m-0 border-t border-border py-3 text-supporting text-muted-foreground">None in this Module yet</p>;
+function Rows({ rows, summaries, emptyText = "None in this Module yet" }: RowsProps) {
+   if (!rows.length) return <p className="m-0 border-t border-border py-3 text-supporting text-muted-foreground">{emptyText}</p>;
    return (
       <ul role="list" className="m-0 list-none p-0 pb-1">
          {rows.map(({ entry, href }) => {
@@ -52,15 +55,22 @@ function Rows({ rows, summaries }: RowsProps) {
  */
 export function ModuleView({ track, index, summaries }: { track: CatalogTrack; index: number; summaries: ReadonlyMap<string, string> | null }) {
    const moduleOfPage = track.modules[index];
-   const { rows } = curriculumOf(track).modules[index];
+   const curriculum = curriculumOf(track);
+   const { rows } = curriculum.modules[index];
    const lessons = rows.filter(({ entry }) => entry.type === "lesson");
    const problems = rows.filter(({ entry }) => entry.type === "problem");
    const knowledge = linkableEntries(moduleOfPage.items.filter(({ type }) => type === "knowledge"));
+   const designFirst = isDesignFirstTrackSlug(track.slug);
+   const designRows: DesignPathRow[] = problems.map(({ entry, href }) => ({ id: entry.id, href, title: entry.title, summary: entry.summary, access: entry.access }));
    const trackHref = catalogHref(`track.${track.slug}`);
    const memory = `${track.slug}/${moduleOfPage.key}`;
    const levels = isLevelChoiceTrack(track);
    const ids = (list: typeof rows) => (levels ? [] : list.map(({ entry }) => entry.id));
-   const trackSteps = ids(curriculumOf(track).modules.flatMap((part) => part.rows));
+   const allRows = curriculum.modules.flatMap((part) => part.rows);
+   const trackProgressRows = designFirst ? allRows.filter(({ entry }) => isWorkedDesignEntry(entry)) : allRows;
+   const moduleProgressRows = designFirst ? problems : rows;
+   const trackSteps = ids(trackProgressRows);
+   const container = designFirst ? "Subdomain" : "Module";
 
    return (
       <>
@@ -82,7 +92,7 @@ export function ModuleView({ track, index, summaries }: { track: CatalogTrack; i
                   )}
                </li>
                <li aria-hidden="true">/</li>
-               <li aria-current="page">Module {index + 1}</li>
+               <li aria-current="page">{container} {index + 1}</li>
             </ol>
          </nav>
          <div aria-hidden="true" data-slot="module-segments" className="flex gap-1.5">
@@ -91,22 +101,38 @@ export function ModuleView({ track, index, summaries }: { track: CatalogTrack; i
             ))}
          </div>
          <p className="m-0 mt-3 text-xs font-semibold tracking-[0.08em] text-[var(--track-ink)] uppercase">
-            Module {index + 1} of {track.modules.length}
-            <DoneCount ids={ids(rows)} of />
+            {container} {index + 1} of {track.modules.length}
+            <DoneCount ids={ids(moduleProgressRows)} of />
          </p>
          <h1 className="m-0 mt-2 mb-6 text-title text-balance wrap-anywhere font-[family-name:var(--font-reader-serif)]">{moduleOfPage.title}</h1>
          {/* This Module is read first (§10.2.1). */}
-         <CurrentStep trackSteps={trackSteps} first={ids(rows)}>
+         <CurrentStep trackSteps={trackSteps} first={ids(moduleProgressRows)}>
             <div className="flex flex-col gap-4">
-               <ModulePart label="Lessons" memoryKey={`${memory}/lessons`} defaultOpen detail={<>{plural(lessons.length, "Lesson")}<DoneCount ids={ids(lessons)} /></>}>
-                  <Rows rows={lessons} summaries={summaries} />
-               </ModulePart>
-               <ModulePart label="Knowledge to keep open" memoryKey={`${memory}/knowledge`} detail={plural(knowledge.length, "entry", "entries")}>
-                  <Rows rows={knowledge} summaries={null} />
-               </ModulePart>
-               <ModulePart label="Practice" memoryKey={`${memory}/practice`} detail={<>{plural(problems.length, "Problem")}<DoneCount ids={ids(problems)} /></>}>
-                  <Rows rows={problems} summaries={null} />
-               </ModulePart>
+               {designFirst ? (
+                  <>
+                     <ModulePart label="Worked designs" memoryKey={`${memory}/worked-designs`} defaultOpen detail={plural(problems.length, "worked design")}>
+                        {designRows.length ? <DesignPath rows={designRows} /> : <p className="m-0 border-t border-border py-3 text-supporting text-muted-foreground">None in this subdomain yet</p>}
+                     </ModulePart>
+                     <ModulePart label="Supporting lessons" memoryKey={`${memory}/lessons`} detail={<>{plural(lessons.length, "lesson")}<DoneCount ids={ids(lessons)} /></>}>
+                        <Rows rows={lessons} summaries={summaries} emptyText="None in this subdomain yet" />
+                     </ModulePart>
+                     <ModulePart label="Knowledge to keep open" memoryKey={`${memory}/knowledge`} detail={plural(knowledge.length, "entry", "entries")}>
+                        <Rows rows={knowledge} summaries={null} emptyText="None in this subdomain yet" />
+                     </ModulePart>
+                  </>
+               ) : (
+                  <>
+                     <ModulePart label="Lessons" memoryKey={`${memory}/lessons`} defaultOpen detail={<>{plural(lessons.length, "Lesson")}<DoneCount ids={ids(lessons)} /></>}>
+                        <Rows rows={lessons} summaries={summaries} />
+                     </ModulePart>
+                     <ModulePart label="Knowledge to keep open" memoryKey={`${memory}/knowledge`} detail={plural(knowledge.length, "entry", "entries")}>
+                        <Rows rows={knowledge} summaries={null} />
+                     </ModulePart>
+                     <ModulePart label="Practice" memoryKey={`${memory}/practice`} detail={<>{plural(problems.length, "Problem")}<DoneCount ids={ids(problems)} /></>}>
+                        <Rows rows={problems} summaries={null} />
+                     </ModulePart>
+                  </>
+               )}
             </div>
          </CurrentStep>
          {rows.length + knowledge.length === 0 ? <p className="m-0 text-body text-muted-foreground">No published steps yet</p> : null}

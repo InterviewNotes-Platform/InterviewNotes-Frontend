@@ -24,6 +24,26 @@ const TRACK: CatalogTrack = {
       { key: "later", title: "Part later", position: 2, items: [] },
    ],
 };
+
+const DESIGN_TRACK: CatalogTrack = {
+   id: "track.genai-system-design",
+   slug: "genai-system-design",
+   title: "GenAI System Design",
+   summary: "",
+   modules: [
+      {
+         key: "retrieval",
+         title: "Retrieval and generation",
+         position: 1,
+         items: [
+            { ...entry("problem.alpha"), summary: "Ground answers in private documents." },
+            { ...entry("problem.beta"), summary: "Serve several tenants safely." },
+            { ...entry("lesson.gamma"), summary: "Retrieval basics." },
+         ],
+      },
+   ],
+};
+
 const view = (index = 0) => render(<ModuleView track={TRACK} index={index} summaries={new Map([["lesson.alpha", "Alpha summary."]])} />);
 const toggle = (label: string) => screen.getByRole("button", { name: new RegExp(`^${label}`) });
 const section = (label: string) => screen.getByRole("region", { name: label });
@@ -60,6 +80,21 @@ describe("Module page (FE-3 §6.4)", () => {
       expect(paid).toHaveTextContent("Premium");
       expect(paid).not.toHaveTextContent("Free");
       expect(within(section("Practice")).getByRole("link", { hidden: true })).toHaveTextContent("Practice problem");
+   });
+
+
+   it("puts worked-design cards first on a design-first Track and renames Lessons as supporting", () => {
+      render(<ModuleView track={DESIGN_TRACK} index={0} summaries={new Map([["lesson.gamma", "Retrieval basics."]])} />);
+      expect(within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByText("Subdomain 1")).toHaveAttribute("aria-current", "page");
+      expect(screen.getByText("Subdomain 1 of 1")).toBeInTheDocument();
+      expect(toggle("Worked designs")).toHaveAttribute("aria-expanded", "true");
+      expect(toggle("Supporting lessons")).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByRole("button", { name: /^Practice/ })).toBeNull();
+      const designs = section("Worked designs");
+      expect(within(designs).getByRole("link", { name: /Title alpha/ })).toHaveAttribute("href", "/problems/alpha");
+      expect(within(designs).getByText("Ground answers in private documents.")).toBeInTheDocument();
+      expect(within(designs).getByText("Serve several tenants safely.")).toBeInTheDocument();
+      expect(within(section("Supporting lessons")).getByRole("link", { name: /Title gamma/ })).toHaveTextContent("Lesson · Retrieval basics.");
    });
 
    it("keeps focus on the button it toggles and remembers the choice for the tab session", () => {

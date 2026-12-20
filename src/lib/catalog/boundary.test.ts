@@ -44,6 +44,7 @@ describe("catalog browser/Git boundary", () => {
          "components/catalog/knowledgeRefs.ts",
          "lib/catalog/client.ts",
       "lib/catalog/curriculum.ts",
+         "lib/catalog/designFirst.ts",
          "lib/catalog/followUpTree.ts",
          "lib/catalog/hintSequences.ts",
          "lib/catalog/home.ts",
