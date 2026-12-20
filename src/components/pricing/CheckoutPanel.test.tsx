@@ -100,6 +100,14 @@ describe("CheckoutPanel", () => {
       expect(startCheckout).toHaveBeenCalledTimes(2);
    });
 
+   it("explains a payment dispute refusal and gives the support route without redirecting", async () => {
+      const { navigate } = setup({ status: "refused", code: "payment_disputed" });
+      fireEvent.click(buy(/Buy Annual/));
+      await waitFor(() => expect(status()).toHaveTextContent(CHECKOUT_COPY.disputed));
+      expect(screen.getByRole("link", { name: "Contact billing support" })).toHaveAttribute("href", "mailto:support@interviewnotes.io");
+      expect(navigate).not.toHaveBeenCalled();
+   });
+
    it.each(["timeout", "transport"] as const)("a %s is ambiguous: no automatic retry, no claim that nothing was created, and a way to check status", async (cause) => {
       const { startCheckout, navigate } = setup({ status: "unavailable", cause });
       fireEvent.click(buy(/Buy Annual/));

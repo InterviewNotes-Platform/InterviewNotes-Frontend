@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { BILLING_TIMEOUT_MS, createBillingClient, isBillingExport, isBillingStatus, isSessionId } from "./client";
 import type { BillingExport, BillingStatus } from "./types";
 
-const STATUS: BillingStatus = { premium: false, source: "none", plan: null, state: "none", active_until: null, grace_until: null, renews: false, purchase_enabled: true };
+const STATUS: BillingStatus = { premium: false, source: "none", plan: null, state: "none", active_until: null, grace_until: null, renews: false, dispute: null, cancellation_pending: false, purchase_enabled: true };
 const EXPORT: BillingExport = {
    format_version: 1,
    exported_at: "2026-12-07T00:00:00Z",
@@ -54,6 +54,7 @@ describe("billing client", () => {
          [409, { code: "subscription_active" }, { status: "refused", code: "subscription_active" }],
          [409, { code: "manual_grant_exists" }, { status: "refused", code: "manual_grant_exists" }],
          [409, { code: "payment_pending" }, { status: "refused", code: "payment_pending" }],
+         [409, { code: "payment_disputed" }, { status: "refused", code: "payment_disputed" }],
          [409, { code: "transition_not_available", required: "upgrade" }, { status: "refused", code: "transition_not_available", required: "upgrade" }],
          [409, { code: "subscription_not_resumable" }, { status: "refused", code: "subscription_not_resumable" }],
          [422, { code: "validation_error" }, { status: "refused", code: "validation_error" }],
@@ -144,7 +145,7 @@ describe("billing client", () => {
    });
 
    it("treats an unknown or incomplete status as malformed, never as a state", async () => {
-      for (const body of [{ ...STATUS, state: "paid" }, { ...STATUS, premium: "true" }, { ...STATUS, source: "card" }, { ...STATUS, plan: "monthly" }, { premium: true }, [], null]) {
+      for (const body of [{ ...STATUS, state: "paid" }, { ...STATUS, premium: "true" }, { ...STATUS, source: "card" }, { ...STATUS, plan: "monthly" }, { ...STATUS, dispute: "won" }, { ...STATUS, cancellation_pending: "true" }, { premium: true }, [], null]) {
          expect(await setup(() => json(200, body)).client.getStatus()).toEqual({ status: "unavailable", cause: "malformed" });
       }
    });
@@ -189,6 +190,8 @@ describe("guards", () => {
    it("accepts every documented state and plan", () => {
       for (const state of ["none", "pending", "failed", "active", "canceling", "past_due", "expired", "refunded", "manual"]) expect(isBillingStatus({ ...STATUS, state })).toBe(true);
       for (const plan of [null, "manual", "annual", "three_year", "lifetime"]) expect(isBillingStatus({ ...STATUS, plan })).toBe(true);
+      for (const dispute of [null, "open", "lost"]) expect(isBillingStatus({ ...STATUS, dispute })).toBe(true);
+      expect(isBillingStatus({ ...STATUS, cancellation_pending: true })).toBe(true);
    });
 
    it("matches the session id pattern the backend uses", () => {

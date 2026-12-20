@@ -12,6 +12,8 @@ const base: BillingStatus = {
    active_until: null,
    grace_until: null,
    renews: false,
+   dispute: null,
+   cancellation_pending: false,
    purchase_enabled: true,
 };
 
@@ -252,6 +254,61 @@ describe("BillingStatusPanel", () => {
       setup(ok({ purchase_enabled: false }));
       await waitFor(() => expect(screen.getByText(/Nothing is for sale/)).toBeInTheDocument());
       expect(screen.queryByRole("link", { name: "See plans" })).toBeNull();
+   });
+
+   it("explains an open dispute as paused access and blocks repurchase", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
+      setup(ok({ state: "expired", source: "stripe", plan: "annual", dispute: "open" }));
+      await waitFor(() => expect(screen.getAllByText("Payment under review").length).toBeGreaterThan(0));
+      expect(screen.getByText(/affected Premium access is paused/)).toBeInTheDocument();
+      expect(screen.getByText(/checkout is unavailable/)).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "See plans" })).toBeNull();
+      expect(screen.getByRole("link", { name: "Contact billing support" })).toHaveAttribute("href", "mailto:support@interviewnotes.io");
+   });
+
+   it("keeps unaffected current access visible while an earlier dispute remains open and hides transitions", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
+      setup(ok({ premium: true, state: "active", source: "stripe", plan: "annual", active_until: "2027-11-10T09:30:00Z", renews: true, dispute: "open" }));
+      await waitFor(() => expect(screen.getByText("Premium is active")).toBeInTheDocument());
+      expect(screen.getByText(/current Premium access is shown above/)).toBeInTheDocument();
+      expect(screen.getByText(/checkout is unavailable/)).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Upgrade or renew" })).toBeNull();
+      expect(screen.getByRole("link", { name: "Continue reading" })).toHaveAttribute("href", "/tracks");
+   });
+
+   it("explains a lost dispute without calling it a refund", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
+      setup(ok({ state: "expired", source: "stripe", plan: "three_year", dispute: "lost" }));
+      await waitFor(() => expect(screen.getByText("Payment dispute closed")).toBeInTheDocument());
+      expect(screen.getByText(/dispute closed against this payment/)).toBeInTheDocument();
+      expect(document.body.textContent).not.toMatch(/processed refund/i);
+      expect(screen.getByRole("link", { name: "See plans" })).toHaveAttribute("href", "/pricing");
+   });
+
+   it("does not describe unconfirmed cancellation or renewal-stop recovery as stopped billing", async () => {
+      setup(ok({ premium: true, state: "active", source: "stripe", plan: "annual", active_until: "2027-11-10T09:30:00Z", renews: true, cancellation_pending: true }));
+      await waitFor(() => expect(screen.getAllByText(/cancellation or renewal-stop recovery is still being confirmed/i).length).toBeGreaterThan(0));
+      expect(screen.getByText(/may still renew until the payment provider confirms it/)).toBeInTheDocument();
+      expect(screen.getByText("Renewal stop unconfirmed")).toBeInTheDocument();
+      expect(document.body.textContent).not.toMatch(/renews automatically|does not renew after that date/);
+      expect(screen.getByRole("link", { name: "Contact billing support" })).toHaveAttribute("href", "mailto:support@interviewnotes.io");
+   });
+
+   it("does not offer resume while cancellation recovery is pending", async () => {
+      setup(ok({ premium: true, state: "canceling", source: "stripe", plan: "annual", active_until: "2027-01-05T00:00:00Z", cancellation_pending: true }));
+      await waitFor(() => expect(screen.getByText(/cancellation or renewal-stop recovery is still being confirmed/i)).toBeInTheDocument());
+      expect(screen.queryByRole("button", { name: "Resume Annual renewal" })).toBeNull();
+   });
+
+   it("reports a payment dispute checkout refusal with a support route", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
+      const { startCheckout, navigate } = setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Upgrade to Lifetime" })).toBeInTheDocument());
+      startCheckout.mockResolvedValueOnce({ status: "refused", code: "payment_disputed" });
+      fireEvent.click(screen.getByRole("button", { name: "Upgrade to Lifetime" }));
+      await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("A payment dispute is under review"));
+      expect(screen.getByRole("alert")).toHaveTextContent("support@interviewnotes.io");
+      expect(navigate).not.toHaveBeenCalled();
    });
 
    it("asks a signed-out reader to sign in", async () => {
