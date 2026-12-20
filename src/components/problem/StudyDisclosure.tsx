@@ -52,9 +52,9 @@ export function StudyDisclosure({ id, title, before, children }: { id: string; t
       <div id={id} tabIndex={-1} className="scroll-mt-48 outline-none">
          {before}
          <details ref={details} className="group">
-            <summary className="-mx-2 flex min-h-11 cursor-pointer list-none items-center gap-4 rounded-md px-2 py-3 text-left transition-micro -outline-offset-2 hover:text-[var(--primary-text)] [&::-webkit-details-marker]:hidden">
-               <h3 className="m-0 min-w-0 flex-1 text-body font-semibold text-balance">{title}</h3>
-               <ChevronDown aria-hidden="true" className="size-5 shrink-0 text-muted-foreground transition-transform duration-200 ease-standard group-open:rotate-180 motion-reduce:transition-none" />
+            <summary className="-mx-2 block min-h-11 cursor-pointer list-none rounded-md px-2 py-3 text-left transition-micro -outline-offset-2 hover:text-[var(--primary-text)] [&::-webkit-details-marker]:hidden">
+               <h3 className="m-0 inline text-body font-semibold text-balance">{title}</h3>
+               <ChevronDown aria-hidden="true" className="ml-4 inline size-5 align-middle text-muted-foreground transition-transform duration-200 ease-standard group-open:rotate-180 motion-reduce:transition-none" />
             </summary>
             <div className="pb-5">{children}</div>
          </details>
