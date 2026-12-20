@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { canonical, expect, item, test, track } from "./harness";
 
 // FE-3R A3: system-design Tracks put worked designs first, in numbered subdomain paths.
-// `zz` ids keep these additive rows after the older fixture's first-page catalog assertions in the API's id ordering.
+// `zz` ids/slugs keep these additive rows after the older fixture's first-page catalog assertions in the API's id ordering.
 const DESIGN = track("genai-system-design");
 const FIRST = item("problem.zz-fe3r-document-assistant");
 const PREMIUM = item("problem.zz-fe3r-semantic-search");

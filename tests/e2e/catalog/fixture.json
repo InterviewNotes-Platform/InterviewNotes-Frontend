@@ -2209,7 +2209,7 @@
     {
       "id": "lesson.zz-fe3r-retrieval-support",
       "type": "lesson",
-      "slug": "fe3r-retrieval-support",
+      "slug": "zz-fe3r-retrieval-support",
       "title": "Synthetic Retrieval Support Lesson",
       "summary": "Synthetic supporting lesson for retrieval designs.",
       "tags": ["e2e", "fe3r"],
@@ -2224,7 +2224,7 @@
     {
       "id": "lesson.zz-fe3r-operations-support",
       "type": "lesson",
-      "slug": "fe3r-operations-support",
+      "slug": "zz-fe3r-operations-support",
       "title": "Synthetic Operations Support Lesson",
       "summary": "Synthetic supporting lesson for operating model systems.",
       "tags": ["e2e", "fe3r"],
@@ -2239,7 +2239,7 @@
     {
       "id": "problem.zz-fe3r-document-assistant",
       "type": "problem",
-      "slug": "fe3r-document-assistant",
+      "slug": "zz-fe3r-document-assistant",
       "title": "Synthetic Document Assistant Design",
       "summary": "Synthetic prompt: answer questions from a private document set, with sources.",
       "tags": ["e2e", "fe3r", "retrieval"],
@@ -2254,7 +2254,7 @@
     {
       "id": "problem.zz-fe3r-semantic-search",
       "type": "problem",
-      "slug": "fe3r-semantic-search",
+      "slug": "zz-fe3r-semantic-search",
       "title": "Synthetic Semantic Search Design",
       "summary": "Synthetic prompt: search support tickets by meaning rather than exact words.",
       "tags": ["e2e", "fe3r", "retrieval"],
@@ -2269,7 +2269,7 @@
     {
       "id": "problem.zz-fe3r-model-gateway",
       "type": "problem",
-      "slug": "fe3r-model-gateway",
+      "slug": "zz-fe3r-model-gateway",
       "title": "Synthetic Model Gateway Design",
       "summary": "Synthetic prompt: put one governed front door in front of many model versions.",
       "tags": ["e2e", "fe3r", "serving"],
@@ -2284,7 +2284,7 @@
     {
       "id": "problem.zz-fe3r-model-routing",
       "type": "problem",
-      "slug": "fe3r-model-routing",
+      "slug": "zz-fe3r-model-routing",
       "title": "Synthetic Model Routing Design",
       "summary": "Synthetic prompt: send each request to the cheapest model that can answer it.",
       "tags": ["e2e", "fe3r", "serving"],
