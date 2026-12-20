@@ -129,10 +129,12 @@ for (const width of [390, 1440]) {
       test("has a primary Next with a tap target of at least 44px and a visible keyboard focus", async ({ page }) => {
          await page.goto(canonical(lesson));
          const next = nextNav(page, practice.title).getByRole("link");
+         await expect(next).toBeVisible();
          expect((await next.boundingBox())!.height).toBeGreaterThanOrEqual(44);
          await next.focus();
          expect(await next.evaluate((node) => getComputedStyle(node).outlineStyle !== "none" || getComputedStyle(node).boxShadow !== "none")).toBe(true);
          const back = curriculum(page).getByRole("link", { name: /^Back to module/ });
+         await expect(back).toBeVisible();
          expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       });
    });
