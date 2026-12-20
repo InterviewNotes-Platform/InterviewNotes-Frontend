@@ -125,9 +125,13 @@ describe("what the backend answers", () => {
 
    it("evaluation budget: ok only for the required count-and-boolean shape", async () => {
       const { api, client } = setup();
-      api.script("get_evaluation_budget", { status: 200, body: { input_tokens: 7000, input_limit: 8000, near_limit: true, split_required: false, can_evaluate: true } });
-      expect(await client.getEvaluationBudget(ID)).toEqual({ status: "ok", data: { input_tokens: 7000, input_limit: 8000, near_limit: true, split_required: false, can_evaluate: true } });
+      api.script("get_evaluation_budget", { status: 200, body: { input_tokens: 7000, input_limit: 8000, near_limit: true, split_required: false, can_evaluate: true, final_evaluation_available: false, input_infeasible: false, attempt_budget_exceeded: false, budget_shortening_can_fit: false } });
+      expect(await client.getEvaluationBudget(ID)).toEqual({ status: "ok", data: { input_tokens: 7000, input_limit: 8000, near_limit: true, split_required: false, can_evaluate: true, final_evaluation_available: false, input_infeasible: false, attempt_budget_exceeded: false, budget_shortening_can_fit: false } });
       api.script("get_evaluation_budget", { status: 200, body: { input_tokens: "7000", input_limit: 8000, near_limit: true, split_required: false, can_evaluate: true } });
+      expect(await client.getEvaluationBudget(ID)).toEqual({ status: "unavailable", cause: "malformed" });
+      api.script("get_evaluation_budget", { status: 200, body: { input_tokens: 7000, input_limit: 8000, near_limit: true, split_required: false, can_evaluate: true, final_evaluation_available: "false" } });
+      expect(await client.getEvaluationBudget(ID)).toEqual({ status: "unavailable", cause: "malformed" });
+      api.script("get_evaluation_budget", { status: 200, body: { input_tokens: 7000, input_limit: 8000, near_limit: true, split_required: false, can_evaluate: true, budget_shortening_can_fit: "false" } });
       expect(await client.getEvaluationBudget(ID)).toEqual({ status: "unavailable", cause: "malformed" });
    });
 
