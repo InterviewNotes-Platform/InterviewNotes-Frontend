@@ -21,5 +21,8 @@ describe("parseRequirementRows", () => {
       expect(parseRequirementRows("1. **FR-1: a row.** Body.\n   continuation of the row")).toBeNull();
       expect(parseRequirementRows("- a plain bullet without a bold id")).toBeNull();
       expect(parseRequirementRows("1. **no colon inside the bold.** body")).toBeNull();
+      // Indentation is significant in Markdown: an indented row-shaped line is a nested item or code content, not a top-level row.
+      expect(parseRequirementRows("1. **FR-1: a row.** Body.\n  2. **FR-2: nested-looking.** Body.")).toBeNull();
+      expect(parseRequirementRows("    1. **FR-1: code-shaped.** Body.")).toBeNull();
    });
 });

@@ -19,7 +19,9 @@ export function parseRequirementRows(text: string): RequirementRow[] | null {
    if (lines.length === 0) return null;
    const rows: RequirementRow[] = [];
    for (const line of lines) {
-      const match = ROW.exec(line.trim());
+      // Leading indentation is significant in Markdown (a nested item or a code block), so a row must start at the
+      // line's first character; an indented row-shaped line makes the section prose-shaped and falls back.
+      const match = ROW.exec(line);
       if (!match) return null;
       const [, id, title, body] = match;
       rows.push({ id, title: title.trim().replace(/\.$/, ""), body: body.trim() });
