@@ -23,7 +23,7 @@ import { problemRelations, problemSectionHeading } from "@/lib/catalog/problem";
 import { targetedSeniorities } from "@/lib/catalog/practiceEntry";
 import { parseRequirementRows, type RequirementRow } from "@/lib/catalog/requirementRows";
 import { catalogHref } from "@/lib/catalog/routes";
-import { inlineMathSource, sharedParse } from "@/lib/perf/markdownTree";
+import { inlineMathSource, protectInlineMath } from "@/lib/perf/markdownTree";
 import { InlineMath } from "@/components/mdx/InlineMath";
 import { composeStudyChapters, type StudyChapter, type StudyGroup } from "@/lib/catalog/studyChapters";
 import type { CatalogItem, CatalogSection } from "@/lib/catalog/types";
@@ -127,11 +127,25 @@ function RowCode({ node, className, children, ...props }: ComponentPropsWithoutR
    );
 }
 
+/**
+ * Rows are inline content by construction: in the authored source the row text sits in the middle of its line, where
+ * Markdown can never start a block. Extraction moves it to the start of the input, so block constructs must be
+ * disabled — otherwise a body beginning with `>`, `#` or a list marker would silently become a quote, heading or list
+ * and swallow its first character. Inline constructs (code, emphasis, links, inline math) are unaffected.
+ * `sharedParse` is deliberately absent: it replaces the parser wholesale, which would discard this configuration;
+ * a row is one line, so its fresh parse is cheap and `protectInlineMath` keeps the inline-math convention identical.
+ */
+function remarkInlineOnly(this: import("unified").Processor) {
+   const data = this.data() as { micromarkExtensions?: unknown[] };
+   const extensions = (data.micromarkExtensions ??= []);
+   extensions.push({ disable: { null: ["blockQuote", "headingAtx", "codeFenced", "codeIndented", "htmlFlow", "list", "setextUnderline", "thematicBreak", "definition"] } });
+}
+
 /** A row's one line of text is inline Markdown: converted requirements carry inline code, links and emphasis (integrator correction on frontend#201). */
 function RowMarkdown({ text }: { text: string }) {
    return (
       <ReactMarkdown
-         remarkPlugins={[remarkGfm, sharedParse]}
+         remarkPlugins={[remarkGfm, remarkInlineOnly]}
          components={{
             p: ({ node, children }) => {
                void node;
@@ -143,7 +157,7 @@ function RowMarkdown({ text }: { text: string }) {
          urlTransform={safeUrl}
          skipHtml
       >
-         {text}
+         {protectInlineMath(text)}
       </ReactMarkdown>
    );
 }

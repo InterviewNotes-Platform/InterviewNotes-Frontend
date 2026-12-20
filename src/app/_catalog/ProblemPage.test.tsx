@@ -236,7 +236,7 @@ describe("the Level-0 worked-design Study reader", () => {
    it("lays out row-shaped functional and non-functional requirements side by side, each row carrying its id", async () => {
       const sections = [
          section("prompt", "prompt", "Prompt", "frame"),
-         section("functional", "functional_requirements", "Functional requirements", "requirements", "1. **FR-1: score online.** Score every eligible ad.\n2. **FR-2: emit calibrated probabilities.** Produce `p(click)` probabilities."),
+         section("functional", "functional_requirements", "Functional requirements", "requirements", "1. **FR-1: score online.** Score every eligible ad.\n2. **FR-2: emit calibrated probabilities.** Produce `p(click)` probabilities.\n3. **FR-3: availability threshold.** > 99% of requests finish."),
          section("nonfunctional", "non_functional_requirements", "Non-functional requirements", "requirements", "- **NFR-LAT: serving latency.** Finish within [the budget](https://example.test/budget)."),
       ];
       getCatalogItem.mockResolvedValue({ status: "ok", data: { ...PROBLEM, sections, spine: [stage("frame"), stage("requirements")] } });
@@ -255,6 +255,9 @@ describe("the Level-0 worked-design Study reader", () => {
       expect(within(requirements).getByText("p(click)").tagName).toBe("CODE");
       expect(within(requirements).getByRole("link", { name: "the budget" })).toHaveAttribute("href", "https://example.test/budget");
       expect(requirements.textContent).not.toContain("`");
+      // A body beginning with `>` is literal text, as it is in the middle of its authored line: extraction must not create a blockquote that swallows the sign.
+      expect(requirements.textContent).toContain("> 99% of requests finish.");
+      expect(requirements.querySelector("blockquote")).toBeNull();
    });
 
    it("keeps prose-shaped requirements in the ordinary markdown flow without row chrome, in the same columns", async () => {
