@@ -34,6 +34,7 @@ test("server-renders the design-first roadmap, direct design cards and collapsed
    await expect(retrieval.getByText("Premium", { exact: true })).toBeVisible();
    await expect(retrieval.getByText("Free", { exact: true }).first()).toBeVisible();
    expect(await retrieval.locator('[data-slot="architecture-thumb"]').count()).toBe(2);
+   expect(await main(page).getByText("Start here", { exact: true }).count()).toBe(1);
 
    const support = retrieval.locator("details", { hasText: "Supporting lessons" });
    await expect(support).not.toHaveJSProperty("open", true);
