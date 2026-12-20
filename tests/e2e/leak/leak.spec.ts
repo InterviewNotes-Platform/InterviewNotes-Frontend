@@ -10,8 +10,8 @@ import { ITEM_API_ORIGIN, PREVIEW_DIST, PREVIEW_ORIGIN, PRODUCTION_ORIGIN, READE
 const sorted = (values: string[]) => [...values].sort();
 const holds = (record: object) => PROTECTED_CANARIES.filter((canary) => JSON.stringify(record).includes(canary));
 
-// Practice-owned Problem sections are deliberately outside the Study reader's rendered payload.
-const PRACTICE_ONLY_TYPES = new Set(["hint", "follow_ups", "rubric_dimension", "common_mistakes"]);
+// Practice-owned and post-attempt-review Problem sections are deliberately outside the Study reader's rendered payload.
+const PRACTICE_ONLY_TYPES = new Set(["hint", "follow_ups", "rubric_dimension", "common_mistakes", "reference_design"]);
 const studyVisible = (record: object): object => {
    const sections = (record as { sections?: { type: string }[] }).sections;
    return Array.isArray(sections) ? { ...record, sections: sections.filter((section) => !PRACTICE_ONLY_TYPES.has(section.type)) } : record;
@@ -28,7 +28,7 @@ const P4_ROUTES = fixture.items
    .filter(({ id }) => id.startsWith("problem.p4-"))
    .map(({ id }) => {
       const sections = item(id).sections ?? [];
-      return { id, route: canonical(id), withheld: sections.filter(({ access }) => access === "premium"), released: sections.find(({ access }) => access === "free")! };
+      return { id, route: canonical(id), withheld: sections.filter(({ access }) => access === "premium"), released: sections.find(({ access, type }) => access === "free" && !PRACTICE_ONLY_TYPES.has(type))! };
    });
 // An element id in HTML (id="x") or a prop in an RSC payload ("id":"x", escaped when inlined).
 const idPattern = (id: string) => new RegExp(`id\\\\?"?[=:]\\\\?"${id}\\\\?"`);

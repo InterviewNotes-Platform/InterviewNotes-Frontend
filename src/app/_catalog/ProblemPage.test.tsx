@@ -147,7 +147,6 @@ describe("the Level-0 worked-design Study reader", () => {
          "Evaluation and scale",
          "Deep dives",
          "Trade-offs",
-         "Reference design",
          "Alternative approaches",
          "Seniority expectations",
          "Additional material",
@@ -162,6 +161,9 @@ describe("the Level-0 worked-design Study reader", () => {
       const high = chapter("study-high-level-design");
       const low = chapter("study-low-level-design");
       expect(high.compareDocumentPosition(low) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(high.textContent).toContain("Text of entities.");
+      expect(high.textContent!.indexOf("Text of entities.")).toBeLessThan(high.textContent!.indexOf("Text of hld-two."));
+      expect(low.textContent).not.toContain("Text of entities.");
       expect(high.textContent!.indexOf("Text of hld-two.")).toBeLessThan(high.textContent!.indexOf("Text of hld-one."));
       const dives = chapter("study-deep-dives");
       const summaries = [...dives.querySelectorAll("summary")];
@@ -180,13 +182,12 @@ describe("the Level-0 worked-design Study reader", () => {
       }
    });
 
-   it("omits Practice-owned hints, follow-ups and review material rather than hiding them in the Study reader", async () => {
+   it("omits Practice-owned hints, follow-ups, reference and review material rather than hiding them in the Study reader", async () => {
       await show();
-      for (const id of ["hint-frame", "hint-requirements", "follow-up", "mistakes", "rubric"]) {
+      for (const id of ["hint-frame", "hint-requirements", "follow-up", "reference", "mistakes", "rubric"]) {
          expect(main().queryByText(`Text of ${id}.`)).not.toBeInTheDocument();
       }
       expect(main().queryByText(/What if traffic doubles/)).not.toBeInTheDocument();
-      expect(main().getByText("Text of reference.")).toBeInTheDocument();
       expect(main().getByText("Text of alternative.")).toBeInTheDocument();
       expect(main().getByText("Text of levels.")).toBeInTheDocument();
    });
@@ -246,7 +247,7 @@ describe("deep links into the Study reader", () => {
       await show();
       for (const { id, type } of ML_SECTIONS) {
          const count = document.querySelectorAll(`main [id="${id}"]`).length;
-         if (["hint", "follow_ups", "rubric_dimension", "common_mistakes"].includes(type)) expect(count, id).toBe(0);
+         if (["hint", "follow_ups", "reference_design", "rubric_dimension", "common_mistakes"].includes(type)) expect(count, id).toBe(0);
          else expect(count, id).toBe(1);
       }
    });
@@ -386,7 +387,7 @@ describe("material the frontend cannot place", () => {
       const spine = [stage("frame"), stage("p4_future_zone"), surface("reference_solution")];
       getCatalogItem.mockResolvedValue({ status: "ok", data: { ...PROBLEM, sections, spine } });
       await show();
-      expect(chapterHeadings()).toEqual(["Problem statement", "Reference design", "Additional material"]);
+      expect(chapterHeadings()).toEqual(["Problem statement", "Additional material"]);
       expect(within(chapter("study-additional-material")).getByText("Text of zone.")).toBeInTheDocument();
       expect(main().queryByText("Text of hint-zone.")).not.toBeInTheDocument();
    });
@@ -404,7 +405,6 @@ describe("material the frontend cannot place", () => {
          "Evaluation and scale",
          "Deep dives",
          "Trade-offs",
-         "Reference design",
          "Alternative approaches",
          "Seniority expectations",
          "Additional material",

@@ -1,8 +1,8 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { CANARY, PREVIEW_API_ORIGIN, PREVIEW_ORIGIN, canonical, expect, expectNoCanary, exposures, item, test, track } from "./harness";
 
-// FE-3R Level-0 worked-design Study reader. Practice-owned hints, follow-ups and review material belong to the separate Practice workspace; reference and alternatives
-// remain static worked-design Study material. These tests prove that boundary while proving the static worked design reads.
+// FE-3R Level-0 worked-design Study reader. Practice-owned hints, follow-ups, reference material and review material belong to the separate Practice
+// workspace or its post-attempt review; alternatives remain static worked-design comparison material. These tests prove that boundary while proving the static worked design reads.
 const ML = item("problem.p4-ml-complete");
 const SD = item("problem.p4-sd-complete");
 const ORDER = item("problem.p4-out-of-order");
@@ -26,11 +26,10 @@ const ML_CHAPTERS = [
    "Evaluation and scale",
    "Deep dives",
    "Trade-offs",
-   "Reference design",
    "Alternative approaches",
    "Seniority expectations",
 ];
-const SD_CHAPTERS = ["Problem statement", "Requirements", "High-level design", "Low-level design", "Evaluation and scale", "Deep dives", "Trade-offs", "Reference design", "Alternative approaches", "Seniority expectations"];
+const SD_CHAPTERS = ["Problem statement", "Requirements", "High-level design", "Low-level design", "Evaluation and scale", "Deep dives", "Trade-offs", "Alternative approaches", "Seniority expectations"];
 const PREPARATION = ["lesson.p2-t5-primer", "knowledge.p2-t6-embedding", "knowledge.p2-t6-attention", "knowledge.p2-t6-feature-store"];
 
 const main = (page: Page) => page.getByRole("main");
@@ -76,11 +75,11 @@ test.describe("the Level-0 Study reader initial view", () => {
          expect(html, id).toContain(`id="${id}"`);
          expect(html, id).toContain(textOf(ML.id, id).split("\n")[0]);
       }
-      for (const id of ["reference-design", "alt-two-tower"]) {
+      for (const id of ["alt-two-tower"]) {
          expect(html, id).toContain(`id="${id}"`);
          expect(html, id).toContain(textOf(ML.id, id));
       }
-      for (const id of ["hint-frame", "hint-model", "follow-up-drift", "rubric-ml", "common-mistakes"]) {
+      for (const id of ["hint-frame", "hint-model", "follow-up-drift", "reference-design", "rubric-ml", "common-mistakes"]) {
          expect(html, id).not.toContain(`id="${id}"`);
          expect(html, id).not.toContain(textOf(ML.id, id));
       }
@@ -101,7 +100,7 @@ test.describe("spine order and within-position grouping", () => {
 
    test("authored out of spine order, positions still read in spine order", async ({ page }) => {
       await page.goto(canonical(ORDER.id));
-      await expect(chapterHeadings(page)).toHaveText(["Problem statement", "Requirements", "High-level design", "Trade-offs", "Reference design"]);
+      await expect(chapterHeadings(page)).toHaveText(["Problem statement", "Requirements", "High-level design", "Trade-offs"]);
    });
 
    test("high-level design precedes low-level design, and deep dives precede trade-offs, inside their positions", async ({ page }) => {
@@ -111,15 +110,16 @@ test.describe("spine order and within-position grouping", () => {
       const deep = await chapter(page, "study-deep-dives").evaluate((element) => element.compareDocumentPosition(document.querySelector("#study-trade-offs")!));
       expect(deep & 4).toBeTruthy();
       await expect(summary(page, "deep-dive-labels")).toContainText("Label noise");
-      await expect(chapter(page, "study-low-level-design").getByRole("heading", { level: 3 })).toHaveText(["Core entities", "Interfaces"]);
+      await expect(chapter(page, "study-high-level-design").getByRole("heading", { level: 3, name: "Core entities" })).toBeVisible();
+      await expect(chapter(page, "study-low-level-design").getByRole("heading", { level: 3 })).toHaveText(["Interfaces"]);
    });
 
-   test("a Problem with today's core types and its static reference reads finished, with no empty practice or review chrome", async ({ page }) => {
+   test("a Problem with today's core types reads finished, with no empty practice or review chrome", async ({ page }) => {
       await page.goto(canonical(TODAY.id));
-      await expect(chapterHeadings(page)).toHaveText(["Problem statement", "Requirements", "High-level design", "Reference design"]);
+      await expect(chapterHeadings(page)).toHaveText(["Problem statement", "Requirements", "High-level design"]);
       await expect(main(page).getByText(/Practice interview starts in the separate interview workspace/)).toBeVisible();
       await expect(main(page).getByText(/Reference Solution|Self-review|Follow-ups/)).toHaveCount(0);
-      await expect(sectionLinks(page).getByRole("link")).toHaveCount(4);
+      await expect(sectionLinks(page).getByRole("link")).toHaveCount(3);
    });
 });
 
@@ -236,8 +236,8 @@ test.describe("withheld material", () => {
       test("reads the released study material with no lock note, while practice-owned material stays in Practice", async ({ page }) => {
          await page.goto(stages);
          await expect(note(page)).toHaveCount(0);
-         for (const id of ["non-functional", "entities", "interfaces", "high-level-design", "evaluation", "reference-design", "level-expectations"]) await visibleStudyText(page, STAGES.id, id);
-         for (const id of ["hint-design-1", "hint-follow-up", "follow-up-secret", "common-mistakes"]) {
+         for (const id of ["non-functional", "entities", "interfaces", "high-level-design", "evaluation", "level-expectations"]) await visibleStudyText(page, STAGES.id, id);
+         for (const id of ["hint-design-1", "hint-follow-up", "follow-up-secret", "reference-design", "common-mistakes"]) {
             await expect(main(page).getByText(textOf(STAGES.id, id))).toHaveCount(0);
          }
       });
@@ -273,7 +273,8 @@ test.describe("the legacy no-spine frame of a Problem", () => {
 
    test("is server-rendered as a worked design with the first and last sections in the HTML", async ({ request }) => {
       const html = await (await request.get(rich)).text();
-      for (const text of [RICH.title, "T8 prompt marker.", "T8 reference marker.", "T8 unknown-type marker."]) expect(html, text).toContain(text);
+      for (const text of [RICH.title, "T8 prompt marker.", "T8 unknown-type marker."]) expect(html, text).toContain(text);
+      expect(html).not.toContain("T8 reference marker.");
    });
 
    test("uses canonical type fallback ordering and keeps unknown material visible without dropping it", async ({ page }) => {
@@ -287,11 +288,11 @@ test.describe("the legacy no-spine frame of a Problem", () => {
          "Evaluation and scale",
          "Deep dives",
          "Trade-offs",
-         "Reference design",
          "Additional material",
       ]);
       await expect(chapter(page, "study-additional-material").getByText(/T8 unknown-type marker/)).toBeVisible();
-      await expect(chapter(page, "study-reference-design").getByText(/T8 reference marker/)).toBeVisible();
+      await expect(chapter(page, "study-reference-design")).toHaveCount(0);
+      await expect(main(page).getByText(/T8 reference marker/)).toHaveCount(0);
    });
 
    test("renders its callouts as notes, its tables, its code and its diagram", async ({ page }) => {
@@ -435,13 +436,14 @@ test.describe("a free Problem with withheld sections, from a backend with no spi
    test.describe("entitled", () => {
       test.use({ identity: "entitled", viewport: { width: 1440, height: 900 } });
 
-      test("reads the premium reference design too, while follow-ups stay in Practice", async ({ page, traffic }) => {
+      test("keeps released premium reference and follow-up material out of the entitled Study page", async ({ page, traffic }) => {
          await page.goto(gated);
          await expect(note(page)).toHaveCount(0);
-         await expect(chapter(page, "study-reference-design")).toContainText("T8 gated reference design");
+         await expect(chapter(page, "study-reference-design")).toHaveCount(0);
+         await expect(main(page).getByText(/T8 gated reference design/)).toHaveCount(0);
          await expect(main(page).getByText(/T8 gated follow-ups/)).toHaveCount(0);
-         await expect(main(page).getByText(CANARY).first()).toBeVisible();
-         expect((await exposures(page, await traffic.responses(), CANARY)).map((found) => found.channel)).toEqual(expect.arrayContaining(["HTML", "RSC", "DOM"]));
+         await expect(main(page).getByText(CANARY)).toHaveCount(0);
+         expect(await exposures(page, await traffic.responses(), CANARY)).toEqual([]);
       });
    });
 });

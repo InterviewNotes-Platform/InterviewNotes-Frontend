@@ -21,7 +21,7 @@ export interface StudyChapter {
 }
 
 /** Material whose home is the Practice workspace or its post-attempt review, not the worked-design Study reader. */
-const PRACTICE_ONLY = new Set(["hint", "follow_ups", "rubric_dimension", "common_mistakes"]);
+const PRACTICE_ONLY = new Set(["hint", "follow_ups", "rubric_dimension", "common_mistakes", "reference_design"]);
 
 const CANONICAL_POSITIONS = ["frame", "requirements", "design", "ml_reasoning", "evaluate_and_scale", "depth_and_trade_offs", "reference_solution", "self_review"] as const;
 
@@ -118,13 +118,10 @@ function designChapters(entry: CatalogSpineEntry, sections: readonly CatalogSect
    const entities = ofTypes(sections, ["core_entities"]);
    const interfaces = ofTypes(sections, ["interfaces"]);
    const lowRest = withoutTypes(sections, ["high_level_design", "core_entities", "interfaces"]);
-   const lowGroups = groups(
-      group("entities", "Core entities", entities),
-      group("interfaces", "Interfaces", interfaces),
-      group("additional", "Additional low-level design", lowRest)
-   );
+   const highGroups = groups(group("entities", "Core entities", entities), group("high-level", null, high));
+   const lowGroups = groups(group("interfaces", "Interfaces", interfaces), group("additional", "Additional low-level design", lowRest));
    return [
-      chapter("study-high-level-design", "High-level design", entry.position, withheld, groups(group("high-level", null, high))),
+      chapter("study-high-level-design", "High-level design", entry.position, withheld, highGroups),
       chapter("study-low-level-design", "Low-level design", entry.position, false, lowGroups),
    ].filter((result): result is StudyChapter => result !== null);
 }
@@ -151,14 +148,17 @@ function depthChapters(entry: CatalogSpineEntry, sections: readonly CatalogSecti
 }
 
 function referenceChapters(entry: CatalogSpineEntry, sections: readonly CatalogSection[]): StudyChapter[] {
-   const withheld = entry.withheld === true;
-   const reference = ofTypes(sections, ["reference_design"]);
    const alternatives = ofTypes(sections, ["alternative"]);
-   const rest = withoutTypes(sections, ["reference_design", "alternative"]);
-   return [
-      chapter("study-reference-design", "Reference design", entry.position, withheld, groups(group("reference", null, reference), group("additional", "Additional reference material", rest))),
-      chapter("study-alternatives", "Alternative approaches", entry.position, false, groups(group("alternatives", null, alternatives))),
-   ].filter((result): result is StudyChapter => result !== null);
+   const rest = withoutTypes(sections, ["alternative"]);
+   const entries = groups(group("alternatives", null, alternatives), group("additional", "Additional reference material", rest));
+   const result = chapter(
+      alternatives.length > 0 ? "study-alternatives" : "study-reference-material",
+      alternatives.length > 0 ? "Alternative approaches" : "Reference material",
+      entry.position,
+      entry.withheld === true,
+      entries
+   );
+   return result ? [result] : [];
 }
 
 function seniorityChapter(entry: CatalogSpineEntry, sections: readonly CatalogSection[]): StudyChapter[] {
@@ -199,9 +199,9 @@ function chaptersFor(entry: CatalogSpineEntry, sections: readonly CatalogSection
 
 /**
  * Composes the Level-0 worked-design Study reader. Position order is the backend spine's; inside a position only
- * type-determined groups are reordered, with authored order inside every group. Practice-only sections are not rendered
- * here: the separate Practice workspace owns hints, follow-ups and post-attempt review; reference and alternatives remain static
- * Study material. Unknown non-practice sections are kept rather than dropped. With no spine (an older backend), known types fall back to their
+ * type-determined groups are reordered, with authored order inside every group. Practice/review-only sections are not rendered
+ * here: the separate Practice workspace owns hints and follow-ups, and its post-attempt review owns reference, rubric and mistakes material;
+ * alternatives remain static Study comparison material. Unknown non-practice sections are kept rather than dropped. With no spine (an older backend), known types fall back to their
  * canonical positions; sections that cannot be placed appear as additional material.
  */
 export function composeStudyChapters(item: Pick<CatalogItem, "sections" | "spine">): StudyChapter[] {

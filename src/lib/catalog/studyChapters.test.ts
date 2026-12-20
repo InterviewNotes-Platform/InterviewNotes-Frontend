@@ -42,10 +42,12 @@ describe("composeStudyChapters", () => {
          ],
       });
       expect(result.map(({ id }) => id)).toEqual(["study-high-level-design", "study-low-level-design"]);
-      expect(sectionIds({ spine: spineOf("design"), sections: [section("hld-b", "high_level_design", "design"), section("hld-a", "high_level_design", "design")] }, "study-high-level-design")).toEqual([
+      expect(sectionIds({ spine: spineOf("design"), sections: [section("entities", "core_entities", "design"), section("hld-b", "high_level_design", "design"), section("hld-a", "high_level_design", "design")] }, "study-high-level-design")).toEqual([
+         "entities",
          "hld-b",
          "hld-a",
       ]);
+      expect(sectionIds({ spine: spineOf("design"), sections: [section("interfaces", "interfaces", "design")] }, "study-low-level-design")).toEqual(["interfaces"]);
    });
 
    it("groups deep dives before trade-offs inside their shared spine position", () => {
@@ -57,12 +59,13 @@ describe("composeStudyChapters", () => {
       ).toEqual(["study-deep-dives", "study-trade-offs"]);
    });
 
-   it("omits practice-owned material from the Study reader", () => {
+   it("omits practice-owned and post-attempt review material from the Study reader", () => {
       const result = composeStudyChapters({
          spine: spineOf("frame", "follow_ups", "reference_solution", "self_review"),
          sections: [
             section("hint", "hint", "frame"),
             section("follow", "follow_ups", "follow_ups"),
+            section("reference", "reference_design", "reference_solution"),
             section("rubric", "rubric_dimension", "self_review"),
             section("mistakes", "common_mistakes", "self_review"),
          ],
@@ -70,13 +73,12 @@ describe("composeStudyChapters", () => {
       expect(result).toEqual([]);
    });
 
-   it("keeps the reference design and alternatives as static Study material in spine order", () => {
+   it("keeps alternatives as static Study comparison material while the reference design stays in post-attempt review", () => {
       const input = {
          spine: spineOf("reference_solution"),
          sections: [section("alternative", "alternative", "reference_solution"), section("reference", "reference_design", "reference_solution")],
       };
-      expect(chapterIds(input)).toEqual(["study-reference-design", "study-alternatives"]);
-      expect(sectionIds(input, "study-reference-design")).toEqual(["reference"]);
+      expect(chapterIds(input)).toEqual(["study-alternatives"]);
       expect(sectionIds(input, "study-alternatives")).toEqual(["alternative"]);
    });
 
@@ -127,6 +129,6 @@ describe("composeStudyChapters", () => {
          chapterIds({
             sections: [section("reference", "reference_design"), section("trade", "trade_offs"), section("prompt", "prompt"), section("dive", "deep_dive")],
          })
-      ).toEqual(["study-problem", "study-deep-dives", "study-trade-offs", "study-reference-design"]);
+      ).toEqual(["study-problem", "study-deep-dives", "study-trade-offs"]);
    });
 });
