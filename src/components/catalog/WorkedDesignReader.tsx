@@ -22,7 +22,7 @@ import { linkDisplay } from "@/lib/catalog/linkDisplay";
 import { problemRelations, problemSectionHeading } from "@/lib/catalog/problem";
 import { targetedSeniorities } from "@/lib/catalog/practiceEntry";
 import { parseRequirementRows, type RequirementRow } from "@/lib/catalog/requirementRows";
-import { catalogHref } from "@/lib/catalog/routes";
+import { catalogHref, firstPartyPath } from "@/lib/catalog/routes";
 import { inlineMathSource, protectInlineMath } from "@/lib/perf/markdownTree";
 import { InlineMath } from "@/components/mdx/InlineMath";
 import { composeStudyChapters, type StudyChapter, type StudyGroup } from "@/lib/catalog/studyChapters";
@@ -99,10 +99,11 @@ function UntargetedSeniorities({ section }: { section: CatalogSection }) {
 const INLINE_LINK_STYLE = "text-primary underline underline-offset-4 decoration-primary/40 transition-micro hover:decoration-primary";
 
 /** An inline catalog/external link inside a requirement row: the same destinations as body markdown, without the lesson-only knowledge panel. */
-function RowLink({ node, href, children }: ComponentPropsWithoutRef<"a"> & ExtraProps) {
+function RowLink({ node, href, children, stayOnDeployment }: ComponentPropsWithoutRef<"a"> & ExtraProps & { stayOnDeployment: boolean }) {
    void node;
    if (!href) return <span>{children}</span>;
-   const internal = href.startsWith("ref:") ? catalogHref(href.slice(4)) : null;
+   // As in body markdown: a first-party absolute link stays on this deployment inside a preview.
+   const internal = href.startsWith("ref:") ? catalogHref(href.slice(4)) : stayOnDeployment ? firstPartyPath(href) : null;
    if (internal) {
       return (
          <Link href={internal} prefetch={false} className={INLINE_LINK_STYLE}>
@@ -142,7 +143,7 @@ function remarkInlineOnly(this: import("unified").Processor) {
 }
 
 /** A row's one line of text is inline Markdown: converted requirements carry inline code, links and emphasis (integrator correction on frontend#201). */
-function RowMarkdown({ text }: { text: string }) {
+function RowMarkdown({ text, stayOnDeployment }: { text: string; stayOnDeployment: boolean }) {
    return (
       <ReactMarkdown
          remarkPlugins={[remarkGfm, remarkInlineOnly]}
@@ -151,7 +152,7 @@ function RowMarkdown({ text }: { text: string }) {
                void node;
                return <>{children}</>;
             },
-            a: RowLink,
+            a: (props) => <RowLink {...props} stayOnDeployment={stayOnDeployment} />,
             code: RowCode,
          }}
          urlTransform={safeUrl}
@@ -163,7 +164,7 @@ function RowMarkdown({ text }: { text: string }) {
 }
 
 /** One structured requirement row (FE-3R §3 item 3): its ID and text. Served-by lines, concept links and highlight targets wait for the interaction-data contract. */
-function RequirementRows({ rows }: { rows: readonly RequirementRow[] }) {
+function RequirementRows({ rows, stayOnDeployment }: { rows: readonly RequirementRow[]; stayOnDeployment: boolean }) {
    return (
       <ul className="m-0 mt-2 list-none space-y-4 p-0">
          {rows.map((row) => (
@@ -171,9 +172,9 @@ function RequirementRows({ rows }: { rows: readonly RequirementRow[] }) {
                <span className="mt-0.5 shrink-0 rounded-sm border border-border bg-code-surface px-1.5 py-0.5 font-mono text-xs font-semibold text-muted-foreground">{row.id}</span>
                <p className="m-0 text-body text-pretty">
                   <strong className="font-semibold">
-                     <RowMarkdown text={row.title} />.
+                     <RowMarkdown text={row.title} stayOnDeployment={stayOnDeployment} />.
                   </strong>{" "}
-                  <RowMarkdown text={row.body} />
+                  <RowMarkdown text={row.body} stayOnDeployment={stayOnDeployment} />
                </p>
             </li>
          ))}
@@ -183,7 +184,7 @@ function RequirementRows({ rows }: { rows: readonly RequirementRow[] }) {
 
 function SectionBody({ section, stayOnDeployment, headingOffset }: { section: CatalogSection; stayOnDeployment: boolean; headingOffset: 2 | 3 | 4 }) {
    const rows = section.body.format === "markdown@1" && (section.type === "functional_requirements" || section.type === "non_functional_requirements") ? parseRequirementRows(section.body.text) : null;
-   if (rows) return <RequirementRows rows={rows} />;
+   if (rows) return <RequirementRows rows={rows} stayOnDeployment={stayOnDeployment} />;
    return (
       <>
          <CatalogBody body={section.body} stayOnDeployment={stayOnDeployment} reading={READING} headingOffset={headingOffset} />

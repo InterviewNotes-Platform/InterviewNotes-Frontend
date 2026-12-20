@@ -260,6 +260,18 @@ describe("the Level-0 worked-design Study reader", () => {
       expect(requirements.querySelector("blockquote")).toBeNull();
    });
 
+   it("keeps a first-party row link on the deployment in a preview, exactly as authored outside one", async () => {
+      const sections = [
+         section("prompt", "prompt", "Prompt", "frame"),
+         section("functional", "functional_requirements", "Functional requirements", "requirements", "1. **FR-1: score online.** Score [the production surface](https://interviewnotes.io/problems/rank#top)."),
+      ];
+      getCatalogItem.mockResolvedValue({ status: "ok", data: { ...PROBLEM, sections, spine: [stage("frame"), stage("requirements")] } });
+      vi.stubEnv("CATALOG_PREVIEW_TOKEN", "preview-secret");
+      await show();
+      const requirements = chapter("study-requirements");
+      expect(within(requirements).getByRole("link", { name: "the production surface" })).toHaveAttribute("href", "/problems/rank#top");
+   });
+
    it("keeps prose-shaped requirements in the ordinary markdown flow without row chrome, in the same columns", async () => {
       await show();
       const requirements = chapter("study-requirements");
