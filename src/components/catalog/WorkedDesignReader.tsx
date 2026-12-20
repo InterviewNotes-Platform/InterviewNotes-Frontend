@@ -1,5 +1,8 @@
-import type { ReactNode } from "react";
-import { CatalogBody } from "@/components/catalog/CatalogBody";
+import { Children, type ComponentPropsWithoutRef, type ReactNode } from "react";
+import Link from "next/link";
+import ReactMarkdown, { type ExtraProps } from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { CatalogBody, safeUrl } from "@/components/catalog/CatalogBody";
 import { parseBlocks, untargetedSeniorities } from "@/components/catalog/blocks";
 import { CurriculumNavigation } from "@/components/catalog/ItemNavigation";
 import { RelationGroup } from "@/components/catalog/LessonRelated";
@@ -19,6 +22,9 @@ import { linkDisplay } from "@/lib/catalog/linkDisplay";
 import { problemRelations, problemSectionHeading } from "@/lib/catalog/problem";
 import { targetedSeniorities } from "@/lib/catalog/practiceEntry";
 import { parseRequirementRows, type RequirementRow } from "@/lib/catalog/requirementRows";
+import { catalogHref } from "@/lib/catalog/routes";
+import { inlineMathSource, sharedParse } from "@/lib/perf/markdownTree";
+import { InlineMath } from "@/components/mdx/InlineMath";
 import { composeStudyChapters, type StudyChapter, type StudyGroup } from "@/lib/catalog/studyChapters";
 import type { CatalogItem, CatalogSection } from "@/lib/catalog/types";
 import { practiceEnabled } from "@/lib/practice-flag";
@@ -90,6 +96,58 @@ function UntargetedSeniorities({ section }: { section: CatalogSection }) {
    ));
 }
 
+const INLINE_LINK_STYLE = "text-primary underline underline-offset-4 decoration-primary/40 transition-micro hover:decoration-primary";
+
+/** An inline catalog/external link inside a requirement row: the same destinations as body markdown, without the lesson-only knowledge panel. */
+function RowLink({ node, href, children }: ComponentPropsWithoutRef<"a"> & ExtraProps) {
+   void node;
+   if (!href) return <span>{children}</span>;
+   const internal = href.startsWith("ref:") ? catalogHref(href.slice(4)) : null;
+   if (internal) {
+      return (
+         <Link href={internal} prefetch={false} className={INLINE_LINK_STYLE}>
+            {children}
+         </Link>
+      );
+   }
+   if (href.startsWith("#")) return <a href={href} className={INLINE_LINK_STYLE}>{children}</a>;
+   return <a href={href} className={INLINE_LINK_STYLE} target="_blank" rel="noopener noreferrer">{children}</a>;
+}
+
+/** Inline code inside a requirement row, with the same inline-math convention as body markdown. */
+function RowCode({ node, className, children, ...props }: ComponentPropsWithoutRef<"code"> & ExtraProps) {
+   void node;
+   const text = Children.toArray(children).join("");
+   const math = inlineMathSource(text);
+   if (!className && math !== null) return <InlineMath source={math} />;
+   return (
+      <code className={className ?? "rounded-sm bg-code-surface px-1.5 py-0.5 font-mono text-[0.875em]"} {...props}>
+         {children}
+      </code>
+   );
+}
+
+/** A row's one line of text is inline Markdown: converted requirements carry inline code, links and emphasis (integrator correction on frontend#201). */
+function RowMarkdown({ text }: { text: string }) {
+   return (
+      <ReactMarkdown
+         remarkPlugins={[remarkGfm, sharedParse]}
+         components={{
+            p: ({ node, children }) => {
+               void node;
+               return <>{children}</>;
+            },
+            a: RowLink,
+            code: RowCode,
+         }}
+         urlTransform={safeUrl}
+         skipHtml
+      >
+         {text}
+      </ReactMarkdown>
+   );
+}
+
 /** One structured requirement row (FE-3R §3 item 3): its ID and text. Served-by lines, concept links and highlight targets wait for the interaction-data contract. */
 function RequirementRows({ rows }: { rows: readonly RequirementRow[] }) {
    return (
@@ -98,7 +156,10 @@ function RequirementRows({ rows }: { rows: readonly RequirementRow[] }) {
             <li key={row.id} className="flex items-start gap-3">
                <span className="mt-0.5 shrink-0 rounded-sm border border-border bg-code-surface px-1.5 py-0.5 font-mono text-xs font-semibold text-muted-foreground">{row.id}</span>
                <p className="m-0 text-body text-pretty">
-                  <strong className="font-semibold">{row.title}.</strong> {row.body}
+                  <strong className="font-semibold">
+                     <RowMarkdown text={row.title} />.
+                  </strong>{" "}
+                  <RowMarkdown text={row.body} />
                </p>
             </li>
          ))}

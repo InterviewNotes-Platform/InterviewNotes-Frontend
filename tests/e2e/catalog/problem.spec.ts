@@ -324,6 +324,8 @@ test.describe("the legacy no-spine frame of a Problem", () => {
       await expect(requirements.getByText("NFR-LAT", { exact: true })).toBeVisible();
       await expect(requirements.getByText(/T8 functional marker\./)).toBeVisible();
       await expect(requirements.getByText(/T8 non-functional marker\./)).toBeVisible();
+      await expect(requirements.locator("code").filter({ hasText: "candidate list" })).toBeVisible();
+      await expect(requirements, "inline markdown never shows its source characters").not.toContainText("`");
       const functional = requirements.getByRole("heading", { name: "Functional requirements", exact: true });
       const nonFunctional = requirements.getByRole("heading", { name: "Non-functional requirements", exact: true });
       const [frBox, nfrBox] = [await functional.boundingBox(), await nonFunctional.boundingBox()];
