@@ -246,83 +246,101 @@
 }
 
 /*
- * Track colour families (FE-3 §3): put `data-track` on the nearest wrapper and read only the three generic names.
- * Ink is for text and icons, mark for bars and dots that also have text, tint for surfaces. Gold is never a family.
+ * Track colour families (FE-3 §3): put `data-track` on the nearest wrapper and read only the generic names.
+ * Ink is for text and icons, mark for bars and dots that also have text, tint for surfaces and on for text on a mark. Gold is never a family.
  */
 [data-track="neutral"] {
   --track-ink: var(--foreground);
   --track-mark: var(--muted-foreground);
   --track-tint: var(--surface);
+  --track-on: #ffffff;
 }
 [data-track="violet"] {
   --track-ink: #5b45a8;
   --track-mark: #8a74d6;
   --track-tint: #eeeaf8;
+  --track-on: #1c1915;
 }
 [data-track="teal"] {
   --track-ink: #0b6b63;
   --track-mark: #2aa198;
   --track-tint: #e1f2ef;
+  --track-on: #1c1915;
 }
 [data-track="coral"] {
   --track-ink: #a5432a;
   --track-mark: #e0754f;
   --track-tint: #fbe8e1;
+  --track-on: #1c1915;
 }
 [data-track="green"] {
   --track-ink: #256a3c;
   --track-mark: #3fae68;
   --track-tint: #e2f3e8;
+  --track-on: #1c1915;
 }
 [data-track="blue"] {
   --track-ink: #2c5aa8;
   --track-mark: #5b8ae0;
   --track-tint: #e4ecfa;
+  --track-on: #1c1915;
 }
 [data-track="olive"] {
   --track-ink: #5f6716;
   --track-mark: #9aa33a;
   --track-tint: #eef0d9;
+  --track-on: #1c1915;
 }
 [data-track="rose"] {
   --track-ink: #a03564;
   --track-mark: #d9679a;
   --track-tint: #f8e4ee;
+  --track-on: #1c1915;
 }
 .dark [data-track="violet"] {
   --track-ink: #b8a8ef;
   --track-mark: #8f7ad9;
   --track-tint: #2a2238;
+  --track-on: #12100d;
 }
 .dark [data-track="teal"] {
   --track-ink: #7fd3c8;
   --track-mark: #2aa198;
   --track-tint: #15302c;
+  --track-on: #12100d;
 }
 .dark [data-track="coral"] {
   --track-ink: #f2a58a;
   --track-mark: #e0754f;
   --track-tint: #3a211a;
+  --track-on: #12100d;
 }
 .dark [data-track="green"] {
   --track-ink: #93dcab;
   --track-mark: #3fae68;
   --track-tint: #16301f;
+  --track-on: #12100d;
 }
 .dark [data-track="blue"] {
   --track-ink: #9cbcf5;
   --track-mark: #5b8ae0;
   --track-tint: #1b2638;
+  --track-on: #12100d;
 }
 .dark [data-track="olive"] {
   --track-ink: #cdd27a;
   --track-mark: #9aa33a;
   --track-tint: #2a2c15;
+  --track-on: #12100d;
 }
 .dark [data-track="rose"] {
   --track-ink: #f0a3c6;
   --track-mark: #d9679a;
   --track-tint: #35192a;
+  --track-on: #12100d;
+}
+.dark [data-track="neutral"] {
+  --track-on: #12100d;
 }
 
 /*
