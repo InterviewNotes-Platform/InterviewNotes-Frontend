@@ -68,6 +68,7 @@ describe("catalog browser/Git boundary", () => {
          "lib/catalog/requirementRows.ts",
          "lib/catalog/roles.ts",
          "lib/catalog/routes.ts",
+         "lib/catalog/scopeGroups.ts",
          "lib/catalog/studyChapters.ts",
          "lib/catalog/summaries.ts",
          "lib/catalog/topics.ts",
