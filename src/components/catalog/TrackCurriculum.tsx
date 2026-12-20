@@ -1,4 +1,4 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Map } from "lucide-react";
 import { Fragment } from "react";
 import { PendingLink } from "@/components/navigation/PendingLink";
 import { DesignJumpCount, DesignModuleProgress, DesignPath } from "@/components/track/DesignCard";
@@ -8,7 +8,7 @@ import { TrackProgressCard } from "@/components/track/TrackProgressCard";
 import { Button } from "@/components/ui/button";
 import { isLevelChoiceTrack } from "@/lib/catalog/levelChoice";
 import { isDesignFirstTrackSlug, isWorkedDesignEntry } from "@/lib/catalog/designFirst";
-import { moduleFragmentId, moduleHref } from "@/lib/catalog/moduleLocation";
+import { moduleFragmentId, moduleHref, trackMapHref } from "@/lib/catalog/moduleLocation";
 import type { Curriculum, PlacedEntry } from "@/lib/catalog/track";
 import type { CatalogTrack } from "@/lib/catalog/types";
 import { PremiumMark } from "./EntryRow";
@@ -148,6 +148,7 @@ export function TrackHeader({ track, curriculum, summaries }: { track: CatalogTr
    const useDesignProgress = designFirst && designSteps.length > 0;
    const progressSteps = useDesignProgress ? designSteps : steps;
    const startStep = useDesignProgress ? designSteps[0] : start;
+   const mapHref = useDesignProgress ? trackMapHref(track) : null;
    const empty = steps.length === 0;
    return (
       <>
@@ -168,13 +169,23 @@ export function TrackHeader({ track, curriculum, summaries }: { track: CatalogTr
                ) : null}
             </div>
             {!choose && startStep ? (
-               <TrackProgressCard
-                  steps={progressSteps.map(({ entry, href }) => ({ id: entry.id, href, title: entry.title }))}
-                  unit={useDesignProgress ? "design" : "step"}
-                  completedVerb={useDesignProgress ? "studied" : undefined}
-               >
-                  <StartCard {...startStep} />
-               </TrackProgressCard>
+               <div className="flex w-full shrink-0 flex-col gap-3 lg:w-72">
+                  <TrackProgressCard
+                     steps={progressSteps.map(({ entry, href }) => ({ id: entry.id, href, title: entry.title }))}
+                     unit={useDesignProgress ? "design" : "step"}
+                     completedVerb={useDesignProgress ? "studied" : undefined}
+                  >
+                     <StartCard {...startStep} />
+                  </TrackProgressCard>
+                  {mapHref ? (
+                     <Button asChild variant="outline" size="sm" className="min-h-11 w-fit bg-background/80">
+                        <PendingLink href={mapHref}>
+                           <Map aria-hidden="true" />
+                           Curriculum map
+                        </PendingLink>
+                     </Button>
+                  ) : null}
+               </div>
             ) : null}
          </header>
          {designFirst && !choose ? <SubdomainJumpLinks curriculum={curriculum} /> : null}
