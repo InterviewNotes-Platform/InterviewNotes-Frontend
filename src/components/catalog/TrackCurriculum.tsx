@@ -94,9 +94,14 @@ function SubdomainJumpLinks({ curriculum }: { curriculum: Curriculum }) {
                      href={`#${id}`}
                      className="inline-flex min-h-9 items-center rounded-full border border-border bg-background px-3 text-supporting font-medium text-foreground transition-micro -outline-offset-2 hover:border-[var(--track-mark)] hover:text-[var(--track-ink)]"
                   >
-                     <span className="mr-1.5 text-xs font-bold text-[var(--track-ink)]">{number}</span>
+                     <span className="mr-1.5 text-xs font-bold text-[var(--track-ink)]">{number}</span>{" "}
                      {title}
-                     {designs.length ? <DesignJumpCount ids={designs} /> : null}
+                     {designs.length ? (
+                        <>
+                           {" "}
+                           <DesignJumpCount ids={designs} />
+                        </>
+                     ) : null}
                   </a>
                </li>
             ))}

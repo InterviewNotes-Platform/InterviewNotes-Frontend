@@ -125,8 +125,13 @@ export function DesignJumpCount({ ids }: { ids: readonly string[] }) {
    const progress = useStepProgress(ids);
    if (!progress) return null;
    return (
-      <span className="ml-1.5 rounded-full bg-[var(--track-tint)] px-1.5 text-xs font-semibold text-[var(--track-ink)] tabular-nums">
-         {progress.done}/{progress.total}
-      </span>
+      <>
+         <span className="sr-only">
+            {progress.done} of {progress.total} {progress.total === 1 ? "design" : "designs"} complete
+         </span>
+         <span aria-hidden="true" className="ml-1.5 rounded-full bg-[var(--track-tint)] px-1.5 text-xs font-semibold text-[var(--track-ink)] tabular-nums">
+            {progress.done}/{progress.total}
+         </span>
+      </>
    );
 }

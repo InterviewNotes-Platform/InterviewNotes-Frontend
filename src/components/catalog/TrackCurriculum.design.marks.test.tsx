@@ -67,7 +67,9 @@ describe("design path completion", () => {
    it("counts only worked designs in the jump chip and subdomain progress", async () => {
       await setup(["problem.first", "lesson.support"]);
       await waitFor(() => expect(screen.getByText("1 of 2 designs")).toBeInTheDocument());
-      expect(screen.getByRole("navigation", { name: "Jump to a subdomain" }).textContent).toContain("1/2");
+      const jump = screen.getByRole("navigation", { name: "Jump to a subdomain" });
+      const chip = within(jump).getByRole("link", { name: /Part retrieval 1 of 2 designs complete/ });
+      expect(chip.textContent).toContain("1/2");
       expect(screen.getByRole("progressbar", { name: "Subdomain design progress" })).toHaveAttribute("aria-valuetext", "1 of 2 designs completed");
    });
 
