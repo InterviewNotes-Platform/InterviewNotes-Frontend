@@ -3,7 +3,18 @@ import { cleanup, configure } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 import { forgetCompletions } from "@/components/track/completionCache";
 
-afterEach(cleanup);
+// Radix FocusScope (and similar libraries) schedule their unmount work on a zero-delay timer rather than running it
+// inside the unmount itself. Plain `afterEach(cleanup)` can therefore end the last test of a file with that timer
+// still pending: it then fires after the jsdom environment is torn down, where dispatching its CustomEvent throws
+// outside any test and fails the whole run. Draining one macrotask after every cleanup lets the timer fire while
+// the environment is still alive; the timer is scheduled during the unmount above, so it is always ahead of ours.
+afterEach(async () => {
+   cleanup();
+   // A test that leaves fake timers installed would make the drain itself a fake timer that never fires, so restore
+   // real timers first. Unmount work scheduled under fake timers is discarded with the environment and cannot race.
+   vi.useRealTimers();
+   await new Promise((resolve) => setTimeout(resolve, 0));
+});
 // The completion cache is module memory for the tab; a test is its own tab.
 afterEach(forgetCompletions);
 
