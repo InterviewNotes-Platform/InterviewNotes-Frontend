@@ -317,6 +317,50 @@ test.describe("the legacy no-spine frame of a Problem", () => {
       await expect(disclosure(page, "reference")).not.toHaveAttribute("open");
    });
 
+   test("lays out row-shaped functional and non-functional requirements side by side at desktop width, each row carrying its id", async ({ page }) => {
+      await page.goto(rich);
+      const requirements = chapter(page, "study-requirements");
+      await expect(requirements.getByText("FR-1", { exact: true })).toBeVisible();
+      await expect(requirements.getByText("NFR-LAT", { exact: true })).toBeVisible();
+      await expect(requirements.getByText(/T8 functional marker\./)).toBeVisible();
+      await expect(requirements.getByText(/T8 non-functional marker\./)).toBeVisible();
+      const functional = requirements.getByRole("heading", { name: "Functional requirements", exact: true });
+      const nonFunctional = requirements.getByRole("heading", { name: "Non-functional requirements", exact: true });
+      const [frBox, nfrBox] = [await functional.boundingBox(), await nonFunctional.boundingBox()];
+      expect(Math.abs(frBox!.y - nfrBox!.y), "the two requirement groups share one row at 1440 px").toBeLessThan(8);
+      expect(nfrBox!.x, "non-functional sits to the right of functional").toBeGreaterThan(frBox!.x + frBox!.width);
+      expect(await overflows(page)).toBe(false);
+   });
+
+   test("stacks the requirement columns below desktop width", async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(rich);
+      const requirements = chapter(page, "study-requirements");
+      const functional = requirements.getByRole("heading", { name: "Functional requirements", exact: true });
+      const nonFunctional = requirements.getByRole("heading", { name: "Non-functional requirements", exact: true });
+      const [frBox, nfrBox] = [await functional.boundingBox(), await nonFunctional.boundingBox()];
+      expect(nfrBox!.y, "non-functional stacks below functional at 390 px").toBeGreaterThan(frBox!.y + 20);
+      expect(await overflows(page)).toBe(false);
+   });
+
+   for (const scheme of ["light", "dark"] as const) {
+      for (const width of [390, 768, 1440]) {
+         test(`FE-3R requirements presentation is readable in ${scheme} at ${width}`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await page.emulateMedia({ colorScheme: scheme });
+            await page.goto(rich);
+            const requirements = chapter(page, "study-requirements");
+            await requirements.scrollIntoViewIfNeeded();
+            await expect(requirements.getByText("FR-1", { exact: true })).toBeVisible();
+            await expect(requirements.getByText("NFR-LAT", { exact: true })).toBeVisible();
+            const rows = await requirements.locator("ul li").count();
+            expect(rows, "the structured requirement rows render").toBeGreaterThanOrEqual(4);
+            expect(await overflows(page)).toBe(false);
+            await requirements.screenshot({ path: `test-results/requirements-${scheme}-${width}.png` });
+         });
+      }
+   }
+
    test("renders its callouts as notes, its tables, its code and its diagram", async ({ page }) => {
       await page.goto(rich);
       await expect(main(page).locator("[data-callout]")).toHaveCount(2);

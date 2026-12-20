@@ -233,6 +233,34 @@ describe("the Level-0 worked-design Study reader", () => {
       expect(screen.getAllByText(/Open the reference when you're ready\./)).toHaveLength(1);
    });
 
+   it("lays out row-shaped functional and non-functional requirements side by side, each row carrying its id", async () => {
+      const sections = [
+         section("prompt", "prompt", "Prompt", "frame"),
+         section("functional", "functional_requirements", "Functional requirements", "requirements", "1. **FR-1: score online.** Score every eligible ad.\n2. **FR-2: emit calibrated probabilities.** Produce probabilities."),
+         section("nonfunctional", "non_functional_requirements", "Non-functional requirements", "requirements", "- **NFR-LAT: serving latency.** Finish within the budget."),
+      ];
+      getCatalogItem.mockResolvedValue({ status: "ok", data: { ...PROBLEM, sections, spine: [stage("frame"), stage("requirements")] } });
+      await show();
+      const requirements = chapter("study-requirements");
+      const columns = requirements.querySelector('[class*="min-[1180px]:grid"]');
+      expect(columns).not.toBeNull();
+      expect(columns!.textContent).toContain("Functional requirements");
+      expect(columns!.textContent).toContain("Non-functional requirements");
+      expect(within(requirements).getByText("FR-1")).toBeInTheDocument();
+      expect(within(requirements).getByText("NFR-LAT")).toBeInTheDocument();
+      expect(within(requirements).getByText(/Score every eligible ad\./)).toBeInTheDocument();
+      // The id is lifted out of the row text: it appears once, in its chip.
+      expect(within(requirements).getAllByText("FR-1")).toHaveLength(1);
+   });
+
+   it("keeps prose-shaped requirements in the ordinary markdown flow without row chrome, in the same columns", async () => {
+      await show();
+      const requirements = chapter("study-requirements");
+      expect(within(requirements).queryByText(/^FR-/)).toBeNull();
+      expect(requirements.querySelectorAll(".font-mono")).toHaveLength(0);
+      expect(requirements.textContent).toContain("Text of requirements.");
+   });
+
    it("offers the section links in one sticky reader bar, using native fragment links and no sideways page scroll", async () => {
       await show();
       const nav = main().getByRole("navigation", { name: "Worked design sections" });

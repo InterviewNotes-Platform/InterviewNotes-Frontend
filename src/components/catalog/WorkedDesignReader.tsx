@@ -18,6 +18,7 @@ import { BRANCHES_LABEL, DIMENSION_LABEL, WITHHELD_NOTE, untargetedLine } from "
 import { linkDisplay } from "@/lib/catalog/linkDisplay";
 import { problemRelations, problemSectionHeading } from "@/lib/catalog/problem";
 import { targetedSeniorities } from "@/lib/catalog/practiceEntry";
+import { parseRequirementRows, type RequirementRow } from "@/lib/catalog/requirementRows";
 import { composeStudyChapters, type StudyChapter, type StudyGroup } from "@/lib/catalog/studyChapters";
 import type { CatalogItem, CatalogSection } from "@/lib/catalog/types";
 import { practiceEnabled } from "@/lib/practice-flag";
@@ -89,7 +90,25 @@ function UntargetedSeniorities({ section }: { section: CatalogSection }) {
    ));
 }
 
+/** One structured requirement row (FE-3R §3 item 3): its ID and text. Served-by lines, concept links and highlight targets wait for the interaction-data contract. */
+function RequirementRows({ rows }: { rows: readonly RequirementRow[] }) {
+   return (
+      <ul className="m-0 mt-2 list-none space-y-4 p-0">
+         {rows.map((row) => (
+            <li key={row.id} className="flex items-start gap-3">
+               <span className="mt-0.5 shrink-0 rounded-sm border border-border bg-code-surface px-1.5 py-0.5 font-mono text-xs font-semibold text-muted-foreground">{row.id}</span>
+               <p className="m-0 text-body text-pretty">
+                  <strong className="font-semibold">{row.title}.</strong> {row.body}
+               </p>
+            </li>
+         ))}
+      </ul>
+   );
+}
+
 function SectionBody({ section, stayOnDeployment, headingOffset }: { section: CatalogSection; stayOnDeployment: boolean; headingOffset: 2 | 3 | 4 }) {
+   const rows = section.body.format === "markdown@1" && (section.type === "functional_requirements" || section.type === "non_functional_requirements") ? parseRequirementRows(section.body.text) : null;
+   if (rows) return <RequirementRows rows={rows} />;
    return (
       <>
          <CatalogBody body={section.body} stayOnDeployment={stayOnDeployment} reading={READING} headingOffset={headingOffset} />
@@ -115,9 +134,9 @@ function SectionHeading({ text, level }: { text: string | null; level: 3 | 4 }) 
    );
 }
 
-function OpenGroup({ chapter, group, stayOnDeployment, released }: { chapter: StudyChapter; group: StudyGroup; stayOnDeployment: boolean; released: readonly CatalogSection[] }) {
+function OpenGroup({ chapter, group, stayOnDeployment, released, spaced = true }: { chapter: StudyChapter; group: StudyGroup; stayOnDeployment: boolean; released: readonly CatalogSection[]; spaced?: boolean }) {
    return (
-      <div className="mt-8 first:mt-0">
+      <div className={spaced ? "mt-8 first:mt-0" : undefined}>
          {group.title ? <h3 className="m-0 mb-4 text-subsection text-balance">{group.title}</h3> : null}
          {group.sections.map((section) => {
             const text = visibleHeadingText(section, chapter, group);
@@ -164,6 +183,9 @@ function DisclosureGroup({ group, stayOnDeployment, released }: { group: StudyGr
 
 function Chapter({ chapter, index, stayOnDeployment, released }: { chapter: StudyChapter; index: number; stayOnDeployment: boolean; released: readonly CatalogSection[] }) {
    const heading = `${chapter.id}-heading`;
+   const functional = chapter.groups.find((group) => group.key === "functional" && group.presentation === "sections" && group.sections.length > 0);
+   const nonFunctional = chapter.groups.find((group) => group.key === "non-functional" && group.presentation === "sections" && group.sections.length > 0);
+   const requirementsPair = functional && nonFunctional ? ([functional, nonFunctional] as const) : null;
    return (
       <section id={chapter.id} aria-labelledby={heading} className="mt-16 scroll-mt-48 first:mt-0">
          <p className={EYEBROW}>Section {index}</p>
@@ -176,23 +198,37 @@ function Chapter({ chapter, index, stayOnDeployment, released }: { chapter: Stud
             </p>
          ) : null}
          <div className="mt-8">
-            {chapter.groups.map((group) =>
-               group.presentation === "hints" ? (
-                  // A stage-level sequence's chapter reads open in Study, or its target is withheld: never point to a closed reference.
-                  <StudyHints
-                     key={group.key}
-                     hints={group.sections}
-                     where={chapter.title}
-                     reference={false}
-                     explain={group.explain}
-                     stayOnDeployment={stayOnDeployment}
-                  />
-               ) : group.presentation === "disclosures" ? (
-                  <DisclosureGroup key={group.key} group={group} stayOnDeployment={stayOnDeployment} released={released} />
-               ) : (
-                  <OpenGroup key={group.key} chapter={chapter} group={group} stayOnDeployment={stayOnDeployment} released={released} />
-               )
-            )}
+            {chapter.groups.flatMap((group) => {
+               if (group.key === "non-functional" && requirementsPair) return [];
+               if (group.key === "functional" && requirementsPair) {
+                  // FE-3R §3 item 3: functional and non-functional sit side by side from 1180 px, stacked below it.
+                  return [
+                     <div key="requirements-columns" className="mt-8 first:mt-0 min-[1180px]:grid min-[1180px]:grid-cols-2 min-[1180px]:gap-x-10">
+                        <OpenGroup chapter={chapter} group={requirementsPair[0]} stayOnDeployment={stayOnDeployment} released={released} spaced={false} />
+                        <div className="mt-8 min-[1180px]:mt-0">
+                           <OpenGroup chapter={chapter} group={requirementsPair[1]} stayOnDeployment={stayOnDeployment} released={released} spaced={false} />
+                        </div>
+                     </div>,
+                  ];
+               }
+               return [
+                  group.presentation === "hints" ? (
+                     // A stage-level sequence's chapter reads open in Study, or its target is withheld: never point to a closed reference.
+                     <StudyHints
+                        key={group.key}
+                        hints={group.sections}
+                        where={chapter.title}
+                        reference={false}
+                        explain={group.explain}
+                        stayOnDeployment={stayOnDeployment}
+                     />
+                  ) : group.presentation === "disclosures" ? (
+                     <DisclosureGroup key={group.key} group={group} stayOnDeployment={stayOnDeployment} released={released} />
+                  ) : (
+                     <OpenGroup key={group.key} chapter={chapter} group={group} stayOnDeployment={stayOnDeployment} released={released} />
+                  ),
+               ];
+            })}
          </div>
       </section>
    );
