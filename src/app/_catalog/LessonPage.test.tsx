@@ -609,17 +609,17 @@ describe("other item pages keep their own contract", () => {
       await show(item.slug, type);
    };
 
-   it("a problem page has its own Practice breadcrumb and phases, and no Lesson breadcrumb, contents or Practice transition", async () => {
+   it("a problem page has its own Design breadcrumb and worked-design chrome, and no Lesson breadcrumb, contents or Practice transition", async () => {
       await open("problem", { ...KNOWLEDGE, ...meta("problem.rag"), category: "system_design" });
 
-      expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent("Practice");
+      expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent("Design");
       expect(screen.getByRole("navigation", { name: "Breadcrumb" })).not.toHaveTextContent("Learn");
       expect(screen.queryByRole("navigation", { name: "Track context" })).not.toBeInTheDocument();
       expect(screen.queryByRole("region", { name: "Related content" })).not.toBeInTheDocument();
       expect(screen.queryByRole("navigation", { name: "In this lesson" })).not.toBeInTheDocument();
       expect(screen.queryByRole("heading", { name: "Practice" })).not.toBeInTheDocument();
       expect(screen.getByRole("link", { name: "Lesson" })).not.toHaveAttribute("data-reference");
-      expect(document.querySelector("section#definition")!.querySelectorAll("[id], [tabindex]")).toHaveLength(0);
+      expect(document.querySelector("#definition")!.querySelectorAll("[id], [tabindex]")).toHaveLength(0);
    });
 
    it("a knowledge page has its own Knowledge breadcrumb and no Lesson or Track chrome, Practice transition or reading mode", async () => {
@@ -630,7 +630,7 @@ describe("other item pages keep their own contract", () => {
       expect(screen.queryByRole("region", { name: "Related content" })).not.toBeInTheDocument();
       expect(screen.queryByRole("heading", { name: "Practice" })).not.toBeInTheDocument();
       expect(screen.getByRole("link", { name: "Lesson" })).not.toHaveAttribute("data-reference");
-      expect(document.querySelector("section#definition")!.querySelectorAll("[id], [tabindex]")).toHaveLength(0);
+      expect(document.querySelector("#definition")!.querySelectorAll("[id], [tabindex]")).toHaveLength(0);
    });
 });
 

@@ -1,0 +1,132 @@
+import { describe, expect, it } from "vitest";
+import { composeStudyChapters } from "./studyChapters";
+import type { CatalogSection, CatalogSpineEntry } from "./types";
+
+const entry = (position: string, withheld: boolean | null = false): CatalogSpineEntry => ({
+   position,
+   kind: position === "reference_solution" || position === "self_review" ? "review_surface" : "interview_stage",
+   withheld: position === "reference_solution" || position === "self_review" ? null : withheld,
+});
+const spineOf = (...positions: string[]) => positions.map((position) => entry(position));
+const section = (id: string, type: string, spine_position?: string | null): CatalogSection => ({
+   id,
+   type,
+   title: null,
+   body: { format: "markdown@1", text: id },
+   ...(spine_position === undefined ? {} : { spine_position }),
+});
+const chapterIds = (input: Parameters<typeof composeStudyChapters>[0]) => composeStudyChapters(input).map(({ id }) => id);
+const sectionIds = (input: Parameters<typeof composeStudyChapters>[0], chapterId: string) =>
+   composeStudyChapters(input)
+      .find(({ id }) => id === chapterId)
+      ?.groups.flatMap(({ sections }) => sections.map(({ id }) => id));
+
+describe("composeStudyChapters", () => {
+   it("keeps the backend spine order between positions", () => {
+      expect(
+         chapterIds({
+            spine: spineOf("requirements", "frame"),
+            sections: [section("fr", "functional_requirements", "requirements"), section("prompt", "prompt", "frame")],
+         })
+      ).toEqual(["study-requirements", "study-problem"]);
+   });
+
+   it("groups high-level before low-level material inside design while keeping authored order inside a type", () => {
+      const result = composeStudyChapters({
+         spine: spineOf("design"),
+         sections: [
+            section("entities", "core_entities", "design"),
+            section("hld-b", "high_level_design", "design"),
+            section("interfaces", "interfaces", "design"),
+            section("hld-a", "high_level_design", "design"),
+         ],
+      });
+      expect(result.map(({ id }) => id)).toEqual(["study-high-level-design", "study-low-level-design"]);
+      expect(sectionIds({ spine: spineOf("design"), sections: [section("hld-b", "high_level_design", "design"), section("hld-a", "high_level_design", "design")] }, "study-high-level-design")).toEqual([
+         "hld-b",
+         "hld-a",
+      ]);
+   });
+
+   it("groups deep dives before trade-offs inside their shared spine position", () => {
+      expect(
+         chapterIds({
+            spine: spineOf("depth_and_trade_offs"),
+            sections: [section("trade", "trade_offs", "depth_and_trade_offs"), section("dive", "deep_dive", "depth_and_trade_offs")],
+         })
+      ).toEqual(["study-deep-dives", "study-trade-offs"]);
+   });
+
+   it("omits practice-owned material from the Study reader", () => {
+      const result = composeStudyChapters({
+         spine: spineOf("frame", "follow_ups", "reference_solution", "self_review"),
+         sections: [
+            section("hint", "hint", "frame"),
+            section("follow", "follow_ups", "follow_ups"),
+            section("rubric", "rubric_dimension", "self_review"),
+            section("mistakes", "common_mistakes", "self_review"),
+         ],
+      });
+      expect(result).toEqual([]);
+   });
+
+   it("keeps the reference design and alternatives as static Study material in spine order", () => {
+      const input = {
+         spine: spineOf("reference_solution"),
+         sections: [section("alternative", "alternative", "reference_solution"), section("reference", "reference_design", "reference_solution")],
+      };
+      expect(chapterIds(input)).toEqual(["study-reference-design", "study-alternatives"]);
+      expect(sectionIds(input, "study-reference-design")).toEqual(["reference"]);
+      expect(sectionIds(input, "study-alternatives")).toEqual(["alternative"]);
+   });
+
+   it("keeps seniority expectations but not the practice review material beside them", () => {
+      expect(
+         chapterIds({
+            spine: spineOf("self_review"),
+            sections: [section("levels", "level_expectations", "self_review"), section("rubric", "rubric_dimension", "self_review")],
+         })
+      ).toEqual(["study-seniority"]);
+      expect(
+         sectionIds(
+            {
+               spine: spineOf("self_review"),
+               sections: [section("levels", "level_expectations", "self_review"), section("rubric", "rubric_dimension", "self_review")],
+            },
+            "study-seniority"
+         )
+      ).toEqual(["levels"]);
+   });
+
+   it("keeps a withheld interview position visible without inventing which chapter is locked", () => {
+      const result = composeStudyChapters({ spine: [entry("design", true)], sections: [] });
+      expect(result).toHaveLength(1);
+      expect(result[0]).toMatchObject({ id: "study-design", title: "Design", withheld: true, groups: [] });
+   });
+
+   it("keeps unknown non-practice sections instead of dropping them", () => {
+      const result = composeStudyChapters({
+         spine: spineOf("design"),
+         sections: [section("future", "p4_future_unit", "design")],
+      });
+      expect(result.map(({ id }) => id)).toEqual(["study-low-level-design"]);
+      expect(sectionIds({ spine: spineOf("design"), sections: [section("future", "p4_future_unit", "design")] }, "study-low-level-design")).toEqual(["future"]);
+   });
+
+   it("puts unplaceable non-practice sections in additional material", () => {
+      expect(
+         chapterIds({
+            spine: spineOf("frame"),
+            sections: [section("loose", "prompt", "design")],
+         })
+      ).toEqual(["study-additional-material"]);
+   });
+
+   it("uses canonical type positions only as a legacy no-spine fallback", () => {
+      expect(
+         chapterIds({
+            sections: [section("reference", "reference_design"), section("trade", "trade_offs"), section("prompt", "prompt"), section("dive", "deep_dive")],
+         })
+      ).toEqual(["study-problem", "study-deep-dives", "study-trade-offs", "study-reference-design"]);
+   });
+});
