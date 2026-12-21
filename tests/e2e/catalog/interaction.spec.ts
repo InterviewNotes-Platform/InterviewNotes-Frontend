@@ -98,10 +98,11 @@ test.describe("interaction renderer R2", () => {
       await expect(page.getByText("Step 1 of 2", { exact: true })).toBeVisible();
       await expect(page.getByText("Synthetic request admitted", { exact: true })).toBeVisible();
       // The step state override is labelled in text, never color alone.
-      await expect(page.getByText("Taking traffic")).toBeVisible();
+      await expect(page.getByText("Taking traffic", { exact: true })).toBeVisible();
       await group.getByRole("button", { name: "Next" }).click();
       await expect(page.getByText("Synthetic outcome stored", { exact: true })).toBeVisible();
-      await expect(group.getByRole("button", { name: "Next" })).toBeDisabled();
+      // aria-disabled, never disabled: a control that disables while focused drops keyboard focus.
+      await expect(group.getByRole("button", { name: "Next" })).toHaveAttribute("aria-disabled", "true");
       await group.getByRole("button", { name: "Previous" }).click();
       await expect(page.getByText("Synthetic request admitted", { exact: true })).toBeVisible();
       await group.getByRole("button", { name: "Restart" }).click();
