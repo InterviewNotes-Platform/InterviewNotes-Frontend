@@ -12,11 +12,20 @@ result=FAIL
 step=checkout
 
 finish() {
+  # Playwright keeps the error context, trace and screenshot of every failed or flaky test in test-results/.
+  # They are the only evidence a load-dependent failure leaves behind, so they are preserved beside the log
+  # before the throwaway checkout is deleted; an empty directory (a fully clean run) archives nothing.
+  artifacts=""
+  if [ -d "$work/repo/test-results" ] && [ -n "$(ls -A "$work/repo/test-results" 2>/dev/null)" ]; then
+    artifacts="${log}.test-results.tar.gz"
+    tar -czf "$artifacts" -C "$work/repo" test-results 2>/dev/null || artifacts=""
+  fi
   git -C "$root" worktree remove --force "$work/repo" >/dev/null 2>&1 || true
   rm -rf "$work"
   printf '\nVALIDATION EVIDENCE\nrepository: frontend\ncommit: %s\ntree: %s\nresult: %s\n' "$sha" "$tree" "$result"
   [ "$result" = PASS ] || printf 'failed step: %s\n' "$step"
   grep -E '^[[:space:]]*(Test Files|Tests)[[:space:]]|^[[:space:]]+[0-9]+ (passed|failed|flaky|skipped|did not run)' "$log" || true
+  [ -z "$artifacts" ] || printf 'failure artifacts: %s\n' "$artifacts"
   printf 'log: %s\n' "$log"
 }
 trap finish EXIT
