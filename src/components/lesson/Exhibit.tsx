@@ -10,7 +10,7 @@ import { DrawDiagramNow, viewerReturn } from "@/components/mdx/diagramLoad";
 import { DIAGRAM_VIEWER, EXHIBIT_OPEN, NO_PINS, PINS_KEY, pinKey, sectionOf, tablePreview, togglePin, type Pin } from "./pins";
 
 const ACTION =
-   "inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-background px-3 text-supporting font-medium text-foreground transition-micro hover:bg-muted md:min-h-[34px]";
+   "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-background px-3 text-supporting font-medium text-foreground transition-micro hover:bg-muted lg:min-h-[34px]";
 /** Clicks on these stay theirs: an exhibit opens only from a plain click on its own drawing or cells (§4.7). */
 const INTERACTIVE = 'a, button, input, textarea, select, summary, details, label, [role="button"], [contenteditable="true"]';
 
