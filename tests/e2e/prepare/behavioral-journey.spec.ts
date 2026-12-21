@@ -172,3 +172,13 @@ test("a learner completes the Behavioral preparation journey from Prepare", asyn
    await page.getByRole("button", { name: "Billing migration" }).first().click();
    await expect(page.getByRole("article", { name: "Billing migration" })).toBeVisible();
 });
+test("typed delete-all submitted with Enter moves focus out of the field to the Your data heading", async ({ page }) => {
+   await prepApi().attach(page);
+   await page.goto("/prepare/behavioral");
+   await page.getByRole("tab", { name: "Data" }).click();
+   const field = page.getByLabel(/Type "delete" to confirm/);
+   await field.click();
+   await field.pressSequentially("delete");
+   await field.press("Enter");
+   await expect(page.getByRole("heading", { name: "Your data" })).toBeFocused();
+});
