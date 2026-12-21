@@ -63,7 +63,7 @@ function nodeTone(kind: SceneNode["kind"]): string {
 
 /* Trim a centre-to-centre segment to the boundary of a rect centred at `end`, so arrowheads stay visible
    outside the opaque node boxes instead of disappearing underneath them. */
-function trimToBoundary(start: Point, end: Point, box: Point, pad = 4): Point {
+function trimToBoundary(start: Point, end: Point, box: Point, pad = 1): Point {
    const dx = end.x - start.x;
    const dy = end.y - start.y;
    if (dx === 0 && dy === 0) return end;
@@ -116,7 +116,8 @@ export function ArchitectureCanvas({ scene, highlight, nodeStates, activeEdgeIds
 
    const lit = highlight?.nodeIds ? new Set(highlight.nodeIds) : null;
    const dimNode = (id: string): boolean => {
-      if (lit && !lit.has(id)) return true;
+      // A highlighted component stays lit through playback: dimming it would contradict the highlight control's own report.
+      if (lit) return !lit.has(id);
       if (activeNodeIds && !activeNodeIds.includes(id)) return true;
       return false;
    };
