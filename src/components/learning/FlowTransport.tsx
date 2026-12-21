@@ -20,6 +20,9 @@ interface Props {
    textRows: readonly TextEquivalentRow[];
    /** The owning card's walkthrough state; the canvas reflects the same step position. */
    walkthrough: Walkthrough;
+   /** Cumulative state labels at the current position, e.g. "Beta admission: Taking traffic" — the canvas is a single
+    * image to assistive technology, so its visible state text reaches screen readers only through the live caption. */
+   stateLabels?: readonly string[];
 }
 
 export function useWalkthrough(scenario: Scenario | undefined): {
@@ -47,8 +50,11 @@ export function useWalkthrough(scenario: Scenario | undefined): {
       });
    }, [clamp, total]);
    const togglePlay = useCallback(() => {
-      setPlaying((current) => !current);
-      setStepIndex((current) => (current >= total - 1 ? -1 : current));
+      setPlaying((current) => {
+         // Reaching for Play at the final step replays from the opening; Pause never moves the position.
+         if (!current) setStepIndex((step) => (step >= total - 1 ? -1 : step));
+         return !current;
+      });
    }, [total]);
    useEffect(() => {
       if (!playing) return;
@@ -58,6 +64,8 @@ export function useWalkthrough(scenario: Scenario | undefined): {
                setPlaying(false);
                return current;
             }
+            // Showing the final step ends playback at once, so Pause never lingers over a finished walkthrough.
+            if (current + 1 >= total - 1) setPlaying(false);
             return current + 1;
          });
       }, PLAY_INTERVAL_MS);
@@ -79,7 +87,7 @@ function useReducedMotion(): boolean {
    return reduced;
 }
 
-export function FlowTransport({ scenario, textRows, walkthrough }: Props) {
+export function FlowTransport({ scenario, textRows, walkthrough, stateLabels = [] }: Props) {
    const total = scenario.steps.length;
    const [showText, setShowText] = useState(false);
    const { stepIndex } = walkthrough;
@@ -97,7 +105,7 @@ export function FlowTransport({ scenario, textRows, walkthrough }: Props) {
          </div>
          {/* The polite live caption names the step change without interrupting; the explanation is ordinary visible text. */}
          <div aria-live="polite" className="sr-only">
-            {current ? `Step ${stepIndex + 1} of ${total}: ${current.title}` : ""}
+            {current ? `Step ${stepIndex + 1} of ${total}: ${current.title}${stateLabels.length > 0 ? ` — ${stateLabels.join("; ")}` : ""}` : ""}
          </div>
          {current ? (
             <div className="mt-2 rounded-lg border border-border bg-card/70 p-3">
@@ -132,10 +140,11 @@ function TransportButton({ label, onClick, disabled, pressed }: { label: string;
    return (
       <button
          type="button"
-         onClick={onClick}
-         disabled={disabled}
+         // aria-disabled rather than disabled: a control that disables while focused drops keyboard focus to the body.
+         onClick={() => { if (!disabled) onClick(); }}
+         aria-disabled={disabled}
          aria-pressed={pressed}
-         className="inline-flex min-h-11 items-center rounded-md border border-border px-3 text-supporting font-medium text-foreground transition-micro hover:border-foreground/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40"
+         className="inline-flex min-h-11 items-center rounded-md border border-border px-3 text-supporting font-medium text-foreground transition-micro hover:border-foreground/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
       >
          {label}
       </button>
