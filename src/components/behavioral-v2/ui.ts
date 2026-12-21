@@ -12,9 +12,22 @@ export const PANEL = "rounded-xl border border-border bg-card p-4 md:p-5";
 /** Stable programmatic-focus targets keep a keyboard-visible indicator after destructive actions. */
 export const FOCUS_VISIBLE_RING = "outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
-/** Move focus after React renders; async removals can commit after the first frame, so look again at the second. */
+/** Move focus after React renders; async removals can commit after the first frame, so look again at the second.
+ * Never steal focus out of an editable element: by the time the deferred focus fires, the user may already
+ * be typing in a field, and yanking focus back mid-entry drops or misdirects their input. The deferred focus
+ * exists to catch focus stranded on a launcher, button or body when new UI appears, so skipping it in that
+ * case never loses the intended move. */
+const isEditable = (node: Element | null): boolean =>
+   node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement || node instanceof HTMLSelectElement ||
+   (node instanceof HTMLElement && node.isContentEditable);
+
 export const focusSoon = (element: HTMLElement | null | (() => HTMLElement | null)) =>
-   requestAnimationFrame(() => requestAnimationFrame(() => (typeof element === "function" ? element() : element)?.focus()));
+   requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+         if (isEditable(document.activeElement)) return;
+         (typeof element === "function" ? element() : element)?.focus();
+      }),
+   );
 
 export const EXPERIENCE_KIND_LABEL: Record<ExperienceKind, string> = {
    role: "Role",
