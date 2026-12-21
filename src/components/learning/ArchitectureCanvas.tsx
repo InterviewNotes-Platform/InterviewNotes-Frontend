@@ -61,10 +61,24 @@ function nodeTone(kind: SceneNode["kind"]): string {
    }
 }
 
+/* Trim a centre-to-centre segment to the boundary of a rect centred at `end`, so arrowheads stay visible
+   outside the opaque node boxes instead of disappearing underneath them. */
+function trimToBoundary(start: Point, end: Point, box: Point, pad = 4): Point {
+   const dx = end.x - start.x;
+   const dy = end.y - start.y;
+   if (dx === 0 && dy === 0) return end;
+   const hw = box.x / 2 + pad;
+   const hh = box.y / 2 + pad;
+   const scaleX = dx !== 0 ? hw / Math.abs(dx) : Infinity;
+   const scaleY = dy !== 0 ? hh / Math.abs(dy) : Infinity;
+   const scale = Math.min(scaleX, scaleY, 1);
+   return { x: end.x - dx * scale, y: end.y - dy * scale };
+}
+
 export function ArchitectureCanvas({ scene, highlight, nodeStates, activeEdgeIds, activeNodeIds, onSelectNode, selectedNodeId, className, ariaLabel }: Props) {
    const rootRef = useRef<HTMLDivElement>(null);
    const nodeRefs = useRef(new Map<string, HTMLDivElement>());
-   const [edges, setEdges] = useState<{ edge: SceneEdge; from: Point; to: Point }[]>([]);
+   const [edges, setEdges] = useState<{ edge: SceneEdge; from: Point; to: Point; fromBox: Point; toBox: Point }[]>([]);
    const [size, setSize] = useState({ width: 0, height: 0 });
 
    const lanes = [...scene.lanes].sort((a, b) => a.order - b.order);
@@ -87,6 +101,8 @@ export function ArchitectureCanvas({ scene, highlight, nodeStates, activeEdgeIds
                edge,
                from: { x: sb.left + sb.width / 2 - box.left, y: sb.top + sb.height / 2 - box.top },
                to: { x: tb.left + tb.width / 2 - box.left, y: tb.top + tb.height / 2 - box.top },
+               fromBox: { x: sb.width, y: sb.height },
+               toBox: { x: tb.width, y: tb.height },
             }];
          });
          setEdges(next);
@@ -118,13 +134,15 @@ export function ArchitectureCanvas({ scene, highlight, nodeStates, activeEdgeIds
                   <path d="M0 0l8 4-8 4z" className="fill-muted-foreground" />
                </marker>
             </defs>
-            {edges.map(({ edge, from, to }) => {
+            {edges.map(({ edge, from, to, fromBox, toBox }) => {
                const dimmed = dimEdge(edge);
-               const dx = to.x - from.x;
-               const dy = to.y - from.y;
+               const start = trimToBoundary(to, from, fromBox);
+               const end = trimToBoundary(from, to, toBox);
+               const dx = end.x - start.x;
+               const dy = end.y - start.y;
                // A shallow curve keeps overlapping same-direction flows distinguishable; geometry is incidental,
                // never meaning — edge meaning is in the label/text.
-               const bend = Math.abs(dx) > Math.abs(dy) ? `M${from.x} ${from.y} C${from.x + dx / 2} ${from.y + dy * 0.15}, ${to.x - dx / 2} ${to.y - dy * 0.15}, ${to.x} ${to.y}` : `M${from.x} ${from.y} L${to.x} ${to.y}`;
+               const bend = Math.abs(dx) > Math.abs(dy) ? `M${start.x} ${start.y} C${start.x + dx / 2} ${start.y + dy * 0.15}, ${end.x - dx / 2} ${end.y - dy * 0.15}, ${end.x} ${end.y}` : `M${start.x} ${start.y} L${end.x} ${end.y}`;
                return (
                   <path
                      key={edge.edge_id}
