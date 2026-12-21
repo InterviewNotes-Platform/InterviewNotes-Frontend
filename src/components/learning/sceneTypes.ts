@@ -61,7 +61,7 @@ export interface ScenarioStep {
    explanation: string;
    active_node_ids: string[];
    active_edge_ids: string[];
-   node_states: Record<string, SceneNodeState>;
+   node_states?: Record<string, SceneNodeState>;
    focus_node_ids: string[];
 }
 
@@ -87,6 +87,15 @@ export interface CapabilityFlags {
 }
 
 /** The slices of a served interaction payload the R1 canvas/snapshot/highlighting renderer reads. */
+
+/** The complete ordered text of one step, one-to-one with the authored steps (contract v0 §8). */
+export interface TextEquivalentRow {
+   scenario_id: string;
+   step_id: string;
+   title: string;
+   body: string;
+}
+
 export interface ArchitectureInteractionView {
    schema: string;
    kind: "architecture_flow" | "concept_flow";
@@ -97,6 +106,8 @@ export interface ArchitectureInteractionView {
    scene?: Scene;
    requirement_map?: RequirementMapRow[];
    section_focus?: SectionFocus;
+   scenarios?: Scenario[];
+   text_equivalent?: TextEquivalentRow[];
 }
 
 /** Scene node-state labels are text, never color alone (approved FE-3R §5). */

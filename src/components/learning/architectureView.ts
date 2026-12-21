@@ -73,6 +73,44 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
            }),
         )
       : undefined;
+   const nodeStateValues = new Set(["normal", "taking_traffic", "overloaded", "unavailable", "recovering"]);
+   const nodeIds = new Set(scene?.nodes.map((node) => node.node_id) ?? []);
+   const edgeIds = new Set(scene?.edges.map((edge) => edge.edge_id) ?? []);
+   const scenarios = Array.isArray(payload.scenarios)
+      ? payload.scenarios.flatMap((scenario) => {
+           if (!isRecord(scenario) || typeof scenario.scenario_id !== "string" || typeof scenario.title !== "string" || typeof scenario.purpose !== "string") return [];
+           if (scenario.kind !== "normal_flow" && scenario.kind !== "failure_drill") return [];
+           if (!Array.isArray(scenario.steps) || scenario.steps.length < 1) return [];
+           const steps = scenario.steps.flatMap((step) => {
+              if (!isRecord(step) || typeof step.step_id !== "string" || typeof step.title !== "string" || typeof step.explanation !== "string") return [];
+              if (!Array.isArray(step.active_node_ids) || !Array.isArray(step.active_edge_ids) || !Array.isArray(step.focus_node_ids)) return [];
+              const activeNodes = step.active_node_ids.filter((id): id is string => typeof id === "string" && nodeIds.has(id));
+              const activeEdges = step.active_edge_ids.filter((id): id is string => typeof id === "string" && edgeIds.has(id));
+              const focusNodes = step.focus_node_ids.filter((id): id is string => typeof id === "string" && nodeIds.has(id));
+              // A step that names no active node is not renderable as authored (contract v0 §8), so the whole scenario is dropped.
+              if (activeNodes.length < 1 || focusNodes.length < 1) return [];
+              const node_states = isRecord(step.node_states)
+                 ? (Object.fromEntries(Object.entries(step.node_states).filter(([id, value]) => nodeIds.has(id) && nodeStateValues.has(value as string))) as Record<string, import("./sceneTypes").SceneNodeState>)
+                 : undefined;
+              return [{ step_id: step.step_id, title: step.title, explanation: step.explanation, active_node_ids: activeNodes, active_edge_ids: activeEdges, ...(node_states ? { node_states } : {}), focus_node_ids: focusNodes }];
+           });
+           if (steps.length !== scenario.steps.length) return [];
+           return [{
+              scenario_id: scenario.scenario_id,
+              kind: scenario.kind as "normal_flow" | "failure_drill",
+              title: scenario.title,
+              purpose: scenario.purpose,
+              ...(scenario.kind === "failure_drill" && typeof scenario.failure_or_recovery === "string" ? { failure_or_recovery: scenario.failure_or_recovery } : {}),
+              steps,
+           }];
+        })
+      : undefined;
+   const text_equivalent = Array.isArray(payload.text_equivalent)
+      ? payload.text_equivalent.flatMap((row) => {
+           if (!isRecord(row) || typeof row.scenario_id !== "string" || typeof row.step_id !== "string" || typeof row.title !== "string" || typeof row.body !== "string") return [];
+           return [{ scenario_id: row.scenario_id, step_id: row.step_id, title: row.title, body: row.body }];
+        })
+      : undefined;
    return {
       schema: "educational-interaction@1",
       kind: payload.kind,
@@ -83,5 +121,7 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
       scene,
       requirement_map,
       section_focus,
+      scenarios: scenarios?.length ? scenarios : undefined,
+      text_equivalent,
    };
 }

@@ -20,7 +20,7 @@ interface Props {
    scene: Scene;
    highlight?: CanvasHighlight;
    /** Node-state overrides for the current step (R2 playback). Defaults to initial states. */
-   nodeStates?: Record<string, SceneNodeState>;
+   nodeStates?: Readonly<Record<string, SceneNodeState>> | null;
    /** Edges participating in the current step; others dim. Null means no emphasis in effect. */
    activeEdgeIds?: readonly string[] | null;
    /** Nodes participating in the current step; null means no emphasis in effect. */

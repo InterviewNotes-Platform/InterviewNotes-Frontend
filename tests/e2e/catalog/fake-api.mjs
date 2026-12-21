@@ -135,6 +135,9 @@ function interactionOut(authored, identity) {
       ...(authored.payload.scene ? { scene: authored.payload.scene } : {}),
       ...(authored.payload.requirement_map ? { requirement_map: authored.payload.requirement_map } : {}),
       ...(authored.payload.section_focus ? { section_focus: authored.payload.section_focus } : {}),
+      // Disallowed capability blocks are omitted server-side rather than hidden client-side (contract v0 §17).
+      ...(capabilities.walkthrough && authored.payload.scenarios ? { scenarios: authored.payload.scenarios } : {}),
+      ...(capabilities.walkthrough && authored.payload.text_equivalent ? { text_equivalent: authored.payload.text_equivalent } : {}),
    };
 }
 

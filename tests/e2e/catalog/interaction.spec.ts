@@ -87,3 +87,62 @@ for (const colorScheme of ["light", "dark"] as const) {
       });
    }
 }
+
+test.describe("interaction renderer R2", () => {
+   test("the walkthrough transport steps forward and back, names the step and exposes the full text", async ({ page }) => {
+      await page.goto(route);
+      const group = page.getByRole("group", { name: "Walkthrough transport" });
+      await expect(group).toBeVisible();
+      await expect(group.getByText("2 steps")).toBeVisible();
+      await group.getByRole("button", { name: "Next" }).click();
+      await expect(page.getByText("Step 1 of 2", { exact: true })).toBeVisible();
+      await expect(page.getByText("Synthetic request admitted", { exact: true })).toBeVisible();
+      // The step state override is labelled in text, never color alone.
+      await expect(page.getByText("Taking traffic")).toBeVisible();
+      await group.getByRole("button", { name: "Next" }).click();
+      await expect(page.getByText("Synthetic outcome stored", { exact: true })).toBeVisible();
+      await expect(group.getByRole("button", { name: "Next" })).toBeDisabled();
+      await group.getByRole("button", { name: "Previous" }).click();
+      await expect(page.getByText("Synthetic request admitted", { exact: true })).toBeVisible();
+      await group.getByRole("button", { name: "Restart" }).click();
+      await expect(page.getByText("2 steps")).toBeVisible();
+   });
+
+   test("play is user-started, advances and stops at the end", async ({ page }) => {
+      await page.goto(route);
+      const group = page.getByRole("group", { name: "Walkthrough transport" });
+      // No autoplay: nothing moves before the learner asks.
+      await expect(page.getByText("Synthetic request admitted", { exact: true })).toHaveCount(0);
+      await group.getByRole("button", { name: "Play" }).click();
+      await expect(page.getByText("Synthetic request admitted", { exact: true })).toBeVisible({ timeout: 5000 });
+      await expect(page.getByText("Synthetic outcome stored", { exact: true })).toBeVisible({ timeout: 5000 });
+      // It stops at the end rather than looping.
+      await page.waitForTimeout(3600);
+      await expect(page.getByText("Synthetic outcome stored", { exact: true })).toBeVisible();
+      await expect(group.getByRole("button", { name: "Pause" })).toHaveCount(0);
+   });
+
+   test("show steps as text reveals the complete ordered list, one row per step", async ({ page }) => {
+      await page.goto(route);
+      const toggle = page.getByRole("button", { name: "Show steps as text" });
+      await toggle.click();
+      await expect(page.getByRole("button", { name: "Hide steps as text" })).toHaveAttribute("aria-expanded", "true");
+      const items = page.locator("[data-flow-transport] ol li");
+      await expect(items).toHaveCount(2);
+      await expect(items.first()).toContainText("Synthetic request admitted");
+   });
+
+   test("keyboard: the transport buttons operate from the keyboard and keep focus", async ({ page }) => {
+      await page.goto(route);
+      const next = page.getByRole("group", { name: "Walkthrough transport" }).getByRole("button", { name: "Next" });
+      await next.focus();
+      await page.keyboard.press("Enter");
+      await expect(page.getByText("Step 1 of 2", { exact: true })).toBeVisible();
+      await expect(next).toBeFocused();
+   });
+
+   test("a problem without a payload shows no transport", async ({ page }) => {
+      await page.goto(canonical(PLAIN.id));
+      expect(await page.getByRole("group", { name: "Walkthrough transport" }).count()).toBe(0);
+   });
+});
