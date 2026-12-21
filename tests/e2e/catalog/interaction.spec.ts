@@ -15,9 +15,9 @@ test.describe("interaction renderer R1", () => {
       const card = page.locator("#architecture-card");
       await expect(card).toBeVisible();
       await expect(card.getByRole("heading", { name: "Synthetic interaction architecture" })).toBeVisible();
-      await expect(card.getByText("Alpha client")).toBeVisible();
-      await expect(card.getByText("Beta admission")).toBeVisible();
-      await expect(card.getByText("Gamma store")).toBeVisible();
+      await expect(card.getByText("Alpha client", { exact: true })).toBeVisible();
+      await expect(card.getByText("Beta admission", { exact: true })).toBeVisible();
+      await expect(card.getByText("Gamma store", { exact: true })).toBeVisible();
       // The prose around the figure survives, but the static Mermaid is not duplicated next to the card.
       await expect(page.getByText("Synthetic design prose before the figure.")).toBeVisible();
       await expect(page.getByText("Synthetic design prose after the figure.")).toBeVisible();
@@ -161,7 +161,7 @@ test.describe("interaction renderer R3", () => {
       await expect(page.getByText("Step 1 of 2", { exact: true })).toHaveCount(0);
       await expect(page.getByText("The synthetic drill makes the gamma store unavailable and then recovers it.")).toBeVisible();
       await group.getByRole("button", { name: "Next" }).click();
-      await expect(page.getByText("Synthetic store unavailable")).toBeVisible();
+      await expect(page.getByText("Synthetic store unavailable", { exact: true })).toBeVisible();
       await expect(page.getByText("Unavailable").first()).toBeVisible();
    });
 
