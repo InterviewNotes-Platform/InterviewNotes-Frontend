@@ -96,6 +96,58 @@ export interface TextEquivalentRow {
    body: string;
 }
 
+
+export interface ParameterStop {
+   stop_id: string;
+   label: string;
+}
+
+export interface Parameter {
+   parameter_id: string;
+   label: string;
+   description: string;
+   default_stop_id: string;
+   badge_node_ids: string[];
+   stops: ParameterStop[];
+}
+
+export interface OutcomeDelta {
+   label: string;
+   direction: "increases" | "decreases" | "stays_flat";
+   magnitude?: "small" | "moderate" | "large";
+}
+
+export interface ParameterOutcome {
+   combination: Record<string, string>;
+   outcome: string;
+   deltas: OutcomeDelta[];
+}
+
+export interface InspectorRow {
+   node_id: string;
+   responsibility: string;
+   interfaces: string[];
+   failure_modes: string[];
+   linked_decision_ids: string[];
+}
+
+export interface Decision {
+   decision_id: string;
+   title: string;
+   component_ids: string[];
+   section_key: string;
+}
+
+export interface Comparison {
+   comparison_id: string;
+   decision_id: string;
+   chosen: string;
+   alternative: string;
+   serves: string;
+   costs: string;
+   better_when: string;
+}
+
 export interface ArchitectureInteractionView {
    schema: string;
    kind: "architecture_flow" | "concept_flow";
@@ -108,6 +160,11 @@ export interface ArchitectureInteractionView {
    section_focus?: SectionFocus;
    scenarios?: Scenario[];
    text_equivalent?: TextEquivalentRow[];
+   parameters?: Parameter[];
+   parameter_outcomes?: ParameterOutcome[];
+   component_inspector?: InspectorRow[];
+   decisions?: Decision[];
+   comparisons?: Comparison[];
 }
 
 /** Scene node-state labels are text, never color alone (approved FE-3R §5). */

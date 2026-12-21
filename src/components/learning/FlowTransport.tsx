@@ -30,6 +30,7 @@ export function useWalkthrough(scenario: Scenario | undefined): {
    playing: boolean;
    go: (index: number) => void;
    restart: () => void;
+   pause: () => void;
    previous: () => void;
    next: () => void;
    togglePlay: () => void;
@@ -42,6 +43,7 @@ export function useWalkthrough(scenario: Scenario | undefined): {
    const clamp = useCallback((index: number) => Math.max(-1, Math.min(total - 1, index)), [total]);
    const go = useCallback((index: number) => { setStepIndex(clamp(index)); setPlaying(false); }, [clamp]);
    const restart = useCallback(() => { setStepIndex(-1); setPlaying(false); }, []);
+   const pause = useCallback(() => setPlaying(false), []);
    const previous = useCallback(() => { setStepIndex((current) => clamp(current - 1)); setPlaying(false); }, [clamp]);
    const next = useCallback(() => {
       setStepIndex((current) => {
@@ -71,7 +73,7 @@ export function useWalkthrough(scenario: Scenario | undefined): {
       }, PLAY_INTERVAL_MS);
       return () => window.clearInterval(timer);
    }, [playing, total]);
-   return { stepIndex, playing, go, restart, previous, next, togglePlay, reducedMotion };
+   return { stepIndex, playing, go, restart, pause, previous, next, togglePlay, reducedMotion };
 }
 
 function useReducedMotion(): boolean {

@@ -15,9 +15,9 @@ test.describe("interaction renderer R1", () => {
       const card = page.locator("#architecture-card");
       await expect(card).toBeVisible();
       await expect(card.getByRole("heading", { name: "Synthetic interaction architecture" })).toBeVisible();
-      await expect(card.getByText("Alpha client")).toBeVisible();
-      await expect(card.getByText("Beta admission")).toBeVisible();
-      await expect(card.getByText("Gamma store")).toBeVisible();
+      await expect(card.getByText("Alpha client", { exact: true })).toBeVisible();
+      await expect(card.getByText("Beta admission", { exact: true })).toBeVisible();
+      await expect(card.getByText("Gamma store", { exact: true })).toBeVisible();
       // The prose around the figure survives, but the static Mermaid is not duplicated next to the card.
       await expect(page.getByText("Synthetic design prose before the figure.")).toBeVisible();
       await expect(page.getByText("Synthetic design prose after the figure.")).toBeVisible();
@@ -147,3 +147,73 @@ test.describe("interaction renderer R2", () => {
       expect(await page.getByRole("group", { name: "Walkthrough transport" }).count()).toBe(0);
    });
 });
+
+test.describe("interaction renderer R3", () => {
+   test("the scenario picker labels the drill as what-if, shows its mechanism and resets playback", async ({ page }) => {
+      await page.goto(route);
+      const drill = page.getByRole("button", { name: "What if: Gamma store is unavailable" });
+      await expect(drill).toBeVisible();
+      const group = page.getByRole("group", { name: "Walkthrough transport" });
+      await group.getByRole("button", { name: "Next" }).click();
+      await expect(page.getByText("Step 1 of 2", { exact: true })).toBeVisible();
+      await drill.click();
+      // Playback reset on scenario change; the drill mechanism is stated in text.
+      await expect(page.getByText("Step 1 of 2", { exact: true })).toHaveCount(0);
+      await expect(page.getByText("The synthetic drill makes the gamma store unavailable and then recovers it.")).toBeVisible();
+      await group.getByRole("button", { name: "Next" }).click();
+      await expect(page.getByText("Synthetic store unavailable", { exact: true })).toBeVisible();
+      await expect(page.getByText("Unavailable").first()).toBeVisible();
+   });
+
+   test("the what-if tab looks outcomes up from the table with qualitative deltas", async ({ page }) => {
+      await page.goto(route);
+      await page.getByRole("tab", { name: "What-if" }).click();
+      await expect(page.getByText("Synthetic baseline.")).toBeVisible();
+      await page.getByRole("button", { name: "Large" }).click();
+      await expect(page.getByText("Synthetic pressure rises.")).toBeVisible();
+      await expect(page.getByText(/increases \(large\)/)).toBeVisible();
+      await page.getByRole("button", { name: "Small" }).click();
+      await expect(page.getByText("Synthetic pressure falls.")).toBeVisible();
+   });
+
+   test("the decisions tab shows chosen beside the design without it", async ({ page }) => {
+      await page.goto(route);
+      await page.getByRole("tab", { name: "Decisions" }).click();
+      await expect(page.getByText("Admit only feasible synthetic work.")).toBeVisible();
+      await expect(page.getByText("Queue every synthetic request.")).toBeVisible();
+      await expect(page.getByText(/Protects synthetic latency/)).toBeVisible();
+   });
+
+   test("selecting beta opens its inspector row and closing restores the plain canvas", async ({ page }) => {
+      await page.goto(route);
+      await page.getByRole("button", { name: /Beta admission/ }).first().click();
+      await expect(page.getByText("Admits only synthetic work the gamma store can durably keep.")).toBeVisible();
+      await expect(page.getByText("Synthetic over-admission.")).toBeVisible();
+      await page.getByRole("button", { name: "Close" }).click();
+      await expect(page.getByText("Admits only synthetic work the gamma store can durably keep.")).toHaveCount(0);
+   });
+
+});
+
+for (const colorScheme of ["light", "dark"] as const) {
+   test.describe(`R3 visual evidence ${colorScheme}`, () => {
+      test.use({ colorScheme, viewport: { width: 1440, height: 900 } });
+
+      test("the what-if explorer and decisions comparison render readably", async ({ page }, testInfo) => {
+         await page.goto(route);
+         await page.getByRole("tab", { name: "What-if" }).click();
+         await expect(page.getByText("Synthetic baseline.")).toBeVisible();
+         await page.screenshot({ path: testInfo.outputPath(`interaction-whatif-1440-${colorScheme}.png`) });
+         await page.getByRole("tab", { name: "Decisions" }).click();
+         await expect(page.getByText("Admit only feasible synthetic work.")).toBeVisible();
+         await page.screenshot({ path: testInfo.outputPath(`interaction-decisions-1440-${colorScheme}.png`) });
+      });
+
+      test("the inspector row renders readably", async ({ page }, testInfo) => {
+         await page.goto(route);
+         await page.getByRole("button", { name: /Beta admission/ }).first().click();
+         await expect(page.getByText("Admits only synthetic work the gamma store can durably keep.")).toBeVisible();
+         await page.screenshot({ path: testInfo.outputPath(`interaction-inspector-1440-${colorScheme}.png`) });
+      });
+   });
+}

@@ -135,9 +135,15 @@ function interactionOut(authored, identity) {
       ...(authored.payload.scene ? { scene: authored.payload.scene } : {}),
       ...(authored.payload.requirement_map ? { requirement_map: authored.payload.requirement_map } : {}),
       ...(authored.payload.section_focus ? { section_focus: authored.payload.section_focus } : {}),
-      // Disallowed capability blocks are omitted server-side rather than hidden client-side (contract v0 §17).
-      ...(capabilities.walkthrough && authored.payload.scenarios ? { scenarios: authored.payload.scenarios } : {}),
+      // Disallowed capability blocks are omitted server-side rather than hidden client-side (contract v0 §17
+      // filtering map): walkthrough omits normal flows, what_if omits parameters/outcomes/failure drills.
+      ...(capabilities.walkthrough && authored.payload.scenarios ? { scenarios: authored.payload.scenarios.filter((scenario) => scenario.kind !== "failure_drill" || capabilities.what_if) } : {}),
       ...(capabilities.walkthrough && authored.payload.text_equivalent ? { text_equivalent: authored.payload.text_equivalent } : {}),
+      ...(capabilities.what_if && authored.payload.parameters ? { parameters: authored.payload.parameters } : {}),
+      ...(capabilities.what_if && authored.payload.parameter_outcomes ? { parameter_outcomes: authored.payload.parameter_outcomes } : {}),
+      ...(capabilities.decision_pins && authored.payload.decisions ? { decisions: authored.payload.decisions } : {}),
+      ...(capabilities.component_inspector && authored.payload.component_inspector ? { component_inspector: authored.payload.component_inspector } : {}),
+      ...(capabilities.comparisons && authored.payload.comparisons ? { comparisons: authored.payload.comparisons } : {}),
    };
 }
 
