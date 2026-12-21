@@ -12,8 +12,11 @@ export interface FenceInfo {
 const KEYS = { code: ["title"], mermaid: ["caption", "alt", "diagramName"] } as const;
 
 // info = language *( WS key="value" ): WS before every attribute, a value has no quote or line break.
-const ATTRIBUTES = /^[ \t]*(?:[a-z]+="[^"\r\n]*"(?:[ \t]+[a-z]+="[^"\r\n]*")*)?[ \t]*$/;
-const ATTRIBUTE = /([a-z]+)="([^"\r\n]*)"/g;
+// Keys are lowercase, plus exactly the approved camelCase `diagramName` (FE-3L §6.5) — anything else that is not
+// a lowercase key still drops all metadata, as before.
+const KEY = "(?:[a-z]+|diagramName)";
+const ATTRIBUTES = new RegExp(`^[ \\t]*(?:${KEY}="[^"\\r\\n]*"(?:[ \\t]+${KEY}="[^"\\r\\n]*")*)?[ \\t]*$`);
+const ATTRIBUTE = /([a-z]+|diagramName)="([^"\r\n]*)"/g;
 
 /**
  * What a fence's info string says: its language and the metadata it may carry. Pure: it never throws or logs.

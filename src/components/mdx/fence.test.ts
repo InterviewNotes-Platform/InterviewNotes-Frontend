@@ -27,6 +27,24 @@ describe("parseFence", () => {
       expect(parseFence(language, meta)).toEqual({ language, ...expected });
    });
 
+   it("reads the approved camelCase diagramName on a diagram, keeping caption and alt beside it", () => {
+      // FE-3L §6.5: the header line "Figure n · <diagramName>" must not cost the figure its caption or text alternative.
+      expect(parseFence("mermaid", 'caption="Shared KV blocks" alt="Three requests." diagramName="Cache layout"')).toEqual({
+         language: "mermaid",
+         caption: "Shared KV blocks",
+         alt: "Three requests.",
+         diagramName: "Cache layout",
+      });
+      expect(parseFence("mermaid", 'diagramName="Cache layout"').diagramName).toBe("Cache layout");
+   });
+
+   it("still drops everything for any other non-lowercase key", () => {
+      expect(parseFence("mermaid", 'DiagramName="x" caption="kept?"')).toEqual({ language: "mermaid" });
+      // …while an unknown all-lowercase key fits the grammar and is ignored, keeping valid siblings (unchanged behavior).
+      expect(parseFence("mermaid", 'diagramname="x" caption="kept?"')).toEqual({ language: "mermaid", caption: "kept?" });
+      expect(parseFence("python", 'diagramName="x" title="a.py"')).toEqual({ language: "python", title: "a.py" });
+   });
+
    it("uses the first occurrence of a duplicated key", () => {
       expect(parseFence("python", 'title="first" title="second"').title).toBe("first");
       expect(parseFence("mermaid", 'alt="one" caption="c" alt="two"').alt).toBe("one");
