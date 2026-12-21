@@ -123,5 +123,83 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
       section_focus,
       scenarios: scenarios?.length ? scenarios : undefined,
       text_equivalent,
+      parameters: narrowParameters(payload.parameters, nodeIds),
+      parameter_outcomes: narrowOutcomes(payload.parameter_outcomes),
+      component_inspector: narrowInspector(payload.component_inspector, nodeIds),
+      decisions: narrowDecisions(payload.decisions, nodeIds),
+      comparisons: narrowComparisons(payload.comparisons),
    };
+}
+
+function stringArray(value: unknown): string[] {
+   return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string" && entry.length > 0) : [];
+}
+
+function narrowParameters(value: unknown, nodeIds: ReadonlySet<string>) {
+   if (!Array.isArray(value)) return undefined;
+   const rows = value.flatMap((parameter) => {
+      if (!isRecord(parameter) || typeof parameter.parameter_id !== "string" || typeof parameter.label !== "string" || typeof parameter.description !== "string" || typeof parameter.default_stop_id !== "string") return [];
+      if (!Array.isArray(parameter.stops) || parameter.stops.length < 2) return [];
+      const stops = parameter.stops.flatMap((stop) => (isRecord(stop) && typeof stop.stop_id === "string" && typeof stop.label === "string" ? [{ stop_id: stop.stop_id, label: stop.label }] : []));
+      if (stops.length !== parameter.stops.length || !stops.some((stop) => stop.stop_id === parameter.default_stop_id)) return [];
+      return [{
+         parameter_id: parameter.parameter_id,
+         label: parameter.label,
+         description: parameter.description,
+         default_stop_id: parameter.default_stop_id,
+         badge_node_ids: stringArray(parameter.badge_node_ids).filter((id) => nodeIds.has(id)),
+         stops,
+      }];
+   });
+   return rows.length ? rows : undefined;
+}
+
+function narrowOutcomes(value: unknown) {
+   if (!Array.isArray(value)) return undefined;
+   const rows = value.flatMap((row) => {
+      if (!isRecord(row) || !isRecord(row.combination) || typeof row.outcome !== "string" || !Array.isArray(row.deltas)) return [];
+      const combination = Object.fromEntries(Object.entries(row.combination).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+      const deltas = row.deltas.flatMap((delta) => {
+         if (!isRecord(delta) || typeof delta.label !== "string") return [];
+         if (delta.direction !== "increases" && delta.direction !== "decreases" && delta.direction !== "stays_flat") return [];
+         const magnitude = delta.magnitude === "small" || delta.magnitude === "moderate" || delta.magnitude === "large" ? (delta.magnitude as "small" | "moderate" | "large") : undefined;
+         return [{ label: delta.label, direction: delta.direction as "increases" | "decreases" | "stays_flat", ...(magnitude ? { magnitude } : {}) }];
+      });
+      return [{ combination, outcome: row.outcome, deltas }];
+   });
+   return rows.length ? rows : undefined;
+}
+
+function narrowInspector(value: unknown, nodeIds: ReadonlySet<string>) {
+   if (!Array.isArray(value)) return undefined;
+   const rows = value.flatMap((row) => {
+      if (!isRecord(row) || typeof row.node_id !== "string" || !nodeIds.has(row.node_id) || typeof row.responsibility !== "string") return [];
+      const interfaces = stringArray(row.interfaces);
+      const failure_modes = stringArray(row.failure_modes);
+      const linked_decision_ids = stringArray(row.linked_decision_ids);
+      if (!interfaces.length || !failure_modes.length) return [];
+      return [{ node_id: row.node_id, responsibility: row.responsibility, interfaces, failure_modes, linked_decision_ids }];
+   });
+   return rows.length ? rows : undefined;
+}
+
+function narrowDecisions(value: unknown, nodeIds: ReadonlySet<string>) {
+   if (!Array.isArray(value)) return undefined;
+   const rows = value.flatMap((row) => {
+      if (!isRecord(row) || typeof row.decision_id !== "string" || typeof row.title !== "string" || typeof row.section_key !== "string") return [];
+      const component_ids = stringArray(row.component_ids).filter((id) => nodeIds.has(id));
+      if (!component_ids.length) return [];
+      return [{ decision_id: row.decision_id, title: row.title, component_ids, section_key: row.section_key }];
+   });
+   return rows.length ? rows : undefined;
+}
+
+function narrowComparisons(value: unknown) {
+   if (!Array.isArray(value)) return undefined;
+   const rows = value.flatMap((row) => {
+      if (!isRecord(row) || typeof row.comparison_id !== "string" || typeof row.decision_id !== "string") return [];
+      for (const key of ["chosen", "alternative", "serves", "costs", "better_when"] as const) if (typeof row[key] !== "string") return [];
+      return [{ comparison_id: row.comparison_id, decision_id: row.decision_id, chosen: row.chosen as string, alternative: row.alternative as string, serves: row.serves as string, costs: row.costs as string, better_when: row.better_when as string }];
+   });
+   return rows.length ? rows : undefined;
 }
