@@ -17,10 +17,10 @@ interface TableShape {
    rows: React.ReactNode[][];
 }
 
-function childrenOf(node: React.ReactNode): React.ReactNode[] {
+function childrenOf(node: React.ReactNode): React.ReactElement[] {
    if (!React.isValidElement(node)) return [];
    const kids = (node.props as { children?: React.ReactNode }).children;
-   return React.Children.toArray(kids).filter(React.isValidElement);
+   return React.Children.toArray(kids).filter((child): child is React.ReactElement => React.isValidElement(child));
 }
 
 function typeOf(node: React.ReactNode): string {
