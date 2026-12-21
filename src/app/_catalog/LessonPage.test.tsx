@@ -95,7 +95,9 @@ describe("a readable Lesson", () => {
       const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
       expect(crumbs).toHaveTextContent(/Tracks\s*\/\s*Home Track\s*\/\s*First Module/);
       expect(screen.getByText("Synthetic summary.")).toBeInTheDocument();
-      expect(screen.getByText("Intermediate").closest("p")).toHaveTextContent(/Level: Intermediate\s*·\s*Difficulty: Easy/);
+      // FE-3L R3: the level already derives from difficulty, so the line shows the level only.
+      expect(screen.getByText("Intermediate").closest("p")).toHaveTextContent(/Level: Intermediate/);
+      expect(screen.getByText("Intermediate").closest("p")).not.toHaveTextContent(/Difficulty/);
       before(crumbs, heading("Synthetic Lesson", 1));
    });
 
