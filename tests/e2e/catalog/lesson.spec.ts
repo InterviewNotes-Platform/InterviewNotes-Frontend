@@ -547,12 +547,14 @@ test.describe("technical content", () => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(route);
       const [narrow, wide] = await (await diagrams(page)).all();
-      // The narrow chain fits whole on the phone too.
-      expect(await narrow.locator("[data-slot=technical-scroll]").evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-      // FE-3L §6.5: the wide chain keeps its labels at 11 px or larger and scrolls sideways inside its own container.
+      // FE-3L §6.5: on a phone even the three-node chain cannot fit whole without breaching the 11 px floor
+      // (fitting whole would scale it under 11 / 16), so both diagrams hold the floor and any overflow pans
+      // inside the diagram's own scroll container. The whole-fit case is covered on desktop above.
+      for (const diagram of [narrow, wide]) {
+         const scale = await diagram.locator("svg").evaluate((svg) => svg.getBoundingClientRect().width / Number(svg.getAttribute("viewBox")!.split(/\s+/)[2]));
+         expect(scale).toBeGreaterThanOrEqual(11 / 16 - 0.01);
+      }
       expect(await wide.locator("[data-slot=technical-scroll]").evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
-      const scale = await wide.locator("svg").evaluate((svg) => svg.getBoundingClientRect().width / Number(svg.getAttribute("viewBox")!.split(/\s+/)[2]));
-      expect(scale).toBeGreaterThanOrEqual(11 / 16 - 0.01);
       expect(await overflows(page)).toBe(false);
    });
 
