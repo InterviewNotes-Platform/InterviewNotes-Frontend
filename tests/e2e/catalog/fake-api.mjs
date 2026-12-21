@@ -95,7 +95,7 @@ function spineOut(item, withheld) {
    });
 }
 
-function itemOut(item, withheld) {
+function itemOut(item, withheld, identity) {
    const sections = item.sections ?? [];
    const p4 = Array.isArray(item.spine);
    return {
@@ -113,6 +113,31 @@ function itemOut(item, withheld) {
          })),
       sections_withheld: sections.some((section) => withheld.has(section.id)),
       ...(p4 ? { spine: spineOut(item, withheld) } : {}),
+      ...(item.architecture_interaction ? { educational_interaction: interactionOut(item.architecture_interaction, identity) } : {}),
+   };
+}
+
+/**
+ * The served interaction shape of contract v0: the authored envelope's payload fields at the top level, and the
+ * access values resolved into `capabilities` booleans for this caller — exactly what the frontend's defensive
+ * narrowing reads. Provisional fixture path, clearly synthetic content only.
+ */
+function interactionOut(authored, identity) {
+   const entitled = identity?.entitled === true;
+   const capabilities = Object.fromEntries(Object.entries(authored.access ?? {}).map(([key, access]) => [key, access === "free" || (access === "premium" && entitled)]));
+   return {
+      schema: authored.schema,
+      kind: authored.kind,
+      kind_version: authored.kind_version,
+      title: authored.payload.title,
+      summary: authored.payload.summary,
+      capabilities,
+      ...(authored.payload.scene ? { scene: authored.payload.scene } : {}),
+      ...(authored.payload.requirement_map ? { requirement_map: authored.payload.requirement_map } : {}),
+      ...(authored.payload.section_focus ? { section_focus: authored.payload.section_focus } : {}),
+      // Disallowed capability blocks are omitted server-side rather than hidden client-side (contract v0 §17).
+      ...(capabilities.walkthrough && authored.payload.scenarios ? { scenarios: authored.payload.scenarios } : {}),
+      ...(capabilities.walkthrough && authored.payload.text_equivalent ? { text_equivalent: authored.payload.text_equivalent } : {}),
    };
 }
 
@@ -249,10 +274,10 @@ function catalog(req, res, path, query) {
    }
    if (match[3] === "/page") {
       const { status, withheld } = authorize(item, identity);
-      return status ? send(res, status, { detail: "Access denied" }) : send(res, 200, { ...itemOut(item, withheld), related: relatedOut(item) });
+      return status ? send(res, status, { detail: "Access denied" }) : send(res, 200, { ...itemOut(item, withheld, identity), related: relatedOut(item) });
    }
    const { status, withheld } = authorize(item, identity);
-   return status ? send(res, status, { detail: "Access denied" }) : send(res, 200, itemOut(item, withheld));
+   return status ? send(res, status, { detail: "Access denied" }) : send(res, 200, itemOut(item, withheld, identity));
 }
 
 /** Backend `PreviewBoundary`: a preview API serves only its trusted server; production refuses any preview credential. */
