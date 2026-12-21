@@ -2341,6 +2341,13 @@
           "text": "Synthetic design prose before the figure.\n\n```mermaid\ngraph LR\n  alpha --> beta\n  beta --> gamma\n```\n\nSynthetic design prose after the figure."
         },
         {
+                  "id": "section-interfaces-e2e",
+                  "type": "interfaces",
+                  "title": null,
+                  "access": "free",
+                  "text": "Alpha admission exposes a submission interface. Beta admission exposes a review interface. The store exposes a durable write interface."
+                },
+        {
           "id": "trade-offs",
           "type": "trade_offs",
           "title": "Trade-offs",

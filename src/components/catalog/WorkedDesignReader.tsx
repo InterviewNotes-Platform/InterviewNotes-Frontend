@@ -332,16 +332,19 @@ function DisclosureGroup({ group, stayOnDeployment, released }: { group: StudyGr
  * structure does not separate high- and low-level design into chapters; the snapshot still names its own components,
  * and High-level design intentionally has none because the architecture card is there.
  */
-const SNAPSHOT_POSITION: Readonly<Record<string, string>> = {
-   frame: "problem_statement",
-   requirements: "requirements",
-   design: "low_level_design",
-   depth_and_trade_offs: "trade_offs",
+const SNAPSHOT_CHAPTERS: Readonly<Record<string, readonly string[]>> = {
+   problem_statement: ["study-problem"],
+   requirements: ["study-requirements"],
+   high_level_design: ["study-high-level-design", "study-design"],
+   low_level_design: ["study-low-level-design", "study-design"],
+   trade_offs: ["study-trade-offs", "study-depth"],
 };
 
 function Chapter({ chapter, index, stayOnDeployment, released, interactionView = null }: { chapter: StudyChapter; index: number; stayOnDeployment: boolean; released: readonly CatalogSection[]; interactionView?: ArchitectureInteractionView | null }) {
-   const focusKey = SNAPSHOT_POSITION[chapter.position];
-   const focus = interactionView?.capabilities.static_diagram && interactionView.scene && focusKey ? interactionView.section_focus?.[focusKey] : undefined;
+   const snapshots =
+      interactionView?.capabilities.static_diagram && interactionView.scene && interactionView.section_focus
+         ? Object.entries(interactionView.section_focus).filter(([key]) => SNAPSHOT_CHAPTERS[key]?.includes(chapter.id))
+         : [];
    const heading = `${chapter.id}-heading`;
    const functional = chapter.groups.find((group) => group.key === "functional" && group.presentation === "sections" && group.sections.length > 0);
    const nonFunctional = chapter.groups.find((group) => group.key === "non-functional" && group.presentation === "sections" && group.sections.length > 0);
@@ -352,7 +355,9 @@ function Chapter({ chapter, index, stayOnDeployment, released, interactionView =
          <h2 id={heading} className="m-0 mt-2 text-section text-balance">
             {chapter.title}
          </h2>
-         {focus && interactionView?.scene ? <SectionSnapshot scene={interactionView.scene} focus={focus} walkthroughHref={`#${ARCHITECTURE_CARD_ID}`} /> : null}
+         {interactionView?.scene
+            ? snapshots.map(([key, focus]) => <SectionSnapshot key={key} scene={interactionView.scene!} focus={focus} walkthroughHref={`#${ARCHITECTURE_CARD_ID}`} />)
+            : null}
          {chapter.withheld ? (
             <p role="note" className="mt-4 mb-0 rounded-lg bg-surface p-4 text-supporting text-muted-foreground">
                {PART_WITHHELD}
