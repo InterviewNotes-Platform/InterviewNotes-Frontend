@@ -65,3 +65,41 @@ describe("review fixes on the R3 head", () => {
       expect(screen.getAllByText(/step 1 of 1/i).length).toBeGreaterThan(0);
    });
 });
+
+describe("tab association integrity", () => {
+   it("every tab's aria-controls points at a panel that exists, active or not", () => {
+      renderCard();
+      for (const tab of screen.getAllByRole("tab")) {
+         const panelId = tab.getAttribute("aria-controls")!;
+         expect(panelId).toBeTruthy();
+         const panel = document.getElementById(panelId);
+         expect(panel, `${tab.textContent} controls an existing panel`).not.toBeNull();
+         expect(panel).toHaveAttribute("role", "tabpanel");
+      }
+   });
+
+   it("an inactive panel exists in the document but is hidden, and activates truthfully", () => {
+      renderCard();
+      const whatIfPanel = document.getElementById("arch-tabpanel-what_if")!;
+      expect(whatIfPanel).not.toBeNull();
+      expect(whatIfPanel.hasAttribute("hidden") || whatIfPanel.closest("[hidden]")).toBeTruthy();
+      fireEvent.click(screen.getByRole("tab", { name: "What-if" }));
+      expect(document.getElementById("arch-tabpanel-what_if")!.hasAttribute("hidden")).toBe(false);
+      expect(document.getElementById("arch-tabpanel-walkthrough")!.hasAttribute("hidden")).toBe(true);
+   });
+
+   it("a single-view card has no tablist and no dangling tabpanel reference", () => {
+      const only = JSON.parse(JSON.stringify(SERVED_R3));
+      only.capabilities = { ...only.capabilities, what_if: false, decision_pins: false, comparisons: false };
+      delete only.parameters;
+      delete only.parameter_outcomes;
+      delete only.decisions;
+      delete only.comparisons;
+      const view = architectureView(only)!;
+      render(<ArchitectureCard view={view} />);
+      expect(screen.queryByRole("tab")).toBeNull();
+      expect(screen.queryByRole("tabpanel")).toBeNull();
+      // nothing in the document references a tab that was never rendered
+      expect(document.querySelector('[aria-labelledby^="arch-tab-"]')).toBeNull();
+   });
+});

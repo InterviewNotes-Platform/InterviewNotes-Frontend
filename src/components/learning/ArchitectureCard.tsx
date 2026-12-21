@@ -28,6 +28,8 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
    const [tab, setTab] = useState<CardTab>("walkthrough");
    const tabRefs = useRef(new Map<CardTab, HTMLButtonElement>());
    const activeTab = tabs.includes(tab) ? tab : tabs[0];
+   // A single view has no tablist, so its content is plain content — never a dangling tabpanel reference.
+   const tabbed = tabs.length > 1;
    // Changing scenario resets playback to that scenario's start, never carrying state across (contract playback semantics).
    const selectScenario = (next: Scenario) => {
       // Reselecting the running scenario is a no-op: it must not reset playback or close the inspector.
@@ -67,7 +69,7 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
             {view.title}
          </h3>
          <p className="mt-1 mb-4 text-supporting text-muted-foreground">{view.summary}</p>
-         {tabs.length > 1 ? (
+         {tabbed ? (
             <div
                role="tablist"
                aria-label="Architecture views"
@@ -142,18 +144,28 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
                   }}
                />
             ) : null}
-         {activeTab === "walkthrough" && scenario ? (
-            <div role="tabpanel" id="arch-tabpanel-walkthrough" aria-labelledby="arch-tab-walkthrough">
+         {scenario ? (
+            <div
+               {...(tabbed ? { role: "tabpanel", id: "arch-tabpanel-walkthrough", "aria-labelledby": "arch-tab-walkthrough" } : {})}
+               hidden={tabbed && activeTab !== "walkthrough"}
+            >
                <FlowTransport scenario={scenario} textRows={textRows} walkthrough={walkthrough} stateLabels={stateLabels} />
             </div>
          ) : null}
-         {activeTab === "what_if" && hasWhatIf ? (
-            <div role="tabpanel" id="arch-tabpanel-what_if" aria-labelledby="arch-tab-what_if">
+         {hasWhatIf ? (
+            <div
+               {...(tabbed ? { role: "tabpanel", id: "arch-tabpanel-what_if", "aria-labelledby": "arch-tab-what_if" } : {})}
+               hidden={tabbed && activeTab !== "what_if"}
+            >
                <ParameterExplorer parameters={view.parameters!} outcomes={view.parameter_outcomes ?? []} />
             </div>
          ) : null}
-         {activeTab === "decisions" && hasDecisions ? (
-            <div role="tabpanel" id="arch-tabpanel-decisions" aria-labelledby="arch-tab-decisions" className="mt-3 space-y-3">
+         {hasDecisions ? (
+            <div
+               {...(tabbed ? { role: "tabpanel", id: "arch-tabpanel-decisions", "aria-labelledby": "arch-tab-decisions" } : {})}
+               hidden={tabbed && activeTab !== "decisions"}
+               className="mt-3 space-y-3"
+            >
                {(view.decisions ?? []).map((decision) => {
                   const comparison = view.comparisons?.find((candidate) => candidate.decision_id === decision.decision_id);
                   return comparison ? <TradeoffComparison key={decision.decision_id} comparison={comparison} decision={decision} /> : null;
