@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArchitectureCanvas } from "./ArchitectureCanvas";
 import { FlowTransport, useWalkthrough } from "./FlowTransport";
 import { ComponentInspector, ParameterExplorer, TradeoffComparison } from "./WhatIfExplorer";
@@ -26,13 +26,22 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
    const hasDecisions = view.capabilities.decision_pins && (view.decisions?.length ?? 0) > 0;
    const tabs: CardTab[] = [...(scenario ? (["walkthrough"] as const) : []), ...(hasWhatIf ? (["what_if"] as const) : []), ...(hasDecisions ? (["decisions"] as const) : [])];
    const [tab, setTab] = useState<CardTab>("walkthrough");
+   const tabRefs = useRef(new Map<CardTab, HTMLButtonElement>());
    const activeTab = tabs.includes(tab) ? tab : tabs[0];
    // Changing scenario resets playback to that scenario's start, never carrying state across (contract playback semantics).
    const selectScenario = (next: Scenario) => {
+      // Reselecting the running scenario is a no-op: it must not reset playback or close the inspector.
+      if (next.scenario_id === scenario?.scenario_id) return;
       setScenarioId(next.scenario_id);
       walkthrough.restart();
       setInspectorNodeId(null);
    };
+   // Playback never advances while the walkthrough is hidden behind another tab: the steps are the
+   // teaching, so they only play where they can be seen.
+   const pausePlayback = walkthrough.pause;
+   useEffect(() => {
+      if (activeTab !== "walkthrough") pausePlayback();
+   }, [activeTab, pausePlayback]);
    if (!view.scene) return null;
    const trace = interaction?.activeRequirement ? view.requirement_map?.find((row) => row.requirement_id === interaction.activeRequirement) : undefined;
    const highlightedNodeIds = trace ? trace.component_ids : null;
@@ -59,12 +68,33 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
          </h3>
          <p className="mt-1 mb-4 text-supporting text-muted-foreground">{view.summary}</p>
          {tabs.length > 1 ? (
-            <div role="tablist" aria-label="Architecture views" className="mb-3 flex flex-wrap gap-1 border-b border-border">
+            <div
+               role="tablist"
+               aria-label="Architecture views"
+               className="mb-3 flex flex-wrap gap-1 border-b border-border"
+               onKeyDown={(event) => {
+                  // ARIA tablist keyboard pattern: arrows move between tabs, Home/End jump to the edges.
+                  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+                  event.preventDefault();
+                  const index = tabs.indexOf(activeTab);
+                  const next =
+                     event.key === "Home" ? 0
+                     : event.key === "End" ? tabs.length - 1
+                     : event.key === "ArrowRight" ? (index + 1) % tabs.length
+                     : (index - 1 + tabs.length) % tabs.length;
+                  setTab(tabs[next]);
+                  tabRefs.current.get(tabs[next])?.focus();
+               }}
+            >
                {tabs.map((candidate) => (
                   <button
                      key={candidate}
                      role="tab"
+                     id={`arch-tab-${candidate}`}
+                     aria-controls={`arch-tabpanel-${candidate}`}
+                     ref={(el) => { if (el) tabRefs.current.set(candidate, el); }}
                      aria-selected={activeTab === candidate}
+                     tabIndex={activeTab === candidate ? 0 : -1}
                      onClick={() => setTab(candidate)}
                      className={`min-h-11 rounded-t-md px-3 text-supporting font-medium transition-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${activeTab === candidate ? "text-foreground underline underline-offset-8" : "text-muted-foreground hover:text-foreground"}`}
                   >
@@ -100,11 +130,30 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
             ariaLabel={sceneTextDescription(view.scene)}
             className="mt-2"
          />
-         {inspectorRow ? <ComponentInspector row={inspectorRow} decisions={view.decisions ?? []} nodeLabel={nodeLabel} onClose={() => setInspectorNodeId(null)} /> : null}
-         {activeTab === "walkthrough" && scenario ? <FlowTransport scenario={scenario} textRows={textRows} walkthrough={walkthrough} stateLabels={stateLabels} /> : null}
-         {activeTab === "what_if" && hasWhatIf ? <ParameterExplorer parameters={view.parameters!} outcomes={view.parameter_outcomes ?? []} /> : null}
+         {inspectorRow ? (
+               <ComponentInspector
+                  row={inspectorRow}
+                  decisions={view.decisions ?? []}
+                  nodeLabel={nodeLabel}
+                  onClose={() => {
+                     setInspectorNodeId(null);
+                     // Closing the inspector removes its Close button: focus returns to the component that opened it.
+                     document.getElementById(`arch-node-${inspectorNodeId}`)?.focus();
+                  }}
+               />
+            ) : null}
+         {activeTab === "walkthrough" && scenario ? (
+            <div role="tabpanel" id="arch-tabpanel-walkthrough" aria-labelledby="arch-tab-walkthrough">
+               <FlowTransport scenario={scenario} textRows={textRows} walkthrough={walkthrough} stateLabels={stateLabels} />
+            </div>
+         ) : null}
+         {activeTab === "what_if" && hasWhatIf ? (
+            <div role="tabpanel" id="arch-tabpanel-what_if" aria-labelledby="arch-tab-what_if">
+               <ParameterExplorer parameters={view.parameters!} outcomes={view.parameter_outcomes ?? []} />
+            </div>
+         ) : null}
          {activeTab === "decisions" && hasDecisions ? (
-            <div className="mt-3 space-y-3">
+            <div role="tabpanel" id="arch-tabpanel-decisions" aria-labelledby="arch-tab-decisions" className="mt-3 space-y-3">
                {(view.decisions ?? []).map((decision) => {
                   const comparison = view.comparisons?.find((candidate) => candidate.decision_id === decision.decision_id);
                   return comparison ? <TradeoffComparison key={decision.decision_id} comparison={comparison} decision={decision} /> : null;

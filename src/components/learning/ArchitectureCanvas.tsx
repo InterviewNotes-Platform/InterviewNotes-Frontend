@@ -181,7 +181,7 @@ export function ArchitectureCanvas({ scene, highlight, nodeStates, activeEdgeIds
                         return (
                            <div key={node.node_id} ref={(el) => { if (el) nodeRefs.current.set(node.node_id, el); }} className="min-w-0 sm:w-full">
                               {interactive ? (
-                                 <button type="button" onClick={() => onSelectNode?.(node.node_id)} aria-pressed={selectedNodeId === node.node_id} className={`${tone} w-full min-h-11 cursor-pointer transition-micro hover:border-foreground/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}>
+                                 <button type="button" id={`arch-node-${node.node_id}`} onClick={() => onSelectNode?.(node.node_id)} aria-pressed={selectedNodeId === node.node_id} className={`${tone} w-full min-h-11 cursor-pointer transition-micro hover:border-foreground/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}>
                                     {content}
                                  </button>
                               ) : (

@@ -4,7 +4,7 @@ import { ArchitectureCard } from "./ArchitectureCard";
 import { architectureView } from "./architectureView";
 import { SYNTHETIC_SCENE } from "./learning.test";
 
-const SERVED_R3 = {
+export const SERVED_R3 = {
    schema: "educational-interaction@1",
    kind: "architecture_flow",
    kind_version: 1,
