@@ -116,9 +116,12 @@ export function ArchitectureCanvas({ scene, highlight, nodeStates, activeEdgeIds
 
    const lit = highlight?.nodeIds ? new Set(highlight.nodeIds) : null;
    const dimNode = (id: string): boolean => {
-      // A highlighted component stays lit through playback: dimming it would contradict the highlight control's own report.
+      // A step participant is never dimmed: dimming the step's own active component while a non-participant
+      // stays lit would invert the playback's meaning. A highlighted component likewise stays lit through
+      // playback: dimming it would contradict the highlight control's own report.
+      if (activeNodeIds?.includes(id)) return false;
       if (lit) return !lit.has(id);
-      if (activeNodeIds && !activeNodeIds.includes(id)) return true;
+      if (activeNodeIds) return true;
       return false;
    };
    const dimEdge = (edge: SceneEdge): boolean => {

@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ArchitectureCard } from "./ArchitectureCard";
+import { ArchitectureCanvas } from "./ArchitectureCanvas";
 import { architectureView } from "./architectureView";
 import { SYNTHETIC_SCENE } from "./learning.test";
 
@@ -50,6 +51,28 @@ describe("walkthrough narrowing", () => {
       bad.scenarios[0].steps[0].active_node_ids = ["alpha", "ghost"];
       const view = architectureView(bad);
       expect(view?.scenarios?.[0].steps[0].active_node_ids).toEqual(["alpha"]);
+   });
+});
+
+describe("canvas dimming with both overlays", () => {
+   it("a step participant is never dimmed, even when a highlight lights other components", () => {
+      // The storage step activates beta and gamma while the requirement highlight lights only alpha:
+      // dimming beta or gamma — the step's own participants — would invert the playback's meaning.
+      const { container } = render(
+         <ArchitectureCanvas scene={SYNTHETIC_SCENE} highlight={{ nodeIds: ["alpha"] }} activeNodeIds={["beta", "gamma"]} activeEdgeIds={["beta-gamma"]} nodeStates={null} ariaLabel="synthetic scene" />,
+      );
+      const tone = (label: string) => screen.getByText(label).closest("div[class*=opacity]")!.className;
+      expect(tone("Beta admission")).toContain("opacity-100");
+      expect(tone("Gamma store")).toContain("opacity-100");
+      // The lit component stays lit (the highlight control's report remains true), and nothing else is undimmed.
+      expect(tone("Alpha client")).toContain("opacity-100");
+      void container;
+   });
+
+   it("without a step active, a highlight still dims non-lit components", () => {
+      render(<ArchitectureCanvas scene={SYNTHETIC_SCENE} highlight={{ nodeIds: ["alpha"] }} ariaLabel="synthetic scene" />);
+      expect(screen.getByText("Beta admission").closest("div[class*=opacity]")!.className).toContain("opacity-25");
+      expect(screen.getByText("Alpha client").closest("div[class*=opacity]")!.className).toContain("opacity-100");
    });
 });
 
