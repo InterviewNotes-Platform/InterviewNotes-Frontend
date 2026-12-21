@@ -156,6 +156,16 @@
   --destructive: #d70015;
   --destructive-foreground: #ffffff;
 
+  /* Shared semantic inks and tints for figures and callouts (FE-3L §6.5, approved artifact values). */
+  --success-ink: #2d6a36;
+  --success-tint: #e4efe0;
+  --warning-ink: #7d5200;
+  --warning-tint: #fbefd5;
+  --error-ink: #a1342a;
+  --error-tint: #f7e2dc;
+  /* Raised reading surface: lighter than paper in light mode, lighter than paper in dark too. */
+  --raised: #fffdf8;
+
   /* --border is a decorative hairline; --input is the 3:1 boundary of form controls. */
   --border: #e2d9c9;
   --input: #857b6f;
@@ -224,6 +234,14 @@
 
   --destructive: #ff453a;
   --destructive-foreground: #12100d;
+
+  --success-ink: #9fd39a;
+  --success-tint: #1d2a1b;
+  --warning-ink: #f0c36a;
+  --warning-tint: #382b12;
+  --error-ink: #f3a197;
+  --error-tint: #3a1f1a;
+  --raised: #26201a;
 
   --border: #342c24;
   --input: #776c5f;
