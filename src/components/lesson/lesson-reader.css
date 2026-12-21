@@ -107,7 +107,8 @@
   text-transform: uppercase; color: var(--reader-accent-ink, var(--muted-foreground));
 }
 [data-lesson-reader] [data-exhibit="table"]::before { content: "Table " counter(lesson-table) / ""; }
-[data-lesson-reader] [data-exhibit="diagram"]::before { content: "Figure " counter(lesson-figure) / ""; }
+/* FE-3L §6.5: no second "Figure n" eyebrow — the one label lives in the figure header. */
+[data-lesson-reader] [data-exhibit="diagram"]::before { content: none; }
 [data-lesson-reader] [data-exhibit] figcaption { font-family: var(--lesson-serif); font-style: italic; }
 [data-reader-mode="read"] [data-pin] { display: none; }
 [data-lesson-reader] [data-exhibit]:focus { outline: 2px solid var(--ring); outline-offset: 4px; border-radius: 0.5rem; }

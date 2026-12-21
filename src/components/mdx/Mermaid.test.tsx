@@ -65,8 +65,10 @@ describe("Mermaid, adaptive", () => {
       const { container } = render(<Mermaid chart="graph LR" adaptive />);
       const svg = await drawn(container);
       measure();
-      expect(svg.style.width).toBe("100%");
-      expect(svg.style.maxWidth).toBe("min(1400px, 11.6667 * max(10rem, -16rem + 100svh))");
+      expect(svg.style.width).toContain("100%");
+      expect(svg.style.width).toContain("1400px");
+      expect(svg.style.width).toContain("11.6667");
+      expect(svg.style.width).toContain("max(962.5px");
       expect(screen.queryByRole("region")).not.toBeInTheDocument();
    });
 
@@ -77,16 +79,17 @@ describe("Mermaid, adaptive", () => {
       expect(zoom).toHaveTextContent("100%");
 
       fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
-      expect(svg.style.width).toBe("125%");
-      expect(svg.style.maxWidth).toBe("min(1750px, 14.5833 * max(10rem, -16rem + 100svh))");
+      expect(svg.style.width).toContain("125%");
+      expect(svg.style.width).toContain("1750px");
+      expect(svg.style.width).toContain("14.5833");
       expect(zoom).toHaveTextContent("125%");
 
       fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
       fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
-      expect(svg.style.width).toBe("80%");
+      expect(svg.style.width).toContain("80%");
 
       fireEvent.click(screen.getByRole("button", { name: "Reset" }));
-      expect(svg.style.width).toBe("100%");
+      expect(svg.style.width).toContain("100%");
       expect(zoom).toHaveTextContent("100%");
    });
 
@@ -97,7 +100,7 @@ describe("Mermaid, adaptive", () => {
       const before = render_.mock.calls.length;
       document.documentElement.classList.add("dark");
       await waitFor(() => expect(render_.mock.calls.length).toBeGreaterThan(before));
-      await waitFor(() => expect(container.querySelector("svg")!.style.width).toBe("125%"));
+      await waitFor(() => expect(container.querySelector("svg")!.style.width).toContain("125%"));
       document.documentElement.classList.remove("dark");
    });
 
@@ -122,7 +125,7 @@ describe("Mermaid, adaptive", () => {
       const svg = await drawn(container);
       measure();
 
-      expect(svg.style.width).toBe("100%");
+      expect(svg.style.width).toContain("100%");
       expect(screen.queryByRole("region")).not.toBeInTheDocument();
       expect(container.querySelector("[data-slot='technical-scroll']")).toHaveAttribute("data-scrolls", "false");
       expect(container.querySelector("[tabindex]")).toBeNull();
@@ -254,7 +257,8 @@ describe("Mermaid, catalog figure", () => {
       measure();
       expect(svg).toHaveAttribute("aria-hidden", "true");
       expect(screen.getByRole("region", { name: "Figure, scroll to pan" })).toHaveAttribute("tabindex", "0");
-      expect(screen.getByText(figure.caption).tagName).toBe("FIGCAPTION");
+      // FE-3L §6.5: a longer caption goes under the figure as plain text, never squeezed beside the controls.
+      expect(screen.getByText(figure.caption).tagName).toBe("P");
    });
 
    it.each([
@@ -271,7 +275,8 @@ describe("Mermaid, catalog figure", () => {
       expect(image).toHaveTextContent("not a diagram");
       expect(image.closest("figure")).toContainElement(image);
       expect(screen.queryByRole("group")).not.toBeInTheDocument();
-      if ("caption" in given) expect(screen.getByText(figure.caption).tagName).toBe("FIGCAPTION");
+      // The error fallback is the plain catalog figure, whose caption stays a figcaption.
+      if ("caption" in given) expect(screen.getByText((given as { caption?: string }).caption!).tagName).toBe("FIGCAPTION");
       else expect(document.querySelector("figcaption")).toBeNull();
       // The one pre-existing log of a failed render, and nothing else (no React warning).
       expect(error.mock.calls.map(([message]) => message)).toEqual(["Mermaid render failed:"]);

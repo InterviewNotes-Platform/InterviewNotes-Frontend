@@ -98,7 +98,7 @@ function heading(Tag: HeadingTag, ids?: Map<number, CatalogHeading>, prepare?: P
                <a
                   href={`#${found.id}`}
                   aria-label={`Link to section: ${plainHeading(found.text)}`}
-                  className="ml-2 rounded-sm text-muted-foreground no-underline opacity-0 hover:text-primary focus-visible:opacity-100 group-hover:opacity-100"
+                  className="ml-2 rounded-sm text-muted-foreground no-underline opacity-0 hover:text-primary focus-visible:opacity-100 group-hover:opacity-100 max-lg:-m-4 max-lg:p-4"
                >
                   #
                </a>
@@ -179,7 +179,7 @@ function codeBlock(adaptive: boolean, exhibitPath: string | null = null): Compon
    return function Pre({ node, children, ...props }) {
       const fence = fenceOf(node);
       if (fence?.language === "mermaid" && fence.source.trim()) {
-         const diagram = <Mermaid chart={fence.source} adaptive={adaptive} figure={{ caption: fence.caption, alt: fence.alt }} />;
+         const diagram = <Mermaid chart={fence.source} adaptive={adaptive} figure={{ caption: fence.caption, alt: fence.alt, diagramName: fence.diagramName }} />;
          return exhibitPath !== null ? (
             <Exhibit kind="Diagram" anchor={exhibitAnchor(exhibitPath, node?.position?.start.offset)} label={diagramName(fence)}>
                {diagram}
