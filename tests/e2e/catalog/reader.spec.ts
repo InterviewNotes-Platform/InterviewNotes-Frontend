@@ -90,7 +90,9 @@ test.describe("on a phone", () => {
       await page.goto(route);
       await expect(focusButton(page)).toBeHidden();
       await expect(rail(page)).toBeHidden();
-      const bar = page.getByRole("img", { name: /^Chapter \d+ of \d+$/ });
+      // One position model: before chapter 1 the bar says so, and the loop below walks it forward chapter by chapter.
+      const bar = page.getByRole("img", { name: /^(?:Before chapter 1|Chapter \d+) of \d+$/ });
+      await expect(bar).toHaveAttribute("aria-label", /^Before chapter 1 of \d+$/);
       const total = Number((await bar.getAttribute("aria-label"))!.split(" of ")[1]);
       for (let chapter = 1; chapter <= total; chapter++) {
          await steps(page).getByRole("link", { name: `Next: chapter ${chapter}` }).click();

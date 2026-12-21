@@ -136,7 +136,13 @@ describe("diagram figures from a catalog body", () => {
    it.each([false, true])("puts the figure, caption and named container in the server HTML (reading: %s)", (reading) => {
       const host = html(fence('mermaid caption="Shared pool" alt="Three requests share one pool."', MERMAID), reading);
       const figure = host.querySelector("figure")!;
-      expect(figure.querySelector("figcaption")).toHaveTextContent("Shared pool");
+      if (reading) {
+         // FE-3L §6.5: the caption goes under the figure as plain text; without a diagramName the header carries no text.
+         expect(figure.querySelector("figcaption")).toHaveTextContent("");
+         expect(figure.querySelector("p")).toHaveTextContent("Shared pool");
+      } else {
+         expect(figure.querySelector("figcaption")).toHaveTextContent("Shared pool");
+      }
       expect(figure.querySelector("[role=img]")).toHaveAttribute("aria-label", "Three requests share one pool.");
    });
 

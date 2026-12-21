@@ -494,24 +494,28 @@ test.describe("technical content", () => {
       expect(await overflows(page)).toBe(false);
    });
 
-   test("every diagram is drawn whole inside the column; zooming in frames it and scrolls by keyboard, Reset fits it again", async ({ page }) => {
+   test("a diagram that fits is drawn whole inside the column; a wide one renders at the 11 px floor and pans, zooming frames it, Reset refits", async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(route);
-      const [, wide] = await (await diagrams(page)).all();
-      const box = wide.locator("[data-slot=technical-scroll]");
-      const fits = () => box.evaluate((element) => element.scrollWidth <= element.clientWidth);
+      const [narrow, wide] = await (await diagrams(page)).all();
 
-      await expect(wide.getByRole("region")).toHaveCount(0);
-      await expect(box).toHaveCSS("border-top-width", "0px");
-      expect(await fits()).toBe(true);
+      // The narrow chain fits whole: no scroll, no frame.
+      const narrowBox = narrow.locator("[data-slot=technical-scroll]");
+      expect(await narrowBox.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+      await expect(narrow.getByRole("region")).toHaveCount(0);
+
+      // FE-3L §6.5: the wide chain would shrink below 11 px fitted to the column, so it renders at the floor scale
+      // (11/16 of drawn) and pans inside the native scroll container instead; the percentage shows that scale.
+      const box = wide.locator("[data-slot=technical-scroll]");
       const size = await wide.locator("svg").evaluate((svg) => ({ drawn: svg.getBoundingClientRect().width, natural: Number(svg.getAttribute("viewBox")!.split(/\s+/)[2]) }));
-      expect(size.drawn, "the wide diagram is scaled to the column").toBeLessThan(size.natural);
+      expect(size.drawn / size.natural, "the wide diagram renders at the legibility floor").toBeCloseTo(11 / 16, 2);
+      expect(await box.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+      await expect(wide.getByRole("group", { name: "Zoom" })).toContainText("69%");
+      expect(await overflows(page)).toBe(false);
 
       await wide.getByRole("button", { name: "Zoom in" }).click();
-      await expect(wide.getByRole("group", { name: "Zoom" })).toContainText("125%");
-      // FE-3 §8.2: named by the figure's number on the page, then the hint.
-      const frame = wide.getByRole("region", { name: "Figure 2, zoomed, scroll to pan" });
-      await expect(frame).toHaveAttribute("tabindex", "0");
+      await expect(wide.getByRole("region", { name: /Figure 2, zoomed, scroll to pan/ })).toHaveAttribute("tabindex", "0");
+      const frame = wide.getByRole("region", { name: /Figure 2, zoomed, scroll to pan/ });
       await expect(frame).toHaveCSS("border-top-width", "1px");
       await tabTo(page, frame);
       await page.keyboard.press("ArrowRight");
@@ -519,8 +523,7 @@ test.describe("technical content", () => {
       expect(await overflows(page)).toBe(false);
 
       await wide.getByRole("button", { name: "Reset" }).click();
-      await expect(wide.getByRole("region")).toHaveCount(0);
-      expect(await fits()).toBe(true);
+      await expect.poll(() => wide.locator("svg").evaluate((svg) => svg.getBoundingClientRect().width / Number(svg.getAttribute("viewBox")!.split(/\s+/)[2]))).toBeCloseTo(11 / 16, 2);
    });
 
    test("every diagram expands from its Expand button and Escape returns to it", async ({ page }) => {
@@ -540,13 +543,18 @@ test.describe("technical content", () => {
       }
    });
 
-   test("on a phone every diagram fits whole, and none stretches the page", async ({ page }) => {
+   test("on a phone a fitting diagram is whole and a wide one pans inside its own scroll container; none stretches the page", async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(route);
-      for (const figure of await (await diagrams(page)).all()) {
-         await expect(figure.getByRole("region")).toHaveCount(0);
-         expect(await figure.locator("[data-slot=technical-scroll]").evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+      const [narrow, wide] = await (await diagrams(page)).all();
+      // FE-3L §6.5: on a phone even the three-node chain cannot fit whole without breaching the 11 px floor
+      // (fitting whole would scale it under 11 / 16), so both diagrams hold the floor and any overflow pans
+      // inside the diagram's own scroll container. The whole-fit case is covered on desktop above.
+      for (const diagram of [narrow, wide]) {
+         const scale = await diagram.locator("svg").evaluate((svg) => svg.getBoundingClientRect().width / Number(svg.getAttribute("viewBox")!.split(/\s+/)[2]));
+         expect(scale).toBeGreaterThanOrEqual(11 / 16 - 0.01);
       }
+      expect(await wide.locator("[data-slot=technical-scroll]").evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
       expect(await overflows(page)).toBe(false);
    });
 
@@ -835,8 +843,11 @@ test.describe("place chip", () => {
          const chip = page.locator('[data-slot="place-chip"]');
          const chapters = HEADINGS.filter(({ level }) => level === 2);
          await expect(chip).toBeVisible();
-         await expect(chip).toHaveText(new RegExp(`· Module 1 · chapter 1 of ${chapters.length}$`));
+         // FE-3L R4: before the first chapter's heading the chip claims no chapter, matching the step bar's "Next: chapter 1".
+         await expect(chip).toHaveText(new RegExp(`· Module 1$`));
          expect(await overflows(page)).toBe(false);
+         await heading(page, chapters[0].id).evaluate((element) => element.scrollIntoView());
+         await expect(chip).toHaveText(new RegExp(`chapter 1 of ${chapters.length}$`));
          await heading(page, chapters[1].id).evaluate((element) => element.scrollIntoView());
          await expect(chip).toHaveText(new RegExp(`chapter 2 of ${chapters.length}$`));
          for (const width of [768, 1440]) {

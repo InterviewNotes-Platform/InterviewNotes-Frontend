@@ -68,9 +68,11 @@ export function OnThisPage({ entries }: { entries: readonly ContentsEntry[] }) {
 export function ChapterBar({ entries, className }: { entries: readonly ContentsEntry[]; className?: string }) {
    const { chapters, current } = useReadingPosition(entries);
    if (chapters.length === 0) return null;
-   const shown = Math.max(current, 1);
+   // FE-3L R4: one position model with the step bar — before the first chapter's heading nothing is current,
+   // and Next reads "Next: chapter 1".
+   const shown = current;
    return (
-      <div role="img" aria-label={`Chapter ${shown} of ${chapters.length}`} className={cn("flex min-w-0 flex-1 items-center gap-1", className)}>
+      <div role="img" aria-label={shown === 0 ? `Before chapter 1 of ${chapters.length}` : `Chapter ${shown} of ${chapters.length}`} className={cn("flex min-w-0 flex-1 items-center gap-1", className)}>
          {chapters.map(({ id }, index) => (
             <span
                key={id}
@@ -84,7 +86,7 @@ export function ChapterBar({ entries, className }: { entries: readonly ContentsE
 /** The phone's chip above the title (§7.6): the Track, the Module and the chapter being read. */
 export function PlaceChip({ entries, track, module }: { entries: readonly ContentsEntry[]; track: string; module: number }) {
    const { chapters, current } = useReadingPosition(entries);
-   const chapter = chapters.length > 0 ? ` · chapter ${Math.max(current, 1)} of ${chapters.length}` : "";
+   const chapter = chapters.length > 0 && current > 0 ? ` · chapter ${current} of ${chapters.length}` : "";
    return (
       <p data-slot="place-chip" className="m-0 mb-4 inline-block rounded-full bg-[var(--track-tint,var(--muted))] px-3 py-1 text-xs font-semibold text-[var(--track-ink,var(--foreground))] md:hidden">
          {track} · Module {module}

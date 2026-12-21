@@ -36,9 +36,10 @@ describe("LessonStepBar", () => {
 describe("PlaceChip (FE-3 §7.6)", () => {
    const chip = () => document.querySelector('[data-slot="place-chip"]')!;
 
-   it("names the Track, the Module and the chapter being read, the first one above its heading", () => {
+   it("names the Track and the Module, and no chapter before the first heading (FE-3L R4: one model with the step bar)", () => {
       render(<PlaceChip entries={[...CONTENTS, { id: "two", level: 2, text: "Two" }]} track="GenAI" module={3} />);
-      expect(chip()).toHaveTextContent("GenAI · Module 3 · chapter 1 of 2");
+      expect(chip()).toHaveTextContent("GenAI · Module 3");
+      expect(chip()).not.toHaveTextContent("chapter");
       expect(chip()).toHaveClass("md:hidden");
    });
 
