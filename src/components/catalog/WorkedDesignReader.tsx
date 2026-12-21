@@ -1,6 +1,14 @@
 import { Children, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import Link from "next/link";
 import ReactMarkdown, { type ExtraProps } from "react-markdown";
+import { ArchitectureCard } from "@/components/learning/ArchitectureCard";
+import { ARCHITECTURE_CARD_ID } from "@/components/learning/sceneTypes";
+import { architectureView } from "@/components/learning/architectureView";
+import { InteractionProvider } from "@/components/learning/InteractionProvider";
+import { RequirementHighlightTarget } from "@/components/learning/RequirementHighlightTarget";
+import type { ArchitectureInteractionView } from "@/components/learning/sceneTypes";
+import { SectionSnapshot } from "@/components/learning/SectionSnapshot";
+import { withoutFirstMermaid } from "@/components/learning/withoutFirstMermaid";
 import remarkGfm from "remark-gfm";
 import { CatalogBody, safeUrl } from "@/components/catalog/CatalogBody";
 import { parseBlocks, untargetedSeniorities } from "@/components/catalog/blocks";
@@ -196,28 +204,39 @@ function ScopeChips({ groups, stayOnDeployment }: { groups: ScopeGroups; stayOnD
    );
 }
 
-/** One structured requirement row (FE-3R §3 item 3): its ID and text. Served-by lines, concept links and highlight targets wait for the interaction-data contract. */
-function RequirementRows({ rows, stayOnDeployment }: { rows: readonly RequirementRow[]; stayOnDeployment: boolean }) {
+/**
+ * One structured requirement row (FE-3R §3 item 3): its ID and text, plus the requirement-to-component highlight
+ * target (FE-3R §3 item 2) when the interaction payload carries this requirement and the capability is served.
+ * Concept links wait for the concept_ref rendering decision; the trace matrix derives from the same map.
+ */
+function RequirementRows({ rows, stayOnDeployment, interactionView }: { rows: readonly RequirementRow[]; stayOnDeployment: boolean; interactionView: ArchitectureInteractionView | null }) {
+   const traceable = new Map((interactionView?.capabilities.requirement_highlighting ? interactionView.requirement_map : null)?.map((row) => [row.requirement_id, row]) ?? []);
    return (
       <ul className="m-0 mt-2 list-none space-y-4 p-0">
-         {rows.map((row) => (
-            <li key={row.id} className="flex items-start gap-3">
-               <span className="mt-0.5 shrink-0 rounded-sm border border-border bg-code-surface px-1.5 py-0.5 font-mono text-xs font-semibold text-muted-foreground">{row.id}</span>
-               <p className="m-0 text-body text-pretty">
-                  <strong className="font-semibold">
-                     <RowMarkdown text={row.title} stayOnDeployment={stayOnDeployment} />.
-                  </strong>{" "}
-                  <RowMarkdown text={row.body} stayOnDeployment={stayOnDeployment} />
-               </p>
-            </li>
-         ))}
+         {rows.map((row) => {
+            const trace = traceable.get(row.id);
+            return (
+               <li key={row.id} className="flex items-start gap-3">
+                  <span className="mt-0.5 shrink-0 rounded-sm border border-border bg-code-surface px-1.5 py-0.5 font-mono text-xs font-semibold text-muted-foreground">{row.id}</span>
+                  <div className="min-w-0">
+                     <p className="m-0 text-body text-pretty">
+                        <strong className="font-semibold">
+                           <RowMarkdown text={row.title} stayOnDeployment={stayOnDeployment} />.
+                        </strong>{" "}
+                        <RowMarkdown text={row.body} stayOnDeployment={stayOnDeployment} />
+                     </p>
+                     {trace ? <RequirementHighlightTarget row={trace} /> : null}
+                  </div>
+               </li>
+            );
+         })}
       </ul>
    );
 }
 
-function SectionBody({ section, stayOnDeployment, headingOffset }: { section: CatalogSection; stayOnDeployment: boolean; headingOffset: 2 | 3 | 4 }) {
+function SectionBody({ section, stayOnDeployment, headingOffset, interactionView = null }: { section: CatalogSection; stayOnDeployment: boolean; headingOffset: 2 | 3 | 4; interactionView?: ArchitectureInteractionView | null }) {
    const rows = section.body.format === "markdown@1" && (section.type === "functional_requirements" || section.type === "non_functional_requirements") ? parseRequirementRows(section.body.text) : null;
-   if (rows) return <RequirementRows rows={rows} stayOnDeployment={stayOnDeployment} />;
+   if (rows) return <RequirementRows rows={rows} stayOnDeployment={stayOnDeployment} interactionView={interactionView} />;
    const scope = section.body.format === "markdown@1" && section.type === "scope_clarification" ? parseScopeGroups(section.body.text) : null;
    if (scope) {
       return (
@@ -252,7 +271,7 @@ function SectionHeading({ text, level }: { text: string | null; level: 3 | 4 }) 
    );
 }
 
-function OpenGroup({ chapter, group, stayOnDeployment, released, spaced = true }: { chapter: StudyChapter; group: StudyGroup; stayOnDeployment: boolean; released: readonly CatalogSection[]; spaced?: boolean }) {
+function OpenGroup({ chapter, group, stayOnDeployment, released, spaced = true, interactionView = null }: { chapter: StudyChapter; group: StudyGroup; stayOnDeployment: boolean; released: readonly CatalogSection[]; spaced?: boolean; interactionView?: ArchitectureInteractionView | null }) {
    return (
       <div className={spaced ? "mt-8 first:mt-0" : undefined}>
          {group.title ? <h3 className="m-0 mb-4 text-subsection text-balance">{group.title}</h3> : null}
@@ -260,12 +279,20 @@ function OpenGroup({ chapter, group, stayOnDeployment, released, spaced = true }
             const text = visibleHeadingText(section, chapter, group);
             const level = group.title ? 4 : 3;
             const bodyOffset = group.title ? (text ? 4 : 3) : text ? 3 : 2;
-            return (
+            const enhances = Boolean(interactionView?.capabilities.static_diagram && interactionView.scene && section.type === "high_level_design");
+            const enhancedSection = enhances && section.body.format === "markdown@1" ? { ...section, body: { ...section.body, text: withoutFirstMermaid(section.body.text) } } : section;
+                        return (
                <div key={section.id} id={section.id} className="mt-8 scroll-mt-48 first:mt-0">
                   <SectionHeading text={text} level={level} />
                   <SectionNote section={section} released={released} />
                   <UnitHints group={group} section={section} stayOnDeployment={stayOnDeployment} />
-                  <SectionBody section={section} stayOnDeployment={stayOnDeployment} headingOffset={bodyOffset} />
+                  <SectionBody section={enhancedSection} stayOnDeployment={stayOnDeployment} headingOffset={bodyOffset} interactionView={interactionView} />
+                  {enhances ? (
+                     // The approved design order in High-level design: prose, then the architecture card (FE-3R §3
+                     // item 4). The first Mermaid fence — the static fallback — is suppressed exactly here because the
+                     // enhancement carries the same figure; without a valid payload nothing changes at all.
+                     <ArchitectureCard view={interactionView!} />
+                  ) : null}
                </div>
             );
          })}
@@ -299,7 +326,22 @@ function DisclosureGroup({ group, stayOnDeployment, released }: { group: StudyGr
    );
 }
 
-function Chapter({ chapter, index, stayOnDeployment, released }: { chapter: StudyChapter; index: number; stayOnDeployment: boolean; released: readonly CatalogSection[] }) {
+/**
+ * Where a contract `section_focus` key opens in the Study reader (FE-3R §3 item 5): the snapshot sits at the start of
+ * the chapter covering that logical section. `low_level_design` rides the design position because the Level-0 chapter
+ * structure does not separate high- and low-level design into chapters; the snapshot still names its own components,
+ * and High-level design intentionally has none because the architecture card is there.
+ */
+const SNAPSHOT_POSITION: Readonly<Record<string, string>> = {
+   frame: "problem_statement",
+   requirements: "requirements",
+   design: "low_level_design",
+   depth_and_trade_offs: "trade_offs",
+};
+
+function Chapter({ chapter, index, stayOnDeployment, released, interactionView = null }: { chapter: StudyChapter; index: number; stayOnDeployment: boolean; released: readonly CatalogSection[]; interactionView?: ArchitectureInteractionView | null }) {
+   const focusKey = SNAPSHOT_POSITION[chapter.position];
+   const focus = interactionView?.capabilities.static_diagram && interactionView.scene && focusKey ? interactionView.section_focus?.[focusKey] : undefined;
    const heading = `${chapter.id}-heading`;
    const functional = chapter.groups.find((group) => group.key === "functional" && group.presentation === "sections" && group.sections.length > 0);
    const nonFunctional = chapter.groups.find((group) => group.key === "non-functional" && group.presentation === "sections" && group.sections.length > 0);
@@ -310,6 +352,7 @@ function Chapter({ chapter, index, stayOnDeployment, released }: { chapter: Stud
          <h2 id={heading} className="m-0 mt-2 text-section text-balance">
             {chapter.title}
          </h2>
+         {focus && interactionView?.scene ? <SectionSnapshot scene={interactionView.scene} focus={focus} walkthroughHref={`#${ARCHITECTURE_CARD_ID}`} /> : null}
          {chapter.withheld ? (
             <p role="note" className="mt-4 mb-0 rounded-lg bg-surface p-4 text-supporting text-muted-foreground">
                {PART_WITHHELD}
@@ -322,9 +365,9 @@ function Chapter({ chapter, index, stayOnDeployment, released }: { chapter: Stud
                   // FE-3R §3 item 3: functional and non-functional sit side by side from 1180 px, stacked below it.
                   return [
                      <div key="requirements-columns" className="mt-8 first:mt-0 min-[1180px]:grid min-[1180px]:grid-cols-2 min-[1180px]:gap-x-10">
-                        <OpenGroup chapter={chapter} group={requirementsPair[0]} stayOnDeployment={stayOnDeployment} released={released} spaced={false} />
+                        <OpenGroup chapter={chapter} group={requirementsPair[0]} stayOnDeployment={stayOnDeployment} released={released} spaced={false} interactionView={interactionView} />
                         <div className="mt-8 min-[1180px]:mt-0">
-                           <OpenGroup chapter={chapter} group={requirementsPair[1]} stayOnDeployment={stayOnDeployment} released={released} spaced={false} />
+                           <OpenGroup chapter={chapter} group={requirementsPair[1]} stayOnDeployment={stayOnDeployment} released={released} spaced={false} interactionView={interactionView} />
                         </div>
                      </div>,
                   ];
@@ -343,7 +386,7 @@ function Chapter({ chapter, index, stayOnDeployment, released }: { chapter: Stud
                   ) : group.presentation === "disclosures" ? (
                      <DisclosureGroup key={group.key} group={group} stayOnDeployment={stayOnDeployment} released={released} />
                   ) : (
-                     <OpenGroup key={group.key} chapter={chapter} group={group} stayOnDeployment={stayOnDeployment} released={released} />
+                     <OpenGroup key={group.key} chapter={chapter} group={group} stayOnDeployment={stayOnDeployment} released={released} interactionView={interactionView} />
                   ),
                ];
             })}
@@ -401,9 +444,12 @@ function RelatedRead({ children }: { children: ReactNode }) {
 export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { item: CatalogItem; navigation: ItemNavigationCore | null; stayOnDeployment: boolean }) {
    const chapters = composeStudyChapters(item);
    const related = navigation ? problemRelations(navigation.relations, item.id) : null;
+   // The served interaction payload, defensively narrowed: anything unrecognized renders exactly as Level 0.
+   const view = item.educational_interaction ? architectureView(item.educational_interaction) : null;
 
-   return (
+   const tree = (
       <RevealProvider>
+
          <PageContainer as="main" className="py-10 md:py-14">
             <ReadingColumn>
             <ProblemHeader meta={item} placement={navigation?.home} />
@@ -426,7 +472,7 @@ export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { ite
                   </section>
                ) : null}
                {chapters.map((chapter, index) => (
-                  <Chapter key={chapter.id} chapter={chapter} index={index + 1} stayOnDeployment={stayOnDeployment} released={item.sections} />
+                  <Chapter key={chapter.id} chapter={chapter} index={index + 1} stayOnDeployment={stayOnDeployment} released={item.sections} interactionView={view} />
                ))}
             </div>
             {related ? (
@@ -446,4 +492,6 @@ export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { ite
          </PageContainer>
       </RevealProvider>
    );
+
+   return view ? <InteractionProvider view={view}>{tree}</InteractionProvider> : tree;
 }
