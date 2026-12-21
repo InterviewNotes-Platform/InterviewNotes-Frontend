@@ -64,9 +64,29 @@ describe("FlowTransport in the architecture card", () => {
       expect(screen.getByText("Taking traffic")).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Next" }));
       expect(screen.getByText("Step 2 of 2")).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Next" })).toHaveProperty("disabled", true);
+      // aria-disabled, never disabled: a control that disables while focused drops keyboard focus.
+      expect(screen.getByRole("button", { name: "Next" })).toHaveAttribute("aria-disabled", "true");
       fireEvent.click(screen.getByRole("button", { name: "Restart" }));
       expect(screen.queryByText("Step 1 of 2")).toBeNull();
+   });
+
+   it("pausing at the final step keeps the position; only a fresh Play replays from the opening", () => {
+      const view = architectureView(SERVED_WALKTHROUGH);
+      render(<ArchitectureCard view={view!} />);
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+      expect(screen.getByText("Step 2 of 2")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Play" }));
+      // Play at the final step replays from the opening diagram.
+      expect(screen.getByText("2 steps")).toBeTruthy();
+   });
+
+   it("the live caption names the cumulative state, since the canvas image hides its own labels", () => {
+      const view = architectureView(SERVED_WALKTHROUGH);
+      const { container } = render(<ArchitectureCard view={view!} />);
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+      const caption = container.querySelector("[aria-live=polite]")!;
+      expect(caption.textContent).toContain("Taking traffic");
    });
 
    it("play advances on the cadence and stops at the end", () => {

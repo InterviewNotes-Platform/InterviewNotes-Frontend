@@ -3,7 +3,7 @@
 import { ArchitectureCanvas } from "./ArchitectureCanvas";
 import { FlowTransport, useWalkthrough } from "./FlowTransport";
 import { useInteraction } from "./interactionContext";
-import { ARCHITECTURE_CARD_ID, sceneTextDescription, type ArchitectureInteractionView } from "./sceneTypes";
+import { ARCHITECTURE_CARD_ID, sceneTextDescription, type ArchitectureInteractionView , NODE_STATE_LABEL } from "./sceneTypes";
 
 /**
  * The architecture card home in High-level design (approved FE-3R §3 item 4). R1 renders the static enhanced
@@ -26,6 +26,13 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
       ? scenario.steps.slice(0, walkthrough.stepIndex + 1).reduce<Record<string, import("./sceneTypes").SceneNodeState>>((accumulated, current) => ({ ...accumulated, ...(current.node_states ?? {}) }), {})
       : null;
    const textRows = scenario ? (view.text_equivalent ?? []).filter((row) => row.scenario_id === scenario.scenario_id) : [];
+   const stateLabels = nodeStates
+      ? Object.entries(nodeStates).flatMap(([nodeId, state]) => {
+           const label = NODE_STATE_LABEL[state];
+           const node = view.scene?.nodes.find((candidate) => candidate.node_id === nodeId);
+           return label && node ? [`${node.label}: ${label}`] : [];
+        })
+      : [];
    return (
       <section id={ARCHITECTURE_CARD_ID} aria-labelledby="architecture-card-heading" className="my-8 scroll-mt-48 rounded-xl border border-border bg-card p-4 md:p-5">
          <p className="m-0 mb-1 text-supporting font-semibold uppercase tracking-wide text-muted-foreground">Architecture</p>
@@ -34,7 +41,7 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
          </h3>
          <p className="mt-1 mb-4 text-supporting text-muted-foreground">{view.summary}</p>
          <ArchitectureCanvas scene={view.scene} highlight={{ nodeIds: highlightedNodeIds }} activeEdgeIds={step?.active_edge_ids ?? null} activeNodeIds={step?.active_node_ids ?? null} nodeStates={nodeStates ?? null} ariaLabel={sceneTextDescription(view.scene)} className="mt-2" />
-         {scenario ? <FlowTransport scenario={scenario} textRows={textRows} walkthrough={walkthrough} /> : null}
+         {scenario ? <FlowTransport scenario={scenario} textRows={textRows} walkthrough={walkthrough} stateLabels={stateLabels} /> : null}
       </section>
    );
 }
