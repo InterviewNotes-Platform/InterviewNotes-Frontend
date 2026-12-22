@@ -115,7 +115,7 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
    const seenScenarioIds = new Set<string>();
    const seenStepIds = new Set<string>();
    const scenarios = Array.isArray(payload.scenarios)
-      ? payload.scenarios.flatMap((scenario) => {
+      ? payload.scenarios.flatMap((scenario, scenarioIndex) => {
            if (!isRecord(scenario) || typeof scenario.scenario_id !== "string" || typeof scenario.title !== "string" || typeof scenario.purpose !== "string") return [];
            if (seenScenarioIds.has(scenario.scenario_id)) return [];
            seenScenarioIds.add(scenario.scenario_id);
@@ -128,8 +128,7 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
            // a violation is malformed transport, so the scenario drops.
            if (scenario.kind === "recovery") {
               if (typeof scenario.title !== "string" || !scenario.title.startsWith("Recovery: ")) return [];
-              const index = payload.scenarios.indexOf(scenario);
-              const drillsBefore = payload.scenarios.slice(0, index).filter((other) => isRecord(other) && other.kind === "failure_drill");
+              const drillsBefore = (payload.scenarios as unknown[]).slice(0, scenarioIndex).filter((other) => isRecord(other) && other.kind === "failure_drill");
               if (!drillsBefore.length) return [];
            }
            if (!Array.isArray(scenario.steps) || scenario.steps.length < 1) return [];
