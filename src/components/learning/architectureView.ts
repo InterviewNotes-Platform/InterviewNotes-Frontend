@@ -120,6 +120,9 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
            if (seenScenarioIds.has(scenario.scenario_id)) return [];
            seenScenarioIds.add(scenario.scenario_id);
            if (scenario.kind !== "normal_flow" && scenario.kind !== "failure_drill" && scenario.kind !== "recovery") return [];
+           // contract v0 §8 allows the recovery kind only for concept_flow; in architecture_flow it is
+           // malformed transport and the scenario drops.
+           if (scenario.kind === "recovery" && !isConcept) return [];
            // failure_drill carries exactly one failure_or_recovery plain-text field and normal_flow omits it
            // (contract v0 §8); a violation is malformed transport, so the scenario drops.
            if (scenario.kind === "failure_drill" && !(typeof scenario.failure_or_recovery === "string" && scenario.failure_or_recovery.trim().length > 0)) return [];

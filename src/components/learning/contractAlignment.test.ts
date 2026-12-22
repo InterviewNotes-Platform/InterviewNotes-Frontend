@@ -244,6 +244,38 @@ describe("concept_flow scene layout narrowing (contract v0 §6.1)", () => {
       };
       expect(architectureViews([payload])[0].capabilities.walkthrough).toBe(false);
    });
+   it("never accepts a recovery scenario in architecture_flow, where §8 allows the kind only for concept_flow", () => {
+      // architecture_flow scenarios are normal_flow or failure_drill only; a recovery kind there is malformed
+      // transport and drops rather than render under a concept-only contract shape.
+      // The scenario shapes are otherwise valid for each kind's own graph, so only the kind gate can drop them.
+      const drillOn = (node: string) => ({
+         scenario_id: "drill",
+         kind: "failure_drill",
+         title: "The boundary fails",
+         purpose: "p",
+         failure_or_recovery: "The boundary fails.",
+         steps: [{ step_id: "jam", title: "t", explanation: "e", active_node_ids: [node], active_edge_ids: [], focus_node_ids: [node] }],
+      });
+      const recOn = (node: string) => ({
+         scenario_id: "rec",
+         kind: "recovery",
+         title: "Recovery: the boundary restores",
+         purpose: "p",
+         steps: [{ step_id: "clear", title: "t", explanation: "e", active_node_ids: [node], active_edge_ids: [], focus_node_ids: [node] }],
+      });
+      const text = [
+         { scenario_id: "drill", step_id: "jam", title: "t", body: "b" },
+         { scenario_id: "rec", step_id: "clear", title: "t", body: "b" },
+      ];
+      const arch = { ...SERVED_R3, scenarios: [drillOn("beta"), recOn("beta")], text_equivalent: text };
+      const archView = architectureViews([arch])[0];
+      expect(archView.scenarios?.some((sc) => sc.kind === "recovery")).toBeFalsy();
+      // the valid drill still renders in architecture_flow — only the concept-only kind drops.
+      expect(archView.scenarios?.some((sc) => sc.kind === "failure_drill")).toBe(true);
+      // and the concept_flow positive control keeps accepting it.
+      const concept = { ...CONCEPT_FLOW, scenarios: [drillOn("client"), recOn("client")], text_equivalent: text };
+      expect(architectureViews([concept])[0].scenarios?.some((sc) => sc.kind === "recovery")).toBe(true);
+   });
    it("drops a recovery scenario not titled Recovery: or not following a drill (§6.1)", () => {
       const drill = {
          scenario_id: "drill",
