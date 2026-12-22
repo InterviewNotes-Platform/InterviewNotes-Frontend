@@ -4,7 +4,7 @@ import { useCallback, useContext, useEffect, useId, useRef, useState, useSyncExt
 import { DiagramExpand } from "./DiagramExpand";
 import { DrawDiagramNow } from "./diagramLoad";
 import { diagramName } from "./fence";
-import { MAX_ZOOM, MIN_ZOOM, showDiagram, zoomDrawing, zoomStep } from "./diagram-svg";
+import { MAX_ZOOM, MIN_ZOOM, renderedScale, showDiagram, zoomDrawing, zoomStep } from "./diagram-svg";
 import { Button } from "@/components/ui/button";
 import { TechnicalScroll } from "@/components/ui/technical-scroll";
 
@@ -20,7 +20,7 @@ interface MermaidProps {
     * Catalog bodies: the diagram is a named figure with its authored caption and text alternative (plain text).
     * Absent, the legacy `/learn` markup is unchanged. Adaptive (reading) diagrams are always catalog diagrams.
     */
-   figure?: { caption?: string; alt?: string };
+   figure?: { caption?: string; alt?: string; diagramName?: string };
 }
 
 type Theme = "light" | "dark";
@@ -168,6 +168,16 @@ export function Mermaid({ chart, adaptive = false, figure }: MermaidProps) {
    const [error, setError] = useState<string | null>(null);
    const [zoom, setZoom] = useState(1);
    const zoomNow = useRef(1);
+   // FE-3L §6.5: the indicator shows the scale the drawing actually renders at — the 11 px floor can hold a wide
+   // figure above what its column fit would give.
+   const [scalePct, setScalePct] = useState(100);
+   const measureScale = useCallback(() => {
+      window.requestAnimationFrame(() => {
+         const scale = renderedScale(containerRef.current);
+         // Null before layout (or in a test renderer without one): the zoom factor is the closest available truth.
+         setScalePct(Math.round((scale ?? zoomNow.current) * 100));
+      });
+   }, []);
 
    // Null on the server and until hydrated, so the first client render matches the server HTML.
    const theme = useSyncExternalStore<Theme | null>(subscribeToTheme, currentTheme, () => null);
@@ -189,8 +199,22 @@ export function Mermaid({ chart, adaptive = false, figure }: MermaidProps) {
 
    useEffect(() => {
       zoomNow.current = zoom;
-      if (adaptive) zoomDrawing(containerRef.current, zoom);
-   }, [zoom, adaptive]);
+      if (adaptive) {
+         zoomDrawing(containerRef.current, zoom);
+         // The zoom factor is the truth until layout says otherwise; measurement then refines the floor-held cases.
+         setScalePct(Math.round(zoom * 100));
+         measureScale();
+      }
+   }, [zoom, adaptive, measureScale]);
+   useEffect(() => {
+      if (!adaptive) return;
+      const element = containerRef.current;
+      if (!element || typeof ResizeObserver === "undefined") return;
+      const observer = new ResizeObserver(measureScale);
+      observer.observe(element);
+      return () => observer.disconnect();
+   }, [adaptive, measureScale]);
+
    const zoomBy = (factor: number) => setZoom((current) => zoomStep(current, factor));
 
    useEffect(() => {
@@ -205,7 +229,10 @@ export function Mermaid({ chart, adaptive = false, figure }: MermaidProps) {
 
             // The container's name speaks for the diagram; the drawing is not announced a second time.
             showDiagram(containerRef.current, svg, { natural: false, hidden: catalog });
-            if (adaptive) zoomDrawing(containerRef.current, zoomNow.current);
+            if (adaptive) {
+               zoomDrawing(containerRef.current, zoomNow.current);
+               measureScale();
+            }
             setError(null);
          } catch (err) {
             if (cancelled) return;
@@ -256,17 +283,16 @@ export function Mermaid({ chart, adaptive = false, figure }: MermaidProps) {
             {/* The header: the figure's number and caption (the number is a CSS counter), then its controls. */}
             <figcaption
                ref={header}
-               id={captionId}
                data-figure-title
                className="flex items-center px-4 pt-3 pb-1 text-supporting font-semibold text-pretty sm:border-b sm:border-border sm:py-2"
             >
-               {figure?.caption}
+               {figure?.diagramName}
             </figcaption>
             <DiagramExpand
                controls={
                   <div role="group" aria-label="Zoom" className="flex items-center gap-1">
                      <Button variant="outline" size="sm" className={CONTROL} onClick={() => zoomBy(0.8)} aria-disabled={zoom <= MIN_ZOOM} aria-label="Zoom out">−</Button>
-                     <span className="min-w-12 text-center text-supporting tabular-nums" aria-live="polite">{Math.round(zoom * 100)}%</span>
+                     <span className="min-w-12 text-center text-supporting tabular-nums" aria-live="polite">{scalePct}%</span>
                      <Button variant="outline" size="sm" className={CONTROL} onClick={() => zoomBy(1.25)} aria-disabled={zoom >= MAX_ZOOM} aria-label="Zoom in">+</Button>
                      <Button variant="outline" size="sm" className={CONTROL} onClick={() => setZoom(1)}>Reset</Button>
                   </div>
@@ -286,6 +312,12 @@ export function Mermaid({ chart, adaptive = false, figure }: MermaidProps) {
                >
                   <div ref={containerRef} role="img" aria-label={name} className="[&_svg]:mx-auto [&_svg]:block [&_svg]:h-auto" />
                </TechnicalScroll>
+               {/* FE-3L §6.5: a longer caption sentence goes under the figure, never squeezed beside the controls. */}
+               {figure?.caption ? (
+                  <p id={captionId} className="m-0 mt-3 text-supporting text-pretty text-muted-foreground">
+                     {figure.caption}
+                  </p>
+               ) : null}
             </div>
          </figure>
       );

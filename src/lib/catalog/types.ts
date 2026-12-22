@@ -158,6 +158,12 @@ export interface CatalogItem extends CatalogMeta {
    spine?: CatalogSpineEntry[] | null;
    /** Present only in the bundled reader-page response of a newer backend; absent from the ordinary item endpoint. */
    related?: CatalogRelated;
+   /**
+    * The served interaction payload of the shared learning contract v0, when a newer backend publishes one.
+    * Untrusted input: read only through the defensive narrowing in `components/learning/architectureView`,
+    * which treats anything unrecognized as absent. Never present in production yet — publication is pending.
+    */
+   educational_interaction?: unknown;
 }
 
 /**
