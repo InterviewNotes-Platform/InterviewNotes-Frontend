@@ -208,6 +208,14 @@ describe("spliceFigures table row extent", () => {
       const after = pieces.map((piece) => (piece.type === "markdown" ? piece.text : "")).join("\n");
       expect(after).toContain("### Details | more");
    });
+   it("keeps rows whose first cell starts with a hash, which is not a heading", () => {
+      // `#123 | Open` is a table row in GFM, not an ATX heading (a heading needs space or end after the marks).
+      const text = ["#123 | Open", "--- | ---", "#456 | Closed", "", "rest"].join("\n");
+      const pieces = spliceFigures(text, [{ kind: "table", ordinal: 0 }]);
+      expect(pieces.some((piece) => piece.type === "figure")).toBe(true);
+      const after = pieces.map((piece) => (piece.type === "markdown" ? piece.text : "")).join("\n");
+      expect(after).not.toContain("#456");
+   });
 });
 
 describe("chapterSegments callout headings", () => {

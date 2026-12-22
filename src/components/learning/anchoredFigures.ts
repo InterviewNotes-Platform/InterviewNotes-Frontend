@@ -77,7 +77,8 @@ export interface SplicedFigure {
 const MERMAID_OPEN = /^ {0,3}(`{3,}|~{3,})mermaid(?:\s|$)/;
 // GFM rows and dividers may omit their outer pipes: a row is any line holding a pipe, a divider only
 // pipe/dash/colon/space with at least one dash per cell. Counting must match what renders as a table.
-const TABLE_ROW = /^ {0,3}(?!#)\S[^\n]*\|[^\n]*$/;
+// An ATX heading (one to six marks then space or end) is never a row; `#123 | Open` is not a heading.
+const TABLE_ROW = /^ {0,3}(?!#{1,6}(?:\s|$))\S[^\n]*\|[^\n]*$/;
 const TABLE_DIVIDER = /^ {0,3}\|?[ ]*:?-+:?[ ]*(\|[ ]*:?-+:?[ ]*)+\|?[ \t]*$/;
 
 /** A bare closing fence of the opener's character at least its length, as CommonMark closes fences. */
