@@ -214,6 +214,36 @@ describe("concept_flow scene layout narrowing (contract v0 §6.1)", () => {
       expect(view.scenarios![1].kind).toBe("recovery");
       expect(view.scenarios![0].steps[0].state_labels).toEqual({ server: "jammed solid" });
    });
+   it("drops a concept_flow step whose non-normal state lacks an authored label (§6.1)", () => {
+      // FE-3L failure labels are authored text: every node whose step state is not normal carries a
+      // state_labels entry of at most three words. A step missing one is malformed transport — the
+      // fixed vocabulary is the architecture_flow design and must not substitute for authored words.
+      const payload = {
+         ...CONCEPT_FLOW,
+         scenarios: [
+            {
+               scenario_id: "s1",
+               kind: "failure_drill",
+               title: "t",
+               purpose: "p",
+               failure_or_recovery: "The server jams.",
+               steps: [
+                  {
+                     step_id: "st",
+                     title: "t",
+                     explanation: "e",
+                     active_node_ids: ["server"],
+                     active_edge_ids: [],
+                     focus_node_ids: ["server"],
+                     node_states: { server: "overloaded" },
+                  },
+               ],
+            },
+         ],
+         text_equivalent: [{ scenario_id: "s1", step_id: "st", title: "t", body: "b" }],
+      };
+      expect(architectureViews([payload])[0].capabilities.walkthrough).toBe(false);
+   });
    it("drops authored labels beyond three words or naming unknown nodes", () => {
       const payload = {
          ...CONCEPT_FLOW,
