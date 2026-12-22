@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRef } from "react";
 import { ChevronRight, Star } from "lucide-react";
 import type { AuthDisplayUser } from "@/hooks/use-auth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -75,6 +76,11 @@ export function PremiumBillingRow() {
 
 /** The slot has a fixed size, so resolving auth never moves the controls beside it. */
 export function AccountMenu({ user, loading, onSignOut, premium }: AccountMenuProps) {
+    // Pointer-driven closes must not return focus to the trigger: a mouse user who clicks an item or clicks
+    // outside keeps no ring, while keyboard closes (Escape, Enter) still return focus and show it (approved
+    // design-owner follow-up). Tracked by pointer down inside the content or outside it.
+    const pointerClose = useRef(false);
+
     return (
         <div className="flex h-9 w-20 items-center justify-end">
             {loading ? null : user ? (
@@ -89,7 +95,20 @@ export function AccountMenu({ user, loading, onSignOut, premium }: AccountMenuPr
                             <MemberAvatar user={user} premium={premium} />
                         </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent className="w-56" align="end">
+                    <DropdownMenuContent
+                        className="w-56"
+                        align="end"
+                        onPointerDownOutside={() => {
+                            pointerClose.current = true;
+                        }}
+                        onPointerDown={() => {
+                            pointerClose.current = true;
+                        }}
+                        onCloseAutoFocus={(event) => {
+                            if (pointerClose.current) event.preventDefault();
+                            pointerClose.current = false;
+                        }}
+                    >
                         <DropdownMenuLabel className="truncate text-supporting font-normal text-muted-foreground">
                             {user.email}
                         </DropdownMenuLabel>

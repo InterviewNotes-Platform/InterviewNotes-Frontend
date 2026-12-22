@@ -231,6 +231,63 @@ test.describe("premium entitlement mark", () => {
       expect(await billing.getAttribute("href")).toBe("/account/billing");
    });
 
+   test("opening the menu with a mouse and clicking outside returns no focus and shows no ring", async ({ page, request }) => {
+      await activeAnnual(request);
+      await page.goto("/");
+      const trigger = page.getByRole("button", { name: "Account menu, Premium member" });
+      await expect(trigger).toBeVisible();
+      await trigger.click();
+      await expect(page.getByRole("menuitem", { name: /Premium membership/ })).toBeVisible();
+      // Click outside the menu: the close is pointer-driven, so focus must not return to the trigger
+      // and no focus-visible ring appears.
+      await page.mouse.click(20, 500);
+      await expect(page.getByRole("menuitem", { name: /Premium membership/ })).toBeHidden();
+      await page.waitForTimeout(400);
+      const state = await trigger.evaluate((el) => ({
+         focused: document.activeElement === el,
+         focusVisible: el.matches(":focus-visible"),
+         shadow: getComputedStyle(el).boxShadow,
+      }));
+      expect(state.focused).toBe(false);
+      expect(state.focusVisible).toBe(false);
+      expect(state.shadow).toBe("none");
+   });
+
+   test("keyboard open and Escape returns focus to the trigger with the ring", async ({ page, request }) => {
+      await activeAnnual(request);
+      await page.goto("/");
+      const trigger = page.getByRole("button", { name: "Account menu, Premium member" });
+      await expect(trigger).toBeVisible();
+      let focused = false;
+      for (let press = 0; press < 25 && !focused; press += 1) {
+         await page.keyboard.press("Tab");
+         focused = await trigger.evaluate((el) => document.activeElement === el);
+      }
+      expect(focused, "the avatar trigger is reachable by keyboard tabbing").toBe(true);
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("menuitem", { name: /Premium membership/ })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menuitem", { name: /Premium membership/ })).toBeHidden();
+      // Keyboard close returns focus, and the focus-visible ring settles in after transition-all.
+      await expect(trigger).toBeFocused();
+      expect(await trigger.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+      await expect
+         .poll(async () =>
+            trigger.evaluate((el) => {
+               const shadow = getComputedStyle(el).boxShadow;
+               return shadow.split(/,(?![^(]*\))/).some((layer) => {
+                  const color = layer.match(/rgba?\(([^)]*)\)/);
+                  const spread = layer.match(/([\d.]+)px\s*$/);
+                  if (!color || !spread || Number(spread[1]) <= 0) return false;
+                  const parts = color[1].split(",");
+                  const alpha = parts.length > 3 ? Number(parts[3]) : 1;
+                  return alpha > 0.5;
+               });
+            }),
+         )
+         .toBe(true);
+   });
+
    test("the mark never appears for a free signed-in account, which keeps the pricing upsell and an unmarked avatar", async ({ page, request }) => {
       const response = await request.put(`${BILLING_API_ORIGIN}/__billing?status=none&scope=entitled`);
       expect(response.ok()).toBe(true);
