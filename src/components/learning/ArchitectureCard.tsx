@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArchitectureCanvas } from "./ArchitectureCanvas";
 import { FlowTransport, useWalkthrough } from "./FlowTransport";
-import { ComponentInspector, ParameterExplorer, TradeoffComparison } from "./WhatIfExplorer";
+import { ComponentInspector, ParameterExplorer, TradeoffComparison, defaultParameterSelection, type ParameterSelection } from "./WhatIfExplorer";
 import { useInteraction } from "./interactionContext";
 import { ARCHITECTURE_CARD_ID, NODE_STATE_LABEL, sceneTextDescription, type ArchitectureInteractionView, type Scenario } from "./sceneTypes";
 
@@ -59,6 +59,28 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
            return label && node ? [`${node.label}: ${label}`] : [];
         })
       : [];
+   const [selection, setSelection] = useState<ParameterSelection>(() => defaultParameterSelection(view.capabilities.what_if ? (view.parameters ?? []) : []));
+   // Decision pins are derived from decisions[].component_ids in array order — never separate pin data.
+   const decisionPins = useMemo(() => {
+      if (!view.capabilities.decision_pins) return null;
+      const pins: Record<string, number[]> = {};
+      (view.decisions ?? []).forEach((decision, index) => {
+         for (const nodeId of decision.component_ids) (pins[nodeId] ??= []).push(index + 1);
+      });
+      return Object.keys(pins).length ? pins : null;
+   }, [view.capabilities.decision_pins, view.decisions]);
+   // Parameter badges name the affected component's current stop in authored words, so the canvas shows
+   // exactly what the explorer controls — nothing computed.
+   const parameterBadges = useMemo(() => {
+      if (!view.capabilities.what_if) return null;
+      const badges: Record<string, string[]> = {};
+      for (const parameter of view.parameters ?? []) {
+         const stop = parameter.stops.find((candidate) => candidate.stop_id === selection[parameter.parameter_id]);
+         if (!stop) continue;
+         for (const nodeId of parameter.badge_node_ids) (badges[nodeId] ??= []).push(`${parameter.label}: ${stop.label}`);
+      }
+      return Object.keys(badges).length ? badges : null;
+   }, [view.capabilities.what_if, view.parameters, selection]);
    const inspectorRow = view.capabilities.component_inspector && inspectorNodeId ? view.component_inspector?.find((row) => row.node_id === inspectorNodeId) ?? null : null;
    const nodeLabel = (nodeId: string): string => view.scene?.nodes.find((node) => node.node_id === nodeId)?.label ?? nodeId;
    const selectable = Boolean(view.capabilities.component_inspector && view.component_inspector?.length);
@@ -129,6 +151,8 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
             nodeStates={nodeStates}
             onSelectNode={selectable ? (nodeId) => setInspectorNodeId((current) => (current === nodeId ? null : nodeId)) : undefined}
             selectedNodeId={inspectorNodeId}
+            decisionPins={decisionPins}
+            parameterBadges={parameterBadges}
             ariaLabel={sceneTextDescription(view.scene)}
             className="mt-2"
          />
@@ -157,7 +181,7 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
                {...(tabbed ? { role: "tabpanel", id: "arch-tabpanel-what_if", "aria-labelledby": "arch-tab-what_if" } : {})}
                hidden={tabbed && activeTab !== "what_if"}
             >
-               <ParameterExplorer parameters={view.parameters!} outcomes={view.parameter_outcomes ?? []} />
+               <ParameterExplorer parameters={view.parameters!} outcomes={view.parameter_outcomes ?? []} selection={selection} setSelection={setSelection} />
             </div>
          ) : null}
          {hasDecisions ? (
@@ -166,9 +190,9 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
                hidden={tabbed && activeTab !== "decisions"}
                className="mt-3 space-y-3"
             >
-               {(view.decisions ?? []).map((decision) => {
+               {(view.decisions ?? []).map((decision, index) => {
                   const comparison = view.comparisons?.find((candidate) => candidate.decision_id === decision.decision_id);
-                  return comparison ? <TradeoffComparison key={decision.decision_id} comparison={comparison} decision={decision} /> : null;
+                  return comparison ? <TradeoffComparison key={decision.decision_id} comparison={comparison} decision={decision} number={index + 1} /> : null;
                })}
             </div>
          ) : null}
