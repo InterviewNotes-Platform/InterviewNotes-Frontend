@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArchitectureCanvas } from "./ArchitectureCanvas";
+import { DiagramDock } from "./DiagramDock";
 import { FlowTransport, useWalkthrough } from "./FlowTransport";
-import { ComponentInspector, ParameterExplorer, TradeoffComparison } from "./WhatIfExplorer";
+import { ComponentInspector, ParameterExplorer, TradeoffComparison, defaultParameterSelection, type ParameterSelection } from "./WhatIfExplorer";
 import { useInteraction } from "./interactionContext";
 import { ARCHITECTURE_CARD_ID, NODE_STATE_LABEL, sceneTextDescription, type ArchitectureInteractionView, type Scenario } from "./sceneTypes";
 
@@ -44,6 +45,34 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
    useEffect(() => {
       if (activeTab !== "walkthrough") pausePlayback();
    }, [activeTab, pausePlayback]);
+   const [selection, setSelection] = useState<ParameterSelection>(() => defaultParameterSelection(view.capabilities.what_if ? (view.parameters ?? []) : []));
+   // Decision pins are derived from decisions[].component_ids in array order — never separate pin data.
+   // Only decisions that render in the Decisions tab are pinned: a decision without its comparison renders
+   // no card (malformed data is omitted, never half-shown), so a pin for it would dangle without a title.
+   const renderedDecisions = useMemo(
+      () => (view.decisions ?? []).filter((decision) => view.comparisons?.some((candidate) => candidate.decision_id === decision.decision_id)),
+      [view.decisions, view.comparisons],
+   );
+   const decisionPins = useMemo(() => {
+      if (!view.capabilities.decision_pins) return null;
+      const pins: Record<string, number[]> = {};
+      renderedDecisions.forEach((decision, index) => {
+         for (const nodeId of decision.component_ids) (pins[nodeId] ??= []).push(index + 1);
+      });
+      return Object.keys(pins).length ? pins : null;
+   }, [view.capabilities.decision_pins, renderedDecisions]);
+   // Parameter badges name the affected component's current stop in authored words, so the canvas shows
+   // exactly what the explorer controls — nothing computed.
+   const parameterBadges = useMemo(() => {
+      if (!view.capabilities.what_if) return null;
+      const badges: Record<string, string[]> = {};
+      for (const parameter of view.parameters ?? []) {
+         const stop = parameter.stops.find((candidate) => candidate.stop_id === selection[parameter.parameter_id]);
+         if (!stop) continue;
+         for (const nodeId of parameter.badge_node_ids) (badges[nodeId] ??= []).push(`${parameter.label}: ${stop.label}`);
+      }
+      return Object.keys(badges).length ? badges : null;
+   }, [view.capabilities.what_if, view.parameters, selection]);
    if (!view.scene) return null;
    const trace = interaction?.activeRequirement ? view.requirement_map?.find((row) => row.requirement_id === interaction.activeRequirement) : undefined;
    const highlightedNodeIds = trace ? trace.component_ids : null;
@@ -63,12 +92,23 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
    const nodeLabel = (nodeId: string): string => view.scene?.nodes.find((node) => node.node_id === nodeId)?.label ?? nodeId;
    const selectable = Boolean(view.capabilities.component_inspector && view.component_inspector?.length);
    return (
+      <>
       <section id={ARCHITECTURE_CARD_ID} aria-labelledby="architecture-card-heading" className="my-8 scroll-mt-48 rounded-xl border border-border bg-card p-4 md:p-5">
          <p className="m-0 mb-1 text-supporting font-semibold uppercase tracking-wide text-muted-foreground">Architecture</p>
          <h3 id="architecture-card-heading" className="m-0 text-subsection text-balance">
             {view.title}
          </h3>
          <p className="mt-1 mb-4 text-supporting text-muted-foreground">{view.summary}</p>
+         {view.capabilities.keep_in_view && interaction ? (
+            <button
+               type="button"
+               aria-pressed={interaction.keepInView}
+               onClick={() => interaction.setKeepInView(!interaction.keepInView)}
+               className="mb-3 inline-flex min-h-11 items-center rounded-md border border-border px-2.5 text-supporting font-medium text-foreground transition-micro hover:border-foreground/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+               {interaction.keepInView ? "Stop keeping the diagram in view" : "Keep diagram in view"}
+            </button>
+         ) : null}
          {tabbed ? (
             <div
                role="tablist"
@@ -127,8 +167,16 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
             activeEdgeIds={step?.active_edge_ids ?? null}
             activeNodeIds={step?.active_node_ids ?? null}
             nodeStates={nodeStates}
-            onSelectNode={selectable ? (nodeId) => setInspectorNodeId((current) => (current === nodeId ? null : nodeId)) : undefined}
+            onSelectNode={selectable ? (nodeId) => {
+               setInspectorNodeId((current) => {
+                  const next = current === nodeId ? null : nodeId;
+                  if (next) interaction?.pointAt({ ids: [next], label: nodeLabel(next) });
+                  return next;
+               });
+            } : undefined}
             selectedNodeId={inspectorNodeId}
+            decisionPins={decisionPins}
+            parameterBadges={parameterBadges}
             ariaLabel={sceneTextDescription(view.scene)}
             className="mt-2"
          />
@@ -157,7 +205,7 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
                {...(tabbed ? { role: "tabpanel", id: "arch-tabpanel-what_if", "aria-labelledby": "arch-tab-what_if" } : {})}
                hidden={tabbed && activeTab !== "what_if"}
             >
-               <ParameterExplorer parameters={view.parameters!} outcomes={view.parameter_outcomes ?? []} />
+               <ParameterExplorer parameters={view.parameters!} outcomes={view.parameter_outcomes ?? []} selection={selection} setSelection={setSelection} />
             </div>
          ) : null}
          {hasDecisions ? (
@@ -166,12 +214,29 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
                hidden={tabbed && activeTab !== "decisions"}
                className="mt-3 space-y-3"
             >
-               {(view.decisions ?? []).map((decision) => {
+               {renderedDecisions.map((decision, index) => {
                   const comparison = view.comparisons?.find((candidate) => candidate.decision_id === decision.decision_id);
-                  return comparison ? <TradeoffComparison key={decision.decision_id} comparison={comparison} decision={decision} /> : null;
+                  return comparison ? (
+                     <div
+                        key={decision.decision_id}
+                        // Focusable so keyboard users can point at the decision exactly as pointer users do:
+                        // reaching the card lights its components in the kept-in-view dock. React's onFocus
+                        // bubbles, so focus landing anywhere inside also points.
+                        tabIndex={0}
+                        onPointerEnter={() => interaction?.pointAt({ ids: decision.component_ids, label: `Decision ${index + 1}: ${decision.title}` })}
+                        onFocus={() => interaction?.pointAt({ ids: decision.component_ids, label: `Decision ${index + 1}: ${decision.title}` })}
+                        className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                     >
+                        <TradeoffComparison comparison={comparison} decision={decision} number={index + 1} />
+                     </div>
+                  ) : null;
                })}
             </div>
          ) : null}
       </section>
+      {interaction?.keepInView && view.capabilities.keep_in_view ? (
+         <DiagramDock view={view} pointed={interaction.lastPointed} decisionPins={decisionPins} parameterBadges={parameterBadges} onHide={() => interaction.setKeepInView(false)} />
+      ) : null}
+      </>
    );
 }
