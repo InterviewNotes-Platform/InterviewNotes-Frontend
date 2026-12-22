@@ -1,0 +1,193 @@
+import { describe, expect, it } from "vitest";
+import { chapterSegments, spliceFigures } from "./anchoredFigures";
+import { architectureViews } from "./architectureView";
+import { SERVED_R3 } from "./explorer.test";
+
+/**
+ * Contract v0 §15 transport and §6.1 concept_flow semantics: the array shape, per-element resilience, and the
+ * rule that a missing capability boolean is never a denial for concept_flow — availability derives only from
+ * the presence of the narrowed data blocks.
+ */
+
+const CONCEPT_FLOW = {
+   schema: "educational-interaction@1",
+   kind: "concept_flow",
+   kind_version: 1,
+   interaction_id: "interaction.lesson.demo.figure-a",
+   title: "How the scheduler picks",
+   summary: "A small figure.",
+   owning_section_id: "the-loop",
+   fallback: { section_id: "the-loop", mermaid_index: 0 },
+   scene: {
+      lanes: [{ lane_id: "lane-a", label: "Requests", order: 1 }],
+      nodes: [
+         { node_id: "client", label: "Client", lane_id: "lane-a" },
+         { node_id: "server", label: "Server", lane_id: "lane-a" },
+      ],
+      edges: [{ edge_id: "e1", source: "client", target: "server" }],
+   },
+};
+
+describe("architectureViews transport narrowing (contract v0 §15)", () => {
+   it("reads the array in served order and narrows each element independently", () => {
+      const views = architectureViews([SERVED_R3, CONCEPT_FLOW]);
+      expect(views).toHaveLength(2);
+      expect(views[0].kind).toBe("architecture_flow");
+      expect(views[1].kind).toBe("concept_flow");
+   });
+   it("treats absence, non-arrays and empty arrays as static Markdown only", () => {
+      expect(architectureViews(undefined)).toEqual([]);
+      expect(architectureViews(null)).toEqual([]);
+      expect(architectureViews([])).toEqual([]);
+      expect(architectureViews("not an array")).toEqual([]);
+      expect(architectureViews({ schema: "educational-interaction@1" })).toEqual([]);
+   });
+   it("drops malformed elements individually without poisoning the well-formed ones", () => {
+      const views = architectureViews([{ garbage: true }, CONCEPT_FLOW, null, 42]);
+      expect(views).toHaveLength(1);
+      expect(views[0].kind).toBe("concept_flow");
+   });
+   it("keeps the legacy singular object unread — a singular transport is not the contract", () => {
+      expect(architectureViews(SERVED_R3)).toEqual([]);
+   });
+});
+
+describe("concept_flow capability derivation (contract v0 §15/§6.1)", () => {
+   it("derives static_diagram from the scene rather than a missing boolean", () => {
+      const [view] = architectureViews([CONCEPT_FLOW]);
+      expect(view.capabilities.static_diagram).toBe(true);
+   });
+   it("a missing capability object never denies: walkthrough derives from scenario presence", () => {
+      const withSteps = {
+         ...CONCEPT_FLOW,
+         scenarios: [
+            {
+               scenario_id: "s1",
+               kind: "normal_flow",
+               title: "The loop",
+               purpose: "Show the loop.",
+               steps: [{ step_id: "st1", title: "Ask", explanation: "The client asks.", active_node_ids: ["client"], active_edge_ids: [], focus_node_ids: ["client"] }],
+            },
+         ],
+      };
+      const [view] = architectureViews([withSteps]);
+      expect(view.capabilities.walkthrough).toBe(true);
+   });
+   it("blocks absent from concept_flow stay off: requirement highlighting and decision pins", () => {
+      const [view] = architectureViews([CONCEPT_FLOW]);
+      expect(view.capabilities.requirement_highlighting).toBe(false);
+      expect(view.capabilities.decision_pins).toBe(false);
+   });
+   it("what_if requires both parameters and outcomes", () => {
+      const onlyParameters = { ...CONCEPT_FLOW, parameters: [{ parameter_id: "p1", label: "P", unit: "x", stops: [{ value: 1, label: "one" }], default_stop: 0 }] };
+      expect(architectureViews([onlyParameters])[0].capabilities.what_if).toBe(false);
+   });
+   it("narrows the owning-section anchor and drops inconsistent ones", () => {
+      const [anchored] = architectureViews([CONCEPT_FLOW]);
+      expect(anchored.owning_section_id).toBe("the-loop");
+      expect(anchored.fallback).toEqual({ section_id: "the-loop", mermaid_index: 0 });
+      const mismatched = { ...CONCEPT_FLOW, fallback: { section_id: "other-section", mermaid_index: 0 } };
+      expect(architectureViews([mismatched])[0].fallback).toBeUndefined();
+      const bothOrdinals = { ...CONCEPT_FLOW, fallback: { section_id: "the-loop", mermaid_index: 0, table_index: 0 } };
+      expect(architectureViews([bothOrdinals])[0].fallback).toBeUndefined();
+   });
+   it("architecture_flow keeps its explicit server booleans: missing stays denied", () => {
+      const [view] = architectureViews([{ ...SERVED_R3, capabilities: {} }]);
+      expect(view.capabilities.walkthrough).toBe(false);
+      expect(view.capabilities.static_diagram).toBe(false);
+   });
+});
+
+const LESSON_BODY = [
+   "Opening prose before the chapters.",
+   "",
+   "## The loop {#the-loop}",
+   "",
+   "Words about the loop.",
+   "",
+   "```mermaid",
+   "graph LR",
+   "  A-->B",
+   "```",
+   "",
+   "More words.",
+   "",
+   "## Another chapter {#another}",
+   "",
+   "| Column | Value |",
+   "| ------ | ----- |",
+   "| a      | 1     |",
+   "",
+   "Closing.",
+].join("\n");
+
+describe("chapterSegments", () => {
+   it("splits on top-level ## headings and keeps the preamble", () => {
+      const segments = chapterSegments(LESSON_BODY);
+      expect(segments).toHaveLength(3);
+      expect(segments[0].id).toBeNull();
+      expect(segments[1].id).toBe("the-loop");
+      expect(segments[2].id).toBe("another");
+   });
+   it("assigns server-derived ids in document order when the source has no authored id", () => {
+      const body = LESSON_BODY.replace(" {#the-loop}", "");
+      const segments = chapterSegments(body, ["the-loop", "another"]);
+      expect(segments[1].id).toBe("the-loop");
+      expect(segments[2].id).toBe("another");
+   });
+   it("ignores ## lines inside code fences and ::: directives", () => {
+      const body = ["## Real {#real}", "", "```", "## not a heading", "```", "", "::: callout kind=note", "## not either", ":::", "", "text"].join("\n");
+      const segments = chapterSegments(body);
+      expect(segments).toHaveLength(2);
+      expect(segments[1].lines.join("\n")).toContain("## not a heading");
+      expect(segments[1].lines.join("\n")).toContain("## not either");
+   });
+});
+
+describe("spliceFigures", () => {
+   it("replaces exactly the ordinal mermaid fence, before and after intact", () => {
+      const pieces = spliceFigures(LESSON_BODY, [{ kind: "mermaid", ordinal: 0 }]);
+      const figures = pieces.filter((piece) => piece.type === "figure");
+      expect(figures).toHaveLength(1);
+      const markdown = pieces.filter((piece) => piece.type === "markdown").map((piece) => (piece as { text: string }).text);
+      expect(markdown.join("")).not.toContain("graph LR");
+      expect(markdown.join("\n")).toContain("Words about the loop.");
+      expect(markdown.join("\n")).toContain("More words.");
+   });
+   it("honours the ordinal: the second fence, not the first", () => {
+      const body = LESSON_BODY.replace("More words.", "```mermaid\ngraph TD\n  C-->D\n```\n\nMore words.");
+      const pieces = spliceFigures(body, [{ kind: "mermaid", ordinal: 1 }]);
+      const markdown = pieces.filter((piece) => piece.type === "markdown").map((piece) => (piece as { text: string }).text).join("\n");
+      expect(markdown).toContain("graph LR");
+      expect(markdown).not.toContain("graph TD");
+   });
+   it("replaces exactly the ordinal table", () => {
+      const pieces = spliceFigures(LESSON_BODY, [{ kind: "table", ordinal: 0 }]);
+      const markdown = pieces.filter((piece) => piece.type === "markdown").map((piece) => (piece as { text: string }).text).join("\n");
+      expect(markdown).not.toContain("| a      | 1     |");
+      expect(markdown).toContain("Closing.");
+   });
+   it("an anchor that resolves to nothing emits no figure piece — the static stays", () => {
+      const pieces = spliceFigures(LESSON_BODY, [{ kind: "mermaid", ordinal: 5 }]);
+      expect(pieces.filter((piece) => piece.type === "figure")).toHaveLength(0);
+      expect(pieces.map((piece) => (piece.type === "markdown" ? piece.text : "")).join("\n")).toContain("graph LR");
+   });
+   it("two figures in one section keep their document positions without index drift", () => {
+      const body = LESSON_BODY.replace("More words.", "```mermaid\ngraph TD\n  C-->D\n```\n\nMore words.");
+      const pieces = spliceFigures(body, [
+         { kind: "mermaid", ordinal: 0 },
+         { kind: "mermaid", ordinal: 1 },
+      ]);
+      expect(pieces.filter((piece) => piece.type === "figure")).toHaveLength(2);
+      const markdown = pieces.filter((piece) => piece.type === "markdown").map((piece) => (piece as { text: string }).text).join("\n");
+      expect(markdown).not.toContain("graph");
+      expect(markdown).toContain("Words about the loop.");
+   });
+   it("never counts fences inside code blocks", () => {
+      const body = ["## S {#s}", "", "````", "```mermaid", "graph LR", "```", "````", "", "```mermaid", "graph TD", "```"].join("\n");
+      const pieces = spliceFigures(body, [{ kind: "mermaid", ordinal: 0 }]);
+      const markdown = pieces.filter((piece) => piece.type === "markdown").map((piece) => (piece as { text: string }).text).join("\n");
+      expect(markdown).toContain("graph LR");
+      expect(markdown).not.toContain("graph TD");
+   });
+});

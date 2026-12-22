@@ -2713,6 +2713,131 @@
           ]
         }
       }
+    },
+    {
+        "id": "lesson.catalog-e2e-conceptflow",
+        "type": "lesson",
+        "slug": "catalog-e2e-conceptflow",
+        "title": "Synthetic Concept-Flow Lesson",
+        "summary": "Synthetic lesson carrying one concept_flow figure for end-to-end tests.",
+        "tags": [
+            "e2e"
+        ],
+        "difficulty": null,
+        "level": "foundational",
+        "access": "free",
+        "home": "catalog-e2e-home",
+        "headings": [
+            {
+                "id": "the-synthetic-loop",
+                "level": 2,
+                "text": "The synthetic loop"
+            },
+            {
+                "id": "after-the-loop",
+                "level": 2,
+                "text": "After the loop"
+            }
+        ],
+        "body": "Opening prose of the synthetic concept-flow lesson.\n\n## The synthetic loop\n\nProse before the figure.\n\n```mermaid\ngraph LR\n  client-->server\n```\n\nProse after the figure.\n\n## After the loop\n\nClosing prose of the synthetic lesson.\n",
+        "relations": {},
+        "architecture_interaction": {
+            "schema": "educational-interaction@1",
+            "kind": "concept_flow",
+            "kind_version": 1,
+            "interaction_id": "interaction.lesson.catalog-e2e-conceptflow.figure-a",
+            "owner": {
+                "owner_type": "lesson",
+                "owner_id": "lesson.catalog-e2e-conceptflow"
+            },
+            "payload": {
+                "title": "The synthetic request loop",
+                "summary": "A tiny two-node loop for harness verification.",
+                "owning_section_id": "the-synthetic-loop",
+                "fallback": {
+                    "section_id": "the-synthetic-loop",
+                    "mermaid_index": 0
+                },
+                "scene": {
+                    "lanes": [
+                        {
+                            "lane_id": "lane-main",
+                            "label": "Synthetic lane",
+                            "order": 1
+                        }
+                    ],
+                    "nodes": [
+                        {
+                            "node_id": "client",
+                            "label": "Synthetic client",
+                            "lane_id": "lane-main"
+                        },
+                        {
+                            "node_id": "server",
+                            "label": "Synthetic server",
+                            "lane_id": "lane-main"
+                        }
+                    ],
+                    "edges": [
+                        {
+                            "edge_id": "edge-call",
+                            "source": "client",
+                            "target": "server"
+                        }
+                    ]
+                },
+                "scenarios": [
+                    {
+                        "scenario_id": "scenario-loop",
+                        "kind": "normal_flow",
+                        "title": "One synthetic round trip",
+                        "purpose": "Show the loop end to end.",
+                        "steps": [
+                            {
+                                "step_id": "step-ask",
+                                "title": "The client asks",
+                                "explanation": "The synthetic client sends its request.",
+                                "active_node_ids": [
+                                    "client"
+                                ],
+                                "active_edge_ids": [
+                                    "edge-call"
+                                ],
+                                "focus_node_ids": [
+                                    "client"
+                                ]
+                            },
+                            {
+                                "step_id": "step-answer",
+                                "title": "The server answers",
+                                "explanation": "The synthetic server replies.",
+                                "active_node_ids": [
+                                    "server"
+                                ],
+                                "active_edge_ids": [],
+                                "focus_node_ids": [
+                                    "server"
+                                ]
+                            }
+                        ]
+                    }
+                ],
+                "text_equivalent": [
+                    {
+                        "scenario_id": "scenario-loop",
+                        "step_id": "step-ask",
+                        "title": "The client asks",
+                        "body": "The synthetic client sends its request."
+                    },
+                    {
+                        "scenario_id": "scenario-loop",
+                        "step_id": "step-answer",
+                        "title": "The server answers",
+                        "body": "The synthetic server replies."
+                    }
+                ]
+            }
+        }
     }
   
   ],
@@ -2723,7 +2848,7 @@
       "title": "E2E Home Track",
       "summary": "Home Track marker.",
       "modules": [
-        { "key": "orientation", "title": "Orientation", "items": ["lesson.catalog-e2e-free", "lesson.catalog-e2e-second"] },
+        { "key": "orientation", "title": "Orientation", "items": ["lesson.catalog-e2e-free", "lesson.catalog-e2e-second", "lesson.catalog-e2e-conceptflow"] },
         { "key": "applied-practice", "title": "Applied Practice", "items": ["problem.catalog-e2e-related", "lesson.catalog-e2e-premium"] }
       ]
     },

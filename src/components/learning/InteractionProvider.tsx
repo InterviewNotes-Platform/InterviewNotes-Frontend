@@ -3,7 +3,7 @@
 import { useCallback, useState, type ReactNode } from "react";
 import { InteractionContext } from "./interactionContext";
 import type { ArchitectureInteractionView } from "./sceneTypes";
-import { ARCHITECTURE_CARD_ID } from "./sceneTypes";
+import { cardHtmlId } from "./sceneTypes";
 
 /**
  * The client island holding the reader's interaction state (contract v0 §1.9: tab-local, never sent to the server,
@@ -23,7 +23,7 @@ export function InteractionProvider({ view, children }: { view: ArchitectureInte
             if (row) setLastPointed({ ids: row.component_ids, label: next });
             // The approved behavior: highlighting scrolls to the architecture card unless it is already visible —
             // or unless the diagram is kept in view, in which case the docked copy lights up without scrolling.
-            const card = document.getElementById(ARCHITECTURE_CARD_ID);
+            const card = document.getElementById(cardHtmlId(view));
             if (card && !keepInView) {
                const box = card.getBoundingClientRect();
                if (box.top < 0 || box.bottom > window.innerHeight) card.scrollIntoView({ block: "start", behavior: "auto" });

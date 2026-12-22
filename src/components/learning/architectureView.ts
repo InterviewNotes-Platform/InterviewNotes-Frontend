@@ -57,7 +57,7 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
    if (payload.kind_version !== 1) return null;
    if (typeof payload.title !== "string" || typeof payload.summary !== "string") return null;
    const caps = isRecord(payload.capabilities) ? payload.capabilities : {};
-   const capabilities = Object.fromEntries(CAPABILITY_KEYS.map((key) => [key, caps[key] === true])) as unknown as CapabilityFlags;
+   const servedCapabilities = Object.fromEntries(CAPABILITY_KEYS.map((key) => [key, caps[key] === true])) as unknown as CapabilityFlags;
    const scene = validScene(payload.scene) ? payload.scene : undefined;
    const requirement_map = Array.isArray(payload.requirement_map)
       ? payload.requirement_map.flatMap((row) => {
@@ -111,8 +111,33 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
            return [{ scenario_id: row.scenario_id, step_id: row.step_id, title: row.title, body: row.body }];
         })
       : undefined;
+   const scenariosOut = scenarios?.length ? scenarios : undefined;
+   const parameters = narrowParameters(payload.parameters, nodeIds);
+   const parameter_outcomes = narrowOutcomes(payload.parameter_outcomes);
+   const component_inspector = narrowInspector(payload.component_inspector, nodeIds);
+   const decisions = narrowDecisions(payload.decisions, nodeIds);
+   const comparisons = narrowComparisons(payload.comparisons);
+   // concept_flow serves no capabilities object (contract v0 §15): missing booleans must not read as denial —
+   // feature availability is the presence of the corresponding narrowed data blocks. architecture_flow keeps
+   // its explicit server booleans. keep_in_view has no data block: it derives from there being anything to
+   // point at (inspector components), since requirement highlighting and decisions are absent in concept_flow.
+   const capabilities: CapabilityFlags =
+      payload.kind === "concept_flow"
+         ? {
+              static_diagram: Boolean(scene),
+              requirement_highlighting: Boolean(requirement_map?.length),
+              walkthrough: Boolean(scenariosOut?.length),
+              what_if: Boolean(parameters?.length && parameter_outcomes?.length),
+              decision_pins: Boolean(decisions?.length),
+              component_inspector: Boolean(component_inspector?.length),
+              comparisons: Boolean(comparisons?.length),
+              keep_in_view: Boolean(scene && component_inspector?.length),
+              depth_notes: false,
+           }
+         : servedCapabilities;
    return {
       schema: "educational-interaction@1",
+      ...(typeof payload.interaction_id === "string" && payload.interaction_id.length > 0 ? { interaction_id: payload.interaction_id } : {}),
       kind: payload.kind,
       kind_version: 1,
       title: payload.title,
@@ -121,14 +146,45 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
       scene,
       requirement_map,
       section_focus,
-      scenarios: scenarios?.length ? scenarios : undefined,
+      scenarios: scenariosOut,
       text_equivalent,
-      parameters: narrowParameters(payload.parameters, nodeIds),
-      parameter_outcomes: narrowOutcomes(payload.parameter_outcomes),
-      component_inspector: narrowInspector(payload.component_inspector, nodeIds),
-      decisions: narrowDecisions(payload.decisions, nodeIds),
-      comparisons: narrowComparisons(payload.comparisons),
+      parameters,
+      parameter_outcomes,
+      component_inspector,
+      decisions,
+      comparisons,
+      ...(narrowFallback(payload) ?? {}),
    };
+}
+
+/**
+ * The concept_flow ownership/anchor pair, kept only when internally consistent (v0 §6.1): `owning_section_id` is
+ * required, `fallback.section_id` must equal it, and exactly one zero-based ordinal is present. Anything else drops
+ * the anchor — the payload may still render as an unanchored static card nowhere, which is to say it renders nothing.
+ */
+function narrowFallback(payload: Record<string, unknown>): { owning_section_id: string; fallback: NonNullable<ArchitectureInteractionView["fallback"]> } | null {
+   if (payload.kind !== "concept_flow") return null;
+   if (typeof payload.owning_section_id !== "string" || payload.owning_section_id.length < 1) return null;
+   const fallback = payload.fallback;
+   if (!isRecord(fallback) || fallback.section_id !== payload.owning_section_id) return null;
+   const mermaid = typeof fallback.mermaid_index === "number" && Number.isInteger(fallback.mermaid_index) && fallback.mermaid_index >= 0 ? fallback.mermaid_index : undefined;
+   const table = typeof fallback.table_index === "number" && Number.isInteger(fallback.table_index) && fallback.table_index >= 0 ? fallback.table_index : undefined;
+   if ((mermaid === undefined) === (table === undefined)) return null;
+   return { owning_section_id: payload.owning_section_id, fallback: { section_id: payload.owning_section_id, ...(mermaid !== undefined ? { mermaid_index: mermaid } : {}), ...(table !== undefined ? { table_index: table } : {}) } };
+}
+
+/**
+ * The served transport shape (contract v0 §15): `educational_interactions` is an array — at most one element for
+ * a Problem, up to four for a Lesson/Knowledge item, in fallback-anchor document order. Absence, a non-array or
+ * an empty array means static Markdown only; malformed elements drop out individually rather than poisoning the
+ * well-formed ones, and their figures fall back statically.
+ */
+export function architectureViews(payload: unknown): ArchitectureInteractionView[] {
+   if (!Array.isArray(payload)) return [];
+   return payload.flatMap((element) => {
+      const view = architectureView(element);
+      return view ? [view] : [];
+   });
 }
 
 function stringArray(value: unknown): string[] {

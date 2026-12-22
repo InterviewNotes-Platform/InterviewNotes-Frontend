@@ -150,6 +150,8 @@ export interface Comparison {
 
 export interface ArchitectureInteractionView {
    schema: string;
+   /** The contract's unique interaction identifier, when the payload carries a well-formed one. */
+   interaction_id?: string;
    kind: "architecture_flow" | "concept_flow";
    kind_version: number;
    title: string;
@@ -165,6 +167,9 @@ export interface ArchitectureInteractionView {
    component_inspector?: InspectorRow[];
    decisions?: Decision[];
    comparisons?: Comparison[];
+   /** concept_flow identity/anchor fields (v0 §6.1): which authored section owns the figure and which static fence or table it enhances. */
+   owning_section_id?: string;
+   fallback?: { section_id: string; mermaid_index?: number; table_index?: number };
 }
 
 /** Scene node-state labels are text, never color alone (approved FE-3R §5). */
@@ -195,3 +200,13 @@ export function sceneTextDescription(scene: Scene): string {
 
 /** The anchor id of the architecture card in High-level design; snapshots and the highlight scroll target point here. */
 export const ARCHITECTURE_CARD_ID = "architecture-card";
+
+/**
+ * The card's document id: unique per interaction so a Lesson's up-to-four figures never duplicate one (v0 §15).
+ * Falls back to the historical constant for payloads without an interaction id (the Problem fixture era).
+ */
+export function cardHtmlId(view: ArchitectureInteractionView): string {
+   if (!view.interaction_id) return ARCHITECTURE_CARD_ID;
+   const slug = view.interaction_id.replace(/[^A-Za-z0-9_-]+/g, "-");
+   return `${ARCHITECTURE_CARD_ID}-${slug}`;
+}

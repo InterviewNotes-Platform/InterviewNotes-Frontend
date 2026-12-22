@@ -6,7 +6,7 @@ import { DiagramDock } from "./DiagramDock";
 import { FlowTransport, useWalkthrough } from "./FlowTransport";
 import { ComponentInspector, ParameterExplorer, TradeoffComparison, defaultParameterSelection, type ParameterSelection } from "./WhatIfExplorer";
 import { useInteraction } from "./interactionContext";
-import { ARCHITECTURE_CARD_ID, NODE_STATE_LABEL, sceneTextDescription, type ArchitectureInteractionView, type Scenario } from "./sceneTypes";
+import { ARCHITECTURE_CARD_ID, NODE_STATE_LABEL, sceneTextDescription, type ArchitectureInteractionView, type Scenario , cardHtmlId} from "./sceneTypes";
 
 type CardTab = "walkthrough" | "what_if" | "decisions";
 
@@ -93,9 +93,9 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
    const selectable = Boolean(view.capabilities.component_inspector && view.component_inspector?.length);
    return (
       <>
-      <section id={ARCHITECTURE_CARD_ID} aria-labelledby="architecture-card-heading" className="my-8 scroll-mt-48 rounded-xl border border-border bg-card p-4 md:p-5">
+      <section id={cardHtmlId(view)} aria-labelledby={`${cardHtmlId(view)}-heading`} className="my-8 scroll-mt-48 rounded-xl border border-border bg-card p-4 md:p-5">
          <p className="m-0 mb-1 text-supporting font-semibold uppercase tracking-wide text-muted-foreground">Architecture</p>
-         <h3 id="architecture-card-heading" className="m-0 text-subsection text-balance">
+         <h3 id={`${cardHtmlId(view)}-heading`} className="m-0 text-subsection text-balance">
             {view.title}
          </h3>
          <p className="mt-1 mb-4 text-supporting text-muted-foreground">{view.summary}</p>
@@ -132,8 +132,8 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
                   <button
                      key={candidate}
                      role="tab"
-                     id={`arch-tab-${candidate}`}
-                     aria-controls={`arch-tabpanel-${candidate}`}
+                     id={`${cardHtmlId(view)}-tab-${candidate}`}
+                     aria-controls={`${cardHtmlId(view)}-tabpanel-${candidate}`}
                      ref={(el) => { if (el) tabRefs.current.set(candidate, el); }}
                      aria-selected={activeTab === candidate}
                      tabIndex={activeTab === candidate ? 0 : -1}
@@ -194,7 +194,7 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
             ) : null}
          {scenario ? (
             <div
-               {...(tabbed ? { role: "tabpanel", id: "arch-tabpanel-walkthrough", "aria-labelledby": "arch-tab-walkthrough" } : {})}
+               {...(tabbed ? { role: "tabpanel", id: `${cardHtmlId(view)}-tabpanel-walkthrough`, "aria-labelledby": `${cardHtmlId(view)}-tab-walkthrough` } : {})}
                hidden={tabbed && activeTab !== "walkthrough"}
             >
                <FlowTransport scenario={scenario} textRows={textRows} walkthrough={walkthrough} stateLabels={stateLabels} />
@@ -202,7 +202,7 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
          ) : null}
          {hasWhatIf ? (
             <div
-               {...(tabbed ? { role: "tabpanel", id: "arch-tabpanel-what_if", "aria-labelledby": "arch-tab-what_if" } : {})}
+               {...(tabbed ? { role: "tabpanel", id: `${cardHtmlId(view)}-tabpanel-what_if`, "aria-labelledby": `${cardHtmlId(view)}-tab-what_if` } : {})}
                hidden={tabbed && activeTab !== "what_if"}
             >
                <ParameterExplorer parameters={view.parameters!} outcomes={view.parameter_outcomes ?? []} selection={selection} setSelection={setSelection} />
@@ -210,7 +210,7 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
          ) : null}
          {hasDecisions ? (
             <div
-               {...(tabbed ? { role: "tabpanel", id: "arch-tabpanel-decisions", "aria-labelledby": "arch-tab-decisions" } : {})}
+               {...(tabbed ? { role: "tabpanel", id: `${cardHtmlId(view)}-tabpanel-decisions`, "aria-labelledby": `${cardHtmlId(view)}-tab-decisions` } : {})}
                hidden={tabbed && activeTab !== "decisions"}
                className="mt-3 space-y-3"
             >
