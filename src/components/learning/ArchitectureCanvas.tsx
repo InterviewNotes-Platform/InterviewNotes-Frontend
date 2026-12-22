@@ -32,6 +32,9 @@ interface Props {
    decisionPins?: Readonly<Record<string, readonly number[]>> | null;
    /** Parameter badges drawn on the canvas: node id → short authored "Parameter: current stop" lines. */
    parameterBadges?: Readonly<Record<string, readonly string[]>> | null;
+   /** Authored per-node state text (concept_flow state_labels, contract v0 §6.1): when present it is the
+       visible state word on the node instead of the fixed vocabulary. architecture_flow passes nothing. */
+   authoredStateLabels?: Readonly<Record<string, string>> | null;
    selectedNodeId?: string | null;
    className?: string;
    /** Text description contract: a canvas always names what it shows for assistive technology. */
@@ -84,7 +87,7 @@ function trimToBoundary(start: Point, end: Point, box: Point, pad = 1): Point {
    return { x: end.x - dx * scale, y: end.y - dy * scale };
 }
 
-export function ArchitectureCanvas({ scene, highlight, nodeStates, activeEdgeIds, activeNodeIds, onSelectNode, selectedNodeId, decisionPins, parameterBadges, className, ariaLabel, idPrefix = "arch" }: Props) {
+export function ArchitectureCanvas({ scene, highlight, nodeStates, activeEdgeIds, activeNodeIds, onSelectNode, selectedNodeId, decisionPins, parameterBadges, authoredStateLabels, className, ariaLabel, idPrefix = "arch" }: Props) {
    const rootRef = useRef<HTMLDivElement>(null);
    const nodeRefs = useRef(new Map<string, HTMLDivElement>());
    const [edges, setEdges] = useState<{ edge: SceneEdge; from: Point; to: Point; fromBox: Point; toBox: Point }[]>([]);
@@ -180,7 +183,7 @@ export function ArchitectureCanvas({ scene, highlight, nodeStates, activeEdgeIds
                   <div className="flex flex-row flex-wrap gap-2 pt-1 sm:flex-col sm:flex-nowrap">
                      {(nodesByLane.get(lane.lane_id) ?? []).map((node) => {
                         const state = nodeStates?.[node.node_id] ?? node.initial_state;
-                        const stateLabel = NODE_STATE_LABEL[state];
+                        const stateLabel = authoredStateLabels?.[node.node_id] ?? NODE_STATE_LABEL[state];
                         const dimmed = dimNode(node.node_id);
                         const interactive = Boolean(onSelectNode);
                         // Nodes outside the current step never dim with opacity: the design review requires a
