@@ -19,6 +19,9 @@ function CardHarness({ view }: { view: ArchitectureInteractionView }) {
    );
 }
 import { useInteraction } from "./interactionContext";
+import { ARCHITECTURE_CARD_ID } from "./sceneTypes";
+
+const PFX = ARCHITECTURE_CARD_ID;
 function Consumer() {
    const interaction = useInteraction();
    return interaction ? <ArchitectureCard view={interaction.view} /> : null;
@@ -39,14 +42,14 @@ describe("Keep diagram in view dock (approved FE-3R §7.4)", () => {
       const dock = document.querySelector("[data-diagram-dock]")!;
       expect(dock).not.toBeNull();
       // Non-interactive: no node buttons inside the dock.
-      expect(within(dock as HTMLElement).queryAllByRole("button", { name: /./ }).filter((el) => el.id.startsWith("arch-node-"))).toHaveLength(0);
+      expect(within(dock as HTMLElement).queryAllByRole("button", { name: /./ }).filter((el) => el.id.includes("-node-"))).toHaveLength(0);
    });
 
    it("lights and names the component the reader last pointed at", () => {
       render(<CardHarness view={view} />);
       fireEvent.click(screen.getByRole("button", { name: "Keep diagram in view" }));
       // Point at a component by opening its inspector.
-      fireEvent.click(document.getElementById("arch-node-beta")!);
+      fireEvent.click(document.getElementById(`${PFX}-node-beta`)!);
       const dock = document.querySelector("[data-diagram-dock]")!;
       expect(dock.textContent).toContain("Beta");
    });
@@ -70,8 +73,8 @@ describe("Keep diagram in view dock (approved FE-3R §7.4)", () => {
       render(<ArchitectureCard view={orphanView!} />);
       // The orphan governs gamma but renders no card, so no pin may dangle there — and the first
       // decision keeps number 1 because numbering follows the rendered list.
-      expect(document.getElementById("arch-node-gamma")!.querySelector("[data-decision-pin]")).toBeNull();
-      expect(document.getElementById("arch-node-beta")!.querySelector("[data-decision-pin]")?.textContent).toBe("1");
+      expect(document.getElementById(`${PFX}-node-gamma`)!.querySelector("[data-decision-pin]")).toBeNull();
+      expect(document.getElementById(`${PFX}-node-beta`)!.querySelector("[data-decision-pin]")?.textContent).toBe("1");
    });
 
    it("the Hide control removes the dock", () => {

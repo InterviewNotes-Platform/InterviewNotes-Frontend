@@ -83,12 +83,26 @@ export function ComponentInspector({ row, decisions, nodeLabel, onClose }: { row
             </button>
          </div>
          <p className="m-0 mt-1 text-supporting text-muted-foreground">{row.responsibility}</p>
-         <p className="m-0 mt-2 text-supporting font-medium text-foreground">Interfaces</p>
-         <ul className="m-0 mt-1 space-y-1 pl-5 text-supporting text-muted-foreground">
-            {row.interfaces.map((entry) => (
-               <li key={entry}>{entry}</li>
-            ))}
-         </ul>
+         {row.scales_with?.length ? (
+            <>
+               <p className="m-0 mt-2 text-supporting font-medium text-foreground">Scales with</p>
+               <ul className="m-0 mt-1 space-y-1 pl-5 text-supporting text-muted-foreground">
+                  {row.scales_with.map((entry) => (
+                     <li key={entry}>{entry}</li>
+                  ))}
+               </ul>
+            </>
+         ) : null}
+         {row.interfaces.length ? (
+            <>
+               <p className="m-0 mt-2 text-supporting font-medium text-foreground">Interfaces</p>
+               <ul className="m-0 mt-1 space-y-1 pl-5 text-supporting text-muted-foreground">
+                  {row.interfaces.map((entry) => (
+                     <li key={entry}>{entry}</li>
+                  ))}
+               </ul>
+            </>
+         ) : null}
          <p className="m-0 mt-2 text-supporting font-medium text-foreground">Failure modes</p>
          <ul className="m-0 mt-1 space-y-1 pl-5 text-supporting text-muted-foreground">
             {row.failure_modes.map((entry) => (

@@ -165,7 +165,7 @@ export function LessonPage({
                </div>
                {contents.length > 0 ? <LessonOutline entries={contents} previous={adjacent.previous} next={adjacent.next} /> : null}
                <div className="min-w-0">
-                  <ItemContent item={item} stayOnDeployment={stayOnDeployment} reading={{ headings: item.headings, knowledge: support, prepare: prepareLinks(item), exhibits: true }} />
+                  <ItemContent item={item} stayOnDeployment={stayOnDeployment} interactiveBody reading={{ headings: item.headings, knowledge: support, prepare: prepareLinks(item), exhibits: true }} />
                   {navigation ? belowBody : null}
                </div>
             </LessonReaderFrame>

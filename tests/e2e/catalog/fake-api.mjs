@@ -113,7 +113,7 @@ function itemOut(item, withheld, identity) {
          })),
       sections_withheld: sections.some((section) => withheld.has(section.id)),
       ...(p4 ? { spine: spineOut(item, withheld) } : {}),
-      ...(item.architecture_interaction ? { educational_interaction: interactionOut(item.architecture_interaction, identity) } : {}),
+      ...(item.architecture_interaction ? { educational_interactions: [interactionOut(item.architecture_interaction, identity)] } : {}),
    };
 }
 
@@ -123,12 +123,34 @@ function itemOut(item, withheld, identity) {
  * narrowing reads. Provisional fixture path, clearly synthetic content only.
  */
 function interactionOut(authored, identity) {
+   // concept_flow (contract v0 §6.1/§15): no access resolution, no capabilities object — access is all-or-nothing
+   // by whether the owning body is served at all, and feature availability is the presence of the data blocks.
+   if (authored.kind === "concept_flow") {
+      return {
+         schema: authored.schema,
+         kind: authored.kind,
+         kind_version: authored.kind_version,
+         interaction_id: authored.interaction_id,
+         title: authored.payload.title,
+         summary: authored.payload.summary,
+         owning_section_id: authored.payload.owning_section_id,
+         fallback: authored.payload.fallback,
+         ...(authored.payload.scene ? { scene: authored.payload.scene } : {}),
+         ...(authored.payload.scenarios ? { scenarios: authored.payload.scenarios } : {}),
+         ...(authored.payload.text_equivalent ? { text_equivalent: authored.payload.text_equivalent } : {}),
+         ...(authored.payload.parameters ? { parameters: authored.payload.parameters } : {}),
+         ...(authored.payload.parameter_outcomes ? { parameter_outcomes: authored.payload.parameter_outcomes } : {}),
+         ...(authored.payload.component_inspector ? { component_inspector: authored.payload.component_inspector } : {}),
+         ...(authored.payload.comparisons ? { comparisons: authored.payload.comparisons } : {}),
+      };
+   }
    const entitled = identity?.entitled === true;
    const capabilities = Object.fromEntries(Object.entries(authored.access ?? {}).map(([key, access]) => [key, access === "free" || (access === "premium" && entitled)]));
    return {
       schema: authored.schema,
       kind: authored.kind,
       kind_version: authored.kind_version,
+      interaction_id: authored.interaction_id,
       title: authored.payload.title,
       summary: authored.payload.summary,
       capabilities,

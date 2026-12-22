@@ -2,8 +2,8 @@ import { Children, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import Link from "next/link";
 import ReactMarkdown, { type ExtraProps } from "react-markdown";
 import { ArchitectureCard } from "@/components/learning/ArchitectureCard";
-import { ARCHITECTURE_CARD_ID } from "@/components/learning/sceneTypes";
-import { architectureView } from "@/components/learning/architectureView";
+import { cardHtmlId } from "@/components/learning/sceneTypes";
+import { architectureViews } from "@/components/learning/architectureView";
 import { InteractionProvider } from "@/components/learning/InteractionProvider";
 import { RequirementHighlightTarget } from "@/components/learning/RequirementHighlightTarget";
 import type { ArchitectureInteractionView } from "@/components/learning/sceneTypes";
@@ -356,7 +356,7 @@ function Chapter({ chapter, index, stayOnDeployment, released, interactionView =
             {chapter.title}
          </h2>
          {interactionView?.scene
-            ? snapshots.map(([key, focus]) => <SectionSnapshot key={key} scene={interactionView.scene!} focus={focus} walkthroughHref={`#${ARCHITECTURE_CARD_ID}`} />)
+            ? snapshots.map(([key, focus]) => <SectionSnapshot key={key} scene={interactionView.scene!} focus={focus} walkthroughHref={`#${cardHtmlId(interactionView)}`} />)
             : null}
          {chapter.withheld ? (
             <p role="note" className="mt-4 mb-0 rounded-lg bg-surface p-4 text-supporting text-muted-foreground">
@@ -450,7 +450,8 @@ export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { ite
    const chapters = composeStudyChapters(item);
    const related = navigation ? problemRelations(navigation.relations, item.id) : null;
    // The served interaction payload, defensively narrowed: anything unrecognized renders exactly as Level 0.
-   const view = item.educational_interaction ? architectureView(item.educational_interaction) : null;
+   // The transport is an array (contract v0 §15); a Problem carries at most one element.
+   const view = architectureViews(item.educational_interactions)[0] ?? null;
 
    const tree = (
       <RevealProvider>

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ArchitectureCard } from "./ArchitectureCard";
 import { architectureView } from "./architectureView";
 import { SERVED_R3 } from "./explorer.test";
+import { cardHtmlId } from "./sceneTypes";
 
 function renderCard() {
    const view = architectureView(SERVED_R3)!;
@@ -80,12 +81,12 @@ describe("tab association integrity", () => {
 
    it("an inactive panel exists in the document but is hidden, and activates truthfully", () => {
       renderCard();
-      const whatIfPanel = document.getElementById("arch-tabpanel-what_if")!;
+      const whatIfPanel = document.getElementById(`${cardHtmlId(architectureView(SERVED_R3)!)}-tabpanel-what_if`)!;
       expect(whatIfPanel).not.toBeNull();
       expect(whatIfPanel.hasAttribute("hidden") || whatIfPanel.closest("[hidden]")).toBeTruthy();
       fireEvent.click(screen.getByRole("tab", { name: "What-if" }));
-      expect(document.getElementById("arch-tabpanel-what_if")!.hasAttribute("hidden")).toBe(false);
-      expect(document.getElementById("arch-tabpanel-walkthrough")!.hasAttribute("hidden")).toBe(true);
+      expect(document.getElementById(`${cardHtmlId(architectureView(SERVED_R3)!)}-tabpanel-what_if`)!.hasAttribute("hidden")).toBe(false);
+      expect(document.getElementById(`${cardHtmlId(architectureView(SERVED_R3)!)}-tabpanel-walkthrough`)!.hasAttribute("hidden")).toBe(true);
    });
 
    it("a single-view card has no tablist and no dangling tabpanel reference", () => {
@@ -100,6 +101,6 @@ describe("tab association integrity", () => {
       expect(screen.queryByRole("tab")).toBeNull();
       expect(screen.queryByRole("tabpanel")).toBeNull();
       // nothing in the document references a tab that was never rendered
-      expect(document.querySelector('[aria-labelledby^="arch-tab-"]')).toBeNull();
+      expect(document.querySelector('[aria-labelledby*="architecture-card-tab-"]')).toBeNull();
    });
 });

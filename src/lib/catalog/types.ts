@@ -159,11 +159,13 @@ export interface CatalogItem extends CatalogMeta {
    /** Present only in the bundled reader-page response of a newer backend; absent from the ordinary item endpoint. */
    related?: CatalogRelated;
    /**
-    * The served interaction payload of the shared learning contract v0, when a newer backend publishes one.
-    * Untrusted input: read only through the defensive narrowing in `components/learning/architectureView`,
-    * which treats anything unrecognized as absent. Never present in production yet — publication is pending.
+    * The served interaction payloads of the shared learning contract v0, when a newer backend publishes them:
+    * an ARRAY, one element per figure — at most one for a Problem, up to four for a Lesson/Knowledge item,
+    * ordered by fallback-anchor document order with interaction_id as tie-breaker. Absence or an empty array
+    * means static Markdown only. Untrusted input: read only through the defensive narrowing in
+    * `components/learning/architectureView`, which treats anything unrecognized as absent.
     */
-   educational_interaction?: unknown;
+   educational_interactions?: unknown;
 }
 
 /**

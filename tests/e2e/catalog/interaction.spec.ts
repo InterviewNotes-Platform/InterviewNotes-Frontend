@@ -121,7 +121,7 @@ for (const colorScheme of ["light", "dark"] as const) {
                return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
             };
             const out: { label: string; ratio: number; state: string }[] = [];
-            for (const button of document.querySelectorAll<HTMLElement>("#architecture-card button[id^=arch-node-]")) {
+            for (const button of document.querySelectorAll<HTMLElement>("#architecture-card button[id^='architecture-card-node-']")) {
                const span = button.querySelector("span");
                if (!span) continue;
                const fg = parse(getComputedStyle(span).color).slice(0, 3);

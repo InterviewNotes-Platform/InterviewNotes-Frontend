@@ -36,6 +36,8 @@ interface Props {
    className?: string;
    /** Text description contract: a canvas always names what it shows for assistive technology. */
    ariaLabel: string;
+   /** Document-id prefix, unique per card so multiple figures on one page never duplicate node/marker ids. */
+   idPrefix?: string;
 }
 
 interface Point {
@@ -82,7 +84,7 @@ function trimToBoundary(start: Point, end: Point, box: Point, pad = 1): Point {
    return { x: end.x - dx * scale, y: end.y - dy * scale };
 }
 
-export function ArchitectureCanvas({ scene, highlight, nodeStates, activeEdgeIds, activeNodeIds, onSelectNode, selectedNodeId, decisionPins, parameterBadges, className, ariaLabel }: Props) {
+export function ArchitectureCanvas({ scene, highlight, nodeStates, activeEdgeIds, activeNodeIds, onSelectNode, selectedNodeId, decisionPins, parameterBadges, className, ariaLabel, idPrefix = "arch" }: Props) {
    const rootRef = useRef<HTMLDivElement>(null);
    const nodeRefs = useRef(new Map<string, HTMLDivElement>());
    const [edges, setEdges] = useState<{ edge: SceneEdge; from: Point; to: Point; fromBox: Point; toBox: Point }[]>([]);
@@ -144,7 +146,7 @@ export function ArchitectureCanvas({ scene, highlight, nodeStates, activeEdgeIds
       <div ref={rootRef} className={`relative ${className ?? ""}`} role="img" aria-label={ariaLabel}>
          <svg className="pointer-events-none absolute inset-0" width={size.width} height={size.height} aria-hidden="true">
             <defs>
-               <marker id="arch-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+               <marker id={`${idPrefix}-arrow`} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                   <path d="M0 0l8 4-8 4z" className="fill-muted-foreground" />
                </marker>
             </defs>
@@ -165,8 +167,8 @@ export function ArchitectureCanvas({ scene, highlight, nodeStates, activeEdgeIds
                      className={`stroke-muted-foreground transition-opacity duration-200 ${dimmed ? "opacity-15" : activeEdgeIds ? "opacity-90 stroke-foreground" : "opacity-60"}`}
                      strokeWidth={activeEdgeIds?.includes(edge.edge_id) ? 2 : 1.25}
                      strokeDasharray={edge.semantics === "control" || edge.semantics === "dependency" ? "4 3" : undefined}
-                     markerEnd="url(#arch-arrow)"
-                     markerStart={edge.direction === "bidirectional" ? "url(#arch-arrow)" : undefined}
+                     markerEnd={`url(#${idPrefix}-arrow)`}
+                     markerStart={edge.direction === "bidirectional" ? `url(#${idPrefix}-arrow)` : undefined}
                   />
                );
             })}
@@ -211,7 +213,7 @@ export function ArchitectureCanvas({ scene, highlight, nodeStates, activeEdgeIds
                         return (
                            <div key={node.node_id} ref={(el) => { if (el) nodeRefs.current.set(node.node_id, el); }} className="min-w-0 sm:w-full">
                               {interactive ? (
-                                 <button type="button" id={`arch-node-${node.node_id}`} onClick={() => onSelectNode?.(node.node_id)} aria-pressed={selectedNodeId === node.node_id} className={`${tone} w-full min-h-11 cursor-pointer transition-micro hover:border-foreground/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}>
+                                 <button type="button" id={`${idPrefix}-node-${node.node_id}`} onClick={() => onSelectNode?.(node.node_id)} aria-pressed={selectedNodeId === node.node_id} className={`${tone} w-full min-h-11 cursor-pointer transition-micro hover:border-foreground/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}>
                                     {content}
                                  </button>
                               ) : (
