@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { useState } from "react";
+
 import { ArchitectureCard } from "./ArchitectureCard";
 import { InteractionProvider } from "./InteractionProvider";
 import { architectureView } from "./architectureView";
@@ -49,6 +49,29 @@ describe("Keep diagram in view dock (approved FE-3R §7.4)", () => {
       fireEvent.click(document.getElementById("arch-node-beta")!);
       const dock = document.querySelector("[data-diagram-dock]")!;
       expect(dock.textContent).toContain("Beta");
+   });
+
+   it("keyboard users point at a decision by tabbing to its card", () => {
+      render(<CardHarness view={view} />);
+      fireEvent.click(screen.getByRole("button", { name: "Keep diagram in view" }));
+      fireEvent.click(screen.getByRole("tab", { name: "Decisions" }));
+      const card = screen.getByText("Synthetic admission control").closest("[tabindex]")!;
+      fireEvent.focus(card);
+      const dock = document.querySelector("[data-diagram-dock]")!;
+      expect(dock.textContent).toContain("Decision 1: Synthetic admission control");
+   });
+
+   it("a decision without a comparison gets no dangling pin", () => {
+      const orphaned = {
+         ...SERVED_R3,
+         decisions: [...SERVED_R3.decisions, { decision_id: "dec-orphan", title: "No comparison exists", component_ids: ["gamma"], section_key: "high_level_design" }],
+      };
+      const orphanView = architectureView(orphaned);
+      render(<ArchitectureCard view={orphanView!} />);
+      // The orphan governs gamma but renders no card, so no pin may dangle there — and the first
+      // decision keeps number 1 because numbering follows the rendered list.
+      expect(document.getElementById("arch-node-gamma")!.querySelector("[data-decision-pin]")).toBeNull();
+      expect(document.getElementById("arch-node-beta")!.querySelector("[data-decision-pin]")?.textContent).toBe("1");
    });
 
    it("the Hide control removes the dock", () => {

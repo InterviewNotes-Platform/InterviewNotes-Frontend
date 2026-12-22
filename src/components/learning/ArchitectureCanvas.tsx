@@ -114,10 +114,13 @@ export function ArchitectureCanvas({ scene, highlight, nodeStates, activeEdgeIds
          setSize({ width: box.width, height: box.height });
       };
       measure();
+      // The root is not enough: a badge or state-label change can resize a node without resizing the
+      // canvas, and unmeasured nodes would leave arrows pointing at stale endpoints.
       const observer = new ResizeObserver(measure);
       observer.observe(root);
+      for (const element of nodeRefs.current.values()) observer.observe(element);
       return () => observer.disconnect();
-   }, [scene]);
+   }, [scene, parameterBadges]);
 
    const lit = highlight?.nodeIds ? new Set(highlight.nodeIds) : null;
    const dimNode = (id: string): boolean => {

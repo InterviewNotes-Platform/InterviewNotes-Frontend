@@ -47,14 +47,20 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
    }, [activeTab, pausePlayback]);
    const [selection, setSelection] = useState<ParameterSelection>(() => defaultParameterSelection(view.capabilities.what_if ? (view.parameters ?? []) : []));
    // Decision pins are derived from decisions[].component_ids in array order — never separate pin data.
+   // Only decisions that render in the Decisions tab are pinned: a decision without its comparison renders
+   // no card (malformed data is omitted, never half-shown), so a pin for it would dangle without a title.
+   const renderedDecisions = useMemo(
+      () => (view.decisions ?? []).filter((decision) => view.comparisons?.some((candidate) => candidate.decision_id === decision.decision_id)),
+      [view.decisions, view.comparisons],
+   );
    const decisionPins = useMemo(() => {
       if (!view.capabilities.decision_pins) return null;
       const pins: Record<string, number[]> = {};
-      (view.decisions ?? []).forEach((decision, index) => {
+      renderedDecisions.forEach((decision, index) => {
          for (const nodeId of decision.component_ids) (pins[nodeId] ??= []).push(index + 1);
       });
       return Object.keys(pins).length ? pins : null;
-   }, [view.capabilities.decision_pins, view.decisions]);
+   }, [view.capabilities.decision_pins, renderedDecisions]);
    // Parameter badges name the affected component's current stop in authored words, so the canvas shows
    // exactly what the explorer controls — nothing computed.
    const parameterBadges = useMemo(() => {
@@ -208,13 +214,18 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
                hidden={tabbed && activeTab !== "decisions"}
                className="mt-3 space-y-3"
             >
-               {(view.decisions ?? []).map((decision, index) => {
+               {renderedDecisions.map((decision, index) => {
                   const comparison = view.comparisons?.find((candidate) => candidate.decision_id === decision.decision_id);
                   return comparison ? (
                      <div
                         key={decision.decision_id}
+                        // Focusable so keyboard users can point at the decision exactly as pointer users do:
+                        // reaching the card lights its components in the kept-in-view dock. React's onFocus
+                        // bubbles, so focus landing anywhere inside also points.
+                        tabIndex={0}
                         onPointerEnter={() => interaction?.pointAt({ ids: decision.component_ids, label: `Decision ${index + 1}: ${decision.title}` })}
                         onFocus={() => interaction?.pointAt({ ids: decision.component_ids, label: `Decision ${index + 1}: ${decision.title}` })}
+                        className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                      >
                         <TradeoffComparison comparison={comparison} decision={decision} number={index + 1} />
                      </div>
