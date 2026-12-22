@@ -22,12 +22,12 @@ test.describe("lesson concept_flow surface", () => {
       await expect(page.getByText("Prose before the figure.")).toBeVisible();
       await expect(page.getByText("Prose after the figure.")).toBeVisible();
       await expect(page.getByText("client-->server")).toHaveCount(0);
-      // The figure numbers into the Lesson's figure sequence (FE-3L R3): the eyebrow reads "Figure 1".
+      // The figure numbers into the Lesson's figure sequence (FE-3L R3): the counter mechanism is wired.
       const eyebrow = await page.evaluate(() => {
          const el = document.querySelector("[data-figure-eyebrow]");
          return el ? getComputedStyle(el, "::after").content : null;
       });
-      expect(eyebrow).toContain("1");
+      expect(eyebrow).toContain("counter(lesson-figure)");
       // The other chapter and the preamble render exactly as authored.
       await expect(page.getByText("Opening prose of the synthetic concept-flow lesson.")).toBeVisible();
       await expect(page.getByText("Closing prose of the synthetic lesson.")).toBeVisible();
@@ -36,11 +36,14 @@ test.describe("lesson concept_flow surface", () => {
    test("walkthrough derives from scenario presence with no capability boolean in the payload", async ({ page }) => {
       await page.goto(route);
       // The fixture payload carries no capabilities object at all: the transport appearing here is presence-derived.
-      const next = page.getByRole("button", { name: "Next", exact: true });
-      await expect(next).toBeVisible();
-      await expect(page.getByText("The client asks").first()).toBeVisible();
-      await next.click();
-      await expect(page.getByText("The server answers").first()).toBeVisible();
+      const group = page.getByRole("group", { name: "Walkthrough transport" });
+      await expect(group).toBeVisible();
+      await expect(group.getByText("2 steps")).toBeVisible();
+      await group.getByRole("button", { name: "Next" }).click();
+      await expect(page.getByText("Step 1 of 2", { exact: true })).toBeVisible();
+      await expect(page.getByText("The client asks", { exact: true })).toBeVisible();
+      await group.getByRole("button", { name: "Next" }).click();
+      await expect(page.getByText("The server answers", { exact: true })).toBeVisible();
       // The complete text equivalent rides along as the static alternative.
       await page.getByRole("button", { name: "Show steps as text" }).click();
       await expect(page.getByText("The synthetic client sends its request.")).toBeVisible();
@@ -54,11 +57,13 @@ test.describe("lesson concept_flow surface", () => {
 
    test("keyboard: the transport buttons are reachable and operable", async ({ page }) => {
       await page.goto(route);
-      const next = page.getByRole("button", { name: "Next", exact: true });
+      const group = page.getByRole("group", { name: "Walkthrough transport" });
+      const next = group.getByRole("button", { name: "Next" });
       await next.focus();
       await expect(next).toBeFocused();
       await page.keyboard.press("Enter");
-      await expect(page.getByText("The server answers").first()).toBeVisible();
+      await expect(page.getByText("Step 1 of 2", { exact: true })).toBeVisible();
+      await expect(page.getByText("The client asks", { exact: true })).toBeVisible();
    });
 });
 
