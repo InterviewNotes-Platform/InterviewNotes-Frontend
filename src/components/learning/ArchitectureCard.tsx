@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArchitectureCanvas } from "./ArchitectureCanvas";
+import { DiagramDock } from "./DiagramDock";
 import { FlowTransport, useWalkthrough } from "./FlowTransport";
 import { ComponentInspector, ParameterExplorer, TradeoffComparison, defaultParameterSelection, type ParameterSelection } from "./WhatIfExplorer";
 import { useInteraction } from "./interactionContext";
@@ -44,21 +45,6 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
    useEffect(() => {
       if (activeTab !== "walkthrough") pausePlayback();
    }, [activeTab, pausePlayback]);
-   if (!view.scene) return null;
-   const trace = interaction?.activeRequirement ? view.requirement_map?.find((row) => row.requirement_id === interaction.activeRequirement) : undefined;
-   const highlightedNodeIds = trace ? trace.component_ids : null;
-   const step = activeTab === "walkthrough" && scenario && walkthrough.stepIndex >= 0 ? scenario.steps[walkthrough.stepIndex] : null;
-   const nodeStates = step
-      ? scenario!.steps.slice(0, walkthrough.stepIndex + 1).reduce<Record<string, import("./sceneTypes").SceneNodeState>>((accumulated, current) => ({ ...accumulated, ...(current.node_states ?? {}) }), {})
-      : null;
-   const textRows = scenario ? (view.text_equivalent ?? []).filter((row) => row.scenario_id === scenario.scenario_id) : [];
-   const stateLabels = nodeStates
-      ? Object.entries(nodeStates).flatMap(([nodeId, state]) => {
-           const label = NODE_STATE_LABEL[state];
-           const node = view.scene?.nodes.find((candidate) => candidate.node_id === nodeId);
-           return label && node ? [`${node.label}: ${label}`] : [];
-        })
-      : [];
    const [selection, setSelection] = useState<ParameterSelection>(() => defaultParameterSelection(view.capabilities.what_if ? (view.parameters ?? []) : []));
    // Decision pins are derived from decisions[].component_ids in array order — never separate pin data.
    const decisionPins = useMemo(() => {
@@ -81,16 +67,42 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
       }
       return Object.keys(badges).length ? badges : null;
    }, [view.capabilities.what_if, view.parameters, selection]);
+   if (!view.scene) return null;
+   const trace = interaction?.activeRequirement ? view.requirement_map?.find((row) => row.requirement_id === interaction.activeRequirement) : undefined;
+   const highlightedNodeIds = trace ? trace.component_ids : null;
+   const step = activeTab === "walkthrough" && scenario && walkthrough.stepIndex >= 0 ? scenario.steps[walkthrough.stepIndex] : null;
+   const nodeStates = step
+      ? scenario!.steps.slice(0, walkthrough.stepIndex + 1).reduce<Record<string, import("./sceneTypes").SceneNodeState>>((accumulated, current) => ({ ...accumulated, ...(current.node_states ?? {}) }), {})
+      : null;
+   const textRows = scenario ? (view.text_equivalent ?? []).filter((row) => row.scenario_id === scenario.scenario_id) : [];
+   const stateLabels = nodeStates
+      ? Object.entries(nodeStates).flatMap(([nodeId, state]) => {
+           const label = NODE_STATE_LABEL[state];
+           const node = view.scene?.nodes.find((candidate) => candidate.node_id === nodeId);
+           return label && node ? [`${node.label}: ${label}`] : [];
+        })
+      : [];
    const inspectorRow = view.capabilities.component_inspector && inspectorNodeId ? view.component_inspector?.find((row) => row.node_id === inspectorNodeId) ?? null : null;
    const nodeLabel = (nodeId: string): string => view.scene?.nodes.find((node) => node.node_id === nodeId)?.label ?? nodeId;
    const selectable = Boolean(view.capabilities.component_inspector && view.component_inspector?.length);
    return (
+      <>
       <section id={ARCHITECTURE_CARD_ID} aria-labelledby="architecture-card-heading" className="my-8 scroll-mt-48 rounded-xl border border-border bg-card p-4 md:p-5">
          <p className="m-0 mb-1 text-supporting font-semibold uppercase tracking-wide text-muted-foreground">Architecture</p>
          <h3 id="architecture-card-heading" className="m-0 text-subsection text-balance">
             {view.title}
          </h3>
          <p className="mt-1 mb-4 text-supporting text-muted-foreground">{view.summary}</p>
+         {view.capabilities.keep_in_view && interaction ? (
+            <button
+               type="button"
+               aria-pressed={interaction.keepInView}
+               onClick={() => interaction.setKeepInView(!interaction.keepInView)}
+               className="mb-3 inline-flex min-h-11 items-center rounded-md border border-border px-2.5 text-supporting font-medium text-foreground transition-micro hover:border-foreground/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+               {interaction.keepInView ? "Stop keeping the diagram in view" : "Keep diagram in view"}
+            </button>
+         ) : null}
          {tabbed ? (
             <div
                role="tablist"
@@ -149,7 +161,13 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
             activeEdgeIds={step?.active_edge_ids ?? null}
             activeNodeIds={step?.active_node_ids ?? null}
             nodeStates={nodeStates}
-            onSelectNode={selectable ? (nodeId) => setInspectorNodeId((current) => (current === nodeId ? null : nodeId)) : undefined}
+            onSelectNode={selectable ? (nodeId) => {
+               setInspectorNodeId((current) => {
+                  const next = current === nodeId ? null : nodeId;
+                  if (next) interaction?.pointAt({ ids: [next], label: nodeLabel(next) });
+                  return next;
+               });
+            } : undefined}
             selectedNodeId={inspectorNodeId}
             decisionPins={decisionPins}
             parameterBadges={parameterBadges}
@@ -192,10 +210,23 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
             >
                {(view.decisions ?? []).map((decision, index) => {
                   const comparison = view.comparisons?.find((candidate) => candidate.decision_id === decision.decision_id);
-                  return comparison ? <TradeoffComparison key={decision.decision_id} comparison={comparison} decision={decision} number={index + 1} /> : null;
+                  return comparison ? (
+                     <div
+                        key={decision.decision_id}
+                        onPointerEnter={() => interaction?.pointAt({ ids: decision.component_ids, label: `Decision ${index + 1}: ${decision.title}` })}
+                        onFocus={() => interaction?.pointAt({ ids: decision.component_ids, label: `Decision ${index + 1}: ${decision.title}` })}
+                     >
+                        <TradeoffComparison comparison={comparison} decision={decision} number={index + 1} />
+                     </div>
+                  ) : null;
                })}
             </div>
          ) : null}
       </section>
+      {interaction?.keepInView && view.capabilities.keep_in_view ? (
+         <DiagramDock view={view} pointed={interaction.lastPointed} decisionPins={decisionPins} parameterBadges={parameterBadges} onHide={() => interaction.setKeepInView(false)} />
+      ) : null}
+      </>
    );
 }
+
