@@ -6,7 +6,7 @@ import { DiagramDock } from "./DiagramDock";
 import { FlowTransport, useWalkthrough } from "./FlowTransport";
 import { ComponentInspector, ParameterExplorer, TradeoffComparison, defaultParameterSelection, type ParameterSelection } from "./WhatIfExplorer";
 import { useInteraction } from "./interactionContext";
-import { ARCHITECTURE_CARD_ID, NODE_STATE_LABEL, sceneTextDescription, type ArchitectureInteractionView, type Scenario , cardHtmlId} from "./sceneTypes";
+import { NODE_STATE_LABEL, sceneTextDescription, type ArchitectureInteractionView, type Scenario , cardHtmlId} from "./sceneTypes";
 
 type CardTab = "walkthrough" | "what_if" | "decisions";
 

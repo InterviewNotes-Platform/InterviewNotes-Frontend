@@ -22,6 +22,12 @@ test.describe("lesson concept_flow surface", () => {
       await expect(page.getByText("Prose before the figure.")).toBeVisible();
       await expect(page.getByText("Prose after the figure.")).toBeVisible();
       await expect(page.getByText("client-->server")).toHaveCount(0);
+      // The figure numbers into the Lesson's figure sequence (FE-3L R3): the eyebrow reads "Figure 1".
+      const eyebrow = await page.evaluate(() => {
+         const el = document.querySelector("[data-figure-eyebrow]");
+         return el ? getComputedStyle(el, "::after").content : null;
+      });
+      expect(eyebrow).toContain("1");
       // The other chapter and the preamble render exactly as authored.
       await expect(page.getByText("Opening prose of the synthetic concept-flow lesson.")).toBeVisible();
       await expect(page.getByText("Closing prose of the synthetic lesson.")).toBeVisible();
@@ -55,3 +61,20 @@ test.describe("lesson concept_flow surface", () => {
       await expect(page.getByText("The server answers").first()).toBeVisible();
    });
 });
+
+for (const colorScheme of ["light", "dark"] as const) {
+   for (const width of [390, 768, 1440]) {
+      test.describe(`lesson figure visual evidence ${colorScheme} at ${width}px`, () => {
+         test.use({ colorScheme, viewport: { width, height: 900 } });
+
+         test("the anchored figure card renders readably inside the lesson stream", async ({ page }, testInfo) => {
+            await page.goto(route);
+            await expect(page.locator("html")).toHaveClass(colorScheme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/);
+            const card = page.locator("#architecture-card-interaction-lesson-catalog-e2e-conceptflow-figure-a");
+            await card.scrollIntoViewIfNeeded();
+            await expect(card).toBeVisible();
+            await page.screenshot({ path: testInfo.outputPath(`lesson-figure-${width}-${colorScheme}.png`), fullPage: false });
+         });
+      });
+   }
+}
