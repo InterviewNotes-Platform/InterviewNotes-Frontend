@@ -93,8 +93,14 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
    const selectable = Boolean(view.capabilities.component_inspector && view.component_inspector?.length);
    return (
       <>
-      <section id={cardHtmlId(view)} aria-labelledby={`${cardHtmlId(view)}-heading`} className="my-8 scroll-mt-48 rounded-xl border border-border bg-card p-4 md:p-5">
-         <p className="m-0 mb-1 text-supporting font-semibold uppercase tracking-wide text-muted-foreground">Architecture</p>
+      <section id={cardHtmlId(view)} {...(view.kind === "concept_flow" ? { "data-interactive-figure": "" } : {})} aria-labelledby={`${cardHtmlId(view)}-heading`} className="my-8 scroll-mt-48 rounded-xl border border-border bg-card p-4 md:p-5">
+         {view.kind === "concept_flow" ? (
+            <p data-figure-eyebrow="" className="m-0 mb-1 text-supporting font-semibold uppercase tracking-wide text-muted-foreground">
+               Figure
+            </p>
+         ) : (
+            <p className="m-0 mb-1 text-supporting font-semibold uppercase tracking-wide text-muted-foreground">Architecture</p>
+         )}
          <h3 id={`${cardHtmlId(view)}-heading`} className="m-0 text-subsection text-balance">
             {view.title}
          </h3>

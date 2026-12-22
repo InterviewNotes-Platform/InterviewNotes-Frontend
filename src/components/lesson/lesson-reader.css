@@ -109,6 +109,10 @@
 [data-lesson-reader] [data-exhibit="table"]::before { content: "Table " counter(lesson-table) / ""; }
 /* FE-3L §6.5: no second "Figure n" eyebrow — the one label lives in the figure header. */
 [data-lesson-reader] [data-exhibit="diagram"]::before { content: none; }
+
+/* Interactive concept_flow figures number in the same sequence as static ones (FE-3L R3: "Figure n ·" name). */
+[data-lesson-reader] [data-interactive-figure] { counter-increment: lesson-figure; }
+[data-lesson-reader] [data-interactive-figure] [data-figure-eyebrow]::after { content: " " counter(lesson-figure) / ""; }
 [data-lesson-reader] [data-exhibit] figcaption { font-family: var(--lesson-serif); font-style: italic; }
 [data-reader-mode="read"] [data-pin] { display: none; }
 [data-lesson-reader] [data-exhibit]:focus { outline: 2px solid var(--ring); outline-offset: 4px; border-radius: 0.5rem; }
