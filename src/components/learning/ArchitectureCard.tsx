@@ -118,7 +118,7 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
          {tabbed ? (
             <div
                role="tablist"
-               aria-label="Architecture views"
+               aria-label={view.kind === "concept_flow" ? "Figure views" : "Architecture views"}
                className="mb-3 flex flex-wrap gap-1 border-b border-border"
                onKeyDown={(event) => {
                   // ARIA tablist keyboard pattern: arrows move between tabs, Home/End jump to the edges.

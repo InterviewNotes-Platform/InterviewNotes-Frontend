@@ -70,6 +70,7 @@ describe("concept_flow capability derivation (contract v0 §15/§6.1)", () => {
                steps: [{ step_id: "st1", title: "Ask", explanation: "The client asks.", active_node_ids: ["client"], active_edge_ids: [], focus_node_ids: ["client"] }],
             },
          ],
+         text_equivalent: [{ scenario_id: "s1", step_id: "st1", title: "Ask", body: "The client asks." }],
       };
       const [view] = architectureViews([withSteps]);
       expect(view.capabilities.walkthrough).toBe(true);
@@ -152,7 +153,7 @@ describe("concept_flow scene layout narrowing (contract v0 §6.1)", () => {
       expect(view.component_inspector![0].interfaces).toEqual([]);
       expect(view.component_inspector![1].linked_decision_ids).toEqual([]);
       expect(view.capabilities.component_inspector).toBe(true);
-      expect(view.capabilities.keep_in_view).toBe(true);
+      expect(view.capabilities.keep_in_view).toBe(false);
    });
    it("drops concept_flow inspector rows that break the 1-3 bounds or name unknown nodes", () => {
       const rows = {
@@ -171,6 +172,41 @@ describe("concept_flow scene layout narrowing (contract v0 §6.1)", () => {
       const [view] = architectureViews([payload]);
       expect(view.component_inspector![0].interfaces).toEqual(["i"]);
       expect(view.component_inspector![0].scales_with).toBeUndefined();
+   });
+});
+
+describe("contract-exact narrowing (D4 review cues)", () => {
+   const flow = (overrides: Record<string, unknown>) => ({ ...CONCEPT_FLOW, ...overrides });
+   const step = (overrides: Record<string, unknown>) => ({
+      step_id: "st", title: "t", explanation: "e",
+      active_node_ids: ["server"], active_edge_ids: [], focus_node_ids: ["server"], ...overrides,
+   });
+   it("derives keep_in_view false for concept_flow regardless of inspector rows", () => {
+      const payload = flow({ component_inspector: [{ node_id: "server", responsibility: "r", scales_with: ["s"], failure_modes: ["f"] }] });
+      expect(architectureViews([payload])[0].capabilities.keep_in_view).toBe(false);
+   });
+   it("drops a step whose focus nodes are not a subset of its active nodes", () => {
+      const payload = flow({ scenarios: [{ scenario_id: "s1", kind: "normal_flow", title: "t", purpose: "p", steps: [step({ focus_node_ids: ["client"] })] }],
+         text_equivalent: [{ scenario_id: "s1", step_id: "st", title: "t", body: "b" }] });
+      expect(architectureViews([payload])[0].capabilities.walkthrough).toBe(false);
+   });
+   it("drops a failure drill without exactly one failure_or_recovery field, and a normal flow that carries one", () => {
+      const drillless = flow({ scenarios: [{ scenario_id: "s1", kind: "failure_drill", title: "t", purpose: "p", steps: [step({})] }],
+         text_equivalent: [{ scenario_id: "s1", step_id: "st", title: "t", body: "b" }] });
+      expect(architectureViews([drillless])[0].capabilities.walkthrough).toBe(false);
+      const stray = flow({ scenarios: [{ scenario_id: "s1", kind: "normal_flow", title: "t", purpose: "p", failure_or_recovery: "stray", steps: [step({})] }],
+         text_equivalent: [{ scenario_id: "s1", step_id: "st", title: "t", body: "b" }] });
+      expect(architectureViews([stray])[0].capabilities.walkthrough).toBe(false);
+   });
+   it("drops scenarios when text_equivalent is missing or not one-to-one in order", () => {
+      const noText = flow({ scenarios: [{ scenario_id: "s1", kind: "normal_flow", title: "t", purpose: "p", steps: [step({})] }] });
+      expect(architectureViews([noText])[0].capabilities.walkthrough).toBe(false);
+      const wrongOrder = flow({ scenarios: [{ scenario_id: "s1", kind: "normal_flow", title: "t", purpose: "p", steps: [step({}), step({ step_id: "st2" })] }],
+         text_equivalent: [{ scenario_id: "s1", step_id: "st2", title: "t", body: "b" }, { scenario_id: "s1", step_id: "st", title: "t", body: "b" }] });
+      expect(architectureViews([wrongOrder])[0].capabilities.walkthrough).toBe(false);
+      const exact = flow({ scenarios: [{ scenario_id: "s1", kind: "normal_flow", title: "t", purpose: "p", steps: [step({}), step({ step_id: "st2" })] }],
+         text_equivalent: [{ scenario_id: "s1", step_id: "st", title: "t", body: "b" }, { scenario_id: "s1", step_id: "st2", title: "t", body: "b" }] });
+      expect(architectureViews([exact])[0].capabilities.walkthrough).toBe(true);
    });
 });
 

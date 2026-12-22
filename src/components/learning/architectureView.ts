@@ -90,6 +90,10 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
       ? payload.scenarios.flatMap((scenario) => {
            if (!isRecord(scenario) || typeof scenario.scenario_id !== "string" || typeof scenario.title !== "string" || typeof scenario.purpose !== "string") return [];
            if (scenario.kind !== "normal_flow" && scenario.kind !== "failure_drill") return [];
+           // failure_drill carries exactly one failure_or_recovery plain-text field and normal_flow omits it
+           // (contract v0 §8); a violation is malformed transport, so the scenario drops.
+           if (scenario.kind === "failure_drill" && !(typeof scenario.failure_or_recovery === "string" && scenario.failure_or_recovery.trim().length > 0)) return [];
+           if (scenario.kind === "normal_flow" && scenario.failure_or_recovery !== undefined) return [];
            if (!Array.isArray(scenario.steps) || scenario.steps.length < 1) return [];
            const steps = scenario.steps.flatMap((step) => {
               if (!isRecord(step) || typeof step.step_id !== "string" || typeof step.title !== "string" || typeof step.explanation !== "string") return [];
@@ -99,6 +103,8 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
               const focusNodes = step.focus_node_ids.filter((id): id is string => typeof id === "string" && nodeIds.has(id));
               // A step that names no active node is not renderable as authored (contract v0 §8), so the whole scenario is dropped.
               if (activeNodes.length < 1 || focusNodes.length < 1) return [];
+              // focus_node_ids is the narrower semantic focus set and must be a subset of the active-node list (§8).
+              if (!focusNodes.every((id) => activeNodes.includes(id))) return [];
               const node_states = isRecord(step.node_states)
                  ? (Object.fromEntries(Object.entries(step.node_states).filter(([id, value]) => nodeIds.has(id) && nodeStateValues.has(value as string))) as Record<string, import("./sceneTypes").SceneNodeState>)
                  : undefined;
@@ -121,7 +127,13 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
            return [{ scenario_id: row.scenario_id, step_id: row.step_id, title: row.title, body: row.body }];
         })
       : undefined;
-   const scenariosOut = scenarios?.length ? scenarios : undefined;
+   // text_equivalent is one-to-one with scenario steps in the same order (contract v0 §8): anything missing,
+   // extra or mismatched is malformed transport, so the scenarios fall back statically rather than render narrowed.
+   const stepPairs = (scenarios ?? []).flatMap((scenario) => scenario.steps.map((step) => `${scenario.scenario_id}/${step.step_id}`));
+   const textPairs = (text_equivalent ?? []).map((row) => `${row.scenario_id}/${row.step_id}`);
+   const textExact = stepPairs.length > 0 && stepPairs.length === textPairs.length && stepPairs.every((pair, index) => pair === textPairs[index]);
+   const scenariosOut = textExact && scenarios?.length ? scenarios : undefined;
+   const textEquivalentOut = textExact ? text_equivalent : undefined;
    const parameters = narrowParameters(payload.parameters, nodeIds);
    const parameter_outcomes = narrowOutcomes(payload.parameter_outcomes);
    const component_inspector = narrowInspector(payload.component_inspector, nodeIds, payload.kind === "concept_flow");
@@ -129,8 +141,7 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
    const comparisons = narrowComparisons(payload.comparisons);
    // concept_flow serves no capabilities object (contract v0 §15): missing booleans must not read as denial —
    // feature availability is the presence of the corresponding narrowed data blocks. architecture_flow keeps
-   // its explicit server booleans. keep_in_view has no data block: it derives from there being anything to
-   // point at (inspector components), since requirement highlighting and decisions are absent in concept_flow.
+   // its explicit server booleans.
    const capabilities: CapabilityFlags =
       payload.kind === "concept_flow"
          ? {
@@ -141,7 +152,8 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
               decision_pins: Boolean(decisions?.length),
               component_inspector: Boolean(component_inspector?.length),
               comparisons: Boolean(comparisons?.length),
-              keep_in_view: Boolean(scene && component_inspector?.length),
+              // keep_in_view has no data block and no concept_flow contract basis in v0 (specs#433): never the dock.
+              keep_in_view: false,
               depth_notes: false,
            }
          : servedCapabilities;
@@ -157,7 +169,7 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
       requirement_map,
       section_focus,
       scenarios: scenariosOut,
-      text_equivalent,
+      text_equivalent: textEquivalentOut,
       parameters,
       parameter_outcomes,
       component_inspector,

@@ -48,9 +48,9 @@ describe("walkthrough narrowing", () => {
 
    it("drops references to nodes the scene does not have", () => {
       const bad = JSON.parse(JSON.stringify(SERVED_WALKTHROUGH));
-      bad.scenarios[0].steps[0].active_node_ids = ["alpha", "ghost"];
+      bad.scenarios[0].steps[0].active_node_ids = ["alpha", "beta", "ghost"];
       const view = architectureView(bad);
-      expect(view?.scenarios?.[0].steps[0].active_node_ids).toEqual(["alpha"]);
+      expect(view?.scenarios?.[0].steps[0].active_node_ids).toEqual(["alpha", "beta"]);
    });
 });
 
