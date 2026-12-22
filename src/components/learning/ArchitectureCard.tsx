@@ -240,4 +240,3 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
       </>
    );
 }
-
