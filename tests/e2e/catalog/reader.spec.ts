@@ -103,7 +103,21 @@ test.describe("on a phone", () => {
       expect((await onward.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       expect(await overflows(page)).toBe(false);
 
-      // The bar never covers the end of the page.
+      // The bar never covers the end of the page. The invariant is steady-state: client-rendered figures
+      // resize the page asynchronously, and a scroll clamped mid-resize does not re-track the true end
+      // (mechanism evidence on the integrator note branch). Reach the end the way a reader's fingers do —
+      // scroll, let the height settle, scroll again — then assert the same invariant with the same threshold.
+      await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+      await expect
+         .poll(
+            async () => {
+               const first = await page.evaluate(() => document.documentElement.scrollHeight);
+               await page.waitForTimeout(120);
+               return first === (await page.evaluate(() => document.documentElement.scrollHeight));
+            },
+            { timeout: 10000 },
+         )
+         .toBe(true);
       await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
       const footer = (await page.getByRole("contentinfo").boundingBox())!;
       expect(footer.y + footer.height).toBeLessThanOrEqual((await steps(page).boundingBox())!.y + 1);
