@@ -173,6 +173,67 @@ describe("concept_flow scene layout narrowing (contract v0 §6.1)", () => {
       expect(view.component_inspector![0].interfaces).toEqual(["i"]);
       expect(view.component_inspector![0].scales_with).toBeUndefined();
    });
+   it("accepts recovery scenarios and per-step authored state_labels of at most three words", () => {
+      const withRecovery = {
+         ...CONCEPT_FLOW,
+         scenarios: [
+            {
+               scenario_id: "drill",
+               kind: "failure_drill",
+               title: "The loop jams",
+               purpose: "Show the failure.",
+               steps: [
+                  {
+                     step_id: "jam",
+                     title: "The loop jams",
+                     explanation: "Everything jams.",
+                     active_node_ids: ["server"],
+                     active_edge_ids: [],
+                     focus_node_ids: ["server"],
+                     node_states: { server: "overloaded" },
+                     state_labels: { server: "jammed solid" },
+                  },
+               ],
+            },
+            {
+               scenario_id: "rec",
+               kind: "recovery",
+               title: "Recovery: the loop clears",
+               purpose: "Show the recovery.",
+               steps: [{ step_id: "clear", title: "It clears", explanation: "The jam clears.", active_node_ids: ["server"], active_edge_ids: [], focus_node_ids: ["server"] }],
+            },
+         ],
+      };
+      const [view] = architectureViews([withRecovery]);
+      expect(view.scenarios).toHaveLength(2);
+      expect(view.scenarios![1].kind).toBe("recovery");
+      expect(view.scenarios![0].steps[0].state_labels).toEqual({ server: "jammed solid" });
+   });
+   it("drops authored labels beyond three words or naming unknown nodes", () => {
+      const payload = {
+         ...CONCEPT_FLOW,
+         scenarios: [
+            {
+               scenario_id: "s1",
+               kind: "normal_flow",
+               title: "t",
+               purpose: "p",
+               steps: [
+                  {
+                     step_id: "st",
+                     title: "t",
+                     explanation: "e",
+                     active_node_ids: ["server"],
+                     active_edge_ids: [],
+                     focus_node_ids: ["server"],
+                     state_labels: { server: "this label is far too long", ghost: "boo" },
+                  },
+               ],
+            },
+         ],
+      };
+      expect(architectureViews([payload])[0].scenarios?.[0].steps[0].state_labels).toBeUndefined();
+   });
 });
 
 describe("contract-exact narrowing (D4 review cues)", () => {

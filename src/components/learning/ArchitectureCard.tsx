@@ -83,7 +83,14 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
    const textRows = scenario ? (view.text_equivalent ?? []).filter((row) => row.scenario_id === scenario.scenario_id) : [];
    const stateLabels = nodeStates
       ? Object.entries(nodeStates).flatMap(([nodeId, state]) => {
-           const label = NODE_STATE_LABEL[state];
+           if (state === "normal") return [];
+           // concept_flow authored failure labels replace the fixed vocabulary (contract v0 §6.1): the latest
+           // step up to the position that labels this node wins; unlabeled states keep the shared vocabulary.
+           const authored = scenario
+              ?.steps.slice(0, walkthrough.stepIndex + 1)
+              .reverse()
+              .find((candidate) => candidate.state_labels?.[nodeId])?.state_labels?.[nodeId];
+           const label = authored ?? NODE_STATE_LABEL[state];
            const node = view.scene?.nodes.find((candidate) => candidate.node_id === nodeId);
            return label && node ? [`${node.label}: ${label}`] : [];
         })

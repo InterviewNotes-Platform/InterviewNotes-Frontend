@@ -62,12 +62,14 @@ export interface ScenarioStep {
    active_node_ids: string[];
    active_edge_ids: string[];
    node_states?: Record<string, SceneNodeState>;
+   /** concept_flow authored failure labels (contract v0 §6.1): per-node text of at most three words, replacing the fixed vocabulary. */
+   state_labels?: Record<string, string>;
    focus_node_ids: string[];
 }
 
 export interface Scenario {
    scenario_id: string;
-   kind: "normal_flow" | "failure_drill";
+   kind: "normal_flow" | "failure_drill" | "recovery";
    title: string;
    purpose: string;
    failure_or_recovery?: string;
