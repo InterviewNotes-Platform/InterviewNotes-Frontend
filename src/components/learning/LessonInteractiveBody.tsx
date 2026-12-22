@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import { CatalogBody, type ReadingMode } from "@/components/catalog/CatalogBody";
+import { headingLines, markdownBlocks, parseBlocks } from "@/components/catalog/blocks";
 import type { CatalogItem } from "@/lib/catalog/types";
 import { chapterSegments, spliceFigures, type Anchor } from "./anchoredFigures";
 import { architectureViews } from "./architectureView";
@@ -24,6 +25,19 @@ export function LessonInteractiveBody({ item, stayOnDeployment, reading }: { ite
 
    const headingIds = item.headings.filter((heading) => heading.level === 2).map((heading) => heading.id);
    const segments = chapterSegments(body, headingIds);
+   // The fragments concatenate exactly to the document, so their heading lines in render order are the
+   // document's heading sequence: each fragment's slice is the next count entries of the API's list, and
+   // `headingIds` inside CatalogBody still validates level, text and uniqueness per fragment, failing closed.
+   let headingCursor = 0;
+   const fragmentReading = (text: string, scope: string): ReadingMode | undefined => {
+      if (!reading) return undefined;
+      const count = markdownBlocks(parseBlocks(text)).flatMap((block) => headingLines(block.text)).length;
+      const slice = item.headings.slice(headingCursor, headingCursor + count);
+      headingCursor += count;
+      return { ...reading, headings: slice, exhibitScope: scope };
+   };
+   let fragmentCounter = 0;
+   const nextScope = () => `lesson-fragment-${(fragmentCounter += 1)}`;
    // Link reference definitions are document-scoped in markdown, so each rendered fragment carries the full set:
    // without them a reference-style link in one chapter whose definition sits in another would silently un-link.
    const referenceDefs = extractReferenceDefinitions(body);
@@ -33,7 +47,7 @@ export function LessonInteractiveBody({ item, stayOnDeployment, reading }: { ite
             const owned = segment.id ? figures.filter((view) => view.owning_section_id === segment.id) : [];
             const text = segment.lines.join("\n");
             if (owned.length < 1) {
-               return <CatalogBody key={`plain-${index}`} body={{ format: "markdown@1", text: withReferenceDefinitions(text, referenceDefs) }} stayOnDeployment={stayOnDeployment} reading={reading} />;
+               return <CatalogBody key={`plain-${index}`} body={{ format: "markdown@1", text: withReferenceDefinitions(text, referenceDefs) }} stayOnDeployment={stayOnDeployment} reading={fragmentReading(text, nextScope())} />;
             }
             const anchors: Anchor[] = owned.map((view) =>
                view.fallback!.mermaid_index !== undefined
@@ -47,7 +61,7 @@ export function LessonInteractiveBody({ item, stayOnDeployment, reading }: { ite
                <Fragment key={index}>
                   {pieces.map((piece, pieceIndex) => {
                      if (piece.type === "markdown") {
-                        return piece.text.trim() ? <CatalogBody key={pieceIndex} body={{ format: "markdown@1", text: withReferenceDefinitions(piece.text, referenceDefs) }} stayOnDeployment={stayOnDeployment} reading={reading} /> : null;
+                        return piece.text.trim() ? <CatalogBody key={pieceIndex} body={{ format: "markdown@1", text: withReferenceDefinitions(piece.text, referenceDefs) }} stayOnDeployment={stayOnDeployment} reading={fragmentReading(piece.text, nextScope())} /> : null;
                      }
                      const view = byAnchor.get(`${piece.anchor.kind}:${piece.anchor.ordinal}`);
                      if (!view) return null;

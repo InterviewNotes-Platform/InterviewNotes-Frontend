@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { ReaderToolStoreProvider } from "@/components/reader/readerState";
 import { describe, expect, it } from "vitest";
 import { LessonInteractiveBody } from "./LessonInteractiveBody";
 import type { CatalogItem } from "@/lib/catalog/types";
@@ -15,6 +16,10 @@ const BODY = [
    "",
    "Prose before the figure.",
    "",
+   "| head | other |",
+   "| --- | --- |",
+   "| a | b |",
+   "",
    "```mermaid",
    "graph LR",
    "  client-->server",
@@ -23,6 +28,10 @@ const BODY = [
    "Prose after the figure.",
    "",
    "## Another chapter {#another}",
+   "",
+   "| second | table |",
+   "| --- | --- |",
+   "| c | d |",
    "",
    "Closing prose.",
 ].join("\n");
@@ -60,8 +69,8 @@ function itemWith(interactions: unknown): CatalogItem {
       access: "free",
       body: { format: "markdown@1", text: BODY },
       headings: [
-         { id: "the-loop", level: 2, text: "The loop" },
-         { id: "another", level: 2, text: "Another chapter" },
+         { id: "the-loop", level: 2, text: "The loop", authored: true },
+         { id: "another", level: 2, text: "Another chapter", authored: true },
       ],
       sections: [],
       sections_withheld: false,
@@ -70,6 +79,56 @@ function itemWith(interactions: unknown): CatalogItem {
 }
 
 describe("LessonInteractiveBody", () => {
+   it("gives every rendered chapter heading its server id across the fragments", () => {
+      const { container } = render(
+         <ReaderToolStoreProvider>
+            <LessonInteractiveBody item={itemWith([PAYLOAD])} stayOnDeployment={false} reading={{ headings: itemWith([PAYLOAD]).headings, exhibits: true }} />
+         </ReaderToolStoreProvider>,
+      );
+      expect(container.querySelector("#the-loop")).not.toBeNull();
+      expect(container.querySelector("#another")).not.toBeNull();
+   });
+   it("scopes exhibit anchors uniquely across fragments at identical fragment-relative positions", () => {
+      // Two chapters of identical shape: each table sits at the same offset within its fragment, so only a
+      // per-fragment exhibit scope keeps the anchors apart (the pin key derives from the anchor).
+      const twinBody = [
+         "Intro.",
+         "",
+         "## Alpha ch {#alpha-ch}",
+         "",
+         "| h | o |",
+         "| --- | --- |",
+         "| x | y |",
+         "",
+         "```mermaid",
+         "graph LR",
+         "  client-->server",
+         "```",
+         "",
+         "## Omega ch {#omega-ch}",
+         "",
+         "| h | o |",
+         "| --- | --- |",
+         "| x | y |",
+      ].join("\n");
+      const item = itemWith([PAYLOAD]);
+      const twinItem = {
+         ...item,
+         body: { format: "markdown@1", text: twinBody },
+         headings: [
+            { id: "alpha-ch", level: 2, text: "Alpha ch", authored: true },
+            { id: "omega-ch", level: 2, text: "Omega ch", authored: true },
+         ],
+      } as unknown as CatalogItem;
+      const { container } = render(
+         <ReaderToolStoreProvider>
+            <LessonInteractiveBody item={twinItem} stayOnDeployment={false} reading={{ headings: twinItem.headings, exhibits: true }} />
+         </ReaderToolStoreProvider>,
+      );
+      const ids = [...container.querySelectorAll("[id^=exhibit-]")].map((node) => node.id);
+      expect(ids.length).toBeGreaterThanOrEqual(2);
+      expect(new Set(ids).size).toBe(ids.length);
+   });
    it("renders the figure card at the anchor with the prose around it intact", () => {
       render(<LessonInteractiveBody item={itemWith([PAYLOAD])} stayOnDeployment={false} />);
       expect(screen.getByText("The demo loop")).toBeInTheDocument();
