@@ -109,9 +109,16 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
    const nodeStateValues = new Set(["normal", "taking_traffic", "overloaded", "unavailable", "recovering"]);
    const nodeIds = new Set(scene?.nodes.map((node) => node.node_id) ?? []);
    const edgeIds = new Set(scene?.edges.map((edge) => edge.edge_id) ?? []);
+   // scenario IDs and step IDs are unique across the artifact (contract v0 §8): the narrowing relies on that
+   // identity alignment to render faithfully, so a collision is malformed transport and the colliding entry
+   // drops (first occurrence wins deterministically in authored array order).
+   const seenScenarioIds = new Set<string>();
+   const seenStepIds = new Set<string>();
    const scenarios = Array.isArray(payload.scenarios)
       ? payload.scenarios.flatMap((scenario) => {
            if (!isRecord(scenario) || typeof scenario.scenario_id !== "string" || typeof scenario.title !== "string" || typeof scenario.purpose !== "string") return [];
+           if (seenScenarioIds.has(scenario.scenario_id)) return [];
+           seenScenarioIds.add(scenario.scenario_id);
            if (scenario.kind !== "normal_flow" && scenario.kind !== "failure_drill") return [];
            // failure_drill carries exactly one failure_or_recovery plain-text field and normal_flow omits it
            // (contract v0 §8); a violation is malformed transport, so the scenario drops.
@@ -120,6 +127,11 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
            if (!Array.isArray(scenario.steps) || scenario.steps.length < 1) return [];
            const steps = scenario.steps.flatMap((step) => {
               if (!isRecord(step) || typeof step.step_id !== "string" || typeof step.title !== "string" || typeof step.explanation !== "string") return [];
+              // every step has non-empty title and explanation: they are the canonical ordered text for the
+              // step (contract v0 §8), and the narrowing may not present an empty canonical row.
+              if (step.title.trim().length < 1 || step.explanation.trim().length < 1) return [];
+              if (seenStepIds.has(step.step_id)) return [];
+              seenStepIds.add(step.step_id);
               if (!Array.isArray(step.active_node_ids) || !Array.isArray(step.active_edge_ids) || !Array.isArray(step.focus_node_ids)) return [];
               const activeNodes = step.active_node_ids.filter((id): id is string => typeof id === "string" && nodeIds.has(id));
               const activeEdges = step.active_edge_ids.filter((id): id is string => typeof id === "string" && edgeIds.has(id));
@@ -131,6 +143,10 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
               const node_states = isRecord(step.node_states)
                  ? (Object.fromEntries(Object.entries(step.node_states).filter(([id, value]) => nodeIds.has(id) && nodeStateValues.has(value as string))) as Record<string, import("./sceneTypes").SceneNodeState>)
                  : undefined;
+              // contract v0 §6.1 requires authored state_labels for every non-normal concept state, and this
+              // slice cannot yet render those labels: rather than render the abnormal state without its
+              // authored meaning, the contract-safe fallback drops the scenario (D2 reading, specs#217).
+              if (isConcept && node_states && Object.values(node_states).some((value) => value !== "normal")) return [];
               return [{ step_id: step.step_id, title: step.title, explanation: step.explanation, active_node_ids: activeNodes, active_edge_ids: activeEdges, ...(node_states ? { node_states } : {}), focus_node_ids: focusNodes }];
            });
            if (steps.length !== scenario.steps.length) return [];
@@ -147,6 +163,9 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
    const text_equivalent = Array.isArray(payload.text_equivalent)
       ? payload.text_equivalent.flatMap((row) => {
            if (!isRecord(row) || typeof row.scenario_id !== "string" || typeof row.step_id !== "string" || typeof row.title !== "string" || typeof row.body !== "string") return [];
+           // the presented text rows must be non-empty canonical text (contract v0 §8); an empty row is
+           // malformed transport, and the one-to-one exactness below then falls back statically.
+           if (row.title.trim().length < 1 || row.body.trim().length < 1) return [];
            return [{ scenario_id: row.scenario_id, step_id: row.step_id, title: row.title, body: row.body }];
         })
       : undefined;

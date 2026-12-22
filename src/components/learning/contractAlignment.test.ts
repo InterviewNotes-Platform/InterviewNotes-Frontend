@@ -273,6 +273,55 @@ describe("contract-exact narrowing (D4 review cues)", () => {
          text_equivalent: [{ scenario_id: "s1", step_id: "st", title: "different", body: "b" }] });
       expect(architectureViews([retitled])[0].capabilities.walkthrough).toBe(false);
    });
+   it("drops a scenario whose id duplicates an earlier one, keeping the first (§8 unique identity)", () => {
+      // The duplicate collides on the identity the narrowing relies on; the first occurrence survives and,
+      // with rows exactly covering the surviving steps, still renders — isolating the drop itself.
+      const dup = flow({ scenarios: [
+            { scenario_id: "s1", kind: "normal_flow", title: "t", purpose: "p", steps: [step({})] },
+            { scenario_id: "s1", kind: "normal_flow", title: "t2", purpose: "p2", steps: [step({ step_id: "st2" })] },
+         ],
+         text_equivalent: [{ scenario_id: "s1", step_id: "st", title: "t", body: "b" }] });
+      expect(architectureViews([dup])[0].capabilities.walkthrough).toBe(true);
+      expect(architectureViews([dup])[0].scenarios).toHaveLength(1);
+   });
+   it("drops a scenario carrying a step id already used in another scenario (§8 unique across the artifact)", () => {
+      const dupStep = flow({ scenarios: [
+            { scenario_id: "s1", kind: "normal_flow", title: "t", purpose: "p", steps: [step({})] },
+            { scenario_id: "s2", kind: "normal_flow", title: "t2", purpose: "p2", steps: [step({})] },
+         ],
+         text_equivalent: [{ scenario_id: "s1", step_id: "st", title: "t", body: "b" }] });
+      expect(architectureViews([dupStep])[0].scenarios).toHaveLength(1);
+      expect(architectureViews([dupStep])[0].capabilities.walkthrough).toBe(true);
+   });
+   it("drops steps with empty or whitespace title or explanation, failing the scenario (§8 non-empty canonical rows)", () => {
+      const emptyTitle = flow({ scenarios: [{ scenario_id: "s1", kind: "normal_flow", title: "t", purpose: "p", steps: [step({ title: "  " })] }],
+         text_equivalent: [{ scenario_id: "s1", step_id: "st", title: "t", body: "b" }] });
+      expect(architectureViews([emptyTitle])[0].capabilities.walkthrough).toBe(false);
+      const emptyExplanation = flow({ scenarios: [{ scenario_id: "s1", kind: "normal_flow", title: "t", purpose: "p", steps: [step({ explanation: "" })] }],
+         text_equivalent: [{ scenario_id: "s1", step_id: "st", title: "t", body: "b" }] });
+      expect(architectureViews([emptyExplanation])[0].capabilities.walkthrough).toBe(false);
+   });
+   it("falls back statically when a text row title or body is empty (§8 non-empty canonical text)", () => {
+      const emptyBody = flow({ scenarios: [{ scenario_id: "s1", kind: "normal_flow", title: "t", purpose: "p", steps: [step({})] }],
+         text_equivalent: [{ scenario_id: "s1", step_id: "st", title: "t", body: "  " }] });
+      expect(architectureViews([emptyBody])[0].capabilities.walkthrough).toBe(false);
+      const emptyRowTitle = flow({ scenarios: [{ scenario_id: "s1", kind: "normal_flow", title: "t", purpose: "p", steps: [step({})] }],
+         text_equivalent: [{ scenario_id: "s1", step_id: "st", title: "", body: "b" }] });
+      expect(architectureViews([emptyRowTitle])[0].capabilities.walkthrough).toBe(false);
+   });
+   it("drops a concept_flow scenario rendering a non-normal state without authored label support in this slice (§6.1)", () => {
+      // This slice cannot render the authored state_labels the contract requires for non-normal concept
+      // states, so the contract-safe fallback drops the scenario rather than render abnormal state bare.
+      const nonNormal = flow({ scenarios: [{ scenario_id: "s1", kind: "normal_flow", title: "t", purpose: "p", steps: [step({ node_states: { server: "unavailable" } })] }],
+         text_equivalent: [{ scenario_id: "s1", step_id: "st", title: "t", body: "b" }] });
+      expect(architectureViews([nonNormal])[0].capabilities.walkthrough).toBe(false);
+      // normal states carry no authored-label requirement and still render.
+      const normalStates = flow({ scenarios: [{ scenario_id: "s1", kind: "normal_flow", title: "t", purpose: "p", steps: [step({ node_states: { server: "normal" } })] }],
+         text_equivalent: [{ scenario_id: "s1", step_id: "st", title: "t", body: "b" }] });
+      expect(architectureViews([normalStates])[0].capabilities.walkthrough).toBe(true);
+      // architecture_flow renders its fixed state vocabulary, so non-normal states are unaffected there.
+      expect(architectureViews([SERVED_R3])[0].capabilities.walkthrough).toBe(true);
+   });
 });
 
 describe("chapterSegments id assignment", () => {
