@@ -352,6 +352,28 @@ describe("contract-exact narrowing (D4 review cues)", () => {
          ] });
       expect(architectureViews([mismatched])[0].capabilities.walkthrough).toBe(false);
    });
+   it("falls back statically when a text row names a scenario or step the artifact never serves (§8 artifact exactness)", () => {
+      // A row pairing with nothing in the artifact breaks one-to-one at the artifact level: backend validation
+      // rejects such an artifact, so the narrowing must not silently drop the row and render. Rows pairing with
+      // served-but-dropped scenarios stay valid pairings — the survivor case above still renders.
+      const extraRow = flow({ scenarios: [
+            { scenario_id: "s1", kind: "normal_flow", title: "t", purpose: "p", steps: [step({})] },
+            { scenario_id: "s2", kind: "failure_drill", title: "t2", purpose: "p2", failure_or_recovery: "the boundary fails",
+              steps: [step({ step_id: "st2", node_states: { server: "unavailable" }, state_labels: { server: "is down" } })] },
+         ],
+         text_equivalent: [
+            { scenario_id: "s1", step_id: "st", title: "t", body: "b" },
+            { scenario_id: "s2", step_id: "st2", title: "t", body: "b2" },
+            { scenario_id: "s1", step_id: "st-ghost", title: "t", body: "ghost" },
+         ] });
+      expect(architectureViews([extraRow])[0].capabilities.walkthrough).toBe(false);
+      const ghostScenario = flow({ scenarios: [{ scenario_id: "s1", kind: "normal_flow", title: "t", purpose: "p", steps: [step({})] }],
+         text_equivalent: [
+            { scenario_id: "s1", step_id: "st", title: "t", body: "b" },
+            { scenario_id: "s-ghost", step_id: "st", title: "t", body: "ghost" },
+         ] });
+      expect(architectureViews([ghostScenario])[0].capabilities.walkthrough).toBe(false);
+   });
 });
 
 describe("chapterSegments id assignment", () => {

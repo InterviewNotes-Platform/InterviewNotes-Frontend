@@ -176,9 +176,20 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
    // faithfully — the exactness itself is unchanged for everything that survives.
    const survivingKeys = new Set((scenarios ?? []).flatMap((scenario) => scenario.steps.map((step) => `${scenario.scenario_id}/${step.step_id}`)));
    const survivingRows = (text_equivalent ?? []).filter((row) => survivingKeys.has(`${row.scenario_id}/${row.step_id}`));
+   // Exactness is an artifact-level invariant (contract v0 §8): a row that names no served scenario/step at
+   // all is malformed transport the backend validator rejects, so nothing renders. Rows pairing with
+   // served-but-dropped scenarios are valid pairings — they drop with their scenario for rendering only.
+   const servedKeys = new Set(
+      (Array.isArray(payload.scenarios) ? payload.scenarios : []).flatMap((scenario) =>
+         isRecord(scenario) && typeof scenario.scenario_id === "string" && Array.isArray(scenario.steps)
+            ? scenario.steps.flatMap((step) => (isRecord(step) && typeof step.step_id === "string" ? [`${scenario.scenario_id}/${step.step_id}`] : []))
+            : [],
+      ),
+   );
+   const allRowsServed = (text_equivalent ?? []).every((row) => servedKeys.has(`${row.scenario_id}/${row.step_id}`));
    const stepPairs = (scenarios ?? []).flatMap((scenario) => scenario.steps.map((step) => `${scenario.scenario_id}/${step.step_id}/${step.title}`));
    const textPairs = survivingRows.map((row) => `${row.scenario_id}/${row.step_id}/${row.title}`);
-   const textExact = stepPairs.length > 0 && stepPairs.length === textPairs.length && stepPairs.every((pair, index) => pair === textPairs[index]);
+   const textExact = allRowsServed && stepPairs.length > 0 && stepPairs.length === textPairs.length && stepPairs.every((pair, index) => pair === textPairs[index]);
    const scenariosOut = textExact && scenarios?.length ? scenarios : undefined;
    const textEquivalentOut = textExact ? survivingRows : undefined;
    const parameters = narrowParameters(payload.parameters, nodeIds);
