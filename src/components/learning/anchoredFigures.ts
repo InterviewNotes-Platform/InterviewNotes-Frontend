@@ -45,15 +45,18 @@ export function chapterSegments(text: string, headingIds: readonly string[] = []
       if (!inCode && before === null && fence === null) {
          if (DIRECTIVE_OPEN.test(line)) directiveDepth += 1;
          else if (directiveDepth > 0 && DIRECTIVE_CLOSE.test(line)) directiveDepth -= 1;
-         const heading = directiveDepth === 0 ? HEADING2.exec(line) : null;
+         const heading = HEADING2.exec(line);
          if (heading) {
-            const authored = heading[1] ? AUTHORED_ID.exec(heading[1]) : null;
-            // Every chapter consumes one server-reported heading in document order, authored or not: the
-            // server lists authored chapters too, so skipping the consume would shift every later derived id.
+            // Every level-two heading line consumes one server-reported heading in document order — the
+            // backend's rule counts headings inside directives too, since they render as real document
+            // headings. Only a depth-zero heading is a chapter; a callout's heading is content.
             const next = derived.shift() ?? null;
-            const id = authored ? authored[1] : next;
-            segments.push({ id, lines: [line] });
-            continue;
+            if (directiveDepth === 0) {
+               const authored = heading[1] ? AUTHORED_ID.exec(heading[1]) : null;
+               const id = authored ? authored[1] : next;
+               segments.push({ id, lines: [line] });
+               continue;
+            }
          }
       }
       segments[segments.length - 1].lines.push(line);
@@ -74,7 +77,7 @@ export interface SplicedFigure {
 const MERMAID_OPEN = /^ {0,3}(`{3,}|~{3,})mermaid(?:\s|$)/;
 // GFM rows and dividers may omit their outer pipes: a row is any line holding a pipe, a divider only
 // pipe/dash/colon/space with at least one dash per cell. Counting must match what renders as a table.
-const TABLE_ROW = /^ {0,3}\S[^\n]*\|[^\n]*$/;
+const TABLE_ROW = /^ {0,3}(?!#)\S[^\n]*\|[^\n]*$/;
 const TABLE_DIVIDER = /^ {0,3}\|?[ ]*:?-+:?[ ]*(\|[ ]*:?-+:?[ ]*)+\|?[ \t]*$/;
 
 /** A bare closing fence of the opener's character at least its length, as CommonMark closes fences. */

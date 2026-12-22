@@ -201,6 +201,33 @@ describe("spliceFigures edge shapes", () => {
    });
 });
 
+describe("spliceFigures table row extent", () => {
+   it("does not swallow a heading containing a pipe into the table body", () => {
+      const text = ["| h | o |", "| --- | --- |", "| a | b |", "### Details | more", "", "rest"].join("\n");
+      const pieces = spliceFigures(text, [{ kind: "table", ordinal: 0 }]);
+      const after = pieces.map((piece) => (piece.type === "markdown" ? piece.text : "")).join("\n");
+      expect(after).toContain("### Details | more");
+   });
+});
+
+describe("chapterSegments callout headings", () => {
+   it("consumes a server heading for a level-two line inside a directive without making it a chapter", () => {
+      // The backend's rule counts every non-fence heading line, directives included; the rendered headings
+      // inside callouts are real document headings, just not chapters.
+      const text = [
+         "## Chapter one {#chapter-one}",
+         "intro",
+         "::: callout",
+         "## Inside the callout",
+         ":::",
+         "## Next chapter",
+         "rest",
+      ].join("\n");
+      const segments = chapterSegments(text, ["chapter-one", "inside-the-callout", "server-next"]);
+      expect(segments.map((segment) => segment.id)).toEqual([null, "chapter-one", "server-next"]);
+   });
+});
+
 describe("chapterSegments", () => {
    it("splits on top-level ## headings and keeps the preamble", () => {
       const segments = chapterSegments(LESSON_BODY);
