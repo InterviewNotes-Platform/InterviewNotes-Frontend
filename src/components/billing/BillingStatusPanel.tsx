@@ -6,10 +6,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import type { BillingClient } from "@/lib/billing/client";
+import { writeEntitlementCache } from "@/lib/billing/entitlementCache";
 import { billingWaitText } from "@/lib/billing/copy";
 import { duplicatePurchaseExplanation } from "@/lib/billing/presentation";
 import type { BillingExport, BillingPurchaseHistory, BillingStatus, CheckoutIntent, PlanKey } from "@/lib/billing/types";
 import { useBillingClient } from "@/lib/billing/useBillingClient";
+import { useAuth } from "@/hooks/use-auth";
 import { PRICING_HREF, TRACKS_ENTRY } from "@/lib/primary-navigation";
 import { purchaseEnabled } from "@/lib/purchase-flag";
 
@@ -212,6 +214,7 @@ function actionError(action: "portal" | "export"): string {
 
 export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaultNavigate }: Props) {
    const client = useBillingClient(apiUrl, injected);
+   const { user } = useAuth();
    const [view, setView] = useState<View>(client ? { kind: "loading" } : { kind: "notConfigured" });
    const [attempt, setAttempt] = useState(0);
    const [wakeNoticeAttempt, setWakeNoticeAttempt] = useState<number | null>(null);
@@ -233,14 +236,19 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
       let active = true;
       void client.getStatus().then((result) => {
          if (!active) return;
-         if (result.status === "ok") setView({ kind: "ready", status: result.data });
+         // This page is the mutation surface for billing, so its fresh server truth is also written to the tab-local
+         // entitlement cache the shell badge reads; every other page can then trust the cache until the next visit here.
+         if (result.status === "ok") {
+            if (user?.email) writeEntitlementCache(user.email, result.data.premium);
+            setView({ kind: "ready", status: result.data });
+         }
          else if (result.status === "unauthenticated") setView({ kind: "signIn" });
          else setView({ kind: "unavailable" });
       });
       return () => {
          active = false;
       };
-   }, [client, attempt]);
+   }, [client, attempt, user]);
 
    useEffect(() => {
       if (view.kind !== "loading") return;
@@ -313,6 +321,7 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
       setActionMessage(null);
       const result = await client.resumeRenewal();
       if (result.status === "ok") {
+         if (user?.email) writeEntitlementCache(user.email, result.data.premium);
          setView({ kind: "ready", status: result.data });
       } else if (result.status === "unauthenticated") setActionMessage("Sign in again before resuming renewal. No billing change was confirmed.");
       else if (result.status === "refused" && result.code === "subscription_not_resumable") setActionMessage("Annual renewal cannot be resumed for this account. Refresh your billing status.");

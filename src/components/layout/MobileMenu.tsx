@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { AuthDisplayUser } from "@/hooks/use-auth";
-import { Menu } from "lucide-react";
+import { ChevronRight, Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ModeToggle } from "@/components/ui/mode-toggle";
 import {
@@ -16,6 +16,8 @@ import {
 } from "@/components/ui/sheet";
 import { inertPage } from "@/lib/inertPage";
 import { PREFETCH_PRIMARY, PREMIUM_HREF, primaryNav, TRACKS_ENTRY, type NavArea } from "@/lib/primary-navigation";
+import type { PremiumEntitlement } from "@/components/layout/usePremiumEntitlement";
+import { MemberAvatar } from "@/components/layout/AccountMenu";
 import { cn } from "@/lib/utils";
 
 interface MobileMenuProps {
@@ -23,6 +25,8 @@ interface MobileMenuProps {
     user: AuthDisplayUser | null;
     loading: boolean;
     onSignOut: () => void;
+    /** Header-owned entitlement state; absent in older call sites and tests, where the menu keeps the upsell row. */
+    entitlement?: PremiumEntitlement;
 }
 
 // Radix skips links when choosing initial focus, which would land on the theme toggle at the bottom.
@@ -33,7 +37,7 @@ function focusFirstDestination(event: Event) {
 
 const accountRow = "flex min-h-11 w-full items-center text-body text-foreground transition-micro hover:text-muted-foreground";
 
-export function MobileMenu({ active, user, loading, onSignOut }: MobileMenuProps) {
+export function MobileMenu({ active, user, loading, onSignOut, entitlement }: MobileMenuProps) {
     const [open, setOpen] = useState(false);
     const releasePage = useRef<() => void>(undefined);
 
@@ -83,13 +87,24 @@ export function MobileMenu({ active, user, loading, onSignOut }: MobileMenuProps
                     </ul>
                 </nav>
                 <div className="mt-auto border-t px-6 py-3">
-                    <Link
-                        href={PREMIUM_HREF}
-                        onClick={close}
-                        className="mb-1 flex min-h-11 items-center text-body font-semibold text-premium transition-micro hover:text-premium/80"
-                    >
-                        Premium
-                    </Link>
+                    {entitlement === "premium" && user ? (
+                        <Link href="/account/billing" onClick={close} className="mb-1 flex min-h-14 items-center gap-2.5">
+                            <MemberAvatar user={user} premium aria-hidden="true" />
+                            <span className="flex min-w-0 flex-col">
+                                <span className="whitespace-nowrap text-body text-foreground">Premium membership</span>
+                                <span className="text-supporting text-muted-foreground">Manage billing</span>
+                            </span>
+                            <ChevronRight className="ml-auto shrink-0 text-muted-foreground" aria-hidden="true" />
+                        </Link>
+                    ) : entitlement === "premium" ? null : (
+                        <Link
+                            href={PREMIUM_HREF}
+                            onClick={close}
+                            className="mb-1 flex min-h-11 items-center text-body font-semibold text-premium transition-micro hover:text-premium/80"
+                        >
+                            Premium
+                        </Link>
+                    )}
                     {loading ? null : user ? (
                         <>
                             <p className="truncate py-2 text-supporting text-muted-foreground">{user.email}</p>

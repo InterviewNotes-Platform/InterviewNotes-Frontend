@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { User } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearEntitlementCache } from "@/lib/billing/entitlementCache";
 import { registerLeaveGuard } from "@/lib/leave-guard";
 import { Header } from "./Header";
 
@@ -10,6 +11,8 @@ const mocks = vi.hoisted(() => ({
     signOut: vi.fn(),
     push: vi.fn(),
     refresh: vi.fn(),
+    billingStatus: vi.fn(),
+    stableClient: null as unknown,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -18,15 +21,22 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => mocks.auth }));
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ auth: { signOut: mocks.signOut } }) }));
+vi.mock("@/lib/billing/useBillingClient", () => ({
+   useBillingClient: () => (mocks.stableClient ??= { getStatus: (...args: unknown[]) => mocks.billingStatus(...args) }),
+}));
 
 const signedIn = (user: Partial<User>) => (mocks.auth = { user: { user_metadata: {}, ...user }, loading: false });
 
+const PREMIUM_STATUS = { premium: true, source: "stripe", plan: "annual", state: "active", active_until: null, grace_until: null, renews: true, purchase_enabled: true };
+
 beforeEach(() => {
+        clearEntitlementCache();
     mocks.pathname = "/";
     mocks.auth = { user: null, loading: false };
     mocks.signOut.mockReset().mockResolvedValue({});
     mocks.push.mockReset();
     mocks.refresh.mockReset();
+    mocks.billingStatus.mockReset().mockResolvedValue({ status: "ok", data: PREMIUM_STATUS });
 });
 
 const banner = () => screen.getByRole("banner");
@@ -53,6 +63,49 @@ describe("desktop shell", () => {
         expect(screen.queryByRole("link", { name: /subscribe|upgrade|buy|checkout|get premium/i })).toBeNull();
         expect(screen.queryByRole("searchbox")).toBeNull();
         expect(within(banner()).getByRole("button", { name: "Search the library" })).toHaveAttribute("aria-keyshortcuts", "Meta+K Control+K");
+    });
+
+    it("marks a premium member on the avatar only: no header element, no upsell, no active wording", async () => {
+        signedIn({ email: "a@b.c" });
+        render(<Header />);
+        const trigger = await within(banner()).findByRole("button", { name: "Account menu, Premium member" });
+        expect(trigger).toBeInTheDocument();
+        // Approved option A: nothing renders in the Premium slot for members — no link, no pill.
+        expect(within(banner()).queryByRole("link", { name: "Premium" })).toBeNull();
+        expect(within(banner()).queryByRole("link", { name: /billing/i })).toBeNull();
+        // The word "active" must not appear anywhere, including aria text.
+        banner().querySelectorAll("[aria-label]").forEach((el) => expect(el.getAttribute("aria-label")).not.toMatch(/active/i));
+        expect(banner().textContent).not.toMatch(/active/i);
+    });
+
+    it("opens the account menu leading with the Premium membership billing row for a member", async () => {
+        signedIn({ email: "a@b.c" });
+        render(<Header />);
+        const trigger = await within(banner()).findByRole("button", { name: "Account menu, Premium member" });
+        fireEvent.keyDown(trigger, { key: "Enter" });
+        const menu = await screen.findByRole("menu");
+        const billing = within(menu).getByRole("menuitem", { name: /Premium membership/ });
+        expect(billing).toHaveAttribute("href", "/account/billing");
+        expect(within(billing).getByText("Manage billing")).toBeInTheDocument();
+        // No element in the menu carries the word "active".
+        expect(menu.textContent).not.toMatch(/active/i);
+    });
+
+    it("keeps the pricing upsell for a signed-in account the server says is free", async () => {
+        mocks.billingStatus.mockResolvedValue({ status: "ok", data: { ...PREMIUM_STATUS, premium: false } });
+        signedIn({ email: "a@b.c" });
+        render(<Header />);
+        await waitFor(() => expect(mocks.billingStatus).toHaveBeenCalled());
+        expect(within(banner()).getByRole("link", { name: "Premium" })).toHaveAttribute("href", "/pricing");
+        expect(within(banner()).queryByRole("button", { name: "Account menu, Premium member" })).toBeNull();
+    });
+
+    it("shows neither the upsell nor the badge while entitlement resolves", () => {
+        mocks.billingStatus.mockReturnValue(new Promise(() => {}));
+        signedIn({ email: "a@b.c" });
+        render(<Header />);
+        expect(within(banner()).queryByRole("link", { name: "Premium" })).toBeNull();
+        expect(within(banner()).queryByRole("button", { name: "Account menu, Premium member" })).toBeNull();
     });
 
     it("names every icon-only control", () => {

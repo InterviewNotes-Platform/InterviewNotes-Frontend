@@ -212,3 +212,129 @@ test.describe("purchase-enabled billing transitions", () => {
       }
    }
 });
+
+test.describe("premium entitlement mark", () => {
+   test("a premium member carries the mark on the avatar trigger, with no header Premium element or upsell", async ({ page, request }) => {
+      await activeAnnual(request);
+      await page.goto("/tracks");
+      const trigger = page.getByRole("banner").getByRole("button", { name: "Account menu, Premium member" });
+      await expect(trigger).toBeVisible();
+      // Approved option A: nothing renders in the header Premium slot for members.
+      expect(await page.getByRole("banner").getByRole("link", { name: "Premium", exact: true }).count()).toBe(0);
+      expect(await page.getByRole("banner").getByRole("link", { name: /billing/i }).count()).toBe(0);
+      // Keyboard: the trigger is an ordinary focusable button in the header order.
+      await trigger.focus();
+      await expect(trigger).toBeFocused();
+      await page.keyboard.press("Enter");
+      const billing = page.getByRole("menuitem", { name: /Premium membership/ });
+      await expect(billing).toBeVisible();
+      expect(await billing.getAttribute("href")).toBe("/account/billing");
+   });
+
+   test("the mark never appears for a free signed-in account, which keeps the pricing upsell and an unmarked avatar", async ({ page, request }) => {
+      const response = await request.put(`${BILLING_API_ORIGIN}/__billing?status=none&scope=entitled`);
+      expect(response.ok()).toBe(true);
+      await page.goto("/tracks");
+      await expect(page.getByRole("banner").getByRole("link", { name: "Premium", exact: true })).toHaveAttribute("href", "/pricing");
+      expect(await page.getByRole("banner").getByRole("button", { name: "Account menu, Premium member" }).count()).toBe(0);
+      const plainTrigger = page.getByRole("banner").getByRole("button", { name: "Account menu", exact: true });
+      await expect(plainTrigger).toBeVisible();
+      expect(await plainTrigger.locator(".border-premium").count()).toBe(0);
+      expect(await plainTrigger.locator(".bg-premium").count()).toBe(0);
+   });
+
+   for (const scheme of ["light", "dark"] as const) {
+      for (const width of [390, 768, 1440]) {
+         test(`the premium member mark reads correctly in ${scheme} at ${width}`, async ({ page, request }) => {
+            await activeAnnual(request);
+            await page.setViewportSize({ width, height: 900 });
+            await page.emulateMedia({ colorScheme: scheme });
+            await page.goto("/tracks");
+            if (width < 1024) {
+               // Below lg the mark lives in the mobile drawer.
+               await page.getByRole("button", { name: "Menu" }).click();
+               const row = page.getByRole("link", { name: /Premium membership/ });
+               await expect(row).toBeVisible();
+               expect(await row.getAttribute("href")).toBe("/account/billing");
+               await expect(row.locator(".border-premium").first()).toBeVisible();
+            } else {
+               const trigger = page.getByRole("button", { name: "Account menu, Premium member" });
+               await expect(trigger).toBeVisible();
+               await expect(trigger.locator(".bg-premium")).toBeVisible();
+               await trigger.focus();
+               await page.keyboard.press("Enter");
+               await expect(page.getByRole("menuitem", { name: /Premium membership/ })).toBeVisible();
+            }
+            expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
+            await page.screenshot({ path: `test-results/premium-mark-${scheme}-${width}.png` });
+         });
+      }
+   }
+});
+
+for (const colorScheme of ["light", "dark"] as const) {
+   test(`the premium member mark keeps ring, seal and billing-row contrast in ${colorScheme}`, async ({ page, request }) => {
+      await activeAnnual(request);
+      await page.emulateMedia({ colorScheme });
+      await page.goto("/");
+      const trigger = page.getByRole("button", { name: "Account menu, Premium member" });
+      await expect(trigger).toBeVisible();
+      await trigger.focus();
+      await page.keyboard.press("Enter");
+      const billingItem = page.getByRole("menuitem", { name: /Premium membership/ });
+      await expect(billingItem).toBeVisible();
+      expect(await billingItem.getAttribute("href")).toBe("/account/billing");
+
+      const ratios = await page.evaluate(() => {
+         const luminance = (rgb: number[]): number => {
+            const channel = rgb.map((v) => {
+               const c = v / 255;
+               return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+            });
+            return 0.2126 * channel[0] + 0.7152 * channel[1] + 0.0722 * channel[2];
+         };
+         const parse = (color: string): number[] => color.match(/[\d.]+/g)!.map(Number);
+         const effectiveBackground = (el: Element): number[] => {
+            let node: Element | null = el;
+            while (node) {
+               const bg = parse(getComputedStyle(node).backgroundColor);
+               if (bg.length >= 3 && (bg[3] ?? 1) > 0.9) return bg.slice(0, 3);
+               node = node.parentElement;
+            }
+            return parse(getComputedStyle(document.body).backgroundColor).slice(0, 3);
+         };
+         const contrast = (fg: number[], bg: number[]): number => {
+            const [l1, l2] = [luminance(fg), luminance(bg)];
+            return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+         };
+         const triggerButton = document.querySelector<HTMLElement>("button[aria-label='Account menu, Premium member']")!;
+         const avatar = triggerButton.querySelector<HTMLElement>("span[class*='border-premium']")!;
+         const seal = triggerButton.querySelector<HTMLElement>("span.bg-premium")!;
+         const manageBilling = [...document.querySelectorAll<HTMLElement>("span")].find((el) => el.textContent === "Manage billing")!;
+         return {
+            ring: contrast(parse(getComputedStyle(avatar).borderColor).slice(0, 3), effectiveBackground(avatar)),
+            seal: contrast(parse(getComputedStyle(seal).backgroundColor).slice(0, 3), effectiveBackground(seal.parentElement ?? seal)),
+            manageBilling: contrast(parse(getComputedStyle(manageBilling).color).slice(0, 3), effectiveBackground(manageBilling)),
+         };
+      });
+      expect(ratios.ring, `ring contrast in ${colorScheme}`).toBeGreaterThanOrEqual(3);
+      expect(ratios.seal, `seal contrast in ${colorScheme}`).toBeGreaterThanOrEqual(3);
+      expect(ratios.manageBilling, `Manage billing contrast in ${colorScheme}`).toBeGreaterThanOrEqual(4.5);
+   });
+}
+
+test("the mobile drawer leads with the marked-avatar billing row at least 44px tall", async ({ page, request }) => {
+   await activeAnnual(request);
+   await page.setViewportSize({ width: 390, height: 844 });
+   await page.goto("/");
+   await page.getByRole("button", { name: "Menu" }).click();
+   const row = page.getByRole("link", { name: /Premium membership/ });
+   await expect(row).toBeVisible();
+   expect(await row.getAttribute("href")).toBe("/account/billing");
+   const box = await row.boundingBox();
+   expect(box, "drawer row measurable").not.toBeNull();
+   expect(box!.height).toBeGreaterThanOrEqual(44);
+   // No element in the drawer carries the word "active".
+   const drawer = page.getByRole("dialog", { name: "Menu" });
+   await expect(drawer).not.toContainText(/active/i);
+});

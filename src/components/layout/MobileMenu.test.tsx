@@ -32,6 +32,33 @@ describe("mobile menu", () => {
         expect(document.activeElement).toBe(within(menu()).getByRole("link", { name: "Tracks" }));
     });
 
+    it("leads with the marked-avatar billing row for a premium member, with no active wording or upsell", () => {
+        setup({ user: member, entitlement: "premium" }).open();
+        const row = within(menu()).getByRole("link", { name: /Premium membership/ });
+        expect(row).toHaveAttribute("href", "/account/billing");
+        expect(row.getAttribute("aria-label")).toBeNull();
+        expect(row.className).toContain("min-h-14");
+        expect(within(row).getByText("Manage billing")).toBeInTheDocument();
+        expect(within(menu()).queryByRole("link", { name: "Premium" })).toBeNull();
+        // The word "active" must not appear anywhere, including aria text.
+        expect(menu().textContent).not.toMatch(/active/i);
+        menu().querySelectorAll("[aria-label]").forEach((el) => expect(el.getAttribute("aria-label")).not.toMatch(/active/i));
+        // The ring and seal mark the avatar: premium ring classes present, star seal rendered.
+        expect(row.querySelector(".border-premium")).not.toBeNull();
+        expect(row.querySelector(".bg-premium.ring-2")).not.toBeNull();
+        // Design-owner polish: the row stays one line at 390 px (tighter gap, unwrapped title)
+        // and the decorative avatar is hidden from the link's accessible name.
+        expect(row.className).toContain("gap-2.5");
+        expect(within(row).getByText("Premium membership").className).toContain("whitespace-nowrap");
+        expect(row.querySelector(".border-premium")?.closest("[aria-hidden]")?.getAttribute("aria-hidden")).toBe("true");
+    });
+
+    it("keeps the pricing upsell row for a free signed-in account, with no ring or seal", () => {
+        setup({ user: member, entitlement: "free" }).open();
+        expect(within(menu()).getByRole("link", { name: "Premium" })).toHaveAttribute("href", "/pricing");
+        expect(within(menu()).queryByRole("link", { name: /Premium membership/ })).toBeNull();
+    });
+
     it("offers Tracks, Knowledge, Pricing and FAQ, the Premium link, account and theme control", () => {
         setup().open();
         const nav = within(menu()).getByRole("navigation", { name: "Primary" });

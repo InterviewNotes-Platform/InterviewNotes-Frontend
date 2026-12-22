@@ -11,6 +11,7 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { SearchEntry } from "@/components/search/SearchEntry";
 import { ModeToggle } from "@/components/ui/mode-toggle";
 import { useAuth } from "@/hooks/use-auth";
+import { usePremiumEntitlement } from "@/components/layout/usePremiumEntitlement";
 import { useSignOut } from "@/hooks/use-sign-out";
 import { activeArea, PREFETCH_PRIMARY, PREMIUM_HREF, primaryNav } from "@/lib/primary-navigation";
 
@@ -19,6 +20,7 @@ export function Header() {
     const { user, loading } = useAuth();
     const active = activeArea(usePathname());
     const handleSignOut = useSignOut();
+    const entitlement = usePremiumEntitlement();
 
     return (
         <header data-site-header className="sticky top-0 z-50 w-full border-b border-border bg-background">
@@ -49,13 +51,16 @@ export function Header() {
                 <div className="ml-auto flex shrink-0 items-center gap-4 lg:gap-2">
                     <SearchEntry />
                     <div className="hidden shrink-0 items-center gap-2 lg:flex">
-                        <Button asChild variant="outline" className="h-8 border-gold/50 text-sm font-semibold text-premium hover:bg-gold/10 hover:text-premium">
-                            <Link href={PREMIUM_HREF} prefetch={false}>Premium</Link>
-                        </Button>
+                        {// Members carry the mark on the avatar instead (approved option A): nothing renders in this slot.
+                        entitlement === "premium" || entitlement === "loading" ? null : (
+                            <Button asChild variant="outline" className="h-8 border-gold/50 text-sm font-semibold text-premium hover:bg-gold/10 hover:text-premium">
+                                <Link href={PREMIUM_HREF} prefetch={false}>Premium</Link>
+                            </Button>
+                        )}
                         <ModeToggle />
-                        <AccountMenu user={user} loading={loading} onSignOut={handleSignOut} />
+                        <AccountMenu user={user} loading={loading} onSignOut={handleSignOut} premium={entitlement === "premium"} />
                     </div>
-                    <MobileMenu active={active} user={user} loading={loading} onSignOut={handleSignOut} />
+                    <MobileMenu active={active} user={user} loading={loading} onSignOut={handleSignOut} entitlement={entitlement} />
                 </div>
             </PageContainer>
         </header>
