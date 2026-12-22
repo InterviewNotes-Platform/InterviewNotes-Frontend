@@ -83,7 +83,7 @@ export function AccountMenu({ user, loading, onSignOut, premium }: AccountMenuPr
                         <Button
                             variant="ghost"
                             size="icon"
-                            className="rounded-full hover:bg-secondary"
+                            className="rounded-full hover:bg-secondary focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                             aria-label={premium ? "Account menu, Premium member" : "Account menu"}
                         >
                             <MemberAvatar user={user} premium={premium} />
@@ -97,7 +97,7 @@ export function AccountMenu({ user, loading, onSignOut, premium }: AccountMenuPr
                         {premium ? (
                             <>
                                 <DropdownMenuItem asChild>
-                                    <Link href="/account/billing" className="items-start gap-2.5">
+                                    <Link href="/account/billing" className="items-center gap-2.5">
                                         <PremiumBillingRow />
                                     </Link>
                                 </DropdownMenuItem>
