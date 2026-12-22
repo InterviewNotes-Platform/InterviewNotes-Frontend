@@ -104,6 +104,12 @@ export function AccountMenu({ user, loading, onSignOut, premium }: AccountMenuPr
                         onPointerDown={() => {
                             pointerClose.current = true;
                         }}
+                        onKeyDown={() => {
+                            // A keypress inside the open menu (Escape, arrows, typeahead) means the
+                            // learner is on the keyboard now: the close is keyboard-driven even if the
+                            // menu was opened or explored with a pointer first.
+                            pointerClose.current = false;
+                        }}
                         onCloseAutoFocus={(event) => {
                             if (pointerClose.current) event.preventDefault();
                             pointerClose.current = false;

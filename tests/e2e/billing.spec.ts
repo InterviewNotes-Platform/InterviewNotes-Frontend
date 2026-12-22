@@ -288,6 +288,39 @@ test.describe("premium entitlement mark", () => {
          .toBe(true);
    });
 
+   test("a click inside the open menu then Escape still returns focus and the ring to the avatar", async ({ page, request }) => {
+      await activeAnnual(request);
+      await page.goto("/");
+      const trigger = page.getByRole("button", { name: "Account menu, Premium member" });
+      await expect(trigger).toBeVisible();
+      await trigger.click();
+      const menu = page.getByRole("menu");
+      await expect(page.getByRole("menuitem", { name: /Premium membership/ })).toBeVisible();
+      // Click a non-interactive part of the open menu (the label/header area), then close with the keyboard:
+      // the keydown switches the close back to keyboard-driven, so focus and the ring return.
+      await menu.locator("div").first().click({ position: { x: 8, y: 4 }, force: true });
+      await expect(page.getByRole("menuitem", { name: /Premium membership/ })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menuitem", { name: /Premium membership/ })).toBeHidden();
+      await expect(trigger).toBeFocused();
+      expect(await trigger.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+      await expect
+         .poll(async () =>
+            trigger.evaluate((el) => {
+               const shadow = getComputedStyle(el).boxShadow;
+               return shadow.split(/,(?![^(]*\))/).some((layer) => {
+                  const color = layer.match(/rgba?\(([^)]*)\)/);
+                  const spread = layer.match(/([\d.]+)px\s*$/);
+                  if (!color || !spread || Number(spread[1]) <= 0) return false;
+                  const parts = color[1].split(",");
+                  const alpha = parts.length > 3 ? Number(parts[3]) : 1;
+                  return alpha > 0.5;
+               });
+            }),
+         )
+         .toBe(true);
+   });
+
    test("the mark never appears for a free signed-in account, which keeps the pricing upsell and an unmarked avatar", async ({ page, request }) => {
       const response = await request.put(`${BILLING_API_ORIGIN}/__billing?status=none&scope=entitled`);
       expect(response.ok()).toBe(true);
