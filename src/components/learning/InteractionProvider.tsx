@@ -12,19 +12,25 @@ import { ARCHITECTURE_CARD_ID } from "./sceneTypes";
  */
 export function InteractionProvider({ view, children }: { view: ArchitectureInteractionView; children: ReactNode }) {
    const [activeRequirement, setActiveRequirement] = useState<string | null>(null);
+   const [lastPointed, setLastPointed] = useState<{ ids: readonly string[]; label: string } | null>(null);
+   const [keepInView, setKeepInView] = useState(false);
+   const pointAt = useCallback((pointed: { ids: readonly string[]; label: string }) => setLastPointed(pointed), []);
    const toggleRequirement = useCallback((requirementId: string | null) => {
       setActiveRequirement((current) => {
          const next = current === requirementId ? null : requirementId;
          if (next) {
-            // The approved behavior: highlighting scrolls to the architecture card unless it is already visible.
+            const row = view.requirement_map?.find((candidate) => candidate.requirement_id === next);
+            if (row) setLastPointed({ ids: row.component_ids, label: next });
+            // The approved behavior: highlighting scrolls to the architecture card unless it is already visible —
+            // or unless the diagram is kept in view, in which case the docked copy lights up without scrolling.
             const card = document.getElementById(ARCHITECTURE_CARD_ID);
-            if (card) {
+            if (card && !keepInView) {
                const box = card.getBoundingClientRect();
                if (box.top < 0 || box.bottom > window.innerHeight) card.scrollIntoView({ block: "start", behavior: "auto" });
             }
          }
          return next;
       });
-   }, []);
-   return <InteractionContext.Provider value={{ view, activeRequirement, toggleRequirement }}>{children}</InteractionContext.Provider>;
+   }, [view, keepInView]);
+   return <InteractionContext.Provider value={{ view, activeRequirement, toggleRequirement, lastPointed, pointAt, keepInView, setKeepInView }}>{children}</InteractionContext.Provider>;
 }

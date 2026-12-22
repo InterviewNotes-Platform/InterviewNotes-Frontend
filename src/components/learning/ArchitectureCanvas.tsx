@@ -27,6 +27,11 @@ interface Props {
    activeNodeIds?: readonly string[] | null;
    /** Interactive nodes are buttons (R3 inspector). Snapshots and the static card render pass none. */
    onSelectNode?: (nodeId: string) => void;
+   /** Decision pins drawn on the canvas (approved FE-3R §5): node id → the 1-based decision numbers governing
+       it, derived from `decisions[].component_ids` in array order — never separate pin data (contract v0 §11). */
+   decisionPins?: Readonly<Record<string, readonly number[]>> | null;
+   /** Parameter badges drawn on the canvas: node id → short authored "Parameter: current stop" lines. */
+   parameterBadges?: Readonly<Record<string, readonly string[]>> | null;
    selectedNodeId?: string | null;
    className?: string;
    /** Text description contract: a canvas always names what it shows for assistive technology. */
@@ -77,7 +82,7 @@ function trimToBoundary(start: Point, end: Point, box: Point, pad = 1): Point {
    return { x: end.x - dx * scale, y: end.y - dy * scale };
 }
 
-export function ArchitectureCanvas({ scene, highlight, nodeStates, activeEdgeIds, activeNodeIds, onSelectNode, selectedNodeId, className, ariaLabel }: Props) {
+export function ArchitectureCanvas({ scene, highlight, nodeStates, activeEdgeIds, activeNodeIds, onSelectNode, selectedNodeId, decisionPins, parameterBadges, className, ariaLabel }: Props) {
    const rootRef = useRef<HTMLDivElement>(null);
    const nodeRefs = useRef(new Map<string, HTMLDivElement>());
    const [edges, setEdges] = useState<{ edge: SceneEdge; from: Point; to: Point; fromBox: Point; toBox: Point }[]>([]);
@@ -111,10 +116,13 @@ export function ArchitectureCanvas({ scene, highlight, nodeStates, activeEdgeIds
          setSize({ width: box.width, height: box.height });
       };
       measure();
+      // The root is not enough: a badge or state-label change can resize a node without resizing the
+      // canvas, and unmeasured nodes would leave arrows pointing at stale endpoints.
       const observer = new ResizeObserver(measure);
       observer.observe(root);
+      for (const element of nodeRefs.current.values()) observer.observe(element);
       return () => observer.disconnect();
-   }, [scene]);
+   }, [scene, parameterBadges]);
 
    const lit = highlight?.nodeIds ? new Set(highlight.nodeIds) : null;
    const dimNode = (id: string): boolean => {
@@ -176,10 +184,27 @@ export function ArchitectureCanvas({ scene, highlight, nodeStates, activeEdgeIds
                         // Nodes outside the current step never dim with opacity: the design review requires a
                         // readable muted-text treatment on the plain border instead, so every label keeps its
                         // full contrast in both themes.
+                        const pins = decisionPins?.[node.node_id] ?? [];
+                        const badges = parameterBadges?.[node.node_id] ?? [];
                         const content = (
                            <>
+                              {pins.length ? (
+                                 <span className="absolute -right-1.5 -top-1.5 flex gap-0.5" aria-hidden="true">
+                                    {pins.map((pin) => (
+                                       <span key={pin} data-decision-pin="" className="flex h-5 w-5 items-center justify-center rounded-full border border-foreground/50 bg-card text-[0.65rem] font-semibold leading-none text-foreground">
+                                          {pin}
+                                       </span>
+                                    ))}
+                                 </span>
+                              ) : null}
                               <span className={`block text-supporting font-medium leading-snug ${dimmed ? "text-muted-foreground" : "text-foreground"}`}>{node.label}</span>
+                              {pins.length ? <span className="sr-only">{`Decision${pins.length > 1 ? "s" : ""} ${pins.join(", ")} govern${pins.length > 1 ? "" : "s"} this component.`}</span> : null}
                               {stateLabel ? <span className="mt-0.5 block text-supporting text-muted-foreground">{stateLabel}</span> : null}
+                              {badges.map((badge) => (
+                                 <span key={badge} data-parameter-badge="" className="mt-0.5 inline-block rounded border border-border bg-secondary/50 px-1 py-px text-[0.65rem] leading-snug text-muted-foreground">
+                                    {badge}
+                                 </span>
+                              ))}
                            </>
                         );
                         const tone = `relative rounded-md border border-border bg-background px-2 py-1.5 text-left ${nodeTone(node.kind)} ${dimmed ? "" : stateClass[state]} ${selectedNodeId === node.node_id ? "ring-2 ring-foreground/60" : ""}`;
