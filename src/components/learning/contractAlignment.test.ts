@@ -174,6 +174,33 @@ describe("concept_flow scene layout narrowing (contract v0 §6.1)", () => {
    });
 });
 
+describe("chapterSegments id assignment", () => {
+   it("consumes one server heading per chapter even when a chapter authors its own id", () => {
+      const text = ["## First {#custom-first}", "alpha", "## Second", "beta", "## Third", "gamma"].join("\n");
+      const segments = chapterSegments(text, ["custom-first", "server-second", "server-third"]);
+      expect(segments.map((segment) => segment.id)).toEqual([null, "custom-first", "server-second", "server-third"]);
+   });
+});
+
+describe("spliceFigures edge shapes", () => {
+   it("closes a mermaid fence on a longer close, as CommonMark allows", () => {
+      const text = ["```mermaid", "graph TD", "````", "", "after prose", "", "```", "code", "```"].join("\n");
+      const pieces = spliceFigures(text, [{ kind: "mermaid", ordinal: 0 }]);
+      expect(pieces.some((piece) => piece.type === "figure")).toBe(true);
+      const after = pieces.map((piece) => (piece.type === "markdown" ? piece.text : "")).join("\n");
+      expect(after).toContain("after prose");
+      expect(after).toContain("code");
+   });
+   it("counts tables whose rows omit outer pipes, as GFM allows", () => {
+      const text = ["header | other", "--- | ---", "a | b", "", "rest"].join("\n");
+      const pieces = spliceFigures(text, [{ kind: "table", ordinal: 0 }]);
+      expect(pieces.some((piece) => piece.type === "figure")).toBe(true);
+      const after = pieces.map((piece) => (piece.type === "markdown" ? piece.text : "")).join("\n");
+      expect(after).not.toContain("a | b");
+      expect(after).toContain("rest");
+   });
+});
+
 describe("chapterSegments", () => {
    it("splits on top-level ## headings and keeps the preamble", () => {
       const segments = chapterSegments(LESSON_BODY);

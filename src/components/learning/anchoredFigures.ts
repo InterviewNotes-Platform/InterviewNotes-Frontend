@@ -48,7 +48,10 @@ export function chapterSegments(text: string, headingIds: readonly string[] = []
          const heading = directiveDepth === 0 ? HEADING2.exec(line) : null;
          if (heading) {
             const authored = heading[1] ? AUTHORED_ID.exec(heading[1]) : null;
-            const id = authored ? authored[1] : (derived.shift() ?? null);
+            // Every chapter consumes one server-reported heading in document order, authored or not: the
+            // server lists authored chapters too, so skipping the consume would shift every later derived id.
+            const next = derived.shift() ?? null;
+            const id = authored ? authored[1] : next;
             segments.push({ id, lines: [line] });
             continue;
          }
@@ -68,9 +71,17 @@ export interface SplicedFigure {
    found: boolean;
 }
 
-const MERMAID_OPEN = /^ {0,3}```mermaid(?:\s|$)/;
-const TABLE_ROW = /^ {0,3}\|.*\|[ \t]*$/;
-const TABLE_DIVIDER = /^ {0,3}\|[ :|-]*\|[ \t]*$/;
+const MERMAID_OPEN = /^ {0,3}(`{3,}|~{3,})mermaid(?:\s|$)/;
+// GFM rows and dividers may omit their outer pipes: a row is any line holding a pipe, a divider only
+// pipe/dash/colon/space with at least one dash per cell. Counting must match what renders as a table.
+const TABLE_ROW = /^ {0,3}\S[^\n]*\|[^\n]*$/;
+const TABLE_DIVIDER = /^ {0,3}\|?[ ]*:?-+:?[ ]*(\|[ ]*:?-+:?[ ]*)+\|?[ \t]*$/;
+
+/** A bare closing fence of the opener's character at least its length, as CommonMark closes fences. */
+function mermaidClose(line: string, open: string): boolean {
+   const match = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
+   return match !== null && match[1][0] === open[0] && match[1].length >= open.length;
+}
 
 /**
  * Removes the ordinal-th figure of the anchor's kind from the section's markdown. `found` false means the anchor
@@ -90,9 +101,10 @@ export function spliceFigure(text: string, anchor: Anchor): SplicedFigure {
             seen += 1;
             continue;
          }
-         // The fence close is the first bare ``` line after the opener.
+         // The fence close is the first bare fence line of the opener's length or more after the opener.
+         const open = MERMAID_OPEN.exec(line)![1];
          for (let end = index + 1; end < lines.length; end++) {
-            if (/^ {0,3}```[ \t]*$/.test(lines[end])) {
+            if (mermaidClose(lines[end], open)) {
                return { before: lines.slice(0, index).join("\n"), after: lines.slice(end + 1).join("\n"), found: true };
             }
          }
@@ -141,8 +153,9 @@ export function spliceFigures(text: string, anchors: readonly Anchor[]): BodyPie
          const ordinal = seenMermaid;
          seenMermaid += 1;
          if (!wanted("mermaid", ordinal)) continue;
+         const open = MERMAID_OPEN.exec(line)![1];
          for (let end = index + 1; end < lines.length; end++) {
-            if (/^ {0,3}```[ \t]*$/.test(lines[end])) {
+            if (mermaidClose(lines[end], open)) {
                pieces.push({ type: "markdown", text: lines.slice(cursor, index).join("\n") });
                pieces.push({ type: "figure", anchor: anchorFor("mermaid", ordinal) });
                cursor = end + 1;
