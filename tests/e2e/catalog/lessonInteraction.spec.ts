@@ -60,6 +60,17 @@ test.describe("lesson concept_flow surface", () => {
       await expect(page.getByText("Interfaces")).toHaveCount(0);
    });
 
+   test("the failure drill carries the authored state label and the recovery scenario is offered", async ({ page }) => {
+      await page.goto(route);
+      await page.getByRole("button", { name: "What if: the loop jams" }).click();
+      const group = page.getByRole("group", { name: "Walkthrough transport" });
+      await group.getByRole("button", { name: "Next" }).click();
+      // The authored label replaces the fixed vocabulary (contract v0 §6.1): never "Overloaded" here.
+      await expect(page.getByText("The server jams", { exact: true })).toBeVisible();
+      // The recovery scenario is a scenario in its own right, titled as authored.
+      await expect(page.getByRole("button", { name: "Recovery: the loop clears" })).toBeVisible();
+   });
+
    test("a lesson without a payload renders exactly as static markdown: no card anywhere", async ({ page }) => {
       await page.goto(canonical(PLAIN.id));
       await expect(page.getByText("Free lesson body marker.")).toBeVisible();
