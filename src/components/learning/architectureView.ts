@@ -114,6 +114,9 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
    // drops (first occurrence wins deterministically in authored array order).
    const seenScenarioIds = new Set<string>();
    const seenStepIds = new Set<string>();
+   // A recovery scenario follows the drill it answers (contract v0 §6.1) — a drill the reader can actually
+   // render: only drills that themselves survive narrowing count, tracked in authored order as scenarios narrow.
+   const survivingDrillIds = new Set<string>();
    const scenarios = Array.isArray(payload.scenarios)
       ? payload.scenarios.flatMap((scenario, scenarioIndex) => {
            if (!isRecord(scenario) || typeof scenario.scenario_id !== "string" || typeof scenario.title !== "string" || typeof scenario.purpose !== "string") return [];
@@ -131,8 +134,7 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
            // a violation is malformed transport, so the scenario drops.
            if (scenario.kind === "recovery") {
               if (typeof scenario.title !== "string" || !scenario.title.startsWith("Recovery: ")) return [];
-              const drillsBefore = (payload.scenarios as unknown[]).slice(0, scenarioIndex).filter((other) => isRecord(other) && other.kind === "failure_drill");
-              if (!drillsBefore.length) return [];
+              if (!survivingDrillIds.size) return [];
            }
            if (!Array.isArray(scenario.steps) || scenario.steps.length < 1) return [];
            const steps = scenario.steps.flatMap((step) => {
@@ -180,6 +182,7 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
               }];
            });
            if (steps.length !== scenario.steps.length) return [];
+           if (scenario.kind === "failure_drill") survivingDrillIds.add(scenario.scenario_id);
            return [{
               scenario_id: scenario.scenario_id,
               kind: scenario.kind as "normal_flow" | "failure_drill" | "recovery",

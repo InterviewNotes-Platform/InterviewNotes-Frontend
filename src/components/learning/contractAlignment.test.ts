@@ -244,6 +244,36 @@ describe("concept_flow scene layout narrowing (contract v0 §6.1)", () => {
       };
       expect(architectureViews([payload])[0].capabilities.walkthrough).toBe(false);
    });
+   it("drops a recovery scenario whose only preceding drill does not survive narrowing (§6.1)", () => {
+      // The recovery answers a drill the reader can actually render: a drill that drops out of the narrowing
+      // (here: an empty canonical step explanation) leaves the recovery nothing to follow, so it drops too —
+      // the drill's mere presence in the raw payload is not enough.
+      const brokenDrill = {
+         scenario_id: "drill",
+         kind: "failure_drill",
+         title: "The loop jams",
+         purpose: "p",
+         failure_or_recovery: "The loop jams solid.",
+         steps: [{ step_id: "jam", title: "t", explanation: "  ", active_node_ids: ["client"], active_edge_ids: [], focus_node_ids: ["client"] }],
+      };
+      const rec = {
+         scenario_id: "rec",
+         kind: "recovery",
+         title: "Recovery: the loop clears",
+         purpose: "p",
+         steps: [{ step_id: "clear", title: "t", explanation: "e", active_node_ids: ["client"], active_edge_ids: [], focus_node_ids: ["client"] }],
+      };
+      const text = [
+         { scenario_id: "drill", step_id: "jam", title: "t", body: "b" },
+         { scenario_id: "rec", step_id: "clear", title: "t", body: "b" },
+      ];
+      const payload = { ...CONCEPT_FLOW, scenarios: [brokenDrill, rec], text_equivalent: text };
+      expect(architectureViews([payload])[0].scenarios?.some((sc) => sc.kind === "recovery")).toBeFalsy();
+      // control: a surviving drill before it keeps the recovery renderable.
+      const goodDrill = { ...brokenDrill, steps: [{ ...brokenDrill.steps[0], explanation: "e" }] };
+      const control = { ...CONCEPT_FLOW, scenarios: [goodDrill, rec], text_equivalent: text };
+      expect(architectureViews([control])[0].scenarios?.some((sc) => sc.kind === "recovery")).toBe(true);
+   });
    it("never accepts a recovery scenario in architecture_flow, where §8 allows the kind only for concept_flow", () => {
       // architecture_flow scenarios are normal_flow or failure_drill only; a recovery kind there is malformed
       // transport and drops rather than render under a concept-only contract shape.
