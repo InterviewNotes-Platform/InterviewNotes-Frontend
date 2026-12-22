@@ -8,12 +8,13 @@ const mocks = vi.hoisted(() => ({
    auth: { user: null as { email?: string } | null, loading: false },
    getStatus: vi.fn(),
    stableClient: null as unknown,
+   nullClient: false,
 }));
 
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => mocks.auth }));
 vi.mock("@/lib/billing/useBillingClient", () => ({
    // The real hook memoizes its client; the mock must be equally stable or every render looks like a new client.
-   useBillingClient: (_apiUrl: string | null, injected?: BillingClient) => injected ?? (mocks.stableClient ??= { getStatus: (...args: unknown[]) => mocks.getStatus(...args) }),
+   useBillingClient: (_apiUrl: string | null, injected?: BillingClient) => (mocks.nullClient ? null : injected ?? (mocks.stableClient ??= { getStatus: (...args: unknown[]) => mocks.getStatus(...args) })),
 }));
 
 const STATUS = { premium: true, source: "stripe", plan: "annual", state: "active", active_until: null, grace_until: null, renews: true, purchase_enabled: true };
@@ -22,6 +23,7 @@ beforeEach(() => {
    clearEntitlementCache();
    mocks.auth = { user: null, loading: false };
    mocks.getStatus.mockReset().mockResolvedValue({ status: "ok", data: STATUS });
+   mocks.nullClient = false;
 });
 
 describe("usePremiumEntitlement", () => {
@@ -115,5 +117,13 @@ describe("usePremiumEntitlement", () => {
       writeEntitlementCache("other@x.y", true);
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect(result.current).toBe("free");
+   });
+
+   it("falls back to the free presentation when the build has no billing client, rather than loading forever", () => {
+      mocks.nullClient = true;
+      mocks.auth = { user: { email: "a@b.c" }, loading: false };
+      const { result } = renderHook(() => usePremiumEntitlement());
+      expect(result.current).toBe("free");
+      expect(mocks.getStatus).not.toHaveBeenCalled();
    });
 });

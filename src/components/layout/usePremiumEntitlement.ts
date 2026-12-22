@@ -51,6 +51,9 @@ export function usePremiumEntitlement(injected?: BillingClient): PremiumEntitlem
    }, [account]);
 
    if (!user) return "signedOut";
+   // A build without a billing API can never resolve the status; the free presentation is the same fallback a
+   // failed fetch produces, rather than the neither-upsell-nor-mark limbo state forever.
+   if (!client) return "free";
    if (resolved && resolved.account === account) return resolved.premium ? "premium" : "free";
    const cached = readEntitlementCache(account);
    if (cached !== null) return cached ? "premium" : "free";
