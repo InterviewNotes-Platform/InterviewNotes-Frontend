@@ -2759,6 +2759,7 @@
                     "mermaid_index": 0
                 },
                 "scene": {
+            "layout": "graph",
                     "lanes": [
                         {
                             "lane_id": "lane-main",

@@ -19,6 +19,7 @@ const CONCEPT_FLOW = {
    owning_section_id: "the-loop",
    fallback: { section_id: "the-loop", mermaid_index: 0 },
    scene: {
+      layout: "graph",
       lanes: [{ lane_id: "lane-a", label: "Requests", order: 1 }],
       nodes: [
          { node_id: "client", label: "Client", lane_id: "lane-a" },
@@ -120,6 +121,24 @@ const LESSON_BODY = [
    "",
    "Closing.",
 ].join("\n");
+
+describe("concept_flow scene layout narrowing (contract v0 §6.1)", () => {
+   it("a missing or out-of-vocabulary layout renders static — the whole figure", () => {
+      const noLayout = { ...CONCEPT_FLOW, scene: { ...CONCEPT_FLOW.scene, layout: undefined } };
+      expect(architectureViews([noLayout])).toEqual([]);
+      const badLayout = { ...CONCEPT_FLOW, scene: { ...CONCEPT_FLOW.scene, layout: "starfield" } };
+      expect(architectureViews([badLayout])).toEqual([]);
+   });
+   it("lanes, readout and trace are valid contract shapes but render static until their renderers exist", () => {
+      for (const layout of ["lanes", "readout", "trace"]) {
+         const unsupported = { ...CONCEPT_FLOW, scene: { ...CONCEPT_FLOW.scene, layout } };
+         expect(architectureViews([unsupported])).toEqual([]);
+      }
+   });
+   it("the graph layout narrows and renders", () => {
+      expect(architectureViews([CONCEPT_FLOW])).toHaveLength(1);
+   });
+});
 
 describe("chapterSegments", () => {
    it("splits on top-level ## headings and keeps the preamble", () => {

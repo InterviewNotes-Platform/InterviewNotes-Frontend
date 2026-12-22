@@ -50,8 +50,18 @@ function validScene(scene: unknown): scene is Scene {
  * The narrow R1 view of the payload, or null when the payload is absent or not safely renderable.
  * Capabilities missing from the served object read as false — missing data never opens chrome.
  */
+const CONCEPT_LAYOUTS = new Set(["graph", "readout", "lanes", "trace"]);
+
 export function architectureView(payload: unknown): ArchitectureInteractionView | null {
    if (!isRecord(payload)) return null;
+   // concept_flow requires scene.layout in the four-value vocabulary (contract v0 §6.1). The lanes, readout and
+   // trace renderers do not exist yet: those are valid contract shapes, but a figure the frontend cannot render
+   // falls back statically — exactly the contract's unsupported-layout outcome — so narrowing yields nothing.
+   if (payload.kind === "concept_flow") {
+      const layout = isRecord(payload.scene) ? payload.scene.layout : undefined;
+      if (typeof layout !== "string" || !CONCEPT_LAYOUTS.has(layout)) return null;
+      if (layout !== "graph") return null;
+   }
    if (payload.schema !== "educational-interaction@1") return null;
    if (payload.kind !== "architecture_flow" && payload.kind !== "concept_flow") return null;
    if (payload.kind_version !== 1) return null;

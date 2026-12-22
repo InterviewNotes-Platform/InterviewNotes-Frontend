@@ -37,6 +37,7 @@ const PAYLOAD = {
    owning_section_id: "the-loop",
    fallback: { section_id: "the-loop", mermaid_index: 0 },
    scene: {
+      layout: "graph",
       lanes: [{ lane_id: "lane-a", label: "Lane", order: 1 }],
       nodes: [
          { node_id: "client", label: "Demo client", lane_id: "lane-a" },
