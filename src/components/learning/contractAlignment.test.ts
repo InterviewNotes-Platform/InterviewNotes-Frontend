@@ -207,6 +207,11 @@ describe("contract-exact narrowing (D4 review cues)", () => {
       const exact = flow({ scenarios: [{ scenario_id: "s1", kind: "normal_flow", title: "t", purpose: "p", steps: [step({}), step({ step_id: "st2" })] }],
          text_equivalent: [{ scenario_id: "s1", step_id: "st", title: "t", body: "b" }, { scenario_id: "s1", step_id: "st2", title: "t", body: "b" }] });
       expect(architectureViews([exact])[0].capabilities.walkthrough).toBe(true);
+      // §8: a text row whose title differs from its matching step title is a mismatched row, and the
+      // backend validator rejects it — the same malformed transport must not render narrowed here.
+      const retitled = flow({ scenarios: [{ scenario_id: "s1", kind: "normal_flow", title: "t", purpose: "p", steps: [step({})] }],
+         text_equivalent: [{ scenario_id: "s1", step_id: "st", title: "different", body: "b" }] });
+      expect(architectureViews([retitled])[0].capabilities.walkthrough).toBe(false);
    });
 });
 

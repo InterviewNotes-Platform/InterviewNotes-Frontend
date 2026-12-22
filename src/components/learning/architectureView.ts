@@ -127,10 +127,11 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
            return [{ scenario_id: row.scenario_id, step_id: row.step_id, title: row.title, body: row.body }];
         })
       : undefined;
-   // text_equivalent is one-to-one with scenario steps in the same order (contract v0 §8): anything missing,
-   // extra or mismatched is malformed transport, so the scenarios fall back statically rather than render narrowed.
-   const stepPairs = (scenarios ?? []).flatMap((scenario) => scenario.steps.map((step) => `${scenario.scenario_id}/${step.step_id}`));
-   const textPairs = (text_equivalent ?? []).map((row) => `${row.scenario_id}/${row.step_id}`);
+   // text_equivalent is one-to-one with scenario steps in the same order, each row's title equal to its step's
+   // (contract v0 §8): anything missing, extra or mismatched is malformed transport, so the scenarios fall back
+   // statically rather than render narrowed.
+   const stepPairs = (scenarios ?? []).flatMap((scenario) => scenario.steps.map((step) => `${scenario.scenario_id}/${step.step_id}/${step.title}`));
+   const textPairs = (text_equivalent ?? []).map((row) => `${row.scenario_id}/${row.step_id}/${row.title}`);
    const textExact = stepPairs.length > 0 && stepPairs.length === textPairs.length && stepPairs.every((pair, index) => pair === textPairs[index]);
    const scenariosOut = textExact && scenarios?.length ? scenarios : undefined;
    const textEquivalentOut = textExact ? text_equivalent : undefined;
