@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { failureText } from "./ui";
+import { describe, expect, it, vi } from "vitest";
+import { failureText, focusSoon } from "./ui";
 
 describe("failureText", () => {
    it("explains a missing AI suggestion verification without exposing key material", () => {
@@ -31,5 +31,63 @@ describe("failureText", () => {
       expect(failureText({ status: "ai_error", code: "ai_quota_exhausted", info: { window: "month" } })).toMatch(/this month's AI help/i);
       expect(failureText({ status: "ai_error", code: "ai_busy", info: { retryAfterSeconds: 20 } })).toMatch(/about 20 seconds/i);
       expect(failureText({ status: "ai_error", code: "ai_unavailable" })).toMatch(/unavailable right now/i);
+   });
+});
+
+describe("focusSoon", () => {
+   const flushFrames = (frames: FrameRequestCallback[][]) => {
+      for (const batch of frames.splice(0)) for (const cb of batch) cb(0);
+   };
+   const withFrames = (run: (flush: () => void) => void) => {
+      const frames: FrameRequestCallback[][] = [];
+      vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+         frames.push([cb]);
+         return frames.length;
+      });
+      run(() => flushFrames(frames));
+      vi.unstubAllGlobals();
+   };
+
+   it("moves focus to the target when focus is stranded on a button or the body", () => {
+      withFrames((flush) => {
+         const button = document.body.appendChild(document.createElement("button"));
+         const target = document.body.appendChild(document.createElement("input"));
+         button.focus();
+         focusSoon(target);
+         flush();
+         flush();
+         expect(document.activeElement).toBe(target);
+         button.remove();
+         target.remove();
+      });
+   });
+
+   it("never steals focus out of an editable element the user is typing in", () => {
+      withFrames((flush) => {
+         const typing = document.body.appendChild(document.createElement("input"));
+         const target = document.body.appendChild(document.createElement("input"));
+         typing.focus();
+         focusSoon(target);
+         // The user clicks or tabs into another field before the deferred focus fires.
+         flush();
+         flush();
+         expect(document.activeElement).toBe(typing);
+         typing.remove();
+         target.remove();
+      });
+   });
+
+   it("never steals focus out of a textarea or select either", () => {
+      withFrames((flush) => {
+         const area = document.body.appendChild(document.createElement("textarea"));
+         const target = document.body.appendChild(document.createElement("button"));
+         area.focus();
+         focusSoon(target);
+         flush();
+         flush();
+         expect(document.activeElement).toBe(area);
+         area.remove();
+         target.remove();
+      });
    });
 });
