@@ -2885,7 +2885,19 @@
                         "step_id": "step-answer",
                         "title": "The server answers",
                         "body": "The synthetic server replies."
-                    }
+                    },
+                            {
+                                "scenario_id": "scenario-jam",
+                                "step_id": "step-jam",
+                                "title": "The server jams",
+                                "body": "The synthetic server stops answering."
+                            },
+                            {
+                                "scenario_id": "scenario-recovery",
+                                "step_id": "step-clear",
+                                "title": "The jam clears",
+                                "body": "The synthetic server answers again."
+                            }
                 ]
             }
         }

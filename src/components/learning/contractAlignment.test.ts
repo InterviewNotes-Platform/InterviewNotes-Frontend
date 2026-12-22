@@ -182,6 +182,7 @@ describe("concept_flow scene layout narrowing (contract v0 §6.1)", () => {
                kind: "failure_drill",
                title: "The loop jams",
                purpose: "Show the failure.",
+               failure_or_recovery: "The loop jams solid.",
                steps: [
                   {
                      step_id: "jam",
@@ -202,6 +203,10 @@ describe("concept_flow scene layout narrowing (contract v0 §6.1)", () => {
                purpose: "Show the recovery.",
                steps: [{ step_id: "clear", title: "It clears", explanation: "The jam clears.", active_node_ids: ["server"], active_edge_ids: [], focus_node_ids: ["server"] }],
             },
+         ],
+         text_equivalent: [
+            { scenario_id: "drill", step_id: "jam", title: "The loop jams", body: "Everything jams." },
+            { scenario_id: "rec", step_id: "clear", title: "It clears", body: "The jam clears." },
          ],
       };
       const [view] = architectureViews([withRecovery]);
@@ -231,6 +236,7 @@ describe("concept_flow scene layout narrowing (contract v0 §6.1)", () => {
                ],
             },
          ],
+         text_equivalent: [{ scenario_id: "s1", step_id: "st", title: "t", body: "b" }],
       };
       expect(architectureViews([payload])[0].scenarios?.[0].steps[0].state_labels).toBeUndefined();
    });
