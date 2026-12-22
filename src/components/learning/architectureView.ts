@@ -124,6 +124,14 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
            // (contract v0 §8); a violation is malformed transport, so the scenario drops.
            if (scenario.kind === "failure_drill" && !(typeof scenario.failure_or_recovery === "string" && scenario.failure_or_recovery.trim().length > 0)) return [];
            if (scenario.kind === "normal_flow" && scenario.failure_or_recovery !== undefined) return [];
+           // A recovery scenario follows the drill it answers and is titled "Recovery: …" (contract v0 §6.1);
+           // a violation is malformed transport, so the scenario drops.
+           if (scenario.kind === "recovery") {
+              if (typeof scenario.title !== "string" || !scenario.title.startsWith("Recovery: ")) return [];
+              const index = payload.scenarios.indexOf(scenario);
+              const drillsBefore = payload.scenarios.slice(0, index).filter((other) => isRecord(other) && other.kind === "failure_drill");
+              if (!drillsBefore.length) return [];
+           }
            if (!Array.isArray(scenario.steps) || scenario.steps.length < 1) return [];
            const steps = scenario.steps.flatMap((step) => {
               if (!isRecord(step) || typeof step.step_id !== "string" || typeof step.title !== "string" || typeof step.explanation !== "string") return [];

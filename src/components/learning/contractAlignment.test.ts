@@ -244,6 +244,33 @@ describe("concept_flow scene layout narrowing (contract v0 §6.1)", () => {
       };
       expect(architectureViews([payload])[0].capabilities.walkthrough).toBe(false);
    });
+   it("drops a recovery scenario not titled Recovery: or not following a drill (§6.1)", () => {
+      const drill = {
+         scenario_id: "drill",
+         kind: "failure_drill",
+         title: "The loop jams",
+         purpose: "p",
+         failure_or_recovery: "The loop jams solid.",
+         steps: [{ step_id: "jam", title: "t", explanation: "e", active_node_ids: ["server"], active_edge_ids: [], focus_node_ids: ["server"] }],
+      };
+      const rec = (title: string) => ({
+         scenario_id: "rec",
+         kind: "recovery",
+         title,
+         purpose: "p",
+         steps: [{ step_id: "clear", title: "t", explanation: "e", active_node_ids: ["server"], active_edge_ids: [], focus_node_ids: ["server"] }],
+      });
+      const text = [
+         { scenario_id: "drill", step_id: "jam", title: "t", body: "b" },
+         { scenario_id: "rec", step_id: "clear", title: "t", body: "b" },
+      ];
+      const badTitle = { ...CONCEPT_FLOW, scenarios: [drill, rec("The loop clears")], text_equivalent: text };
+      expect(architectureViews([badTitle])[0].scenarios?.some((sc) => sc.kind === "recovery")).toBeFalsy();
+      const noDrill = { ...CONCEPT_FLOW, scenarios: [rec("Recovery: the loop clears")], text_equivalent: [{ scenario_id: "rec", step_id: "clear", title: "t", body: "b" }] };
+      expect(architectureViews([noDrill])[0].scenarios).toBeUndefined();
+      const good = { ...CONCEPT_FLOW, scenarios: [drill, rec("Recovery: the loop clears")], text_equivalent: text };
+      expect(architectureViews([good])[0].scenarios).toHaveLength(2);
+   });
    it("drops authored labels beyond three words or naming unknown nodes", () => {
       const payload = {
          ...CONCEPT_FLOW,
