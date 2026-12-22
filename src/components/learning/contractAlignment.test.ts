@@ -215,6 +215,32 @@ describe("contract-exact narrowing (D4 review cues)", () => {
       expect(architectureViews([partial])[0].component_inspector).toBeUndefined();
       expect(architectureViews([partial])[0].capabilities.component_inspector).toBe(false);
    });
+   it("force-disables comparisons for concept_flow (out of this slice; concept comparisons carry no decision)", () => {
+      // §6.1 comparisons have no decision and a different shape; the architecture-shaped narrowing must not
+      // activate comparison chrome for a concept flow. Lesson comparisons are a scoped follow-up.
+      const payload = flow({ comparisons: [{ comparison_id: "c1", decision_id: "d1", chosen: "a", alternative: "b", serves: "s", costs: "c", better_when: "w" }] });
+      const [view] = architectureViews([payload]);
+      expect(view.comparisons).toBeUndefined();
+      expect(view.capabilities.comparisons).toBe(false);
+   });
+   it("rejects concept/stage node kinds in architecture_flow and unknown kinds everywhere", () => {
+      const conceptNode = { node_id: "gamma", label: "g", lane_id: "lane-a", kind: "concept" };
+      const arch = { ...SERVED_R3, scene: { ...SERVED_R3.scene, nodes: [...SERVED_R3.scene.nodes, conceptNode] } };
+      expect(architectureViews([arch])[0].scene).toBeUndefined();
+      const unknownNode = { node_id: "gamma", label: "g", lane_id: "lane-a", kind: "whatever" };
+      const conceptBad = flow({ scene: { ...CONCEPT_FLOW.scene, nodes: [...CONCEPT_FLOW.scene.nodes, unknownNode] } });
+      expect(architectureViews([conceptBad])[0].scene).toBeUndefined();
+      expect(architectureViews([conceptBad])[0].capabilities.static_diagram).toBe(false);
+   });
+   it("accepts concept/stage node kinds in concept_flow", () => {
+      const stageNode = { node_id: "gamma", label: "g", lane_id: "lane-a", kind: "stage" };
+      const good = flow({ scene: { ...CONCEPT_FLOW.scene, nodes: [...CONCEPT_FLOW.scene.nodes, stageNode] } });
+      expect(architectureViews([good])[0]).not.toBeNull();
+   });
+   it("drops an architecture_flow scene naming a non-graph layout", () => {
+      const lanesScene = { ...SERVED_R3, scene: { ...SERVED_R3.scene, layout: "lanes" } };
+      expect(architectureViews([lanesScene])[0].scene).toBeUndefined();
+   });
    it("derives keep_in_view false for concept_flow regardless of inspector rows", () => {
       const payload = flow({ component_inspector: [{ node_id: "server", responsibility: "r", scales_with: ["s"], failure_modes: ["f"] }] });
       expect(architectureViews([payload])[0].capabilities.keep_in_view).toBe(false);

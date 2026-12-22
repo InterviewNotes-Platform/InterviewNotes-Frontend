@@ -23,11 +23,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
    return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function validScene(scene: unknown): scene is Scene {
+const ARCHITECTURE_NODE_KINDS = new Set(["component", "actor", "data_store", "external_service", "boundary"]);
+const CONCEPT_NODE_KINDS = new Set([...ARCHITECTURE_NODE_KINDS, "concept", "stage"]);
+
+function validScene(scene: unknown, kind: "architecture_flow" | "concept_flow"): scene is Scene {
    if (!isRecord(scene)) return false;
    const { lanes, nodes, edges } = scene as Record<string, unknown>;
    if (!Array.isArray(lanes) || !Array.isArray(nodes) || !Array.isArray(edges)) return false;
    if (lanes.length < 1 || nodes.length < 2 || edges.length < 1) return false;
+   // `concept` and `stage` node kinds are valid only in concept_flow (contract v0 §6); anything outside
+   // the kind's vocabulary — including a concept kind in architecture_flow — is malformed transport.
+   const nodeKinds = kind === "concept_flow" ? CONCEPT_NODE_KINDS : ARCHITECTURE_NODE_KINDS;
    const laneIds = new Set<string>();
    for (const lane of lanes) {
       if (!isRecord(lane) || typeof lane.lane_id !== "string" || typeof lane.label !== "string" || typeof lane.order !== "number") return false;
@@ -37,6 +43,7 @@ function validScene(scene: unknown): scene is Scene {
    for (const node of nodes) {
       if (!isRecord(node) || typeof node.node_id !== "string" || typeof node.label !== "string" || typeof node.lane_id !== "string") return false;
       if (!laneIds.has(node.lane_id)) return false;
+      if (node.kind !== undefined && (typeof node.kind !== "string" || !nodeKinds.has(node.kind))) return false;
       nodeIds.add(node.node_id);
    }
    for (const edge of edges) {
@@ -68,7 +75,13 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
    if (typeof payload.title !== "string" || typeof payload.summary !== "string") return null;
    const caps = isRecord(payload.capabilities) ? payload.capabilities : {};
    const servedCapabilities = Object.fromEntries(CAPABILITY_KEYS.map((key) => [key, caps[key] === true])) as unknown as CapabilityFlags;
-   const scene = validScene(payload.scene) ? payload.scene : undefined;
+   // scene.layout is optional for architecture_flow and defaults to graph — v0 has no other architecture
+   // layout, so a non-graph layout on an architecture scene is malformed transport and the scene drops.
+   const scene =
+      validScene(payload.scene, payload.kind as "architecture_flow" | "concept_flow") &&
+      (payload.kind === "concept_flow" || !isRecord(payload.scene) || payload.scene.layout === undefined || payload.scene.layout === "graph")
+         ? (payload.scene as Scene)
+         : undefined;
    const isConcept = payload.kind === "concept_flow";
    // requirement_map, section_focus, decisions, depth_notes and section_checks are absent from concept_flow
    // (contract v0 §6.1); access/capabilities objects are absent from its source and practice_boundary is never
@@ -149,7 +162,9 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
    const parameter_outcomes = narrowOutcomes(payload.parameter_outcomes);
    const component_inspector = narrowInspector(payload.component_inspector, nodeIds, payload.kind === "concept_flow");
    const decisions = isConcept ? undefined : narrowDecisions(payload.decisions, nodeIds);
-   const comparisons = narrowComparisons(payload.comparisons);
+   // §6.1 comparisons carry no decision and use a concept shape this slice does not implement; the
+   // architecture-shaped narrowing must never activate comparison chrome for a concept flow.
+   const comparisons = isConcept ? undefined : narrowComparisons(payload.comparisons);
    // concept_flow serves no capabilities object (contract v0 §15): missing booleans must not read as denial —
    // feature availability is the presence of the corresponding narrowed data blocks. architecture_flow keeps
    // its explicit server booleans.
