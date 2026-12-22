@@ -34,9 +34,17 @@ function initialsOf(user: AuthDisplayUser) {
 }
 
 /** The premium member mark: the premium-ink ring and star seal approved in option A. Existing tokens only. */
-export function MemberAvatar({ user, premium }: { user: AuthDisplayUser; premium?: boolean }) {
+export function MemberAvatar({
+    user,
+    premium,
+    "aria-hidden": ariaHidden,
+}: {
+    user: AuthDisplayUser;
+    premium?: boolean;
+    "aria-hidden"?: boolean | "true" | "false" | undefined;
+}) {
     return (
-        <span className="relative inline-flex">
+        <span className="relative inline-flex" aria-hidden={ariaHidden}>
             <Avatar className={cn("size-8", premium ? "border-2 border-premium" : "border")}>
                 <AvatarFallback className="bg-secondary text-supporting font-medium text-secondary-foreground">
                     {initialsOf(user)}

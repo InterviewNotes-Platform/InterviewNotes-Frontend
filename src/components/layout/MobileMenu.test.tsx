@@ -46,6 +46,11 @@ describe("mobile menu", () => {
         // The ring and seal mark the avatar: premium ring classes present, star seal rendered.
         expect(row.querySelector(".border-premium")).not.toBeNull();
         expect(row.querySelector(".bg-premium.ring-2")).not.toBeNull();
+        // Design-owner polish: the row stays one line at 390 px (tighter gap, unwrapped title)
+        // and the decorative avatar is hidden from the link's accessible name.
+        expect(row.className).toContain("gap-2.5");
+        expect(within(row).getByText("Premium membership").className).toContain("whitespace-nowrap");
+        expect(row.querySelector(".border-premium")?.closest("[aria-hidden]")?.getAttribute("aria-hidden")).toBe("true");
     });
 
     it("keeps the pricing upsell row for a free signed-in account, with no ring or seal", () => {

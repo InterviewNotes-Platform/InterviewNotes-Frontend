@@ -88,10 +88,10 @@ export function MobileMenu({ active, user, loading, onSignOut, entitlement }: Mo
                 </nav>
                 <div className="mt-auto border-t px-6 py-3">
                     {entitlement === "premium" && user ? (
-                        <Link href="/account/billing" onClick={close} className="mb-1 flex min-h-14 items-center gap-3">
-                            <MemberAvatar user={user} premium />
+                        <Link href="/account/billing" onClick={close} className="mb-1 flex min-h-14 items-center gap-2.5">
+                            <MemberAvatar user={user} premium aria-hidden="true" />
                             <span className="flex min-w-0 flex-col">
-                                <span className="text-body text-foreground">Premium membership</span>
+                                <span className="whitespace-nowrap text-body text-foreground">Premium membership</span>
                                 <span className="text-supporting text-muted-foreground">Manage billing</span>
                             </span>
                             <ChevronRight className="ml-auto shrink-0 text-muted-foreground" aria-hidden="true" />
