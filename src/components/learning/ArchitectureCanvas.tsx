@@ -40,10 +40,12 @@ interface Point {
 
 const stateClass: Record<SceneNodeState, string> = {
    normal: "",
-   taking_traffic: "border-track-blue/60",
+   // border-foreground/40 rather than a hue: the design owner ruled no new colour here, and the earlier
+   // track-blue/track-amber class names never existed in the token set, so they generated no CSS at all.
+   taking_traffic: "border-foreground/40",
    overloaded: "border-destructive/70",
    unavailable: "border-destructive/70",
-   recovering: "border-track-amber/70",
+   recovering: "border-foreground/40",
 };
 
 function nodeTone(kind: SceneNode["kind"]): string {

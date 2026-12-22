@@ -17,7 +17,8 @@ describe("node-state styling corrections per the design review", () => {
       renderCanvas({ activeNodeIds: [otherNode] });
       const node = screen.getByRole("button", { name: new RegExp(scene.nodes[0].label, "i") });
       expect(node.className).not.toMatch(/opacity-/);
-      expect(node.className).not.toMatch(/border-destructive|border-track-blue|border-track-amber/);
+      // The plain border only: no state border (the hover affordance is not a state).
+      expect(node.className).not.toMatch(/border-destructive|(?<!hover:)border-foreground\//);
       const label = node.querySelector("span");
       expect(label?.className).toContain("text-muted-foreground");
       expect(label?.className).not.toContain("text-foreground");
@@ -28,7 +29,10 @@ describe("node-state styling corrections per the design review", () => {
       const node = screen.getByRole("button", { name: new RegExp(scene.nodes[0].label, "i") });
       const label = node.querySelector("span");
       expect(label?.className).toContain("text-foreground");
-      expect(node.className).toContain("border-track-blue");
+      // Lookbehind: the hover affordance must not satisfy this — the state border itself is what is asserted.
+      expect(node.className).toMatch(/(?<!hover:)border-foreground\/40/);
+      // The token set has no track-blue/track-amber colour: those class names must never come back.
+      expect(node.className).not.toMatch(/border-track-blue|border-track-amber/);
    });
 
    it("the unavailable state carries no opacity in any emphasis state", () => {
