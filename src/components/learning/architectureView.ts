@@ -276,6 +276,12 @@ function narrowInspector(value: unknown, nodeIds: ReadonlySet<string>, conceptFl
       if (!interfaces.length || !failure_modes.length) return [];
       return [{ node_id: row.node_id, responsibility: row.responsibility, interfaces, failure_modes, linked_decision_ids }];
    });
+   // concept_flow: when present, the inspector has exactly one row per graph node (contract v0 §6.1) —
+   // a partial or duplicated inspector is malformed transport, not a narrower one.
+   if (conceptFlow) {
+      const covered = new Set(rows.map((row) => row.node_id));
+      if (covered.size !== rows.length || rows.length !== nodeIds.size || ![...nodeIds].every((id) => covered.has(id))) return undefined;
+   }
    return rows.length ? rows : undefined;
 }
 

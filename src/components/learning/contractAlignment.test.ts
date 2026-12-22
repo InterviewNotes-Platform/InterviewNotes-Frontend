@@ -208,6 +208,13 @@ describe("contract-exact narrowing (D4 review cues)", () => {
       expect(view.requirement_map).toHaveLength(1);
       expect(view.decisions).toHaveLength(1);
    });
+   it("drops a concept_flow inspector that does not cover every graph node exactly once (§6.1)", () => {
+      // When present, the concept_flow inspector has exactly one row per graph node — a partial or
+      // duplicated inspector is malformed transport, not a narrower inspector.
+      const partial = flow({ component_inspector: [{ node_id: "server", responsibility: "r", scales_with: ["s"], failure_modes: ["f"] }] });
+      expect(architectureViews([partial])[0].component_inspector).toBeUndefined();
+      expect(architectureViews([partial])[0].capabilities.component_inspector).toBe(false);
+   });
    it("derives keep_in_view false for concept_flow regardless of inspector rows", () => {
       const payload = flow({ component_inspector: [{ node_id: "server", responsibility: "r", scales_with: ["s"], failure_modes: ["f"] }] });
       expect(architectureViews([payload])[0].capabilities.keep_in_view).toBe(false);
