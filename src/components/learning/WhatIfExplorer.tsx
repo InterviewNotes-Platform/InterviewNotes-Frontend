@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { Comparison, Decision, InspectorRow, Parameter, ParameterOutcome } from "./sceneTypes";
 
 /**
@@ -8,8 +8,12 @@ import type { Comparison, Decision, InspectorRow, Parameter, ParameterOutcome } 
  * deltas are looked up from the reviewed table verbatim — never computed, never generated. The all-default
  * combination is the baseline every delta is relative to.
  */
-export function ParameterExplorer({ parameters, outcomes }: { parameters: readonly Parameter[]; outcomes: readonly ParameterOutcome[] }) {
-   const [selection, setSelection] = useState<Record<string, string>>(() => Object.fromEntries(parameters.map((parameter) => [parameter.parameter_id, parameter.default_stop_id])));
+export type ParameterSelection = Record<string, string>;
+
+export const defaultParameterSelection = (parameters: readonly Parameter[]): ParameterSelection => Object.fromEntries(parameters.map((parameter) => [parameter.parameter_id, parameter.default_stop_id]));
+
+/** Controlled: the card owns the selection so the same current stops can be drawn as badges on the canvas. */
+export function ParameterExplorer({ parameters, outcomes, selection, setSelection }: { parameters: readonly Parameter[]; outcomes: readonly ParameterOutcome[]; selection: ParameterSelection; setSelection: React.Dispatch<React.SetStateAction<ParameterSelection>> }) {
    const row = useMemo(
       () => outcomes.find((outcome) => parameters.every((parameter) => outcome.combination[parameter.parameter_id] === selection[parameter.parameter_id])) ?? null,
       [outcomes, parameters, selection],
@@ -106,10 +110,19 @@ export function ComponentInspector({ row, decisions, nodeLabel, onClose }: { row
 }
 
 /** One decision comparison (§5 "Compare: the design without X"): chosen and alternative side by side, plain text. */
-export function TradeoffComparison({ comparison, decision }: { comparison: Comparison; decision: Decision }) {
+export function TradeoffComparison({ comparison, decision, number }: { comparison: Comparison; decision: Decision; number?: number }) {
    return (
       <div className="rounded-lg border border-border bg-card/70 p-3" data-tradeoff-comparison="">
-         <p className="m-0 text-body font-medium">{decision.title}</p>
+         <p className="m-0 text-body font-medium">
+            {number !== undefined ? (
+               // The cross-reference number matches the pin drawn on the governed components in the diagram.
+               <span aria-hidden="true" className="mr-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full border border-foreground/50 align-middle text-[0.65rem] font-semibold leading-none">
+                  {number}
+               </span>
+            ) : null}
+            {decision.title}
+            {number !== undefined ? <span className="sr-only">{` (decision ${number})`}</span> : null}
+         </p>
          <div className="mt-2 grid gap-3 sm:grid-cols-2">
             <div>
                <p className="m-0 text-supporting font-medium text-foreground">Chosen</p>
