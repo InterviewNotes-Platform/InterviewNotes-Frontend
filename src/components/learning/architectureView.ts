@@ -124,7 +124,7 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
    const scenariosOut = scenarios?.length ? scenarios : undefined;
    const parameters = narrowParameters(payload.parameters, nodeIds);
    const parameter_outcomes = narrowOutcomes(payload.parameter_outcomes);
-   const component_inspector = narrowInspector(payload.component_inspector, nodeIds);
+   const component_inspector = narrowInspector(payload.component_inspector, nodeIds, payload.kind === "concept_flow");
    const decisions = narrowDecisions(payload.decisions, nodeIds);
    const comparisons = narrowComparisons(payload.comparisons);
    // concept_flow serves no capabilities object (contract v0 §15): missing booleans must not read as denial —
@@ -236,12 +236,19 @@ function narrowOutcomes(value: unknown) {
    return rows.length ? rows : undefined;
 }
 
-function narrowInspector(value: unknown, nodeIds: ReadonlySet<string>) {
+function narrowInspector(value: unknown, nodeIds: ReadonlySet<string>, conceptFlow = false) {
    if (!Array.isArray(value)) return undefined;
    const rows = value.flatMap((row) => {
       if (!isRecord(row) || typeof row.node_id !== "string" || !nodeIds.has(row.node_id) || typeof row.responsibility !== "string") return [];
-      const interfaces = stringArray(row.interfaces);
       const failure_modes = stringArray(row.failure_modes);
+      // concept_flow (contract v0 §6.1): `scales_with` and `failure_modes` only — interfaces and linked
+      // decisions are absent from the shape. architecture_flow keeps its non-empty interfaces rule.
+      if (conceptFlow) {
+         const scales_with = stringArray(row.scales_with);
+         if (!scales_with.length || scales_with.length > 3 || !failure_modes.length || failure_modes.length > 3) return [];
+         return [{ node_id: row.node_id, responsibility: row.responsibility, interfaces: [], failure_modes, linked_decision_ids: [], scales_with }];
+      }
+      const interfaces = stringArray(row.interfaces);
       const linked_decision_ids = stringArray(row.linked_decision_ids);
       if (!interfaces.length || !failure_modes.length) return [];
       return [{ node_id: row.node_id, responsibility: row.responsibility, interfaces, failure_modes, linked_decision_ids }];

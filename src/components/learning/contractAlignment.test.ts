@@ -138,6 +138,40 @@ describe("concept_flow scene layout narrowing (contract v0 §6.1)", () => {
    it("the graph layout narrows and renders", () => {
       expect(architectureViews([CONCEPT_FLOW])).toHaveLength(1);
    });
+   it("narrows the concept_flow inspector shape: scales_with and failure_modes, no interfaces", () => {
+      const withInspector = {
+         ...CONCEPT_FLOW,
+         component_inspector: [
+            { node_id: "client", responsibility: "The asker.", scales_with: ["request rate"], failure_modes: ["misreading the loop"] },
+            { node_id: "server", responsibility: "The answerer.", interfaces: ["should not narrow"], scales_with: ["concurrency"], failure_modes: ["overload"], linked_decision_ids: ["d1"] },
+         ],
+      };
+      const [view] = architectureViews([withInspector]);
+      expect(view.component_inspector).toHaveLength(2);
+      expect(view.component_inspector![0].scales_with).toEqual(["request rate"]);
+      expect(view.component_inspector![0].interfaces).toEqual([]);
+      expect(view.component_inspector![1].linked_decision_ids).toEqual([]);
+      expect(view.capabilities.component_inspector).toBe(true);
+      expect(view.capabilities.keep_in_view).toBe(true);
+   });
+   it("drops concept_flow inspector rows that break the 1-3 bounds or name unknown nodes", () => {
+      const rows = {
+         ...CONCEPT_FLOW,
+         component_inspector: [
+            { node_id: "client", responsibility: "x", scales_with: ["a", "b", "c", "d"], failure_modes: ["m"] },
+            { node_id: "ghost", responsibility: "x", scales_with: ["a"], failure_modes: ["m"] },
+         ],
+      };
+      expect(architectureViews([rows])[0].component_inspector).toBeUndefined();
+      expect(architectureViews([rows])[0].capabilities.component_inspector).toBe(false);
+   });
+   it("architecture_flow rows still require interfaces and never read scales_with", () => {
+      const row = { node_id: "alpha", responsibility: "x", scales_with: ["ignored"], failure_modes: ["m"], interfaces: ["i"], linked_decision_ids: [] };
+      const payload = { ...SERVED_R3, component_inspector: [row] };
+      const [view] = architectureViews([payload]);
+      expect(view.component_inspector![0].interfaces).toEqual(["i"]);
+      expect(view.component_inspector![0].scales_with).toBeUndefined();
+   });
 });
 
 describe("chapterSegments", () => {

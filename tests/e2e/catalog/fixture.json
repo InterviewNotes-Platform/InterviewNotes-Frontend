@@ -2823,7 +2823,21 @@
                         ]
                     }
                 ],
-                "text_equivalent": [
+                "component_inspector": [
+               {
+                  "node_id": "client",
+                  "responsibility": "Asks the synthetic question.",
+                  "scales_with": ["synthetic request rate"],
+                  "failure_modes": ["asking the wrong synthetic question"]
+               },
+               {
+                  "node_id": "server",
+                  "responsibility": "Answers it.",
+                  "scales_with": ["synthetic concurrency"],
+                  "failure_modes": ["synthetic overload", "synthetic misrouting"]
+               }
+            ],
+            "text_equivalent": [
                     {
                         "scenario_id": "scenario-loop",
                         "step_id": "step-ask",
@@ -2849,7 +2863,7 @@
       "title": "E2E Home Track",
       "summary": "Home Track marker.",
       "modules": [
-        { "key": "orientation", "title": "Orientation", "items": ["lesson.catalog-e2e-free", "lesson.catalog-e2e-second", "lesson.catalog-e2e-conceptflow"] },
+        { "key": "orientation", "title": "Orientation", "items": ["lesson.catalog-e2e-free", "lesson.catalog-e2e-second"] },
         { "key": "applied-practice", "title": "Applied Practice", "items": ["problem.catalog-e2e-related", "lesson.catalog-e2e-premium"] }
       ]
     },

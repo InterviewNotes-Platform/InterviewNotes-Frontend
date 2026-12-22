@@ -129,6 +129,8 @@ export interface InspectorRow {
    interfaces: string[];
    failure_modes: string[];
    linked_decision_ids: string[];
+   /** concept_flow shape (contract v0 §6.1): what the concept or stage scales with, 1-3 authored strings. */
+   scales_with?: string[];
 }
 
 export interface Decision {

@@ -49,6 +49,17 @@ test.describe("lesson concept_flow surface", () => {
       await expect(page.getByText("The synthetic client sends its request.")).toBeVisible();
    });
 
+   test("the concept_flow inspector opens from a component with its scales_with shape", async ({ page }) => {
+      await page.goto(route);
+      await page.getByRole("button", { name: "Synthetic client" }).click();
+      await expect(page.getByText("Asks the synthetic question.")).toBeVisible();
+      await expect(page.getByText("Scales with")).toBeVisible();
+      await expect(page.getByText("synthetic request rate")).toBeVisible();
+      await expect(page.getByText("asking the wrong synthetic question")).toBeVisible();
+      // The architecture_flow inspector labels do not appear in the concept_flow shape.
+      await expect(page.getByText("Interfaces")).toHaveCount(0);
+   });
+
    test("a lesson without a payload renders exactly as static markdown: no card anywhere", async ({ page }) => {
       await page.goto(canonical(PLAIN.id));
       await expect(page.getByText("Free lesson body marker.")).toBeVisible();
