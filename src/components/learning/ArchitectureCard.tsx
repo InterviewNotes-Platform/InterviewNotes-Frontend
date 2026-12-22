@@ -183,6 +183,7 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
             selectedNodeId={inspectorNodeId}
             decisionPins={decisionPins}
             parameterBadges={parameterBadges}
+            idPrefix={cardHtmlId(view)}
             ariaLabel={sceneTextDescription(view.scene)}
             className="mt-2"
          />
@@ -194,7 +195,7 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
                   onClose={() => {
                      setInspectorNodeId(null);
                      // Closing the inspector removes its Close button: focus returns to the component that opened it.
-                     document.getElementById(`arch-node-${inspectorNodeId}`)?.focus();
+                     document.getElementById(`${cardHtmlId(view)}-node-${inspectorNodeId}`)?.focus();
                   }}
                />
             ) : null}

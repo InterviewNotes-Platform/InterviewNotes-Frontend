@@ -1,7 +1,7 @@
 "use client";
 
 import { ArchitectureCanvas } from "./ArchitectureCanvas";
-import type { ArchitectureInteractionView } from "./sceneTypes";
+import { cardHtmlId, type ArchitectureInteractionView } from "./sceneTypes";
 
 /**
  * The "Keep diagram in view" dock (approved FE-3R §7.4): a small, non-interactive copy of the diagram
@@ -37,7 +37,7 @@ export function DiagramDock({
             </button>
          </div>
          <div className="max-h-64 overflow-auto">
-            <ArchitectureCanvas scene={view.scene} highlight={{ nodeIds: pointed ? pointed.ids : null }} decisionPins={decisionPins} parameterBadges={parameterBadges} ariaLabel={`${view.title} — docked copy`} />
+            <ArchitectureCanvas idPrefix={`${cardHtmlId(view)}-dock`} scene={view.scene} highlight={{ nodeIds: pointed ? pointed.ids : null }} decisionPins={decisionPins} parameterBadges={parameterBadges} ariaLabel={`${view.title} — docked copy`} />
          </div>
          <p className="m-0 mt-1 text-supporting text-muted-foreground" role="status">
             {pointed ? `${pointed.label}: ${pointed.ids.map(nodeLabel).join(", ")}` : "Point at a requirement, decision or component to light it here."}
