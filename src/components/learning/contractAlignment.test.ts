@@ -322,6 +322,36 @@ describe("contract-exact narrowing (D4 review cues)", () => {
       // architecture_flow renders its fixed state vocabulary, so non-normal states are unaffected there.
       expect(architectureViews([SERVED_R3])[0].capabilities.walkthrough).toBe(true);
    });
+   it("keeps renderable sibling scenarios when one scenario drops, pairing rows against the survivors", () => {
+      // A valid concept artifact whose drill carries authored labels (which this slice cannot yet render)
+      // loses only the drill: the renderable normal flow keeps its walkthrough, with exactness enforced on
+      // what survives rather than cascading to static fallback.
+      const siblings = flow({ scenarios: [
+            { scenario_id: "s1", kind: "normal_flow", title: "t", purpose: "p", steps: [step({})] },
+            { scenario_id: "s2", kind: "failure_drill", title: "t2", purpose: "p2", failure_or_recovery: "the boundary fails",
+              steps: [step({ step_id: "st2", node_states: { server: "unavailable" }, state_labels: { server: "is down" } })] },
+         ],
+         text_equivalent: [
+            { scenario_id: "s1", step_id: "st", title: "t", body: "b" },
+            { scenario_id: "s2", step_id: "st2", title: "t", body: "b2" },
+         ] });
+      const view = architectureViews([siblings])[0];
+      expect(view.capabilities.walkthrough).toBe(true);
+      expect(view.scenarios).toHaveLength(1);
+      expect(view.scenarios?.[0].scenario_id).toBe("s1");
+      expect(view.text_equivalent).toHaveLength(1);
+      // and exactness still bites for the survivors: a mismatched survivor row falls back statically.
+      const mismatched = flow({ scenarios: [
+            { scenario_id: "s1", kind: "normal_flow", title: "t", purpose: "p", steps: [step({})] },
+            { scenario_id: "s2", kind: "failure_drill", title: "t2", purpose: "p2", failure_or_recovery: "the boundary fails",
+              steps: [step({ step_id: "st2", node_states: { server: "unavailable" }, state_labels: { server: "is down" } })] },
+         ],
+         text_equivalent: [
+            { scenario_id: "s1", step_id: "st", title: "wrong", body: "b" },
+            { scenario_id: "s2", step_id: "st2", title: "t", body: "b2" },
+         ] });
+      expect(architectureViews([mismatched])[0].capabilities.walkthrough).toBe(false);
+   });
 });
 
 describe("chapterSegments id assignment", () => {

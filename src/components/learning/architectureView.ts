@@ -171,12 +171,16 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
       : undefined;
    // text_equivalent is one-to-one with scenario steps in the same order, each row's title equal to its step's
    // (contract v0 §8): anything missing, extra or mismatched is malformed transport, so the scenarios fall back
-   // statically rather than render narrowed.
+   // statically rather than render narrowed. Rows pair against the SURVIVING scenarios: rows that reference a
+   // dropped scenario drop with it, so one malformed scenario cannot silence sibling scenarios that render
+   // faithfully — the exactness itself is unchanged for everything that survives.
+   const survivingKeys = new Set((scenarios ?? []).flatMap((scenario) => scenario.steps.map((step) => `${scenario.scenario_id}/${step.step_id}`)));
+   const survivingRows = (text_equivalent ?? []).filter((row) => survivingKeys.has(`${row.scenario_id}/${row.step_id}`));
    const stepPairs = (scenarios ?? []).flatMap((scenario) => scenario.steps.map((step) => `${scenario.scenario_id}/${step.step_id}/${step.title}`));
-   const textPairs = (text_equivalent ?? []).map((row) => `${row.scenario_id}/${row.step_id}/${row.title}`);
+   const textPairs = survivingRows.map((row) => `${row.scenario_id}/${row.step_id}/${row.title}`);
    const textExact = stepPairs.length > 0 && stepPairs.length === textPairs.length && stepPairs.every((pair, index) => pair === textPairs[index]);
    const scenariosOut = textExact && scenarios?.length ? scenarios : undefined;
-   const textEquivalentOut = textExact ? text_equivalent : undefined;
+   const textEquivalentOut = textExact ? survivingRows : undefined;
    const parameters = narrowParameters(payload.parameters, nodeIds);
    const parameter_outcomes = narrowOutcomes(payload.parameter_outcomes);
    const component_inspector = narrowInspector(payload.component_inspector, nodeIds, payload.kind === "concept_flow");
