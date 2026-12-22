@@ -231,6 +231,96 @@ test.describe("premium entitlement mark", () => {
       expect(await billing.getAttribute("href")).toBe("/account/billing");
    });
 
+   test("opening the menu with a mouse and clicking outside returns no focus and shows no ring", async ({ page, request }) => {
+      await activeAnnual(request);
+      await page.goto("/");
+      const trigger = page.getByRole("button", { name: "Account menu, Premium member" });
+      await expect(trigger).toBeVisible();
+      await trigger.click();
+      await expect(page.getByRole("menuitem", { name: /Premium membership/ })).toBeVisible();
+      // Click outside the menu: the close is pointer-driven, so focus must not return to the trigger
+      // and no focus-visible ring appears.
+      await page.mouse.click(20, 500);
+      await expect(page.getByRole("menuitem", { name: /Premium membership/ })).toBeHidden();
+      await page.waitForTimeout(400);
+      const state = await trigger.evaluate((el) => ({
+         focused: document.activeElement === el,
+         focusVisible: el.matches(":focus-visible"),
+         shadow: getComputedStyle(el).boxShadow,
+      }));
+      expect(state.focused).toBe(false);
+      expect(state.focusVisible).toBe(false);
+      expect(state.shadow).toBe("none");
+   });
+
+   test("keyboard open and Escape returns focus to the trigger with the ring", async ({ page, request }) => {
+      await activeAnnual(request);
+      await page.goto("/");
+      const trigger = page.getByRole("button", { name: "Account menu, Premium member" });
+      await expect(trigger).toBeVisible();
+      let focused = false;
+      for (let press = 0; press < 25 && !focused; press += 1) {
+         await page.keyboard.press("Tab");
+         focused = await trigger.evaluate((el) => document.activeElement === el);
+      }
+      expect(focused, "the avatar trigger is reachable by keyboard tabbing").toBe(true);
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("menuitem", { name: /Premium membership/ })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menuitem", { name: /Premium membership/ })).toBeHidden();
+      // Keyboard close returns focus, and the focus-visible ring settles in after transition-all.
+      await expect(trigger).toBeFocused();
+      expect(await trigger.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+      await expect
+         .poll(async () =>
+            trigger.evaluate((el) => {
+               const shadow = getComputedStyle(el).boxShadow;
+               return shadow.split(/,(?![^(]*\))/).some((layer) => {
+                  const color = layer.match(/rgba?\(([^)]*)\)/);
+                  const spread = layer.match(/([\d.]+)px\s*$/);
+                  if (!color || !spread || Number(spread[1]) <= 0) return false;
+                  const parts = color[1].split(",");
+                  const alpha = parts.length > 3 ? Number(parts[3]) : 1;
+                  return alpha > 0.5;
+               });
+            }),
+         )
+         .toBe(true);
+   });
+
+   test("a click inside the open menu then Escape still returns focus and the ring to the avatar", async ({ page, request }) => {
+      await activeAnnual(request);
+      await page.goto("/");
+      const trigger = page.getByRole("button", { name: "Account menu, Premium member" });
+      await expect(trigger).toBeVisible();
+      await trigger.click();
+      const menu = page.getByRole("menu");
+      await expect(page.getByRole("menuitem", { name: /Premium membership/ })).toBeVisible();
+      // Click a non-interactive part of the open menu (the label/header area), then close with the keyboard:
+      // the keydown switches the close back to keyboard-driven, so focus and the ring return.
+      await menu.locator("div").first().click({ position: { x: 8, y: 4 }, force: true });
+      await expect(page.getByRole("menuitem", { name: /Premium membership/ })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menuitem", { name: /Premium membership/ })).toBeHidden();
+      await expect(trigger).toBeFocused();
+      expect(await trigger.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+      await expect
+         .poll(async () =>
+            trigger.evaluate((el) => {
+               const shadow = getComputedStyle(el).boxShadow;
+               return shadow.split(/,(?![^(]*\))/).some((layer) => {
+                  const color = layer.match(/rgba?\(([^)]*)\)/);
+                  const spread = layer.match(/([\d.]+)px\s*$/);
+                  if (!color || !spread || Number(spread[1]) <= 0) return false;
+                  const parts = color[1].split(",");
+                  const alpha = parts.length > 3 ? Number(parts[3]) : 1;
+                  return alpha > 0.5;
+               });
+            }),
+         )
+         .toBe(true);
+   });
+
    test("the mark never appears for a free signed-in account, which keeps the pricing upsell and an unmarked avatar", async ({ page, request }) => {
       const response = await request.put(`${BILLING_API_ORIGIN}/__billing?status=none&scope=entitled`);
       expect(response.ok()).toBe(true);
@@ -320,6 +410,82 @@ for (const colorScheme of ["light", "dark"] as const) {
       expect(ratios.ring, `ring contrast in ${colorScheme}`).toBeGreaterThanOrEqual(3);
       expect(ratios.seal, `seal contrast in ${colorScheme}`).toBeGreaterThanOrEqual(3);
       expect(ratios.manageBilling, `Manage billing contrast in ${colorScheme}`).toBeGreaterThanOrEqual(4.5);
+   });
+
+   test(`the avatar trigger keyboard focus ring reads at 3:1 or better in ${colorScheme}`, async ({ page, request }) => {
+      await activeAnnual(request);
+      await page.emulateMedia({ colorScheme });
+      await page.goto("/");
+      const trigger = page.getByRole("button", { name: "Account menu, Premium member" });
+      await expect(trigger).toBeVisible();
+      // Real keyboard input is the only reliable way to engage focus-visible modality: tab forward
+      // through the header until the trigger holds focus (bounded; it is a few stops in).
+      let focused = false;
+      for (let press = 0; press < 25 && !focused; press += 1) {
+         await page.keyboard.press("Tab");
+         focused = await trigger.evaluate((el) => document.activeElement === el);
+      }
+      expect(focused, "the avatar trigger is reachable by keyboard tabbing").toBe(true);
+      // transition-all animates the ring in: measuring mid-interpolation reads empty layers, so wait
+      // until an opaque layer with real spread is present before reading colours.
+      await expect
+         .poll(async () =>
+            trigger.evaluate((el) => {
+               const shadow = getComputedStyle(el).boxShadow;
+               return shadow.split(/,(?![^(]*\))/).some((layer) => {
+                  const color = layer.match(/rgba?\(([^)]*)\)/);
+                  const spread = layer.match(/([\d.]+)px\s*$/);
+                  if (!color || !spread || Number(spread[1]) <= 0) return false;
+                  const parts = color[1].split(",");
+                  const alpha = parts.length > 3 ? Number(parts[3]) : 1;
+                  return alpha > 0.5;
+               });
+            }),
+         )
+         .toBe(true);
+      const measurement = await page.evaluate(() => {
+         const luminance = (rgb: number[]): number => {
+            const channel = rgb.map((v) => {
+               const c = v / 255;
+               return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+            });
+            return 0.2126 * channel[0] + 0.7152 * channel[1] + 0.0722 * channel[2];
+         };
+         const parse = (color: string): number[] => color.match(/[\d.]+/g)!.map(Number);
+         const effectiveBackground = (el: Element): number[] => {
+            let node: Element | null = el;
+            while (node) {
+               const bg = parse(getComputedStyle(node).backgroundColor);
+               if (bg.length >= 3 && (bg[3] ?? 1) > 0.9) return bg.slice(0, 3);
+               node = node.parentElement;
+            }
+            return parse(getComputedStyle(document.body).backgroundColor).slice(0, 3);
+         };
+         const contrast = (fg: number[], bg: number[]): number => {
+            const [l1, l2] = [luminance(fg), luminance(bg)];
+            return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+         };
+         const button = document.querySelector<HTMLElement>("button[aria-label='Account menu, Premium member']")!;
+         const shadow = getComputedStyle(button).boxShadow;
+         // ring-offset composes layered shadows: the ring itself is the widest layer (largest spread radius);
+         // the narrower inner layer is the offset band in the background colour.
+         let widest: { spread: number; color: string } | null = null;
+         for (const layer of shadow.split(/,(?![^(]*\))/)) {
+            const colorMatch = layer.match(/rgba?\([^)]*\)/);
+            const spreadMatch = layer.match(/([\d.]+)px\s*(?:inset)?\s*$/);
+            if (!colorMatch || !spreadMatch) continue;
+            // Transparent empty-template layers are not a rendered ring: skip them.
+            if ((parse(colorMatch[0])[3] ?? 1) < 0.5) continue;
+            const spread = Number(spreadMatch[1]);
+            if (!widest || spread > widest.spread) widest = { spread, color: colorMatch[0] };
+         }
+         return {
+            shadow,
+            ratio: widest ? contrast(parse(widest.color).slice(0, 3), effectiveBackground(button)) : 0,
+         };
+      });
+      expect(measurement.shadow, `focus ring present in ${colorScheme}`).not.toBe("none");
+      expect(measurement.ratio, `focus ring contrast in ${colorScheme}; shadow: ${measurement.shadow}`).toBeGreaterThanOrEqual(3);
    });
 }
 

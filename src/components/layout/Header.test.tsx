@@ -89,6 +89,19 @@ describe("desktop shell", () => {
         expect(within(billing).getByText("Manage billing")).toBeInTheDocument();
         // No element in the menu carries the word "active".
         expect(menu.textContent).not.toMatch(/active/i);
+        // Design-owner polish: the star and chevron centre vertically on the two-line row.
+        expect(billing.className).toContain("items-center");
+        expect(billing.className).not.toContain("items-start");
+    });
+
+    it("shows a keyboard-only focus ring on the avatar trigger", async () => {
+        signedIn({ email: "a@b.c" });
+        render(<Header />);
+        const trigger = await within(banner()).findByRole("button", { name: "Account menu, Premium member" });
+        expect(trigger.className).toContain("focus-visible:ring-2");
+        expect(trigger.className).toContain("focus-visible:ring-foreground");
+        expect(trigger.className).toContain("focus-visible:ring-offset-2");
+        expect(trigger.className).toContain("focus-visible:ring-offset-background");
     });
 
     it("keeps the pricing upsell for a signed-in account the server says is free", async () => {
