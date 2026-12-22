@@ -95,4 +95,25 @@ describe("usePremiumEntitlement", () => {
       await waitFor(() => expect(result.current).toBe("free"));
       expect(mocks.getStatus).toHaveBeenCalledTimes(2);
    });
+
+   it("follows fresh server truth written after checkout confirmation instead of keeping the pre-purchase state", async () => {
+      // The shell hook mounts and resolves as free before the purchase; when CheckoutReturn confirms the payment
+      // it writes the cache, and the mounted shell must reflect the new entitlement rather than the stale read.
+      mocks.getStatus.mockResolvedValue({ status: "ok", data: { ...STATUS, premium: false } });
+      mocks.auth = { user: { email: "a@b.c" }, loading: false };
+      const { result } = renderHook(() => usePremiumEntitlement());
+      await waitFor(() => expect(result.current).toBe("free"));
+      writeEntitlementCache("a@b.c", true);
+      await waitFor(() => expect(result.current).toBe("premium"));
+   });
+
+   it("ignores a cache write keyed to a different account", async () => {
+      mocks.getStatus.mockResolvedValue({ status: "ok", data: { ...STATUS, premium: false } });
+      mocks.auth = { user: { email: "a@b.c" }, loading: false };
+      const { result } = renderHook(() => usePremiumEntitlement());
+      await waitFor(() => expect(result.current).toBe("free"));
+      writeEntitlementCache("other@x.y", true);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(result.current).toBe("free");
+   });
 });

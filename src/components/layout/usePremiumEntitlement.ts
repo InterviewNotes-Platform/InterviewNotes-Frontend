@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useBillingClient } from "@/lib/billing/useBillingClient";
-import { readEntitlementCache, writeEntitlementCache } from "@/lib/billing/entitlementCache";
+import { readEntitlementCache, subscribeEntitlementCache, writeEntitlementCache } from "@/lib/billing/entitlementCache";
 import type { BillingClient } from "@/lib/billing/client";
 
 export type PremiumEntitlement = "loading" | "signedOut" | "free" | "premium";
@@ -39,6 +39,16 @@ export function usePremiumEntitlement(injected?: BillingClient): PremiumEntitlem
          active = false;
       };
    }, [user, client, account]);
+
+   // Fresh server truth written after checkout confirmation or billing actions must reach an already-mounted
+   // shell: the resolved state otherwise keeps the pre-purchase presentation for the rest of the tab session.
+   useEffect(() => {
+      if (!account) return;
+      return subscribeEntitlementCache(() => {
+         const premium = readEntitlementCache(account);
+         if (premium !== null) setResolved({ account, premium });
+      });
+   }, [account]);
 
    if (!user) return "signedOut";
    if (resolved && resolved.account === account) return resolved.premium ? "premium" : "free";

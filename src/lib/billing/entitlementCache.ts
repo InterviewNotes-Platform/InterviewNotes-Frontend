@@ -16,8 +16,19 @@ export function readEntitlementCache(account: string): boolean | null {
    return entry.premium;
 }
 
+const listeners = new Set<() => void>();
+
+/** Subscribe to cache writes (checkout confirmation, billing actions). Returns the unsubscribe. */
+export function subscribeEntitlementCache(listener: () => void): () => void {
+   listeners.add(listener);
+   return () => {
+      listeners.delete(listener);
+   };
+}
+
 export function writeEntitlementCache(account: string, premium: boolean): void {
    entry = { account, premium, at: Date.now() };
+   listeners.forEach((listener) => listener());
 }
 
 export function clearEntitlementCache(): void {
