@@ -69,13 +69,23 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
    const caps = isRecord(payload.capabilities) ? payload.capabilities : {};
    const servedCapabilities = Object.fromEntries(CAPABILITY_KEYS.map((key) => [key, caps[key] === true])) as unknown as CapabilityFlags;
    const scene = validScene(payload.scene) ? payload.scene : undefined;
-   const requirement_map = Array.isArray(payload.requirement_map)
+   const isConcept = payload.kind === "concept_flow";
+   // requirement_map, section_focus, decisions, depth_notes and section_checks are absent from concept_flow
+   // (contract v0 §6.1); access/capabilities objects are absent from its source and practice_boundary is never
+   // learner-facing. A served concept_flow carrying any of them is malformed transport: force-disable each block
+   // so it can never turn on chrome v0 does not authorize (the same class as the keep_in_view blocker). depth_notes
+   // and section_checks are never parsed for either kind in v0, so nothing here can surface them.
+   const requirement_map = isConcept
+      ? undefined
+      : Array.isArray(payload.requirement_map)
       ? payload.requirement_map.flatMap((row) => {
            if (!isRecord(row) || typeof row.requirement_id !== "string" || !Array.isArray(row.component_ids) || typeof row.trace_note !== "string") return [];
            return [{ requirement_id: row.requirement_id, component_ids: row.component_ids.filter((id): id is string => typeof id === "string"), trace_note: row.trace_note, ...(typeof row.concept_ref === "string" ? { concept_ref: row.concept_ref } : {}) }];
         })
       : undefined;
-   const section_focus = isRecord(payload.section_focus)
+   const section_focus = isConcept
+      ? undefined
+      : isRecord(payload.section_focus)
       ? Object.fromEntries(
            Object.entries(payload.section_focus).flatMap(([key, value]) => {
               if (!isRecord(value) || !Array.isArray(value.component_ids) || typeof value.caption !== "string") return [];
@@ -138,7 +148,7 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
    const parameters = narrowParameters(payload.parameters, nodeIds);
    const parameter_outcomes = narrowOutcomes(payload.parameter_outcomes);
    const component_inspector = narrowInspector(payload.component_inspector, nodeIds, payload.kind === "concept_flow");
-   const decisions = narrowDecisions(payload.decisions, nodeIds);
+   const decisions = isConcept ? undefined : narrowDecisions(payload.decisions, nodeIds);
    const comparisons = narrowComparisons(payload.comparisons);
    // concept_flow serves no capabilities object (contract v0 §15): missing booleans must not read as denial —
    // feature availability is the presence of the corresponding narrowed data blocks. architecture_flow keeps

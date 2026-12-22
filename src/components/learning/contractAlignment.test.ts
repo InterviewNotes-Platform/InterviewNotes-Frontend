@@ -181,6 +181,33 @@ describe("contract-exact narrowing (D4 review cues)", () => {
       step_id: "st", title: "t", explanation: "e",
       active_node_ids: ["server"], active_edge_ids: [], focus_node_ids: ["server"], ...overrides,
    });
+   it("force-disables every architecture-only block for concept_flow (§6.1 absence list)", () => {
+      // requirement_map, section_focus, decisions, depth_notes and section_checks are absent from concept_flow
+      // (contract v0 §6.1); a served payload carrying them is malformed transport and must never turn on chrome.
+      const payload = flow({
+         requirement_map: [{ requirement_id: "FR-1", component_ids: ["server"], trace_note: "t" }],
+         section_focus: { high_level_design: { component_ids: ["server"], caption: "c" } },
+         decisions: [{ decision_id: "d1", title: "t", component_ids: ["server"], section_key: "high_level_design" }],
+         depth_notes: [{ note_id: "n1", section_key: "high_level_design", level: "intermediate_adds", text: "x" }],
+         section_checks: [{ check_id: "c1" }],
+      });
+      const [view] = architectureViews([payload]);
+      expect(view.requirement_map).toBeUndefined();
+      expect(view.section_focus).toBeUndefined();
+      expect(view.decisions).toBeUndefined();
+      expect(view.capabilities.requirement_highlighting).toBe(false);
+      expect(view.capabilities.decision_pins).toBe(false);
+      expect(view.capabilities.depth_notes).toBe(false);
+   });
+   it("architecture_flow still narrows the same blocks", () => {
+      const payload = { ...SERVED_R3,
+         requirement_map: [{ requirement_id: "FR-1", component_ids: ["alpha"], trace_note: "t" }],
+         decisions: [{ decision_id: "d1", title: "t", component_ids: ["alpha"], section_key: "high_level_design" }],
+      };
+      const [view] = architectureViews([payload]);
+      expect(view.requirement_map).toHaveLength(1);
+      expect(view.decisions).toHaveLength(1);
+   });
    it("derives keep_in_view false for concept_flow regardless of inspector rows", () => {
       const payload = flow({ component_inspector: [{ node_id: "server", responsibility: "r", scales_with: ["s"], failure_modes: ["f"] }] });
       expect(architectureViews([payload])[0].capabilities.keep_in_view).toBe(false);
