@@ -242,9 +242,17 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(screen.getByRole("button", { name: "Add an experience" }));
       expect(screen.getByRole("form", { name: "Add an experience" })).toBeInTheDocument();
 
+      // Let the form-open focus settle first: a real user cannot open the form and click delete within
+      // the two-frame focus window, and browsers move focus on click in a way jsdom does not model.
+      await vi.waitFor(() => expect(screen.getByRole("form", { name: "Add an experience" }).querySelector("input")).toHaveFocus());
+
       const card = screen.getByRole("listitem", { name: "Sample: Queue migration" });
-      await click(within(card).getByRole("button", { name: "Delete experience" }));
-      await click(within(card).getByRole("button", { name: "Delete" }));
+      const deleteLauncher = within(card).getByRole("button", { name: "Delete experience" });
+      deleteLauncher.focus();
+      await click(deleteLauncher);
+      const confirm = within(card).getByRole("button", { name: "Delete" });
+      confirm.focus();
+      await click(confirm);
 
       await vi.waitFor(() => expect(screen.getByRole("form", { name: "Add an experience" })).toHaveFocus());
    });

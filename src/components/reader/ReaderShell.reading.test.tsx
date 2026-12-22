@@ -152,7 +152,8 @@ describe("reading position", () => {
       const toc = screen.getByRole("navigation", { name: "On this page" });
       expect(within(toc).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["#one", "#two"]);
       expect(toc).toHaveTextContent("Reading position: chapter 1 of 2");
-      expect(screen.getByRole("img", { name: "Chapter 1 of 2" })).toBeInTheDocument();
+      // The phone bar shares the step bar's model (FE-3L R4): above the first heading no chapter is current.
+      expect(screen.getByRole("img", { name: "Before chapter 1 of 2" })).toBeInTheDocument();
       expect(toc.querySelector("progress, [role='progressbar']")).toBeNull();
    });
 

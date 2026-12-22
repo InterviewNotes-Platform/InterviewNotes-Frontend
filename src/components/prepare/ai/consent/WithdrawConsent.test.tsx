@@ -56,7 +56,9 @@ describe("Withdraw AI consent control", () => {
       expect(consent.requests.map(({ method, path }) => `${method} ${path}`)).toEqual(["GET ", "POST /withdraw"]);
       expect(consent.status("user-1-token")).toMatchObject({ accepted: false, withdrawn_at: expect.any(String) });
       expect(control()).toBeNull();
-      expect(document.activeElement).toBe(done);
+      // Focus moves to the status on a deferred frame after it renders; wait for it rather than
+      // depending on frame timing.
+      await waitFor(() => expect(document.activeElement).toBe(done));
    });
 
    it("sends one withdrawal for repeated clicks", async () => {
