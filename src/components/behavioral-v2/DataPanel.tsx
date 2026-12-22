@@ -28,6 +28,7 @@ export function DataPanel({ client, actions, source, importEnabled = false, refr
    const startEmptyButton = useRef<HTMLButtonElement>(null);
    const cancelResetButton = useRef<HTMLButtonElement>(null);
    const dataHeading = useRef<HTMLHeadingElement>(null);
+   const confirmInput = useRef<HTMLInputElement>(null);
    const journalNote = useId();
 
    const exportJson = async () => {
@@ -76,13 +77,16 @@ export function DataPanel({ client, actions, source, importEnabled = false, refr
                      if (r.status === "ok") {
                         clearAllAnswerDrafts();
                         setTyped("");
+                        // Submitted with Enter, focus is still inside the confirmation field whose job just
+                        // finished; release it explicitly so the completion move is not a steal out of editing.
+                        confirmInput.current?.blur();
                         focusSoon(() => dataHeading.current);
                      }
                   }}
                >
                   <h3 className="text-sm font-semibold">Delete everything</h3>
                   <Field label='Type "delete" to confirm' className="max-w-xs" description="Removes every experience, fact, story and mapping in this preview.">
-                     <Input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
+                     <Input ref={confirmInput} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
                   </Field>
                   <Button type="submit" size="sm" variant="destructive" disabled={actions.busy || typed !== "delete"}>
                      Delete all
