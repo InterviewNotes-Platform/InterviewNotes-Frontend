@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { AuthDisplayUser } from "@/hooks/use-auth";
-import { Menu } from "lucide-react";
+import { ChevronRight, Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ModeToggle } from "@/components/ui/mode-toggle";
 import {
@@ -17,6 +17,7 @@ import {
 import { inertPage } from "@/lib/inertPage";
 import { PREFETCH_PRIMARY, PREMIUM_HREF, primaryNav, TRACKS_ENTRY, type NavArea } from "@/lib/primary-navigation";
 import type { PremiumEntitlement } from "@/components/layout/usePremiumEntitlement";
+import { MemberAvatar } from "@/components/layout/AccountMenu";
 import { cn } from "@/lib/utils";
 
 interface MobileMenuProps {
@@ -86,17 +87,16 @@ export function MobileMenu({ active, user, loading, onSignOut, entitlement }: Mo
                     </ul>
                 </nav>
                 <div className="mt-auto border-t px-6 py-3">
-                    {entitlement === "premium" ? (
-                        <Link
-                            href="/account/billing"
-                            onClick={close}
-                            aria-label="Premium active — manage your billing"
-                            className="mb-1 flex min-h-11 items-center text-body font-semibold text-premium transition-micro hover:text-premium/80"
-                        >
-                            <span className="rounded-full bg-gold px-2.5 py-0.5 text-supporting font-semibold text-gold-foreground">Premium</span>
-                            <span className="ml-2 text-supporting font-normal text-muted-foreground">active</span>
+                    {entitlement === "premium" && user ? (
+                        <Link href="/account/billing" onClick={close} className="mb-1 flex min-h-14 items-center gap-3">
+                            <MemberAvatar user={user} premium />
+                            <span className="flex min-w-0 flex-col">
+                                <span className="text-body text-foreground">Premium membership</span>
+                                <span className="text-supporting text-muted-foreground">Manage billing</span>
+                            </span>
+                            <ChevronRight className="ml-auto shrink-0 text-muted-foreground" aria-hidden="true" />
                         </Link>
-                    ) : (
+                    ) : entitlement === "premium" ? null : (
                         <Link
                             href={PREMIUM_HREF}
                             onClick={close}

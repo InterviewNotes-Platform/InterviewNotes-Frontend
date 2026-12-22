@@ -51,17 +51,14 @@ export function Header() {
                 <div className="ml-auto flex shrink-0 items-center gap-4 lg:gap-2">
                     <SearchEntry />
                     <div className="hidden shrink-0 items-center gap-2 lg:flex">
-                        {entitlement === "premium" ? (
-                            <Button asChild className="h-8 bg-gold text-sm font-semibold text-gold-foreground hover:bg-gold-hover hover:text-gold-foreground">
-                                <Link href="/account/billing" prefetch={false} aria-label="Premium active — manage your billing">Premium</Link>
-                            </Button>
-                        ) : entitlement === "loading" ? null : (
+                        {// Members carry the mark on the avatar instead (approved option A): nothing renders in this slot.
+                        entitlement === "premium" || entitlement === "loading" ? null : (
                             <Button asChild variant="outline" className="h-8 border-gold/50 text-sm font-semibold text-premium hover:bg-gold/10 hover:text-premium">
                                 <Link href={PREMIUM_HREF} prefetch={false}>Premium</Link>
                             </Button>
                         )}
                         <ModeToggle />
-                        <AccountMenu user={user} loading={loading} onSignOut={handleSignOut} />
+                        <AccountMenu user={user} loading={loading} onSignOut={handleSignOut} premium={entitlement === "premium"} />
                     </div>
                     <MobileMenu active={active} user={user} loading={loading} onSignOut={handleSignOut} entitlement={entitlement} />
                 </div>

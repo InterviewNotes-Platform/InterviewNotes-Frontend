@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ChevronRight, Star } from "lucide-react";
 import type { AuthDisplayUser } from "@/hooks/use-auth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -13,11 +14,13 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { TRACKS_ENTRY } from "@/lib/primary-navigation";
+import { cn } from "@/lib/utils";
 
 interface AccountMenuProps {
     user: AuthDisplayUser | null;
     loading: boolean;
     onSignOut: () => void;
+    premium?: boolean;
 }
 
 // Derive initials from name or email
@@ -30,19 +33,52 @@ function initialsOf(user: AuthDisplayUser) {
         .toUpperCase() ?? user.email?.[0].toUpperCase() ?? "?";
 }
 
+/** The premium member mark: the premium-ink ring and star seal approved in option A. Existing tokens only. */
+export function MemberAvatar({ user, premium }: { user: AuthDisplayUser; premium?: boolean }) {
+    return (
+        <span className="relative inline-flex">
+            <Avatar className={cn("size-8", premium ? "border-2 border-premium" : "border")}>
+                <AvatarFallback className="bg-secondary text-supporting font-medium text-secondary-foreground">
+                    {initialsOf(user)}
+                </AvatarFallback>
+            </Avatar>
+            {premium ? (
+                <span className="absolute -right-1 -bottom-1 grid size-4 place-items-center rounded-full bg-premium ring-2 ring-background">
+                    <Star className="size-2.5 fill-background text-background" aria-hidden="true" />
+                </span>
+            ) : null}
+        </span>
+    );
+}
+
+/** The two-line premium billing row content shared by the account menu and the mobile drawer. */
+export function PremiumBillingRow() {
+    return (
+        <>
+            <Star className="size-3.5 shrink-0 fill-premium text-premium" aria-hidden="true" />
+            <span className="flex min-w-0 flex-col">
+                <span className="text-foreground">Premium membership</span>
+                <span className="text-supporting text-muted-foreground">Manage billing</span>
+            </span>
+            <ChevronRight className="ml-auto shrink-0 text-muted-foreground" aria-hidden="true" />
+        </>
+    );
+}
+
 /** The slot has a fixed size, so resolving auth never moves the controls beside it. */
-export function AccountMenu({ user, loading, onSignOut }: AccountMenuProps) {
+export function AccountMenu({ user, loading, onSignOut, premium }: AccountMenuProps) {
     return (
         <div className="flex h-9 w-20 items-center justify-end">
             {loading ? null : user ? (
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="rounded-full hover:bg-secondary" aria-label="Account menu">
-                            <Avatar className="size-8 border">
-                                <AvatarFallback className="bg-secondary text-supporting font-medium text-secondary-foreground">
-                                    {initialsOf(user)}
-                                </AvatarFallback>
-                            </Avatar>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            className="rounded-full hover:bg-secondary"
+                            aria-label={premium ? "Account menu, Premium member" : "Account menu"}
+                        >
+                            <MemberAvatar user={user} premium={premium} />
                         </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent className="w-56" align="end">
@@ -50,6 +86,16 @@ export function AccountMenu({ user, loading, onSignOut }: AccountMenuProps) {
                             {user.email}
                         </DropdownMenuLabel>
                         <DropdownMenuSeparator />
+                        {premium ? (
+                            <>
+                                <DropdownMenuItem asChild>
+                                    <Link href="/account/billing" className="items-start gap-2.5">
+                                        <PremiumBillingRow />
+                                    </Link>
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                            </>
+                        ) : null}
                         <DropdownMenuItem asChild>
                             <Link href={TRACKS_ENTRY}>Tracks</Link>
                         </DropdownMenuItem>

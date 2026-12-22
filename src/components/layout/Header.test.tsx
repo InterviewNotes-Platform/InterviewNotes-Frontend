@@ -65,13 +65,30 @@ describe("desktop shell", () => {
         expect(within(banner()).getByRole("button", { name: "Search the library" })).toHaveAttribute("aria-keyshortcuts", "Meta+K Control+K");
     });
 
-    it("shows the gold entitlement badge linking to billing for a premium member, and no purchase upsell", async () => {
+    it("marks a premium member on the avatar only: no header element, no upsell, no active wording", async () => {
         signedIn({ email: "a@b.c" });
         render(<Header />);
-        const badge = await within(banner()).findByRole("link", { name: "Premium active — manage your billing" });
-        expect(badge).toHaveAttribute("href", "/account/billing");
-        expect(badge.className).toContain("bg-gold");
+        const trigger = await within(banner()).findByRole("button", { name: "Account menu, Premium member" });
+        expect(trigger).toBeInTheDocument();
+        // Approved option A: nothing renders in the Premium slot for members — no link, no pill.
         expect(within(banner()).queryByRole("link", { name: "Premium" })).toBeNull();
+        expect(within(banner()).queryByRole("link", { name: /billing/i })).toBeNull();
+        // The word "active" must not appear anywhere, including aria text.
+        banner().querySelectorAll("[aria-label]").forEach((el) => expect(el.getAttribute("aria-label")).not.toMatch(/active/i));
+        expect(banner().textContent).not.toMatch(/active/i);
+    });
+
+    it("opens the account menu leading with the Premium membership billing row for a member", async () => {
+        signedIn({ email: "a@b.c" });
+        render(<Header />);
+        const trigger = await within(banner()).findByRole("button", { name: "Account menu, Premium member" });
+        fireEvent.keyDown(trigger, { key: "Enter" });
+        const menu = await screen.findByRole("menu");
+        const billing = within(menu).getByRole("menuitem", { name: /Premium membership/ });
+        expect(billing).toHaveAttribute("href", "/account/billing");
+        expect(within(billing).getByText("Manage billing")).toBeInTheDocument();
+        // No element in the menu carries the word "active".
+        expect(menu.textContent).not.toMatch(/active/i);
     });
 
     it("keeps the pricing upsell for a signed-in account the server says is free", async () => {
@@ -80,7 +97,7 @@ describe("desktop shell", () => {
         render(<Header />);
         await waitFor(() => expect(mocks.billingStatus).toHaveBeenCalled());
         expect(within(banner()).getByRole("link", { name: "Premium" })).toHaveAttribute("href", "/pricing");
-        expect(within(banner()).queryByRole("link", { name: "Premium active — manage your billing" })).toBeNull();
+        expect(within(banner()).queryByRole("button", { name: "Account menu, Premium member" })).toBeNull();
     });
 
     it("shows neither the upsell nor the badge while entitlement resolves", () => {
@@ -88,7 +105,7 @@ describe("desktop shell", () => {
         signedIn({ email: "a@b.c" });
         render(<Header />);
         expect(within(banner()).queryByRole("link", { name: "Premium" })).toBeNull();
-        expect(within(banner()).queryByRole("link", { name: "Premium active — manage your billing" })).toBeNull();
+        expect(within(banner()).queryByRole("button", { name: "Account menu, Premium member" })).toBeNull();
     });
 
     it("names every icon-only control", () => {
