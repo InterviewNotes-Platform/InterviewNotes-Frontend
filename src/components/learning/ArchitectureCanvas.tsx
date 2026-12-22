@@ -42,7 +42,7 @@ const stateClass: Record<SceneNodeState, string> = {
    normal: "",
    taking_traffic: "border-track-blue/60",
    overloaded: "border-destructive/70",
-   unavailable: "border-destructive/70 opacity-70",
+   unavailable: "border-destructive/70",
    recovering: "border-track-amber/70",
 };
 
@@ -171,13 +171,16 @@ export function ArchitectureCanvas({ scene, highlight, nodeStates, activeEdgeIds
                         const stateLabel = NODE_STATE_LABEL[state];
                         const dimmed = dimNode(node.node_id);
                         const interactive = Boolean(onSelectNode);
+                        // Nodes outside the current step never dim with opacity: the design review requires a
+                        // readable muted-text treatment on the plain border instead, so every label keeps its
+                        // full contrast in both themes.
                         const content = (
                            <>
-                              <span className="block text-supporting font-medium leading-snug text-foreground">{node.label}</span>
+                              <span className={`block text-supporting font-medium leading-snug ${dimmed ? "text-muted-foreground" : "text-foreground"}`}>{node.label}</span>
                               {stateLabel ? <span className="mt-0.5 block text-supporting text-muted-foreground">{stateLabel}</span> : null}
                            </>
                         );
-                        const tone = `relative rounded-md border border-border bg-background px-2 py-1.5 text-left transition-opacity duration-200 ${nodeTone(node.kind)} ${stateClass[state]} ${dimmed ? "opacity-25" : "opacity-100"} ${selectedNodeId === node.node_id ? "ring-2 ring-foreground/60" : ""}`;
+                        const tone = `relative rounded-md border border-border bg-background px-2 py-1.5 text-left ${nodeTone(node.kind)} ${dimmed ? "" : stateClass[state]} ${selectedNodeId === node.node_id ? "ring-2 ring-foreground/60" : ""}`;
                         return (
                            <div key={node.node_id} ref={(el) => { if (el) nodeRefs.current.set(node.node_id, el); }} className="min-w-0 sm:w-full">
                               {interactive ? (

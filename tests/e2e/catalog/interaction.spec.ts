@@ -88,6 +88,55 @@ for (const colorScheme of ["light", "dark"] as const) {
    }
 }
 
+for (const colorScheme of ["light", "dark"] as const) {
+   test.describe(`node-state contrast ${colorScheme}`, () => {
+      test.use({ colorScheme });
+
+      test("outside-step and unavailable node labels keep at least 4.5:1 contrast", async ({ page }) => {
+         await page.goto(route);
+         const card = page.locator("#architecture-card");
+         await expect(card).toBeVisible();
+         // Step forward once so most nodes fall outside the current step, then read computed colours in the page.
+         await page.getByRole("button", { name: "Next" }).click();
+         const ratios = await page.evaluate(() => {
+            const luminance = (rgb: number[]): number => {
+               const channel = rgb.map((v) => {
+                  const c = v / 255;
+                  return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+               });
+               return 0.2126 * channel[0] + 0.7152 * channel[1] + 0.0722 * channel[2];
+            };
+            const parse = (color: string): number[] => color.match(/[\d.]+/g)!.map(Number);
+            const effectiveBackground = (el: Element): number[] => {
+               let node: Element | null = el;
+               while (node) {
+                  const bg = parse(getComputedStyle(node).backgroundColor);
+                  if (bg.length >= 3 && (bg[3] ?? 1) > 0.9) return bg.slice(0, 3);
+                  node = node.parentElement;
+               }
+               return parse(getComputedStyle(document.body).backgroundColor).slice(0, 3);
+            };
+            const contrast = (fg: number[], bg: number[]): number => {
+               const [l1, l2] = [luminance(fg), luminance(bg)];
+               return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+            };
+            const out: { label: string; ratio: number; state: string }[] = [];
+            for (const button of document.querySelectorAll<HTMLElement>("#architecture-card button[id^=arch-node-]")) {
+               const span = button.querySelector("span");
+               if (!span) continue;
+               const fg = parse(getComputedStyle(span).color).slice(0, 3);
+               out.push({ label: span.textContent ?? "", ratio: contrast(fg, effectiveBackground(button)), state: getComputedStyle(span).color });
+            }
+            return out;
+         });
+         expect(ratios.length).toBeGreaterThan(2);
+         for (const { label, ratio } of ratios) {
+            expect(ratio, `${label} label contrast in ${colorScheme}`).toBeGreaterThanOrEqual(4.5);
+         }
+      });
+   });
+}
+
 test.describe("interaction renderer R2", () => {
    test("the walkthrough transport steps forward and back, names the step and exposes the full text", async ({ page }) => {
       await page.goto(route);

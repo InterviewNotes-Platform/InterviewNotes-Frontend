@@ -61,18 +61,23 @@ describe("canvas dimming with both overlays", () => {
       const { container } = render(
          <ArchitectureCanvas scene={SYNTHETIC_SCENE} highlight={{ nodeIds: ["alpha"] }} activeNodeIds={["beta", "gamma"]} activeEdgeIds={["beta-gamma"]} nodeStates={null} ariaLabel="synthetic scene" />,
       );
-      const tone = (label: string) => screen.getByText(label).closest("div[class*=opacity]")!.className;
-      expect(tone("Beta admission")).toContain("opacity-100");
-      expect(tone("Gamma store")).toContain("opacity-100");
-      // The lit component stays lit (the highlight control's report remains true), and nothing else is undimmed.
-      expect(tone("Alpha client")).toContain("opacity-100");
+      // The design review forbids opacity dimming on nodes: a participant reads full-strength and nothing ever
+      // carries an opacity class; de-emphasis is muted text on the plain border instead.
+      const tone = (label: string) => screen.getByText(label).closest("div.rounded-md")!.className;
+      const label = (name: string) => screen.getByText(name).className;
+      expect(tone("Beta admission")).not.toMatch(/opacity-/);
+      expect(label("Beta admission")).toContain("text-foreground");
+      expect(label("Gamma store")).toContain("text-foreground");
+      // The lit component stays lit (the highlight control's report remains true).
+      expect(label("Alpha client")).toContain("text-foreground");
       void container;
    });
 
-   it("without a step active, a highlight still dims non-lit components", () => {
+   it("without a step active, a highlight still de-emphasizes non-lit components without opacity", () => {
       render(<ArchitectureCanvas scene={SYNTHETIC_SCENE} highlight={{ nodeIds: ["alpha"] }} ariaLabel="synthetic scene" />);
-      expect(screen.getByText("Beta admission").closest("div[class*=opacity]")!.className).toContain("opacity-25");
-      expect(screen.getByText("Alpha client").closest("div[class*=opacity]")!.className).toContain("opacity-100");
+      expect(screen.getByText("Beta admission").closest("div.rounded-md")!.className).not.toMatch(/opacity-/);
+      expect(screen.getByText("Beta admission").className).toContain("text-muted-foreground");
+      expect(screen.getByText("Alpha client").className).toContain("text-foreground");
    });
 });
 
