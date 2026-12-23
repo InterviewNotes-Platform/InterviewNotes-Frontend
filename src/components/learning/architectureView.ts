@@ -114,16 +114,28 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
    // drops (first occurrence wins deterministically in authored array order).
    const seenScenarioIds = new Set<string>();
    const seenStepIds = new Set<string>();
+   // A recovery scenario follows the drill it answers (contract v0 §6.1) — a drill the reader can actually
+   // render: only drills that themselves survive narrowing count, tracked in authored order as scenarios narrow.
+   const survivingDrillIds = new Set<string>();
    const scenarios = Array.isArray(payload.scenarios)
-      ? payload.scenarios.flatMap((scenario) => {
+      ? payload.scenarios.flatMap((scenario, scenarioIndex) => {
            if (!isRecord(scenario) || typeof scenario.scenario_id !== "string" || typeof scenario.title !== "string" || typeof scenario.purpose !== "string") return [];
            if (seenScenarioIds.has(scenario.scenario_id)) return [];
            seenScenarioIds.add(scenario.scenario_id);
-           if (scenario.kind !== "normal_flow" && scenario.kind !== "failure_drill") return [];
+           if (scenario.kind !== "normal_flow" && scenario.kind !== "failure_drill" && scenario.kind !== "recovery") return [];
+           // contract v0 §8 allows the recovery kind only for concept_flow; in architecture_flow it is
+           // malformed transport and the scenario drops.
+           if (scenario.kind === "recovery" && !isConcept) return [];
            // failure_drill carries exactly one failure_or_recovery plain-text field and normal_flow omits it
            // (contract v0 §8); a violation is malformed transport, so the scenario drops.
            if (scenario.kind === "failure_drill" && !(typeof scenario.failure_or_recovery === "string" && scenario.failure_or_recovery.trim().length > 0)) return [];
            if (scenario.kind === "normal_flow" && scenario.failure_or_recovery !== undefined) return [];
+           // A recovery scenario follows the drill it answers and is titled "Recovery: …" (contract v0 §6.1);
+           // a violation is malformed transport, so the scenario drops.
+           if (scenario.kind === "recovery") {
+              if (typeof scenario.title !== "string" || !scenario.title.startsWith("Recovery: ")) return [];
+              if (!survivingDrillIds.size) return [];
+           }
            if (!Array.isArray(scenario.steps) || scenario.steps.length < 1) return [];
            const steps = scenario.steps.flatMap((step) => {
               if (!isRecord(step) || typeof step.step_id !== "string" || typeof step.title !== "string" || typeof step.explanation !== "string") return [];
@@ -143,16 +155,37 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
               const node_states = isRecord(step.node_states)
                  ? (Object.fromEntries(Object.entries(step.node_states).filter(([id, value]) => nodeIds.has(id) && nodeStateValues.has(value as string))) as Record<string, import("./sceneTypes").SceneNodeState>)
                  : undefined;
-              // contract v0 §6.1 requires authored state_labels for every non-normal concept state, and this
-              // slice cannot yet render those labels: rather than render the abnormal state without its
-              // authored meaning, the contract-safe fallback drops the scenario (D2 reading, specs#217).
-              if (isConcept && node_states && Object.values(node_states).some((value) => value !== "normal")) return [];
-              return [{ step_id: step.step_id, title: step.title, explanation: step.explanation, active_node_ids: activeNodes, active_edge_ids: activeEdges, ...(node_states ? { node_states } : {}), focus_node_ids: focusNodes }];
+              // concept_flow failure labels are authored text of at most three words per node (contract v0 §6.1);
+              // anything longer or naming a non-node is not a label the design reviewed, so it drops out.
+              const state_labels = isRecord(step.state_labels)
+                 ? (Object.fromEntries(
+                      Object.entries(step.state_labels).filter(([id, value]) => nodeIds.has(id) && typeof value === "string" && value.trim().split(/\s+/).length <= 3 && value.trim().length > 0),
+                   ) as Record<string, string>)
+                 : undefined;
+              // FE-3L failure labels are authored text: for a concept_flow step, every node whose state is not
+              // normal must carry an authored label of at most three words (contract v0 §6.1). A step missing one
+              // is malformed transport — the fixed state vocabulary is the architecture_flow design and must not
+              // substitute for authored words — so the step drops and takes its scenario with it.
+              if (isConcept && node_states) {
+                 const unlabeled = Object.entries(node_states).some(([id, state]) => state !== "normal" && !state_labels?.[id]);
+                 if (unlabeled) return [];
+              }
+              return [{
+                 step_id: step.step_id,
+                 title: step.title,
+                 explanation: step.explanation,
+                 active_node_ids: activeNodes,
+                 active_edge_ids: activeEdges,
+                 ...(node_states ? { node_states } : {}),
+                 ...(state_labels && Object.keys(state_labels).length ? { state_labels } : {}),
+                 focus_node_ids: focusNodes,
+              }];
            });
            if (steps.length !== scenario.steps.length) return [];
+           if (scenario.kind === "failure_drill") survivingDrillIds.add(scenario.scenario_id);
            return [{
               scenario_id: scenario.scenario_id,
-              kind: scenario.kind as "normal_flow" | "failure_drill",
+              kind: scenario.kind as "normal_flow" | "failure_drill" | "recovery",
               title: scenario.title,
               purpose: scenario.purpose,
               ...(scenario.kind === "failure_drill" && typeof scenario.failure_or_recovery === "string" ? { failure_or_recovery: scenario.failure_or_recovery } : {}),

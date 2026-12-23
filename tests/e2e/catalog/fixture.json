@@ -2821,6 +2821,42 @@
                                 ]
                             }
                         ]
+                    },
+                    {
+                        "scenario_id": "scenario-jam",
+                        "kind": "failure_drill",
+                        "title": "the loop jams",
+                        "purpose": "Show the synthetic failure.",
+                        "failure_or_recovery": "The synthetic server can stop answering.",
+                        "steps": [
+                            {
+                                "step_id": "step-jam",
+                                "title": "The server jams",
+                                "explanation": "The synthetic server stops answering.",
+                                "active_node_ids": ["server"],
+                                "active_edge_ids": [],
+                                "focus_node_ids": ["server"],
+                                "node_states": { "server": "overloaded" },
+                                "state_labels": { "server": "jammed solid" }
+                            }
+                        ]
+                    },
+                    {
+                        "scenario_id": "scenario-recovery",
+                        "kind": "recovery",
+                        "title": "Recovery: the loop clears",
+                        "purpose": "Show the synthetic recovery.",
+                        "steps": [
+                            {
+                                "step_id": "step-clear",
+                                "title": "The jam clears",
+                                "explanation": "The synthetic server answers again.",
+                                "active_node_ids": ["server"],
+                                "active_edge_ids": [],
+                                "focus_node_ids": ["server"],
+                                "node_states": { "server": "normal" }
+                            }
+                        ]
                     }
                 ],
                 "component_inspector": [
@@ -2849,7 +2885,19 @@
                         "step_id": "step-answer",
                         "title": "The server answers",
                         "body": "The synthetic server replies."
-                    }
+                    },
+                            {
+                                "scenario_id": "scenario-jam",
+                                "step_id": "step-jam",
+                                "title": "The server jams",
+                                "body": "The synthetic server stops answering."
+                            },
+                            {
+                                "scenario_id": "scenario-recovery",
+                                "step_id": "step-clear",
+                                "title": "The jam clears",
+                                "body": "The synthetic server answers again."
+                            }
                 ]
             }
         }

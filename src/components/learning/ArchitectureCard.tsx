@@ -81,9 +81,25 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
       ? scenario!.steps.slice(0, walkthrough.stepIndex + 1).reduce<Record<string, import("./sceneTypes").SceneNodeState>>((accumulated, current) => ({ ...accumulated, ...(current.node_states ?? {}) }), {})
       : null;
    const textRows = scenario ? (view.text_equivalent ?? []).filter((row) => row.scenario_id === scenario.scenario_id) : [];
+   // concept_flow authored state_labels are the visible state text (contract v0 §6.1, FE-3L C3): the latest
+   // step up to the position that labels the node wins. The map feeds both the on-node state word and the
+   // text equivalent; unlabeled states keep the shared vocabulary. architecture_flow never carries labels.
+   const authoredStateLabels = nodeStates
+      ? Object.fromEntries(
+           Object.entries(nodeStates).flatMap(([nodeId, state]) => {
+              if (state === "normal") return [];
+              const authored = scenario
+                 ?.steps.slice(0, walkthrough.stepIndex + 1)
+                 .reverse()
+                 .find((candidate) => candidate.state_labels?.[nodeId])?.state_labels?.[nodeId];
+              return authored ? [[nodeId, authored]] : [];
+           }),
+        )
+      : null;
    const stateLabels = nodeStates
       ? Object.entries(nodeStates).flatMap(([nodeId, state]) => {
-           const label = NODE_STATE_LABEL[state];
+           if (state === "normal") return [];
+           const label = authoredStateLabels?.[nodeId] ?? NODE_STATE_LABEL[state];
            const node = view.scene?.nodes.find((candidate) => candidate.node_id === nodeId);
            return label && node ? [`${node.label}: ${label}`] : [];
         })
@@ -183,6 +199,7 @@ export function ArchitectureCard({ view }: { view: ArchitectureInteractionView }
             selectedNodeId={inspectorNodeId}
             decisionPins={decisionPins}
             parameterBadges={parameterBadges}
+            authoredStateLabels={authoredStateLabels}
             idPrefix={cardHtmlId(view)}
             ariaLabel={sceneTextDescription(view.scene)}
             className="mt-2"

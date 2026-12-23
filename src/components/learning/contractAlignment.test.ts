@@ -173,6 +173,192 @@ describe("concept_flow scene layout narrowing (contract v0 §6.1)", () => {
       expect(view.component_inspector![0].interfaces).toEqual(["i"]);
       expect(view.component_inspector![0].scales_with).toBeUndefined();
    });
+   it("accepts recovery scenarios and per-step authored state_labels of at most three words", () => {
+      const withRecovery = {
+         ...CONCEPT_FLOW,
+         scenarios: [
+            {
+               scenario_id: "drill",
+               kind: "failure_drill",
+               title: "The loop jams",
+               purpose: "Show the failure.",
+               failure_or_recovery: "The loop jams solid.",
+               steps: [
+                  {
+                     step_id: "jam",
+                     title: "The loop jams",
+                     explanation: "Everything jams.",
+                     active_node_ids: ["server"],
+                     active_edge_ids: [],
+                     focus_node_ids: ["server"],
+                     node_states: { server: "overloaded" },
+                     state_labels: { server: "jammed solid" },
+                  },
+               ],
+            },
+            {
+               scenario_id: "rec",
+               kind: "recovery",
+               title: "Recovery: the loop clears",
+               purpose: "Show the recovery.",
+               steps: [{ step_id: "clear", title: "It clears", explanation: "The jam clears.", active_node_ids: ["server"], active_edge_ids: [], focus_node_ids: ["server"] }],
+            },
+         ],
+         text_equivalent: [
+            { scenario_id: "drill", step_id: "jam", title: "The loop jams", body: "Everything jams." },
+            { scenario_id: "rec", step_id: "clear", title: "It clears", body: "The jam clears." },
+         ],
+      };
+      const [view] = architectureViews([withRecovery]);
+      expect(view.scenarios).toHaveLength(2);
+      expect(view.scenarios![1].kind).toBe("recovery");
+      expect(view.scenarios![0].steps[0].state_labels).toEqual({ server: "jammed solid" });
+   });
+   it("drops a concept_flow step whose non-normal state lacks an authored label (§6.1)", () => {
+      // FE-3L failure labels are authored text: every node whose step state is not normal carries a
+      // state_labels entry of at most three words. A step missing one is malformed transport — the
+      // fixed vocabulary is the architecture_flow design and must not substitute for authored words.
+      const payload = {
+         ...CONCEPT_FLOW,
+         scenarios: [
+            {
+               scenario_id: "s1",
+               kind: "failure_drill",
+               title: "t",
+               purpose: "p",
+               failure_or_recovery: "The server jams.",
+               steps: [
+                  {
+                     step_id: "st",
+                     title: "t",
+                     explanation: "e",
+                     active_node_ids: ["server"],
+                     active_edge_ids: [],
+                     focus_node_ids: ["server"],
+                     node_states: { server: "overloaded" },
+                  },
+               ],
+            },
+         ],
+         text_equivalent: [{ scenario_id: "s1", step_id: "st", title: "t", body: "b" }],
+      };
+      expect(architectureViews([payload])[0].capabilities.walkthrough).toBe(false);
+   });
+   it("drops a recovery scenario whose only preceding drill does not survive narrowing (§6.1)", () => {
+      // The recovery answers a drill the reader can actually render: a drill that drops out of the narrowing
+      // (here: an empty canonical step explanation) leaves the recovery nothing to follow, so it drops too —
+      // the drill's mere presence in the raw payload is not enough.
+      const brokenDrill = {
+         scenario_id: "drill",
+         kind: "failure_drill",
+         title: "The loop jams",
+         purpose: "p",
+         failure_or_recovery: "The loop jams solid.",
+         steps: [{ step_id: "jam", title: "t", explanation: "  ", active_node_ids: ["client"], active_edge_ids: [], focus_node_ids: ["client"] }],
+      };
+      const rec = {
+         scenario_id: "rec",
+         kind: "recovery",
+         title: "Recovery: the loop clears",
+         purpose: "p",
+         steps: [{ step_id: "clear", title: "t", explanation: "e", active_node_ids: ["client"], active_edge_ids: [], focus_node_ids: ["client"] }],
+      };
+      const text = [
+         { scenario_id: "drill", step_id: "jam", title: "t", body: "b" },
+         { scenario_id: "rec", step_id: "clear", title: "t", body: "b" },
+      ];
+      const payload = { ...CONCEPT_FLOW, scenarios: [brokenDrill, rec], text_equivalent: text };
+      expect(architectureViews([payload])[0].scenarios?.some((sc) => sc.kind === "recovery")).toBeFalsy();
+      // control: a surviving drill before it keeps the recovery renderable.
+      const goodDrill = { ...brokenDrill, steps: [{ ...brokenDrill.steps[0], explanation: "e" }] };
+      const control = { ...CONCEPT_FLOW, scenarios: [goodDrill, rec], text_equivalent: text };
+      expect(architectureViews([control])[0].scenarios?.some((sc) => sc.kind === "recovery")).toBe(true);
+   });
+   it("never accepts a recovery scenario in architecture_flow, where §8 allows the kind only for concept_flow", () => {
+      // architecture_flow scenarios are normal_flow or failure_drill only; a recovery kind there is malformed
+      // transport and drops rather than render under a concept-only contract shape.
+      // The scenario shapes are otherwise valid for each kind's own graph, so only the kind gate can drop them.
+      const drillOn = (node: string) => ({
+         scenario_id: "drill",
+         kind: "failure_drill",
+         title: "The boundary fails",
+         purpose: "p",
+         failure_or_recovery: "The boundary fails.",
+         steps: [{ step_id: "jam", title: "t", explanation: "e", active_node_ids: [node], active_edge_ids: [], focus_node_ids: [node] }],
+      });
+      const recOn = (node: string) => ({
+         scenario_id: "rec",
+         kind: "recovery",
+         title: "Recovery: the boundary restores",
+         purpose: "p",
+         steps: [{ step_id: "clear", title: "t", explanation: "e", active_node_ids: [node], active_edge_ids: [], focus_node_ids: [node] }],
+      });
+      const text = [
+         { scenario_id: "drill", step_id: "jam", title: "t", body: "b" },
+         { scenario_id: "rec", step_id: "clear", title: "t", body: "b" },
+      ];
+      const arch = { ...SERVED_R3, scenarios: [drillOn("beta"), recOn("beta")], text_equivalent: text };
+      const archView = architectureViews([arch])[0];
+      expect(archView.scenarios?.some((sc) => sc.kind === "recovery")).toBeFalsy();
+      // the valid drill still renders in architecture_flow — only the concept-only kind drops.
+      expect(archView.scenarios?.some((sc) => sc.kind === "failure_drill")).toBe(true);
+      // and the concept_flow positive control keeps accepting it.
+      const concept = { ...CONCEPT_FLOW, scenarios: [drillOn("client"), recOn("client")], text_equivalent: text };
+      expect(architectureViews([concept])[0].scenarios?.some((sc) => sc.kind === "recovery")).toBe(true);
+   });
+   it("drops a recovery scenario not titled Recovery: or not following a drill (§6.1)", () => {
+      const drill = {
+         scenario_id: "drill",
+         kind: "failure_drill",
+         title: "The loop jams",
+         purpose: "p",
+         failure_or_recovery: "The loop jams solid.",
+         steps: [{ step_id: "jam", title: "t", explanation: "e", active_node_ids: ["server"], active_edge_ids: [], focus_node_ids: ["server"] }],
+      };
+      const rec = (title: string) => ({
+         scenario_id: "rec",
+         kind: "recovery",
+         title,
+         purpose: "p",
+         steps: [{ step_id: "clear", title: "t", explanation: "e", active_node_ids: ["server"], active_edge_ids: [], focus_node_ids: ["server"] }],
+      });
+      const text = [
+         { scenario_id: "drill", step_id: "jam", title: "t", body: "b" },
+         { scenario_id: "rec", step_id: "clear", title: "t", body: "b" },
+      ];
+      const badTitle = { ...CONCEPT_FLOW, scenarios: [drill, rec("The loop clears")], text_equivalent: text };
+      expect(architectureViews([badTitle])[0].scenarios?.some((sc) => sc.kind === "recovery")).toBeFalsy();
+      const noDrill = { ...CONCEPT_FLOW, scenarios: [rec("Recovery: the loop clears")], text_equivalent: [{ scenario_id: "rec", step_id: "clear", title: "t", body: "b" }] };
+      expect(architectureViews([noDrill])[0].scenarios).toBeUndefined();
+      const good = { ...CONCEPT_FLOW, scenarios: [drill, rec("Recovery: the loop clears")], text_equivalent: text };
+      expect(architectureViews([good])[0].scenarios).toHaveLength(2);
+   });
+   it("drops authored labels beyond three words or naming unknown nodes", () => {
+      const payload = {
+         ...CONCEPT_FLOW,
+         scenarios: [
+            {
+               scenario_id: "s1",
+               kind: "normal_flow",
+               title: "t",
+               purpose: "p",
+               steps: [
+                  {
+                     step_id: "st",
+                     title: "t",
+                     explanation: "e",
+                     active_node_ids: ["server"],
+                     active_edge_ids: [],
+                     focus_node_ids: ["server"],
+                     state_labels: { server: "this label is far too long", ghost: "boo" },
+                  },
+               ],
+            },
+         ],
+         text_equivalent: [{ scenario_id: "s1", step_id: "st", title: "t", body: "b" }],
+      };
+      expect(architectureViews([payload])[0].scenarios?.[0].steps[0].state_labels).toBeUndefined();
+   });
 });
 
 describe("contract-exact narrowing (D4 review cues)", () => {
@@ -329,7 +515,7 @@ describe("contract-exact narrowing (D4 review cues)", () => {
       const siblings = flow({ scenarios: [
             { scenario_id: "s1", kind: "normal_flow", title: "t", purpose: "p", steps: [step({})] },
             { scenario_id: "s2", kind: "failure_drill", title: "t2", purpose: "p2", failure_or_recovery: "the boundary fails",
-              steps: [step({ step_id: "st2", node_states: { server: "unavailable" }, state_labels: { server: "is down" } })] },
+              steps: [step({ step_id: "st2", node_states: { server: "unavailable" } })] },
          ],
          text_equivalent: [
             { scenario_id: "s1", step_id: "st", title: "t", body: "b" },
@@ -344,13 +530,24 @@ describe("contract-exact narrowing (D4 review cues)", () => {
       const mismatched = flow({ scenarios: [
             { scenario_id: "s1", kind: "normal_flow", title: "t", purpose: "p", steps: [step({})] },
             { scenario_id: "s2", kind: "failure_drill", title: "t2", purpose: "p2", failure_or_recovery: "the boundary fails",
-              steps: [step({ step_id: "st2", node_states: { server: "unavailable" }, state_labels: { server: "is down" } })] },
+              steps: [step({ step_id: "st2", node_states: { server: "unavailable" } })] },
          ],
          text_equivalent: [
             { scenario_id: "s1", step_id: "st", title: "wrong", body: "b" },
             { scenario_id: "s2", step_id: "st2", title: "t", body: "b2" },
          ] });
       expect(architectureViews([mismatched])[0].capabilities.walkthrough).toBe(false);
+      // in this slice the drill carrying authored labels renders: both siblings survive.
+      const labeled = flow({ scenarios: [
+            { scenario_id: "s1", kind: "normal_flow", title: "t", purpose: "p", steps: [step({})] },
+            { scenario_id: "s2", kind: "failure_drill", title: "t2", purpose: "p2", failure_or_recovery: "the boundary fails",
+              steps: [step({ step_id: "st2", node_states: { server: "unavailable" }, state_labels: { server: "is down" } })] },
+         ],
+         text_equivalent: [
+            { scenario_id: "s1", step_id: "st", title: "t", body: "b" },
+            { scenario_id: "s2", step_id: "st2", title: "t", body: "b2" },
+         ] });
+      expect(architectureViews([labeled])[0].scenarios).toHaveLength(2);
    });
    it("falls back statically when a text row names a scenario or step the artifact never serves (§8 artifact exactness)", () => {
       // A row pairing with nothing in the artifact breaks one-to-one at the artifact level: backend validation
