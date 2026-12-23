@@ -90,7 +90,7 @@ export function TrackSidebar({
             ))}
          </div>
          {href ? (
-            <PendingLink href={href} onClick={onNavigate} className={cn("inline-flex items-center gap-2 text-supporting font-medium text-[var(--primary-text)]", touch && "min-h-11")}>
+            <PendingLink href={href} onClick={onNavigate} className={cn("inline-flex min-h-11 items-center gap-2 text-supporting font-medium text-[var(--primary-text)]")}>
                Track overview
                <ArrowRight aria-hidden="true" className="size-4" />
             </PendingLink>
@@ -126,7 +126,7 @@ function SidebarGroup({ group, open, ...row }: RowProps & { group: OutlineGroup;
          <summary
             className={cn(
                "flex cursor-pointer list-none items-start gap-2 py-1.5 text-supporting [&::-webkit-details-marker]:hidden",
-               row.touch ? "min-h-11" : "min-h-9"
+               "min-h-11"
             )}
          >
             <span className="w-4 shrink-0 font-semibold text-muted-foreground">
@@ -163,7 +163,7 @@ function SidebarEntry({ entry, touch, onNavigate }: RowProps & { entry: OutlineE
          data-state={done ? "completed" : undefined}
          className={cn(
             "relative flex items-start gap-2 rounded-md border-l-2 py-1.5 pr-2 pl-2 text-supporting leading-snug transition-micro",
-            touch && "min-h-11 items-center",
+            "min-h-11 items-center",
             entry.current ? "border-primary bg-muted font-semibold text-foreground" : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground"
          )}
       >

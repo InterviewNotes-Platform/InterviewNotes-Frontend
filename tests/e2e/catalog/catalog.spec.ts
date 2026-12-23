@@ -246,6 +246,36 @@ test.describe("Track navigation", () => {
       return undefined;
    };
 
+   test("track contents rows and entry links meet the 44 px target at desktop and phone widths", async ({ page }) => {
+      // The Track-contents sidebar rows and the shared entry rows are the FE-3 target-size surfaces.
+      const first = item(HOME.modules[0].items[0]);
+      for (const width of [1440, 390]) {
+         await page.setViewportSize({ width, height: 900 });
+         await page.goto(canonical(first.id));
+         // Below lg the same rows live in the Track-contents drawer; open it first.
+         const trigger = page.getByRole("button", { name: "Track contents" });
+         if (await trigger.isVisible()) await trigger.click();
+         const sidebar = page.getByRole("navigation", { name: "Track contents" }).first();
+         await expect(sidebar).toBeVisible();
+         // Module rows are disclosures: open them so their step links render before measuring.
+         for (const summary of await sidebar.locator("summary").all()) await summary.click();
+         // Rows only: the track title is inline heading text, exempt like breadcrumb links.
+         const sidebarLinks = sidebar.getByRole("listitem").getByRole("link");
+         const sidebarCount = await sidebarLinks.count();
+         expect(sidebarCount).toBeGreaterThan(0);
+         for (let index = 0; index < sidebarCount; index += 1) {
+            const box = await sidebarLinks.nth(index).boundingBox();
+            expect(box, `sidebar link ${index} at ${width}px`).toBeTruthy();
+            expect(box!.height, `sidebar link ${index} at ${width}px`).toBeGreaterThanOrEqual(44);
+         }
+         for (const summary of await sidebar.locator("summary").all()) {
+            const box = await summary.boundingBox();
+            expect(box, `module row at ${width}px`).toBeTruthy();
+            expect(box!.height, `module row at ${width}px`).toBeGreaterThanOrEqual(44);
+         }
+      }
+   });
+
    test("the Track page renders the API outline in its order", async ({ page }) => {
       await page.goto(canonical(HOME.id));
       const outline = page.getByRole("navigation", { name: `${HOME.title} outline` });
