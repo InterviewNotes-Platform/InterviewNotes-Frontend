@@ -9,6 +9,7 @@ import type { BillingStatus, PlanKey } from "@/lib/billing/types";
 import { useBillingClient } from "@/lib/billing/useBillingClient";
 import { PLANS } from "@/lib/pricing";
 import { TRACKS_ENTRY } from "@/lib/primary-navigation";
+import { LegalDisclosureSlot } from "@/components/legal/LegalDisclosureSlot";
 
 type View =
    | { kind: "idle" }
@@ -111,6 +112,8 @@ export function CheckoutPanel({ apiUrl, client: injected, navigate = defaultNavi
                offers the upgrades that stay available.
             </p>
          ) : null}
+         <LegalDisclosureSlot slot="checkout_annual_renewal" />
+         <LegalDisclosureSlot slot="checkout_purchase_consent" />
          <div role="status" aria-live="polite" className="text-body text-foreground empty:hidden">
             {messageFor(view, cancelled)}
          </div>
