@@ -134,7 +134,8 @@ export function createBillingClient(config: BillingClientConfig) {
          if (response.status === 503) return { status: "unavailable", cause: "upstream" };
          const retry = isRecord(json) ? json.retry_after_seconds : null;
          const required: CheckoutIntent | undefined = isRecord(json) && (json.required === "purchase" || json.required === "upgrade" || json.required === "renewal") ? json.required : undefined;
-         const refusal = { status: "refused" as const, code, ...(required ? { required } : {}) };
+         const current = isRecord(json) && PLAN_VALUES.includes(json.current as string) ? (json.current as "manual" | PlanKey) : undefined;
+         const refusal = { status: "refused" as const, code, ...(required ? { required } : {}), ...(current ? { current } : {}) };
          return typeof retry === "number" && Number.isInteger(retry) && retry >= 1
             ? { ...refusal, retryAfterSeconds: retry }
             : refusal;

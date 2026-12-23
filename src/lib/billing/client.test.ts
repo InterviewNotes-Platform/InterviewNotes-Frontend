@@ -50,7 +50,9 @@ describe("billing client", () => {
       const cases: [number, unknown, unknown][] = [
          [401, { code: "unauthenticated" }, { status: "unauthenticated" }],
          [403, { code: "billing_disabled" }, { status: "refused", code: "billing_disabled" }],
-         [409, { code: "already_entitled", current: "lifetime" }, { status: "refused", code: "already_entitled" }],
+         [409, { code: "already_entitled", current: "lifetime" }, { status: "refused", code: "already_entitled", current: "lifetime" }],
+         [409, { code: "already_entitled", current: "annual" }, { status: "refused", code: "already_entitled", current: "annual" }],
+         [409, { code: "already_entitled", current: "garbage" }, { status: "refused", code: "already_entitled" }],
          [409, { code: "subscription_active" }, { status: "refused", code: "subscription_active" }],
          [409, { code: "manual_grant_exists" }, { status: "refused", code: "manual_grant_exists" }],
          [409, { code: "payment_pending" }, { status: "refused", code: "payment_pending" }],

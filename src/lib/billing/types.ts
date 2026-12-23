@@ -55,5 +55,5 @@ export type BillingResult<T> =
    | { status: "ok"; data: T }
    | { status: "unauthenticated" }
    | { status: "notFound" }
-   | { status: "refused"; code: CheckoutRefusal; retryAfterSeconds?: number; required?: CheckoutIntent }
+   | { status: "refused"; code: CheckoutRefusal; retryAfterSeconds?: number; required?: CheckoutIntent; current?: "manual" | PlanKey }
    | { status: "unavailable"; cause: "timeout" | "transport" | "upstream" | "malformed" };
