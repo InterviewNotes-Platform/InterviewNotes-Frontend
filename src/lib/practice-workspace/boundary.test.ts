@@ -21,6 +21,7 @@ function walk(dir: string): string[] {
 
 const production = [
    ...walk(join(SRC, "lib/practice-workspace")),
+   ...walk(join(SRC, "lib/practice/pasteback")),
    ...walk(join(SRC, "components/practice-workspace")),
    ...walk(join(SRC, "lib/practice-graph")),
    ...walk(join(SRC, "components/practice-graph")),
@@ -58,6 +59,8 @@ describe("practice foundations", () => {
             "components/practice-workspace/PracticeEntry.tsx",
             "components/practice-workspace/PracticeGate.tsx",
             "components/practice-workspace/PracticeUnavailable.tsx",
+            "components/practice-workspace/PastebackCardLoader.tsx",
+            "components/practice-workspace/PastebackShowcase.tsx",
             "components/practice-workspace/PromptBlocks.tsx",
             "components/practice-workspace/SaveTrouble.tsx",
             "components/practice-workspace/StageEditor.tsx",
@@ -69,6 +72,11 @@ describe("practice foundations", () => {
             "components/practice-workspace/useAttemptWorkspace.ts",
             "components/practice-workspace/useStageGuide.ts",
             "lib/practice-flag.ts",
+            "lib/practice/pasteback/assemblePrompt.ts",
+            "lib/practice/pasteback/deriveLinks.ts",
+            "lib/practice/pasteback/parseEvaluation.ts",
+            "lib/practice/pasteback/pastebackEnabled.ts",
+            "lib/practice/pasteback/pastebackStorage.ts",
             "lib/practice-workspace/autosave.ts",
             "lib/practice-workspace/availability.ts",
             "lib/practice-workspace/aiRefusalCopy.ts",
@@ -114,6 +122,9 @@ describe("practice foundations", () => {
       const source = text(path).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ""); // comments may name what is forbidden
       for (const forbidden of ["localStorage", "sessionStorage", "document.cookie", "indexedDB", "cookies(", "useSearchParams", "window.location", "history.pushState", "history.replaceState", "dangerouslySetInnerHTML", "innerHTML"]) {
          if (name(path) === "lib/practice-workspace/aiResume.ts" && forbidden === "sessionStorage") continue;
+         // specs#444 (the approved paste-back format contract): the paste-back record is browser-local IndexedDB
+         // by design — it never leaves the browser — partitioned per learner and attempt inside pastebackStorage only.
+         if (name(path) === "lib/practice/pasteback/pastebackStorage.ts" && forbidden === "indexedDB") continue;
          expect(source, `${name(path)} uses ${forbidden}`).not.toContain(forbidden);
       }
       expect(source, `${name(path)} reads page searchParams`).not.toMatch(/[{,]\s*searchParams\b|searchParams\s*:\s*Promise/);
