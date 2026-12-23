@@ -498,4 +498,16 @@ describe("BillingStatusPanel", () => {
       fireEvent.click(screen.getByRole("button", { name: "View billing history" }));
       await waitFor(() => expect(getExport).toHaveBeenCalledTimes(2));
    });
+
+   it("paid Annual access without a live subscription shows the access end and no renewal claim", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
+      setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", active_until: "2027-11-10T09:30:00Z", renews: false }));
+      await waitFor(() => expect(heading()).toHaveTextContent("Billing"));
+      const accessLine = screen.getAllByText(/paid Annual access runs until/)[0];
+      expect(accessLine).toHaveTextContent("November 10, 2027");
+      expect(accessLine).toHaveTextContent("No active subscription renews it");
+      expect(screen.queryByText(/renews automatically/)).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Upgrade to 3-year" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Upgrade to Lifetime" })).toBeInTheDocument();
+   });
 });

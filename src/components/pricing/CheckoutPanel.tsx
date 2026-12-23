@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { CHECKOUT_COPY } from "@/lib/billing/copy";
 import type { BillingClient } from "@/lib/billing/client";
-import type { PlanKey } from "@/lib/billing/types";
+import type { BillingStatus, PlanKey } from "@/lib/billing/types";
 import { useBillingClient } from "@/lib/billing/useBillingClient";
 import { PLANS } from "@/lib/pricing";
 import { TRACKS_ENTRY } from "@/lib/primary-navigation";
@@ -14,7 +14,7 @@ type View =
    | { kind: "idle" }
    | { kind: "starting" }
    | { kind: "redirecting" }
-   | { kind: "failed"; reason: "signIn" | "disabled" | "entitled" | "subscription" | "manual" | "pending" | "disputed" | "transition" | "rateLimited" | "unavailable" | "ambiguous" | "invalid" | "notConfigured"; retryAfterSeconds?: number };
+   | { kind: "failed"; reason: "signIn" | "disabled" | "entitled" | "entitledAnnual" | "subscription" | "manual" | "pending" | "disputed" | "transition" | "rateLimited" | "unavailable" | "ambiguous" | "invalid" | "notConfigured"; retryAfterSeconds?: number };
 
 interface Props {
    apiUrl: string | null;
@@ -35,6 +35,18 @@ export function CheckoutPanel({ apiUrl, client: injected, navigate = defaultNavi
    const [dismissed, setDismissed] = useState(false);
    const cancelled = useSyncExternalStore(noSubscription, checkoutParam, () => null) === "cancelled" && !dismissed;
    const busy = useRef(false);
+   const [entitlement, setEntitlement] = useState<BillingStatus | null>(null);
+
+   useEffect(() => {
+      if (!client) return;
+      let active = true;
+      void client.getStatus().then((result) => {
+         if (active && result.status === "ok") setEntitlement(result.data);
+      });
+      return () => {
+         active = false;
+      };
+   }, [client]);
 
    useEffect(() => {
       // Returning with Back from the hosted page restores this page as it was left, so unlock it.
@@ -50,6 +62,7 @@ export function CheckoutPanel({ apiUrl, client: injected, navigate = defaultNavi
 
    async function start(plan: PlanKey) {
       if (busy.current) return;
+      if (plan === "annual" && annualRunning) return;
       busy.current = true;
       setDismissed(true);
       if (!client) {
@@ -67,6 +80,7 @@ export function CheckoutPanel({ apiUrl, client: injected, navigate = defaultNavi
    }
 
    const locked = view.kind === "starting" || view.kind === "redirecting";
+   const annualRunning = entitlement?.premium === true && entitlement.plan === "annual";
    return (
       <section aria-labelledby="checkout-heading" data-purchase-entry="on" className="flex flex-col gap-4 rounded-lg border border-border bg-surface px-5 py-5">
          <div>
@@ -78,8 +92,8 @@ export function CheckoutPanel({ apiUrl, client: injected, navigate = defaultNavi
                <li key={plan.key}>
                   <Button
                      type="button"
-                     aria-disabled={locked}
-                     onClick={() => (locked ? undefined : void start(plan.key))}
+                     aria-disabled={locked || (plan.key === "annual" && annualRunning)}
+                     onClick={() => (locked || (plan.key === "annual" && annualRunning) ? undefined : void start(plan.key))}
                      className="min-h-11 w-full whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                   >
                      Buy {plan.name}, {plan.amount} {plan.unit}
@@ -87,6 +101,15 @@ export function CheckoutPanel({ apiUrl, client: injected, navigate = defaultNavi
                </li>
             ))}
          </ul>
+         {annualRunning ? (
+            <p className="m-0 text-supporting text-muted-foreground">
+               Your paid Annual access already runs on this account, so a second Annual purchase is blocked.{" "}
+               <Link href="/account/billing" className="font-medium text-foreground underline underline-offset-4">
+                  Account Billing
+               </Link>{" "}
+               offers the upgrades that stay available.
+            </p>
+         ) : null}
          <div role="status" aria-live="polite" className="text-body text-foreground empty:hidden">
             {messageFor(view, cancelled)}
          </div>
@@ -100,7 +123,7 @@ function reasonOf(result: Awaited<ReturnType<BillingClient["startCheckout"]>>): 
       case "unauthenticated":
          return "signIn";
       case "refused":
-         return result.code === "billing_disabled" ? "disabled" : result.code === "already_entitled" ? "entitled" : result.code === "subscription_active" ? "subscription" : result.code === "manual_grant_exists" ? "manual" : result.code === "payment_pending" ? "pending" : result.code === "payment_disputed" ? "disputed" : result.code === "transition_not_available" ? "transition" : result.code === "billing_rate_limited" ? "rateLimited" : "unavailable";
+         return result.code === "billing_disabled" ? "disabled" : result.code === "already_entitled" ? (result.current === "annual" ? "entitledAnnual" : "entitled") : result.code === "subscription_active" ? "subscription" : result.code === "manual_grant_exists" ? "manual" : result.code === "payment_pending" ? "pending" : result.code === "payment_disputed" ? "disputed" : result.code === "transition_not_available" ? "transition" : result.code === "billing_rate_limited" ? "rateLimited" : "unavailable";
       case "unavailable":
          return result.cause === "timeout" || result.cause === "transport" ? "ambiguous" : result.cause === "malformed" ? "invalid" : "unavailable";
       default:
@@ -120,6 +143,7 @@ const linkClass = "inline-flex min-h-6 items-center font-medium text-foreground 
 function Actions({ view }: { view: View }) {
    if (view.kind !== "failed") return null;
    if (view.reason === "signIn") return <Link href="/login?redirect=%2Fpricing" className={linkClass}>Sign in</Link>;
+   if (view.reason === "entitledAnnual") return <Link href="/account/billing" className={linkClass}>Go to Billing</Link>;
    if (view.reason === "entitled" || view.reason === "subscription") return <Link href={TRACKS_ENTRY} className={linkClass}>Browse the Tracks</Link>;
    if (view.reason === "transition") return <Link href="/account/billing" className={linkClass}>Go to Billing</Link>;
    if (view.reason === "disputed") return <a href="mailto:support@interviewnotes.io" className={linkClass}>Contact billing support</a>;

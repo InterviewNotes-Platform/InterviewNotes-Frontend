@@ -3,15 +3,32 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CheckoutPanel } from "./CheckoutPanel";
 import type { BillingClient } from "@/lib/billing/client";
 import { CHECKOUT_COPY } from "@/lib/billing/copy";
-import type { BillingResult } from "@/lib/billing/types";
+import type { BillingResult, BillingStatus } from "@/lib/billing/types";
 
 type Start = BillingResult<{ checkoutUrl: string }>;
 const OK: Start = { status: "ok", data: { checkoutUrl: "https://checkout.stripe.com/c/pay/cs_test_1" } };
 
+const FREE_STATUS: BillingStatus = {
+   premium: false,
+   source: "none",
+   plan: null,
+   state: "none",
+   active_until: null,
+   grace_until: null,
+   renews: false,
+   dispute: null,
+   cancellation_pending: false,
+   purchase_enabled: true,
+};
+
 function setup(...replies: (Start | Promise<Start>)[]) {
+   return setupWithStatus({ status: "ok", data: FREE_STATUS }, ...replies);
+}
+
+function setupWithStatus(statusReply: BillingResult<BillingStatus>, ...replies: (Start | Promise<Start>)[]) {
    const startCheckout = vi.fn();
    for (const reply of replies) startCheckout.mockImplementationOnce(() => Promise.resolve(reply));
-   const client = { startCheckout, confirm: vi.fn(), getStatus: vi.fn() } as unknown as BillingClient;
+   const client = { startCheckout, confirm: vi.fn(), getStatus: vi.fn(async () => statusReply) } as unknown as BillingClient;
    const navigate = vi.fn();
    render(<CheckoutPanel apiUrl="https://api.example.com" client={client} navigate={navigate} />);
    return { startCheckout, navigate };
@@ -148,5 +165,37 @@ describe("CheckoutPanel", () => {
       await waitFor(() => expect(status()).toHaveTextContent(CHECKOUT_COPY.redirecting));
       expect(set).not.toHaveBeenCalled();
       expect(document.body.textContent).not.toMatch(/discount|coupon|promo|trial|refund|tax|discord|priority|stripe/i);
+   });
+
+   it("disables Buy Annual while paid Annual access runs on the account and keeps the upgrades enabled", async () => {
+      const annual: BillingStatus = { ...FREE_STATUS, premium: true, source: "stripe", plan: "annual", state: "active", active_until: "2027-11-10T09:30:00Z", renews: false };
+      const { startCheckout, navigate } = setupWithStatus({ status: "ok", data: annual }, OK, OK);
+      await waitFor(() => expect(buy(/Buy Annual/)).toHaveAttribute("aria-disabled", "true"));
+      expect(buy(/Buy 3-year/)).toHaveAttribute("aria-disabled", "false");
+      expect(buy(/Buy Lifetime/)).toHaveAttribute("aria-disabled", "false");
+      expect(screen.getByText(/already runs on this account/)).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Account Billing" })).toHaveAttribute("href", "/account/billing");
+      fireEvent.click(buy(/Buy Annual/));
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(startCheckout).not.toHaveBeenCalled();
+      fireEvent.click(buy(/Buy 3-year/));
+      await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
+      expect(startCheckout).toHaveBeenCalledExactlyOnceWith("three_year");
+   });
+
+   it("a renewing Annual subscription disables Buy Annual the same way", async () => {
+      const annual: BillingStatus = { ...FREE_STATUS, premium: true, source: "stripe", plan: "annual", state: "active", active_until: "2027-11-10T09:30:00Z", renews: true };
+      setupWithStatus({ status: "ok", data: annual });
+      await waitFor(() => expect(buy(/Buy Annual/)).toHaveAttribute("aria-disabled", "true"));
+      expect(buy(/Buy Lifetime/)).toHaveAttribute("aria-disabled", "false");
+   });
+
+   it("an already_entitled refusal carrying current annual explains the running access and routes to Billing", async () => {
+      const { navigate } = setup({ status: "refused", code: "already_entitled", current: "annual" });
+      fireEvent.click(buy(/Buy Annual/));
+      await waitFor(() => expect(status()).toHaveTextContent(CHECKOUT_COPY.entitledAnnual));
+      expect(screen.getByRole("link", { name: "Go to Billing" })).toHaveAttribute("href", "/account/billing");
+      expect(status().textContent).not.toMatch(/nothing to buy/);
+      expect(navigate).not.toHaveBeenCalled();
    });
 });

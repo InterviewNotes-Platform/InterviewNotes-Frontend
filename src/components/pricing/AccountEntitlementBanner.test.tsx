@@ -161,4 +161,12 @@ describe("AccountEntitlementBanner", () => {
       expect(screen.queryByText(/Current period ends/i)).toBeNull();
       expect(screen.queryByText(/January 5, 2027/)).toBeNull();
    });
+
+   it("describes paid Annual access without a live subscription as running access, not an active subscription", async () => {
+      render(<AccountEntitlementBanner apiUrl="http://api.test" client={makeClient(ok({ premium: true, source: "stripe", plan: "annual", state: "active", active_until: "2027-11-10T00:00:00Z", renews: false }))} />);
+      await waitFor(() => expect(screen.getByText(/paid Annual access/)).toBeInTheDocument());
+      expect(screen.getByText(/paid Annual access/).textContent).toContain("November 10, 2027");
+      expect(screen.getByText(/paid Annual access/).textContent).toContain("no active subscription renews it");
+      expect(screen.getByText(/paid Annual access/).textContent).not.toContain("active Annual subscription");
+   });
 });

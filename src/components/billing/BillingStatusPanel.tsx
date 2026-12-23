@@ -73,9 +73,11 @@ function stateText(status: BillingStatus): { title: string; body: string } {
                ? "Cancellation or renewal-stop recovery is still being confirmed."
                : status.renews && activeUntil
                   ? `Your Annual plan renews automatically. The current paid period ends ${activeUntil}.`
-                  : activeUntil
-                     ? `Your paid access ends ${activeUntil}.`
-                     : "Your Premium access does not have an end date.",
+                  : status.plan === "annual" && activeUntil
+                     ? `Your paid Annual access runs until ${activeUntil}. No active subscription renews it.`
+                     : activeUntil
+                        ? `Your paid access ends ${activeUntil}.`
+                        : "Your Premium access does not have an end date.",
          };
       case "canceling":
          return {
