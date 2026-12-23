@@ -101,7 +101,12 @@ export async function loadPastebackRecord(userId: string, attemptId: string): Pr
     if (!pastebackEnabled()) return null;
     try {
         const value = await transact<unknown>("readonly", (store) => store.get(pastebackStorageKey(userId, attemptId)) as IDBRequest<unknown>);
-        return validRecord(value) ? value : null;
+        if (!validRecord(value)) return null;
+        // Contract §5: ticks are a strictly ascending array of unique in-range zero-based indexes,
+        // with out-of-range entries dropped before display or storage. Sanitize on the way out so a
+        // hand-edited or stale record can never carry invalid ticks into the interface.
+        const done = [...new Set((value.next_steps_done ?? []).filter((index) => index < value.next_steps.length))].sort((a, b) => a - b);
+        return { ...value, next_steps_done: done };
     } catch {
         return null;
     }
