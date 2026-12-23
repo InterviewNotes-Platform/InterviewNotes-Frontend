@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import type { Comparison, Decision, InspectorRow, Parameter, ParameterOutcome } from "./sceneTypes";
 
 /**
@@ -74,6 +74,15 @@ export function ComponentInspector({ row, decisions, nodeLabel, onClose }: { row
       const decision = decisions.find((candidate) => candidate.decision_id === id);
       return decision ? [decision] : [];
    });
+   useEffect(() => {
+      // The inspector is a non-modal panel, but every other FE-3R disclosure closes on Escape; onClose returns
+      // focus to the component that opened it, the same as the Close button.
+      const escape = (event: KeyboardEvent) => {
+         if (event.key === "Escape") onClose();
+      };
+      document.addEventListener("keydown", escape);
+      return () => document.removeEventListener("keydown", escape);
+   }, [onClose]);
    return (
       <div className="mt-3 rounded-lg border border-border bg-card/70 p-3" data-component-inspector="" aria-live="polite">
          <div className="flex items-start justify-between gap-2">

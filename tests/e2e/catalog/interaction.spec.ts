@@ -242,6 +242,24 @@ test.describe("interaction renderer R3", () => {
       await expect(page.getByText("Admits only synthetic work the gamma store can durably keep.")).toHaveCount(0);
    });
 
+   test("the selectable canvas is a group rather than an image", async ({ page }) => {
+      await page.goto(route);
+      const canvas = page.getByRole("group", { name: /Flows:/ });
+      await expect(canvas).toBeVisible();
+      // The component buttons stay reachable inside it rather than flattened into an image.
+      await expect(canvas.getByRole("button", { name: /Beta admission/ }).first()).toBeVisible();
+   });
+
+   test("Escape closes the inspector and focus returns to the component that opened it", async ({ page }) => {
+      await page.goto(route);
+      const beta = page.getByRole("button", { name: /Beta admission/ }).first();
+      await beta.click();
+      await expect(page.getByText("Admits only synthetic work the gamma store can durably keep.")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByText("Admits only synthetic work the gamma store can durably keep.")).toHaveCount(0);
+      await expect(beta).toBeFocused();
+   });
+
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
