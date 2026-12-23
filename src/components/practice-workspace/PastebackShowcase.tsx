@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { COPY_PROMPT_VERSION, assembleCopyPrompt, SHARING_DISCLOSURE_ITEMS, type AssembleInput } from "@/lib/practice/pasteback/assemblePrompt";
 import { deriveLessonToken, deriveStageTag } from "@/lib/practice/pasteback/deriveLinks";
+import { checkLessonFreeAccess } from "@/lib/practice/pasteback/lessonAccess";
 import { parsePastebackEvaluation, PASTE_INPUT_CAP_UNITS } from "@/lib/practice/pasteback/parseEvaluation";
 import { pastebackEnabled } from "@/lib/practice/pasteback/pastebackEnabled";
 import { clearPastebackRecord, loadPastebackRecord, savePastebackRecord, togglePastebackStep, type PastebackStorageRecord } from "@/lib/practice/pasteback/pastebackStorage";
@@ -57,13 +58,15 @@ function formatCheck(paste: string): { strengths: boolean; gaps: boolean; nextSt
    return { strengths: parsed.strengths.length > 0, gaps: parsed.gaps.length > 0, nextSteps: parsed.next_steps.length > 0 };
 }
 
-/** One next-step entry, with the platform-built Lesson token linked and everything else plain text. */
-function NextStepText({ entry, lessons }: { entry: string; lessons: readonly PastebackLessonLink[] }) {
+/** One next-step entry, with the platform-built Lesson token linked and everything else plain text.
+    A token links only once its Lesson's free access has been re-verified against the live catalog;
+    unverified, stale or no-longer-free codes fail closed as plain text (contract §3.5). */
+function NextStepText({ entry, lessons, verifiedFree }: { entry: string; lessons: readonly PastebackLessonLink[]; verifiedFree: ReadonlySet<string> }) {
    const ref = deriveLessonToken(entry, lessons);
    if (!ref) return <>{entry}</>;
    const tokens = entry.trim().split(/\s+/);
    const href = lessons.find((lesson) => lesson.code === ref.code)?.href;
-   if (!href) return <>{entry}</>;
+   if (!href || !verifiedFree.has(ref.code)) return <>{entry}</>;
    const parts: React.ReactNode[] = [];
    tokens.forEach((token, index) => {
       if (index > 0) parts.push(" ");
@@ -107,6 +110,8 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
    const [confirming, setConfirming] = useState<"replace" | "remove" | null>(null);
    const [announce, setAnnounce] = useState("");
    const [ticks, setTicks] = useState<readonly number[]>([]);
+   // Lesson codes whose free access the live catalog has re-verified this mount (contract §3.5: fail closed).
+   const [verifiedFree, setVerifiedFree] = useState<ReadonlySet<string>>(new Set());
    const promptRef = useRef<HTMLTextAreaElement>(null);
    const confirmFirstRef = useRef<HTMLButtonElement>(null);
 
@@ -130,6 +135,31 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
          current = false;
       };
    }, [enabled, userId, attemptId]);
+
+   const resultRecord = view.kind === "result" ? view.record : null;
+   useEffect(() => {
+      if (!resultRecord) return;
+      // Re-verify the free access of every allowlisted code the pasted next steps actually reference,
+      // once per mount; nothing links before its check settles, and a failure verifies nothing.
+      const referenced = new Set<string>();
+      for (const entry of resultRecord.next_steps) {
+         const ref = deriveLessonToken(entry, lessons);
+         if (ref) referenced.add(ref.code);
+      }
+      if (referenced.size === 0) return;
+      let current = true;
+      for (const code of referenced) {
+         void checkLessonFreeAccess(code).then((answer) => {
+            if (!current) return;
+            if (answer === "free") {
+               setVerifiedFree((previous) => (previous.has(code) ? previous : new Set([...previous, code])));
+            }
+         });
+      }
+      return () => {
+         current = false;
+      };
+   }, [resultRecord, lessons]);
 
    const assembled = useMemo(() => {
       if (!enabled) return null;
@@ -323,7 +353,7 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                   <div className="rounded-md border border-primary/40 bg-primary/5 p-3">
                      <p className="m-0 mb-1 text-supporting font-semibold">Start here</p>
                      <p className="m-0 text-body whitespace-pre-wrap">
-                        <NextStepText entry={startHere} lessons={lessons} />
+                        <NextStepText entry={startHere} lessons={lessons} verifiedFree={verifiedFree} />
                      </p>
                   </div>
                ) : null}
@@ -355,7 +385,7 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                                     className="mt-1 h-5 w-5 shrink-0 accent-primary"
                                  />
                                  <span className={`text-body whitespace-pre-wrap ${ticks.includes(index) ? "text-muted-foreground line-through" : ""}`}>
-                                    <NextStepText entry={entry} lessons={lessons} />
+                                    <NextStepText entry={entry} lessons={lessons} verifiedFree={verifiedFree} />
                                  </span>
                               </label>
                            </li>

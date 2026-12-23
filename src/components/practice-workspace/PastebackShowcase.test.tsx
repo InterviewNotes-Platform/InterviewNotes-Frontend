@@ -4,6 +4,12 @@ import { IDBFactory } from "fake-indexeddb";
 import { PASTEBACK_STORAGE_VERSION, savePastebackRecord, loadPastebackRecord, type PastebackStorageRecord } from "@/lib/practice/pasteback/pastebackStorage";
 import { PastebackShowcase, type PastebackShowcaseProps } from "./PastebackShowcase";
 
+// The live-catalog access re-verification is a browser fetch; tests control it directly.
+const accessAnswers = new Map<string, "free" | "not-free" | "unknown">();
+vi.mock("@/lib/practice/pasteback/lessonAccess", () => ({
+   checkLessonFreeAccess: async (slug: string) => accessAnswers.get(slug) ?? "unknown",
+}));
+
 const STRICT_REPLY = `INTERVIEWNOTES_EVALUATION_V1
 {"format":"interviewnotes.system-design.evaluation.v1","strengths":["clear decomposition"],"gaps":["no sizing story [stage 3]"],"next_steps":["Read L-CACHING then retry","add back-of-envelope numbers"]}
 END_INTERVIEWNOTES_EVALUATION_V1`;
@@ -57,6 +63,8 @@ describe("PastebackShowcase", () => {
    beforeEach(() => {
       vi.stubEnv("NEXT_PUBLIC_PRACTICE_PASTEBACK_ENABLED", "true");
       vi.stubGlobal("indexedDB", new IDBFactory());
+      accessAnswers.clear();
+      accessAnswers.set("L-CACHING", "free");
    });
 
    it("renders nothing when the flag is off", async () => {
@@ -168,6 +176,15 @@ describe("PastebackShowcase", () => {
       const links = screen.getAllByRole("link", { name: "Lesson: Caching basics" });
       expect(links.length).toBeGreaterThan(0);
       expect((links[0] as HTMLAnchorElement).getAttribute("href")).toBe("/lessons/caching");
+   });
+
+   it("an unverified or no-longer-free code fails closed as plain text", async () => {
+      accessAnswers.set("L-CACHING", "not-free");
+      await renderReady(props());
+      fireEvent.change(screen.getByLabelText("Paste the reply from your chat"), { target: { value: STRICT_REPLY } });
+      fireEvent.click(screen.getByRole("button", { name: "Show my review" }));
+      await screen.findByText("clear decomposition");
+      expect(screen.queryByRole("link", { name: "Lesson: Caching basics" })).toBeNull();
    });
 
    it("shows the stored record on return with the one-line summary", async () => {

@@ -16,9 +16,42 @@ import { usePracticeSession } from "./practiceSession";
  * Behind default-off NEXT_PUBLIC_PRACTICE_PASTEBACK_ENABLED.
  */
 
-/** The reviewed platform-owned paste-back free-Lesson allowlist with routes (contract §3.5). Empty
-    until the platform list is reviewed — nothing links then, exactly as the contract requires. */
-export const PASTEBACK_FREE_LESSONS: readonly PastebackLessonLink[] = [];
+/** The reviewed platform-owned paste-back free-Lesson allowlist with routes (contract §3.5;
+    specs technical-practice/pasteback-free-lesson-allowlist.json v1, merged in specs#461).
+    Sorted by code in ascending UTF-16 order, exactly as reviewed. Render-time access is still
+    re-verified before any entry links — a no-longer-free code fails closed as plain text. */
+export const PASTEBACK_FREE_LESSONS: readonly PastebackLessonLink[] = [
+   { code: "amazon-leadership-principles", title: "Amazon Leadership Principles", href: "/lessons/amazon-leadership-principles" },
+   { code: "anatomy-of-a-model-request", title: "Anatomy of a model request: tokens, context and latency", href: "/lessons/anatomy-of-a-model-request" },
+   { code: "behavioral-prep-engineering-manager", title: "Behavioral interviews for first-line engineering managers", href: "/lessons/behavioral-prep-engineering-manager" },
+   { code: "behavioral-prep-sde-1", title: "Behavioral interviews at SDE-1", href: "/lessons/behavioral-prep-sde-1" },
+   { code: "behavioral-prep-sde-2", title: "Behavioral interviews at SDE-2", href: "/lessons/behavioral-prep-sde-2" },
+   { code: "behavioral-prep-sde-3", title: "Behavioral interviews at SDE-3", href: "/lessons/behavioral-prep-sde-3" },
+   { code: "containing-model-failure", title: "Containing failure: checks, fallbacks and human review", href: "/lessons/containing-model-failure" },
+   { code: "data-quality-checks-for-ml", title: "Data quality checks for ML", href: "/lessons/data-quality-checks-for-ml" },
+   { code: "evaluating-generated-output", title: "Evaluating output you cannot unit-test", href: "/lessons/evaluating-generated-output" },
+   { code: "evaluating-retrieval-and-grounded-answers", title: "Evaluating retrieval and grounded answers", href: "/lessons/evaluating-retrieval-and-grounded-answers" },
+   { code: "feature-stores-offline-and-online", title: "Feature stores: offline and online", href: "/lessons/feature-stores-offline-and-online" },
+   { code: "googleyness-and-leadership", title: "Googleyness & Leadership", href: "/lessons/googleyness-and-leadership" },
+   { code: "grounding-answers-in-data", title: "Grounding answers in your own data", href: "/lessons/grounding-answers-in-data" },
+   { code: "leading-ml-platform-direction", title: "Leading ML platform direction", href: "/lessons/leading-ml-platform-direction" },
+   { code: "metric-and-launch-disagreements", title: "Metric and launch disagreements", href: "/lessons/metric-and-launch-disagreements" },
+   { code: "ml-ai-interview-loops", title: "ML and AI interview loops", href: "/lessons/ml-ai-interview-loops" },
+   { code: "ml-incidents-you-owned", title: "ML incidents you owned", href: "/lessons/ml-incidents-you-owned" },
+   { code: "ml-pipeline-orchestration", title: "ML pipeline orchestration", href: "/lessons/ml-pipeline-orchestration" },
+   { code: "model-registry-and-promotion", title: "Model registry and promotion", href: "/lessons/model-registry-and-promotion" },
+   { code: "model-won-offline-lost-online", title: "When the model won offline and lost online", href: "/lessons/model-won-offline-lost-online" },
+   { code: "production-retrieval-pipelines-and-freshness", title: "Production retrieval pipelines: indexing, freshness and recovery", href: "/lessons/production-retrieval-pipelines-and-freshness" },
+   { code: "prompt-injection-through-retrieved-content", title: "Prompt injection through retrieved content", href: "/lessons/prompt-injection-through-retrieved-content" },
+   { code: "reproducible-training", title: "Reproducible training", href: "/lessons/reproducible-training" },
+   { code: "research-to-production-handoffs", title: "Research-to-production handoffs", href: "/lessons/research-to-production-handoffs" },
+   { code: "responsible-ai-decisions", title: "Responsible AI decisions", href: "/lessons/responsible-ai-decisions" },
+   { code: "role-guide-ai-engineer", title: "Role guide: AI engineer", href: "/lessons/role-guide-ai-engineer" },
+   { code: "role-guide-ml-engineer", title: "Role guide: ML engineer", href: "/lessons/role-guide-ml-engineer" },
+   { code: "role-guide-mlops-engineer", title: "Role guide: MLOps and ML platform engineer", href: "/lessons/role-guide-mlops-engineer" },
+   { code: "serving-within-a-latency-and-cost-budget", title: "Serving a model within a latency and cost budget", href: "/lessons/serving-within-a-latency-and-cost-budget" },
+   { code: "training-serving-skew", title: "Training-serving skew", href: "/lessons/training-serving-skew" },
+];
 
 function flattenBlocks(blocks: (PromptMarkdownBlock | PromptCalloutBlock)[]): string[] {
    const out: string[] = [];
