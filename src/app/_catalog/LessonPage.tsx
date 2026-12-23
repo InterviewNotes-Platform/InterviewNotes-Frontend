@@ -167,7 +167,7 @@ export function LessonPage({
                {contents.length > 0 ? <LessonOutline entries={contents} previous={adjacent.previous} next={adjacent.next} /> : null}
                <div className="min-w-0">
                   <ItemContent item={item} stayOnDeployment={stayOnDeployment} interactiveBody reading={{ headings: item.headings, knowledge: support, prepare: prepareLinks(item), exhibits: true }} />
-                  {item.id.startsWith("lesson.") && process.env.NEXT_PUBLIC_API_URL ? <QuizSection slug={item.id.slice("lesson.".length)} apiUrl={process.env.NEXT_PUBLIC_API_URL} /> : null}
+                  {item.id.startsWith("lesson.") ? <QuizSection slug={item.id.slice("lesson.".length)} /> : null}
                   {navigation ? belowBody : null}
                </div>
             </LessonReaderFrame>

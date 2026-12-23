@@ -16,13 +16,13 @@ export function quizSectionEnabled(): boolean {
    return process.env.NEXT_PUBLIC_LEARNING_QUIZZES_ENABLED === "true";
 }
 
-export function QuizSection({ slug, apiUrl }: { slug: string; apiUrl: string }) {
+export function QuizSection({ slug, apiUrl = process.env.NEXT_PUBLIC_API_URL }: { slug: string; apiUrl?: string }) {
    const getAccessToken = useCallback(async () => {
       const { data } = await createClient().auth.getSession();
       return data.session?.access_token ?? null;
    }, []);
 
-   if (!quizSectionEnabled()) return null;
+   if (!quizSectionEnabled() || !apiUrl) return null;
    return (
       <section aria-label="Lesson quiz" data-quiz-section="" className="mt-10 rounded-xl border border-border bg-card p-4 sm:p-6">
          <QuizPlayer slug={slug} apiUrl={apiUrl} getAccessToken={getAccessToken} />
