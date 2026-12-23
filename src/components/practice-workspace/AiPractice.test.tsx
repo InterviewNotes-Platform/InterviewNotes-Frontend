@@ -842,7 +842,7 @@ describe("submitting and the evaluation lifecycle", () => {
       await waitFor(() => expect(screen.getByText("Evaluation complete")).toBeInTheDocument(), { timeout: 6000 });
       expect(rig.store.records.get(rig.id)!.attempt.status).toBe("evaluated");
       expect(await screen.findByText("What this attempt showed")).toBeInTheDocument();
-      expect(screen.getByText(/Generation 1 · Complete result/)).toBeInTheDocument();
+      expect(screen.getByText(/^Complete · /)).toBeInTheDocument();
       expect(screen.getByText("The submission makes a concrete framing choice.")).toBeInTheDocument();
       expect(screen.getByText("Name the strongest alternative and its cost.")).toBeInTheDocument();
       expect(screen.getByText("Framing")).toBeInTheDocument();
@@ -857,7 +857,7 @@ describe("submitting and the evaluation lifecycle", () => {
       record.attempt.status = "evaluation_failed";
       record.attempt.evaluation = evaluation("failed");
       await renderAttempt(rig);
-      fireEvent.click(await screen.findByRole("button", { name: /Retry evaluation/ }));
+      fireEvent.click(await screen.findByRole("button", { name: /Retry the evaluation/ }));
       expect(await screen.findByText("Evaluating your submission")).toBeInTheDocument();
       expect(record.attempt.status).toBe("evaluating");
       expect(rig.store.calls("retry_evaluation")).toHaveLength(1);
@@ -870,11 +870,11 @@ describe("submitting and the evaluation lifecycle", () => {
       record.attempt.status = "evaluation_failed";
       record.attempt.evaluation = evaluation("failed");
       await renderAttempt(rig);
-      const retry = await screen.findByRole("button", { name: /Retry evaluation/ });
+      const retry = await screen.findByRole("button", { name: /Retry the evaluation/ });
       rig.api.failNext("network");
       fireEvent.click(retry);
       expect(await screen.findByText(/We could not confirm that request/)).toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: /Retry evaluation/ }));
+      fireEvent.click(screen.getByRole("button", { name: /Retry the evaluation/ }));
       await waitFor(() => expect(rig.store.calls("retry_evaluation")).toHaveLength(2));
       expect(rig.store.calls("retry_evaluation")[0].headers["Idempotency-Key"]).toBe(rig.store.calls("retry_evaluation")[1].headers["Idempotency-Key"]);
       expect(record.attempt.evaluation?.state).toBe("queued");
@@ -888,10 +888,13 @@ describe("submitting and the evaluation lifecycle", () => {
       rig.store.seedEvaluationResult(rig.id);
       await renderAttempt(rig);
       expect(await screen.findByText("What this attempt showed")).toBeInTheDocument();
-      expect(screen.getByText(/Partial result/)).toBeInTheDocument();
+      expect(screen.getByText(/^Partial · /)).toBeInTheDocument();
       expect(screen.getByText("Not assessable this time")).toBeInTheDocument();
+      // The counts row says how many of the total were assessed, and a not-assessed dimension hides the reasoning signals.
+      expect(screen.getByText("1 of 4")).toBeInTheDocument();
+      expect(screen.getAllByText("Adapts to a changed constraint")).toHaveLength(1);
       expect(screen.getAllByText("We could not assess this dimension this time. Nothing was held against you.").length).toBeGreaterThan(0);
-      fireEvent.click(await screen.findByRole("button", { name: /Retry evaluation/ }));
+      fireEvent.click(await screen.findByRole("button", { name: /Retry the dimensions that couldn't be assessed/ }));
       expect(await screen.findByText("Evaluating your submission")).toBeInTheDocument();
       expect(screen.getByText("What this attempt showed")).toBeInTheDocument();
       expect(screen.queryByText(/score|grade|rating/i)).not.toBeInTheDocument();
@@ -961,7 +964,7 @@ describe("submitting and the evaluation lifecycle", () => {
       rig.store.seedEvaluationResult(rig.id);
       await renderAttempt(rig);
       expect(await screen.findByText("What this attempt showed")).toBeInTheDocument();
-      expect(screen.getByText(/Partial result/)).toBeInTheDocument();
+      expect(screen.getByText(/^Partial · /)).toBeInTheDocument();
       expect(rig.store.calls("get_evaluation_result")).toHaveLength(1);
    });
 
@@ -1025,7 +1028,7 @@ describe("submitting and the evaluation lifecycle", () => {
       const note = screen.getByLabelText(/Your note/) as HTMLTextAreaElement;
       fireEvent.change(note, { target: { value: "Unsaved review note" } });
 
-      fireEvent.click(screen.getByRole("button", { name: /Retry evaluation/ }));
+      fireEvent.click(screen.getByRole("button", { name: /Retry the evaluation/ }));
       expect(await screen.findByText("Evaluating your submission")).toBeInTheDocument();
       expect((screen.getByLabelText(/Your note/) as HTMLTextAreaElement).value).toBe("Unsaved review note");
       await waitFor(() => expect(screen.getByText("Evaluation complete")).toBeInTheDocument(), { timeout: 7000 });

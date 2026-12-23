@@ -60,9 +60,20 @@ const REASONING_ROWS: readonly { key: keyof EvaluationDimensionOut["reasoning"];
    { key: "adapts_to_changed_constraint", label: "Adapts to a changed constraint" },
 ];
 
+/* Dimension names are sentence case: the first word is capitalised, the rest lowercase,
+   except a fixed list of acronyms that keep their capitals (API, not Api). */
+const ACRONYMS = new Set(["api", "ai", "ml", "llm", "sql", "nosql", "ttl", "cdn", "dns", "http", "https", "rpc", "qps", "sla", "cpu", "gpu", "ram", "io", "id", "ui"]);
 function dimensionName(id: string): string {
    const words = id.replace(/^rubric-/, "").split(/[-_]+/).filter(Boolean);
-   return words.length === 0 ? id : words.map((word) => word[0].toUpperCase() + word.slice(1)).join(" ");
+   if (words.length === 0) return id;
+   return words
+      .map((word, index) => {
+         const lower = word.toLowerCase();
+         if (ACRONYMS.has(lower)) return lower.toUpperCase();
+         if (index === 0) return lower[0].toUpperCase() + lower.slice(1);
+         return lower;
+      })
+      .join(" ");
 }
 
 function resultFailure(result: PracticeResult<unknown>): ResultState {
@@ -102,13 +113,12 @@ const LEVEL_ORDER = ["not_yet_shown", "partly_shown", "clearly_shown"] as const;
 
 /** The three-step level track (approved design): the filled step carries a tick and a bold word, never colour alone. */
 function LevelTrack({ level }: { level: NonNullable<EvaluationDimensionOut["level"]> }) {
-   const reached = LEVEL_ORDER.indexOf(level);
    return (
       <ol className="m-0 flex list-none flex-wrap items-center gap-x-2 gap-y-1 p-0 text-supporting" aria-label={`Level: ${LEVEL_NAME[level]}`}>
          {LEVEL_ORDER.map((step, index) => (
             <li key={step} aria-current={step === level ? "true" : undefined} className={`flex items-center gap-1 ${step === level ? "font-semibold text-foreground" : "text-muted-foreground"}`}>
                {index > 0 ? <span aria-hidden="true" className="text-border">·</span> : null}
-               <span aria-hidden="true">{step === level ? "✓" : index < reached ? "•" : "○"}</span>
+               {step === level ? <span aria-hidden="true">✓</span> : null}
                <span>{step === "not_yet_shown" ? "Not yet" : step === "partly_shown" ? "Partly" : "Clearly"}</span>
                <span className="sr-only">{step === level ? ` (${LEVEL_NAME[step]}, the level of this dimension)` : ""}</span>
             </li>
@@ -136,24 +146,24 @@ function LevelCounts({ dimensions }: { dimensions: readonly EvaluationDimensionO
       <dl className="m-0 flex flex-wrap gap-x-5 gap-y-1 text-supporting" data-evaluation-counts="">
          {rows.map(({ count, label }) => (
             <div key={label} className="flex items-baseline gap-1.5">
-               <dd className="m-0 text-body font-semibold text-foreground">{count}</dd>
-               <dt className="text-muted-foreground">{label}</dt>
+               <dt className="order-2 text-muted-foreground">{label}</dt>
+               <dd className="order-1 m-0 text-body font-semibold text-foreground">{count}</dd>
             </div>
          ))}
          <div className="flex items-baseline gap-1.5">
-            <dd className="m-0 text-body font-semibold text-foreground">{assessed.length === dimensions.length ? `All ${dimensions.length}` : assessed.length}</dd>
-            <dt className="text-muted-foreground">assessed</dt>
+            <dt className="order-2 text-muted-foreground">assessed</dt>
+            <dd className="order-1 m-0 text-body font-semibold text-foreground">{assessed.length === dimensions.length ? `All ${dimensions.length}` : `${assessed.length} of ${dimensions.length}`}</dd>
          </div>
          {ambiguous > 0 ? (
             <div className="flex items-baseline gap-1.5">
-               <dd className="m-0 text-body font-semibold text-foreground">{ambiguous}</dd>
-               <dt className="text-muted-foreground">ambiguous</dt>
+               <dt className="order-2 text-muted-foreground">ambiguous</dt>
+               <dd className="order-1 m-0 text-body font-semibold text-foreground">{ambiguous}</dd>
             </div>
          ) : null}
          {unassessable > 0 ? (
             <div className="flex items-baseline gap-1.5">
-               <dd className="m-0 text-body font-semibold text-foreground">{unassessable}</dd>
-               <dt className="text-muted-foreground">not assessable this time</dt>
+               <dt className="order-2 text-muted-foreground">not assessable this time</dt>
+               <dd className="order-1 m-0 text-body font-semibold text-foreground">{unassessable}</dd>
             </div>
          ) : null}
       </dl>
@@ -173,15 +183,17 @@ function DimensionCard({ dimension, defaultOpen }: { dimension: EvaluationDimens
             <p className="m-0 mt-2 text-body text-foreground">We could not assess this dimension this time. Nothing was held against you.</p>
          ) : null}
          {dimension.comment ? <p className="m-0 mt-2 text-body text-foreground">{dimension.comment}</p> : null}
-         <ul className="m-0 mt-3 grid list-none gap-1 p-0 text-supporting">
-            {REASONING_ROWS.map((row) => (
-               <li key={row.key} className="flex flex-wrap items-baseline gap-x-2">
-                  <span aria-hidden="true" className="text-muted-foreground">{SIGNAL_GLYPH[dimension.reasoning[row.key]]}</span>
-                  <span className="text-foreground">{row.label}</span>
-                  <span className="text-muted-foreground">{SIGNAL_NAME[dimension.reasoning[row.key]]}</span>
-               </li>
-            ))}
-         </ul>
+         {dimension.status === "assessed" ? (
+            <ul className="m-0 mt-3 grid list-none gap-1 p-0 text-supporting">
+               {REASONING_ROWS.map((row) => (
+                  <li key={row.key} className="flex flex-wrap items-baseline gap-x-2">
+                     <span aria-hidden="true" className="text-muted-foreground">{SIGNAL_GLYPH[dimension.reasoning[row.key]]}</span>
+                     <span className="text-foreground">{row.label}</span>
+                     <span className="text-muted-foreground">{SIGNAL_NAME[dimension.reasoning[row.key]]}</span>
+                  </li>
+               ))}
+            </ul>
+         ) : null}
          {dimension.evidence.length ? (
             <div className="mt-3">
                <p className="m-0 text-supporting font-semibold text-muted-foreground">Evidence from your work</p>
@@ -222,7 +234,10 @@ function DimensionCard({ dimension, defaultOpen }: { dimension: EvaluationDimens
    );
 }
 
-function ResultBody({ result }: { result: EvaluationResultOut }) {
+function ResultBody({ result, completedAt }: { result: EvaluationResultOut; completedAt: string | null }) {
+   const completedLabel = completedAt
+      ? new Date(completedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })
+      : "date not recorded";
    // The first dimension not yet clearly shown opens by default (the design opens the first dimension
    // with a next step; per-step dimension attribution is not in the current wire, so this is the nearest honest rule).
    const firstOpen = result.dimensions.findIndex((dimension) => dimension.status !== "assessed" || dimension.level !== "clearly_shown");
@@ -235,7 +250,7 @@ function ResultBody({ result }: { result: EvaluationResultOut }) {
                <LevelCounts dimensions={result.dimensions} />
             </div>
             <p className="m-0 mt-2 text-supporting text-muted-foreground">
-               Generation {result.generation} · {result.completeness === "partial" ? "Partial result" : "Complete result"}
+               {result.completeness === "partial" ? "Partial" : "Complete"} · {completedLabel}
             </p>
          </div>
          {result.overall.next_steps.length ? (
@@ -280,7 +295,7 @@ function ResultBody({ result }: { result: EvaluationResultOut }) {
                   <dd className="m-0 inline break-all">{result.feedback_id}</dd>
                </div>
                <div>
-                  <dt className="inline font-semibold text-muted-foreground">Rubric version: </dt>
+                  <dt className="inline font-semibold text-muted-foreground">Evaluation version: </dt>
                   <dd className="m-0 inline break-all">{result.rubric_version}</dd>
                </div>
             </dl>
@@ -409,7 +424,11 @@ export function EvaluationPanel({ attemptId, initial, onChanged }: { attemptId: 
             <div className="mt-3 flex flex-wrap gap-3">
                {evaluation.retry.allowed ? (
                   <Button type="button" className="min-h-11" disabled={busy !== null} onClick={() => void retryEvaluation()}>
-                     {busy === "retry" ? "Retrying…" : `Retry evaluation${evaluation.retry.remaining > 0 ? ` (${evaluation.retry.remaining} left)` : ""}`}
+                     {busy === "retry"
+                        ? "Retrying…"
+                        : evaluation.state === "completed" && evaluation.completeness === "partial"
+                          ? `Retry the dimensions that couldn't be assessed${evaluation.retry.remaining > 0 ? ` (${evaluation.retry.remaining} left)` : ""}`
+                          : `Retry the evaluation${evaluation.retry.remaining > 0 ? ` (${evaluation.retry.remaining} left)` : ""}`}
                   </Button>
                ) : null}
                {evaluation.state === "failed" ? (
@@ -450,7 +469,7 @@ export function EvaluationPanel({ attemptId, initial, onChanged }: { attemptId: 
                      ) : null}
                   </div>
                ) : (
-                  <ResultBody result={resultState.data} />
+                  <ResultBody result={resultState.data} completedAt={evaluation.state === "completed" ? evaluation.updated_at : null} />
                )}
             </div>
          ) : null}
