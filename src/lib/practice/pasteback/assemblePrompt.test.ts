@@ -115,4 +115,32 @@ describe("assembleCopyPrompt", () => {
       expect(result.prompt).not.toMatch(/\bx\s*[:=]\s*\d/);
       expect(result.prompt).not.toContain("rubric");
    });
+
+   it("disambiguates duplicate node labels in nodes and edge endpoints", () => {
+      const result = assembleCopyPrompt({
+         ...base,
+         diagramNodes: [
+            { id: "n1", type: "service", label: "API", explanation: "first" },
+            { id: "n2", type: "service", label: "API", explanation: "second" },
+         ],
+         diagramEdges: [{ id: "e1", from: "n1", to: "n2", explanation: "calls" }],
+      });
+      expect(result.kind).toBe("ok");
+      if (result.kind !== "ok") return;
+      expect(result.prompt).toContain("service: API (n1)");
+      expect(result.prompt).toContain("service: API (n2)");
+      expect(result.prompt).toContain("API (n1) -> API (n2)");
+   });
+
+   it("falls back to the stable id for blank node labels in nodes and edge endpoints", () => {
+      const result = assembleCopyPrompt({
+         ...base,
+         diagramNodes: [{ id: "n9", type: "queue", label: "  ", explanation: "" }],
+         diagramEdges: [{ id: "e1", from: "n9", to: "n9", explanation: "" }],
+      });
+      expect(result.kind).toBe("ok");
+      if (result.kind !== "ok") return;
+      expect(result.prompt).toContain("queue: n9");
+      expect(result.prompt).toContain("n9 -> n9");
+   });
 });

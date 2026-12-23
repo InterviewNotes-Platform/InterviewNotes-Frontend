@@ -145,24 +145,40 @@ function interviewEvents(input: AssembleInput): string {
    return events.length === 0 ? "[none]" : events.join("\n\n");
 }
 
+function duplicateLabels(input: AssembleInput): Map<string, number> {
+   const counts = new Map<string, number>();
+   for (const node of input.diagramNodes) {
+      const label = node.label?.trim() ?? "";
+      if (label !== "") counts.set(label, (counts.get(label) ?? 0) + 1);
+   }
+   return counts;
+}
+
+function nodeDisplayName(id: string, label: string | undefined, counts: Map<string, number>): string {
+   const trimmed = label?.trim() ?? "";
+   if (trimmed === "") return id;
+   return (counts.get(trimmed) ?? 0) > 1 ? `${trimmed} (${id})` : trimmed;
+}
+
 function diagramNodes(input: AssembleInput): string {
    const nodes = [...input.diagramNodes].sort((a, b) => byUtf16(a.id, b.id));
    if (nodes.length === 0) return "[none]";
+   const counts = duplicateLabels(input);
    return nodes
       .map((node) => {
-         const label = node.label?.trim() ?? "";
          const explanation = node.explanation?.trim() ?? "";
-         return `${node.type}: ${label === "" ? "[empty]" : label}\n${explanation === "" ? "[empty]" : explanation}`;
+         return `${node.type}: ${nodeDisplayName(node.id, node.label, counts)}\n${explanation === "" ? "[empty]" : explanation}`;
       })
       .join("\n\n");
 }
 
 function diagramEdges(input: AssembleInput): string {
    const nodesById = new Map(input.diagramNodes.map((node) => [node.id, node]));
-   const nameOf = (id: string): string => {
-      const label = nodesById.get(id)?.label?.trim() ?? "";
-      return label === "" ? id : label;
-   };
+   // Endpoints must be unambiguous in plain text for the external chat: a blank label falls back to
+   // the stable id, and a label more than one node carries is suffixed with its id, because the chat
+   // cannot otherwise tell which node the edge means. Nodes serialize with the same names so they match.
+   const counts = duplicateLabels(input);
+   const nameOf = (id: string): string => nodeDisplayName(id, nodesById.get(id)?.label, counts);
    const edges = [...input.diagramEdges].sort((a, b) => byUtf16(a.from, b.from) || byUtf16(a.to, b.to) || byUtf16(a.id, b.id));
    if (edges.length === 0) return "[none]";
    return edges
