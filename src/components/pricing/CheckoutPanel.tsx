@@ -80,7 +80,8 @@ export function CheckoutPanel({ apiUrl, client: injected, navigate = defaultNavi
    }
 
    const locked = view.kind === "starting" || view.kind === "redirecting";
-   const annualRunning = entitlement?.premium === true && entitlement.plan === "annual";
+   const paidThrough = entitlement?.active_until ? new Date(entitlement.active_until).getTime() > Date.now() : false;
+   const annualRunning = entitlement?.premium === true && entitlement.plan === "annual" && paidThrough;
    return (
       <section aria-labelledby="checkout-heading" data-purchase-entry="on" className="flex flex-col gap-4 rounded-lg border border-border bg-surface px-5 py-5">
          <div>

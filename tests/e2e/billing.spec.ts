@@ -239,6 +239,16 @@ test.describe("purchase-enabled billing transitions", () => {
       await expect(page.getByRole("button", { name: /Buy Annual/ })).toHaveAttribute("aria-disabled", "true");
       await expect(page.getByText(/active Annual subscription/).first()).toBeVisible();
    });
+
+   test("during the failed-renewal grace period Pricing keeps Buy Annual enabled", async ({ page, request }) => {
+      const control = await request.put(`${PURCHASE_BILLING_API_ORIGIN}/__billing?status=past_due&plan=annual&renews=false&scope=entitled`);
+      expect(control.ok()).toBe(true);
+      await page.goto("/pricing");
+      // Anchor on the status-loaded banner so the assertions cannot pass before the entitlement resolve.
+      await expect(page.getByText("Renewal payment needs attention")).toBeVisible();
+      await expect(page.getByRole("button", { name: /Buy Annual/ })).toHaveAttribute("aria-disabled", "false");
+      await expect(page.getByText(/already runs on this account/)).toHaveCount(0);
+   });
 });
 
 test.describe("premium entitlement mark", () => {

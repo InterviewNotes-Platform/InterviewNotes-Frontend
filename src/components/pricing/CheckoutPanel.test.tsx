@@ -198,4 +198,20 @@ describe("CheckoutPanel", () => {
       expect(status().textContent).not.toMatch(/nothing to buy/);
       expect(navigate).not.toHaveBeenCalled();
    });
+
+   it("keeps Buy Annual enabled during the failed-renewal grace period, when paid access is no longer paid-through", async () => {
+      const grace: BillingStatus = { ...FREE_STATUS, premium: true, source: "stripe", plan: "annual", state: "past_due", active_until: "2026-01-05T00:00:00Z", grace_until: "2027-01-12T00:00:00Z", renews: false };
+      const { startCheckout, navigate } = setupWithStatus({ status: "ok", data: grace }, OK);
+      await waitFor(() => expect(screen.queryByText(/already runs on this account/)).not.toBeInTheDocument());
+      expect(buy(/Buy Annual/)).toHaveAttribute("aria-disabled", "false");
+      fireEvent.click(buy(/Buy Annual/));
+      await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
+      expect(startCheckout).toHaveBeenCalledExactlyOnceWith("annual");
+   });
+
+   it("disables Buy Annual only while active_until is later than now", async () => {
+      const paidThrough: BillingStatus = { ...FREE_STATUS, premium: true, source: "stripe", plan: "annual", state: "active", active_until: new Date(Date.now() + 86400000).toISOString(), renews: false };
+      setupWithStatus({ status: "ok", data: paidThrough });
+      await waitFor(() => expect(buy(/Buy Annual/)).toHaveAttribute("aria-disabled", "true"));
+   });
 });

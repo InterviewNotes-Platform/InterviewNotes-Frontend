@@ -432,7 +432,7 @@ function billingControlKey(query) {
 const SESSION = /^cs_(test|live)_[A-Za-z0-9]+$/;
 function billingBody(state, billing) {
    const premium = ["active", "canceling", "past_due"].includes(state);
-   return { premium, source: state === "none" ? "none" : "stripe", plan: premium ? billing.plan : null, state, active_until: premium && billing.plan !== "lifetime" ? "2027-11-10T09:30:00Z" : null, grace_until: null, renews: billing.renews ?? (state === "active" && billing.plan === "annual"), dispute: billing.dispute, cancellation_pending: billing.cancellationPending, purchase_enabled: true };
+   return { premium, source: state === "none" ? "none" : "stripe", plan: premium ? billing.plan : null, state, active_until: premium && billing.plan !== "lifetime" ? (state === "past_due" ? "2026-11-10T09:30:00Z" : "2027-11-10T09:30:00Z") : null, grace_until: state === "past_due" ? "2027-11-17T09:30:00Z" : null, renews: billing.renews ?? (state === "active" && billing.plan === "annual"), dispute: billing.dispute, cancellation_pending: billing.cancellationPending, purchase_enabled: true };
 }
 function billingApi(req, res, path, body) {
    const identity = identityOf(req);
