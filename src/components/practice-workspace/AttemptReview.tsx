@@ -9,6 +9,7 @@ import { STAGE_COPY, isKnownPosition, stageFields, withSavedFields } from "@/lib
 import type { AttemptDetailOut, AttemptStatus, Position, PromptCalloutBlock, PromptMarkdownBlock, ReferenceRubricOut } from "@/lib/practice-workspace/types";
 import { SENIORITY_NAME } from "./HistoryRoute";
 import { EvaluationPanel } from "./EvaluationPanel";
+import { PastebackCardLoader } from "./PastebackCardLoader";
 import { AttemptDataControls } from "./PracticeDataControls";
 import { PromptBlocks } from "./PromptBlocks";
 import { usePracticeSession } from "./practiceSession";
@@ -221,7 +222,7 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
                         <div className="grid gap-6">
                            <ReadOnlyDiagram attemptId={detail.id} />
                            {positions.map((position) => (
-                              <section key={position} aria-label={STAGE_COPY[position].label}>
+                              <section key={position} id={`review-stage-${position}`} aria-label={STAGE_COPY[position].label}>
                                  <h3 className={`m-0 mb-2 ${SERIF} text-body font-semibold`}>{STAGE_COPY[position].label}</h3>
                                  <StageText detail={detail} position={position} />
                               </section>
@@ -299,6 +300,13 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
                         </ul>
                      </Card>
                   ) : null}
+                  <PastebackCardLoader
+                     detail={detail}
+                     onGoToStage={(position) => {
+                        go(0);
+                        requestAnimationFrame(() => document.getElementById(`review-stage-${position}`)?.scrollIntoView());
+                     }}
+                  />
                   <Card title="Hints and reveals">
                      <History detail={detail} />
                   </Card>

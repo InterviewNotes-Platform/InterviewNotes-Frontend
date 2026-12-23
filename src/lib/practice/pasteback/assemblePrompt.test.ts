@@ -1,0 +1,146 @@
+import { describe, expect, it } from "vitest";
+import { assembleCopyPrompt, PROMPT_CAP_UNITS, PROMPT_CLOSE_SENTINEL, PROMPT_OPEN_SENTINEL, type AssembleInput } from "./assemblePrompt";
+
+const base: AssembleInput = {
+   problemTitle: "Design a feed",
+   category: "system_design",
+   targetSeniority: "senior",
+   promptText: ["Build the feed service.", "Scale to many readers."],
+   stageWork: [
+      { position: "frame", fields: { clarifying_questions: "Who reads?" } },
+      { position: "design", fields: { notes: "sharded store" } },
+   ],
+   assumptions: ["Reads dominate writes"],
+   interviewEvents: [
+      { seq: 3, text: "Interviewer: what about fanout?" },
+      { seq: 1, text: "Clarification revealed: traffic is global" },
+   ],
+   diagramNodes: [
+      { id: "n2", type: "service", label: "Writer", explanation: "fanout on write" },
+      { id: "n1", type: "database", label: "Store" },
+   ],
+   diagramEdges: [{ id: "e1", from: "n2", to: "n1", explanation: "writes through" }],
+   freeLessons: [
+      { code: "L-CONSISTENCY", title: "Consistency trade-offs" },
+      { code: "L-CACHING", title: "Caching basics" },
+   ],
+};
+
+describe("assembleCopyPrompt", () => {
+   it("wraps the payload in the exact prompt sentinels", () => {
+      const result = assembleCopyPrompt(base);
+      expect(result.kind).toBe("ok");
+      if (result.kind !== "ok") return;
+      expect(result.prompt.startsWith(PROMPT_OPEN_SENTINEL + "\n")).toBe(true);
+      expect(result.prompt.endsWith("\n" + PROMPT_CLOSE_SENTINEL)).toBe(true);
+      expect(result.units).toBe(result.prompt.length);
+   });
+
+   it("emits the canonical stage-number list ascending for system_design", () => {
+      const result = assembleCopyPrompt(base);
+      if (result.kind !== "ok") throw new Error("expected ok");
+      const list = result.prompt.split("Stage numbers for tags:\n")[1].split("\n\n")[0];
+      expect(list).toBe("1 frame\n2 requirements\n3 design\n4 evaluate_and_scale\n5 depth_and_trade_offs\n6 follow_ups");
+   });
+
+   it("inserts ml_reasoning as stage 4 for ml_system_design", () => {
+      const result = assembleCopyPrompt({ ...base, category: "ml_system_design" });
+      if (result.kind !== "ok") throw new Error("expected ok");
+      expect(result.prompt).toContain("4 ml_reasoning\n5 evaluate_and_scale\n6 depth_and_trade_offs\n7 follow_ups");
+   });
+
+   it("sorts the free-Lesson allowlist by code in UTF-16 order", () => {
+      const result = assembleCopyPrompt(base);
+      if (result.kind !== "ok") throw new Error("expected ok");
+      const section = result.prompt.split("Free Lesson codes (code — title):\n")[1].split("\n\n")[0];
+      expect(section).toBe("L-CACHING — Caching basics\nL-CONSISTENCY — Consistency trade-offs");
+   });
+
+   it("emits [none] when the allowlist is empty", () => {
+      const result = assembleCopyPrompt({ ...base, freeLessons: [] });
+      if (result.kind !== "ok") throw new Error("expected ok");
+      expect(result.prompt).toContain("Free Lesson codes (code — title):\n[none]");
+   });
+
+   it("marks missing and empty-field stages as [empty] in canonical order", () => {
+      const result = assembleCopyPrompt(base);
+      if (result.kind !== "ok") throw new Error("expected ok");
+      expect(result.prompt).toContain("Stage 1 (frame):\nclarifying_questions:\nWho reads?");
+      expect(result.prompt).toContain("Stage 2 (requirements):\n[empty]");
+      expect(result.prompt).toContain("Stage 3 (design):\nnotes:\nsharded store");
+      expect(result.prompt).toContain("Stage 6 (follow_ups):\n[empty]");
+   });
+
+   it("orders interview events by ascending sequence, not input order", () => {
+      const result = assembleCopyPrompt(base);
+      if (result.kind !== "ok") throw new Error("expected ok");
+      const events = result.prompt.split("Visible interview events\n")[1].split("\n\nDiagram nodes")[0];
+      expect(events.indexOf("traffic is global")).toBeLessThan(events.indexOf("fanout"));
+   });
+
+   it("sorts diagram nodes by stable element ID and edges by source then target", () => {
+      const result = assembleCopyPrompt(base);
+      if (result.kind !== "ok") throw new Error("expected ok");
+      const nodes = result.prompt.split("Diagram nodes\n")[1].split("\n\nDiagram edges")[0];
+      expect(nodes.indexOf("database: Store")).toBeLessThan(nodes.indexOf("service: Writer"));
+   });
+
+   it("emits [none] for empty subsections", () => {
+      const result = assembleCopyPrompt({ ...base, assumptions: [], interviewEvents: [], diagramNodes: [], diagramEdges: [] });
+      if (result.kind !== "ok") throw new Error("expected ok");
+      expect(result.prompt).toContain("Assumptions\n[none]");
+      expect(result.prompt).toContain("Visible interview events\n[none]");
+      expect(result.prompt).toContain("Diagram nodes\n[none]");
+      expect(result.prompt).toContain("Diagram edges\n[none]");
+   });
+
+   it("returns over_cap without a payload beyond the contract bound", () => {
+      const huge = assembleCopyPrompt({ ...base, problemTitle: "x".repeat(PROMPT_CAP_UNITS) });
+      expect(huge.kind).toBe("over_cap");
+      expect(huge).not.toHaveProperty("prompt");
+   });
+
+   it("is deterministic for identical input", () => {
+      const a = assembleCopyPrompt(base);
+      const b = assembleCopyPrompt(base);
+      expect(a).toEqual(b);
+   });
+
+   it("never includes coordinates, layout or provider content", () => {
+      const result = assembleCopyPrompt({
+         ...base,
+         diagramNodes: [{ id: "n1", type: "service", label: "L" }],
+      });
+      if (result.kind !== "ok") throw new Error("expected ok");
+      expect(result.prompt).not.toMatch(/\bx\s*[:=]\s*\d/);
+      expect(result.prompt).not.toContain("rubric");
+   });
+
+   it("disambiguates duplicate node labels in nodes and edge endpoints", () => {
+      const result = assembleCopyPrompt({
+         ...base,
+         diagramNodes: [
+            { id: "n1", type: "service", label: "API", explanation: "first" },
+            { id: "n2", type: "service", label: "API", explanation: "second" },
+         ],
+         diagramEdges: [{ id: "e1", from: "n1", to: "n2", explanation: "calls" }],
+      });
+      expect(result.kind).toBe("ok");
+      if (result.kind !== "ok") return;
+      expect(result.prompt).toContain("service: API (n1)");
+      expect(result.prompt).toContain("service: API (n2)");
+      expect(result.prompt).toContain("API (n1) -> API (n2)");
+   });
+
+   it("falls back to the stable id for blank node labels in nodes and edge endpoints", () => {
+      const result = assembleCopyPrompt({
+         ...base,
+         diagramNodes: [{ id: "n9", type: "queue", label: "  ", explanation: "" }],
+         diagramEdges: [{ id: "e1", from: "n9", to: "n9", explanation: "" }],
+      });
+      expect(result.kind).toBe("ok");
+      if (result.kind !== "ok") return;
+      expect(result.prompt).toContain("queue: n9");
+      expect(result.prompt).toContain("n9 -> n9");
+   });
+});
