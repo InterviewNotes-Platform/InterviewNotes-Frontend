@@ -48,9 +48,9 @@ describe("Keep diagram in view dock (approved FE-3R §7.4)", () => {
       expect(area.className).toContain("max-h-[22vh]");
       expect(area.className).toContain("sm:max-h-64");
       // The phone cap only reaches 25% of the viewport when the dock total is capped and the diagram area absorbs it.
-      expect(dock.className).toContain("max-h-[25vh]");
+      expect(dock.className).toContain("max-h-[max(25vh,10rem)]");
       expect(dock.className).toContain("sm:max-h-none");
-      expect(area.className).toContain("min-h-0");
+      expect(area.className).toContain("min-h-16");
    });
 
    it("docks a non-interactive copy when toggled on", () => {

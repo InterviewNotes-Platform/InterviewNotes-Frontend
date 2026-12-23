@@ -297,4 +297,18 @@ test.describe("dock and pin readability corrections (design follow-up)", () => {
       const alpha = parts.length > 3 ? Number(parts[3]) : 1;
       expect(alpha).toBe(1);
    });
+
+   test("on a short landscape phone the diagram stays visible inside the dock", async ({ page }) => {
+      await page.setViewportSize({ width: 568, height: 320 });
+      await page.goto(route);
+      await page.getByRole("button", { name: "Keep diagram in view" }).click();
+      const dock = page.locator("[data-diagram-dock]");
+      await expect(dock).toBeVisible();
+      // The fixed chrome alone exceeds 25% of a 320px-tall viewport; the diagram must keep a floor instead of collapsing to zero.
+      const area = dock.locator("div.overflow-auto");
+      const box = await area.boundingBox();
+      expect(box, "diagram scroll area measurable").not.toBeNull();
+      expect(box!.height).toBeGreaterThan(0);
+      await expect(area.locator("svg")).toBeVisible();
+   });
 });
