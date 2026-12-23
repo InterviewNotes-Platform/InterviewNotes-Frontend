@@ -30,6 +30,7 @@ test.describe("native scrolling foundation", () => {
       ["Pricing", "/pricing"],
       ["Practice", "/practice"],
       ["Privacy", "/privacy"],
+      ["How AI works", "/how-ai-works"],
       ["Login", "/login"],
       ["Sign up", "/signup"],
    ] as const;
