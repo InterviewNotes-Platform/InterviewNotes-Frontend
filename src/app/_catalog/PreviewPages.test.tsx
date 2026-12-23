@@ -76,7 +76,7 @@ describe("a preview deployment", () => {
       expect(marker()).toHaveTextContent("Preview");
       expect(screen.getByText("Synthetic body.")).toBeInTheDocument();
       expect(await module.generateMetadata(params("foo"))).toEqual({
-         title: "Synthetic Title",
+         title: "Synthetic Title | InterviewNotes",
          description: "Synthetic summary",
          robots: NOINDEX,
       });
@@ -87,7 +87,7 @@ describe("a preview deployment", () => {
       expect(marker()).toHaveTextContent("Preview");
       expect(screen.getByRole("heading", { level: 1, name: "Synthetic Track" })).toBeInTheDocument();
       expect(await trackModule.generateMetadata(params("foo"))).toEqual({
-         title: "Synthetic Track",
+         title: "Synthetic Track | InterviewNotes",
          description: "Track summary",
          robots: NOINDEX,
       });
@@ -161,8 +161,11 @@ describe("a production deployment", () => {
       expect(marker()).not.toBeInTheDocument();
       expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
       expect(await module.generateMetadata(params("foo"))).toEqual({
-         title: "Synthetic Title",
+         title: "Synthetic Title | InterviewNotes",
          description: "Synthetic summary",
+         alternates: { canonical: `https://interviewnotes.io${_route.replace("{slug}", "foo")}` },
+         openGraph: { title: "Synthetic Title | InterviewNotes", description: "Synthetic summary", url: `https://interviewnotes.io${_route.replace("{slug}", "foo")}`, siteName: "InterviewNotes", type: "website" },
+         twitter: { card: "summary", title: "Synthetic Title | InterviewNotes", description: "Synthetic summary" },
       });
    });
 
@@ -170,8 +173,11 @@ describe("a production deployment", () => {
       render(await TrackPage(params("foo")));
       expect(marker()).not.toBeInTheDocument();
       expect(await trackModule.generateMetadata(params("foo"))).toEqual({
-         title: "Synthetic Track",
+         title: "Synthetic Track | InterviewNotes",
          description: "Track summary",
+         alternates: { canonical: `https://interviewnotes.io/tracks/foo` },
+         openGraph: { title: "Synthetic Track | InterviewNotes", description: "Track summary", url: `https://interviewnotes.io/tracks/foo`, siteName: "InterviewNotes", type: "website" },
+         twitter: { card: "summary", title: "Synthetic Track | InterviewNotes", description: "Track summary" },
       });
    });
 

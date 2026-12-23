@@ -152,7 +152,7 @@ function Figure({ value }: { value: string }) {
 /** The four existing stats, in their own band after the Tracks (spec S6-HOME-1); wording is unchanged and the band says they are samples. */
 function StatsBand() {
    return (
-      <div className="bg-background pt-12 pb-6 md:pt-16">
+      <div data-nosnippet className="bg-background pt-12 pb-6 md:pt-16">
          <PageContainer>
             <p className="m-0 mb-8 flex flex-wrap items-center justify-center gap-2 text-center text-sm font-medium text-muted-foreground">
                <span className="rounded-full border border-gold/60 bg-gold/15 px-2.5 py-0.5 text-xs font-bold text-foreground">{STATS_DISCLOSURE.label}</span>

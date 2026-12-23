@@ -10,15 +10,19 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { categoryLabel, explorerHref, parseExplorerQuery, topicsOf } from "@/lib/catalog/knowledge";
 import { linkableEntries } from "@/lib/catalog/routes";
 import { loadTopics } from "@/lib/catalog/topics";
+import { publicPageMetadata } from "@/lib/seo";
 
 // The topic list comes from the catalog at request time and is never built or cached statically.
 export const dynamic = "force-dynamic";
 
-export function generateMetadata(): Metadata {
-   return withPreviewRobots({
-      title: "Knowledge | InterviewNotes",
-      description: "Reusable explanations of the concepts, technologies and patterns behind ML systems, each linked to the Lessons and Problems that use it.",
-   });
+const DESCRIPTION = "Reusable explanations of the concepts, technologies and patterns behind ML systems, each linked to the Lessons and Problems that use it.";
+
+/** A group or a later page is its own page; a tag view repeats entries listed elsewhere, so it is left out of search. */
+export async function generateMetadata({ searchParams }: Partial<PageProps> = {}): Promise<Metadata> {
+   const { group, tag, cursor } = parseExplorerQuery((await searchParams) ?? {});
+   const title = group ? `${group.label} | Knowledge | InterviewNotes` : "Knowledge | InterviewNotes";
+   if (tag) return withPreviewRobots({ title, description: DESCRIPTION, robots: { index: false, follow: true } });
+   return withPreviewRobots(publicPageMetadata({ title, description: DESCRIPTION, path: explorerHref({ group, cursor }) }));
 }
 
 interface PageProps {

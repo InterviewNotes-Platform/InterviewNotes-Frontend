@@ -7,12 +7,12 @@ import { ComparisonTable } from "@/components/pricing/ComparisonTable";
 import { PlanCards } from "@/components/pricing/PlanCards";
 import { PurchaseEntry } from "@/components/pricing/PurchaseEntry";
 import { PRICING_COPY } from "@/lib/pricing";
+import { publicPageMetadata } from "@/lib/seo";
 
 export function generateMetadata(): Metadata {
-   return withPreviewRobots({
-      title: "Pricing | InterviewNotes",
-      description: "The InterviewNotes plans, what is free, and what Premium includes today.",
-   });
+   return withPreviewRobots(
+      publicPageMetadata({ title: "Pricing | InterviewNotes", description: "The InterviewNotes plans, what is free, and what Premium includes today.", path: "/pricing" })
+   );
 }
 
 /** Static plan data and wording only: no entitlement, billing or catalogue read (spec §5), so it shows every reader the same page. */

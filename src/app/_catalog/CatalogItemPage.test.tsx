@@ -139,8 +139,11 @@ describe("CatalogItemPage states", () => {
 describe("catalogItemMetadata", () => {
    it("uses public metadata for the title and description", async () => {
       expect(await catalogItemMetadata("lesson", "dynamic-batching")).toEqual({
-         title: "Synthetic Lesson",
+         title: "Synthetic Lesson | InterviewNotes",
          description: "Synthetic summary",
+         alternates: { canonical: `https://interviewnotes.io/lessons/dynamic-batching` },
+         openGraph: { title: "Synthetic Lesson | InterviewNotes", description: "Synthetic summary", url: `https://interviewnotes.io/lessons/dynamic-batching`, siteName: "InterviewNotes", type: "website" },
+         twitter: { card: "summary", title: "Synthetic Lesson | InterviewNotes", description: "Synthetic summary" },
       });
       expect(getCatalogItem).not.toHaveBeenCalled();
    });

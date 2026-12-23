@@ -65,8 +65,11 @@ describe("type-based route mapping", () => {
       expect(getCatalogItem).toHaveBeenCalledExactlyOnceWith(type, "foo", { includeRelated: true });
 
       expect(await module.generateMetadata(params("foo"))).toEqual({
-         title: "Synthetic Title",
+         title: "Synthetic Title | InterviewNotes",
          description: "Synthetic summary",
+         alternates: { canonical: `https://interviewnotes.io${_route.replace("{slug}", "foo")}` },
+         openGraph: { title: "Synthetic Title | InterviewNotes", description: "Synthetic summary", url: `https://interviewnotes.io${_route.replace("{slug}", "foo")}`, siteName: "InterviewNotes", type: "website" },
+         twitter: { card: "summary", title: "Synthetic Title | InterviewNotes", description: "Synthetic summary" },
       });
       expect(getCatalogItemMeta).toHaveBeenCalledExactlyOnceWith(type, "foo");
       expect(getCatalogTrack).not.toHaveBeenCalled();
@@ -78,8 +81,11 @@ describe("type-based route mapping", () => {
       expect(getCatalogTrack).toHaveBeenCalledExactlyOnceWith("foo");
       expect(getCatalogItem).not.toHaveBeenCalled();
       expect(await trackModule.generateMetadata(params("foo"))).toEqual({
-         title: "Synthetic Track",
+         title: "Synthetic Track | InterviewNotes",
          description: "Track summary",
+         alternates: { canonical: `https://interviewnotes.io/tracks/foo` },
+         openGraph: { title: "Synthetic Track | InterviewNotes", description: "Track summary", url: `https://interviewnotes.io/tracks/foo`, siteName: "InterviewNotes", type: "website" },
+         twitter: { card: "summary", title: "Synthetic Track | InterviewNotes", description: "Track summary" },
       });
    });
 });

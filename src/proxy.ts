@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { getSupabaseEnv, hasSupabaseEnv } from '@/lib/supabase/env'
 import { coldStartGate } from '@/lib/coldStart'
 import { applySecurityHeaders } from '@/lib/security/headers'
+import { isUnindexedPath } from '@/lib/seo'
 
 export async function proxy(request: NextRequest) {
   const starting = await coldStartGate(request.method, request.nextUrl.pathname, {
@@ -13,8 +14,13 @@ export async function proxy(request: NextRequest) {
   }, request.headers.get('sec-fetch-dest') === 'empty')
   if (starting) return applySecurityHeaders(starting)
 
+  // A header covers client pages and error answers too, which page metadata cannot.
+  const finish = (response: NextResponse) => {
+    if (isUnindexedPath(request.nextUrl.pathname)) response.headers.set('X-Robots-Tag', 'noindex, nofollow')
+    return applySecurityHeaders(response)
+  }
   if (!hasSupabaseEnv()) {
-    return applySecurityHeaders(NextResponse.next({ request }))
+    return finish(NextResponse.next({ request }))
   }
   const { url, anonKey } = getSupabaseEnv()
 
@@ -44,7 +50,7 @@ export async function proxy(request: NextRequest) {
   // against the cached JWKS; symmetric-key projects fall back to the Auth server.
   await supabase.auth.getClaims()
 
-  return applySecurityHeaders(supabaseResponse)
+  return finish(supabaseResponse)
 }
 
 export const config = {
