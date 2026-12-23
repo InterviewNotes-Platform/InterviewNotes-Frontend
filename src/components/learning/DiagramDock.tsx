@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { ArchitectureCanvas } from "./ArchitectureCanvas";
 import { cardHtmlId, type ArchitectureInteractionView } from "./sceneTypes";
 
@@ -22,6 +23,16 @@ export function DiagramDock({
    parameterBadges?: Readonly<Record<string, readonly string[]>> | null;
    onHide: () => void;
 }) {
+   const scrollRef = useRef<HTMLDivElement>(null);
+   // When the pointed target changes, bring the first lit component to the top of the dock window —
+   // an instant scrollTop assignment on the dock's own container, never scrollIntoView (which would move the page).
+   useEffect(() => {
+      const container = scrollRef.current;
+      if (!container || !pointed || pointed.ids.length === 0) return;
+      const first = document.getElementById(`${cardHtmlId(view)}-dock-node-${pointed.ids[0]}`);
+      if (!first) return;
+      container.scrollTop = first.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
+   }, [pointed, view]);
    if (!view.scene) return null;
    const nodeLabel = (nodeId: string): string => view.scene?.nodes.find((node) => node.node_id === nodeId)?.label ?? nodeId;
    return (
@@ -36,7 +47,7 @@ export function DiagramDock({
                Hide
             </button>
          </div>
-         <div className="min-h-16 flex-1 overflow-auto max-h-[22vh] sm:max-h-64">
+         <div ref={scrollRef} className="min-h-16 flex-1 overflow-auto max-h-[22vh] sm:max-h-64">
             <ArchitectureCanvas idPrefix={`${cardHtmlId(view)}-dock`} scene={view.scene} highlight={{ nodeIds: pointed ? pointed.ids : null }} decisionPins={decisionPins} parameterBadges={parameterBadges} ariaLabel={`${view.title} — docked copy`} />
          </div>
          <p className="m-0 mt-1 text-supporting text-muted-foreground" role="status">

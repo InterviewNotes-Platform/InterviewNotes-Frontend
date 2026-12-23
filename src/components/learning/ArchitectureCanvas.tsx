@@ -220,7 +220,7 @@ export function ArchitectureCanvas({ scene, highlight, nodeStates, activeEdgeIds
                                     {content}
                                  </button>
                               ) : (
-                                 <div className={tone}>{content}</div>
+                                 <div id={`${idPrefix}-node-${node.node_id}`} className={tone}>{content}</div>
                               )}
                            </div>
                         );

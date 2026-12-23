@@ -298,6 +298,29 @@ test.describe("dock and pin readability corrections (design follow-up)", () => {
       expect(alpha).toBe(1);
    });
 
+   test("pointing at a decision scrolls the first lit component into the dock window at 390x844", async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(route);
+      await page.getByRole("button", { name: "Keep diagram in view" }).click();
+      const dock = page.locator("[data-diagram-dock]");
+      await expect(dock).toBeVisible();
+      await page.getByRole("tab", { name: "Decisions" }).click();
+      // Focus the first decision row exactly as a keyboard user points at it; the dock lights its components.
+      await page.locator("[id$='-tabpanel-decisions'] [tabindex]").first().focus();
+      const area = dock.locator("div.overflow-auto");
+      await expect
+         .poll(async () =>
+            area.evaluate((el) => {
+               const lit = el.querySelector("[id$='-dock-node-beta']");
+               if (!lit) return -1;
+               const window = el.getBoundingClientRect();
+               const target = lit.getBoundingClientRect();
+               return target.top >= window.top - 1 && target.top < window.bottom ? target.top - window.top : -1;
+            }),
+         )
+         .toBeGreaterThanOrEqual(0);
+   });
+
    test("on a short landscape phone the diagram stays visible inside the dock", async ({ page }) => {
       await page.setViewportSize({ width: 568, height: 320 });
       await page.goto(route);
