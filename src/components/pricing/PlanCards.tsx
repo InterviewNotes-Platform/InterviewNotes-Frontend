@@ -1,4 +1,5 @@
 import { PLANS } from "@/lib/pricing";
+import { LegalDisclosureSlot } from "@/components/legal/LegalDisclosureSlot";
 
 /** The three plans in the order the contract lists them. Informational: no control here ever starts a payment. */
 export function PlanCards() {
@@ -11,6 +12,8 @@ export function PlanCards() {
                   <span className="text-title text-foreground">{plan.amount}</span>
                   <span className="text-supporting text-muted-foreground">{plan.unit}</span>
                </p>
+               {/* The Lifetime AI-limit disclosure belongs beside the price; the slot is empty until its approved wording exists. */}
+               {plan.key === "lifetime" ? <LegalDisclosureSlot slot="pricing_lifetime_ai_limit" /> : null}
                <ul className="m-0 mt-4 list-none space-y-2 p-0 text-body text-muted-foreground">
                   {plan.terms.map((term) => (
                      <li key={term}>{term}</li>

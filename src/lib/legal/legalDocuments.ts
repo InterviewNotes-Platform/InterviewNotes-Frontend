@@ -138,14 +138,17 @@ export const LEGAL_DOCUMENTS: readonly LegalDocument[] = [
    },
 ];
 
-/** Disclosure slots for checkout and account surfaces: keyed positions where centrally approved
+/** Disclosure slots for checkout, account and pricing surfaces: keyed positions where centrally approved
     disclosure wording will render. Empty content renders nothing at all, so the slots are inert
-    structure until the wording lands. */
+    structure until the wording lands. `pricing_lifetime_ai_limit` sits beside the Lifetime price: the
+    owner directive is to prepare the disclosure without inventing the numerical allowance, so the slot
+    stays empty until the approved wording exists. */
 export const DISCLOSURE_SLOTS = {
    checkout_annual_renewal: { key: "checkout_annual_renewal", paragraphs: [] as readonly string[] },
    checkout_purchase_consent: { key: "checkout_purchase_consent", paragraphs: [] as readonly string[] },
    account_billing_cancellation: { key: "account_billing_cancellation", paragraphs: [] as readonly string[] },
    account_data_controls: { key: "account_data_controls", paragraphs: [] as readonly string[] },
+   pricing_lifetime_ai_limit: { key: "pricing_lifetime_ai_limit", paragraphs: [] as readonly string[] },
 } as const;
 
 export type DisclosureSlotKey = keyof typeof DISCLOSURE_SLOTS;
