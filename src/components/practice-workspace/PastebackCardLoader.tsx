@@ -33,9 +33,18 @@ function assembleInput(detail: AttemptDetailOut, graph: { nodes: { id: string; t
    const history = detail.history ?? [];
    const assumptions = history.filter((event) => event.kind === "assumption_declared").map((event) => event.text);
    const interviewEvents: { seq: number; text: string }[] = [];
+   // Contract §2.1: the prompt carries interviewer/clarification text actually revealed to this learner
+   // and the learner's own words — never authored hint content, which is not certainly inside the
+   // allowlist. The revealed clarification's answer text lives in `revealed_clarifications`; the
+   // history event is only the marker, so the answer comes from the reveal record keyed by its event.
+   const answersByEvent = new Map((detail.revealed_clarifications ?? []).map((reveal) => [reveal.event_id, reveal]));
    for (const event of history) {
-      if (event.kind === "clarification_reveal" || event.kind === "hint_authored" || event.kind === "self_question") {
-         if (event.text.trim() !== "") interviewEvents.push({ seq: event.seq, text: event.text });
+      if (event.kind === "clarification_reveal") {
+         const reveal = answersByEvent.get(event.event_id);
+         const text = reveal ? `${reveal.title}: ${reveal.answer}` : event.text;
+         if (text.trim() !== "") interviewEvents.push({ seq: event.seq, text });
+      } else if (event.kind === "self_question") {
+         if (event.text.trim() !== "") interviewEvents.push({ seq: event.seq, text: `You asked: ${event.text}` });
       }
    }
    for (const event of transcriptEvents) {
@@ -64,11 +73,17 @@ export function PastebackCardLoader({ detail, onGoToStage }: { detail: AttemptDe
    useEffect(() => {
       if (!enabled) return;
       let current = true;
+      // Copy is unavailable until every load has settled: a prompt copied early would silently miss
+      // the learner's diagram or interview text. A failed load settles as empty — the diagram and
+      // transcript subsections then read [none], which is honest, rather than blocking forever.
+      const settle = () => {
+         if (current && !session.signal.aborted) setReady(true);
+      };
       void session.client.capability(detail.content_id, { signal: session.signal }).then((result) => {
          if (!current || session.signal.aborted) return;
          if (result.status === "ok" && result.data.plan === "free") setFree(true);
       });
-      void session.client.getDiagram(detail.id, { signal: session.signal }).then((result) => {
+      const diagramLoad = session.client.getDiagram(detail.id, { signal: session.signal }).then((result) => {
          if (!current || session.signal.aborted) return;
          if (result.status === "ok") {
             setGraph({
@@ -77,13 +92,14 @@ export function PastebackCardLoader({ detail, onGoToStage }: { detail: AttemptDe
             });
          }
       });
-      if (detail.mode === "ai" && session.client.getTranscript) {
-         void session.client.getTranscript(detail.id, {}, { signal: session.signal }).then((result) => {
-            if (!current || session.signal.aborted) return;
-            if (result.status === "ok") setTranscript(result.data.events.map((event) => ({ seq: event.seq, kind: event.kind, text: event.text })));
-         });
-      }
-      setReady(true);
+      const transcriptLoad =
+         detail.mode === "ai" && session.client.getTranscript
+            ? session.client.getTranscript(detail.id, {}, { signal: session.signal }).then((result) => {
+                 if (!current || session.signal.aborted) return;
+                 if (result.status === "ok") setTranscript(result.data.events.map((event) => ({ seq: event.seq, kind: event.kind, text: event.text })));
+              })
+            : Promise.resolve();
+      void Promise.allSettled([diagramLoad, transcriptLoad]).then(settle);
       return () => {
          current = false;
       };
