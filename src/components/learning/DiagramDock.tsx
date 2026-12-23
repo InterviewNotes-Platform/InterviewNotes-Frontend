@@ -31,12 +31,12 @@ export function DiagramDock({
       if (!container || !pointed || pointed.ids.length === 0) return;
       const first = document.getElementById(`${cardHtmlId(view)}-dock-node-${pointed.ids[0]}`);
       if (!first) return;
-      container.scrollTop = first.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
+      container.scrollTop = Math.max(0, first.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - 8);
    }, [pointed, view]);
    if (!view.scene) return null;
    const nodeLabel = (nodeId: string): string => view.scene?.nodes.find((node) => node.node_id === nodeId)?.label ?? nodeId;
    return (
-      <div data-diagram-dock="" className="fixed bottom-2 left-2 right-2 z-40 flex max-h-[max(25vh,10rem)] flex-col rounded-lg border border-border bg-card p-2 shadow-lg sm:bottom-4 sm:left-auto sm:right-4 sm:max-h-none sm:w-80">
+      <div data-diagram-dock="" className="fixed bottom-2 left-2 right-2 z-40 flex max-h-[max(25vh,11rem)] flex-col rounded-lg border border-border bg-card p-2 shadow-lg sm:bottom-4 sm:left-auto sm:right-4 sm:max-h-none sm:w-80">
          <div className="flex items-center justify-between gap-2">
             <p className="m-0 text-supporting font-medium text-foreground">{view.title}</p>
             <button

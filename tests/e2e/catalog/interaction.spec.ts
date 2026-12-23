@@ -321,6 +321,32 @@ test.describe("dock and pin readability corrections (design follow-up)", () => {
          .toBeGreaterThanOrEqual(0);
    });
 
+   test("at 360x640 the lit pin is inside the dock window and the status line ends inside the dock", async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 640 });
+      await page.goto(route);
+      await page.getByRole("button", { name: "Keep diagram in view" }).click();
+      const dock = page.locator("[data-diagram-dock]");
+      await expect(dock).toBeVisible();
+      await page.getByRole("tab", { name: "Decisions" }).click();
+      await page.locator("[id$='-tabpanel-decisions'] [tabindex]").first().focus();
+      const area = dock.locator("div.overflow-auto");
+      // The pin sits above the lit component's top edge; the scroll offset leaves room so the pin is not clipped.
+      await expect
+         .poll(async () =>
+            area.evaluate((el) => {
+               const pin = el.querySelector("[id$='-dock-node-beta'] [data-decision-pin]");
+               if (!pin) return -1;
+               const window = el.getBoundingClientRect();
+               const top = pin.getBoundingClientRect().top;
+               return top >= window.top - 1 && top < window.bottom ? top - window.top : -1;
+            }),
+         )
+         .toBeGreaterThanOrEqual(0);
+      const statusBottom = await dock.locator("[role='status']").evaluate((el) => el.getBoundingClientRect().bottom);
+      const dockBottom = await dock.evaluate((el) => el.getBoundingClientRect().bottom);
+      expect(statusBottom).toBeLessThanOrEqual(dockBottom + 1);
+   });
+
    test("on a short landscape phone the diagram stays visible inside the dock", async ({ page }) => {
       await page.setViewportSize({ width: 568, height: 320 });
       await page.goto(route);
