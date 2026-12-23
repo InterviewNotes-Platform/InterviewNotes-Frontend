@@ -59,9 +59,19 @@ function transact<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => I
             new Promise<T>((resolve, reject) => {
                 const transaction = db.transaction(STORE_NAME, mode);
                 const request = run(transaction.objectStore(STORE_NAME));
-                request.onsuccess = () => resolve(request.result);
+                let result: T;
+                request.onsuccess = () => {
+                    result = request.result;
+                };
                 request.onerror = () => reject(request.error);
-                transaction.oncomplete = () => db.close();
+                // A write is only saved when the transaction commits: request.onsuccess alone fires
+                // before the commit, which can still abort — reporting saved then would be a lie.
+                transaction.oncomplete = () => {
+                    db.close();
+                    resolve(result);
+                };
+                transaction.onerror = () => reject(transaction.error);
+                transaction.onabort = () => reject(transaction.error);
             }),
     );
 }
@@ -131,12 +141,38 @@ export async function clearPastebackRecord(userId: string, attemptId: string): P
  */
 export async function togglePastebackStep(userId: string, attemptId: string, stepIndex: number): Promise<number[] | null> {
     if (!pastebackEnabled()) return null;
-    const record = await loadPastebackRecord(userId, attemptId);
-    if (!record || stepIndex < 0 || stepIndex >= record.next_steps.length) return null;
-    const current = new Set((record.next_steps_done ?? []).filter((index) => index < record.next_steps.length));
-    if (current.has(stepIndex)) current.delete(stepIndex);
-    else current.add(stepIndex);
-    const next_steps_done = [...current].sort((a, b) => a - b);
-    const saved = await savePastebackRecord(userId, attemptId, { ...record, next_steps_done, updated_at: new Date().toISOString() });
-    return saved ? next_steps_done : null;
+    try {
+        // The read-modify-write runs inside one transaction: a replace or remove that lands between a
+        // separate load and save could otherwise be overwritten back, or a tick be written onto a
+        // reply it never belonged to. IndexedDB serializes the transaction's requests in order, so
+        // the put always writes the record the matching get read.
+        return await database().then(
+            (db) =>
+                new Promise<number[] | null>((resolve, reject) => {
+                    const transaction = db.transaction(STORE_NAME, "readwrite");
+                    const store = transaction.objectStore(STORE_NAME);
+                    const key = pastebackStorageKey(userId, attemptId);
+                    let indices: number[] | null = null;
+                    const read = store.get(key);
+                    read.onsuccess = () => {
+                        const value = read.result;
+                        if (!validRecord(value) || stepIndex < 0 || stepIndex >= value.next_steps.length) return;
+                        const current = new Set((value.next_steps_done ?? []).filter((index) => index < value.next_steps.length));
+                        if (current.has(stepIndex)) current.delete(stepIndex);
+                        else current.add(stepIndex);
+                        indices = [...current].sort((a, b) => a - b);
+                        store.put({ ...value, next_steps_done: indices, updated_at: new Date().toISOString() }, key);
+                    };
+                    read.onerror = () => reject(read.error);
+                    transaction.oncomplete = () => {
+                        db.close();
+                        resolve(indices);
+                    };
+                    transaction.onerror = () => reject(transaction.error);
+                    transaction.onabort = () => reject(transaction.error);
+                }),
+        );
+    } catch {
+        return null;
+    }
 }
