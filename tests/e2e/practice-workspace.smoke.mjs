@@ -359,7 +359,7 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
       await page.getByRole("button", { name: "Summary", exact: true }).click();
       await card.getByText("no sizing story").waitFor();
       check(`${label}: the stored paste-back review returns on revisit`, (await card.getByText(/0 of 2 next steps done/).count()) === 1);
-      await card.getByLabel("Mark next step 1 done").click();
+      await card.getByLabel("add numbers").click();
       await card.getByText(/1 of 2 next steps done/).waitFor();
       check(`${label}: a ticked next step persists in the browser`, (await card.getByText(/1 of 2 next steps done/).count()) === 1);
    }
