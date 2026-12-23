@@ -266,3 +266,98 @@ for (const colorScheme of ["light", "dark"] as const) {
       });
    });
 }
+
+test.describe("dock and pin readability corrections (design follow-up)", () => {
+   test("decision pins and parameter badges render at 11px or larger", async ({ page }) => {
+      await page.goto(route);
+      const pin = page.locator("[data-decision-pin]").first();
+      await expect(pin).toBeVisible();
+      const pinSize = await pin.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
+      expect(pinSize).toBeGreaterThanOrEqual(11);
+      const badge = page.locator("[data-parameter-badge]").first();
+      await expect(badge).toBeVisible();
+      const badgeSize = await badge.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
+      expect(badgeSize).toBeGreaterThanOrEqual(11);
+   });
+
+   test("on a 390px phone the dock is opaque and covers at most a quarter of the viewport", async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 900 });
+      await page.goto(route);
+      await page.getByRole("button", { name: "Keep diagram in view" }).click();
+      const dock = page.locator("[data-diagram-dock]");
+      await expect(dock).toBeVisible();
+      const box = await dock.boundingBox();
+      expect(box).not.toBeNull();
+      // The design ruling: the dock may not cover more than 25% of the phone viewport (was 34%).
+      expect(box!.height).toBeLessThanOrEqual(900 * 0.25);
+      const background = await dock.evaluate((el) => getComputedStyle(el).backgroundColor);
+      const alphaMatch = background.match(/rgba?\(([^)]*)\)/);
+      expect(alphaMatch).not.toBeNull();
+      const parts = alphaMatch![1].split(",");
+      const alpha = parts.length > 3 ? Number(parts[3]) : 1;
+      expect(alpha).toBe(1);
+   });
+
+   test("pointing at a decision scrolls the first lit component into the dock window at 390x844", async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(route);
+      await page.getByRole("button", { name: "Keep diagram in view" }).click();
+      const dock = page.locator("[data-diagram-dock]");
+      await expect(dock).toBeVisible();
+      await page.getByRole("tab", { name: "Decisions" }).click();
+      // Focus the first decision row exactly as a keyboard user points at it; the dock lights its components.
+      await page.locator("[id$='-tabpanel-decisions'] [tabindex]").first().focus();
+      const area = dock.locator("div.overflow-auto");
+      await expect
+         .poll(async () =>
+            area.evaluate((el) => {
+               const lit = el.querySelector("[id$='-dock-node-beta']");
+               if (!lit) return -1;
+               const window = el.getBoundingClientRect();
+               const target = lit.getBoundingClientRect();
+               return target.top >= window.top - 1 && target.top < window.bottom ? target.top - window.top : -1;
+            }),
+         )
+         .toBeGreaterThanOrEqual(0);
+   });
+
+   test("at 360x640 the lit pin is inside the dock window and the status line ends inside the dock", async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 640 });
+      await page.goto(route);
+      await page.getByRole("button", { name: "Keep diagram in view" }).click();
+      const dock = page.locator("[data-diagram-dock]");
+      await expect(dock).toBeVisible();
+      await page.getByRole("tab", { name: "Decisions" }).click();
+      await page.locator("[id$='-tabpanel-decisions'] [tabindex]").first().focus();
+      const area = dock.locator("div.overflow-auto");
+      // The pin sits above the lit component's top edge; the scroll offset leaves room so the pin is not clipped.
+      await expect
+         .poll(async () =>
+            area.evaluate((el) => {
+               const pin = el.querySelector("[id$='-dock-node-beta'] [data-decision-pin]");
+               if (!pin) return -1;
+               const window = el.getBoundingClientRect();
+               const top = pin.getBoundingClientRect().top;
+               return top >= window.top - 1 && top < window.bottom ? top - window.top : -1;
+            }),
+         )
+         .toBeGreaterThanOrEqual(0);
+      const statusBottom = await dock.locator("[role='status']").evaluate((el) => el.getBoundingClientRect().bottom);
+      const dockBottom = await dock.evaluate((el) => el.getBoundingClientRect().bottom);
+      expect(statusBottom).toBeLessThanOrEqual(dockBottom + 1);
+   });
+
+   test("on a short landscape phone the diagram stays visible inside the dock", async ({ page }) => {
+      await page.setViewportSize({ width: 568, height: 320 });
+      await page.goto(route);
+      await page.getByRole("button", { name: "Keep diagram in view" }).click();
+      const dock = page.locator("[data-diagram-dock]");
+      await expect(dock).toBeVisible();
+      // The fixed chrome alone exceeds 25% of a 320px-tall viewport; the diagram must keep a floor instead of collapsing to zero.
+      const area = dock.locator("div.overflow-auto");
+      const box = await area.boundingBox();
+      expect(box, "diagram scroll area measurable").not.toBeNull();
+      expect(box!.height).toBeGreaterThan(0);
+      await expect(area.locator("svg")).toBeVisible();
+   });
+});

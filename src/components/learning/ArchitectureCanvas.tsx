@@ -196,7 +196,7 @@ export function ArchitectureCanvas({ scene, highlight, nodeStates, activeEdgeIds
                               {pins.length ? (
                                  <span className="absolute -right-1.5 -top-1.5 flex gap-0.5" aria-hidden="true">
                                     {pins.map((pin) => (
-                                       <span key={pin} data-decision-pin="" className="flex h-5 w-5 items-center justify-center rounded-full border border-foreground/50 bg-card text-[0.65rem] font-semibold leading-none text-foreground">
+                                       <span key={pin} data-decision-pin="" className="flex h-6 w-6 items-center justify-center rounded-full border border-foreground/50 bg-card text-xs font-semibold leading-none text-foreground">
                                           {pin}
                                        </span>
                                     ))}
@@ -206,7 +206,7 @@ export function ArchitectureCanvas({ scene, highlight, nodeStates, activeEdgeIds
                               {pins.length ? <span className="sr-only">{`Decision${pins.length > 1 ? "s" : ""} ${pins.join(", ")} govern${pins.length > 1 ? "" : "s"} this component.`}</span> : null}
                               {stateLabel ? <span className="mt-0.5 block text-supporting text-muted-foreground">{stateLabel}</span> : null}
                               {badges.map((badge) => (
-                                 <span key={badge} data-parameter-badge="" className="mt-0.5 inline-block rounded border border-border bg-secondary/50 px-1 py-px text-[0.65rem] leading-snug text-muted-foreground">
+                                 <span key={badge} data-parameter-badge="" className="mt-0.5 inline-block rounded border border-border bg-secondary/50 px-1 py-px text-xs leading-snug text-muted-foreground">
                                     {badge}
                                  </span>
                               ))}
@@ -220,7 +220,7 @@ export function ArchitectureCanvas({ scene, highlight, nodeStates, activeEdgeIds
                                     {content}
                                  </button>
                               ) : (
-                                 <div className={tone}>{content}</div>
+                                 <div id={`${idPrefix}-node-${node.node_id}`} className={tone}>{content}</div>
                               )}
                            </div>
                         );

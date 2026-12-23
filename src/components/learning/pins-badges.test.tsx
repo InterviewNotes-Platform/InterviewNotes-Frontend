@@ -33,6 +33,20 @@ describe("decision pins and parameter badges on the canvas", () => {
       expect(beta.querySelector("[data-parameter-badge]")).not.toBeNull();
    });
 
+   it("pins and badges carry at-least-11px type classes and the larger pin circle", () => {
+      render(<ArchitectureCard view={view!} />);
+      const beta = document.getElementById(`${PFX}-node-beta`)!;
+      // Design follow-up: text-[0.65rem] (10.4px) sat under the 11px floor — both are text-xs now,
+      // and the pin circle grows h-5 to h-6 to fit it.
+      const pin = beta.querySelector("[data-decision-pin]")!;
+      expect(pin.className).toContain("text-xs");
+      expect(pin.className).not.toContain("text-[0.65rem]");
+      expect(pin.className).toContain("h-6");
+      const badge = beta.querySelector("[data-parameter-badge]")!;
+      expect(badge.className).toContain("text-xs");
+      expect(badge.className).not.toContain("text-[0.65rem]");
+   });
+
    it("updates the badge text when the learner picks a different stop", () => {
       render(<ArchitectureCard view={view!} />);
       const before = document.getElementById(`${PFX}-node-beta`)!.querySelector("[data-parameter-badge]")!.textContent;

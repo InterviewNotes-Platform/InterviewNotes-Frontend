@@ -235,6 +235,13 @@ export function recommendPlan(timeline: LearnerTimeline, focus: LearnerFocus): P
    };
 }
 
+function formatBillingDate(value: string | null): string | null {
+   if (!value) return null;
+   const date = new Date(value);
+   if (Number.isNaN(date.getTime())) return null;
+   return new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: "UTC" }).format(date);
+}
+
 export function duplicatePurchaseExplanation(status: BillingStatus): string {
    if (status.state === "pending") {
       return "A payment is still being confirmed on this account, so starting another checkout is blocked to avoid double billing.";
@@ -246,6 +253,10 @@ export function duplicatePurchaseExplanation(status: BillingStatus): string {
       return "Your account already has permanent Lifetime Premium, so no further purchase is needed and duplicate checkout is blocked.";
    }
    if (status.plan === "annual" && status.premium) {
+      if (!status.renews && status.state === "active") {
+         const end = formatBillingDate(status.active_until);
+         return `Your paid Annual access${end ? ` runs until ${end}` : " is running"}, and no active subscription renews it. Pricing blocks duplicate purchases; use Account Billing if you want an explicit full-price upgrade to 3-year or Lifetime.`;
+      }
       return "You already have an active Annual subscription. Pricing blocks duplicate purchases; use Account Billing if you want an explicit full-price upgrade to 3-year or Lifetime.";
    }
    if (status.plan === "three_year" && status.premium) {

@@ -211,6 +211,44 @@ test.describe("purchase-enabled billing transitions", () => {
          });
       }
    }
+
+   test("paid Annual access without a live subscription: Pricing disables Buy Annual, keeps upgrades, and Billing shows the access end", async ({ page, request }) => {
+      const control = await request.put(`${PURCHASE_BILLING_API_ORIGIN}/__billing?status=active&plan=annual&renews=false&scope=entitled`);
+      expect(control.ok()).toBe(true);
+
+      await page.goto("/pricing");
+      const buyAnnual = page.getByRole("button", { name: /Buy Annual/ });
+      await expect(buyAnnual).toHaveAttribute("aria-disabled", "true");
+      await expect(page.getByRole("button", { name: /Buy 3-year/ })).toHaveAttribute("aria-disabled", "false");
+      await expect(page.getByRole("button", { name: /Buy Lifetime/ })).toHaveAttribute("aria-disabled", "false");
+      await expect(page.getByText(/already runs on this account/)).toBeVisible();
+      // No text on the page claims an active subscription for this account.
+      await expect(page.getByText(/active Annual subscription/)).toHaveCount(0);
+
+      await page.goto("/account/billing");
+      await expect(page.getByText(/paid Annual access runs until/).first()).toBeVisible();
+      await expect(page.getByText(/No active subscription renews it/).first()).toBeVisible();
+      await expect(page.getByText(/renews automatically/)).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Upgrade to 3-year" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Upgrade to Lifetime" })).toBeVisible();
+   });
+
+   test("a renewing Annual account keeps the active-subscription wording and the disabled duplicate purchase", async ({ page, request }) => {
+      await activeAnnual(request, "annual", PURCHASE_BILLING_API_ORIGIN);
+      await page.goto("/pricing");
+      await expect(page.getByRole("button", { name: /Buy Annual/ })).toHaveAttribute("aria-disabled", "true");
+      await expect(page.getByText(/active Annual subscription/).first()).toBeVisible();
+   });
+
+   test("during the failed-renewal grace period Pricing keeps Buy Annual enabled", async ({ page, request }) => {
+      const control = await request.put(`${PURCHASE_BILLING_API_ORIGIN}/__billing?status=past_due&plan=annual&renews=false&scope=entitled`);
+      expect(control.ok()).toBe(true);
+      await page.goto("/pricing");
+      // Anchor on the status-loaded banner so the assertions cannot pass before the entitlement resolve.
+      await expect(page.getByText("Renewal payment needs attention")).toBeVisible();
+      await expect(page.getByRole("button", { name: /Buy Annual/ })).toHaveAttribute("aria-disabled", "false");
+      await expect(page.getByText(/already runs on this account/)).toHaveCount(0);
+   });
 });
 
 test.describe("premium entitlement mark", () => {
