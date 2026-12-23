@@ -16,19 +16,26 @@ import { isPreview } from "@/lib/catalog/preview";
 import { catalogHref } from "@/lib/catalog/routes";
 import type { CatalogItemType, CatalogMeta } from "@/lib/catalog/types";
 import { reportRender } from "@/lib/perf/hotpath";
+import { pageTitle, publicPageMetadata } from "@/lib/seo";
+import { articleSchema, breadcrumbSchema, itemCrumbs } from "@/lib/structured-data";
 import { prepApiUrl, prepEnabled } from "@/lib/prep-flag";
 import type { ReaderPrefs } from "@/lib/reader/readerPrefs";
 import type { ReaderSurface } from "@/lib/reader/shellPolicy";
 import { CatalogStateNotice } from "./CatalogStateNotice";
 import { KnowledgePage, knowledgeTools } from "./KnowledgePage";
 import { LessonClose, lessonContents, LessonPage, lessonTools, StreamedLessonClose } from "./LessonPage";
-import { PreviewMarker, withPreviewRobots } from "./PreviewMarker";
+import { JsonLd, PreviewMarker, withPreviewRobots } from "./PreviewMarker";
 import { ProblemPage } from "./ProblemPage";
 
 export async function catalogItemMetadata(type: CatalogItemType, slug: string): Promise<Metadata> {
    const result = await getCatalogItemMeta(type, slug);
+   // A withdrawn entry answers with a notice, not the entry: it must leave search results.
+   if (result.status === "retired") return { robots: { index: false, follow: false } };
    if (result.status !== "ok") return withPreviewRobots({});
-   return withPreviewRobots({ title: result.data.title, description: result.data.summary });
+   const path = catalogHref(`${type}.${slug}`);
+   const { title, summary: description } = result.data;
+   if (!path) return withPreviewRobots({ title: pageTitle(title), description });
+   return withPreviewRobots(publicPageMetadata({ title: pageTitle(title), description, path }));
 }
 
 /** The Track bar streams in by itself: the list it needs must never hold back a readable body. */
@@ -96,6 +103,8 @@ export async function CatalogItemPage({ type, slug, prefs }: { type: CatalogItem
       return (
          <>
             <PreviewMarker />
+            <JsonLd data={breadcrumbSchema(itemCrumbs(result.data, navigation?.home?.track ?? null))} />
+            <JsonLd data={articleSchema(result.data)} />
             {/* Only a readable Lesson or Problem placed in a Track: a locked page shows no Track orientation (S-LSN-18). */}
             {type !== "knowledge" && navigation?.home ? (
                <Suspense fallback={trackBarSpace}>

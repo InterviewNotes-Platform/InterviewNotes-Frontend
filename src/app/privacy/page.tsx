@@ -7,11 +7,14 @@ import { aiEnabled } from "@/lib/ai-flag";
 import { practiceTermsAvailable } from "@/lib/practice-flag";
 import { PRACTICE_AI_TERMS_HREF, PRACTICE_TERMS_HREF } from "@/lib/practice-terms";
 import { AI_PROVIDER_BY_PLAN, PRIVACY_VERSION, SUPPORT_EMAIL } from "@/lib/privacy";
+import { publicPageMetadata } from "@/lib/seo";
+import { withPreviewRobots } from "@/app/_catalog/PreviewMarker";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = withPreviewRobots(publicPageMetadata({
    title: "Privacy & AI Use | InterviewNotes",
    description: "What InterviewNotes stores, what is sent to an AI provider and when, and the controls you have.",
-};
+   path: "/privacy",
+}));
 
 // Every fact here traces to the P7-T65 and P7-T66 records (specs learning-progress/decisions.md §1.4, §1.7) or the frozen contract.
 function Section({ title, children }: { title: string; children: React.ReactNode }) {

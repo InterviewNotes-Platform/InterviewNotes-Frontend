@@ -24,3 +24,16 @@ test("sitemap lists the public catalog without private workspaces or duplicate U
    expect(xml).not.toContain("/account");
    expect(xml).not.toContain("/demo");
 });
+
+test("robots.txt names the sitemap, and public pages carry a canonical while private ones are noindex", async ({ request }) => {
+   const robots = await (await request.get("/robots.txt")).text();
+   expect(robots).toContain("Sitemap: https://interviewnotes.io/sitemap.xml");
+
+   const lesson = await request.get("/lessons/catalog-e2e-free");
+   expect(await lesson.text()).toContain('<link rel="canonical" href="https://interviewnotes.io/lessons/catalog-e2e-free"');
+   expect(lesson.headers()["x-robots-tag"]).toBeUndefined();
+
+   for (const path of ["/login", "/demo", "/account/billing"]) {
+      expect((await request.get(path)).headers()["x-robots-tag"], path).toBe("noindex, nofollow");
+   }
+});

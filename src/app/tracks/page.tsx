@@ -8,15 +8,19 @@ import { Footer } from "@/components/layout/Footer";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { getCatalogTrack, listCatalogTracks } from "@/lib/catalog/client";
 import { listedTracks, tracksIndex } from "@/lib/catalog/trackIndex";
+import { publicPageMetadata } from "@/lib/seo";
 
 // The Track list is read from the catalog per request and is never built or cached statically.
 export const dynamic = "force-dynamic";
 
 export function generateMetadata(): Metadata {
-   return withPreviewRobots({
-      title: "Tracks | InterviewNotes",
-      description: "Every published InterviewNotes Track, with its modules, its Lessons and practice problems, and what is free or Premium.",
-   });
+   return withPreviewRobots(
+      publicPageMetadata({
+         title: "Tracks | InterviewNotes",
+         description: "Every published InterviewNotes Track, with its modules, its Lessons and practice problems, and what is free or Premium.",
+         path: "/tracks",
+      })
+   );
 }
 
 // Public metadata only, sent without a session (P8 spec §5): the Track list, then each listed Track's public outline in parallel.

@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 import { listCatalogItems, listCatalogTracks } from "@/lib/catalog/client";
 import { catalogEntryHref } from "@/lib/catalog/routes";
 import { isPreview } from "@/lib/catalog/preview";
+import { absoluteUrl as absolute } from "@/lib/seo";
 
-const ORIGIN = "https://interviewnotes.io";
 const PAGE_SIZE = 100;
 const PAGE_CAP = 50;
 
@@ -15,8 +15,6 @@ const STATIC_ROUTES = [
    { path: "/pricing", priority: 0.7 },
    { path: "/privacy", priority: 0.3 },
 ] as const;
-
-const absolute = (path: string) => `${ORIGIN}${path}`;
 
 // Catalog rows change without a frontend deploy, so the sitemap cannot be frozen at build time.
 export const dynamic = "force-dynamic";
