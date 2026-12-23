@@ -36,6 +36,19 @@ describe("Keep diagram in view dock (approved FE-3R §7.4)", () => {
       expect(document.querySelector("[data-diagram-dock]")).toBeNull();
    });
 
+   it("the dock is opaque and caps the diagram area on phones", () => {
+      render(<CardHarness view={view} />);
+      fireEvent.click(screen.getByRole("button", { name: "Keep diagram in view" }));
+      const dock = document.querySelector("[data-diagram-dock]")!;
+      // Design follow-up: the translucent bg-card/95 let content bleed through — the dock is opaque now.
+      expect(dock.className).toContain("bg-card");
+      expect(dock.className).not.toContain("bg-card/95");
+      // Below sm the diagram area caps at 22vh so the dock stays within a quarter of the phone viewport.
+      const area = dock.querySelector(".overflow-auto")!;
+      expect(area.className).toContain("max-h-[22vh]");
+      expect(area.className).toContain("sm:max-h-64");
+   });
+
    it("docks a non-interactive copy when toggled on", () => {
       render(<CardHarness view={view} />);
       fireEvent.click(screen.getByRole("button", { name: "Keep diagram in view" }));

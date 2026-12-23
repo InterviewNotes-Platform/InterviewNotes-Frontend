@@ -25,7 +25,7 @@ export function DiagramDock({
    if (!view.scene) return null;
    const nodeLabel = (nodeId: string): string => view.scene?.nodes.find((node) => node.node_id === nodeId)?.label ?? nodeId;
    return (
-      <div data-diagram-dock="" className="fixed bottom-2 left-2 right-2 z-40 rounded-lg border border-border bg-card/95 p-2 shadow-lg sm:bottom-4 sm:left-auto sm:right-4 sm:w-80">
+      <div data-diagram-dock="" className="fixed bottom-2 left-2 right-2 z-40 rounded-lg border border-border bg-card p-2 shadow-lg sm:bottom-4 sm:left-auto sm:right-4 sm:w-80">
          <div className="flex items-center justify-between gap-2">
             <p className="m-0 text-supporting font-medium text-foreground">{view.title}</p>
             <button
@@ -36,7 +36,7 @@ export function DiagramDock({
                Hide
             </button>
          </div>
-         <div className="max-h-64 overflow-auto">
+         <div className="max-h-[22vh] overflow-auto sm:max-h-64">
             <ArchitectureCanvas idPrefix={`${cardHtmlId(view)}-dock`} scene={view.scene} highlight={{ nodeIds: pointed ? pointed.ids : null }} decisionPins={decisionPins} parameterBadges={parameterBadges} ariaLabel={`${view.title} — docked copy`} />
          </div>
          <p className="m-0 mt-1 text-supporting text-muted-foreground" role="status">

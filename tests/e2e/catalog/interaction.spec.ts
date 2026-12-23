@@ -266,3 +266,35 @@ for (const colorScheme of ["light", "dark"] as const) {
       });
    });
 }
+
+test.describe("dock and pin readability corrections (design follow-up)", () => {
+   test("decision pins and parameter badges render at 11px or larger", async ({ page }) => {
+      await page.goto(route);
+      const pin = page.locator("[data-decision-pin]").first();
+      await expect(pin).toBeVisible();
+      const pinSize = await pin.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
+      expect(pinSize).toBeGreaterThanOrEqual(11);
+      const badge = page.locator("[data-parameter-badge]").first();
+      await expect(badge).toBeVisible();
+      const badgeSize = await badge.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
+      expect(badgeSize).toBeGreaterThanOrEqual(11);
+   });
+
+   test("on a 390px phone the dock is opaque and covers at most a quarter of the viewport", async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 900 });
+      await page.goto(route);
+      await page.getByRole("button", { name: "Keep diagram in view" }).click();
+      const dock = page.locator("[data-diagram-dock]");
+      await expect(dock).toBeVisible();
+      const box = await dock.boundingBox();
+      expect(box).not.toBeNull();
+      // The design ruling: the dock may not cover more than 25% of the phone viewport (was 34%).
+      expect(box!.height).toBeLessThanOrEqual(900 * 0.25);
+      const background = await dock.evaluate((el) => getComputedStyle(el).backgroundColor);
+      const alphaMatch = background.match(/rgba?\(([^)]*)\)/);
+      expect(alphaMatch).not.toBeNull();
+      const parts = alphaMatch![1].split(",");
+      const alpha = parts.length > 3 ? Number(parts[3]) : 1;
+      expect(alpha).toBe(1);
+   });
+});
