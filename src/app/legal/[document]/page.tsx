@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { LegalDocumentPage } from "@/components/legal/LegalDocumentPage";
-import { LEGAL_DOCUMENTS, legalDocument, legalPagesEnabled } from "@/lib/legal/legalDocuments";
+import { LEGAL_DOCUMENTS, legalDocument, legalDocumentComplete, legalPagesEnabled } from "@/lib/legal/legalDocuments";
 
 /**
  * The legal-document structure route. Behind default-off NEXT_PUBLIC_LEGAL_PAGES_ENABLED so
@@ -24,6 +24,7 @@ export default async function LegalPage({ params }: { params: Promise<{ document
    if (!legalPagesEnabled()) notFound();
    const { document: id } = await params;
    const document = legalDocument(id);
-   if (!document) notFound();
+   // 404 until every section is approved (design review): a partial or unversioned policy never renders.
+   if (!document || !legalDocumentComplete(document)) notFound();
    return <LegalDocumentPage document={document} />;
 }

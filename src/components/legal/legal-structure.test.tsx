@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { DISCLOSURE_SLOTS, LEGAL_DOCUMENTS, legalDocument } from "@/lib/legal/legalDocuments";
+import { DISCLOSURE_SLOTS, LEGAL_DOCUMENTS, legalDocument, legalDocumentComplete } from "@/lib/legal/legalDocuments";
 import { LegalDocumentPage } from "./LegalDocumentPage";
 import { LegalDisclosureSlot } from "./LegalDisclosureSlot";
 
@@ -44,13 +44,29 @@ describe("legal document registry", () => {
 });
 
 describe("legal document rendering", () => {
-   it("renders structural headings and no body copy while slots are empty", () => {
+   it("no document is complete while slots are empty, so every route 404s until fully approved", () => {
+      for (const document of LEGAL_DOCUMENTS) {
+         expect(legalDocumentComplete(document), document.id).toBe(false);
+         expect(document.version).toBeNull();
+         expect(document.effectiveDate).toBeNull();
+      }
+   });
+
+   it("a fully approved document renders headings, version and effective date with sections labelled by them", () => {
       const document = legalDocument("terms");
       if (!document) throw new Error("missing");
-      render(<LegalDocumentPage document={document} />);
+      const approved = {
+         ...document,
+         version: "0.test",
+         effectiveDate: "2099-01-01",
+         sections: document.sections.map((section) => ({ ...section, paragraphs: ["Structural test paragraph, not policy wording."] })),
+      };
+      render(<LegalDocumentPage document={approved} />);
       expect(screen.getByRole("heading", { level: 1, name: "Terms of Service" })).toBeTruthy();
-      for (const section of document.sections) {
-         expect(screen.getByRole("heading", { level: 2, name: section.heading })).toBeTruthy();
+      expect(screen.getByText(/Version 0.test · Effective 2099-01-01/)).toBeTruthy();
+      for (const section of approved.sections) {
+         const heading = screen.getByRole("heading", { level: 2, name: section.heading });
+         expect(heading.id).toBe(`legal-terms-${section.key}`);
       }
       expect(screen.queryByText(/shall|hereby|liability for|refund of/i)).toBeNull();
    });

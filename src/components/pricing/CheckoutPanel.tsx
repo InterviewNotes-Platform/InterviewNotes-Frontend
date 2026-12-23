@@ -10,6 +10,7 @@ import { useBillingClient } from "@/lib/billing/useBillingClient";
 import { PLANS } from "@/lib/pricing";
 import { TRACKS_ENTRY } from "@/lib/primary-navigation";
 import { LegalDisclosureSlot } from "@/components/legal/LegalDisclosureSlot";
+import { DISCLOSURE_SLOTS } from "@/lib/legal/legalDocuments";
 
 type View =
    | { kind: "idle" }
@@ -89,19 +90,29 @@ export function CheckoutPanel({ apiUrl, client: injected, navigate = defaultNavi
             <h2 id="checkout-heading" className="m-0 text-section">{CHECKOUT_COPY.heading}</h2>
             <p className="mt-2 mb-0 max-w-2xl text-body text-pretty text-muted-foreground">{CHECKOUT_COPY.lead}</p>
          </div>
+         {/* Disclosures sit above the Buy buttons they describe (design review); the renewal one is Annual only.
+             aria-describedby is wired only while the slot actually carries approved wording. */}
+         <LegalDisclosureSlot slot="checkout_purchase_consent" />
          <ul aria-label="Buy a plan" className="m-0 grid list-none gap-3 p-0 md:grid-cols-3">
-            {PLANS.map((plan) => (
-               <li key={plan.key}>
-                  <Button
-                     type="button"
-                     aria-disabled={locked || (plan.key === "annual" && annualRunning)}
-                     onClick={() => (locked || (plan.key === "annual" && annualRunning) ? undefined : void start(plan.key))}
-                     className="min-h-11 w-full whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-                  >
-                     Buy {plan.name}, {plan.amount} {plan.unit}
-                  </Button>
-               </li>
-            ))}
+            {PLANS.map((plan) => {
+               const renewalDescribed = plan.key === "annual" && DISCLOSURE_SLOTS.checkout_annual_renewal.paragraphs.length > 0;
+               const consentDescribed = DISCLOSURE_SLOTS.checkout_purchase_consent.paragraphs.length > 0;
+               const describedBy = [...(renewalDescribed ? ["legal-disclosure-checkout_annual_renewal"] : []), ...(consentDescribed ? ["legal-disclosure-checkout_purchase_consent"] : [])];
+               return (
+                  <li key={plan.key}>
+                     {plan.key === "annual" ? <LegalDisclosureSlot slot="checkout_annual_renewal" /> : null}
+                     <Button
+                        type="button"
+                        aria-disabled={locked || (plan.key === "annual" && annualRunning)}
+                        aria-describedby={describedBy.length > 0 ? describedBy.join(" ") : undefined}
+                        onClick={() => (locked || (plan.key === "annual" && annualRunning) ? undefined : void start(plan.key))}
+                        className="min-h-11 w-full whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                     >
+                        Buy {plan.name}, {plan.amount} {plan.unit}
+                     </Button>
+                  </li>
+               );
+            })}
          </ul>
          {annualRunning ? (
             <p className="m-0 text-supporting text-muted-foreground">
@@ -112,8 +123,6 @@ export function CheckoutPanel({ apiUrl, client: injected, navigate = defaultNavi
                offers the upgrades that stay available.
             </p>
          ) : null}
-         <LegalDisclosureSlot slot="checkout_annual_renewal" />
-         <LegalDisclosureSlot slot="checkout_purchase_consent" />
          <div role="status" aria-live="polite" className="text-body text-foreground empty:hidden">
             {messageFor(view, cancelled)}
          </div>

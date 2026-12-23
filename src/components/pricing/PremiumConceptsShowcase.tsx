@@ -185,7 +185,10 @@ export function PremiumConceptsShowcase({ initialConcept, apiUrl, purchaseOn, cl
                         <p className="m-0 text-xs font-semibold tracking-[0.1em] text-premium uppercase">Honest AI boundary</p>
                         <h3 className="m-0 mt-2 text-subsection">No unapproved promises</h3>
                         <p className="mt-2 mb-0 text-supporting text-pretty text-muted-foreground">
-                           AI interview allowances, advanced evaluation, and limited voice appear only after release acceptance and measured cost approval.
+                           AI interview allowances, advanced evaluation, and limited voice appear only after release acceptance and measured cost approval.{" "}
+                           <Link href="/how-ai-works" className="font-medium text-foreground underline underline-offset-4 hover:text-[var(--primary-text)]">
+                              How AI works
+                           </Link>
                         </p>
                      </article>
                   </div>

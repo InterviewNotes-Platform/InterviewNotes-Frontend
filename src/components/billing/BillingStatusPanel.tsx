@@ -11,6 +11,7 @@ import { billingWaitText } from "@/lib/billing/copy";
 import { duplicatePurchaseExplanation } from "@/lib/billing/presentation";
 import type { BillingExport, BillingPurchaseHistory, BillingStatus, CheckoutIntent, PlanKey } from "@/lib/billing/types";
 import { useBillingClient } from "@/lib/billing/useBillingClient";
+import { LegalDisclosureSlot } from "@/components/legal/LegalDisclosureSlot";
 import { useAuth } from "@/hooks/use-auth";
 import { PRICING_HREF, TRACKS_ENTRY } from "@/lib/primary-navigation";
 import { purchaseEnabled } from "@/lib/purchase-flag";
@@ -489,6 +490,8 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
          <section aria-labelledby="manage-billing" data-cancellation-pending={status.cancellation_pending ? "true" : undefined} className="flex flex-col gap-3">
             <h2 id="manage-billing" className="m-0 text-section">Cancellation and billing management</h2>
             <p className="m-0 text-body text-pretty text-muted-foreground">{managementText(status)}</p>
+            {/* The cancellation disclosure belongs beside the action it describes (design review). */}
+            <LegalDisclosureSlot slot="account_billing_cancellation" />
             <div className="flex flex-wrap items-center gap-3">
                {hasPortalHistory(status) && status.purchase_enabled && (
                   <Button type="button" onClick={() => void openPortal()} disabled={busyAction !== null} className="min-h-11 px-5">

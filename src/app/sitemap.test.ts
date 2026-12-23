@@ -37,6 +37,7 @@ describe("sitemap", () => {
          "https://interviewnotes.io/practice",
          "https://interviewnotes.io/pricing",
          "https://interviewnotes.io/privacy",
+         "https://interviewnotes.io/how-ai-works",
          "https://interviewnotes.io/tracks/genai-system-design",
          "https://interviewnotes.io/lessons/one",
          "https://interviewnotes.io/problems/two",

@@ -29,6 +29,9 @@ export interface LegalDocument {
    id: string;
    /** Structural page title — the document's name, not a policy claim. */
    title: string;
+   /** Publication version and effective date. Null until the document is approved; both render with the wording. */
+   version: string | null;
+   effectiveDate: string | null;
    sections: readonly LegalSectionSlot[];
 }
 
@@ -40,6 +43,8 @@ export const LEGAL_DOCUMENTS: readonly LegalDocument[] = [
    {
       id: "terms",
       title: "Terms of Service",
+      version: null,
+      effectiveDate: null,
       sections: slots([
          ["agreement", "The agreement"],
          ["accounts", "Accounts"],
@@ -51,6 +56,8 @@ export const LEGAL_DOCUMENTS: readonly LegalDocument[] = [
    {
       id: "refunds",
       title: "Refund and Cancellation Policy",
+      version: null,
+      effectiveDate: null,
       sections: slots([
          ["cancellation", "Cancellation"],
          ["refunds", "Refunds"],
@@ -60,6 +67,8 @@ export const LEGAL_DOCUMENTS: readonly LegalDocument[] = [
    {
       id: "subscription",
       title: "Subscription and Auto-Renewal",
+      version: null,
+      effectiveDate: null,
       sections: slots([
          ["renewal", "Automatic renewal"],
          ["cancellation", "Stopping renewal"],
@@ -69,6 +78,8 @@ export const LEGAL_DOCUMENTS: readonly LegalDocument[] = [
    {
       id: "ai-data-use",
       title: "AI Use and Third-Party AI Data Sharing",
+      version: null,
+      effectiveDate: null,
       sections: slots([
          ["providers", "AI providers"],
          ["what-is-shared", "What is shared"],
@@ -78,6 +89,8 @@ export const LEGAL_DOCUMENTS: readonly LegalDocument[] = [
    {
       id: "cookies",
       title: "Cookies and Browser Storage",
+      version: null,
+      effectiveDate: null,
       sections: slots([
          ["what-is-stored", "What is stored in your browser"],
          ["control", "Your control over browser storage"],
@@ -86,6 +99,8 @@ export const LEGAL_DOCUMENTS: readonly LegalDocument[] = [
    {
       id: "account-data",
       title: "Account Export and Deletion",
+      version: null,
+      effectiveDate: null,
       sections: slots([
          ["export", "Exporting your data"],
          ["deletion", "Deleting your data"],
@@ -94,6 +109,8 @@ export const LEGAL_DOCUMENTS: readonly LegalDocument[] = [
    {
       id: "support",
       title: "Support and Grievance",
+      version: null,
+      effectiveDate: null,
       sections: slots([
          ["contact", "Contacting support"],
          ["grievance", "Grievance handling"],
@@ -102,6 +119,8 @@ export const LEGAL_DOCUMENTS: readonly LegalDocument[] = [
    {
       id: "intellectual-property",
       title: "Intellectual Property and Educational Content",
+      version: null,
+      effectiveDate: null,
       sections: slots([
          ["ownership", "Content ownership"],
          ["permitted-use", "Permitted use of educational content"],
@@ -110,6 +129,8 @@ export const LEGAL_DOCUMENTS: readonly LegalDocument[] = [
    {
       id: "lifetime",
       title: "Lifetime Membership",
+      version: null,
+      effectiveDate: null,
       sections: slots([
          ["scope", "What Lifetime covers"],
          ["ai-allowances", "AI usage allowances"],
@@ -136,4 +157,13 @@ export function legalDocument(id: string): LegalDocument | null {
 /** Structure activation: default-off, so nothing is published before the approved wording exists. */
 export function legalPagesEnabled(): boolean {
    return process.env.NEXT_PUBLIC_LEGAL_PAGES_ENABLED === "true";
+}
+
+/**
+ * A document renders only once it is fully approved (design review of the structure): every section
+ * carries wording and the version and effective date are set. Until then its route 404s — a partial
+ * policy is never published.
+ */
+export function legalDocumentComplete(document: LegalDocument): boolean {
+   return Boolean(document.version && document.effectiveDate) && document.sections.length > 0 && document.sections.every((section) => section.paragraphs.length > 0);
 }

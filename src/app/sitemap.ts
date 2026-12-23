@@ -14,6 +14,7 @@ const STATIC_ROUTES = [
    { path: "/practice", priority: 0.8 },
    { path: "/pricing", priority: 0.7 },
    { path: "/privacy", priority: 0.3 },
+   { path: "/how-ai-works", priority: 0.4 },
 ] as const;
 
 // Catalog rows change without a frontend deploy, so the sitemap cannot be frozen at build time.

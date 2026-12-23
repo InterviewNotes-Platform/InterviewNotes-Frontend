@@ -352,7 +352,7 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                                     type="checkbox"
                                     checked={ticks.includes(index)}
                                     onChange={() => toggleStep(index)}
-                                    className="mt-1 h-5 w-5 shrink-0"
+                                    className="mt-1 h-5 w-5 shrink-0 accent-primary"
                                  />
                                  <span className={`text-body whitespace-pre-wrap ${ticks.includes(index) ? "text-muted-foreground line-through" : ""}`}>
                                     <NextStepText entry={entry} lessons={lessons} />
