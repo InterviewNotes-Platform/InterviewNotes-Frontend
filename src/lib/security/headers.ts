@@ -52,7 +52,7 @@ export function securityHeaderEntries(env?: SecurityEnv): HeaderEntry[] {
       { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
       {
          key: "Permissions-Policy",
-         value: "accelerometer=(), bluetooth=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()",
+         value: "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()",
       },
    ];
 }

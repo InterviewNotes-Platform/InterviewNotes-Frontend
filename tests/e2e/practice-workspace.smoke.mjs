@@ -113,6 +113,14 @@ async function newPage(browser, fakes, viewport, scheme, options) {
    const context = await browser.newContext({ viewport, colorScheme: scheme });
    await context.addCookies([cookie]);
    await context.route(`${API}/me/practice**`, server.handle);
+   // The clipboard is stubbed, not granted: headless permission grants leak a chromium permissions-policy warning,
+   // and the browser's real clipboard integration is platform behavior. What is tested is that the card writes the
+   // exact assembled prompt through the clipboard interface and reads nothing else.
+   await context.addInitScript(() => {
+      const writes = [];
+      window.__clipboardWrites = writes;
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (text) => (writes.push(text), Promise.resolve()), readText: () => Promise.resolve(writes[writes.length - 1] ?? "") } });
+   });
    const page = await context.newPage();
    const problems = [];
    page.on("pageerror", (error) => problems.push(`pageerror ${error.message}`));
@@ -225,9 +233,26 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
       await page.goto(`${APP}/practice/attempts/${sd}`);
       await page.getByRole("heading", { level: 1 }).waitFor();
       const order = [];
+      const ringless = [];
+      let controlsFocused = 0;
       for (let i = 0; i < 30; i++) {
          await page.keyboard.press("Tab");
-         order.push(await page.evaluate(() => (document.activeElement?.getAttribute("aria-label") || document.activeElement?.textContent || document.activeElement?.tagName || "").trim().slice(0, 24)));
+         const focused = await page.evaluate(() => {
+            const el = document.activeElement;
+            if (!el) return { name: "", control: false, ring: false };
+            const style = getComputedStyle(el);
+            const control = el.matches("button, a[href], input, select, textarea, summary") && !el.matches("[tabindex='-1']");
+            return {
+               name: (el.getAttribute("aria-label") || el.textContent || el.tagName || "").trim().slice(0, 24),
+               control,
+               ring: style.outlineStyle !== "none" || style.boxShadow !== "none",
+            };
+         });
+         order.push(focused.name);
+         if (focused.control) {
+            controlsFocused += 1;
+            if (!focused.ring) ringless.push(focused.name || "unnamed");
+         }
       }
       // The shared header has different numbers of visible controls at mobile and desktop widths. Keep the order assertion
       // independent of that count: the brief control comes before the stage navigation, which comes before the first field.
@@ -235,11 +260,7 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
       const stageIndex = order.findIndex((name) => /Frame|Requirements|Design/.test(name));
       const fieldIndex = order.findIndex((name) => /batch pipeline/i.test(name));
       check(`${label}: Tab walks the header, stage navigation and fields`, briefIndex >= 0 && stageIndex > briefIndex && fieldIndex > stageIndex, order.join(" > "));
-      const ring = await page.evaluate(() => {
-         const style = getComputedStyle(document.activeElement);
-         return style.outlineStyle !== "none" || style.boxShadow !== "none";
-      });
-      check(`${label}: the focused control shows a focus ring`, ring);
+      check(`${label}: every focused control shows a focus ring`, controlsFocused >= 3 && ringless.length === 0, ringless.join(" | "));
 
       // ML Reasoning right after Design for an ML Problem.
       await page.goto(`${APP}/practice/attempts/${ml}`);
@@ -304,6 +325,43 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
       check(`${label}: an ended attempt opens its read-only review`, (await page.getByText("Ended by revealing the reference", { exact: true }).count()) === 1 && (await page.getByRole("textbox").count()) === 0);
       await page.getByRole("button", { name: "Summary", exact: true }).click();
       await page.getByText("You revealed the reference before submitting.", { exact: true }).waitFor();
+
+      // The paste-back card on the final step (v2.1): copy, paste, safe result.
+      const card = page.locator("[data-pasteback-showcase]");
+      await card.getByRole("heading", { name: "Review from your own AI chat" }).waitFor();
+      check(`${label}: the paste-back card offers copy then paste on the final step`, (await card.getByRole("button", { name: "Copy the review prompt" }).count()) === 1 && (await card.getByLabel("Paste the reply from your chat").count()) === 1);
+      await card.getByRole("button", { name: "Copy the review prompt" }).click();
+      await page.getByText("Copied", { exact: true }).first().waitFor({ timeout: 8000 });
+      const copiedPrompt = await page.evaluate(() => navigator.clipboard.readText());
+      check(`${label}: the copied prompt carries the sentinel and the learner's own work, never a rubric`, copiedPrompt.includes("[INTERVIEWNOTES_SYSTEM_DESIGN_PROMPT_V1]") && !copiedPrompt.includes("rubric"));
+      const strict = "INTERVIEWNOTES_EVALUATION_V1\n{\"format\":\"interviewnotes.system-design.evaluation.v1\",\"strengths\":[\"<img src=x>clear decomposition\"],\"gaps\":[\"no sizing story [stage 2]\"],\"next_steps\":[\"add numbers\",\"redo the estimate\"]}\nEND_INTERVIEWNOTES_EVALUATION_V1";
+      await card.getByLabel("Paste the reply from your chat").fill(strict);
+      await card.getByText("What we found").waitFor();
+      await card.getByRole("button", { name: "Show my review" }).click();
+      await card.getByText("no sizing story").waitFor();
+      check(`${label}: untrusted markup in the reply stays plain text`, (await page.locator("[data-pasteback-showcase] img").count()) === 0 && (await card.getByText("<img src=x>clear decomposition").count()) === 1);
+      // The counts are polled to their stable state: the result view replaces the compose view in one transition, and a
+      // one-shot count can sample the middle of it. The assertion itself is unchanged — exactly one of each, or it fails.
+      await page.waitForFunction(() => {
+         const el = document.querySelector("[data-pasteback-showcase]");
+         if (!el) return false;
+         const count = (text) => [...el.querySelectorAll("p, h2, h3")].filter((node) => node.children.length === 0 && (node.textContent || "").includes(text)).length;
+         return count("Not checked by InterviewNotes") === 1 && count("Start here") === 1;
+      });
+      check(`${label}: the unchecked source note and Start here show`, true);
+      check(`${label}: the paste-back write never reached the server`, !server.log.some((entry) => /pasteback|paste-back/.test(entry)));
+      if (viewport.width === 1280) await shot(page, `P9-pasteback-result-${scheme}-1280`);
+      if (viewport.width === 320) await shot(page, `P9-pasteback-result-${scheme}-320`);
+      await audit(page, `${label} (paste-back)`, viewport);
+      // Coming back shows the stored record, in this browser only.
+      await page.goto(`${APP}/practice/history`);
+      await page.goto(`${APP}/practice/attempts/${ml}`);
+      await page.getByRole("button", { name: "Summary", exact: true }).click();
+      await card.getByText("no sizing story").waitFor();
+      check(`${label}: the stored paste-back review returns on revisit`, (await card.getByText(/0 of 2 next steps done/).count()) === 1);
+      await card.getByLabel("Mark next step 1 done").click();
+      await card.getByText(/1 of 2 next steps done/).waitFor();
+      check(`${label}: a ticked next step persists in the browser`, (await card.getByText(/1 of 2 next steps done/).count()) === 1);
    }
    await context.close();
    check(`${label}: no console error, warning or uncaught error`, problems.length === 0, problems.join(" | "));
@@ -321,6 +379,7 @@ async function run() {
       NEXT_PUBLIC_SUPABASE_URL: AUTH,
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "smoke-key",
       NEXT_PUBLIC_PRACTICE_ENABLED: "true",
+      NEXT_PUBLIC_PRACTICE_PASTEBACK_ENABLED: "true",
    });
    await Promise.all([waitFor(`${API}/health`), waitFor(`${APP}/login`)]);
 
@@ -329,7 +388,7 @@ async function run() {
       await entryFlow(browser, fakes, { width: 1280, height: 900 }, "light");
       await entryFlow(browser, fakes, { width: 320, height: 700 }, "light");
       for (const width of WIDTHS) await workspaceFlow(browser, fakes, { width, height: width === 320 ? 700 : 900 }, "light", true);
-      await workspaceFlow(browser, fakes, { width: 1280, height: 900 }, "dark", false);
+      await workspaceFlow(browser, fakes, { width: 1280, height: 900 }, "dark", true);
       await workspaceFlow(browser, fakes, { width: 320, height: 700 }, "dark", false);
    } finally {
       await browser.close();
