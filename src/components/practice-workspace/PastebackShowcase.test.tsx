@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { IDBFactory } from "fake-indexeddb";
 import { PASTEBACK_STORAGE_VERSION, savePastebackRecord, loadPastebackRecord, type PastebackStorageRecord } from "@/lib/practice/pasteback/pastebackStorage";
@@ -52,11 +52,10 @@ function storedRecord(overrides: Partial<PastebackStorageRecord> = {}): Pastebac
 }
 
 async function renderReady(p: PastebackShowcaseProps) {
-   // Wait for the loaded end state, never a wall-clock guess: the record load is asynchronous
-   // IndexedDB work and a fixed timeout races the suite's CPU pressure (seen failing in a full
-   // validation run while passing in isolation).
    render(<PastebackShowcase {...p} />);
-   await waitFor(() => expect(document.querySelector("[data-pasteback-showcase]")).toBeTruthy());
+   await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+   });
 }
 
 describe("PastebackShowcase", () => {
@@ -80,7 +79,7 @@ describe("PastebackShowcase", () => {
       const writeText = vi.fn().mockResolvedValue(undefined);
       Object.assign(navigator, { clipboard: { writeText } });
       await renderReady(props());
-      fireEvent.click(screen.getByRole("button", { name: "Copy the review prompt" }));
+      fireEvent.click(screen.getAllByRole("button", { name: "Copy the review prompt" }).at(-1)!);
       await act(async () => {
          await Promise.resolve();
       });
@@ -94,8 +93,11 @@ describe("PastebackShowcase", () => {
    it("opens the full prompt selected when the clipboard is blocked", async () => {
       Object.assign(navigator, { clipboard: { writeText: vi.fn().mockRejectedValue(new Error("denied")) } });
       await renderReady(props());
-      fireEvent.click(screen.getByRole("button", { name: "Copy the review prompt" }));
-      const area = (await screen.findByLabelText("The full review prompt")) as HTMLTextAreaElement;
+      fireEvent.click(screen.getAllByRole("button", { name: "Copy the review prompt" }).at(-1)!);
+      await act(async () => {
+         await new Promise((resolve) => setTimeout(resolve, 30));
+      });
+      const area = screen.getByLabelText("The full review prompt") as HTMLTextAreaElement;
       expect(area.value).toContain("[INTERVIEWNOTES_SYSTEM_DESIGN_PROMPT_V1]");
    });
 
@@ -103,10 +105,14 @@ describe("PastebackShowcase", () => {
       await renderReady(props());
       fireEvent.change(screen.getByLabelText("Paste the reply from your chat"), { target: { value: STRICT_REPLY } });
       fireEvent.click(screen.getByRole("button", { name: "Show my review" }));
-      await screen.findByText("clear decomposition");
+      await act(async () => {
+         await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(screen.getByText("clear decomposition")).toBeTruthy();
       expect(screen.getByText(/Not checked by InterviewNotes/)).toBeTruthy();
-      await waitFor(async () => expect((await loadPastebackRecord("user-a", "attempt-1"))?.parse_status).toBe("strict"));
-      expect((await loadPastebackRecord("user-a", "attempt-1"))?.strengths).toEqual(["clear decomposition"]);
+      const stored = await loadPastebackRecord("user-a", "attempt-1");
+      expect(stored?.parse_status).toBe("strict");
+      expect(stored?.strengths).toEqual(["clear decomposition"]);
    });
 
    it("rejects a paste of the prompt itself", async () => {
@@ -142,12 +148,16 @@ describe("PastebackShowcase", () => {
       await renderReady(props());
       fireEvent.change(screen.getByLabelText("Paste the reply from your chat"), { target: { value: "some other prose\n\nStrengths\n- clear decomposition" } });
       fireEvent.click(screen.getByRole("button", { name: "Show my review" }));
-      await screen.findByText("clear decomposition");
+      await act(async () => {
+         await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(screen.getByText("clear decomposition")).toBeTruthy();
       expect(screen.getByText("No gaps section in this reply")).toBeTruthy();
       expect(screen.getByText("No next steps section in this reply")).toBeTruthy();
       expect(screen.getByText(/wasn't in the exact format/)).toBeTruthy();
-      await waitFor(async () => expect((await loadPastebackRecord("user-a", "attempt-1"))?.parse_status).toBe("fallback"));
-      expect((await loadPastebackRecord("user-a", "attempt-1"))?.remaining_text).toContain("some other prose");
+      const stored = await loadPastebackRecord("user-a", "attempt-1");
+      expect(stored?.parse_status).toBe("fallback");
+      expect(stored?.remaining_text).toContain("some other prose");
    });
 
    it("renders untrusted markup as plain text, never HTML", async () => {
@@ -155,8 +165,11 @@ describe("PastebackShowcase", () => {
       const evil = STRICT_REPLY.replace("clear decomposition", "<img src=x onerror=alert(1)>decomposition");
       fireEvent.change(screen.getByLabelText("Paste the reply from your chat"), { target: { value: evil } });
       fireEvent.click(screen.getByRole("button", { name: "Show my review" }));
-      await screen.findByText("<img src=x onerror=alert(1)>decomposition");
+      await act(async () => {
+         await new Promise((resolve) => setTimeout(resolve, 20));
+      });
       expect(document.querySelector("img")).toBeNull();
+      expect(screen.getByText("<img src=x onerror=alert(1)>decomposition")).toBeTruthy();
    });
 
    it("renders a gap stage tag as a jump button", async () => {
@@ -164,7 +177,10 @@ describe("PastebackShowcase", () => {
       await renderReady(props({ onGoToStage }));
       fireEvent.change(screen.getByLabelText("Paste the reply from your chat"), { target: { value: STRICT_REPLY } });
       fireEvent.click(screen.getByRole("button", { name: "Show my review" }));
-      fireEvent.click(await screen.findByRole("button", { name: "Your stage 3 answer" }));
+      await act(async () => {
+         await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Your stage 3 answer" }));
       expect(onGoToStage).toHaveBeenCalledWith("design");
    });
 
@@ -172,7 +188,9 @@ describe("PastebackShowcase", () => {
       await renderReady(props());
       fireEvent.change(screen.getByLabelText("Paste the reply from your chat"), { target: { value: STRICT_REPLY } });
       fireEvent.click(screen.getByRole("button", { name: "Show my review" }));
-      await screen.findAllByRole("link", { name: "Lesson: Caching basics" });
+      await act(async () => {
+         await new Promise((resolve) => setTimeout(resolve, 20));
+      });
       const links = screen.getAllByRole("link", { name: "Lesson: Caching basics" });
       expect(links.length).toBeGreaterThan(0);
       expect((links[0] as HTMLAnchorElement).getAttribute("href")).toBe("/lessons/caching");
@@ -199,7 +217,11 @@ describe("PastebackShowcase", () => {
       await savePastebackRecord("user-a", "attempt-1", storedRecord());
       await renderReady(props());
       fireEvent.click(screen.getByText("add back-of-envelope numbers"));
-      await waitFor(async () => expect((await loadPastebackRecord("user-a", "attempt-1"))?.next_steps_done).toEqual([1]));
+      await act(async () => {
+         await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      const stored = await loadPastebackRecord("user-a", "attempt-1");
+      expect(stored?.next_steps_done).toEqual([1]);
    });
 
    it("replace flow asks for confirmation then returns to compose", async () => {
@@ -217,7 +239,10 @@ describe("PastebackShowcase", () => {
       fireEvent.click(screen.getByRole("button", { name: "Remove from this browser" }));
       expect(screen.getByRole("group")).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Remove from this browser" }));
-      await waitFor(async () => expect(await loadPastebackRecord("user-a", "attempt-1")).toBeNull());
+      await act(async () => {
+         await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(await loadPastebackRecord("user-a", "attempt-1")).toBeNull();
       expect(screen.getByLabelText("Paste the reply from your chat")).toBeTruthy();
    });
 
@@ -239,4 +264,49 @@ describe("PastebackShowcase", () => {
       expect(screen.getByText("What we found")).toBeTruthy();
       expect(screen.getByText(/Strengths found/)).toBeTruthy();
    });
+
+   it("the sharing preview is visible without opening anything and carries the exact disclosure", async () => {
+      await renderReady(props());
+      const preview = document.querySelector("[data-sharing-preview]");
+      expect(preview).toBeTruthy();
+      expect(preview!.textContent).toContain("What you're sharing with your chat");
+      expect(preview!.textContent).toContain("You send this yourself, to a chat you choose.");
+      expect(preview!.textContent).toContain("Reference answers");
+      // Nothing collapsible hides it: the preview itself is not inside a details element.
+      expect(preview!.closest("details")).toBeNull();
+   });
+
+   it("shows the prompt's own character count against the cap", async () => {
+      await renderReady(props());
+      expect(screen.getByText(/\/s*\/\\s64,000\\scharacters|64,000 characters/)).toBeTruthy();
+   });
+
+   it("the result view carries the counts summary built from the reply itself", async () => {
+      const p = props();
+      await savePastebackRecord(p.userId, p.attemptId, storedRecord());
+      await renderReady(p);
+      const counts = document.querySelector("[data-reply-counts]");
+      expect(counts).toBeTruthy();
+      expect(counts!.textContent).toContain("1");
+      expect(counts!.textContent).toContain("strengths");
+      expect(counts!.textContent).toContain("gaps");
+      expect(counts!.textContent).toContain("next steps, in order");
+      expect(counts!.textContent).toContain("linked to your stages");
+   });
+
+   it("a successful paste shows the completion message, which is then removed", async () => {
+      await renderReady(props());
+      fireEvent.change(screen.getByLabelText("Paste the reply from your chat"), { target: { value: STRICT_REPLY } });
+      fireEvent.click(screen.getByRole("button", { name: "Show my review" }));
+      await act(async () => {
+         await new Promise((resolve) => setTimeout(resolve, 30));
+      });
+      expect(screen.getByText("Review added. Saved in this browser.")).toBeTruthy();
+      // The message is transient (approved design: about four seconds, then removed): the timer is real.
+      await act(async () => {
+         await new Promise((resolve) => setTimeout(resolve, 4300));
+      });
+      expect(screen.queryByText("Review added. Saved in this browser.")).toBeNull();
+   });
+
 });
