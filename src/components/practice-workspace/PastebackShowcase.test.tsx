@@ -229,6 +229,18 @@ describe("PastebackShowcase", () => {
       expect(screen.getByLabelText("Paste the reply from your chat")).toBeTruthy();
    });
 
+   it("focus in a confirmation lands on the non-destructive choice, so a held Enter key cannot repeat-fire the destructive action", async () => {
+      // A learner who holds Enter on the trigger keeps generating key repeats; whatever is focused
+      // next receives them. The first focused button in either confirm must be the safe choice.
+      await savePastebackRecord("user-a", "attempt-1", storedRecord());
+      await renderReady(props());
+      fireEvent.click(screen.getByRole("button", { name: "Remove from this browser" }));
+      expect(document.activeElement?.textContent).toBe("Keep it");
+      fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
+      fireEvent.click(screen.getByRole("button", { name: "Paste a different reply" }));
+      expect(document.activeElement?.textContent).toBe("Keep the current one");
+   });
+
    it("shows the advisory format check without blocking", async () => {
       await renderReady(props());
       fireEvent.change(screen.getByLabelText("Paste the reply from your chat"), { target: { value: STRICT_REPLY } });

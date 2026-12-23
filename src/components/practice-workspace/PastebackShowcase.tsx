@@ -381,8 +381,10 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                      <div role="group" aria-label="Replace the pasted review" className="grid w-full gap-2 rounded-md border border-border p-3">
                         <p className="m-0 text-body">Replace the review kept in this browser? The new paste takes its place.</p>
                         <div className="flex flex-wrap gap-3">
+                           <Button ref={confirmFirstRef} type="button" variant="outline" className="min-h-11" onClick={() => setConfirming(null)}>
+                              Keep the current one
+                           </Button>
                            <Button
-                              ref={confirmFirstRef}
                               type="button"
                               className="min-h-11"
                               onClick={() => {
@@ -392,20 +394,17 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                            >
                               Yes, paste a different reply
                            </Button>
-                           <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirming(null)}>
-                              Keep the current one
-                           </Button>
                         </div>
                      </div>
                   ) : confirming === "remove" ? (
                      <div role="group" aria-label="Remove the pasted review" className="grid w-full gap-2 rounded-md border border-border p-3">
                         <p className="m-0 text-body">Remove the pasted review from this browser? This can't be undone.</p>
                         <div className="flex flex-wrap gap-3">
-                           <Button ref={confirmFirstRef} type="button" variant="destructive" className="min-h-11" onClick={() => void removeRecord()}>
-                              Remove from this browser
-                           </Button>
-                           <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirming(null)}>
+                           <Button ref={confirmFirstRef} type="button" variant="outline" className="min-h-11" onClick={() => setConfirming(null)}>
                               Keep it
+                           </Button>
+                           <Button type="button" variant="destructive" className="min-h-11" onClick={() => void removeRecord()}>
+                              Remove from this browser
                            </Button>
                         </div>
                      </div>
