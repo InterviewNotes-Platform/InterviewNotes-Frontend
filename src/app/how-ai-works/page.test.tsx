@@ -31,6 +31,28 @@ describe("how-ai-works page", () => {
       expect(container.textContent).not.toMatch(/correctly evaluates|accurate feedback|interview ready/i);
    });
 
+   it("presents the corrected design: lede, ruled status line, status glyphs and a numbered step strip", () => {
+      const { container } = render(<HowAiWorksPage />);
+      // The first paragraph is the large lede.
+      const lede = screen.getByText(/AI runs only when you start it/);
+      expect(lede.className).toContain("text-xl");
+      // The not-on sentence is bold with the 3px foreground left rule.
+      const status = screen.getByText("AI features aren't turned on yet.");
+      expect(status.className).toContain("font-semibold");
+      expect(status.parentElement?.className).toContain("border-l-[3px]");
+      expect(status.parentElement?.className).toContain("border-foreground");
+      // Status glyphs precede the words.
+      expect(container.textContent).toContain("○");
+      // The three steps are numbered circles in one strip.
+      const strip = container.querySelector("ol.md\\:grid-cols-\\[1fr_auto_1fr_auto_1fr\\]");
+      expect(strip).toBeTruthy();
+      // Each choice carries a bold lead phrase.
+      for (const lead of ["You're asked first.", "Every plan has AI limits, Lifetime included.", "AI busy or paused changes nothing about your work."]) {
+         const el = screen.getByText(lead);
+         expect(el.className).toContain("font-semibold");
+      }
+   });
+
    it("links to Privacy & AI Use and Pricing", () => {
       render(<HowAiWorksPage />);
       expect(screen.getAllByRole("link", { name: "Privacy & AI Use" }).length).toBeGreaterThan(0);

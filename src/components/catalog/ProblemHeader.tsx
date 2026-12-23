@@ -40,14 +40,14 @@ export function ProblemHeader({
             {placement && trackHref ? (
                <ol className="m-0 flex list-none flex-wrap items-center gap-x-2 gap-y-1 p-0">
                   <li>
-                     <Link href={trackHref} prefetch={false} className="font-medium text-foreground transition-micro hover:text-primary">
+                     <Link href={trackHref} prefetch={false} className="inline-flex min-h-11 items-center font-medium text-foreground transition-micro hover:text-primary">
                         {placement.track.title}
                      </Link>
                   </li>
                   <li aria-hidden="true">/</li>
                   <li>
                      {moduleLink ? (
-                        <Link href={moduleLink} prefetch={false} className="font-medium text-foreground transition-micro hover:text-primary">
+                        <Link href={moduleLink} prefetch={false} className="inline-flex min-h-11 items-center font-medium text-foreground transition-micro hover:text-primary">
                            {placement.module.title}
                         </Link>
                      ) : (
@@ -60,7 +60,7 @@ export function ProblemHeader({
                   </li>
                </ol>
             ) : (
-               <Link href={PRACTICE_HREF} prefetch={false} className="font-medium text-foreground transition-micro hover:text-primary">
+               <Link href={PRACTICE_HREF} prefetch={false} className="inline-flex min-h-11 items-center font-medium text-foreground transition-micro hover:text-primary">
                   Practice
                </Link>
             )}
@@ -94,7 +94,7 @@ export function ProblemHeader({
                <p className={QUIET}>
                   Part of{" "}
                   {trackHref ? (
-                     <Link href={trackHref} prefetch={false} className="font-medium text-foreground transition-micro hover:text-primary">
+                     <Link href={trackHref} prefetch={false} className="inline-flex min-h-11 items-center font-medium text-foreground transition-micro hover:text-primary">
                         {placement.track.title}
                      </Link>
                   ) : (

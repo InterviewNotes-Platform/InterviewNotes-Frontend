@@ -24,14 +24,16 @@ export const metadata: Metadata = withPreviewRobots(
 );
 
 const HEADING = "m-0 text-section text-foreground";
-const BODY = "text-body text-muted-foreground";
+const BODY = "text-body text-foreground";
 const LINK = "font-medium text-foreground underline underline-offset-4 hover:text-[var(--primary-text)]";
 
 function StatusWords({ on, free }: { on: boolean; free?: boolean }) {
-   return on ? (
-      <span className="font-medium text-foreground">Available{free ? " · Free" : ""}</span>
-   ) : (
-      <span className="text-muted-foreground">Not turned on yet</span>
+   return (
+      <span className="inline-flex items-center gap-1.5">
+         <span aria-hidden="true">{on ? "✓" : "○"}</span>
+         {on ? <span className="font-medium text-foreground">Available{free ? " · Free" : ""}</span> : <span className="text-muted-foreground">Not turned on yet</span>}
+         <span className="sr-only">{on ? "" : " (not turned on yet)"}</span>
+      </span>
    );
 }
 
@@ -46,14 +48,15 @@ export default function HowAiWorksPage() {
          <PageContainer as="main" className="py-12 md:py-16">
             <ReadingColumn className={BODY}>
                <h1 className="m-0 text-title text-foreground">How AI works in InterviewNotes</h1>
-               <p className="mt-4 text-body text-pretty">
+               <p className="mt-4 text-pretty text-xl leading-relaxed text-foreground">
                   AI runs only when you start it, and only on the work you choose to send. Reading Lessons and Problems, and practising on your own, never use it.
                </p>
                {!allOn ? (
-                  <p role="status" className="mt-4 rounded-lg border border-border bg-surface px-4 py-3 text-body text-foreground">
-                     {anyOn
-                        ? "Some AI features are available. Each feature below shows whether it's available."
-                        : "AI features aren't turned on yet. This page describes how they'll work, so you can decide before you use them. Each feature below shows whether it's available."}
+                  <p role="status" className="mt-4 border-l-[3px] border-foreground py-1 pl-4 text-body text-foreground">
+                     <span className="block font-semibold">{anyOn ? "Some AI features are available." : "AI features aren't turned on yet."}</span>
+                     <span className="mt-1 block text-muted-foreground">
+                        {anyOn ? "Each feature below shows whether it's available." : "This page describes how they'll work, so you can decide before you use them. Each feature below shows whether it's available."}
+                     </span>
                   </p>
                ) : null}
 
@@ -61,19 +64,27 @@ export default function HowAiWorksPage() {
                   <h2 id="ai-request-path" className={HEADING}>
                      What happens when you use an AI feature
                   </h2>
-                  <ol className="m-0 mt-4 grid list-none gap-3 p-0 md:grid-cols-3">
-                     <li className="rounded-lg border border-border bg-surface px-4 py-3">
-                        <p className="m-0 text-body font-semibold text-foreground">1 · You</p>
-                        <p className="m-0 mt-1">Press an AI action, such as Review or a hint. The first time, you're asked to accept Privacy &amp; AI Use.</p>
-                     </li>
-                     <li className="rounded-lg border border-border bg-surface px-4 py-3">
-                        <p className="m-0 text-body font-semibold text-foreground">2 · InterviewNotes</p>
-                        <p className="m-0 mt-1">Sends the text that action needs, with our instructions for the task, to the AI provider for your plan.</p>
-                     </li>
-                     <li className="rounded-lg border border-border bg-surface px-4 py-3">
-                        <p className="m-0 text-body font-semibold text-foreground">3 · AI provider</p>
-                        <p className="m-0 mt-1">Replies with a suggestion. It becomes part of your answer only if you apply it.</p>
-                     </li>
+                  <ol className="m-0 mt-4 grid list-none gap-y-4 p-0 md:grid-cols-[1fr_auto_1fr_auto_1fr] md:items-stretch md:gap-x-0">
+                     {[
+                        { n: 1, who: "You", what: "Press an AI action, such as Review or a hint. The first time, you're asked to accept Privacy & AI Use." },
+                        { n: 2, who: "InterviewNotes", what: "Sends the text that action needs, with our instructions for the task, to the AI provider for your plan." },
+                        { n: 3, who: "AI provider", what: "Replies with a suggestion. It becomes part of your answer only if you apply it." },
+                     ].flatMap((step) => [
+                        <li key={step.n} className="flex items-start gap-3 md:px-4 md:first:pl-0 md:last:pr-0">
+                           <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-foreground text-supporting font-semibold text-foreground">
+                              {step.n}
+                           </span>
+                           <div>
+                              <p className="m-0 text-body font-semibold text-foreground">{step.who}</p>
+                              <p className="m-0 mt-1">{step.what}</p>
+                           </div>
+                        </li>,
+                        ...(step.n < 3
+                           ? [
+                                <li key={`${step.n}-divider`} aria-hidden="true" className="mx-4 hidden w-px self-stretch border-l border-dashed border-border md:mx-0 md:block md:w-auto md:border-l-0 md:border-t md:border-dashed md:border-border md:self-center" />,
+                             ]
+                           : []),
+                     ])}
                   </ol>
                   <p className="mt-3 text-body font-medium text-foreground">Nothing leaves when you read, write, save or practise on your own.</p>
                </section>
@@ -88,8 +99,8 @@ export default function HowAiWorksPage() {
                            Behavioral answers: Draft and Review · <StatusWords on={behavioral} />
                         </p>
                         <p className="m-0 mt-1">Draft turns your notes into a first answer. Review gives feedback on an answer you've written.</p>
-                        <p className="m-0 mt-1">
-                           <span className="font-medium text-foreground">Sends:</span> the question, your answer format (STAR or free form) and the text in that answer's editor.
+                        <p className="m-0 mt-1 text-muted-foreground">
+                           <span className="font-medium text-muted-foreground">Sends:</span> the question, your answer format (STAR or free form) and the text in that answer's editor.
                         </p>
                      </li>
                      <li className="rounded-lg border border-border px-4 py-3">
@@ -97,8 +108,8 @@ export default function HowAiWorksPage() {
                            Problem practice · <StatusWords on={practice} />
                         </p>
                         <p className="m-0 mt-1">An AI interviewer, stage checks, hints and a final evaluation of your attempt.</p>
-                        <p className="m-0 mt-1">
-                           <span className="font-medium text-foreground">Sends:</span> the parts of your attempt that action needs: your stage answers, your diagram as text, and the Problem material that grounds the feedback.
+                        <p className="m-0 mt-1 text-muted-foreground">
+                           <span className="font-medium text-muted-foreground">Sends:</span> the parts of your attempt that action needs: your stage answers, your diagram as text, and the Problem material that grounds the feedback.
                         </p>
                      </li>
                      <li className="rounded-lg border border-border px-4 py-3">
@@ -106,8 +117,8 @@ export default function HowAiWorksPage() {
                            Your own AI chat · <StatusWords on={ownChat} free />
                         </p>
                         <p className="m-0 mt-1">Copy a ready-made prompt into an AI chat you choose, then paste its reply back to turn it into a checklist.</p>
-                        <p className="m-0 mt-1">
-                           <span className="font-medium text-foreground">Sends:</span> nothing from InterviewNotes. You copy and paste it yourself, and the reply stays in this browser. InterviewNotes doesn't check that chat's feedback.
+                        <p className="m-0 mt-1 text-muted-foreground">
+                           <span className="font-medium text-muted-foreground">Sends:</span> nothing from InterviewNotes. You copy and paste it yourself, and the reply stays in this browser. InterviewNotes doesn't check that chat's feedback.
                         </p>
                      </li>
                   </ul>
@@ -166,20 +177,22 @@ export default function HowAiWorksPage() {
                   </h2>
                   <ul className="m-0 mt-3 list-disc space-y-2 pl-5">
                      <li>
-                        You're asked first. If you decline, nothing is sent and everything else keeps working. You can withdraw your AI consent later on{" "}
+                        <span className="font-semibold text-foreground">You're asked first.</span> If you decline, nothing is sent and everything else keeps working. You can withdraw your AI consent later on{" "}
                         <Link href={PRIVACY_HREF} className={LINK}>
                            Privacy &amp; AI Use
                         </Link>
                         .
                      </li>
                      <li>
-                        Every plan has AI limits, Lifetime included. See{" "}
+                        <span className="font-semibold text-foreground">Every plan has AI limits, Lifetime included.</span> See{" "}
                         <Link href="/pricing" className={LINK}>
                            Pricing
                         </Link>{" "}
                         for what each plan includes.
                      </li>
-                     <li>If AI is busy or paused, your work stays saved and you can carry on yourself.</li>
+                     <li>
+                        <span className="font-semibold text-foreground">AI busy or paused changes nothing about your work.</span> It stays saved and you can carry on yourself.
+                     </li>
                   </ul>
                </section>
 

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { WithdrawConsent } from "@/components/prepare/ai/consent/WithdrawConsent";
 import { Footer } from "@/components/layout/Footer";
+import { LegalDisclosureSlot } from "@/components/legal/LegalDisclosureSlot";
 import { PageContainer, ReadingColumn } from "@/components/layout/PageContainer";
 import { aiEnabled } from "@/lib/ai-flag";
 import { practiceTermsAvailable } from "@/lib/practice-flag";
@@ -316,6 +317,9 @@ export default function PrivacyPage() {
                         To ask about deleting your account, email <Email />.
                      </li>
                   </ul>
+                  {/* The data-controls disclosure slot mounts here, on the controls it describes (design review);
+                      it renders nothing until approved wording exists. */}
+                  <LegalDisclosureSlot slot="account_data_controls" />
                </Section>
 
                <Section title="Changes to this page">

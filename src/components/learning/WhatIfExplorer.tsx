@@ -78,7 +78,8 @@ export function ComponentInspector({ row, decisions, nodeLabel, onClose }: { row
       // The inspector is a non-modal panel, but every other FE-3R disclosure closes on Escape; onClose returns
       // focus to the component that opened it, the same as the Close button.
       const escape = (event: KeyboardEvent) => {
-         if (event.key === "Escape") onClose();
+         // Respect a handler closer to the target that already claimed this Escape.
+         if (event.key === "Escape" && !event.defaultPrevented) onClose();
       };
       document.addEventListener("keydown", escape);
       return () => document.removeEventListener("keydown", escape);

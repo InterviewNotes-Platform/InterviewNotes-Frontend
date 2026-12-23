@@ -50,14 +50,14 @@ function MapBody({ track }: { track: CatalogTrack }) {
          <nav aria-label="Breadcrumb" className="mb-4 text-supporting">
             <ol role="list" className="m-0 flex list-none flex-wrap items-center gap-x-2 p-0 text-muted-foreground">
                <li>
-                  <Link href={TRACKS_INDEX_HREF} prefetch={false} className="inline-flex min-h-11 items-center font-medium text-[var(--primary-text)] underline-offset-4 hover:underline md:min-h-0">
+                  <Link href={TRACKS_INDEX_HREF} prefetch={false} className="inline-flex min-h-11 items-center font-medium text-[var(--primary-text)] underline-offset-4 hover:underline">
                      Tracks
                   </Link>
                </li>
                <li aria-hidden="true">/</li>
                {trackHref ? (
                   <li>
-                     <PendingLink href={trackHref} className="inline-flex min-h-11 items-center font-medium text-[var(--primary-text)] underline-offset-4 hover:underline md:min-h-0">
+                     <PendingLink href={trackHref} className="inline-flex min-h-11 items-center font-medium text-[var(--primary-text)] underline-offset-4 hover:underline">
                         {track.title}
                      </PendingLink>
                   </li>

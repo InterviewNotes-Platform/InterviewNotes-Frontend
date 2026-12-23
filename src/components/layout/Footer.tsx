@@ -26,7 +26,7 @@ export function Footer() {
                         <ul className="space-y-2.5 text-sm text-muted-foreground">
                             {PRIMARY_NAV.map(({ label, href }) => (
                                 <li key={href}>
-                                    <Link href={href} prefetch={false} className="-my-1 inline-flex min-h-6 items-center py-1 hover:text-[var(--gold)] transition-colors">
+                                    <Link href={href} prefetch={false} className="-my-1 inline-flex min-h-11 items-center py-1 hover:text-[var(--gold)] transition-colors">
                                         {label}
                                     </Link>
                                 </li>
@@ -39,10 +39,10 @@ export function Footer() {
                     <p className="text-sm text-muted-foreground">
                         © {new Date().getFullYear()} InterviewNotes. All rights reserved.
                     </p>
-                    <Link href="/how-ai-works" prefetch={false} className="inline-flex min-h-6 items-center text-sm text-muted-foreground hover:text-[var(--gold)] transition-colors md:ml-auto">
+                    <Link href="/how-ai-works" prefetch={false} className="inline-flex min-h-11 items-center text-sm text-muted-foreground hover:text-[var(--gold)] transition-colors md:ml-auto">
                         How AI works
                     </Link>
-                    <Link href={PRIVACY_HREF} prefetch={false} className="inline-flex min-h-6 items-center text-sm text-muted-foreground hover:text-[var(--gold)] transition-colors">
+                    <Link href={PRIVACY_HREF} prefetch={false} className="inline-flex min-h-11 items-center text-sm text-muted-foreground hover:text-[var(--gold)] transition-colors">
                         Privacy &amp; AI Use
                     </Link>
                 </div>

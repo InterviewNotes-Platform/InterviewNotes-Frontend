@@ -3,7 +3,7 @@ import { categoryLabel, explorerHref, groupOf } from "@/lib/catalog/knowledge";
 import type { CatalogMeta } from "@/lib/catalog/types";
 import { PremiumMark } from "./EntryRow";
 
-const CRUMB_LINK = "min-w-0 truncate font-medium text-foreground transition-micro hover:text-primary";
+const CRUMB_LINK = "inline-flex min-h-11 min-w-0 items-center truncate font-medium text-foreground transition-micro hover:text-primary";
 
 /** Knowledge, then the category group: from public metadata alone. */
 export function KnowledgeBreadcrumb({ meta }: { meta: Pick<CatalogMeta, "category"> }) {
