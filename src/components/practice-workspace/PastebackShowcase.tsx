@@ -40,7 +40,7 @@ export interface PastebackShowcaseProps {
 type View =
    | { kind: "loading" }
    | { kind: "compose" }
-   | { kind: "result"; record: PastebackStorageRecord };
+   | { kind: "result"; record: PastebackStorageRecord; unsaved?: boolean };
 
 type CopyState = { kind: "idle" } | { kind: "copied" } | { kind: "failed" } | { kind: "over_cap"; units: number };
 
@@ -106,6 +106,7 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
    const [busy, setBusy] = useState(false);
    const [confirming, setConfirming] = useState<"replace" | "remove" | null>(null);
    const [announce, setAnnounce] = useState("");
+   const [completion, setCompletion] = useState<string | null>(null);
    const [ticks, setTicks] = useState<readonly number[]>([]);
    const promptRef = useRef<HTMLTextAreaElement>(null);
    const confirmFirstRef = useRef<HTMLButtonElement>(null);
@@ -113,6 +114,12 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
    useEffect(() => {
       if (confirming) confirmFirstRef.current?.focus();
    }, [confirming]);
+
+   useEffect(() => {
+      if (!completion) return;
+      const timer = window.setTimeout(() => setCompletion(null), 4000);
+      return () => window.clearTimeout(timer);
+   }, [completion]);
 
    useEffect(() => {
       if (!enabled) return;
@@ -185,13 +192,16 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
       };
       const saved = await savePastebackRecord(userId, attemptId, record);
       setBusy(false);
-      if (!saved) {
-         setPasteError("We could not keep this reply in your browser. Nothing was sent anywhere.");
-         return;
-      }
       setTicks([]);
-      setView({ kind: "result", record });
-      setAnnounce("Your review is shown below. It is kept only in this browser.");
+      // Storage failure never loses the review the learner just pasted: it is shown unsaved, with the
+      // limitation named in words (approved design's storage-unavailable state).
+      setView({ kind: "result", record, unsaved: !saved });
+      if (saved) {
+         setAnnounce("Your review is shown below. It is kept only in this browser.");
+         setCompletion("Review added. Saved in this browser.");
+      } else {
+         setAnnounce("Your review is shown below. This browser is not saving reviews right now, so it will be gone when you leave.");
+      }
    }, [paste, userId, attemptId]);
 
    const removeRecord = useCallback(async () => {
@@ -215,6 +225,7 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
    const record = view.kind === "result" ? view.record : null;
    const startHere = record && record.next_steps.length > 0 ? record.next_steps[0] : null;
    const doneCount = ticks.filter((index) => record && index < record.next_steps.length).length;
+   const stageLinkCount = record ? record.gaps.filter((entry) => deriveStageTag(entry, category)).length : 0;
 
    return (
       <section aria-label="Review from your own AI chat" data-pasteback-showcase="" className="rounded-xl border border-border bg-card p-4 sm:p-6">
@@ -228,19 +239,48 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
             <div className="mt-4 grid gap-5">
                <div className="grid gap-2">
                   <h3 className="m-0 text-body font-semibold">1 · Copy the review prompt</h3>
+                  {/* The sharing preview sits before the only action that moves anything and cannot be
+                      skipped (approved final-evaluation design): visible, never collapsed. */}
+                  <div className="rounded-md border border-border bg-background p-3" data-sharing-preview="">
+                     <p className="m-0 text-body font-semibold text-foreground">What you're sharing with your chat</p>
+                     <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                        <div>
+                           <p className="m-0 text-supporting font-semibold text-foreground">Included</p>
+                           <ul className="m-0 mt-1 grid gap-1 pl-5 text-supporting text-muted-foreground">
+                              {SHARING_DISCLOSURE_ITEMS.map((item) => (
+                                 <li key={item}>{item}</li>
+                              ))}
+                           </ul>
+                        </div>
+                        <div>
+                           <p className="m-0 text-supporting font-semibold text-foreground">Not included</p>
+                           <ul className="m-0 mt-1 grid gap-1 pl-5 text-supporting text-muted-foreground">
+                              <li>Reference answers</li>
+                              <li>Rubrics, or anything you weren't shown</li>
+                              <li>Your name or email</li>
+                           </ul>
+                        </div>
+                     </div>
+                     <p className="m-0 mt-2 text-supporting text-foreground">You send this yourself, to a chat you choose. InterviewNotes doesn't send it anywhere. That chat's own terms decide what happens to it.</p>
+                  </div>
                   <details className="text-body">
-                     <summary className="min-h-11 cursor-pointer content-center text-primary sm:min-h-0">What you're sharing</summary>
-                     <ul className="m-0 mt-1 grid gap-1 pl-5 text-supporting text-muted-foreground">
-                        {SHARING_DISCLOSURE_ITEMS.map((item) => (
-                           <li key={item}>{item}</li>
-                        ))}
-                     </ul>
-                     <p className="m-0 mt-2 text-supporting text-muted-foreground">Never included: reference answers, rubrics or hints, your name or email.</p>
+                     <summary className="min-h-11 cursor-pointer content-center text-primary sm:min-h-0">Preview the full prompt</summary>
+                     {assembled?.kind === "ok" ? (
+                        <>
+                           <pre className="mt-2 max-h-64 overflow-auto rounded-md border border-border bg-background p-3 text-supporting whitespace-pre-wrap">{assembled.prompt}</pre>
+                           <div className="mt-2 flex flex-wrap items-center gap-3">
+                              <Button type="button" onClick={() => void copyPrompt()} className="min-h-11">
+                                 Copy the review prompt
+                              </Button>
+                           </div>
+                        </>
+                     ) : null}
                   </details>
-                  <details className="text-body">
-                     <summary className="min-h-11 cursor-pointer content-center text-primary sm:min-h-0">Preview the prompt</summary>
-                     {assembled?.kind === "ok" ? <pre className="mt-2 max-h-64 overflow-auto rounded-md border border-border bg-background p-3 text-supporting whitespace-pre-wrap">{assembled.prompt}</pre> : null}
-                  </details>
+                  {assembled?.kind === "ok" ? (
+                     <p className="m-0 text-supporting text-muted-foreground">
+                        {assembled.units.toLocaleString()} / {PROMPT_CAP_UNITS.toLocaleString()} characters
+                     </p>
+                  ) : null}
                   {assembled?.kind === "over_cap" ? (
                      <p role="status" className="m-0 text-body text-muted-foreground">
                         This attempt is too large to fit one review prompt, so copying is unavailable.
@@ -257,7 +297,6 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                         ) : null}
                      </div>
                   )}
-                  <p className="m-0 text-supporting text-muted-foreground">You choose to send this to your own chat; that chat's own terms apply.</p>
                   {copy.kind === "failed" && assembled?.kind === "ok" ? (
                      <textarea ref={promptRef} readOnly aria-label="The full review prompt" className="min-h-32 w-full rounded-md border border-border bg-background p-3 text-supporting" value={assembled.prompt} onFocus={(event) => event.currentTarget.select()} />
                   ) : null}
@@ -311,6 +350,16 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
 
          {record ? (
             <div className="mt-4 grid gap-4">
+               {completion ? (
+                  <p role="status" className="m-0 rounded-md border border-border bg-surface px-3 py-2 text-body text-foreground">
+                     {completion}
+                  </p>
+               ) : null}
+               {view.kind === "result" && view.unsaved ? (
+                  <p role="status" className="m-0 rounded-md border border-border bg-surface px-3 py-2 text-body text-foreground">
+                     This browser isn't saving reviews right now. You can read this review, but it'll be gone when you leave. This can happen in private windows.
+                  </p>
+               ) : null}
                <p className="m-0 border-l-2 border-border pl-3 text-supporting text-foreground">
                   From your own AI chat. Not checked by InterviewNotes. Only you can see it. It's kept in this browser, and it doesn't change your progress.
                </p>
@@ -318,6 +367,27 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                   Pasted {new Date(record.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
                   {record.next_steps.length > 0 ? ` · ${doneCount} of ${record.next_steps.length} next steps done` : ""}
                </p>
+               {/* The counts summary is built only from the reply's own counts — nothing extra is generated (approved design). */}
+               <dl className="m-0 flex flex-wrap gap-x-5 gap-y-1 text-supporting" data-reply-counts="">
+                  <div className="flex items-baseline gap-1.5">
+                     <dd className="m-0 text-body font-semibold text-foreground">{record.strengths.length}</dd>
+                     <dt className="text-muted-foreground">strengths</dt>
+                  </div>
+                  <div className="flex items-baseline gap-1.5">
+                     <dd className="m-0 text-body font-semibold text-foreground">{record.gaps.length}</dd>
+                     <dt className="text-muted-foreground">gaps</dt>
+                  </div>
+                  <div className="flex items-baseline gap-1.5">
+                     <dd className="m-0 text-body font-semibold text-foreground">{record.next_steps.length}</dd>
+                     <dt className="text-muted-foreground">next steps, in order</dt>
+                  </div>
+                  {stageLinkCount > 0 ? (
+                     <div className="flex items-baseline gap-1.5">
+                        <dd className="m-0 text-body font-semibold text-foreground">{stageLinkCount}</dd>
+                        <dt className="text-muted-foreground">linked to your stages</dt>
+                     </div>
+                  ) : null}
+               </dl>
 
                {startHere ? (
                   <div className="rounded-md border border-primary/40 bg-primary/5 p-3">
@@ -398,7 +468,7 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                      </div>
                   ) : confirming === "remove" ? (
                      <div role="group" aria-label="Remove the pasted review" className="grid w-full gap-2 rounded-md border border-border p-3">
-                        <p className="m-0 text-body">Remove the pasted review from this browser? This can't be undone.</p>
+                        <p className="m-0 text-body">Remove this review from this browser? Your ticks go too. Your attempt and answers stay.</p>
                         <div className="flex flex-wrap gap-3">
                            <Button ref={confirmFirstRef} type="button" variant="outline" className="min-h-11" onClick={() => setConfirming(null)}>
                               Keep it

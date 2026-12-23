@@ -37,11 +37,19 @@ const LEVEL_NAME: Readonly<Record<NonNullable<EvaluationDimensionOut["level"]>, 
    partly_shown: "Partly shown",
    clearly_shown: "Clearly shown",
 };
+/* The approved final-evaluation design: each reasoning signal is a fixed glyph followed by its word —
+   never colour or glyph alone. */
 const SIGNAL_NAME: Readonly<Record<EvaluationSignal, string>> = {
-   present: "Present",
-   partial: "Partly present",
-   absent: "Absent",
-   not_applicable: "Not applicable",
+   present: "shown",
+   partial: "partly",
+   absent: "not seen",
+   not_applicable: "not asked",
+};
+const SIGNAL_GLYPH: Readonly<Record<EvaluationSignal, string>> = {
+   present: "●",
+   partial: "◐",
+   absent: "○",
+   not_applicable: "–",
 };
 const REASONING_ROWS: readonly { key: keyof EvaluationDimensionOut["reasoning"]; label: string }[] = [
    { key: "states_choice", label: "States a choice" },
@@ -90,14 +98,179 @@ function evidenceSourceLabel(item: EvaluationEvidenceOut): string {
    return "Your submitted work";
 }
 
+const LEVEL_ORDER = ["not_yet_shown", "partly_shown", "clearly_shown"] as const;
+
+/** The three-step level track (approved design): the filled step carries a tick and a bold word, never colour alone. */
+function LevelTrack({ level }: { level: NonNullable<EvaluationDimensionOut["level"]> }) {
+   const reached = LEVEL_ORDER.indexOf(level);
+   return (
+      <ol className="m-0 flex list-none flex-wrap items-center gap-x-2 gap-y-1 p-0 text-supporting" aria-label={`Level: ${LEVEL_NAME[level]}`}>
+         {LEVEL_ORDER.map((step, index) => (
+            <li key={step} aria-current={step === level ? "true" : undefined} className={`flex items-center gap-1 ${step === level ? "font-semibold text-foreground" : "text-muted-foreground"}`}>
+               {index > 0 ? <span aria-hidden="true" className="text-border">·</span> : null}
+               <span aria-hidden="true">{step === level ? "✓" : index < reached ? "•" : "○"}</span>
+               <span>{step === "not_yet_shown" ? "Not yet" : step === "partly_shown" ? "Partly" : "Clearly"}</span>
+               <span className="sr-only">{step === level ? ` (${LEVEL_NAME[step]}, the level of this dimension)` : ""}</span>
+            </li>
+         ))}
+      </ol>
+   );
+}
+
+/** Counts of what the attempt showed, built only from the contract's own levels (approved design). */
+function LevelCounts({ dimensions }: { dimensions: readonly EvaluationDimensionOut[] }) {
+   const assessed = dimensions.filter((dimension) => dimension.status === "assessed");
+   const counts = {
+      clearly_shown: assessed.filter((dimension) => dimension.level === "clearly_shown").length,
+      partly_shown: assessed.filter((dimension) => dimension.level === "partly_shown").length,
+      not_yet_shown: assessed.filter((dimension) => dimension.level === "not_yet_shown").length,
+   };
+   const ambiguous = dimensions.filter((dimension) => dimension.status === "ambiguous").length;
+   const unassessable = dimensions.filter((dimension) => dimension.status === "unassessable").length;
+   const rows: { count: number; label: string }[] = [
+      { count: counts.clearly_shown, label: counts.clearly_shown === 1 ? "dimension clearly shown" : "dimensions clearly shown" },
+      { count: counts.partly_shown, label: "partly shown" },
+      { count: counts.not_yet_shown, label: "not yet shown" },
+   ];
+   return (
+      <dl className="m-0 flex flex-wrap gap-x-5 gap-y-1 text-supporting" data-evaluation-counts="">
+         {rows.map(({ count, label }) => (
+            <div key={label} className="flex items-baseline gap-1.5">
+               <dd className="m-0 text-body font-semibold text-foreground">{count}</dd>
+               <dt className="text-muted-foreground">{label}</dt>
+            </div>
+         ))}
+         <div className="flex items-baseline gap-1.5">
+            <dd className="m-0 text-body font-semibold text-foreground">{assessed.length === dimensions.length ? `All ${dimensions.length}` : assessed.length}</dd>
+            <dt className="text-muted-foreground">assessed</dt>
+         </div>
+         {ambiguous > 0 ? (
+            <div className="flex items-baseline gap-1.5">
+               <dd className="m-0 text-body font-semibold text-foreground">{ambiguous}</dd>
+               <dt className="text-muted-foreground">ambiguous</dt>
+            </div>
+         ) : null}
+         {unassessable > 0 ? (
+            <div className="flex items-baseline gap-1.5">
+               <dd className="m-0 text-body font-semibold text-foreground">{unassessable}</dd>
+               <dt className="text-muted-foreground">not assessable this time</dt>
+            </div>
+         ) : null}
+      </dl>
+   );
+}
+
+function DimensionCard({ dimension, defaultOpen }: { dimension: EvaluationDimensionOut; defaultOpen: boolean }) {
+   return (
+      <details open={defaultOpen} className="rounded-md border border-border bg-background p-3">
+         <summary className="min-h-11 cursor-pointer list-none content-center [&::-webkit-details-marker]:hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+               <h4 className="m-0 text-body font-semibold text-foreground">{dimensionName(dimension.dimension_id)}</h4>
+               {dimension.status === "assessed" && dimension.level ? <LevelTrack level={dimension.level} /> : <span className="text-supporting text-muted-foreground">{statusLabel(dimension)}</span>}
+            </div>
+         </summary>
+         {dimension.status === "unassessable" ? (
+            <p className="m-0 mt-2 text-body text-foreground">We could not assess this dimension this time. Nothing was held against you.</p>
+         ) : null}
+         {dimension.comment ? <p className="m-0 mt-2 text-body text-foreground">{dimension.comment}</p> : null}
+         <ul className="m-0 mt-3 grid list-none gap-1 p-0 text-supporting">
+            {REASONING_ROWS.map((row) => (
+               <li key={row.key} className="flex flex-wrap items-baseline gap-x-2">
+                  <span aria-hidden="true" className="text-muted-foreground">{SIGNAL_GLYPH[dimension.reasoning[row.key]]}</span>
+                  <span className="text-foreground">{row.label}</span>
+                  <span className="text-muted-foreground">{SIGNAL_NAME[dimension.reasoning[row.key]]}</span>
+               </li>
+            ))}
+         </ul>
+         {dimension.evidence.length ? (
+            <div className="mt-3">
+               <p className="m-0 text-supporting font-semibold text-muted-foreground">Evidence from your work</p>
+               <ul className="m-0 mt-1 grid gap-2 pl-0 text-body">
+                  {dimension.evidence.slice(0, 3).map((item, index) => (
+                     <li key={`${item.source_id}:${index}`} className="list-none border-l-2 border-border pl-3">
+                        <q className="whitespace-pre-wrap">{item.quote}</q>
+                        <span className="block break-all text-supporting text-muted-foreground">{evidenceSourceLabel(item)}</span>
+                     </li>
+                  ))}
+               </ul>
+               {dimension.evidence.length > 3 ? (
+                  <details className="mt-2">
+                     <summary className="min-h-11 cursor-pointer content-center text-supporting text-primary">Show all {dimension.evidence.length}</summary>
+                     <ul className="m-0 mt-1 grid gap-2 pl-0 text-body">
+                        {dimension.evidence.slice(3).map((item, index) => (
+                           <li key={`${item.source_id}:${index + 3}`} className="list-none border-l-2 border-border pl-3">
+                              <q className="whitespace-pre-wrap">{item.quote}</q>
+                              <span className="block break-all text-supporting text-muted-foreground">{evidenceSourceLabel(item)}</span>
+                           </li>
+                        ))}
+                     </ul>
+                  </details>
+               ) : null}
+            </div>
+         ) : null}
+         {dimension.open_questions.length ? (
+            <div className="mt-3">
+               <p className="m-0 text-supporting font-semibold text-muted-foreground">Open questions</p>
+               <ul className="m-0 mt-1 grid list-disc gap-1 pl-5 text-body">
+                  {dimension.open_questions.map((item) => (
+                     <li key={item}>{item}</li>
+                  ))}
+               </ul>
+            </div>
+         ) : null}
+      </details>
+   );
+}
+
 function ResultBody({ result }: { result: EvaluationResultOut }) {
+   // The first dimension not yet clearly shown opens by default (the design opens the first dimension
+   // with a next step; per-step dimension attribution is not in the current wire, so this is the nearest honest rule).
+   const firstOpen = result.dimensions.findIndex((dimension) => dimension.status !== "assessed" || dimension.level !== "clearly_shown");
    return (
       <div className="grid gap-4 border-t border-border pt-4">
+         <p className="m-0 border-l-2 border-border pl-3 text-supporting text-foreground">InterviewNotes evaluation · checked against this Problem</p>
          <div>
-            <h3 className="m-0 text-body font-semibold text-foreground">AI feedback</h3>
-            <p className="m-0 mt-1 text-supporting text-muted-foreground">
+            <h3 className="m-0 text-body font-semibold text-foreground">What this attempt showed</h3>
+            <div className="mt-2">
+               <LevelCounts dimensions={result.dimensions} />
+            </div>
+            <p className="m-0 mt-2 text-supporting text-muted-foreground">
                Generation {result.generation} · {result.completeness === "partial" ? "Partial result" : "Complete result"}
             </p>
+         </div>
+         {result.overall.next_steps.length ? (
+            <section aria-label="Do these next" className="rounded-md border border-border bg-background p-3">
+               <h4 className="m-0 text-body font-semibold text-foreground">Do these next</h4>
+               <p className="m-0 mt-1 text-supporting text-muted-foreground">In this order.</p>
+               <ol className="m-0 mt-2 grid list-none gap-2 p-0">
+                  {result.overall.next_steps.map((item, index) => (
+                     <li key={item} className="flex items-baseline gap-2 text-body">
+                        <span aria-hidden="true" className="font-semibold text-foreground">{index + 1}</span>
+                        <span>{item}</span>
+                     </li>
+                  ))}
+               </ol>
+            </section>
+         ) : null}
+         {result.overall.strengths.length ? (
+            <section aria-label="Strengths" className="rounded-md border border-border bg-background p-3">
+               <h4 className="m-0 text-supporting font-semibold tracking-wide text-muted-foreground uppercase">Strengths</h4>
+               <ul className="m-0 mt-2 grid list-disc gap-1 pl-5 text-body">
+                  {result.overall.strengths.map((item) => (
+                     <li key={item}>{item}</li>
+                  ))}
+               </ul>
+            </section>
+         ) : null}
+         <div>
+            <h4 className="m-0 text-body font-semibold text-foreground">Dimensions</h4>
+            <ol className="m-0 mt-2 grid list-none gap-3 p-0">
+               {result.dimensions.map((dimension, index) => (
+                  <li key={dimension.dimension_id}>
+                     <DimensionCard dimension={dimension} defaultOpen={index === (firstOpen < 0 ? 0 : firstOpen)} />
+                  </li>
+               ))}
+            </ol>
          </div>
          <details className="text-body">
             <summary className="min-h-11 cursor-pointer content-center text-primary">Result details</summary>
@@ -112,77 +285,6 @@ function ResultBody({ result }: { result: EvaluationResultOut }) {
                </div>
             </dl>
          </details>
-         <div className="grid gap-4 md:grid-cols-2">
-            <section aria-label="Strengths" className="rounded-md border border-border bg-background p-3">
-               <h4 className="m-0 text-supporting font-semibold tracking-wide text-muted-foreground uppercase">Strengths</h4>
-               {result.overall.strengths.length ? (
-                  <ul className="m-0 mt-2 grid list-disc gap-1 pl-5 text-body">
-                     {result.overall.strengths.map((item) => (
-                        <li key={item}>{item}</li>
-                     ))}
-                  </ul>
-               ) : (
-                  <p className="m-0 mt-2 text-body text-muted-foreground">No overall strengths were recorded.</p>
-               )}
-            </section>
-            <section aria-label="Next steps" className="rounded-md border border-border bg-background p-3">
-               <h4 className="m-0 text-supporting font-semibold tracking-wide text-muted-foreground uppercase">Next steps</h4>
-               {result.overall.next_steps.length ? (
-                  <ul className="m-0 mt-2 grid list-disc gap-1 pl-5 text-body">
-                     {result.overall.next_steps.map((item) => (
-                        <li key={item}>{item}</li>
-                     ))}
-                  </ul>
-               ) : (
-                  <p className="m-0 mt-2 text-body text-muted-foreground">No overall next steps were recorded.</p>
-               )}
-            </section>
-         </div>
-         <ol className="m-0 grid list-none gap-3 p-0">
-            {result.dimensions.map((dimension) => (
-               <li key={dimension.dimension_id} className="rounded-md border border-border bg-background p-3">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                     <h4 className="m-0 text-body font-semibold text-foreground">{dimensionName(dimension.dimension_id)}</h4>
-                     <span className="rounded-full border border-border px-2.5 py-0.5 text-supporting text-muted-foreground">{statusLabel(dimension)}</span>
-                  </div>
-                  {dimension.comment ? <p className="m-0 mt-2 text-body text-foreground">{dimension.comment}</p> : null}
-                  {dimension.evidence.length ? (
-                     <div className="mt-3">
-                        <p className="m-0 text-supporting font-semibold text-muted-foreground">Evidence from your work</p>
-                        <ul className="m-0 mt-1 grid gap-2 pl-0 text-body">
-                           {dimension.evidence.map((item, index) => (
-                              <li key={`${item.source_id}:${index}`} className="list-none border-l-2 border-border pl-3">
-                                 <q className="whitespace-pre-wrap">{item.quote}</q>
-                                 <span className="block break-all text-supporting text-muted-foreground">{evidenceSourceLabel(item)}</span>
-                              </li>
-                           ))}
-                        </ul>
-                     </div>
-                  ) : null}
-                  {dimension.open_questions.length ? (
-                     <div className="mt-3">
-                        <p className="m-0 text-supporting font-semibold text-muted-foreground">Open questions</p>
-                        <ul className="m-0 mt-1 grid list-disc gap-1 pl-5 text-body">
-                           {dimension.open_questions.map((item) => (
-                              <li key={item}>{item}</li>
-                           ))}
-                        </ul>
-                     </div>
-                  ) : null}
-                  <details className="mt-3 text-body">
-                     <summary className="min-h-11 cursor-pointer content-center text-primary">Reasoning signals</summary>
-                     <dl className="m-0 grid gap-2 pt-1">
-                        {REASONING_ROWS.map((row) => (
-                           <div key={row.key} className="grid gap-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-baseline">
-                              <dt className="text-muted-foreground">{row.label}</dt>
-                              <dd className="m-0 font-medium">{SIGNAL_NAME[dimension.reasoning[row.key]]}</dd>
-                           </div>
-                        ))}
-                     </dl>
-                  </details>
-               </li>
-            ))}
-         </ol>
       </div>
    );
 }

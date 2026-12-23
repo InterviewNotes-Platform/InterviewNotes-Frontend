@@ -71,7 +71,7 @@ describe("PastebackShowcase", () => {
       const writeText = vi.fn().mockResolvedValue(undefined);
       Object.assign(navigator, { clipboard: { writeText } });
       await renderReady(props());
-      fireEvent.click(screen.getByRole("button", { name: "Copy the review prompt" }));
+      fireEvent.click(screen.getAllByRole("button", { name: "Copy the review prompt" }).at(-1)!);
       await act(async () => {
          await Promise.resolve();
       });
@@ -85,7 +85,7 @@ describe("PastebackShowcase", () => {
    it("opens the full prompt selected when the clipboard is blocked", async () => {
       Object.assign(navigator, { clipboard: { writeText: vi.fn().mockRejectedValue(new Error("denied")) } });
       await renderReady(props());
-      fireEvent.click(screen.getByRole("button", { name: "Copy the review prompt" }));
+      fireEvent.click(screen.getAllByRole("button", { name: "Copy the review prompt" }).at(-1)!);
       await act(async () => {
          await new Promise((resolve) => setTimeout(resolve, 30));
       });
@@ -247,4 +247,49 @@ describe("PastebackShowcase", () => {
       expect(screen.getByText("What we found")).toBeTruthy();
       expect(screen.getByText(/Strengths found/)).toBeTruthy();
    });
+
+   it("the sharing preview is visible without opening anything and carries the exact disclosure", async () => {
+      await renderReady(props());
+      const preview = document.querySelector("[data-sharing-preview]");
+      expect(preview).toBeTruthy();
+      expect(preview!.textContent).toContain("What you're sharing with your chat");
+      expect(preview!.textContent).toContain("You send this yourself, to a chat you choose.");
+      expect(preview!.textContent).toContain("Reference answers");
+      // Nothing collapsible hides it: the preview itself is not inside a details element.
+      expect(preview!.closest("details")).toBeNull();
+   });
+
+   it("shows the prompt's own character count against the cap", async () => {
+      await renderReady(props());
+      expect(screen.getByText(/\/s*\/\\s64,000\\scharacters|64,000 characters/)).toBeTruthy();
+   });
+
+   it("the result view carries the counts summary built from the reply itself", async () => {
+      const p = props();
+      await savePastebackRecord(p.userId, p.attemptId, storedRecord());
+      await renderReady(p);
+      const counts = document.querySelector("[data-reply-counts]");
+      expect(counts).toBeTruthy();
+      expect(counts!.textContent).toContain("1");
+      expect(counts!.textContent).toContain("strengths");
+      expect(counts!.textContent).toContain("gaps");
+      expect(counts!.textContent).toContain("next steps, in order");
+      expect(counts!.textContent).toContain("linked to your stages");
+   });
+
+   it("a successful paste shows the completion message, which is then removed", async () => {
+      await renderReady(props());
+      fireEvent.change(screen.getByLabelText("Paste the reply from your chat"), { target: { value: STRICT_REPLY } });
+      fireEvent.click(screen.getByRole("button", { name: "Show my review" }));
+      await act(async () => {
+         await new Promise((resolve) => setTimeout(resolve, 30));
+      });
+      expect(screen.getByText("Review added. Saved in this browser.")).toBeTruthy();
+      // The message is transient (approved design: about four seconds, then removed): the timer is real.
+      await act(async () => {
+         await new Promise((resolve) => setTimeout(resolve, 4300));
+      });
+      expect(screen.queryByText("Review added. Saved in this browser.")).toBeNull();
+   });
+
 });
