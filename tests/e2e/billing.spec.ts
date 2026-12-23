@@ -226,8 +226,8 @@ test.describe("purchase-enabled billing transitions", () => {
       await expect(page.getByText(/active Annual subscription/)).toHaveCount(0);
 
       await page.goto("/account/billing");
-      await expect(page.getByText(/paid Annual access runs until/)).toBeVisible();
-      await expect(page.getByText(/No active subscription renews it/)).toBeVisible();
+      await expect(page.getByText(/paid Annual access runs until/).first()).toBeVisible();
+      await expect(page.getByText(/No active subscription renews it/).first()).toBeVisible();
       await expect(page.getByText(/renews automatically/)).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Upgrade to 3-year" })).toBeVisible();
       await expect(page.getByRole("button", { name: "Upgrade to Lifetime" })).toBeVisible();
@@ -237,7 +237,7 @@ test.describe("purchase-enabled billing transitions", () => {
       await activeAnnual(request, "annual", PURCHASE_BILLING_API_ORIGIN);
       await page.goto("/pricing");
       await expect(page.getByRole("button", { name: /Buy Annual/ })).toHaveAttribute("aria-disabled", "true");
-      await expect(page.getByText(/active Annual subscription/)).toBeVisible();
+      await expect(page.getByText(/active Annual subscription/).first()).toBeVisible();
    });
 });
 
