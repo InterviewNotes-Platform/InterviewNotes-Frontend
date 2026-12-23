@@ -74,6 +74,7 @@ describe("practice foundations", () => {
             "lib/practice-flag.ts",
             "lib/practice/pasteback/assemblePrompt.ts",
             "lib/practice/pasteback/deriveLinks.ts",
+            "lib/practice/pasteback/lessonAccess.ts",
             "lib/practice/pasteback/parseEvaluation.ts",
             "lib/practice/pasteback/pastebackEnabled.ts",
             "lib/practice/pasteback/pastebackStorage.ts",
