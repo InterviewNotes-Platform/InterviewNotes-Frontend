@@ -26,6 +26,7 @@ import { questionsOf } from "@/lib/prep/questions";
 import { prepApiUrl, prepEnabled } from "@/lib/prep-flag";
 import type { ReactNode } from "react";
 import { ItemContent } from "./ItemContent";
+import { QuizSection } from "@/components/quiz/QuizSection";
 
 /** The question sections of a collection Lesson that offer "Prepare your answer": the registry and the question source decide which, flag off offers none. */
 function prepareLinks(item: CatalogItem): ReadingMode["prepare"] {
@@ -166,6 +167,7 @@ export function LessonPage({
                {contents.length > 0 ? <LessonOutline entries={contents} previous={adjacent.previous} next={adjacent.next} /> : null}
                <div className="min-w-0">
                   <ItemContent item={item} stayOnDeployment={stayOnDeployment} interactiveBody reading={{ headings: item.headings, knowledge: support, prepare: prepareLinks(item), exhibits: true }} />
+                  {item.id.startsWith("lesson.") ? <QuizSection slug={item.id.slice("lesson.".length)} /> : null}
                   {navigation ? belowBody : null}
                </div>
             </LessonReaderFrame>
