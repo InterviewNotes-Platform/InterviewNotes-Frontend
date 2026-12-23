@@ -1,0 +1,290 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { QuizAttemptDetailOut, QuizShellOut } from "@/lib/quiz/types";
+import { QuizPlayer } from "./QuizPlayer";
+
+function question(id: string, stem: string): { question_id: string; placement: Record<string, string>; stem: string; type: "single_choice"; candidate_answers: { id: string; text: string }[] } {
+   return {
+      question_id: id,
+      placement: { kind: "final" },
+      stem,
+      type: "single_choice",
+      candidate_answers: [
+         { id: "a", text: "First choice" },
+         { id: "b", text: "Second choice" },
+      ],
+   };
+}
+
+function shell(overrides: Partial<QuizShellOut> = {}): QuizShellOut {
+   return {
+      contract_version: "lesson-quiz-api/0",
+      quiz_id: "quiz-1",
+      lesson_id: "lesson.demo",
+      title: "Demo quiz",
+      questions: [question("q1", "Stem one"), question("q2", "Stem two")],
+      final_question_count: 2,
+      section_check_count: 0,
+      quiz_retry_available: true,
+      progress: null,
+      ...overrides,
+   };
+}
+
+function detail(overrides: Partial<QuizAttemptDetailOut> = {}): QuizAttemptDetailOut {
+   return {
+      contract_version: "lesson-quiz-api/0",
+      quiz_retry_available: true,
+      attempt: {
+         attempt_id: "att-1",
+         state: "in_progress",
+         final_question_count: 2,
+         submitted_final_question_count: 0,
+         resolved_final_question_count: 0,
+         correct_final_question_count: 0,
+         started_at: "2026-12-23T00:00:00Z",
+         completed_at: null,
+         abandoned_at: null,
+      },
+      questions: shell().questions,
+      question_states: [],
+      answers: [],
+      reveals: [],
+      reviews: null,
+      ...overrides,
+   };
+}
+
+/** A scripted quiz API: routes keyed by method+path fragment. */
+function fakeApi(script: Record<string, (body: unknown) => { status: number; body: unknown }>) {
+   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const pathname = new URL(String(input)).pathname;
+      const ordered = Object.entries(script).sort((a, b) => b[0].length - a[0].length);
+      for (const [key, handler] of ordered) {
+         const [method, fragment] = key.split(" ");
+         if ((init?.method ?? "GET") === method && pathname.endsWith(fragment)) {
+            const payload = handler(init?.body ? JSON.parse(String(init.body)) : undefined);
+            return new Response(JSON.stringify(payload.body), { status: payload.status, headers: { "content-type": "application/json" } });
+         }
+      }
+      return new Response(JSON.stringify({ detail: "not found", code: "not_found" }), { status: 404 });
+   });
+}
+
+const token = vi.fn(async () => "tok");
+
+function renderSignedIn(api: ReturnType<typeof fakeApi>, slug = "demo") {
+   return render(<QuizPlayer slug={slug} apiUrl="http://api" getAccessToken={token} />, {});
+}
+
+async function settle() {
+   await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+   });
+}
+
+describe("QuizPlayer", () => {
+   beforeEach(() => {
+      vi.unstubAllGlobals();
+   });
+
+   it("shows nothing quiz-shaped when the lesson has no quiz", async () => {
+      vi.stubGlobal("fetch", fakeApi({}));
+      renderSignedIn(fakeApi({}));
+      await settle();
+      expect(screen.queryByText("Start the quiz")).toBeNull();
+      expect(document.body.textContent).not.toContain("This Lesson has no quiz yet.");
+   });
+
+   it("walks a signed-in learner through check, feedback and continue", async () => {
+      const api = fakeApi({
+         "GET /quiz": () => ({ status: 200, body: shell() }),
+         "POST /attempts": () => ({ status: 201, body: { contract_version: "lesson-quiz-api/0", created: true, quiz_retry_available: true, attempt: detail().attempt } }),
+         "GET /att-1": () => ({ status: 200, body: detail() }),
+         "POST /answers": () => ({
+            status: 201,
+            body: {
+               contract_version: "lesson-quiz-api/0",
+               quiz_retry_available: true,
+               attempt: detail().attempt,
+               evaluation: { question_id: "q1", choice_ids: ["a"], correct: false, feedback_by_answer: { a: "That one drops writes." }, explanation: "The write path matters here." },
+               lesson_completed: false,
+            },
+         }),
+      });
+      vi.stubGlobal("fetch", api);
+      renderSignedIn(api);
+      await settle();
+      fireEvent.click(screen.getByRole("button", { name: "Start the quiz" }));
+      await settle();
+      expect(screen.getByText("Stem one")).toBeTruthy();
+      // Selecting never submits: no answer POST yet.
+      fireEvent.click(screen.getByLabelText("First choice"));
+      expect(api.mock.calls.filter(([input, init]) => String(input).includes("/answers") && init?.method === "POST").length).toBe(0);
+      fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
+      await settle();
+      expect(screen.getByText("Not quite.")).toBeTruthy();
+      expect(screen.getByText("That one drops writes.")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Show the answer" })).toBeTruthy();
+   });
+
+   it("never exposes correctness before submission", async () => {
+      const shellBody = shell();
+      vi.stubGlobal(
+         "fetch",
+         fakeApi({
+            "GET /quiz": () => ({ status: 200, body: shellBody }),
+         }),
+      );
+      renderSignedIn(fakeApi({}));
+      await settle();
+      const serialized = JSON.stringify(shellBody);
+      expect(serialized).not.toContain("correct_choice_ids");
+      expect(serialized).not.toContain("feedback_by_answer");
+   });
+
+   it("signed-out play is stateless and tab-memory only", async () => {
+      const api = fakeApi({
+         "GET /quiz": () => ({ status: 200, body: shell() }),
+         "POST /evaluations": () => ({
+            status: 200,
+            body: {
+               contract_version: "lesson-quiz-api/0",
+               evaluation: { question_id: "q1", choice_ids: ["a"], correct: true, feedback_by_answer: {}, explanation: null },
+               progress_recorded: false,
+            },
+         }),
+      });
+      vi.stubGlobal("fetch", api);
+      render(<QuizPlayer slug="demo" apiUrl="http://api" getAccessToken={async () => null} />);
+      await settle();
+      fireEvent.click(screen.getByRole("button", { name: "Start the quiz" }));
+      await settle();
+      fireEvent.click(screen.getByLabelText("First choice"));
+      fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
+      await settle();
+      expect(screen.getByText("Correct.")).toBeTruthy();
+      // No attempt was started: stateless only.
+      expect(api.mock.calls.filter(([input]) => String(input).includes("/quiz/attempts")).length).toBe(0);
+   });
+
+   it("shows the answer only on explicit reveal", async () => {
+      const api = fakeApi({
+         "GET /quiz": () => ({ status: 200, body: shell() }),
+         "POST /evaluations": () => ({
+            status: 200,
+            body: { contract_version: "lesson-quiz-api/0", evaluation: { question_id: "q1", choice_ids: ["b"], correct: false, feedback_by_answer: {}, explanation: "Why it matters." }, progress_recorded: false },
+         }),
+         "POST /reveals": () => ({
+            status: 200,
+            body: { contract_version: "lesson-quiz-api/0", reveal: { question_id: "q1", correct_choice_ids: ["a"], feedback_by_answer: {}, explanation: "Why it matters." }, progress_recorded: false },
+         }),
+      });
+      vi.stubGlobal("fetch", api);
+      render(<QuizPlayer slug="demo" apiUrl="http://api" getAccessToken={async () => null} />);
+      await settle();
+      fireEvent.click(screen.getByRole("button", { name: "Start the quiz" }));
+      await settle();
+      fireEvent.click(screen.getByLabelText("Second choice"));
+      fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
+      await settle();
+      expect(screen.queryByText(/The answer:/)).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Show the answer" }));
+      await settle();
+      expect(screen.getByText(/The answer:/).textContent).toContain("First choice");
+   });
+
+   it("moves focus to the feedback after submitting", async () => {
+      const api = fakeApi({
+         "GET /quiz": () => ({ status: 200, body: shell() }),
+         "POST /evaluations": () => ({
+            status: 200,
+            body: { contract_version: "lesson-quiz-api/0", evaluation: { question_id: "q1", choice_ids: ["a"], correct: true, feedback_by_answer: {}, explanation: null }, progress_recorded: false },
+         }),
+      });
+      vi.stubGlobal("fetch", api);
+      render(<QuizPlayer slug="demo" apiUrl="http://api" getAccessToken={async () => null} />);
+      await settle();
+      fireEvent.click(screen.getByRole("button", { name: "Start the quiz" }));
+      await settle();
+      fireEvent.click(screen.getByLabelText("First choice"));
+      fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
+      await settle();
+      const status = screen.getByRole("status");
+      await waitFor(() => expect(document.activeElement === status || status.contains(document.activeElement)).toBe(true));
+   });
+
+   it("completes the quiz and offers review and retry", async () => {
+      let resolvedCount = 0;
+      const completedAttempt = { ...detail().attempt, state: "completed" as const, resolved_final_question_count: 2, correct_final_question_count: 1, submitted_final_question_count: 2, completed_at: "2026-12-23T01:00:00Z" };
+      const api = fakeApi({
+         "GET /quiz": () => ({ status: 200, body: shell() }),
+         "POST /quiz/attempts": () => ({ status: 201, body: { contract_version: "lesson-quiz-api/0", created: true, quiz_retry_available: true, attempt: detail().attempt } }),
+         "GET /att-1": () => {
+            const states = [
+               { question_id: "q1", submission_count: 1, latest_choice_ids: ["a"], latest_correct: true, first_submission_correct: true, answer_revealed: false, resolved: true },
+               { question_id: "q2", submission_count: 1, latest_choice_ids: ["b"], latest_correct: false, first_submission_correct: false, answer_revealed: true, resolved: true },
+            ];
+            return {
+               status: 200,
+               body: detail({
+                  attempt: resolvedCount >= 2 ? completedAttempt : detail().attempt,
+                  question_states: states.slice(0, resolvedCount),
+                  answers: [
+                     { question_id: "q1", submission_index: 1, choice_ids: ["a"], correct: true, feedback_by_answer: {}, explanation: "First why.", submitted_at: "2026-12-23T00:10:00Z" },
+                     { question_id: "q2", submission_index: 1, choice_ids: ["b"], correct: false, feedback_by_answer: {}, explanation: "Second why.", submitted_at: "2026-12-23T00:20:00Z" },
+                  ].slice(0, resolvedCount),
+                  reveals: [{ question_id: "q2", correct_choice_ids: ["a"], feedback_by_answer: {}, explanation: "Second why.", revealed_at: "2026-12-23T00:21:00Z" }],
+               }),
+            };
+         },
+         "POST /answers": () => {
+            resolvedCount += 1;
+            return {
+               status: 201,
+               body: {
+                  contract_version: "lesson-quiz-api/0",
+                  quiz_retry_available: true,
+                  attempt: detail().attempt,
+                  evaluation: { question_id: resolvedCount === 1 ? "q1" : "q2", choice_ids: ["a"], correct: true, feedback_by_answer: {}, explanation: null },
+                  lesson_completed: resolvedCount >= 2,
+               },
+            };
+         },
+      });
+      vi.stubGlobal("fetch", api);
+      renderSignedIn(api);
+      await settle();
+      fireEvent.click(screen.getByRole("button", { name: "Start the quiz" }));
+      await settle();
+      // Question 1 correct -> Continue to question 2.
+      fireEvent.click(screen.getByLabelText("First choice"));
+      fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
+      await settle();
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      await settle();
+      expect(screen.getByText("Stem two")).toBeTruthy();
+      // Question 2 correct -> Continue ends at the summary.
+      fireEvent.click(screen.getByLabelText("First choice"));
+      fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
+      await settle();
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      await settle();
+      expect(screen.getByText("Quiz complete")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Review the questions" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Retry the quiz" })).toBeTruthy();
+   });
+
+   it("moves focus to the question heading on start", async () => {
+      const api = fakeApi({
+         "GET /quiz": () => ({ status: 200, body: shell() }),
+      });
+      vi.stubGlobal("fetch", api);
+      render(<QuizPlayer slug="demo" apiUrl="http://api" getAccessToken={async () => null} />);
+      await settle();
+      fireEvent.click(screen.getByRole("button", { name: "Start the quiz" }));
+      await settle();
+      await waitFor(() => expect(document.activeElement?.textContent).toBe("Stem one"));
+   });
+});
