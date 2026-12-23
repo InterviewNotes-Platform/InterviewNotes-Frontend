@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { watchFragment } from "@/lib/fragment-watch";
 import { ChevronDown } from "lucide-react";
 
 function fragment(): string | null {
@@ -31,22 +32,7 @@ export function StudyDisclosure({ id, title, before, level = 3, children }: { id
             target.scrollIntoView({ block: "start", behavior: "instant" });
          });
       };
-      const pending = new Set<number>();
-      const later = () => {
-         const timer = window.setTimeout(() => {
-            pending.delete(timer);
-            follow();
-         }, 0);
-         pending.add(timer);
-      };
-      later();
-      const navigation = (window as { navigation?: EventTarget }).navigation;
-      const [source, event] = navigation ? [navigation, "currententrychange"] : [window, "hashchange"];
-      source.addEventListener(event, later);
-      return () => {
-         for (const timer of pending) window.clearTimeout(timer);
-         source.removeEventListener(event, later);
-      };
+      return watchFragment(follow);
    }, [id]);
 
    return (
