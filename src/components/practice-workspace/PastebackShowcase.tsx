@@ -70,7 +70,7 @@ function NextStepText({ entry, lessons }: { entry: string; lessons: readonly Pas
       if (index === ref.tokenIndex) {
          parts.push(
             <a key={index} href={href} className="text-primary underline">
-               {token}
+               Lesson: {lessons.find((lesson) => lesson.code === ref.code)?.title ?? token}
             </a>,
          );
       } else {
@@ -88,9 +88,11 @@ function GapText({ entry, category, onGoToStage }: { entry: string; category: "s
    return (
       <>
          {before}
-         <button type="button" onClick={() => onGoToStage(tag.position)} className="min-h-11 text-primary underline sm:min-h-0">
-            [stage {tag.stageNumber}]
-         </button>
+         <span className="block">
+            <button type="button" onClick={() => onGoToStage(tag.position)} className="min-h-11 text-primary underline">
+               Your stage {tag.stageNumber} answer
+            </button>
+         </span>
       </>
    );
 }
@@ -106,6 +108,11 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
    const [announce, setAnnounce] = useState("");
    const [ticks, setTicks] = useState<readonly number[]>([]);
    const promptRef = useRef<HTMLTextAreaElement>(null);
+   const confirmFirstRef = useRef<HTMLButtonElement>(null);
+
+   useEffect(() => {
+      if (confirming) confirmFirstRef.current?.focus();
+   }, [confirming]);
 
    useEffect(() => {
       if (!enabled) return;
@@ -254,7 +261,7 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                   {copy.kind === "failed" && assembled?.kind === "ok" ? (
                      <textarea ref={promptRef} readOnly aria-label="The full review prompt" className="min-h-32 w-full rounded-md border border-border bg-background p-3 text-supporting" value={assembled.prompt} onFocus={(event) => event.currentTarget.select()} />
                   ) : null}
-                  <p className="m-0 text-supporting text-muted-foreground">2 · Send it in your chat. Tip: start a new conversation so the reply stays focused.</p>
+                  <h3 className="m-0 text-body font-semibold">2 · Send it in your chat. <span className="font-normal text-supporting text-muted-foreground">Tip: start a new conversation so the reply stays focused.</span></h3>
                </div>
 
                <div className="grid gap-2">
@@ -304,7 +311,7 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
 
          {record ? (
             <div className="mt-4 grid gap-4">
-               <p className="m-0 rounded-md bg-muted p-3 text-supporting text-muted-foreground">
+               <p className="m-0 border-l-2 border-border pl-3 text-supporting text-foreground">
                   From your own AI chat. Not checked by InterviewNotes. Only you can see it. It's kept in this browser, and it doesn't change your progress.
                </p>
                <p className="m-0 text-supporting text-muted-foreground">
@@ -339,17 +346,18 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                   ) : (
                      <ol className="m-0 mt-2 grid gap-2 p-0">
                         {record.next_steps.map((entry, index) => (
-                           <li key={index} className="flex list-none items-start gap-2">
-                              <input
-                                 type="checkbox"
-                                 aria-label={`Mark next step ${index + 1} done`}
-                                 checked={ticks.includes(index)}
-                                 onChange={() => toggleStep(index)}
-                                 className="mt-1 h-5 w-5 shrink-0"
-                              />
-                              <span className={`text-body whitespace-pre-wrap ${ticks.includes(index) ? "text-muted-foreground line-through" : ""}`}>
-                                 <NextStepText entry={entry} lessons={lessons} />
-                              </span>
+                           <li key={index} className="list-none">
+                              <label className="flex min-h-11 cursor-pointer items-start gap-2">
+                                 <input
+                                    type="checkbox"
+                                    checked={ticks.includes(index)}
+                                    onChange={() => toggleStep(index)}
+                                    className="mt-1 h-5 w-5 shrink-0"
+                                 />
+                                 <span className={`text-body whitespace-pre-wrap ${ticks.includes(index) ? "text-muted-foreground line-through" : ""}`}>
+                                    <NextStepText entry={entry} lessons={lessons} />
+                                 </span>
+                              </label>
                            </li>
                         ))}
                      </ol>
@@ -370,10 +378,11 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
 
                <div className="flex flex-wrap gap-3 border-t border-border pt-4">
                   {confirming === "replace" ? (
-                     <div role="alertdialog" aria-label="Replace the pasted review" className="grid w-full gap-2 rounded-md border border-border p-3">
+                     <div role="group" aria-label="Replace the pasted review" className="grid w-full gap-2 rounded-md border border-border p-3">
                         <p className="m-0 text-body">Replace the review kept in this browser? The new paste takes its place.</p>
                         <div className="flex flex-wrap gap-3">
                            <Button
+                              ref={confirmFirstRef}
                               type="button"
                               className="min-h-11"
                               onClick={() => {
@@ -389,10 +398,10 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                         </div>
                      </div>
                   ) : confirming === "remove" ? (
-                     <div role="alertdialog" aria-label="Remove the pasted review" className="grid w-full gap-2 rounded-md border border-border p-3">
+                     <div role="group" aria-label="Remove the pasted review" className="grid w-full gap-2 rounded-md border border-border p-3">
                         <p className="m-0 text-body">Remove the pasted review from this browser? This can't be undone.</p>
                         <div className="flex flex-wrap gap-3">
-                           <Button type="button" variant="destructive" className="min-h-11" onClick={() => void removeRecord()}>
+                           <Button ref={confirmFirstRef} type="button" variant="destructive" className="min-h-11" onClick={() => void removeRecord()}>
                               Remove from this browser
                            </Button>
                            <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirming(null)}>

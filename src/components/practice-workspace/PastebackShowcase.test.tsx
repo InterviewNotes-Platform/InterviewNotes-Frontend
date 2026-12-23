@@ -172,7 +172,7 @@ describe("PastebackShowcase", () => {
       await act(async () => {
          await new Promise((resolve) => setTimeout(resolve, 20));
       });
-      fireEvent.click(screen.getByRole("button", { name: "[stage 3]" }));
+      fireEvent.click(screen.getByRole("button", { name: "Your stage 3 answer" }));
       expect(onGoToStage).toHaveBeenCalledWith("design");
    });
 
@@ -183,7 +183,7 @@ describe("PastebackShowcase", () => {
       await act(async () => {
          await new Promise((resolve) => setTimeout(resolve, 20));
       });
-      const links = screen.getAllByRole("link", { name: "L-CACHING" });
+      const links = screen.getAllByRole("link", { name: "Lesson: Caching basics" });
       expect(links.length).toBeGreaterThan(0);
       expect((links[0] as HTMLAnchorElement).getAttribute("href")).toBe("/lessons/caching");
    });
@@ -199,7 +199,7 @@ describe("PastebackShowcase", () => {
    it("ticks a next step and persists it in browser storage", async () => {
       await savePastebackRecord("user-a", "attempt-1", storedRecord());
       await renderReady(props());
-      fireEvent.click(screen.getByLabelText("Mark next step 2 done"));
+      fireEvent.click(screen.getByText("add back-of-envelope numbers"));
       await act(async () => {
          await new Promise((resolve) => setTimeout(resolve, 20));
       });
@@ -211,7 +211,7 @@ describe("PastebackShowcase", () => {
       await savePastebackRecord("user-a", "attempt-1", storedRecord());
       await renderReady(props());
       fireEvent.click(screen.getByRole("button", { name: "Paste a different reply" }));
-      expect(screen.getByRole("alertdialog")).toBeTruthy();
+      expect(screen.getByRole("group")).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Yes, paste a different reply" }));
       expect(screen.getByLabelText("Paste the reply from your chat")).toBeTruthy();
    });
@@ -220,7 +220,7 @@ describe("PastebackShowcase", () => {
       await savePastebackRecord("user-a", "attempt-1", storedRecord());
       await renderReady(props());
       fireEvent.click(screen.getByRole("button", { name: "Remove from this browser" }));
-      expect(screen.getByRole("alertdialog")).toBeTruthy();
+      expect(screen.getByRole("group")).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Remove from this browser" }));
       await act(async () => {
          await new Promise((resolve) => setTimeout(resolve, 20));
