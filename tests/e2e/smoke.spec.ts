@@ -17,9 +17,3 @@ test("signup links through to login", async ({ page }) => {
     // P8-T34: the sign-in card's title is its one h1, so the check names the heading rather than any matching text.
     await expect(page.getByRole("heading", { name: "Welcome Back" })).toBeVisible();
 });
-
-test("demo page renders article content", async ({ page }) => {
-    await page.goto("/demo");
-    await expect(page.getByRole("heading", { name: "Ticketmaster" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Section 2: Solution Comparisons" })).toBeVisible();
-});

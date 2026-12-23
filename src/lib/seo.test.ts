@@ -8,7 +8,7 @@ const item = (over: Partial<CatalogItem> = {}) =>
    ({ id: "lesson.one", type: "lesson", slug: "one", title: "One", summary: "About one", access: "free", sections_withheld: false, ...over }) as CatalogItem;
 
 describe("search discovery", () => {
-   it.each(["/login", "/signup", "/demo", "/account/billing", "/prepare", "/prepare/new", "/practice/attempts/1", "/practice/history", "/pricing/return", "/api/search-index", "/auth/callback"])(
+   it.each(["/login", "/signup", "/account/billing", "/prepare", "/prepare/new", "/practice/attempts/1", "/practice/history", "/pricing/return", "/api/search-index", "/auth/callback"])(
       "keeps %s out of search",
       (path) => expect(isUnindexedPath(path)).toBe(true)
    );
@@ -18,7 +18,13 @@ describe("search discovery", () => {
    );
 
    it("allows crawling of public pages and names the sitemap", () => {
-      expect(robots()).toEqual({ rules: { userAgent: "*", allow: "/", disallow: ["/api/", "/auth/"] }, sitemap: "https://interviewnotes.io/sitemap.xml" });
+      expect(robots()).toEqual({
+         rules: [
+            { userAgent: "*", allow: "/", disallow: ["/api/", "/auth/"] },
+            { userAgent: ["GPTBot", "ClaudeBot", "Google-Extended", "Applebot-Extended", "CCBot", "meta-externalagent", "Bytespider"], disallow: "/" },
+         ],
+         sitemap: "https://interviewnotes.io/sitemap.xml",
+      });
    });
 
    it("gives a public page one canonical URL on the public origin", () => {

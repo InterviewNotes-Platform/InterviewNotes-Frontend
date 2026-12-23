@@ -20,7 +20,7 @@ export function publicPageMetadata({ title, description, path }: { title: string
    };
 }
 
-// Sign-in, account and per-person pages, the API, and the component demo stay out of search results.
-const UNINDEXED = /^\/(?:login|signup|demo|account|prepare|practice\/(?:attempts|history)|pricing\/return|api|auth)(?:\/|$)/;
+// Sign-in, account and per-person pages and the API stay out of search results.
+const UNINDEXED = /^\/(?:login|signup|account|prepare|practice\/(?:attempts|history)|pricing\/return|api|auth)(?:\/|$)/;
 
 export const isUnindexedPath = (pathname: string) => UNINDEXED.test(pathname);
