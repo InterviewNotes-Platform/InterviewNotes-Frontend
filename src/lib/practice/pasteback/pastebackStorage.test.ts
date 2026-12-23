@@ -28,7 +28,12 @@ describe("browser-local paste-back storage (contract §5)", () => {
     it("round-trips a versioned record through save and load for the same user and attempt", async () => {
         const saved = record();
         expect(await savePastebackRecord("user-a", "attempt-1", saved)).toBe(true);
-        expect(await loadPastebackRecord("user-a", "attempt-1")).toEqual(saved);
+        expect(await loadPastebackRecord("user-a", "attempt-1")).toEqual({ ...saved, next_steps_done: [] });
+    });
+
+    it("drops out-of-range, duplicate and unsorted tick entries on load, keeping the canonical ascending form", async () => {
+        await savePastebackRecord("user-a", "attempt-1", record({ next_steps_done: [1, 0, 0, 7] }));
+        expect((await loadPastebackRecord("user-a", "attempt-1"))?.next_steps_done).toEqual([0, 1]);
     });
 
     it("partitions by both user and attempt: another account or attempt on the same browser sees nothing", async () => {
@@ -94,6 +99,6 @@ describe("browser-local paste-back storage (contract §5)", () => {
     it("a new paste replaces the record wholesale, clearing the ticks with it", async () => {
         await savePastebackRecord("user-a", "attempt-1", record({ next_steps_done: [0] }));
         await savePastebackRecord("user-a", "attempt-1", record());
-        expect((await loadPastebackRecord("user-a", "attempt-1"))?.next_steps_done).toBeUndefined();
+        expect((await loadPastebackRecord("user-a", "attempt-1"))?.next_steps_done).toEqual([]);
     });
 });

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { assembleCopyPrompt, PROMPT_CAP_UNITS, SHARING_DISCLOSURE_ITEMS, type AssembleInput } from "@/lib/practice/pasteback/assemblePrompt";
+import { COPY_PROMPT_VERSION, assembleCopyPrompt, PROMPT_CAP_UNITS, SHARING_DISCLOSURE_ITEMS, type AssembleInput} from "@/lib/practice/pasteback/assemblePrompt";
 import { deriveLessonToken, deriveStageTag } from "@/lib/practice/pasteback/deriveLinks";
 import { parsePastebackEvaluation, PASTE_INPUT_CAP_UNITS } from "@/lib/practice/pasteback/parseEvaluation";
 import { pastebackEnabled } from "@/lib/practice/pasteback/pastebackEnabled";
@@ -172,7 +172,7 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
       const now = new Date().toISOString();
       const record: PastebackStorageRecord = {
          storage_version: PASTEBACK_STORAGE_VERSION,
-         prompt_version: "interviewnotes.system-design.copy-prompt.v1",
+         prompt_version: COPY_PROMPT_VERSION,
          reply_format_version: parsed.status === "strict" ? "interviewnotes.system-design.evaluation.v1" : null,
          parse_status: parsed.status,
          strengths: parsed.strengths,
