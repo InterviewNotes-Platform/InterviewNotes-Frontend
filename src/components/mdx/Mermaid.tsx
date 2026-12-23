@@ -201,8 +201,8 @@ export function Mermaid({ chart, adaptive = false, figure }: MermaidProps) {
       zoomNow.current = zoom;
       if (adaptive) {
          zoomDrawing(containerRef.current, zoom);
-         // The zoom factor is the truth until layout says otherwise; measurement then refines the floor-held cases.
-         setScalePct(Math.round(zoom * 100));
+         // Measurement is the truth once layout exists and falls back to the zoom factor before it;
+         // setting state synchronously here would cascade a render inside the effect.
          measureScale();
       }
    }, [zoom, adaptive, measureScale]);
@@ -215,7 +215,14 @@ export function Mermaid({ chart, adaptive = false, figure }: MermaidProps) {
       return () => observer.disconnect();
    }, [adaptive, measureScale]);
 
-   const zoomBy = (factor: number) => setZoom((current) => zoomStep(current, factor));
+   // Zoom changes are user events, so the label's percentage is set here in the handler: the effect only
+   // re-measures against real layout, which is the truth once it exists and the zoom factor before it.
+   const applyZoom = (next: number) => {
+      setZoom(next);
+      setScalePct(Math.round(next * 100));
+   };
+   const zoomBy = (factor: number) => applyZoom(zoomStep(zoom, factor));
+   const resetZoom = () => applyZoom(1);
 
    useEffect(() => {
       if (theme === null || !near) return;
@@ -294,7 +301,7 @@ export function Mermaid({ chart, adaptive = false, figure }: MermaidProps) {
                      <Button variant="outline" size="sm" className={CONTROL} onClick={() => zoomBy(0.8)} aria-disabled={zoom <= MIN_ZOOM} aria-label="Zoom out">−</Button>
                      <span className="min-w-12 text-center text-supporting tabular-nums" aria-live="polite">{scalePct}%</span>
                      <Button variant="outline" size="sm" className={CONTROL} onClick={() => zoomBy(1.25)} aria-disabled={zoom >= MAX_ZOOM} aria-label="Zoom in">+</Button>
-                     <Button variant="outline" size="sm" className={CONTROL} onClick={() => setZoom(1)}>Reset</Button>
+                     <Button variant="outline" size="sm" className={CONTROL} onClick={() => resetZoom()}>Reset</Button>
                   </div>
                }
                name={name}

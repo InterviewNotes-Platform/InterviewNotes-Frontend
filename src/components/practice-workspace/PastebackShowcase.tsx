@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { COPY_PROMPT_VERSION, assembleCopyPrompt, PROMPT_CAP_UNITS, SHARING_DISCLOSURE_ITEMS, type AssembleInput} from "@/lib/practice/pasteback/assemblePrompt";
+import { COPY_PROMPT_VERSION, assembleCopyPrompt, SHARING_DISCLOSURE_ITEMS, type AssembleInput } from "@/lib/practice/pasteback/assemblePrompt";
 import { deriveLessonToken, deriveStageTag } from "@/lib/practice/pasteback/deriveLinks";
 import { parsePastebackEvaluation, PASTE_INPUT_CAP_UNITS } from "@/lib/practice/pasteback/parseEvaluation";
 import { pastebackEnabled } from "@/lib/practice/pasteback/pastebackEnabled";
@@ -229,7 +229,7 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                <div className="grid gap-2">
                   <h3 className="m-0 text-body font-semibold">1 · Copy the review prompt</h3>
                   <details className="text-body">
-                     <summary className="min-h-11 cursor-pointer content-center text-primary sm:min-h-0">What you're sharing</summary>
+                     <summary className="min-h-11 cursor-pointer content-center text-primary sm:min-h-0">What you&apos;re sharing</summary>
                      <ul className="m-0 mt-1 grid gap-1 pl-5 text-supporting text-muted-foreground">
                         {SHARING_DISCLOSURE_ITEMS.map((item) => (
                            <li key={item}>{item}</li>
@@ -257,7 +257,7 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                         ) : null}
                      </div>
                   )}
-                  <p className="m-0 text-supporting text-muted-foreground">You choose to send this to your own chat; that chat's own terms apply.</p>
+                  <p className="m-0 text-supporting text-muted-foreground">You choose to send this to your own chat; that chat&apos;s own terms apply.</p>
                   {copy.kind === "failed" && assembled?.kind === "ok" ? (
                      <textarea ref={promptRef} readOnly aria-label="The full review prompt" className="min-h-32 w-full rounded-md border border-border bg-background p-3 text-supporting" value={assembled.prompt} onFocus={(event) => event.currentTarget.select()} />
                   ) : null}
@@ -312,7 +312,7 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
          {record ? (
             <div className="mt-4 grid gap-4">
                <p className="m-0 border-l-2 border-border pl-3 text-supporting text-foreground">
-                  From your own AI chat. Not checked by InterviewNotes. Only you can see it. It's kept in this browser, and it doesn't change your progress.
+                  From your own AI chat. Not checked by InterviewNotes. Only you can see it. It&apos;s kept in this browser, and it doesn&apos;t change your progress.
                </p>
                <p className="m-0 text-supporting text-muted-foreground">
                   Pasted {new Date(record.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
@@ -373,7 +373,7 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                ) : null}
 
                {record.parse_status === "fallback" ? (
-                  <p className="m-0 text-supporting text-muted-foreground">This reply wasn't in the exact format, so parts are shown as plain text. Next time, copying the prompt fresh usually gives the full layout.</p>
+                  <p className="m-0 text-supporting text-muted-foreground">This reply wasn&apos;t in the exact format, so parts are shown as plain text. Next time, copying the prompt fresh usually gives the full layout.</p>
                ) : null}
 
                <div className="flex flex-wrap gap-3 border-t border-border pt-4">
@@ -398,7 +398,7 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                      </div>
                   ) : confirming === "remove" ? (
                      <div role="group" aria-label="Remove the pasted review" className="grid w-full gap-2 rounded-md border border-border p-3">
-                        <p className="m-0 text-body">Remove the pasted review from this browser? This can't be undone.</p>
+                        <p className="m-0 text-body">Remove the pasted review from this browser? This can&apos;t be undone.</p>
                         <div className="flex flex-wrap gap-3">
                            <Button ref={confirmFirstRef} type="button" variant="outline" className="min-h-11" onClick={() => setConfirming(null)}>
                               Keep it

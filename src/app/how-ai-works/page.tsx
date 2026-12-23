@@ -98,9 +98,9 @@ export default function HowAiWorksPage() {
                         <p className="m-0 text-body font-semibold text-foreground">
                            Behavioral answers: Draft and Review · <StatusWords on={behavioral} />
                         </p>
-                        <p className="m-0 mt-1">Draft turns your notes into a first answer. Review gives feedback on an answer you've written.</p>
+                        <p className="m-0 mt-1">Draft turns your notes into a first answer. Review gives feedback on an answer you&apos;ve written.</p>
                         <p className="m-0 mt-1 text-muted-foreground">
-                           <span className="font-medium text-muted-foreground">Sends:</span> the question, your answer format (STAR or free form) and the text in that answer's editor.
+                           <span className="font-medium text-muted-foreground">Sends:</span> the question, your answer format (STAR or free form) and the text in that answer&apos;s editor.
                         </p>
                      </li>
                      <li className="rounded-lg border border-border px-4 py-3">
@@ -118,7 +118,7 @@ export default function HowAiWorksPage() {
                         </p>
                         <p className="m-0 mt-1">Copy a ready-made prompt into an AI chat you choose, then paste its reply back to turn it into a checklist.</p>
                         <p className="m-0 mt-1 text-muted-foreground">
-                           <span className="font-medium text-muted-foreground">Sends:</span> nothing from InterviewNotes. You copy and paste it yourself, and the reply stays in this browser. InterviewNotes doesn't check that chat's feedback.
+                           <span className="font-medium text-muted-foreground">Sends:</span> nothing from InterviewNotes. You copy and paste it yourself, and the reply stays in this browser. InterviewNotes doesn&apos;t check that chat&apos;s feedback.
                         </p>
                      </li>
                   </ul>
@@ -126,7 +126,7 @@ export default function HowAiWorksPage() {
 
                <section aria-labelledby="ai-sent" className="mt-12">
                   <h2 id="ai-sent" className={HEADING}>
-                     What's sent, and what never is
+                     What&apos;s sent, and what never is
                   </h2>
                   <div className="mt-4 grid gap-4 md:grid-cols-2">
                      <div>
@@ -139,11 +139,11 @@ export default function HowAiWorksPage() {
                      <div>
                         <h3 className="m-0 text-body font-semibold text-foreground">Never sent</h3>
                         <ul className="m-0 mt-2 list-disc space-y-1 pl-5">
-                           <li>Reference answers, or Premium content you haven't unlocked</li>
+                           <li>Reference answers, or Premium content you haven&apos;t unlocked</li>
                            <li>Your Lesson and Problem notes</li>
                            <li>Your email, account or billing details</li>
-                           <li>Other learners' work</li>
-                           <li>Your diagram's layout, images or edit history</li>
+                           <li>Other learners&apos; work</li>
+                           <li>Your diagram&apos;s layout, images or edit history</li>
                         </ul>
                      </div>
                   </div>
@@ -154,7 +154,7 @@ export default function HowAiWorksPage() {
                      Who handles your request
                   </h2>
                   <p className="m-0 mt-3">
-                     Your plan decides which AI provider handles a request. If that provider is unavailable, the action fails; it isn't sent to a different provider instead. Each provider keeps request data under its own terms, and we don't claim they keep nothing. The current providers, and what each one keeps, are on{" "}
+                     Your plan decides which AI provider handles a request. If that provider is unavailable, the action fails; it isn&apos;t sent to a different provider instead. Each provider keeps request data under its own terms, and we don&apos;t claim they keep nothing. The current providers, and what each one keeps, are on{" "}
                      <Link href={PRIVACY_HREF} className={LINK}>
                         Privacy &amp; AI Use
                      </Link>
@@ -164,10 +164,10 @@ export default function HowAiWorksPage() {
 
                <section aria-labelledby="ai-feedback" className="mt-12">
                   <h2 id="ai-feedback" className={HEADING}>
-                     What AI feedback is, and isn't
+                     What AI feedback is, and isn&apos;t
                   </h2>
                   <p className="m-0 mt-3">
-                     AI feedback is a suggestion for your practice. It can be wrong, miss something you did write or add something you didn't, so check it against what you know. It gives no numeric scores and doesn't predict how an interview will go.
+                     AI feedback is a suggestion for your practice. It can be wrong, miss something you did write or add something you didn&apos;t, so check it against what you know. It gives no numeric scores and doesn&apos;t predict how an interview will go.
                   </p>
                </section>
 
@@ -177,7 +177,7 @@ export default function HowAiWorksPage() {
                   </h2>
                   <ul className="m-0 mt-3 list-disc space-y-2 pl-5">
                      <li>
-                        <span className="font-semibold text-foreground">You're asked first.</span> If you decline, nothing is sent and everything else keeps working. You can withdraw your AI consent later on{" "}
+                        <span className="font-semibold text-foreground">You&apos;re asked first.</span> If you decline, nothing is sent and everything else keeps working. You can withdraw your AI consent later on{" "}
                         <Link href={PRIVACY_HREF} className={LINK}>
                            Privacy &amp; AI Use
                         </Link>
