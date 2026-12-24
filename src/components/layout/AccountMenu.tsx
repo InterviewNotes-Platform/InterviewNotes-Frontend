@@ -119,6 +119,9 @@ export function AccountMenu({ user, loading, onSignOut, premium }: AccountMenuPr
                             {user.email}
                         </DropdownMenuLabel>
                         <DropdownMenuSeparator />
+                        <DropdownMenuItem asChild>
+                            <Link href="/account">Account</Link>
+                        </DropdownMenuItem>
                         {premium ? (
                             <>
                                 <DropdownMenuItem asChild>
