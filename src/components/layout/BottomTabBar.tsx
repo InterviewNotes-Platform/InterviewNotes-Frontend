@@ -62,12 +62,13 @@ function AccountSheet({ email }: { email: string | undefined }) {
    );
 }
 
-/** The phone's section bar on the Track pages only (FE-3 §8.4). The header and its menu stay as they are. */
-export function BottomTabBar() {
+/** The phone's section bar on the Track pages only (FE-3 §8.4). The header and its menu stay as they are.
+    Pages outside the Tracks section pass current={null}: no tab is current where nothing is being browsed. */
+export function BottomTabBar({ current = "tracks" }: { current?: "tracks" | null }) {
    const { user, loading } = useAuth();
    return (
       <nav aria-label="Sections" data-bottom-tabs="" className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:hidden">
-         <Link href={TRACKS_INDEX_HREF} prefetch={false} aria-current="page" className={TAB}>
+         <Link href={TRACKS_INDEX_HREF} prefetch={false} aria-current={current === "tracks" ? "page" : undefined} className={TAB}>
             <BookOpen aria-hidden="true" className="size-5" />
             Tracks
          </Link>

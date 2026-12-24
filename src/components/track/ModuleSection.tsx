@@ -7,6 +7,7 @@ import { useStepProgress } from "./CompletionMarks";
 import { cn } from "@/lib/utils";
 import { ProgressBar } from "./ProgressBar";
 import { CurrentStepContext } from "./StepMarks";
+import { watchFragment } from "@/lib/fragment-watch";
 
 /** Whether the enclosing Module is open, so a row can wait to ask for anything until it can be seen. */
 export const ModuleOpenContext = createContext(true);
@@ -59,9 +60,7 @@ export function ModuleSection({ id, number, title, counts, href, first, steps, t
          setTargeted(true);
          setArrivals((count) => count + 1);
       };
-      arrive();
-      window.addEventListener("hashchange", arrive);
-      return () => window.removeEventListener("hashchange", arrive);
+      return watchFragment(arrive);
    }, [id]);
 
    useEffect(() => {

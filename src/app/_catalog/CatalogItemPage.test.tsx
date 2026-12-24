@@ -16,7 +16,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/mdx/Mermaid", () => ({ Mermaid: () => null }));
 
 import { CatalogItemPage, catalogItemMetadata } from "./CatalogItemPage";
-import { OG_IMAGE } from "@/lib/seo";
+import { itemImage } from "@/lib/seo";
 
 const META = {
    id: "lesson.dynamic-batching",
@@ -144,8 +144,8 @@ describe("catalogItemMetadata", () => {
          title: "Synthetic Lesson | InterviewNotes",
          description: "Synthetic summary",
          alternates: { canonical: `https://interviewnotes.io/lessons/dynamic-batching` },
-         openGraph: { title: "Synthetic Lesson | InterviewNotes", description: "Synthetic summary", url: `https://interviewnotes.io/lessons/dynamic-batching`, siteName: "InterviewNotes", type: "website", images: [OG_IMAGE] },
-         twitter: { card: "summary_large_image", title: "Synthetic Lesson | InterviewNotes", description: "Synthetic summary", images: [OG_IMAGE.url] },
+         openGraph: { title: "Synthetic Lesson | InterviewNotes", description: "Synthetic summary", url: `https://interviewnotes.io/lessons/dynamic-batching`, siteName: "InterviewNotes", type: "website", images: [itemImage("lesson", "dynamic-batching", "Synthetic Lesson")] },
+         twitter: { card: "summary_large_image", title: "Synthetic Lesson | InterviewNotes", description: "Synthetic summary", images: [itemImage("lesson", "dynamic-batching", "Synthetic Lesson").url] },
       });
       expect(getCatalogItem).not.toHaveBeenCalled();
    });

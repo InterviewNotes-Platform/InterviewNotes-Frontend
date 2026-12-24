@@ -20,7 +20,7 @@ import KnowledgePage, * as knowledgeModule from "../knowledge/[slug]/page";
 import LessonPage, * as lessonModule from "../lessons/[slug]/page";
 import ProblemPage, * as problemModule from "../problems/[slug]/page";
 import TrackPage, * as trackModule from "../tracks/[slug]/page";
-import { OG_IMAGE } from "@/lib/seo";
+import { itemImage } from "@/lib/seo";
 
 const TOKEN = "unit-synthetic-preview-token-0123456789abcdef";
 const NOINDEX = { index: false, follow: false };
@@ -165,8 +165,8 @@ describe("a production deployment", () => {
          title: "Synthetic Title | InterviewNotes",
          description: "Synthetic summary",
          alternates: { canonical: `https://interviewnotes.io${_route.replace("{slug}", "foo")}` },
-         openGraph: { title: "Synthetic Title | InterviewNotes", description: "Synthetic summary", url: `https://interviewnotes.io${_route.replace("{slug}", "foo")}`, siteName: "InterviewNotes", type: "website", images: [OG_IMAGE] },
-         twitter: { card: "summary_large_image", title: "Synthetic Title | InterviewNotes", description: "Synthetic summary", images: [OG_IMAGE.url] },
+         openGraph: { title: "Synthetic Title | InterviewNotes", description: "Synthetic summary", url: `https://interviewnotes.io${_route.replace("{slug}", "foo")}`, siteName: "InterviewNotes", type: "website", images: [itemImage(_route.split("/")[1].replace(/s$/, "") as "lesson", "foo", "Synthetic Title")] },
+         twitter: { card: "summary_large_image", title: "Synthetic Title | InterviewNotes", description: "Synthetic summary", images: [itemImage(_route.split("/")[1].replace(/s$/, "") as "lesson", "foo", "Synthetic Title").url] },
       });
    });
 
@@ -177,8 +177,8 @@ describe("a production deployment", () => {
          title: "Synthetic Track | InterviewNotes",
          description: "Track summary",
          alternates: { canonical: `https://interviewnotes.io/tracks/foo` },
-         openGraph: { title: "Synthetic Track | InterviewNotes", description: "Track summary", url: `https://interviewnotes.io/tracks/foo`, siteName: "InterviewNotes", type: "website", images: [OG_IMAGE] },
-         twitter: { card: "summary_large_image", title: "Synthetic Track | InterviewNotes", description: "Track summary", images: [OG_IMAGE.url] },
+         openGraph: { title: "Synthetic Track | InterviewNotes", description: "Track summary", url: `https://interviewnotes.io/tracks/foo`, siteName: "InterviewNotes", type: "website", images: [itemImage("track", "foo", "Synthetic Track")] },
+         twitter: { card: "summary_large_image", title: "Synthetic Track | InterviewNotes", description: "Track summary", images: [itemImage("track", "foo", "Synthetic Track").url] },
       });
    });
 

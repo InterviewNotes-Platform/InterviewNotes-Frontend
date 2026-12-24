@@ -91,6 +91,10 @@ describe("QuizPlayer", () => {
    it("shows nothing quiz-shaped when the lesson has no quiz", async () => {
       vi.stubGlobal("fetch", fakeApi({}));
       renderSignedIn(fakeApi({}));
+      // While the first load is still in flight nothing renders either: most Lessons have no quiz,
+      // and a framed loading card flashing in and out would shift the reader's layout.
+      expect(screen.queryByText("Loading the quiz…")).toBeNull();
+      expect(document.querySelector("[aria-label='Lesson quiz']")).toBeNull();
       await settle();
       expect(screen.queryByText("Start the quiz")).toBeNull();
       expect(document.body.textContent).not.toContain("This Lesson has no quiz yet.");
@@ -328,6 +332,43 @@ describe("QuizPlayer", () => {
       await settle();
       // The saved answers render: nothing reads as unanswered.
       expect(screen.queryByText(/Not answered/)).toBeNull();
+      expect(screen.getAllByText(/Your answer:/).length).toBe(2);
+   });
+
+   it("shows a load error with a retry when the completed attempt's detail cannot be read", async () => {
+      let detailOk = false;
+      const completed = detail({
+         attempt: { ...detail().attempt, attempt_id: "att-done", state: "completed" as const, resolved_final_question_count: 2, correct_final_question_count: 2, submitted_final_question_count: 2, completed_at: "2026-12-23T01:00:00Z" },
+         answers: [
+            { question_id: "q1", submission_index: 1, choice_ids: ["a"], correct: true, feedback_by_answer: {}, explanation: null, submitted_at: "2026-12-23T00:10:00Z" },
+            { question_id: "q2", submission_index: 1, choice_ids: ["b"], correct: true, feedback_by_answer: {}, explanation: null, submitted_at: "2026-12-23T00:20:00Z" },
+         ],
+      });
+      const progress = {
+         active_attempt_artifact_is_current: true,
+         active_attempt: null,
+         latest_completed_attempt: { attempt_id: "att-done", state: "completed" as const, final_question_count: 2, submitted_final_question_count: 2, resolved_final_question_count: 2, correct_final_question_count: 2, started_at: "2026-12-23T00:00:00Z", completed_at: "2026-12-23T01:00:00Z", abandoned_at: null },
+         lesson_completed: true,
+      };
+      const api = fakeApi({
+         "GET /quiz": () => ({ status: 200, body: shell({ progress }) }),
+         "GET /att-done": () => (detailOk ? { status: 200, body: completed } : { status: 500, body: { detail: "down" } }),
+      });
+      vi.stubGlobal("fetch", api);
+      renderSignedIn(api);
+      await settle();
+      fireEvent.click(screen.getByRole("button", { name: "Review my last attempt" }));
+      await settle();
+      // No unanswered mass-state: the failure is named, with a retry, and no review renders.
+      expect(screen.getByRole("alert").textContent).toContain("could not load your completed attempt");
+      expect(screen.queryByText(/Not answered/)).toBeNull();
+      expect(screen.queryByText(/Your answer:/)).toBeNull();
+      // The retry reads again; once the detail serves, the review opens with its answers.
+      detailOk = true;
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await settle();
+      fireEvent.click(screen.getByRole("button", { name: "Review my last attempt" }));
+      await settle();
       expect(screen.getAllByText(/Your answer:/).length).toBe(2);
    });
 
