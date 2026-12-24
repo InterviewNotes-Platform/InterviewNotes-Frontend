@@ -964,7 +964,7 @@ describe("submitting and the evaluation lifecycle", () => {
       rig.store.seedEvaluationResult(rig.id);
       await renderAttempt(rig);
       expect(await screen.findByText("What this attempt showed")).toBeInTheDocument();
-      expect(screen.getByText(/^Partial · /)).toBeInTheDocument();
+      expect(screen.getByText("Partial", { exact: true })).toBeInTheDocument();
       expect(rig.store.calls("get_evaluation_result")).toHaveLength(1);
    });
 
