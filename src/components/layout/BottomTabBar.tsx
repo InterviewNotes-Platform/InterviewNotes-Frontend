@@ -43,6 +43,9 @@ function AccountSheet({ email, current }: { email: string | undefined; current?:
                <Link href={TRACKS_INDEX_HREF} prefetch={false} onClick={() => change(false)} className={ROW}>
                   Tracks
                </Link>
+               <Link href="/account" prefetch={false} onClick={() => change(false)} className={ROW}>
+                  Account
+               </Link>
                <Link href="/account/billing" prefetch={false} onClick={() => change(false)} className={ROW}>
                   Billing
                </Link>

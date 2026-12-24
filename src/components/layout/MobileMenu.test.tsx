@@ -108,6 +108,7 @@ describe("mobile menu", () => {
         const tracks = within(menu()).getAllByRole("link", { name: "Tracks" });
         expect(tracks.map((a) => a.getAttribute("href"))).toEqual(["/tracks", "/tracks"]);
         expect(within(menu()).queryByRole("link", { name: "Courses" })).toBeNull();
+        expect(within(menu()).getByRole("link", { name: "Account" })).toHaveAttribute("href", "/account");
 
         fireEvent.click(within(menu()).getByRole("button", { name: "Log out" }));
         expect(onSignOut).toHaveBeenCalledTimes(1);

@@ -51,6 +51,7 @@ describe("BottomTabBar", () => {
       const sheet = screen.getByRole("dialog", { name: "Account" });
       expect(sheet).toHaveTextContent("learner@example.test");
       expect(within(sheet).getByRole("link", { name: "Tracks" })).toHaveAttribute("href", "/tracks");
+      expect(within(sheet).getByRole("link", { name: "Account" })).toHaveAttribute("href", "/account");
       expect(within(sheet).getByRole("link", { name: "Billing" })).toHaveAttribute("href", "/account/billing");
       fireEvent.click(within(sheet).getByRole("button", { name: "Log out" }));
       await vi.waitFor(() => expect(nav.push).toHaveBeenCalledWith("/"));
