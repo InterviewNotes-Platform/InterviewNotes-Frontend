@@ -50,7 +50,7 @@ export default function NotFound() {
                </ul>
                <p className="m-0 mt-8 text-body text-muted-foreground">
                   Followed a link on InterviewNotes to get here?{" "}
-                  <Link href="mailto:support@interviewnotes.io" className="font-medium text-foreground underline underline-offset-4">
+                  <Link href="mailto:support@interviewnotes.io" className="inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-4">
                      Tell us at support@interviewnotes.io
                   </Link>
                </p>

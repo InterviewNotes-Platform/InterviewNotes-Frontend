@@ -70,7 +70,10 @@ describe("the app-wide not-found page", () => {
    it("offers the plain mailto support link", () => {
       render(<NotFound />);
       expect(screen.getByText(/Followed a link on InterviewNotes to get here?/)).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "Tell us at support@interviewnotes.io" })).toHaveAttribute("href", "mailto:support@interviewnotes.io");
+      const support = screen.getByRole("link", { name: "Tell us at support@interviewnotes.io" });
+      expect(support).toHaveAttribute("href", "mailto:support@interviewnotes.io");
+      // The 44px minimum target applies to the support link too.
+      expect(support.className).toContain("min-h-11");
    });
 
    it("keeps the Footer and the phone tab bar", () => {
