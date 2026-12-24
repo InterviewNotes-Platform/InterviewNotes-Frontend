@@ -14,9 +14,8 @@ import {
    type RouteDef,
    type RouteId,
 } from "./contract";
-import { isAssumption, isAttempt, isAttemptDetail, isAttemptListPage, isCheck, isClarificationReveal, isConsentOut, isConsentStatus, isDiagram, isEvaluation, isEvaluationBudget, isEvaluationResult, isHint, isNudge, isReference, isSelfReview, isStageWork, isSubmit, isTranscript, isTurn } from "./guards";
-import type {
-   AssumptionIn,
+import { isAssumption, isAttempt, isAttemptDetail, isAttemptListPage, isCheck, isClarificationReveal, isConsentOut, isConsentStatus, isDiagram, isEvaluation, isEvaluationBudget, isEvaluationHistory, isEvaluationResult, isHint, isNudge, isReference, isSelfReview, isStageWork, isSubmit, isTranscript, isTurn } from "./guards";
+import type {AssumptionIn,
    AssumptionOut,
    AttemptDetailOut,
    AttemptListPage,
@@ -51,6 +50,8 @@ import type {
    TranscriptOut,
    TurnOut,
    AttemptStatus,
+   EvaluationHistoryItemOut,
+   EvaluationHistoryOut,
 } from "./types";
 
 /** Browser-to-API timeout; a starting value, not a measurement (the prep client's). */
@@ -295,6 +296,9 @@ export function createPracticeClient(config: PracticeClientConfig) {
       getEvaluation: (id: string, options: RequestOptions = {}) => call<EvaluationOut>({ route: "get_evaluation", params: attempt(id), read: guarded(isEvaluation), ...options }),
       getEvaluationBudget: (id: string, options: RequestOptions = {}) => call<EvaluationBudgetOut>({ route: "get_evaluation_budget", params: attempt(id), read: guarded(isEvaluationBudget), ...options }),
       getEvaluationResult: (id: string, options: RequestOptions = {}) => call<EvaluationResultOut>({ route: "get_evaluation_result", params: attempt(id), read: guarded(isEvaluationResult), ...options }),
+      listEvaluations: (id: string, options: RequestOptions = {}) => call<EvaluationHistoryOut>({ route: "list_evaluations", params: attempt(id), read: guarded(isEvaluationHistory), ...options }),
+      getEvaluationGeneration: (id: string, feedbackId: string, options: RequestOptions = {}) =>
+         call<EvaluationResultOut>({ route: "get_evaluation_generation", params: attempt(id, { feedback_id: feedbackId }), read: guarded(isEvaluationResult), ...options }),
       retryEvaluation: (id: string, key: string, options: RequestOptions = {}) => call<EvaluationOut>({ route: "retry_evaluation", params: attempt(id), key, read: guarded(isEvaluation), ...options }),
       closeEvaluation: (id: string, options: RequestOptions = {}) => call<AttemptOut>({ route: "close_evaluation", params: attempt(id), read: guarded(isAttempt), ...options }),
 

@@ -72,6 +72,11 @@ export interface EvaluationBudgetOut {
    budget_shortening_can_fit?: boolean;
    /** Additive M2 policy field; absent only while an older backend revision is serving. */
    final_evaluation_available?: boolean;
+   /** Additive §6.6 factual monthly availability; absent while an older backend revision is serving. */
+   final_evaluation_monthly_used?: number;
+   final_evaluation_monthly_limit?: number;
+   final_evaluation_monthly_resets_at?: string;
+   final_evaluation_monthly_exhausted?: boolean;
 }
 
 export type EvaluationSignal = "present" | "partial" | "absent" | "not_applicable";
@@ -87,11 +92,28 @@ export interface EvaluationReasoningOut {
    adapts_to_changed_constraint: EvaluationSignal;
 }
 
+/** §6.4: where one already validated evidence source sits in the learner's own answer, server-derived.
+    Missing or unmappable attribution is null; it never invalidates validated evidence. */
+/** M2: the server-derived locator for "Show in my answer" — one flat object, exactly as backend dev serves it.
+    Every field but surface is nullable in the contract (an event can have no stage; a diagram source can have
+    no field): null means that part of the location is unknown, and a locator missing what a jump needs renders
+    no control. */
+export interface ShowInAnswerLocator {
+   surface: "stage" | "diagram" | "conversation";
+   position: string | null;
+   field: string | null;
+   element_kind: "node" | "edge" | "boundary" | null;
+   element_id: string | null;
+   event_id: string | null;
+}
+
 /** M2: one exact learner-text quote the server validated against the immutable submission snapshot. */
 export interface EvaluationEvidenceOut {
    source_id: string;
    quote: string;
    alias: string | null;
+   /** Additive §6.4 locator; absent only while an older backend revision is serving. */
+   show_in_answer?: ShowInAnswerLocator | null;
 }
 
 /** M2: the learner-visible validated result of one rubric dimension. */
@@ -103,6 +125,12 @@ export interface EvaluationDimensionOut {
    evidence: EvaluationEvidenceOut[];
    open_questions: string[];
    comment: string;
+   /** Additive §6.4: the pinned rubric unit's authored title; null when the pinned unit is missing,
+       absent while an older backend revision is serving. Null is absent. */
+   display_label?: string | null;
+   /** Additive §6.4: the canonical dimension vocabulary value; null when the pinned unit is missing.
+       Presentation metadata, never a score. Null is absent. */
+   dimension?: string | null;
 }
 
 export interface EvaluationOverallOut {
@@ -110,7 +138,42 @@ export interface EvaluationOverallOut {
    next_steps: string[];
 }
 
-/** M2: the current final-evaluation result body frozen by technical-practice decisions.md section 6.39. */
+/** §6.1: one catalog-resolved learning or practice reference. Titles, slugs and access labels come from the
+    platform, never from model output; route construction is frontend presentation. */
+export interface EvaluationReferenceOut {
+   content_id: string;
+   type: "lesson" | "knowledge" | "problem";
+   slug: string;
+   title: string;
+   access: "free" | "premium";
+}
+
+/** §6.2: the attempt's own target-seniority expectation bar, derived server-side from the pinned Problem.
+    Authored curriculum text, not model output; absent when no authored bar exists or access does not serve it. */
+export interface SeniorityExpectationOut {
+   seniority: string;
+   presentation_label: string | null;
+   text: string;
+}
+
+/** §6.4: one dimension-linked next step, ordered highest-impact first by the validated evaluation. */
+export interface OrderedNextStepOut {
+   dimension_id: string;
+   text: string;
+}
+
+/** §6.4: presentation counts of the qualitative levels; never a score, pass mark or percentage. */
+export interface LevelCountsOut {
+   clearly_shown: number;
+   partly_shown: number;
+   not_yet_shown: number;
+   ambiguous: number;
+   unassessable: number;
+}
+
+/** M2: the current final-evaluation result body frozen by technical-practice decisions.md section 6.39,
+    with the §6.60/§6.4 additive presentation fields. Each additive field is absent while an older backend
+    revision is serving; the interface degrades to exactly the M2 surface then. */
 export interface EvaluationResultOut {
    feedback_id: string;
    generation: number;
@@ -118,6 +181,35 @@ export interface EvaluationResultOut {
    rubric_version: string;
    dimensions: EvaluationDimensionOut[];
    overall: EvaluationOverallOut;
+   /** Additive §6.4: the feedback row timestamp; metadata, never a semantic improvement claim. */
+   created_at?: string;
+   /** Additive §6.4: whether a newer final generation exists. */
+   superseded?: boolean;
+   /** Additive §6.4: dimension-linked ordered next steps, at most five, highest-impact first. */
+   ordered_next_steps?: OrderedNextStepOut[];
+   /** Additive §6.4: server-computed level counts; presentation counts only. */
+   level_counts?: LevelCountsOut;
+   /** Additive §6.2: the attempt's own seniority bar; null/absent when not authored or not served. */
+   seniority_expectation?: SeniorityExpectationOut | null;
+   /** Additive §6.1: catalog-resolved learning references; model-selectable only from reviewed candidates. */
+   read_next?: EvaluationReferenceOut[];
+   /** Additive §6.1: deterministic related-Problem practice recommendations; never model output. */
+   practice_next?: EvaluationReferenceOut[];
+}
+
+/** §7: one immutable generation in the owner-scoped evaluation history, newest first. */
+/** §7: the history list read's envelope, exactly as backend dev serves it. */
+export interface EvaluationHistoryOut {
+   items: EvaluationHistoryItemOut[];
+}
+
+export interface EvaluationHistoryItemOut {
+   feedback_id: string;
+   generation: number;
+   completeness: "complete" | "partial";
+   rubric_version: string;
+   created_at: string;
+   superseded: boolean;
 }
 
 export interface AttemptOut {

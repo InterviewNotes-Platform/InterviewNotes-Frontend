@@ -1,11 +1,12 @@
 import type { ComponentProps } from "react";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createPracticeClient } from "@/lib/practice-workspace/client";
 import { createFakePracticeApi, failure, type FakeReply } from "@/lib/practice-workspace/fakeApi";
 import { installFakeAttempts, type FakeAttempts } from "@/lib/practice-workspace/fakeAttempts";
 import { installFakeDiagram } from "@/lib/practice-graph/fakeDiagram";
 import type { Position, ReferenceOut, SubmitIn } from "@/lib/practice-workspace/types";
+import { PRACTICE_AI_TERMS_VERSION } from "@/lib/practice-terms";
 
 vi.mock("next/link", async () => {
    const { createElement } = await import("react");
@@ -222,5 +223,39 @@ describe("revealing and abandoning (T15)", () => {
       await screen.findByText("Abandoned");
       expect(r.calls("delete_attempt")).toHaveLength(0);
       expect(r.calls("get_reference")).toHaveLength(0); // never read for an attempt that was not submitted or revealed
+   });
+});
+
+describe("the monthly evaluation allowance (contract §6.6)", () => {
+   it("states exhaustion factually in the finish dialog and never blocks the submit", async () => {
+      shown.length = 0;
+      const api = createFakePracticeApi();
+      const store = installFakeAttempts(api, {
+         consent: { requiredVersion: "v1", accepted: true },
+         ai: { available: true, consentRequiredVersion: PRACTICE_AI_TERMS_VERSION, consentAccepted: true, monthlyExhausted: true },
+      });
+      const diagrams = installFakeDiagram(api, store);
+      const token = api.signIn("ada");
+      const client = createPracticeClient({ baseUrl: API, getAccessToken: async () => token, fetch: api.fetch });
+      const created = await client.createAttempt({ content_id: SD, mode: "ai", target_seniority: "senior" }, "finish-key-monthly001");
+      if (created.status !== "ok") throw new Error("seed");
+      const id = created.data.id;
+      serveSubmit(api, store, diagrams);
+      render(
+         <PracticeGate apiUrl={API} owner="ada" getAccessToken={async () => token} fetch={api.fetch}>
+            <AttemptRoute attemptId={id} />
+         </PracticeGate>
+      );
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+      await screen.findByRole("dialog");
+      expect(within(dialog()).getByText(/monthly evaluation allowance is used/)).toBeInTheDocument();
+      expect(within(dialog()).getByText(/Submitting still freezes your work/)).toBeInTheDocument();
+      // §6.6: exhaustion never blocks submit — the freeze proceeds with evaluation: null.
+      const submit = within(dialog()).getByRole("button", { name: "Submit attempt" });
+      await waitFor(() => expect(submit).toBeEnabled());
+      fireEvent.click(submit);
+      const record = store.records.get(id)!;
+      await waitFor(() => expect(record.attempt.status).toBe("submitted"));
    });
 });

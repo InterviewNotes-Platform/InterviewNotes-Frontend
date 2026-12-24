@@ -845,7 +845,7 @@ describe("submitting and the evaluation lifecycle", () => {
       expect(screen.getByText(/^Complete · /)).toBeInTheDocument();
       expect(screen.getByText("The submission makes a concrete framing choice.")).toBeInTheDocument();
       expect(screen.getByText("Name the strongest alternative and its cost.")).toBeInTheDocument();
-      expect(screen.getByText("Framing")).toBeInTheDocument();
+      expect(screen.getByText("Problem framing")).toBeInTheDocument(); // the contract-authored display label takes precedence over the derived name
       expect(screen.getByText("Evidence from your work")).toBeInTheDocument();
       expect(screen.getByText("Synthetic learner evidence")).toBeInTheDocument();
       expect(screen.queryByText(/score|grade|rating/i)).not.toBeInTheDocument();
@@ -1091,5 +1091,133 @@ describe("submitting and the evaluation lifecycle", () => {
       expect((screen.getByLabelText(/Your note/) as HTMLTextAreaElement).value).toBe("Unsaved close note");
       expect(record.attempt.status).toBe("submitted");
       expect(record.attempt.evaluation_waived).toBe(true);
+   });
+});
+
+describe("the final-evaluation wire additions (contract baseline §§6/7)", () => {
+   async function completedReview(ai: Partial<AiOptions> = {}) {
+      const rig = await seedAi(ai);
+      const record = rig.store.records.get(rig.id)!;
+      record.attempt.status = "evaluated";
+      record.attempt.evaluation = evaluation("completed");
+      rig.store.seedEvaluationResult(rig.id);
+      await renderAttempt(rig);
+      expect(await screen.findByText("What this attempt showed")).toBeInTheDocument();
+      return rig;
+   }
+
+   it("presents the attempt's own seniority bar from the wire, not derived text", async () => {
+      await completedReview();
+      expect(screen.getByText("The SDE 2 bar")).toBeInTheDocument();
+      expect(screen.getByText(/Synthetic bar: a mid-level answer/)).toBeInTheDocument();
+   });
+
+   it("links the wire's read-next and practice-next references without inventing URLs", async () => {
+      await completedReview();
+      expect(screen.getByText("Read next")).toBeInTheDocument();
+      expect(screen.getByText("Practice next")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Synthetic capacity-planning lesson" })).toHaveAttribute("href", "/lessons/synthetic-capacity");
+      expect(screen.getByRole("link", { name: "Synthetic caching knowledge" })).toHaveAttribute("href", "/knowledge/synthetic-caching");
+      expect(screen.getByRole("link", { name: /Synthetic follow-up problem/ })).toHaveAttribute("href", "/problems/synthetic-followup");
+      expect(screen.getByText("Premium")).toBeInTheDocument();
+   });
+
+   it("links each ordered next step to its dimension's authored label, highest-impact first", async () => {
+      await completedReview();
+      const region = screen.getByLabelText("Do these next");
+      expect(within(region).getByText("Name the strongest alternative and its cost.")).toBeInTheDocument();
+      expect(within(region).getByText("State how the design behaves when a dependency fails.")).toBeInTheDocument();
+      expect(within(region).getByText("Architecture")).toBeInTheDocument();
+      expect(within(region).getByText("Reliability")).toBeInTheDocument();
+   });
+
+   it("renders the Show-in-my-answer jump where the wire carries a locator, and it reaches the submitted work", async () => {
+      await completedReview();
+      const buttons = screen.getAllByRole("button", { name: "Show in my answer" });
+      expect(buttons.length).toBeGreaterThan(0);
+      // jsdom lacks scrollIntoView; the browser implements it.
+      Element.prototype.scrollIntoView = vi.fn();
+      fireEvent.click(buttons[0]);
+      expect(await screen.findByRole("heading", { level: 1, name: "Your work and the reference" })).toBeInTheDocument();
+   });
+
+   it("renders no jump control when a locator lacks what the jump needs, accepting the contract nullability", async () => {
+      const rig = await seedAi();
+      const record = rig.store.records.get(rig.id)!;
+      record.attempt.status = "evaluated";
+      record.attempt.evaluation = evaluation("completed");
+      rig.store.seedEvaluationResult(rig.id);
+      // Nulls the contract allows: the stage locator loses its position (no jump target), one locator is a
+      // conversation (no review surface at all), and the diagram locator loses its element and field — the
+      // diagram jump needs neither, so its control stays.
+      const dimensions = record.evaluationResult!.dimensions;
+      dimensions[0].evidence = [
+         // A stage locator without a position has no jump target: no control.
+         { source_id: "stage:frame/restate_task", quote: "Positionless stage quote", alias: null, show_in_answer: { surface: "stage", position: null, field: "restate_task", element_kind: null, element_id: null, event_id: null } },
+         // A conversation locator has no review surface at all: no control.
+         { source_id: "conversation:1", quote: "Conversation quote", alias: null, show_in_answer: { surface: "conversation", position: null, field: null, element_kind: null, element_id: null, event_id: "60000000-0000-4000-8000-0000000000aa" } },
+         // A diagram locator missing element and field still jumps to the diagram as a whole: control stays.
+         { source_id: "diagram:node/x", quote: "Diagram quote", alias: null, show_in_answer: { surface: "diagram", position: null, field: null, element_kind: null, element_id: null, event_id: null } },
+      ];
+      for (const dimension of dimensions.slice(1)) {
+         for (const item of dimension.evidence) item.show_in_answer = null;
+      }
+      await renderAttempt(rig);
+      expect(await screen.findByText("What this attempt showed")).toBeInTheDocument();
+      const jumps = screen.getAllByRole("button", { name: "Show in my answer" });
+      // Exactly one control survives: the diagram locator, whose jump needs nothing beyond the surface.
+      expect(jumps).toHaveLength(1);
+   });
+
+   it("renders exactly the prior shape when the additive wire is absent end to end", async () => {
+      const rig = await seedAi();
+      const record = rig.store.records.get(rig.id)!;
+      record.attempt.status = "evaluated";
+      record.attempt.evaluation = evaluation("completed");
+      rig.store.seedEvaluationResult(rig.id);
+      const result = record.evaluationResult!;
+      delete result.seniority_expectation;
+      delete result.read_next;
+      delete result.practice_next;
+      delete result.ordered_next_steps;
+      delete result.level_counts;
+      delete result.created_at;
+      delete result.superseded;
+      for (const dimension of result.dimensions) {
+         delete dimension.display_label;
+         delete dimension.dimension;
+         for (const item of dimension.evidence) delete item.show_in_answer;
+      }
+      await renderAttempt(rig);
+      expect(await screen.findByText("What this attempt showed")).toBeInTheDocument();
+      // Nothing invented: no bar, no links, no jumps — while the base anatomy still renders.
+      expect(screen.queryByText(/The SDE 2 bar/)).not.toBeInTheDocument();
+      expect(screen.queryByText("Read next")).not.toBeInTheDocument();
+      expect(screen.queryByText("Practice next")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Show in my answer" })).not.toBeInTheDocument();
+      expect(screen.getByText("Evidence from your work")).toBeInTheDocument();
+      expect(screen.getByText("Do these next")).toBeInTheDocument(); // falls back to the unlinked overall list
+   });
+
+   it("browses immutable generations and shows a superseded one without merging or retrying it", async () => {
+      const rig = await seedAi({ evaluation: "partial" });
+      const record = rig.store.records.get(rig.id)!;
+      record.attempt.status = "evaluated";
+      record.attempt.evaluation = evaluation("completed", true);
+      rig.store.seedEvaluationResult(rig.id);
+      await renderAttempt(rig);
+      // Retrying the partial completes generation 2 (the harness outcome stays partial), leaving generation 1 superseded.
+      fireEvent.click(await screen.findByRole("button", { name: /Retry the dimensions/ }));
+      expect(await screen.findByText("Evaluating your submission")).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByRole("button", { name: /Retry the dimensions/ })).toBeInTheDocument(), { timeout: 9000 });
+      fireEvent.click(screen.getByText("Evaluation history"));
+      expect(await screen.findByText("Evaluation 2")).toBeInTheDocument();
+      expect(screen.getByText(/Evaluation 1/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Show this evaluation" }));
+      expect(await screen.findByText(/Showing evaluation 1/)).toBeInTheDocument();
+      expect(screen.getAllByText(/superseded by a newer evaluation/).length).toBeGreaterThan(0);
+      expect(screen.queryByRole("button", { name: /Retry the dimensions/ })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Back to the latest" }));
+      await waitFor(() => expect(screen.queryByText(/Showing evaluation 1/)).not.toBeInTheDocument());
    });
 });

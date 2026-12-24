@@ -206,7 +206,14 @@ export function QuizPlayer({ slug, apiUrl, getAccessToken }: QuizPlayerProps) {
       const completedId = play.shell.progress?.latest_completed_attempt?.attempt_id;
       if (!detail && signedIn && completedId) {
          const fetched = await client.detail(slug, completedId);
-         if (fetched.status === "ok") detail = fetched.data;
+         if (fetched.status === "ok") {
+            detail = fetched.data;
+         } else {
+            // Opening the review without the detail would show every question as unanswered — wrong answers
+            // are worse than no review, so the failure is shown as a load error with a retry instead.
+            setPlay((current) => (current.kind === "ready" ? { kind: "error", message: "We could not load your completed attempt. You can try again." } : current));
+            return;
+         }
       }
       update({ detail, phase: "review", reviewFrom: "intro" });
    }, [play, signedIn, client, slug, update]);
