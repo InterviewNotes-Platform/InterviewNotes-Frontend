@@ -28,6 +28,16 @@ describe("BottomTabBar", () => {
       window.removeEventListener(OPEN_SEARCH_EVENT, opened);
    });
 
+   it("marks Account current under /account and nothing current when passed null", () => {
+      auth.user = { email: "learner@example.test" };
+      const { unmount } = render(<BottomTabBar current="account" />);
+      expect(within(bar()).getByRole("button", { name: "Account" })).toHaveAttribute("aria-current", "page");
+      expect(within(bar()).getByRole("link", { name: "Tracks" })).not.toHaveAttribute("aria-current");
+      unmount();
+      render(<BottomTabBar current={null} />);
+      expect(bar().querySelectorAll('[aria-current="page"]')).toHaveLength(0);
+   });
+
    it("offers no sign-in link while the session is unknown", () => {
       auth.loading = true;
       render(<BottomTabBar />);

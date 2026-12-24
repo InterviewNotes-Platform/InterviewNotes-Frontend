@@ -1,5 +1,6 @@
 import {
    isAnswer,
+   isConsentStatus,
    isDeleteAll,
    isExport,
    isFeatures,
@@ -14,6 +15,7 @@ import {
 import type { ItemStateListParams } from "./itemStateLists.types";
 import type {
    Answer,
+   ConsentStatus,
    AnswerCreate,
    AnswerListParams,
    AnswerUpdate,
@@ -229,6 +231,10 @@ export function createPrepClient(config: PrepClientConfig) {
          call({ method: "GET", path: "/export?format=markdown", accept: "text/markdown" }, textReader),
       deleteAll: (): Promise<PrepResult<DeleteAllSummary>> =>
          call({ method: "POST", path: "/delete-all", body: { confirm: "delete-all" } }, jsonReader(isDeleteAll)),
+      /** `GET /me/prep/ai/consent` — the Behavioral Draft/Review consent state (P7-T67). */
+      consentStatus: (): Promise<PrepResult<ConsentStatus>> => call({ method: "GET", path: "/ai/consent" }, jsonReader(isConsentStatus)),
+      /** `POST /me/prep/ai/consent/withdraw` — withdrawal writes no content and answers the new state. */
+      withdrawConsent: (): Promise<PrepResult<ConsentStatus>> => call({ method: "POST", path: "/ai/consent/withdraw" }, jsonReader(isConsentStatus)),
    };
 }
 
