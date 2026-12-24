@@ -19,7 +19,7 @@ const billing = {
 vi.mock("@/lib/billing/client", () => ({ createBillingClient: () => billing }));
 
 const prepAnswers = {
-   consent: { status: "ok" as const, data: { accepted: false, accepted_at: null } },
+   consent: { status: "ok" as const, data: { accepted: false, accepted_at: null as string | null } },
    export: { status: "ok" as const, data: { format_version: 1 } },
    withdraw: { status: "ok" as const, data: { accepted: false, accepted_at: null } },
 };
