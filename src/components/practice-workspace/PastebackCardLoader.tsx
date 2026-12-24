@@ -211,7 +211,7 @@ export function PastebackCardLoader({ detail, onGoToStage }: { detail: AttemptDe
       return () => {
          current = false;
       };
-   }, [enabled, session, detail, round]);
+   }, [enabled, session, detail, round, noTranscript]);
 
    if (!enabled || !free || !session.owner) return null;
    if (diagramState === "pending" || transcriptState === "pending") return null;

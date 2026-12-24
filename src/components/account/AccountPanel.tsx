@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { useSignOut } from "@/hooks/use-sign-out";
 import { createBillingClient } from "@/lib/billing/client";
+import { practiceEnabled } from "@/lib/practice-flag";
 import type { BillingStatus } from "@/lib/billing/types";
 import { createPrepClient } from "@/lib/prep/client";
 import { createClient } from "@/lib/supabase/client";
@@ -298,17 +299,19 @@ export function AccountPanel({ apiUrl }: { apiUrl: string | null }) {
                </Button>
             </div>
             {downloadError === "billing" ? <p className="m-0 text-supporting text-destructive">The download could not be prepared just now. Try again.</p> : null}
-            <div className={ROW_CLASS}>
-               <div className="min-w-0 flex-1">
-                  <p className={`m-0 ${ROW_NAME}`}>Practice history</p>
-                  <p className={`m-0 ${ROW_LINE}`}>Where you can delete an attempt</p>
+            {practiceEnabled() ? (
+               <div className={ROW_CLASS}>
+                  <div className="min-w-0 flex-1">
+                     <p className={`m-0 ${ROW_NAME}`}>Practice history</p>
+                     <p className={`m-0 ${ROW_LINE}`}>Where you can delete an attempt</p>
+                  </div>
+                  <Button asChild variant="outline" className="min-h-11">
+                     <Link href="/practice/history" prefetch={false}>
+                        Open
+                     </Link>
+                  </Button>
                </div>
-               <Button asChild variant="outline" className="min-h-11">
-                  <Link href="/practice/history" prefetch={false}>
-                     Open
-                  </Link>
-               </Button>
-            </div>
+            ) : null}
          </section>
       </div>
    );

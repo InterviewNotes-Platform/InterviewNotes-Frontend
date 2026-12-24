@@ -202,7 +202,7 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
       setPasteError(null);
       setView({ kind: "compose" });
       setConfirming(null);
-   }, []);
+   }, [setPaste]);
 
    const showReview = useCallback(async () => {
       const parsed = parsePastebackEvaluation(paste);

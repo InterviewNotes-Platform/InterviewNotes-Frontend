@@ -45,6 +45,7 @@ describe("the account panel (design Account A)", () => {
       prep.consentStatus.mockClear();
       prepAnswers.consent = { status: "ok", data: { accepted: false, accepted_at: null } };
       billingAnswers.status = { status: "ok", data: { plan: null, state: "none" } };
+      vi.stubEnv("NEXT_PUBLIC_PRACTICE_ENABLED", "true");
    });
 
    it("renders the profile, free plan, AI row and data rows — never the practice AI row or deletion", async () => {
@@ -105,6 +106,13 @@ describe("the account panel (design Account A)", () => {
       render(<AccountPanel apiUrl="https://api.example.test" />);
       await screen.findByText("Annual");
       expect(screen.getByRole("link", { name: "Billing" })).toHaveAttribute("href", "/account/billing");
+   });
+
+   it("renders no practice history row while the practice flag is off — the destination is not found then", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PRACTICE_ENABLED", "");
+      render(<AccountPanel apiUrl="https://api.example.test" />);
+      await screen.findByText("Billing records");
+      expect(screen.queryByText("Practice history")).toBeNull();
    });
 
    it("the practice history row opens the history and names deletion there", async () => {
