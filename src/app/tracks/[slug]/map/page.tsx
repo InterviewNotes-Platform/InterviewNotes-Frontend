@@ -21,6 +21,7 @@ import { trackIdentity } from "@/lib/catalog/trackFamily";
 import type { CatalogTrack } from "@/lib/catalog/types";
 import { prepApiUrl, prepEnabled } from "@/lib/prep-flag";
 import { reportRender } from "@/lib/perf/hotpath";
+import { publicPageMetadata } from "@/lib/seo";
 import { TRACKS_INDEX_HREF } from "@/lib/primary-navigation";
 
 interface PageProps {
@@ -30,7 +31,7 @@ interface PageProps {
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
    const result = await getCatalogTrack((await params).slug);
    if (result.status !== "ok") return withPreviewRobots({});
-   return withPreviewRobots({ title: `Curriculum map | ${result.data.title}`, description: result.data.summary });
+   return withPreviewRobots(publicPageMetadata({ title: `Curriculum map | ${result.data.title}`, description: result.data.summary, path: `/tracks/${(await params).slug}/map` }));
 }
 
 function mapRows(track: CatalogTrack) {

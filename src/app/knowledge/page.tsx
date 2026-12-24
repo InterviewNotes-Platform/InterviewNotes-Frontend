@@ -22,7 +22,13 @@ export async function generateMetadata({ searchParams }: Partial<PageProps> = {}
    const { group, tag, cursor } = parseExplorerQuery((await searchParams) ?? {});
    const title = group ? `${group.label} | Knowledge | InterviewNotes` : "Knowledge | InterviewNotes";
    if (tag) return withPreviewRobots({ title, description: DESCRIPTION, robots: { index: false, follow: true } });
-   return withPreviewRobots(publicPageMetadata({ title, description: DESCRIPTION, path: explorerHref({ group, cursor }) }));
+   /* A cursor is opaque continuation state: an unknown or invented value is still a valid-looking URL, so a
+      cursor page never self-canonicalizes — it stays out of the index and canonically its un-paginated view. */
+   if (cursor) {
+      const base = publicPageMetadata({ title, description: DESCRIPTION, path: explorerHref({ group }) });
+      return withPreviewRobots({ ...base, robots: { index: false, follow: true } });
+   }
+   return withPreviewRobots(publicPageMetadata({ title, description: DESCRIPTION, path: explorerHref({ group }) }));
 }
 
 interface PageProps {

@@ -33,9 +33,12 @@ export async function catalogItemMetadata(type: CatalogItemType, slug: string): 
    if (result.status === "retired") return { robots: { index: false, follow: false } };
    if (result.status !== "ok") return withPreviewRobots({});
    const path = catalogHref(`${type}.${slug}`);
-   const { title, summary: description } = result.data;
+   const { title, summary: description, access } = result.data;
    if (!path) return withPreviewRobots({ title: pageTitle(title), description });
-   return withPreviewRobots(publicPageMetadata({ title: pageTitle(title), description, path }));
+   const metadata = publicPageMetadata({ title: pageTitle(title), description, path });
+   // A locked page offers a crawler only the teaser, so it does not enter the index as a thin stub.
+   if (access !== "free") return withPreviewRobots({ ...metadata, robots: { index: false, follow: true } });
+   return withPreviewRobots(metadata);
 }
 
 /** The Track bar streams in by itself: the list it needs must never hold back a readable body. */

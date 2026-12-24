@@ -8,6 +8,19 @@ export const HOME_METADATA: Metadata = {
    title: "InterviewNotes: ML interview preparation",
    description:
       "Structured learning tracks and reusable technical knowledge for ML and AI engineering interviews, in one connected library.",
+   openGraph: {
+      title: "InterviewNotes: ML interview preparation",
+      description: "Structured learning tracks and reusable technical knowledge for ML and AI engineering interviews, in one connected library.",
+      siteName: "InterviewNotes",
+      type: "website",
+      images: [{ url: "https://interviewnotes.io/og-image.png", width: 1200, height: 630, alt: "InterviewNotes — structured learning for ML and AI engineering interviews" }],
+   },
+   twitter: {
+      card: "summary_large_image",
+      title: "InterviewNotes: ML interview preparation",
+      description: "Structured learning tracks and reusable technical knowledge for ML and AI engineering interviews, in one connected library.",
+      images: ["https://interviewnotes.io/og-image.png"],
+   },
 };
 
 export const HERO = {
@@ -188,7 +201,7 @@ export const FAQ = {
    items: [
       {
          q: "What interview types does InterviewNotes cover?",
-         a: "Two Tracks are published today: GenAI System Design and Behavioral Interview Preparation. The Behavioral Track has a Lesson for each of four levels: SDE-1, SDE-2, SDE-3 and first-line engineering manager. Each Track shows what is published.",
+         a: "Tracks cover ML and AI engineering interviews end to end, including GenAI System Design and Behavioral Interview Preparation. The Behavioral Track has a Lesson for each of four levels: SDE-1, SDE-2, SDE-3 and first-line engineering manager. Each Track shows what is published.",
       },
       {
          q: "How is the content structured?",

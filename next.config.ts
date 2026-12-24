@@ -3,6 +3,7 @@ import { compatibilityRedirects } from "./src/lib/legacy-redirects";
 import { securityHeaderEntries } from "./src/lib/security/headers";
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   // Unset everywhere but the e2e suite, which builds a preview next to the production build.
   distDir: process.env.NEXT_DIST_DIR || ".next",
   // Temporary redirects declared here run before rendering and read no data (S6-RTE-1).
@@ -12,6 +13,12 @@ const nextConfig: NextConfig = {
     {
       source: "/:path*",
       has: [{ type: "host" as const, value: "interviewnote-s.netlify.app" }],
+      destination: "https://interviewnotes.io/:path*",
+      permanent: true,
+    },
+    {
+      source: "/:path*",
+      has: [{ type: "host" as const, value: "main--interviewnote-s.netlify.app" }],
       destination: "https://interviewnotes.io/:path*",
       permanent: true,
     },

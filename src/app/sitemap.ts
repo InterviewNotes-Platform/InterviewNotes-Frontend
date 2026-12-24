@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { listCatalogItems, listCatalogTracks } from "@/lib/catalog/client";
+import { getCatalogTrack, listCatalogItems, listCatalogTracks } from "@/lib/catalog/client";
 import { catalogEntryHref } from "@/lib/catalog/routes";
 import { isPreview } from "@/lib/catalog/preview";
 import { absoluteUrl as absolute } from "@/lib/seo";
@@ -28,7 +28,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
    const tracks = await listCatalogTracks();
    if (tracks.status === "ok") {
-      for (const track of tracks.data.tracks) entries.push({ url: absolute(`/tracks/${track.slug}`), priority: 0.8 });
+      entries.push(...tracks.data.tracks.map((track) => ({ url: absolute(`/tracks/${track.slug}`), priority: 0.8 })));
+      // The list endpoint carries no outline, so each Track is read for its Module routes.
+      const details = await Promise.all(tracks.data.tracks.map((track) => getCatalogTrack(track.slug)));
+      for (const detail of details) {
+         if (detail.status !== "ok") continue;
+         for (const outline of detail.data.modules) {
+            entries.push({ url: absolute(`/tracks/${detail.data.slug}/modules/${outline.key}`), priority: 0.7 });
+         }
+      }
    }
 
    let cursor: string | undefined;
@@ -36,8 +44,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       const result = await listCatalogItems({ limit: PAGE_SIZE, cursor });
       if (result.status !== "ok") break;
       for (const item of result.data.items) {
+         // Premium items are noindex (locked teaser to a crawler), so they do not belong in the sitemap either.
+         if (item.access !== "free") continue;
          const href = catalogEntryHref(item);
-         if (href) entries.push({ url: absolute(href), priority: item.access === "free" ? 0.8 : 0.6 });
+         if (href) entries.push({ url: absolute(href), priority: 0.8 });
       }
       if (!result.data.next_cursor) break;
       cursor = result.data.next_cursor;

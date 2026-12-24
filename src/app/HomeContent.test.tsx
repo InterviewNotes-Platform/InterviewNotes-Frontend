@@ -124,7 +124,10 @@ describe("hero", () => {
         renderHome();
         const h1 = screen.getByRole("heading", { level: 1 });
         expect(h1).toHaveAccessibleName(`${HERO.lead} ${HERO.subject} ${HERO.tail}`);
-        for (const topic of HERO_TOPICS) expect(within(h1).getByText(topic, { selector: "[aria-hidden='true'] > span" })).toBeInTheDocument();
+        // At most the active phrase is present initially, hidden from assistive technology; the rest enter the
+        // document only as the rotation reaches them, so a crawler never reads them concatenated.
+        expect(within(h1).getByText(HERO_TOPICS[0], { selector: "[aria-hidden='true'] > span" })).toBeInTheDocument();
+        for (const topic of HERO_TOPICS.slice(1)) expect(within(h1).queryByText(topic)).toBeNull();
         expect(within(h1).getByText(HERO.subject, { selector: ".sr-only" })).toBeInTheDocument();
     });
 
@@ -368,7 +371,10 @@ describe("historical provenance", () => {
 
 describe("rotating subject", () => {
     const active = () =>
-        HERO_TOPICS.filter((topic) => within(screen.getByRole("heading", { level: 1 })).getByText(topic, { selector: "[aria-hidden='true'] > span" }).className.includes("opacity-100"));
+        HERO_TOPICS.filter((topic) => {
+            const node = within(screen.getByRole("heading", { level: 1 })).queryByText(topic, { selector: "[aria-hidden='true'] > span" });
+            return node?.className.includes("opacity-100");
+        });
 
     it("includes ML and AI engineering, with every phrase fitting the sentence and one capitalisation style", () => {
         expect(HERO_TOPICS).toContain("ML and AI engineering");
