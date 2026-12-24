@@ -273,12 +273,12 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
                   <div className="grid gap-6 lg:grid-cols-2">
                      <Card title="Your submitted work">
                         <div className="grid gap-6">
-                           <div id="review-diagram" tabIndex={-1} className="outline-none">
+                           <div id="review-diagram" tabIndex={-1} className="scroll-mt-20 outline-none">
                               <ReadOnlyDiagram attemptId={detail.id} />
                            </div>
                            {jumpReturn?.targetId === "review-diagram" ? <BackToEvaluation controlId={jumpReturn.controlId} done={() => setJumpReturn(null)} /> : null}
                            {positions.map((position) => (
-                              <section key={position} id={`review-stage-${position}`} tabIndex={-1} aria-label={STAGE_COPY[position].label} className="outline-none">
+                              <section key={position} id={`review-stage-${position}`} tabIndex={-1} aria-label={STAGE_COPY[position].label} className="scroll-mt-20 outline-none">
                                  <h3 className={`m-0 mb-2 ${SERIF} text-body font-semibold`}>{STAGE_COPY[position].label}</h3>
                                  <StageText detail={detail} position={position} />
                                  {jumpReturn?.targetId === `review-stage-${position}` ? <BackToEvaluation controlId={jumpReturn.controlId} done={() => setJumpReturn(null)} /> : null}
