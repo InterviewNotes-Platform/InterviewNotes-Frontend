@@ -343,7 +343,7 @@ describe("QuizPlayer", () => {
       const progress = {
          active_attempt_artifact_is_current: true,
          active_attempt: null,
-         latest_completed_attempt: { attempt_id: "att-done", state: "completed", final_question_count: 2, submitted_final_question_count: 2, resolved_final_question_count: 2, correct_final_question_count: 2, started_at: "2026-12-23T00:00:00Z", completed_at: "2026-12-23T01:00:00Z", abandoned_at: null },
+         latest_completed_attempt: { attempt_id: "att-done", state: "completed" as const, final_question_count: 2, submitted_final_question_count: 2, resolved_final_question_count: 2, correct_final_question_count: 2, started_at: "2026-12-23T00:00:00Z", completed_at: "2026-12-23T01:00:00Z", abandoned_at: null },
          lesson_completed: true,
       };
       const api = fakeApi({
