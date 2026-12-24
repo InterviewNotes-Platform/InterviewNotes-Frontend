@@ -1,6 +1,15 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BillingStatusPanel } from "./BillingStatusPanel";
+
+// Most tests exercise the purchase-open paths, so the Lifetime gate reads open here exactly as it will once
+// the document is approved; the closed-gate pin flips it off for itself. The gate's end-to-end closed wiring
+// is also pinned on the pricing page tests.
+const lifetimeGate = vi.hoisted(() => ({ open: true }));
+vi.mock("@/lib/legal/legalDocuments", async (importOriginal) => {
+   const mod = await importOriginal<typeof import("@/lib/legal/legalDocuments")>();
+   return { ...mod, lifetimePurchaseOpen: () => lifetimeGate.open };
+});
 import type { BillingClient } from "@/lib/billing/client";
 import type { BillingExport, BillingResult, BillingStatus } from "@/lib/billing/types";
 
@@ -35,6 +44,7 @@ const heading = () => screen.getByRole("heading", { level: 1 });
 afterEach(() => {
    vi.useRealTimers();
    vi.unstubAllEnvs();
+   lifetimeGate.open = true;
 });
 
 describe("BillingStatusPanel", () => {
@@ -114,6 +124,14 @@ describe("BillingStatusPanel", () => {
       fireEvent.click(screen.getByRole("button", { name: "Upgrade to Lifetime" }));
       await waitFor(() => expect(navigate).toHaveBeenCalledWith("https://checkout.stripe.com/c/pay/cs_test_upgrade"));
       expect(startCheckout).toHaveBeenCalledExactlyOnceWith("lifetime", "upgrade");
+   });
+
+   it("keeps the Lifetime upgrade out while its allowance terms are unreadable, leaving the other transitions", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
+      lifetimeGate.open = false;
+      setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Upgrade to 3-year" })).toBeInTheDocument());
+      expect(screen.queryByRole("button", { name: "Upgrade to Lifetime" })).not.toBeInTheDocument();
    });
 
    it("offers explicit renewal and Lifetime upgrade from active 3-year access", async () => {

@@ -23,9 +23,6 @@ export function QuizSection({ slug, apiUrl = process.env.NEXT_PUBLIC_API_URL }: 
    }, []);
 
    if (!quizSectionEnabled() || !apiUrl) return null;
-   return (
-      <section aria-label="Lesson quiz" data-quiz-section="" className="mt-10 rounded-xl border border-border bg-card p-4 sm:p-6">
-         <QuizPlayer slug={slug} apiUrl={apiUrl} getAccessToken={getAccessToken} />
-      </section>
-   );
+   // The named landmark lives inside the player (QuizFrame) so quizless Lessons expose no empty landmark.
+   return <QuizPlayer slug={slug} apiUrl={apiUrl} getAccessToken={getAccessToken} />;
 }

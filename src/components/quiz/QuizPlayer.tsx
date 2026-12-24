@@ -43,11 +43,24 @@ type Play =
          feedback: Feedback | null;
          submitting: boolean;
          phase: "intro" | "playing" | "summary" | "review";
+         /** Where review was entered from, so Back returns there rather than dropping the summary a signed-out
+             learner came from. Undefined on the playing phases. */
+         reviewFrom?: "intro" | "summary";
          /** Signed-out tab-memory only: question_id → outcome. Never storage, never account progress, gone on reload. */
          local: Record<string, { correct: boolean; choiceIds: string[]; explanation: string | null; feedbackByAnswer: Record<string, string>; revealedIds: string[] | null }>;
       };
 
 const SERIF = "font-[family-name:Iowan_Old_Style,Palatino_Linotype,Palatino,Book_Antiqua,Georgia,serif]";
+
+/** The quiz's named landmark. It lives inside the player — never around it — so a Lesson without a quiz
+    (the player renders nothing) exposes no empty landmark to screen-reader navigation. */
+function QuizFrame({ children }: { children: React.ReactNode }) {
+   return (
+      <section aria-label="Lesson quiz" data-quiz-section="" className="mt-10 rounded-xl border border-border bg-card p-4 sm:p-6">
+         {children}
+      </section>
+   );
+}
 
 function questionAt(shell: QuizShellOut, detail: QuizAttemptDetailOut | null, index: number): QuizPublicQuestionOut | null {
    const questions = detail?.questions ?? shell.questions;
@@ -92,7 +105,10 @@ export function QuizPlayer({ slug, apiUrl, getAccessToken }: QuizPlayerProps) {
          const existing = await client.detail(slug, shell.data.progress.active_attempt.attempt_id);
          if (existing.status === "ok") detail = existing.data;
       }
-      setPlay({ kind: "ready", shell: shell.data, detail, index: 0, selection: [], feedback: null, submitting: false, phase: detail && detail.attempt.state === "in_progress" ? "playing" : "intro", local: {} });
+      // A resumed attempt opens at its first unresolved question — reopening question one would show
+      // an answered question without its feedback and block Continue behind a needless resubmission.
+      const resumeIndex = detail && detail.attempt.state === "in_progress" ? firstUnresolved(detail) : 0;
+      setPlay({ kind: "ready", shell: shell.data, detail, index: resumeIndex, selection: [], feedback: null, submitting: false, phase: detail && detail.attempt.state === "in_progress" ? "playing" : "intro", local: {} });
    }, [client, slug, getAccessToken]);
 
    useEffect(() => {
@@ -123,7 +139,9 @@ export function QuizPlayer({ slug, apiUrl, getAccessToken }: QuizPlayerProps) {
          update({});
          setPlay((current) => (current.kind === "ready" ? { kind: "error", message: "We could not start the quiz. You can try again." } : current));
       } else {
-         update({ phase: "playing", index: 0, feedback: null, selection: [] });
+         // A fresh signed-out attempt starts empty: carrying the previous attempt's answers or reveals
+         // forward would show the learner answers they never gave this time.
+         update({ phase: "playing", index: 0, feedback: null, selection: [], local: {} });
          requestAnimationFrame(() => headingRef.current?.focus());
       }
    }, [play, signedIn, client, slug, update]);
@@ -180,21 +198,45 @@ export function QuizPlayer({ slug, apiUrl, getAccessToken }: QuizPlayerProps) {
       }
    }, [play, signedIn, client, slug, update]);
 
-   if (play.kind === "loading") return <p role="status" className="m-0 text-body text-muted-foreground">Loading the quiz…</p>;
+   const openReview = useCallback(async () => {
+      if (play.kind !== "ready") return;
+      // "Review my last attempt" needs the completed attempt's detail: the shell carries only its summary,
+      // so without this read every question in the review would show as unanswered.
+      let detail = play.detail;
+      const completedId = play.shell.progress?.latest_completed_attempt?.attempt_id;
+      if (!detail && signedIn && completedId) {
+         const fetched = await client.detail(slug, completedId);
+         if (fetched.status === "ok") detail = fetched.data;
+      }
+      update({ detail, phase: "review", reviewFrom: "intro" });
+   }, [play, signedIn, client, slug, update]);
+
+   if (play.kind === "loading")
+      return (
+         <QuizFrame>
+            <p role="status" className="m-0 text-body text-muted-foreground">Loading the quiz…</p>
+         </QuizFrame>
+      );
    if (play.kind === "unavailable") return null;
    if (play.kind === "error")
       return (
-         <div role="alert" className="grid gap-3">
-            <p className="m-0 text-body text-muted-foreground">{play.message}</p>
-            <div>
-               <Button type="button" variant="outline" className="min-h-11" onClick={() => void load()}>
-                  Try again
-               </Button>
+         <QuizFrame>
+            <div role="alert" className="grid gap-3">
+               <p className="m-0 text-body text-muted-foreground">{play.message}</p>
+               <div>
+                  <Button type="button" variant="outline" className="min-h-11" onClick={() => void load()}>
+                     Try again
+                  </Button>
+               </div>
             </div>
-         </div>
+         </QuizFrame>
       );
 
-   return <ReadyPlayer play={play} update={update} start={start} submit={submit} showAnswer={showAnswer} headingRef={headingRef} feedbackRef={feedbackRef} signedIn={signedIn === true} />;
+   return (
+      <QuizFrame>
+         <ReadyPlayer play={play} update={update} start={start} submit={submit} showAnswer={showAnswer} openReview={openReview} headingRef={headingRef} feedbackRef={feedbackRef} signedIn={signedIn === true} />
+      </QuizFrame>
+   );
 }
 
 function firstUnresolved(detail: QuizAttemptDetailOut): number {
@@ -209,12 +251,13 @@ interface ReadyProps {
    start: () => Promise<void>;
    submit: () => Promise<void>;
    showAnswer: () => Promise<void>;
+   openReview: () => Promise<void>;
    headingRef: React.RefObject<HTMLHeadingElement | null>;
    feedbackRef: React.RefObject<HTMLDivElement | null>;
    signedIn: boolean;
 }
 
-function ReadyPlayer({ play, update, start, submit, showAnswer, headingRef, feedbackRef, signedIn }: ReadyProps) {
+function ReadyPlayer({ play, update, start, submit, showAnswer, openReview, headingRef, feedbackRef, signedIn }: ReadyProps) {
    const { shell, detail, phase } = play;
    const hadFeedback = useRef(false);
    useEffect(() => {
@@ -251,7 +294,7 @@ function ReadyPlayer({ play, update, start, submit, showAnswer, headingRef, feed
                   {attempt && attempt.state === "in_progress" ? "Resume the quiz" : latestCompleted ? "Try the quiz again" : "Start the quiz"}
                </Button>
                {latestCompleted ? (
-                  <Button type="button" variant="outline" className="min-h-11" onClick={() => update({ phase: "review" })}>
+                  <Button type="button" variant="outline" className="min-h-11" onClick={() => void openReview()}>
                      Review my last attempt
                   </Button>
                ) : null}
@@ -271,7 +314,7 @@ function ReadyPlayer({ play, update, start, submit, showAnswer, headingRef, feed
             </p>
             {lessonCompleted ? <p className="m-0 text-supporting text-muted-foreground">This completes the Lesson.</p> : null}
             <div className="flex flex-wrap gap-3">
-               <Button type="button" variant="outline" className="min-h-11" onClick={() => update({ phase: "review" })}>
+               <Button type="button" variant="outline" className="min-h-11" onClick={() => update({ phase: "review", reviewFrom: "summary" })}>
                   Review the questions
                </Button>
                <Button type="button" variant="outline" className="min-h-11" onClick={() => void start()}>
@@ -294,7 +337,7 @@ function ReadyPlayer({ play, update, start, submit, showAnswer, headingRef, feed
             </p>
             <p className="m-0 text-supporting text-muted-foreground">Signed-out attempts stay in this tab and never become account progress.</p>
             <div className="flex flex-wrap gap-3">
-               <Button type="button" variant="outline" className="min-h-11" onClick={() => update({ phase: "review" })}>
+               <Button type="button" variant="outline" className="min-h-11" onClick={() => update({ phase: "review", reviewFrom: "summary" })}>
                   Review the questions
                </Button>
                <Button type="button" variant="outline" className="min-h-11" onClick={() => void start()}>
@@ -306,7 +349,7 @@ function ReadyPlayer({ play, update, start, submit, showAnswer, headingRef, feed
    }
 
    if (phase === "review") {
-      return <ReviewMode play={play} onBack={() => update({ phase: attempt && attempt.state === "completed" ? "summary" : "intro" })} headingRef={headingRef} />;
+      return <ReviewMode play={play} onBack={() => update({ phase: play.reviewFrom ?? (attempt && attempt.state === "completed" ? "summary" : "intro"), reviewFrom: undefined })} headingRef={headingRef} />;
    }
 
    const question = questionAt(shell, detail, play.index);
