@@ -62,7 +62,21 @@ function flattenBlocks(blocks: (PromptMarkdownBlock | PromptCalloutBlock)[]): st
    return out;
 }
 
-function assembleInput(detail: AttemptDetailOut, graph: { nodes: { id: string; type: string; label?: string; explanation?: string }[]; edges: { id: string; from: string; to: string; explanation?: string }[] } | null, transcriptEvents: { seq: number; kind: string; text: string }[]): Omit<AssembleInput, "freeLessons" | "category"> {
+interface GraphSnapshot {
+   nodes: { id: string; type: string; label?: string; explanation?: string }[];
+   edges: { id: string; from: string; to: string; explanation?: string }[];
+   boundaries: { id: string; type: string; label?: string }[];
+}
+
+/** Every interview event starts with who or what it came from (contract §2.2). */
+const EVENT_PREFIX: Record<string, string> = {
+   interviewer: "Interviewer: ",
+   learner: "Learner: ",
+   stage_check: "Stage check: ",
+   followup_posed: "Follow-up question: ",
+};
+
+function assembleInput(detail: AttemptDetailOut, graph: GraphSnapshot | null, transcriptEvents: { seq: number; kind: string; text: string }[]): Omit<AssembleInput, "freeLessons" | "category"> {
    const history = detail.history ?? [];
    const assumptions = history.filter((event) => event.kind === "assumption_declared").map((event) => event.text);
    const interviewEvents: { seq: number; text: string }[] = [];
@@ -75,13 +89,14 @@ function assembleInput(detail: AttemptDetailOut, graph: { nodes: { id: string; t
       if (event.kind === "clarification_reveal") {
          const reveal = answersByEvent.get(event.event_id);
          const text = reveal ? `${reveal.title}: ${reveal.answer}` : event.text;
-         if (text.trim() !== "") interviewEvents.push({ seq: event.seq, text });
+         if (text.trim() !== "") interviewEvents.push({ seq: event.seq, text: `Clarification: ${text}` });
       } else if (event.kind === "self_question") {
-         if (event.text.trim() !== "") interviewEvents.push({ seq: event.seq, text: `You asked: ${event.text}` });
+         if (event.text.trim() !== "") interviewEvents.push({ seq: event.seq, text: `Learner question: ${event.text}` });
       }
    }
    for (const event of transcriptEvents) {
-      if ((event.kind === "interviewer" || event.kind === "learner") && event.text.trim() !== "") interviewEvents.push({ seq: 1_000_000 + event.seq, text: event.text });
+      const prefix = EVENT_PREFIX[event.kind];
+      if (prefix && event.text.trim() !== "") interviewEvents.push({ seq: 1_000_000 + event.seq, text: `${prefix}${event.text}` });
    }
    return {
       problemTitle: detail.challenge?.title ?? "Practice problem",
@@ -92,52 +107,67 @@ function assembleInput(detail: AttemptDetailOut, graph: { nodes: { id: string; t
       interviewEvents,
       diagramNodes: graph?.nodes ?? [],
       diagramEdges: graph?.edges ?? [],
+      diagramBoundaries: graph?.boundaries ?? [],
    };
 }
+
+type LoadState = "pending" | "ok" | "failed";
 
 export function PastebackCardLoader({ detail, onGoToStage }: { detail: AttemptDetailOut; onGoToStage?: (position: Position) => void }) {
    const session = usePracticeSession();
    const enabled = pastebackEnabled();
    const [free, setFree] = useState(false);
-   const [graph, setGraph] = useState<{ nodes: { id: string; type: string; label?: string; explanation?: string }[]; edges: { id: string; from: string; to: string; explanation?: string }[] } | null>(null);
+   const [graph, setGraph] = useState<GraphSnapshot | null>(null);
    const [transcript, setTranscript] = useState<{ seq: number; kind: string; text: string }[]>([]);
-   const [ready, setReady] = useState(false);
+   const [diagramState, setDiagramState] = useState<LoadState>("pending");
+   const [transcriptState, setTranscriptState] = useState<LoadState>("pending");
+   const [round, setRound] = useState(0);
 
    useEffect(() => {
       if (!enabled) return;
       let current = true;
-      // Copy is unavailable until every load has settled: a prompt copied early would silently miss
-      // the learner's diagram or interview text. A failed load settles as empty — the diagram and
-      // transcript subsections then read [none], which is honest, rather than blocking forever.
-      const settle = () => {
-         if (current && !session.signal.aborted) setReady(true);
-      };
+      setDiagramState("pending");
+      setTranscriptState("pending");
       void session.client.capability(detail.content_id, { signal: session.signal }).then((result) => {
          if (!current || session.signal.aborted) return;
          if (result.status === "ok" && result.data.plan === "free") setFree(true);
       });
-      const diagramLoad = session.client.getDiagram(detail.id, { signal: session.signal }).then((result) => {
+      session.client.getDiagram(detail.id, { signal: session.signal }).then((result) => {
          if (!current || session.signal.aborted) return;
          if (result.status === "ok") {
             setGraph({
                nodes: result.data.graph.nodes.map((node) => ({ id: node.id, type: node.type, label: node.label, explanation: node.explanation })),
                edges: result.data.graph.edges.map((edge) => ({ id: edge.id, from: edge.from, to: edge.to, explanation: edge.explanation })),
+               boundaries: result.data.graph.boundaries.map((boundary) => ({ id: boundary.id, type: boundary.type, label: boundary.label })),
             });
+            setDiagramState("ok");
+         } else {
+            setDiagramState("failed");
          }
       });
-      const transcriptLoad =
-         detail.mode === "ai" && session.client.getTranscript
-            ? session.client.getTranscript(detail.id, {}, { signal: session.signal }).then((result) => {
-                 if (!current || session.signal.aborted) return;
-                 if (result.status === "ok") setTranscript(result.data.events.map((event) => ({ seq: event.seq, kind: event.kind, text: event.text })));
-              })
-            : Promise.resolve();
-      void Promise.allSettled([diagramLoad, transcriptLoad]).then(settle);
+      const wantsTranscript = detail.mode === "ai" && session.client.getTranscript;
+      if (!wantsTranscript) setTranscriptState("ok");
+      else {
+         session.client.getTranscript(detail.id, {}, { signal: session.signal }).then((result) => {
+            if (!current || session.signal.aborted) return;
+            if (result.status === "ok") {
+               setTranscript(result.data.events.map((event) => ({ seq: event.seq, kind: event.kind, text: event.text })));
+               setTranscriptState("ok");
+            } else {
+               setTranscriptState("failed");
+            }
+         });
+      }
       return () => {
          current = false;
       };
-   }, [enabled, session, detail]);
+   }, [enabled, session, detail, round]);
 
-   if (!enabled || !ready || !free || !session.owner) return null;
-   return <PastebackShowcase userId={session.owner} attemptId={detail.id} category={detail.category} assemble={assembleInput(detail, graph, transcript)} lessons={PASTEBACK_FREE_LESSONS} onGoToStage={onGoToStage} />;
+   if (!enabled || !free || !session.owner) return null;
+   if (diagramState === "pending" || transcriptState === "pending") return null;
+   // Contract §2.2: a failed diagram or transcript load makes copying unavailable with a retry —
+   // [none] would tell the chat the learner's work does not exist. A load that succeeds empty
+   // serializes as [none] and stays copyable.
+   const copyBlocker = diagramState === "failed" || transcriptState === "failed" ? { onRetry: () => setRound((value) => value + 1) } : null;
+   return <PastebackShowcase userId={session.owner} attemptId={detail.id} category={detail.category} assemble={assembleInput(detail, graph, transcript)} lessons={PASTEBACK_FREE_LESSONS} onGoToStage={onGoToStage} copyBlocker={copyBlocker} />;
 }

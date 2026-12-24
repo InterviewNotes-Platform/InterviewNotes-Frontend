@@ -16,6 +16,9 @@ export interface PastebackStorageRecord {
     prompt_version: string;
     reply_format_version: string | null;
     parse_status: "strict" | "fallback";
+    /** The strict-or-fallback summary, or null when a backward-compatible object or fallback paste
+        has none. Absent in records saved before the summary existed (copy-prompt v1); read as null. */
+    summary?: string | null;
     strengths: string[];
     gaps: string[];
     next_steps: string[];
@@ -87,6 +90,7 @@ function validRecord(value: unknown): value is PastebackStorageRecord {
         Array.isArray(record.strengths) &&
         Array.isArray(record.gaps) &&
         Array.isArray(record.next_steps) &&
+        (record.summary === undefined || typeof record.summary === "string" || record.summary === null) &&
         typeof record.remaining_text === "string" &&
         typeof record.source_character_count === "number" &&
         typeof record.created_at === "string" &&
@@ -106,7 +110,9 @@ export async function loadPastebackRecord(userId: string, attemptId: string): Pr
         // with out-of-range entries dropped before display or storage. Sanitize on the way out so a
         // hand-edited or stale record can never carry invalid ticks into the interface.
         const done = [...new Set((value.next_steps_done ?? []).filter((index) => index < value.next_steps.length))].sort((a, b) => a - b);
-        return { ...value, next_steps_done: done };
+        // A v1 record stays exactly as saved — its prompt_version is never rewritten — with only the
+        // absent summary normalized to null for the reader (contract §5).
+        return { ...value, summary: value.summary ?? null, next_steps_done: done };
     } catch {
         return null;
     }

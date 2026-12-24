@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { assembleCopyPrompt, PROMPT_CAP_UNITS, SHARING_DISCLOSURE_ITEMS, type AssembleInput } from "@/lib/practice/pasteback/assemblePrompt";
+import { assembleCopyPrompt, COPY_PROMPT_VERSION, PROMPT_CAP_UNITS, SHARING_DISCLOSURE_ITEMS, type AssembleInput } from "@/lib/practice/pasteback/assemblePrompt";
 import { deriveLessonToken, deriveStageTag } from "@/lib/practice/pasteback/deriveLinks";
 import { checkLessonFreeAccess } from "@/lib/practice/pasteback/lessonAccess";
 import { parsePastebackEvaluation, PASTE_INPUT_CAP_UNITS } from "@/lib/practice/pasteback/parseEvaluation";
@@ -36,6 +36,9 @@ export interface PastebackShowcaseProps {
    lessons: readonly PastebackLessonLink[];
    /** Jump to the learner's own answer for a stage (the review's compare step). */
    onGoToStage?: (position: Position) => void;
+   /** Contract §2.2: when the diagram or transcript could not be loaded, copying is unavailable
+       with an explanatory state and a retry — [none] would tell the chat the work does not exist. */
+   copyBlocker?: { onRetry: () => void } | null;
 }
 
 type View =
@@ -100,7 +103,7 @@ function GapText({ entry, category, onGoToStage }: { entry: string; category: "s
    );
 }
 
-export function PastebackShowcase({ userId, attemptId, category, assemble, lessons, onGoToStage }: PastebackShowcaseProps) {
+export function PastebackShowcase({ userId, attemptId, category, assemble, lessons, onGoToStage, copyBlocker }: PastebackShowcaseProps) {
    const enabled = pastebackEnabled();
    const [view, setView] = useState<View>({ kind: "loading" });
    const [copy, setCopy] = useState<CopyState>({ kind: "idle" });
@@ -209,9 +212,10 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
       const now = new Date().toISOString();
       const record: PastebackStorageRecord = {
          storage_version: PASTEBACK_STORAGE_VERSION,
-         prompt_version: "interviewnotes.system-design.copy-prompt.v1",
+         prompt_version: COPY_PROMPT_VERSION,
          reply_format_version: parsed.status === "strict" ? "interviewnotes.system-design.evaluation.v1" : null,
          parse_status: parsed.status,
+         summary: parsed.summary,
          strengths: parsed.strengths,
          gaps: parsed.gaps,
          next_steps: parsed.next_steps,
@@ -314,7 +318,16 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                         {assembled.units.toLocaleString()} / {PROMPT_CAP_UNITS.toLocaleString()} characters
                      </p>
                   ) : null}
-                  {assembled?.kind === "over_cap" ? (
+                  {copyBlocker ? (
+                     <div className="flex flex-wrap items-center gap-3">
+                        <p role="status" className="m-0 text-body text-muted-foreground">
+                           Your submitted work could not be loaded just now, so copying is unavailable — the prompt would say your work does not exist.
+                        </p>
+                        <Button type="button" variant="outline" onClick={copyBlocker.onRetry} className="min-h-11">
+                           Try loading it again
+                        </Button>
+                     </div>
+                  ) : assembled?.kind === "over_cap" ? (
                      <p role="status" className="m-0 text-body text-muted-foreground">
                         This attempt is too large to fit one review prompt, so copying is unavailable.
                      </p>
@@ -400,6 +413,11 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                   Pasted {new Date(record.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
                   {record.next_steps.length > 0 ? ` · ${doneCount} of ${record.next_steps.length} next steps done` : ""}
                </p>
+               {record.summary ? (
+                  <p className="m-0 text-body text-foreground whitespace-pre-wrap" data-reply-summary="">
+                     {record.summary}
+                  </p>
+               ) : null}
                {/* The counts summary is built only from the reply's own counts — nothing extra is generated (approved design). */}
                <dl className="m-0 flex flex-wrap gap-x-5 gap-y-1 text-supporting" data-reply-counts="">
                   <div className="flex items-baseline gap-1.5">

@@ -26,9 +26,24 @@ describe("browser-local paste-back storage (contract §5)", () => {
     });
 
     it("round-trips a versioned record through save and load for the same user and attempt", async () => {
-        const saved = record();
+        const saved = record({ prompt_version: "interviewnotes.system-design.copy-prompt.v2", summary: "A solid answer overall." });
         expect(await savePastebackRecord("user-a", "attempt-1", saved)).toBe(true);
         expect(await loadPastebackRecord("user-a", "attempt-1")).toEqual({ ...saved, next_steps_done: [] });
+    });
+
+    it("reads a record saved under copy-prompt v1: no summary field reads as null, and nothing is re-parsed or rewritten", async () => {
+        // The v1 fixture exactly as a v1 save wrote it: v1 prompt version and no summary key at all.
+        const v1 = record();
+        expect("summary" in v1).toBe(false);
+        await savePastebackRecord("user-a", "attempt-1", v1);
+        const loaded = await loadPastebackRecord("user-a", "attempt-1");
+        expect(loaded).not.toBeNull();
+        expect(loaded?.prompt_version).toBe("interviewnotes.system-design.copy-prompt.v1");
+        expect(loaded?.summary).toBeNull();
+        expect(loaded?.strengths).toEqual(["clear decomposition"]);
+        // Even a tick — the one write a kept record legitimately takes — leaves the version exactly as saved.
+        expect(await togglePastebackStep("user-a", "attempt-1", 0)).toEqual([0]);
+        expect((await loadPastebackRecord("user-a", "attempt-1"))?.prompt_version).toBe("interviewnotes.system-design.copy-prompt.v1");
     });
 
     it("drops out-of-range, duplicate and unsorted tick entries on load, keeping the canonical ascending form", async () => {
