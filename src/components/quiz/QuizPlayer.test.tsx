@@ -94,6 +94,8 @@ describe("QuizPlayer", () => {
       await settle();
       expect(screen.queryByText("Start the quiz")).toBeNull();
       expect(document.body.textContent).not.toContain("This Lesson has no quiz yet.");
+      // And no empty landmark either: screen-reader navigation must not find a named section with nothing in it.
+      expect(document.querySelector("[aria-label='Lesson quiz']")).toBeNull();
    });
 
    it("walks a signed-in learner through check, feedback and continue", async () => {
@@ -274,6 +276,92 @@ describe("QuizPlayer", () => {
       expect(screen.getByText("Quiz complete")).toBeTruthy();
       expect(screen.getByRole("button", { name: "Review the questions" })).toBeTruthy();
       expect(screen.getByRole("button", { name: "Retry the quiz" })).toBeTruthy();
+   });
+
+   it("resumes an in-progress attempt at its first unresolved question, not question one", async () => {
+      const inProgress = detail({
+         question_states: [{ question_id: "q1", submission_count: 1, latest_choice_ids: ["a"], latest_correct: true, first_submission_correct: true, answer_revealed: false, resolved: true }],
+         answers: [{ question_id: "q1", submission_index: 1, choice_ids: ["a"], correct: true, feedback_by_answer: {}, explanation: null, submitted_at: "2026-12-23T00:10:00Z" }],
+      });
+      const api = fakeApi({
+         "GET /quiz": () => ({ status: 200, body: shell({ progress: { active_attempt_artifact_is_current: true, active_attempt: { attempt_id: "att-1", state: "in_progress", final_question_count: 2, submitted_final_question_count: 1, resolved_final_question_count: 1, correct_final_question_count: 1, started_at: "2026-12-23T00:00:00Z", completed_at: null, abandoned_at: null }, latest_completed_attempt: null, lesson_completed: false } }) }),
+         "GET /att-1": () => ({ status: 200, body: inProgress }),
+      });
+      vi.stubGlobal("fetch", api);
+      renderSignedIn(api);
+      await settle();
+      // The attempt resumes straight into play at question two: q1 is already resolved.
+      expect(screen.getByText("Stem two")).toBeTruthy();
+      expect(screen.queryByText("Stem one")).toBeNull();
+   });
+
+   it("reviews a completed attempt with its saved answers when no attempt is active", async () => {
+      const completed = detail({
+         attempt: { ...detail().attempt, attempt_id: "att-done", state: "completed" as const, resolved_final_question_count: 2, correct_final_question_count: 2, submitted_final_question_count: 2, completed_at: "2026-12-23T01:00:00Z" },
+         question_states: [
+            { question_id: "q1", submission_count: 1, latest_choice_ids: ["a"], latest_correct: true, first_submission_correct: true, answer_revealed: false, resolved: true },
+            { question_id: "q2", submission_count: 1, latest_choice_ids: ["b"], latest_correct: true, first_submission_correct: true, answer_revealed: false, resolved: true },
+         ],
+         answers: [
+            { question_id: "q1", submission_index: 1, choice_ids: ["a"], correct: true, feedback_by_answer: {}, explanation: null, submitted_at: "2026-12-23T00:10:00Z" },
+            { question_id: "q2", submission_index: 1, choice_ids: ["b"], correct: true, feedback_by_answer: {}, explanation: null, submitted_at: "2026-12-23T00:20:00Z" },
+         ],
+      });
+      const api = fakeApi({
+         "GET /quiz": () => ({
+            status: 200,
+            body: shell({
+               progress: {
+                  active_attempt_artifact_is_current: true,
+                  active_attempt: null,
+                  latest_completed_attempt: { attempt_id: "att-done", state: "completed", final_question_count: 2, submitted_final_question_count: 2, resolved_final_question_count: 2, correct_final_question_count: 2, started_at: "2026-12-23T00:00:00Z", completed_at: "2026-12-23T01:00:00Z", abandoned_at: null },
+                  lesson_completed: true,
+               },
+            }),
+         }),
+         "GET /att-done": () => ({ status: 200, body: completed }),
+      });
+      vi.stubGlobal("fetch", api);
+      renderSignedIn(api);
+      await settle();
+      fireEvent.click(screen.getByRole("button", { name: "Review my last attempt" }));
+      await settle();
+      // The saved answers render: nothing reads as unanswered.
+      expect(screen.queryByText(/Not answered/)).toBeNull();
+      expect(screen.getAllByText(/Your answer:/).length).toBe(2);
+   });
+
+   it("returns from review to the summary a signed-out learner came from", async () => {
+      let question_id = "q1";
+      const api = fakeApi({
+         "GET /quiz": () => ({ status: 200, body: shell() }),
+         "POST /evaluations": () => {
+            const evaluation = { question_id, choice_ids: ["a"], correct: true, feedback_by_answer: {}, explanation: null };
+            return { status: 200, body: { contract_version: "lesson-quiz-api/0", evaluation, progress_recorded: false } };
+         },
+      });
+      vi.stubGlobal("fetch", api);
+      render(<QuizPlayer slug="demo" apiUrl="http://api" getAccessToken={async () => null} />);
+      await settle();
+      fireEvent.click(screen.getByRole("button", { name: "Start the quiz" }));
+      await settle();
+      for (const stem of ["Stem one", "Stem two"]) {
+         expect(screen.getByText(stem)).toBeTruthy();
+         fireEvent.click(screen.getByLabelText("First choice"));
+         fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
+         await settle();
+         question_id = "q2";
+         fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+         await settle();
+      }
+      expect(screen.getByText("Quiz complete")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Review the questions" }));
+      await settle();
+      fireEvent.click(screen.getByRole("button", { name: "Back" }));
+      await settle();
+      // Back returns to the summary the learner came from — the score is still here, not the intro.
+      expect(screen.getByText("Quiz complete")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Start the quiz" })).toBeNull();
    });
 
    it("moves focus to the question heading on start", async () => {
