@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { IDBFactory } from "fake-indexeddb";
 import { PASTEBACK_STORAGE_VERSION, savePastebackRecord, loadPastebackRecord, type PastebackStorageRecord } from "@/lib/practice/pasteback/pastebackStorage";
@@ -52,10 +52,10 @@ function storedRecord(overrides: Partial<PastebackStorageRecord> = {}): Pastebac
 }
 
 async function renderReady(p: PastebackShowcaseProps) {
-   render(<PastebackShowcase {...p} />);
-   await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 10));
-   });
+   const { container } = render(<PastebackShowcase {...p} />);
+   // Readiness is asynchronous (catalog re-verification, storage): the component renders nothing while loading,
+   // so the state to wait on is any content at all — never a fixed clock slice, which machine load decides.
+   await waitFor(() => expect(container.innerHTML).not.toBe(""));
 }
 
 describe("PastebackShowcase", () => {
