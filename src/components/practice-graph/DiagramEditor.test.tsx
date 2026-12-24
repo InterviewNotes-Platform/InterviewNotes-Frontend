@@ -115,6 +115,15 @@ describe("keyboard shortcut scope (AC-13.4)", () => {
    });
 });
 
+describe("empty-canvas inspector", () => {
+   it("directs the learner to the design tools instead of telling them to select what does not exist", async () => {
+      await setup();
+      expect(screen.getByText("Your canvas is empty.")).toBeTruthy();
+      expect(screen.getByText(/Add a component from the design tools/)).toBeTruthy();
+      expect(screen.queryByText(/Select a component or a connection/)).toBeNull();
+   });
+});
+
 describe("Outline parity (AC-13.5): every semantic action without the canvas", () => {
    it("adds, renames, retypes, sets subtype and boundary, explains, connects, sets kind and tag, swaps, deletes, undoes, redoes and restores", async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });

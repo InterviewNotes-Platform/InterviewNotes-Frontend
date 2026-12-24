@@ -24,6 +24,7 @@ import LessonPage, * as lessonModule from "./lessons/[slug]/page";
 import ProblemPage, * as problemModule from "./problems/[slug]/page";
 import TrackPage, * as trackModule from "./tracks/[slug]/page";
 import TracksPage, * as tracksModule from "./tracks/page";
+import { OG_IMAGE } from "@/lib/seo";
 
 const params = (slug: string) => ({ params: Promise.resolve({ slug }) });
 const ITEM = {
@@ -65,8 +66,11 @@ describe("type-based route mapping", () => {
       expect(getCatalogItem).toHaveBeenCalledExactlyOnceWith(type, "foo", { includeRelated: true });
 
       expect(await module.generateMetadata(params("foo"))).toEqual({
-         title: "Synthetic Title",
+         title: "Synthetic Title | InterviewNotes",
          description: "Synthetic summary",
+         alternates: { canonical: `https://interviewnotes.io${_route.replace("{slug}", "foo")}` },
+         openGraph: { title: "Synthetic Title | InterviewNotes", description: "Synthetic summary", url: `https://interviewnotes.io${_route.replace("{slug}", "foo")}`, siteName: "InterviewNotes", type: "website", images: [OG_IMAGE] },
+         twitter: { card: "summary_large_image", title: "Synthetic Title | InterviewNotes", description: "Synthetic summary", images: [OG_IMAGE.url] },
       });
       expect(getCatalogItemMeta).toHaveBeenCalledExactlyOnceWith(type, "foo");
       expect(getCatalogTrack).not.toHaveBeenCalled();
@@ -78,8 +82,11 @@ describe("type-based route mapping", () => {
       expect(getCatalogTrack).toHaveBeenCalledExactlyOnceWith("foo");
       expect(getCatalogItem).not.toHaveBeenCalled();
       expect(await trackModule.generateMetadata(params("foo"))).toEqual({
-         title: "Synthetic Track",
+         title: "Synthetic Track | InterviewNotes",
          description: "Track summary",
+         alternates: { canonical: `https://interviewnotes.io/tracks/foo` },
+         openGraph: { title: "Synthetic Track | InterviewNotes", description: "Track summary", url: `https://interviewnotes.io/tracks/foo`, siteName: "InterviewNotes", type: "website", images: [OG_IMAGE] },
+         twitter: { card: "summary_large_image", title: "Synthetic Track | InterviewNotes", description: "Track summary", images: [OG_IMAGE.url] },
       });
    });
 });

@@ -20,7 +20,7 @@ export function SectionSnapshot({ scene, focus, walkthroughHref }: { scene: Scen
          </div>
          <figcaption className="mt-2 text-supporting text-muted-foreground">
             {focus.caption} <span className="text-foreground">Highlighted: {names.join(", ")}.</span>{" "}
-            <Link href={walkthroughHref} className="font-medium text-foreground underline underline-offset-4 transition-micro hover:text-foreground/80">
+            <Link href={walkthroughHref} className="inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-4 transition-micro hover:text-foreground/80">
                Open the walkthrough
             </Link>
          </figcaption>

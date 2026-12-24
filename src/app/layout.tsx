@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { AppShell } from "@/components/layout/AppShell";
 import { VercelInsights } from "@/components/layout/VercelInsights";
+import { withPreviewRobots } from "./_catalog/PreviewMarker";
 import { HOME_METADATA } from "./home-copy";
 import { ThemeProvider } from "@/components/theme-provider";
 
-export const metadata: Metadata = HOME_METADATA;
+// Preview-guarded like every public page: a preview deployment publishes no production URL, even by inheritance.
+export const metadata: Metadata = withPreviewRobots(HOME_METADATA);
 
 export default function RootLayout({
   children,

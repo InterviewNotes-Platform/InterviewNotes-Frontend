@@ -28,40 +28,77 @@ export function LessonInteractiveBody({ item, stayOnDeployment, reading }: { ite
    // The fragments concatenate exactly to the document, so their heading lines in render order are the
    // document's heading sequence: each fragment's slice is the next count entries of the API's list, and
    // `headingIds` inside CatalogBody still validates level, text and uniqueness per fragment, failing closed.
-   let headingCursor = 0;
-   const fragmentReading = (text: string, scope: string): ReadingMode | undefined => {
-      if (!reading) return undefined;
-      const count = markdownBlocks(parseBlocks(text)).flatMap((block) => headingLines(block.text)).length;
-      const slice = item.headings.slice(headingCursor, headingCursor + count);
-      headingCursor += count;
-      return { ...reading, headings: slice, exhibitScope: scope };
-   };
-   let fragmentCounter = 0;
-   const nextScope = () => `lesson-fragment-${(fragmentCounter += 1)}`;
+   // Every markdown fragment in render order, computed in one pure pass before any JSX: heading slices and
+   // exhibit scopes are assigned sequentially here rather than inside render-time closures (react-hooks purity).
    // Link reference definitions are document-scoped in markdown, so each rendered fragment carries the full set:
    // without them a reference-style link in one chapter whose definition sits in another would silently un-link.
    const referenceDefs = extractReferenceDefinitions(body);
+
+   const segmentPlans = segments.map((segment, index) => {
+      const owned = segment.id ? figures.filter((view) => view.owning_section_id === segment.id) : [];
+      const text = segment.lines.join("\n");
+      const anchors: Anchor[] = owned.map((view) =>
+         view.fallback!.mermaid_index !== undefined
+            ? { kind: "mermaid" as const, ordinal: view.fallback!.mermaid_index }
+            : { kind: "table" as const, ordinal: view.fallback!.table_index! },
+      );
+      const pieces = spliceFigures(text, anchors);
+      const byAnchor = new Map(owned.map((view, position) => [`${anchors[position].kind}:${anchors[position].ordinal}`, view] as const));
+      const fragmentPlans = pieces.map((piece) => {
+         if (piece.type !== "markdown" || !piece.text.trim()) return null;
+         return { text: withReferenceDefinitions(piece.text, referenceDefs), sourceText: piece.text };
+      });
+      return { index, owned, pieces, byAnchor, fragmentPlans };
+   });
+   // Heading slices and exhibit scopes follow the fragments' render order. Two pure passes: the first counts
+   // headings per fragment, the second assigns each fragment its slice — no closure mutates shared state.
+   const fragmentHeadingCounts = segmentPlans.flatMap((plan) =>
+      plan.fragmentPlans.map((fragment) => (fragment ? markdownBlocks(parseBlocks(fragment.sourceText)).flatMap((block) => headingLines(block.text)).length : null)),
+   );
+   const fragmentSlices: (ReadingMode | undefined)[] = [];
+   {
+      let cursor = 0;
+      let counter = 0;
+      for (const count of fragmentHeadingCounts) {
+         if (count === null) {
+            fragmentSlices.push(undefined);
+         } else {
+            counter += 1;
+            fragmentSlices.push(reading ? { ...reading, headings: item.headings.slice(cursor, cursor + count), exhibitScope: `lesson-fragment-${counter}` } : undefined);
+            cursor += count;
+         }
+      }
+   }
+
+   // Stitch each fragment's reading into the plans, in the same flat document order the slices were assigned:
+   // plain loops, since a closure reassigning outer state is an impure render pattern.
+   const finalPlans = [];
+   {
+      let stitchPosition = 0;
+      for (const plan of segmentPlans) {
+         const stitched = [];
+         for (const fragment of plan.fragmentPlans) {
+            const fragmentReading = fragmentSlices[stitchPosition];
+            stitchPosition += 1;
+            stitched.push(fragment ? { text: fragment.text, reading: fragmentReading } : null);
+         }
+         finalPlans.push({ ...plan, fragmentPlans: stitched });
+      }
+   }
    return (
       <>
-         {segments.map((segment, index) => {
-            const owned = segment.id ? figures.filter((view) => view.owning_section_id === segment.id) : [];
-            const text = segment.lines.join("\n");
+         {finalPlans.map(({ index, owned, pieces, byAnchor, fragmentPlans }) => {
             if (owned.length < 1) {
-               return <CatalogBody key={`plain-${index}`} body={{ format: "markdown@1", text: withReferenceDefinitions(text, referenceDefs) }} stayOnDeployment={stayOnDeployment} reading={fragmentReading(text, nextScope())} />;
+               const plan = fragmentPlans[0];
+               return plan ? <CatalogBody key={`plain-${index}`} body={{ format: "markdown@1", text: plan.text }} stayOnDeployment={stayOnDeployment} reading={plan.reading} /> : null;
             }
-            const anchors: Anchor[] = owned.map((view) =>
-               view.fallback!.mermaid_index !== undefined
-                  ? { kind: "mermaid" as const, ordinal: view.fallback!.mermaid_index }
-                  : { kind: "table" as const, ordinal: view.fallback!.table_index! },
-            );
-            const pieces = spliceFigures(text, anchors);
             // Figures whose anchors did not resolve emit no piece: their static fallback stays exactly as authored.
-            const byAnchor = new Map(owned.map((view, position) => [`${anchors[position].kind}:${anchors[position].ordinal}`, view] as const));
             return (
                <Fragment key={index}>
                   {pieces.map((piece, pieceIndex) => {
                      if (piece.type === "markdown") {
-                        return piece.text.trim() ? <CatalogBody key={pieceIndex} body={{ format: "markdown@1", text: withReferenceDefinitions(piece.text, referenceDefs) }} stayOnDeployment={stayOnDeployment} reading={fragmentReading(piece.text, nextScope())} /> : null;
+                        const plan = fragmentPlans[pieceIndex];
+                        return plan ? <CatalogBody key={pieceIndex} body={{ format: "markdown@1", text: plan.text }} stayOnDeployment={stayOnDeployment} reading={plan.reading} /> : null;
                      }
                      const view = byAnchor.get(`${piece.anchor.kind}:${piece.anchor.ordinal}`);
                      if (!view) return null;

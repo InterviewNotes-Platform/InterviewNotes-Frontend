@@ -37,11 +37,19 @@ const LEVEL_NAME: Readonly<Record<NonNullable<EvaluationDimensionOut["level"]>, 
    partly_shown: "Partly shown",
    clearly_shown: "Clearly shown",
 };
+/* The approved final-evaluation design: each reasoning signal is a fixed glyph followed by its word —
+   never colour or glyph alone. */
 const SIGNAL_NAME: Readonly<Record<EvaluationSignal, string>> = {
-   present: "Present",
-   partial: "Partly present",
-   absent: "Absent",
-   not_applicable: "Not applicable",
+   present: "shown",
+   partial: "partly",
+   absent: "not seen",
+   not_applicable: "not asked",
+};
+const SIGNAL_GLYPH: Readonly<Record<EvaluationSignal, string>> = {
+   present: "●",
+   partial: "◐",
+   absent: "○",
+   not_applicable: "–",
 };
 const REASONING_ROWS: readonly { key: keyof EvaluationDimensionOut["reasoning"]; label: string }[] = [
    { key: "states_choice", label: "States a choice" },
@@ -52,9 +60,20 @@ const REASONING_ROWS: readonly { key: keyof EvaluationDimensionOut["reasoning"];
    { key: "adapts_to_changed_constraint", label: "Adapts to a changed constraint" },
 ];
 
+/* Dimension names are sentence case: the first word is capitalised, the rest lowercase,
+   except a fixed list of acronyms that keep their capitals (API, not Api). */
+const ACRONYMS = new Set(["api", "ai", "ml", "llm", "sql", "nosql", "ttl", "cdn", "dns", "http", "https", "rpc", "qps", "sla", "cpu", "gpu", "ram", "io", "id", "ui"]);
 function dimensionName(id: string): string {
    const words = id.replace(/^rubric-/, "").split(/[-_]+/).filter(Boolean);
-   return words.length === 0 ? id : words.map((word) => word[0].toUpperCase() + word.slice(1)).join(" ");
+   if (words.length === 0) return id;
+   return words
+      .map((word, index) => {
+         const lower = word.toLowerCase();
+         if (ACRONYMS.has(lower)) return lower.toUpperCase();
+         if (index === 0) return lower[0].toUpperCase() + lower.slice(1);
+         return lower;
+      })
+      .join(" ");
 }
 
 function resultFailure(result: PracticeResult<unknown>): ResultState {
@@ -90,14 +109,221 @@ function evidenceSourceLabel(item: EvaluationEvidenceOut): string {
    return "Your submitted work";
 }
 
-function ResultBody({ result }: { result: EvaluationResultOut }) {
+const LEVEL_ORDER = ["not_yet_shown", "partly_shown", "clearly_shown"] as const;
+
+/** The three-step level track (approved design): the filled step carries a tick and a bold word, never colour alone. */
+function LevelTrack({ level }: { level: NonNullable<EvaluationDimensionOut["level"]> }) {
+   return (
+      <ol className="m-0 flex list-none flex-wrap items-center gap-x-2 gap-y-1 p-0 text-supporting" aria-label={`Level: ${LEVEL_NAME[level]}`}>
+         {LEVEL_ORDER.map((step, index) => (
+            <li key={step} aria-current={step === level ? "true" : undefined} className={`flex items-center gap-1 ${step === level ? "font-semibold text-foreground" : "text-muted-foreground"}`}>
+               {index > 0 ? <span aria-hidden="true" className="text-border">·</span> : null}
+               {step === level ? <span aria-hidden="true">✓</span> : null}
+               <span>{step === "not_yet_shown" ? "Not yet" : step === "partly_shown" ? "Partly" : "Clearly"}</span>
+               <span className="sr-only">{step === level ? ` (${LEVEL_NAME[step]}, the level of this dimension)` : ""}</span>
+            </li>
+         ))}
+      </ol>
+   );
+}
+
+/** Counts of what the attempt showed, built only from the contract's own levels (approved design). */
+function LevelCounts({ dimensions }: { dimensions: readonly EvaluationDimensionOut[] }) {
+   const assessed = dimensions.filter((dimension) => dimension.status === "assessed");
+   const counts = {
+      clearly_shown: assessed.filter((dimension) => dimension.level === "clearly_shown").length,
+      partly_shown: assessed.filter((dimension) => dimension.level === "partly_shown").length,
+      not_yet_shown: assessed.filter((dimension) => dimension.level === "not_yet_shown").length,
+   };
+   const ambiguous = dimensions.filter((dimension) => dimension.status === "ambiguous").length;
+   const unassessable = dimensions.filter((dimension) => dimension.status === "unassessable").length;
+   const rows: { count: number; label: string }[] = [
+      { count: counts.clearly_shown, label: counts.clearly_shown === 1 ? "dimension clearly shown" : "dimensions clearly shown" },
+      { count: counts.partly_shown, label: "partly shown" },
+      { count: counts.not_yet_shown, label: "not yet shown" },
+   ];
+   return (
+      <dl className="m-0 flex flex-wrap gap-x-5 gap-y-1 text-supporting" data-evaluation-counts="">
+         {rows.map(({ count, label }) => (
+            <div key={label} className="flex items-baseline gap-1.5">
+               <dt className="order-2 text-muted-foreground">{label}</dt>
+               <dd className="order-1 m-0 text-body font-semibold text-foreground">{count}</dd>
+            </div>
+         ))}
+         <div className="flex items-baseline gap-1.5">
+            <dt className="order-2 text-muted-foreground">assessed</dt>
+            <dd className="order-1 m-0 text-body font-semibold text-foreground">{assessed.length === dimensions.length ? `All ${dimensions.length}` : `${assessed.length} of ${dimensions.length}`}</dd>
+         </div>
+         {ambiguous > 0 ? (
+            <div className="flex items-baseline gap-1.5">
+               <dt className="order-2 text-muted-foreground">ambiguous</dt>
+               <dd className="order-1 m-0 text-body font-semibold text-foreground">{ambiguous}</dd>
+            </div>
+         ) : null}
+         {unassessable > 0 ? (
+            <div className="flex items-baseline gap-1.5">
+               <dt className="order-2 text-muted-foreground">not assessable this time</dt>
+               <dd className="order-1 m-0 text-body font-semibold text-foreground">{unassessable}</dd>
+            </div>
+         ) : null}
+      </dl>
+   );
+}
+
+function DimensionCard({ dimension, defaultOpen }: { dimension: EvaluationDimensionOut; defaultOpen: boolean }) {
+   /* Ambiguous and unassessable dimensions open so their comment and open questions are visible (design
+      re-review): a collapsed card that showed only "Ambiguous" dropped the explanation the wire sends. */
+   const mustOpen = dimension.status !== "assessed";
+   return (
+      <details open={defaultOpen || mustOpen} className="rounded-md border border-border bg-background p-3">
+         <summary className="min-h-11 cursor-pointer list-none content-center [&::-webkit-details-marker]:hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+               <h4 className="m-0 text-body font-semibold text-foreground">{dimensionName(dimension.dimension_id)}</h4>
+               {dimension.status === "assessed" && dimension.level ? <LevelTrack level={dimension.level} /> : <span className="text-supporting text-muted-foreground">{statusLabel(dimension)}</span>}
+            </div>
+         </summary>
+         {dimension.status === "unassessable" ? (
+            <p className="m-0 mt-2 text-body text-foreground">We could not assess this dimension this time. Nothing was held against you.</p>
+         ) : null}
+         {dimension.comment ? <p className="m-0 mt-2 text-body text-foreground">{dimension.comment}</p> : null}
+         {dimension.status === "assessed" ? (
+            <ul className="m-0 mt-3 grid list-none gap-1 p-0 text-supporting">
+               {REASONING_ROWS.map((row) => (
+                  <li key={row.key} className="flex flex-wrap items-baseline gap-x-2">
+                     <span aria-hidden="true" className="text-muted-foreground">{SIGNAL_GLYPH[dimension.reasoning[row.key]]}</span>
+                     <span className="text-foreground">{row.label}</span>
+                     <span className="text-muted-foreground">{SIGNAL_NAME[dimension.reasoning[row.key]]}</span>
+                  </li>
+               ))}
+            </ul>
+         ) : null}
+         {dimension.evidence.length ? (
+            <div className="mt-3">
+               <p className="m-0 text-supporting font-semibold text-muted-foreground">Evidence from your work</p>
+               <ul className="m-0 mt-1 grid gap-2 pl-0 text-body">
+                  {dimension.evidence.slice(0, 3).map((item, index) => (
+                     <li key={`${item.source_id}:${index}`} className="list-none border-l-2 border-border pl-3">
+                        <q className="whitespace-pre-wrap">{item.quote}</q>
+                        <span className="block break-all text-supporting text-muted-foreground">{evidenceSourceLabel(item)}</span>
+                     </li>
+                  ))}
+               </ul>
+               {dimension.evidence.length > 3 ? (
+                  <details className="mt-2">
+                     <summary className="min-h-11 cursor-pointer content-center text-supporting text-primary">Show all {dimension.evidence.length}</summary>
+                     <ul className="m-0 mt-1 grid gap-2 pl-0 text-body">
+                        {dimension.evidence.slice(3).map((item, index) => (
+                           <li key={`${item.source_id}:${index + 3}`} className="list-none border-l-2 border-border pl-3">
+                              <q className="whitespace-pre-wrap">{item.quote}</q>
+                              <span className="block break-all text-supporting text-muted-foreground">{evidenceSourceLabel(item)}</span>
+                           </li>
+                        ))}
+                     </ul>
+                  </details>
+               ) : null}
+            </div>
+         ) : null}
+         {dimension.open_questions.length ? (
+            <div className="mt-3">
+               <p className="m-0 text-supporting font-semibold text-muted-foreground">Open questions</p>
+               <ul className="m-0 mt-1 grid list-disc gap-1 pl-5 text-body">
+                  {dimension.open_questions.map((item) => (
+                     <li key={item}>{item}</li>
+                  ))}
+               </ul>
+            </div>
+         ) : null}
+      </details>
+   );
+}
+
+function ResultBody({ result, completedAt, retry }: { result: EvaluationResultOut; completedAt: string | null; retry?: { label: string; busy: boolean; onRetry: () => void } }) {
+   const completedLabel = completedAt ? new Date(completedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : null;
+   // The whole-attempt nothing-assessable state (approved design): every dimension unassessable means the
+   // attempt gets the dedicated reassurance, the retry action and no counts at all — a row of zeros would
+   // read as a failing score, which this outcome is not. Whether it uses an allowance is a contract
+   // question still open with D1/D2, so the copy says nothing about allowances either way.
+   const nothingAssessable = result.dimensions.length > 0 && result.dimensions.every((dimension) => dimension.status === "unassessable");
+   if (nothingAssessable) {
+      return (
+         <div className="grid gap-4 border-t border-border pt-4" data-evaluation-nothing-assessable="">
+            <div>
+               <h3 className="m-0 text-body font-semibold text-foreground">We couldn&rsquo;t assess this attempt</h3>
+               <p className="m-0 mt-2 text-body text-foreground">Nothing was held against you.</p>
+               <p className="m-0 mt-1 text-supporting text-muted-foreground">The evaluation could not read enough of this attempt to assess any dimension. You can retry it.</p>
+            </div>
+            {retry ? (
+               <div>
+                  <Button type="button" className="min-h-11" disabled={retry.busy} onClick={retry.onRetry}>
+                     {retry.busy ? "Retrying…" : retry.label}
+                  </Button>
+               </div>
+            ) : null}
+            <details className="text-body">
+               <summary className="min-h-11 cursor-pointer content-center text-primary">Result details</summary>
+               <dl className="m-0 grid gap-2 pt-1 text-supporting">
+                  <div>
+                     <dt className="inline font-semibold text-muted-foreground">Feedback ID: </dt>
+                     <dd className="m-0 inline break-all">{result.feedback_id}</dd>
+                  </div>
+                  <div>
+                     <dt className="inline font-semibold text-muted-foreground">Evaluation version: </dt>
+                     <dd className="m-0 inline break-all">{result.rubric_version}</dd>
+                  </div>
+               </dl>
+            </details>
+         </div>
+      );
+   }
+   // The first dimension not yet clearly shown opens by default (the design opens the first dimension
+   // with a next step; per-step dimension attribution is not in the current wire, so this is the nearest honest rule).
+   const firstOpen = result.dimensions.findIndex((dimension) => dimension.status !== "assessed" || dimension.level !== "clearly_shown");
    return (
       <div className="grid gap-4 border-t border-border pt-4">
+         <p className="m-0 border-l-2 border-border pl-3 text-supporting text-foreground">InterviewNotes evaluation · checked against this Problem</p>
          <div>
-            <h3 className="m-0 text-body font-semibold text-foreground">AI feedback</h3>
-            <p className="m-0 mt-1 text-supporting text-muted-foreground">
-               Generation {result.generation} · {result.completeness === "partial" ? "Partial result" : "Complete result"}
+            <h3 className="m-0 text-body font-semibold text-foreground">What this attempt showed</h3>
+            <div className="mt-2">
+               <LevelCounts dimensions={result.dimensions} />
+            </div>
+            <p className="m-0 mt-2 text-supporting text-muted-foreground">
+               {/* A missing completion time is simply omitted (design re-review), never printed as a placeholder. */}
+               {result.completeness === "partial" ? "Partial" : "Complete"}{completedLabel ? ` · ${completedLabel}` : ""}
             </p>
+         </div>
+         {result.overall.next_steps.length ? (
+            <section aria-label="Do these next" className="rounded-md border border-border bg-background p-3">
+               <h4 className="m-0 text-body font-semibold text-foreground">Do these next</h4>
+               <p className="m-0 mt-1 text-supporting text-muted-foreground">In this order.</p>
+               <ol className="m-0 mt-2 grid list-none gap-2 p-0">
+                  {result.overall.next_steps.map((item, index) => (
+                     <li key={item} className="flex items-baseline gap-2 text-body">
+                        <span aria-hidden="true" className="font-semibold text-foreground">{index + 1}</span>
+                        <span>{item}</span>
+                     </li>
+                  ))}
+               </ol>
+            </section>
+         ) : null}
+         {result.overall.strengths.length ? (
+            <section aria-label="Strengths" className="rounded-md border border-border bg-background p-3">
+               <h4 className="m-0 text-supporting font-semibold tracking-wide text-muted-foreground uppercase">Strengths</h4>
+               <ul className="m-0 mt-2 grid list-disc gap-1 pl-5 text-body">
+                  {result.overall.strengths.map((item) => (
+                     <li key={item}>{item}</li>
+                  ))}
+               </ul>
+            </section>
+         ) : null}
+         <div>
+            <h4 className="m-0 text-body font-semibold text-foreground">Dimensions</h4>
+            <ol className="m-0 mt-2 grid list-none gap-3 p-0">
+               {result.dimensions.map((dimension, index) => (
+                  <li key={dimension.dimension_id}>
+                     <DimensionCard dimension={dimension} defaultOpen={index === (firstOpen < 0 ? 0 : firstOpen)} />
+                  </li>
+               ))}
+            </ol>
          </div>
          <details className="text-body">
             <summary className="min-h-11 cursor-pointer content-center text-primary">Result details</summary>
@@ -107,82 +333,11 @@ function ResultBody({ result }: { result: EvaluationResultOut }) {
                   <dd className="m-0 inline break-all">{result.feedback_id}</dd>
                </div>
                <div>
-                  <dt className="inline font-semibold text-muted-foreground">Rubric version: </dt>
+                  <dt className="inline font-semibold text-muted-foreground">Evaluation version: </dt>
                   <dd className="m-0 inline break-all">{result.rubric_version}</dd>
                </div>
             </dl>
          </details>
-         <div className="grid gap-4 md:grid-cols-2">
-            <section aria-label="Strengths" className="rounded-md border border-border bg-background p-3">
-               <h4 className="m-0 text-supporting font-semibold tracking-wide text-muted-foreground uppercase">Strengths</h4>
-               {result.overall.strengths.length ? (
-                  <ul className="m-0 mt-2 grid list-disc gap-1 pl-5 text-body">
-                     {result.overall.strengths.map((item) => (
-                        <li key={item}>{item}</li>
-                     ))}
-                  </ul>
-               ) : (
-                  <p className="m-0 mt-2 text-body text-muted-foreground">No overall strengths were recorded.</p>
-               )}
-            </section>
-            <section aria-label="Next steps" className="rounded-md border border-border bg-background p-3">
-               <h4 className="m-0 text-supporting font-semibold tracking-wide text-muted-foreground uppercase">Next steps</h4>
-               {result.overall.next_steps.length ? (
-                  <ul className="m-0 mt-2 grid list-disc gap-1 pl-5 text-body">
-                     {result.overall.next_steps.map((item) => (
-                        <li key={item}>{item}</li>
-                     ))}
-                  </ul>
-               ) : (
-                  <p className="m-0 mt-2 text-body text-muted-foreground">No overall next steps were recorded.</p>
-               )}
-            </section>
-         </div>
-         <ol className="m-0 grid list-none gap-3 p-0">
-            {result.dimensions.map((dimension) => (
-               <li key={dimension.dimension_id} className="rounded-md border border-border bg-background p-3">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                     <h4 className="m-0 text-body font-semibold text-foreground">{dimensionName(dimension.dimension_id)}</h4>
-                     <span className="rounded-full border border-border px-2.5 py-0.5 text-supporting text-muted-foreground">{statusLabel(dimension)}</span>
-                  </div>
-                  {dimension.comment ? <p className="m-0 mt-2 text-body text-foreground">{dimension.comment}</p> : null}
-                  {dimension.evidence.length ? (
-                     <div className="mt-3">
-                        <p className="m-0 text-supporting font-semibold text-muted-foreground">Evidence from your work</p>
-                        <ul className="m-0 mt-1 grid gap-2 pl-0 text-body">
-                           {dimension.evidence.map((item, index) => (
-                              <li key={`${item.source_id}:${index}`} className="list-none border-l-2 border-border pl-3">
-                                 <q className="whitespace-pre-wrap">{item.quote}</q>
-                                 <span className="block break-all text-supporting text-muted-foreground">{evidenceSourceLabel(item)}</span>
-                              </li>
-                           ))}
-                        </ul>
-                     </div>
-                  ) : null}
-                  {dimension.open_questions.length ? (
-                     <div className="mt-3">
-                        <p className="m-0 text-supporting font-semibold text-muted-foreground">Open questions</p>
-                        <ul className="m-0 mt-1 grid list-disc gap-1 pl-5 text-body">
-                           {dimension.open_questions.map((item) => (
-                              <li key={item}>{item}</li>
-                           ))}
-                        </ul>
-                     </div>
-                  ) : null}
-                  <details className="mt-3 text-body">
-                     <summary className="min-h-11 cursor-pointer content-center text-primary">Reasoning signals</summary>
-                     <dl className="m-0 grid gap-2 pt-1">
-                        {REASONING_ROWS.map((row) => (
-                           <div key={row.key} className="grid gap-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-baseline">
-                              <dt className="text-muted-foreground">{row.label}</dt>
-                              <dd className="m-0 font-medium">{SIGNAL_NAME[dimension.reasoning[row.key]]}</dd>
-                           </div>
-                        ))}
-                     </dl>
-                  </details>
-               </li>
-            ))}
-         </ol>
       </div>
    );
 }
@@ -277,15 +432,34 @@ export function EvaluationPanel({ attemptId, initial, onChanged }: { attemptId: 
    }
 
    const active = evaluation.state === "queued" || evaluation.state === "waiting_for_capacity" || evaluation.state === "running";
-   const title = active ? "Evaluating your submission" : evaluation.state === "completed" ? "Evaluation complete" : evaluation.state === "cancelled" ? "Evaluation closed" : "Evaluation did not finish";
+   // The whole-attempt nothing-assessable result has its own dedicated state inside the result body —
+   // header, reassurance and one retry. While it is what the panel shows, the panel header follows the
+   // body (no "complete", no partial sentence) and the panel-level retry row stays out entirely, so the
+   // reader sees exactly one retry and no contradictory heading (design re-check).
+   const nothingAssessable =
+      evaluation.state === "completed" &&
+      resultState.kind === "ready" &&
+      resultState.data.dimensions.length > 0 &&
+      resultState.data.dimensions.every((dimension) => dimension.status === "unassessable");
+   const title = active
+      ? "Evaluating your submission"
+      : evaluation.state === "completed"
+        ? nothingAssessable
+           ? "Evaluation finished"
+           : "Evaluation complete"
+        : evaluation.state === "cancelled"
+          ? "Evaluation closed"
+          : "Evaluation did not finish";
    const body = active
       ? evaluation.state === "waiting_for_capacity"
          ? "Your submission is waiting for evaluation capacity. You can leave this page; it will keep its place."
          : "Your submission is being evaluated. This usually takes a short time; you can leave and come back."
       : evaluation.state === "completed"
-        ? evaluation.completeness === "partial"
-           ? "The evaluation finished, but part of it could not be completed. You can retry it or continue with your submitted work."
-           : "Your evaluation is ready with your submitted attempt."
+        ? nothingAssessable
+           ? "The evaluation finished. Its result is below."
+           : evaluation.completeness === "partial"
+             ? "The evaluation finished, but part of it could not be completed. You can retry it or continue with your submitted work."
+             : "Your evaluation is ready with your submitted attempt."
         : evaluation.state === "cancelled"
           ? "The evaluation was closed. Your submitted work remains available."
           : ERROR_COPY[evaluation.error_code ?? "evaluation_failed"] ?? ERROR_COPY.evaluation_failed;
@@ -303,11 +477,15 @@ export function EvaluationPanel({ attemptId, initial, onChanged }: { attemptId: 
             </div>
             {active ? <p className="m-0 rounded-full border border-border px-2.5 py-0.5 text-supporting text-muted-foreground">{busy === "poll" ? "Checking…" : "Waiting"}</p> : null}
          </div>
-         {evaluation.state === "failed" || (evaluation.state === "completed" && evaluation.completeness === "partial") ? (
+         {evaluation.state === "failed" || (evaluation.state === "completed" && evaluation.completeness === "partial" && !nothingAssessable) ? (
             <div className="mt-3 flex flex-wrap gap-3">
                {evaluation.retry.allowed ? (
                   <Button type="button" className="min-h-11" disabled={busy !== null} onClick={() => void retryEvaluation()}>
-                     {busy === "retry" ? "Retrying…" : `Retry evaluation${evaluation.retry.remaining > 0 ? ` (${evaluation.retry.remaining} left)` : ""}`}
+                     {busy === "retry"
+                        ? "Retrying…"
+                        : evaluation.state === "completed" && evaluation.completeness === "partial"
+                          ? `Retry the dimensions that couldn't be assessed${evaluation.retry.remaining > 0 ? ` (${evaluation.retry.remaining} left)` : ""}`
+                          : `Retry the evaluation${evaluation.retry.remaining > 0 ? ` (${evaluation.retry.remaining} left)` : ""}`}
                   </Button>
                ) : null}
                {evaluation.state === "failed" ? (
@@ -348,7 +526,19 @@ export function EvaluationPanel({ attemptId, initial, onChanged }: { attemptId: 
                      ) : null}
                   </div>
                ) : (
-                  <ResultBody result={resultState.data} />
+                  <ResultBody
+                     result={resultState.data}
+                     completedAt={evaluation.state === "completed" ? evaluation.updated_at : null}
+                     retry={
+                        evaluation.retry.allowed
+                           ? {
+                                label: `Retry the evaluation${evaluation.retry.remaining > 0 ? ` (${evaluation.retry.remaining} left)` : ""}`,
+                                busy: busy !== null,
+                                onRetry: () => void retryEvaluation(),
+                             }
+                           : undefined
+                     }
+                  />
                )}
             </div>
          ) : null}

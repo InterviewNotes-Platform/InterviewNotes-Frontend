@@ -16,6 +16,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/mdx/Mermaid", () => ({ Mermaid: () => null }));
 
 import { CatalogItemPage, catalogItemMetadata } from "./CatalogItemPage";
+import { OG_IMAGE } from "@/lib/seo";
 
 const META = {
    id: "lesson.dynamic-batching",
@@ -138,11 +139,21 @@ describe("CatalogItemPage states", () => {
 
 describe("catalogItemMetadata", () => {
    it("uses public metadata for the title and description", async () => {
+      getCatalogItemMeta.mockResolvedValue({ status: "ok", data: { ...META, access: "free" as const } });
       expect(await catalogItemMetadata("lesson", "dynamic-batching")).toEqual({
-         title: "Synthetic Lesson",
+         title: "Synthetic Lesson | InterviewNotes",
          description: "Synthetic summary",
+         alternates: { canonical: `https://interviewnotes.io/lessons/dynamic-batching` },
+         openGraph: { title: "Synthetic Lesson | InterviewNotes", description: "Synthetic summary", url: `https://interviewnotes.io/lessons/dynamic-batching`, siteName: "InterviewNotes", type: "website", images: [OG_IMAGE] },
+         twitter: { card: "summary_large_image", title: "Synthetic Lesson | InterviewNotes", description: "Synthetic summary", images: [OG_IMAGE.url] },
       });
       expect(getCatalogItem).not.toHaveBeenCalled();
+   });
+
+   it("keeps a premium item out of the index, since a crawler reads only the locked teaser", async () => {
+      const metadata = await catalogItemMetadata("lesson", "dynamic-batching");
+      expect(metadata.robots).toEqual({ index: false, follow: true });
+      expect(metadata.alternates).toEqual({ canonical: "https://interviewnotes.io/lessons/dynamic-batching" });
    });
 
    it("falls back to the site default when metadata is unavailable", async () => {

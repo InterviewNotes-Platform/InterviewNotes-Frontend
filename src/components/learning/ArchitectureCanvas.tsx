@@ -146,7 +146,9 @@ export function ArchitectureCanvas({ scene, highlight, nodeStates, activeEdgeIds
    };
 
    return (
-      <div ref={rootRef} className={`relative ${className ?? ""}`} role="img" aria-label={ariaLabel}>
+      // nested-interactive: role="img" flattens the contained component buttons for screen readers.
+      // A selectable canvas is a group with the same scene description; only the read-only canvas is an image.
+      <div ref={rootRef} className={`relative ${className ?? ""}`} role={onSelectNode ? "group" : "img"} aria-label={ariaLabel}>
          <svg className="pointer-events-none absolute inset-0" width={size.width} height={size.height} aria-hidden="true">
             <defs>
                <marker id={`${idPrefix}-arrow`} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse">

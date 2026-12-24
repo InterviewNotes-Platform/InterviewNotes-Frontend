@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { PremiumMark } from "./EntryRow";
 
 const trackHref = (track: CatalogTrack) => catalogEntryHref({ ...track, type: "track" });
-const CRUMB_LINK = "min-w-0 truncate text-muted-foreground transition-micro hover:text-foreground";
+const CRUMB_LINK = "inline-flex min-h-11 min-w-0 items-center truncate text-muted-foreground transition-micro hover:text-foreground";
 
 /** Home Track and module above the title: navigation context, not part of the item's URL. */
 export function TrackBreadcrumb({ placement }: { placement: TrackPlacement }) {

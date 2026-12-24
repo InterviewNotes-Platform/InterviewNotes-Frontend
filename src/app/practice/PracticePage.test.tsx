@@ -325,8 +325,8 @@ describe("/practice route", () => {
       expect(practiceModule.dynamic).toBe("force-dynamic");
    });
 
-   it("titles itself Practice", () => {
-      expect(practiceModule.generateMetadata()).toMatchObject({ title: "Practice | InterviewNotes" });
+   it("titles itself Practice", async () => {
+      expect(await practiceModule.generateMetadata({ searchParams: Promise.resolve({}) })).toMatchObject({ title: "Practice | InterviewNotes" });
    });
 });
 

@@ -4,15 +4,16 @@ import { PreviewMarker, withPreviewRobots } from "@/app/_catalog/PreviewMarker";
 import { Footer } from "@/components/layout/Footer";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { ComparisonTable } from "@/components/pricing/ComparisonTable";
+import { LifetimeAllowanceNotice } from "@/components/pricing/LifetimeAllowanceNotice";
 import { PlanCards } from "@/components/pricing/PlanCards";
 import { PurchaseEntry } from "@/components/pricing/PurchaseEntry";
 import { PRICING_COPY } from "@/lib/pricing";
+import { publicPageMetadata } from "@/lib/seo";
 
 export function generateMetadata(): Metadata {
-   return withPreviewRobots({
-      title: "Pricing | InterviewNotes",
-      description: "The InterviewNotes plans, what is free, and what Premium includes today.",
-   });
+   return withPreviewRobots(
+      publicPageMetadata({ title: "Pricing | InterviewNotes", description: "The InterviewNotes plans, what is free, and what Premium includes today.", path: "/pricing" })
+   );
 }
 
 /** Static plan data and wording only: no entitlement, billing or catalogue read (spec §5), so it shows every reader the same page. */
@@ -65,6 +66,8 @@ export default function PricingPage() {
                            <dt className="text-supporting font-semibold text-foreground">Duration &amp; renewal</dt>
                            <dd className="m-0 mt-1 text-supporting text-pretty text-muted-foreground">
                               Annual bills $50 USD every 12 months automatically until canceled. 3-year is $100 USD once for 36 months and does not renew. Lifetime is $150 USD once for permanent access and does not renew.
+                              {/* The allowance notice repeats here (design re-review); nothing renders while empty. */}
+                              <LifetimeAllowanceNotice />
                            </dd>
                         </div>
                         <div>

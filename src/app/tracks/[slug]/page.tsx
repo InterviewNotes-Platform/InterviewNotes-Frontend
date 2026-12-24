@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CatalogStateNotice } from "@/app/_catalog/CatalogStateNotice";
-import { PreviewMarker, withPreviewRobots } from "@/app/_catalog/PreviewMarker";
+import { JsonLd, PreviewMarker, withPreviewRobots } from "@/app/_catalog/PreviewMarker";
 import { TrackCurriculum, TrackHeader } from "@/components/catalog/TrackCurriculum";
 import { Footer } from "@/components/layout/Footer";
 import { PageContainer } from "@/components/layout/PageContainer";
@@ -10,6 +10,8 @@ import { CompletionMarksProvider } from "@/components/track/CompletionMarks";
 import { trackTabs } from "@/components/track/tabList";
 import { BottomTabBar } from "@/components/layout/BottomTabBar";
 import { TrackTabsBar } from "@/components/track/TrackTabsBar";
+import { pageTitle, publicPageMetadata } from "@/lib/seo";
+import { breadcrumbSchema } from "@/lib/structured-data";
 import { getCatalogTrack, listCatalogTracks } from "@/lib/catalog/client";
 import { catalogHref } from "@/lib/catalog/routes";
 import { isLevelChoiceTrack } from "@/lib/catalog/levelChoice";
@@ -26,9 +28,12 @@ interface PageProps {
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-   const result = await getCatalogTrack((await params).slug);
+   const { slug } = await params;
+   const result = await getCatalogTrack(slug);
+   if (result.status === "retired") return { robots: { index: false, follow: false } };
    if (result.status !== "ok") return withPreviewRobots({});
-   return withPreviewRobots({ title: result.data.title, description: result.data.summary });
+   const { title, summary: description } = result.data;
+   return withPreviewRobots(publicPageMetadata({ title: pageTitle(title), description, path: `/tracks/${slug}` }));
 }
 
 // The tinted header with where to start or continue, then the board: one column per Module.
@@ -39,7 +44,7 @@ function TrackBody({ track, summaries }: { track: CatalogTrack; summaries: Reado
          <nav aria-label="Breadcrumb" className="mb-4 text-supporting">
             <ol role="list" className="m-0 flex list-none flex-wrap items-center gap-x-2 p-0 text-muted-foreground">
                <li>
-                  <Link href={TRACKS_INDEX_HREF} prefetch={false} className="inline-flex min-h-11 items-center font-medium text-[var(--primary-text)] underline-offset-4 hover:underline md:min-h-0">
+                  <Link href={TRACKS_INDEX_HREF} prefetch={false} className="inline-flex min-h-11 items-center font-medium text-[var(--primary-text)] underline-offset-4 hover:underline">
                      Tracks
                   </Link>
                </li>
@@ -71,6 +76,9 @@ export default async function TrackPage({ params }: PageProps) {
    return (
       <>
          <PreviewMarker />
+         {result.status === "ok" ? (
+            <JsonLd data={breadcrumbSchema([{ name: "Home", path: "/" }, { name: "Tracks", path: "/tracks" }, { name: result.data.title, path: `/tracks/${slug}` }])} />
+         ) : null}
          <TrackTabsBar tabs={trackTabs(list)} current={catalogHref(`track.${slug}`) ?? undefined} level="page" />
          <div data-reader data-reader-surface="desk" data-track={trackIdentity(slug).family}>
             <PageContainer as="main" className="py-4 md:py-8">

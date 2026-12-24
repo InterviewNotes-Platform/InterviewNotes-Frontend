@@ -2,31 +2,35 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { WithdrawConsent } from "@/components/prepare/ai/consent/WithdrawConsent";
 import { Footer } from "@/components/layout/Footer";
+import { LegalDisclosureSlot } from "@/components/legal/LegalDisclosureSlot";
 import { PageContainer, ReadingColumn } from "@/components/layout/PageContainer";
 import { aiEnabled } from "@/lib/ai-flag";
 import { practiceTermsAvailable } from "@/lib/practice-flag";
 import { PRACTICE_AI_TERMS_HREF, PRACTICE_TERMS_HREF } from "@/lib/practice-terms";
 import { AI_PROVIDER_BY_PLAN, PRIVACY_VERSION, SUPPORT_EMAIL } from "@/lib/privacy";
+import { publicPageMetadata } from "@/lib/seo";
+import { withPreviewRobots } from "@/app/_catalog/PreviewMarker";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = withPreviewRobots(publicPageMetadata({
    title: "Privacy & AI Use | InterviewNotes",
    description: "What InterviewNotes stores, what is sent to an AI provider and when, and the controls you have.",
-};
+   path: "/privacy",
+}));
 
 // Every fact here traces to the P7-T65 and P7-T66 records (specs learning-progress/decisions.md §1.4, §1.7) or the frozen contract.
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, id, children }: { title: string; id?: string; children: React.ReactNode }) {
    return (
       <section className="mt-12 space-y-4">
-         <h2 className="text-section text-foreground">{title}</h2>
+         <h2 id={id} className="text-section text-foreground scroll-mt-32">{title}</h2>
          {children}
       </section>
    );
 }
 
-function Subsection({ title, children }: { title: string; children: React.ReactNode }) {
+function Subsection({ title, id, children }: { title: string; id?: string; children: React.ReactNode }) {
    return (
       <div className="mt-8 space-y-4">
-         <h3 className="text-subsection text-foreground">{title}</h3>
+         <h3 id={id} className="text-subsection text-foreground scroll-mt-32">{title}</h3>
          {children}
       </div>
    );
@@ -112,8 +116,14 @@ export default function PrivacyPage() {
                   <Subsection title="Your account">
                      <p>
                         You sign in with Google. Our authentication provider, Supabase, keeps the account record Google
-                        shares, such as your email address and name, and a record of Premium access if you have it. Cookies
-                        keep you signed in, and your browser remembers your light or dark theme and, in the reader, your Study or Read choice and text size (a cookie named <code>in_reader_prefs</code>, kept for a year, with nothing else in it).
+                        shares, such as your email address and name, and a record of Premium access if you have it.
+                     </p>
+                  </Subsection>
+                  <Subsection title="Cookies and browser storage" id="cookies-and-browser-storage">
+                     <p>
+                        Cookies keep you signed in, and your browser remembers your light or dark theme and, in the reader,
+                        your Study or Read choice and text size (a cookie named <code>in_reader_prefs</code>, kept for a
+                        year, with nothing else in it).
                      </p>
                   </Subsection>
                   <Subsection title="Your preparation content">
@@ -191,7 +201,7 @@ export default function PrivacyPage() {
                   </p>
                </Section>
 
-               <Section title="AI features">
+               <Section title="AI processing" id="ai-processing">
                   <p className="rounded-lg border border-border px-5 py-4 text-foreground">
                      {available
                         ? "AI features are available in this environment."
@@ -313,6 +323,9 @@ export default function PrivacyPage() {
                         To ask about deleting your account, email <Email />.
                      </li>
                   </ul>
+                  {/* The data-controls disclosure slot mounts here, on the controls it describes (design review);
+                      it renders nothing until approved wording exists. */}
+                  <LegalDisclosureSlot slot="account_data_controls" />
                </Section>
 
                <Section title="Changes to this page">

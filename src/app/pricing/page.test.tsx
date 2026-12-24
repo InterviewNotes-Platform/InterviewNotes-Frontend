@@ -20,7 +20,8 @@ describe("/pricing", () => {
       expect(plans.map((li) => li.textContent)).toEqual([
          "Annual$50USD per yearRenews automatically every year.Access lasts to the end of the period you have paid for.",
          "3-year$100USD, one paymentOne-time payment. It does not renew.Access lasts 36 months.",
-         "Lifetime$150USD, one paymentOne-time payment. It does not renew.Permanent access.",
+         // The owner-decided AI-allowance notice sits directly under "Permanent access." (no number, never "unlimited").
+         "Lifetime$150USD, one paymentOne-time payment. It does not renew.Permanent access.Lifetime covers learning content permanently. AI features have a finite allowance. ",
       ]);
       expect(PLANS.map((p) => p.amount)).toEqual(["$50", "$100", "$150"]);
    });
@@ -32,7 +33,10 @@ describe("/pricing", () => {
       const main = screen.getByRole("main");
       expect(within(main).queryAllByRole("button")).toEqual([]);
       expect(main.querySelector("form, input, select, textarea")).toBeNull();
+      // The allowance notice links to the Lifetime terms' AI-allowances section from the card and the renewal paragraph.
+      // While the Lifetime document is incomplete the allowance sentence renders WITHOUT its link — never a dead link to a 404.
       expect(within(main).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/tracks"]);
+      expect(main.textContent).toContain("Lifetime covers learning content permanently. AI features have a finite allowance.");
       expect(main.querySelector('[data-purchase-entry="off"]')).not.toBeNull();
    });
 
@@ -48,7 +52,25 @@ describe("/pricing", () => {
          "Buy Lifetime, $150 USD, one payment",
       ]);
       expect(main.querySelector("form")).toBeNull();
+      // While the Lifetime document is incomplete the allowance sentence renders WITHOUT its link — never a dead link to a 404.
       expect(within(main).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/tracks"]);
+      expect(main.textContent).toContain("Lifetime covers learning content permanently. AI features have a finite allowance.");
+   });
+
+   it("with purchase on, the Lifetime buy action stays disabled while the allowance terms cannot be read", () => {
+      // The allowance wording is present, but the Lifetime document is incomplete and legal pages are off,
+      // so the purchase path stays closed until the terms behind it are actually readable (design re-check).
+      vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
+      render(<PricingPage />);
+      const lifetime = screen.getAllByRole("button", { name: /Buy Lifetime/ })[0];
+      expect(lifetime).toHaveAttribute("aria-disabled", "true");
+   });
+
+   it("the other plans' buy actions are unaffected by the Lifetime gate", () => {
+      vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
+      render(<PricingPage />);
+      expect(screen.getAllByRole("button", { name: /Buy Annual/ })[0]).not.toHaveAttribute("aria-disabled", "true");
+      expect(screen.getAllByRole("button", { name: /Buy 3-year/ })[0]).not.toHaveAttribute("aria-disabled", "true");
    });
 
    it("treats only the exact string true as on", () => {

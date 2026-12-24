@@ -44,7 +44,7 @@ git -C "$root" worktree add --quiet --detach "$work/repo" "$sha"
 cd "$work/repo"
 # CI mode: Playwright starts its own servers and applies the same retries as the hosted run.
 export CI=1 NO_COLOR=1 FORCE_COLOR=0
-for command in "npm ci" "npx tsc --noEmit" "npm run test:run" "npm run test:e2e -- --workers=2"; do
+for command in "npm ci" "npx tsc --noEmit" "npm run lint" "npm run test:run" "npm run test:e2e -- --workers=2"; do
   step="$command"
   printf '\n== %s\n' "$command" | tee -a "$log"
   $command 2>&1 | tee -a "$log"

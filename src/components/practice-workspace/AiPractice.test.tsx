@@ -841,8 +841,8 @@ describe("submitting and the evaluation lifecycle", () => {
 
       await waitFor(() => expect(screen.getByText("Evaluation complete")).toBeInTheDocument(), { timeout: 6000 });
       expect(rig.store.records.get(rig.id)!.attempt.status).toBe("evaluated");
-      expect(await screen.findByText("AI feedback")).toBeInTheDocument();
-      expect(screen.getByText(/Generation 1 · Complete result/)).toBeInTheDocument();
+      expect(await screen.findByText("What this attempt showed")).toBeInTheDocument();
+      expect(screen.getByText(/^Complete · /)).toBeInTheDocument();
       expect(screen.getByText("The submission makes a concrete framing choice.")).toBeInTheDocument();
       expect(screen.getByText("Name the strongest alternative and its cost.")).toBeInTheDocument();
       expect(screen.getByText("Framing")).toBeInTheDocument();
@@ -857,7 +857,7 @@ describe("submitting and the evaluation lifecycle", () => {
       record.attempt.status = "evaluation_failed";
       record.attempt.evaluation = evaluation("failed");
       await renderAttempt(rig);
-      fireEvent.click(await screen.findByRole("button", { name: /Retry evaluation/ }));
+      fireEvent.click(await screen.findByRole("button", { name: /Retry the evaluation/ }));
       expect(await screen.findByText("Evaluating your submission")).toBeInTheDocument();
       expect(record.attempt.status).toBe("evaluating");
       expect(rig.store.calls("retry_evaluation")).toHaveLength(1);
@@ -870,11 +870,11 @@ describe("submitting and the evaluation lifecycle", () => {
       record.attempt.status = "evaluation_failed";
       record.attempt.evaluation = evaluation("failed");
       await renderAttempt(rig);
-      const retry = await screen.findByRole("button", { name: /Retry evaluation/ });
+      const retry = await screen.findByRole("button", { name: /Retry the evaluation/ });
       rig.api.failNext("network");
       fireEvent.click(retry);
       expect(await screen.findByText(/We could not confirm that request/)).toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: /Retry evaluation/ }));
+      fireEvent.click(screen.getByRole("button", { name: /Retry the evaluation/ }));
       await waitFor(() => expect(rig.store.calls("retry_evaluation")).toHaveLength(2));
       expect(rig.store.calls("retry_evaluation")[0].headers["Idempotency-Key"]).toBe(rig.store.calls("retry_evaluation")[1].headers["Idempotency-Key"]);
       expect(record.attempt.evaluation?.state).toBe("queued");
@@ -887,14 +887,77 @@ describe("submitting and the evaluation lifecycle", () => {
       record.attempt.evaluation = evaluation("completed", true);
       rig.store.seedEvaluationResult(rig.id);
       await renderAttempt(rig);
-      expect(await screen.findByText("AI feedback")).toBeInTheDocument();
-      expect(screen.getByText(/Partial result/)).toBeInTheDocument();
+      expect(await screen.findByText("What this attempt showed")).toBeInTheDocument();
+      expect(screen.getByText(/^Partial · /)).toBeInTheDocument();
       expect(screen.getByText("Not assessable this time")).toBeInTheDocument();
-      expect(screen.getByText("We could not assess this dimension this time. Nothing was held against you.")).toBeInTheDocument();
-      fireEvent.click(await screen.findByRole("button", { name: /Retry evaluation/ }));
+      // The counts row says how many of the total were assessed, and a not-assessed dimension hides the reasoning signals.
+      expect(screen.getByText("1 of 4")).toBeInTheDocument();
+      expect(screen.getAllByText("Adapts to a changed constraint")).toHaveLength(1);
+      expect(screen.getAllByText("We could not assess this dimension this time. Nothing was held against you.").length).toBeGreaterThan(0);
+      fireEvent.click(await screen.findByRole("button", { name: /Retry the dimensions that couldn't be assessed/ }));
       expect(await screen.findByText("Evaluating your submission")).toBeInTheDocument();
-      expect(screen.getByText("AI feedback")).toBeInTheDocument();
+      expect(screen.getByText("What this attempt showed")).toBeInTheDocument();
       expect(screen.queryByText(/score|grade|rating/i)).not.toBeInTheDocument();
+   });
+
+   it("a nothing-assessable partial result shows one retry inside the body, and the panel header follows it", async () => {
+      const rig = await seedAi({ evaluation: "partial" });
+      const record = rig.store.records.get(rig.id)!;
+      record.attempt.status = "evaluated";
+      record.attempt.evaluation = evaluation("completed", true);
+      rig.store.seedEvaluationResult(rig.id);
+      // Every dimension unassessable: the whole-attempt nothing-assessable case reaches the panel as completed + partial.
+      for (const dimension of record.evaluationResult!.dimensions) {
+         dimension.status = "unassessable";
+         dimension.level = null;
+      }
+      await renderAttempt(rig);
+      expect(await screen.findByText("We couldn’t assess this attempt")).toBeInTheDocument();
+      // The header follows the body: no "complete", no partial sentence (design re-check).
+      expect(screen.getByText("Evaluation finished")).toBeInTheDocument();
+      expect(screen.queryByText("Evaluation complete")).not.toBeInTheDocument();
+      expect(screen.queryByText(/part of it could not be completed/)).not.toBeInTheDocument();
+      // Exactly one retry — the result body's; the panel-level row stays out of this state.
+      expect(screen.queryByRole("button", { name: /Retry the dimensions that couldn't be assessed/ })).not.toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: /Retry the evaluation/ })).toHaveLength(1);
+      // And it still works.
+      fireEvent.click(screen.getByRole("button", { name: /Retry the evaluation/ }));
+      expect(await screen.findByText("Evaluating your submission")).toBeInTheDocument();
+   });
+
+   it("presents the approved result anatomy: source label, counts, level track and glyph signals", async () => {
+      const rig = await seedAi();
+      const record = rig.store.records.get(rig.id)!;
+      record.attempt.status = "evaluated";
+      record.attempt.evaluation = evaluation("completed");
+      rig.store.seedEvaluationResult(rig.id);
+      await renderAttempt(rig);
+      expect(await screen.findByText("InterviewNotes evaluation · checked against this Problem")).toBeInTheDocument();
+      // The counts row is built only from the contract's levels.
+      expect(screen.getByText(/dimensions clearly shown|dimension clearly shown/)).toBeInTheDocument();
+      expect(screen.getByText("partly shown")).toBeInTheDocument();
+      expect(screen.getByText("not yet shown")).toBeInTheDocument();
+      expect(screen.getByText("assessed")).toBeInTheDocument();
+      // The three-step track names the level in words.
+      expect(screen.getAllByLabelText(/^Level: /).length).toBeGreaterThan(0);
+      // Do-these-next is present in contract order.
+      expect(screen.getByText("Do these next")).toBeInTheDocument();
+      // No numeric certainty anywhere.
+      expect(screen.queryByText(/score|grade|rating|percent|%/i)).not.toBeInTheDocument();
+   });
+
+   it("caps evidence at three with a Show-all disclosure for the remainder", async () => {
+      const rig = await seedAi();
+      const record = rig.store.records.get(rig.id)!;
+      record.attempt.status = "evaluated";
+      record.attempt.evaluation = evaluation("completed");
+      rig.store.seedEvaluationResult(rig.id);
+      const result = record.evaluationResult!;
+      result.dimensions[0].level = "partly_shown";
+      result.dimensions[0].evidence = Array.from({ length: 5 }, (_, index) => ({ source_id: `stage:s${index}/step`, quote: `Evidence quote ${index}`, alias: null }));
+      await renderAttempt(rig);
+      // The first non-clearly-shown dimension opens by default, so its evidence is present.
+      expect((await screen.findAllByText("Show all 5")).length).toBeGreaterThan(0);
    });
 
    it("labels evidence sources without exposing internal source ids", async () => {
@@ -925,8 +988,8 @@ describe("submitting and the evaluation lifecycle", () => {
       record.attempt.evaluation = evaluation(state);
       rig.store.seedEvaluationResult(rig.id);
       await renderAttempt(rig);
-      expect(await screen.findByText("AI feedback")).toBeInTheDocument();
-      expect(screen.getByText(/Partial result/)).toBeInTheDocument();
+      expect(await screen.findByText("What this attempt showed")).toBeInTheDocument();
+      expect(screen.getByText("Partial", { exact: true })).toBeInTheDocument();
       expect(rig.store.calls("get_evaluation_result")).toHaveLength(1);
    });
 
@@ -938,7 +1001,7 @@ describe("submitting and the evaluation lifecycle", () => {
       await renderAttempt(rig);
       await waitFor(() => expect(rig.store.calls("get_evaluation_result")).toHaveLength(1));
       await settle();
-      expect(screen.queryByText("AI feedback")).not.toBeInTheDocument();
+      expect(screen.queryByText("What this attempt showed")).not.toBeInTheDocument();
       expect(screen.queryByText(/We could not load the evaluation result/)).not.toBeInTheDocument();
    });
 
@@ -957,7 +1020,7 @@ describe("submitting and the evaluation lifecycle", () => {
       await renderAttempt(rig);
       expect(await screen.findByText(/We could not load the evaluation result/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Try loading feedback again" }));
-      expect(await screen.findByText("AI feedback")).toBeInTheDocument();
+      expect(await screen.findByText("What this attempt showed")).toBeInTheDocument();
       expect(calls).toBe(2);
       expect(rig.store.calls("retry_evaluation")).toHaveLength(0);
    });
@@ -990,7 +1053,7 @@ describe("submitting and the evaluation lifecycle", () => {
       const note = screen.getByLabelText(/Your note/) as HTMLTextAreaElement;
       fireEvent.change(note, { target: { value: "Unsaved review note" } });
 
-      fireEvent.click(screen.getByRole("button", { name: /Retry evaluation/ }));
+      fireEvent.click(screen.getByRole("button", { name: /Retry the evaluation/ }));
       expect(await screen.findByText("Evaluating your submission")).toBeInTheDocument();
       expect((screen.getByLabelText(/Your note/) as HTMLTextAreaElement).value).toBe("Unsaved review note");
       await waitFor(() => expect(screen.getByText("Evaluation complete")).toBeInTheDocument(), { timeout: 7000 });

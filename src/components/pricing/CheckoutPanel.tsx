@@ -9,6 +9,8 @@ import type { BillingStatus, PlanKey } from "@/lib/billing/types";
 import { useBillingClient } from "@/lib/billing/useBillingClient";
 import { PLANS } from "@/lib/pricing";
 import { TRACKS_ENTRY } from "@/lib/primary-navigation";
+import { LegalDisclosureSlot } from "@/components/legal/LegalDisclosureSlot";
+import { DISCLOSURE_SLOTS, lifetimePurchaseOpen } from "@/lib/legal/legalDocuments";
 
 type View =
    | { kind: "idle" }
@@ -80,7 +82,10 @@ export function CheckoutPanel({ apiUrl, client: injected, navigate = defaultNavi
    }
 
    const locked = view.kind === "starting" || view.kind === "redirecting";
-   const paidThrough = entitlement?.active_until ? new Date(entitlement.active_until).getTime() > Date.now() : false;
+   // Paid-through compares against the time the panel mounted: reading the clock during render is impure,
+   // and a mounted panel does not need to watch the second hand for a days-long entitlement window.
+   const [mountedAt] = useState(() => Date.now());
+   const paidThrough = entitlement?.active_until ? new Date(entitlement.active_until).getTime() > mountedAt : false;
    const annualRunning = entitlement?.premium === true && entitlement.plan === "annual" && paidThrough;
    return (
       <section aria-labelledby="checkout-heading" data-purchase-entry="on" className="flex flex-col gap-4 rounded-lg border border-border bg-surface px-5 py-5">
@@ -88,19 +93,33 @@ export function CheckoutPanel({ apiUrl, client: injected, navigate = defaultNavi
             <h2 id="checkout-heading" className="m-0 text-section">{CHECKOUT_COPY.heading}</h2>
             <p className="mt-2 mb-0 max-w-2xl text-body text-pretty text-muted-foreground">{CHECKOUT_COPY.lead}</p>
          </div>
+         {/* Disclosures sit above the Buy buttons they describe (design review); the renewal one is Annual only.
+             aria-describedby is wired only while the slot actually carries approved wording. */}
+         <LegalDisclosureSlot slot="checkout_purchase_consent" />
          <ul aria-label="Buy a plan" className="m-0 grid list-none gap-3 p-0 md:grid-cols-3">
-            {PLANS.map((plan) => (
-               <li key={plan.key}>
-                  <Button
-                     type="button"
-                     aria-disabled={locked || (plan.key === "annual" && annualRunning)}
-                     onClick={() => (locked || (plan.key === "annual" && annualRunning) ? undefined : void start(plan.key))}
-                     className="min-h-11 w-full whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-                  >
-                     Buy {plan.name}, {plan.amount} {plan.unit}
-                  </Button>
-               </li>
-            ))}
+            {PLANS.map((plan) => {
+               const renewalDescribed = plan.key === "annual" && DISCLOSURE_SLOTS.checkout_annual_renewal.paragraphs.length > 0;
+               const consentDescribed = DISCLOSURE_SLOTS.checkout_purchase_consent.paragraphs.length > 0;
+               const describedBy = [...(renewalDescribed ? ["legal-disclosure-checkout_annual_renewal"] : []), ...(consentDescribed ? ["legal-disclosure-checkout_purchase_consent"] : [])];
+               // The Lifetime purchase path stays closed while its AI-allowance notice carries no wording
+               // (design re-review): the control is disabled exactly as the other purchase locks.
+               const lifetimeClosed = plan.key === "lifetime" && !lifetimePurchaseOpen();
+               const planLocked = locked || (plan.key === "annual" && annualRunning) || lifetimeClosed;
+               return (
+                  <li key={plan.key}>
+                     {plan.key === "annual" ? <LegalDisclosureSlot slot="checkout_annual_renewal" /> : null}
+                     <Button
+                        type="button"
+                        aria-disabled={planLocked}
+                        aria-describedby={describedBy.length > 0 ? describedBy.join(" ") : undefined}
+                        onClick={() => (planLocked ? undefined : void start(plan.key))}
+                        className="min-h-11 w-full whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                     >
+                        Buy {plan.name}, {plan.amount} {plan.unit}
+                     </Button>
+                  </li>
+               );
+            })}
          </ul>
          {annualRunning ? (
             <p className="m-0 text-supporting text-muted-foreground">

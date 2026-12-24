@@ -11,9 +11,11 @@ import { billingWaitText } from "@/lib/billing/copy";
 import { duplicatePurchaseExplanation } from "@/lib/billing/presentation";
 import type { BillingExport, BillingPurchaseHistory, BillingStatus, CheckoutIntent, PlanKey } from "@/lib/billing/types";
 import { useBillingClient } from "@/lib/billing/useBillingClient";
+import { LegalDisclosureSlot } from "@/components/legal/LegalDisclosureSlot";
 import { useAuth } from "@/hooks/use-auth";
 import { PRICING_HREF, TRACKS_ENTRY } from "@/lib/primary-navigation";
 import { purchaseEnabled } from "@/lib/purchase-flag";
+import { lifetimePurchaseOpen } from "@/lib/legal/legalDocuments";
 
 type View =
    | { kind: "loading" }
@@ -134,17 +136,14 @@ interface TransitionAction {
 
 function transitionActions(status: BillingStatus): TransitionAction[] {
    if (!status.premium || !status.purchase_enabled || !purchaseEnabled() || status.source !== "stripe" || status.dispute === "open") return [];
+   // The Lifetime purchase path stays closed everywhere while its allowance terms are unreadable —
+   // the upgrade transition is the same purchase as the pricing-page checkout (design re-check).
+   const lifetimeUpgrade: TransitionAction[] = lifetimePurchaseOpen() ? [{ plan: "lifetime", intent: "upgrade", label: "Upgrade to Lifetime" }] : [];
    if (status.plan === "annual") {
-      return [
-         { plan: "three_year", intent: "upgrade", label: "Upgrade to 3-year" },
-         { plan: "lifetime", intent: "upgrade", label: "Upgrade to Lifetime" },
-      ];
+      return [{ plan: "three_year", intent: "upgrade", label: "Upgrade to 3-year" }, ...lifetimeUpgrade];
    }
    if (status.plan === "three_year" && status.state === "active") {
-      return [
-         { plan: "three_year", intent: "renewal", label: "Renew 3-year access" },
-         { plan: "lifetime", intent: "upgrade", label: "Upgrade to Lifetime" },
-      ];
+      return [{ plan: "three_year", intent: "renewal", label: "Renew 3-year access" }, ...lifetimeUpgrade];
    }
    return [];
 }
@@ -489,6 +488,8 @@ export function BillingStatusPanel({ apiUrl, client: injected, navigate = defaul
          <section aria-labelledby="manage-billing" data-cancellation-pending={status.cancellation_pending ? "true" : undefined} className="flex flex-col gap-3">
             <h2 id="manage-billing" className="m-0 text-section">Cancellation and billing management</h2>
             <p className="m-0 text-body text-pretty text-muted-foreground">{managementText(status)}</p>
+            {/* The cancellation disclosure belongs beside the action it describes (design review). */}
+            <LegalDisclosureSlot slot="account_billing_cancellation" />
             <div className="flex flex-wrap items-center gap-3">
                {hasPortalHistory(status) && status.purchase_enabled && (
                   <Button type="button" onClick={() => void openPortal()} disabled={busyAction !== null} className="min-h-11 px-5">

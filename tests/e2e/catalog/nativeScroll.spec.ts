@@ -30,9 +30,9 @@ test.describe("native scrolling foundation", () => {
       ["Pricing", "/pricing"],
       ["Practice", "/practice"],
       ["Privacy", "/privacy"],
+      ["How AI works", "/how-ai-works"],
       ["Login", "/login"],
       ["Sign up", "/signup"],
-      ["Demo", "/demo"],
    ] as const;
 
    for (const [name, path] of ROUTES) {

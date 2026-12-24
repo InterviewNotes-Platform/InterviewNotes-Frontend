@@ -10,15 +10,25 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { categoryLabel, explorerHref, parseExplorerQuery, topicsOf } from "@/lib/catalog/knowledge";
 import { linkableEntries } from "@/lib/catalog/routes";
 import { loadTopics } from "@/lib/catalog/topics";
+import { publicPageMetadata } from "@/lib/seo";
 
 // The topic list comes from the catalog at request time and is never built or cached statically.
 export const dynamic = "force-dynamic";
 
-export function generateMetadata(): Metadata {
-   return withPreviewRobots({
-      title: "Knowledge | InterviewNotes",
-      description: "Reusable explanations of the concepts, technologies and patterns behind ML systems, each linked to the Lessons and Problems that use it.",
-   });
+const DESCRIPTION = "Reusable explanations of the concepts, technologies and patterns behind ML systems, each linked to the Lessons and Problems that use it.";
+
+/** A group or a later page is its own page; a tag view repeats entries listed elsewhere, so it is left out of search. */
+export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
+   const { group, tag, cursor } = parseExplorerQuery((await searchParams) ?? {});
+   const title = group ? `${group.label} | Knowledge | InterviewNotes` : "Knowledge | InterviewNotes";
+   if (tag) return withPreviewRobots({ title, description: DESCRIPTION, robots: { index: false, follow: true } });
+   /* A cursor is opaque continuation state: an unknown or invented value is still a valid-looking URL, so a
+      cursor page never self-canonicalizes — it stays out of the index and canonically its un-paginated view. */
+   if (cursor) {
+      const base = publicPageMetadata({ title, description: DESCRIPTION, path: explorerHref({ group }) });
+      return withPreviewRobots({ ...base, robots: { index: false, follow: true } });
+   }
+   return withPreviewRobots(publicPageMetadata({ title, description: DESCRIPTION, path: explorerHref({ group }) }));
 }
 
 interface PageProps {

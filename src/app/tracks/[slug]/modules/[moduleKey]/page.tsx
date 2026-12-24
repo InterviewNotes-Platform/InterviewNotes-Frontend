@@ -15,6 +15,7 @@ import { lessonSummariesOf } from "@/lib/catalog/summaries";
 import { trackIdentity } from "@/lib/catalog/trackFamily";
 import type { CatalogTrack } from "@/lib/catalog/types";
 import { reportRender } from "@/lib/perf/hotpath";
+import { pageTitle, publicPageMetadata } from "@/lib/seo";
 import { prepApiUrl, prepEnabled } from "@/lib/prep-flag";
 
 interface PageProps {
@@ -26,7 +27,10 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
    const result = await getCatalogTrack(slug);
    const found = result.status === "ok" ? result.data.modules.find(({ key }) => key === moduleKey) : undefined;
    if (result.status !== "ok" || !found) return withPreviewRobots({});
-   return withPreviewRobots({ title: `${found.title} | ${result.data.title}`, description: result.data.summary });
+   const title = pageTitle(`${found.title} | ${result.data.title}`);
+   // A Module has no summary of its own, so its description names it rather than repeating the Track's.
+   const description = `${found.title}, a module of the ${result.data.title} track: ${result.data.summary}`;
+   return withPreviewRobots(publicPageMetadata({ title, description, path: `/tracks/${slug}/modules/${moduleKey}` }));
 }
 
 /** The Track panel opens this page's Module, not the first. */

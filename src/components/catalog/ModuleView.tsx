@@ -12,7 +12,7 @@ import { TRACKS_INDEX_HREF } from "@/lib/primary-navigation";
 import { PremiumMark } from "./EntryRow";
 import { plural } from "./TrackCurriculum";
 
-const CRUMB = "inline-flex min-h-11 items-center font-medium text-[var(--primary-text)] underline-offset-4 hover:underline md:min-h-0";
+const CRUMB = "inline-flex min-h-11 items-center font-medium text-[var(--primary-text)] underline-offset-4 hover:underline";
 const KIND = { lesson: "Lesson", problem: "Practice problem", knowledge: "Knowledge" } as const;
 
 interface RowsProps {

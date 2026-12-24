@@ -124,7 +124,10 @@ describe("hero", () => {
         renderHome();
         const h1 = screen.getByRole("heading", { level: 1 });
         expect(h1).toHaveAccessibleName(`${HERO.lead} ${HERO.subject} ${HERO.tail}`);
-        for (const topic of HERO_TOPICS) expect(within(h1).getByText(topic, { selector: "[aria-hidden='true'] > span" })).toBeInTheDocument();
+        // At most the active phrase is present initially, hidden from assistive technology; the rest enter the
+        // document only as the rotation reaches them, so a crawler never reads them concatenated.
+        expect(within(h1).getByText(HERO_TOPICS[0], { selector: "[aria-hidden='true'] > span" })).toBeInTheDocument();
+        for (const topic of HERO_TOPICS.slice(1)) expect(within(h1).queryByText(topic)).toBeNull();
         expect(within(h1).getByText(HERO.subject, { selector: ".sr-only" })).toBeInTheDocument();
     });
 
@@ -368,7 +371,10 @@ describe("historical provenance", () => {
 
 describe("rotating subject", () => {
     const active = () =>
-        HERO_TOPICS.filter((topic) => within(screen.getByRole("heading", { level: 1 })).getByText(topic, { selector: "[aria-hidden='true'] > span" }).className.includes("opacity-100"));
+        HERO_TOPICS.filter((topic) => {
+            const node = within(screen.getByRole("heading", { level: 1 })).queryByText(topic, { selector: "[aria-hidden='true'] > span" });
+            return node?.className.includes("opacity-100");
+        });
 
     it("includes ML and AI engineering, with every phrase fitting the sentence and one capitalisation style", () => {
         expect(HERO_TOPICS).toContain("ML and AI engineering");
@@ -385,6 +391,21 @@ describe("rotating subject", () => {
             act(() => void vi.advanceTimersByTime(TOPIC_STEP_MS));
             expect(active(), `step ${step}`).toEqual([HERO_TOPICS[step % HERO_TOPICS.length]]);
         }
+    });
+
+    it("mounts the incoming phrase with an enter state, so it never overlaps the outgoing one at full opacity", () => {
+        vi.useFakeTimers();
+        renderHome();
+        act(() => void vi.advanceTimersByTime(TOPIC_STEP_MS));
+        const incoming = within(screen.getByRole("heading", { level: 1 })).getByText(HERO_TOPICS[1], { selector: "[aria-hidden='true'] > span" });
+        // Without a starting state the entering phrase would render at opacity-100 from its first frame, sitting
+        // readable on top of the outgoing phrase for the whole fade; the starting: classes are the enter state.
+        expect(incoming.className).toContain("starting:opacity-0");
+        expect(incoming.className).toContain("starting:translate-y-2");
+        expect(incoming.className).toContain("starting:blur-[6px]");
+        // At most two phrases are ever in the h1: the one entering and the one leaving.
+        const present = HERO_TOPICS.filter((topic) => within(screen.getByRole("heading", { level: 1 })).queryByText(topic, { selector: "[aria-hidden='true'] > span" }));
+        expect(present.length).toBeLessThanOrEqual(2);
     });
 
     it("keeps one heading name throughout: the animated phrases are hidden from assistive technology", () => {
@@ -689,6 +710,9 @@ describe("FAQ", () => {
         expect(answer).toContain("Behavioral Interview Preparation");
         expect(answer).toMatch(/SDE-1, SDE-2, SDE-3 and first-line engineering manager/);
         expect(answer).not.toMatch(/ML system design|LLM platform|MLOps/i);
+        // No completeness claim: only what is published is stated, so coverage phrases like
+        // "end to end" never appear (Integrator correction).
+        expect(answer).not.toMatch(/end[- ]to[- ]end|complete coverage|everything you need|comprehensive/i);
     });
 });
 

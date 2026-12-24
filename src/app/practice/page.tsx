@@ -14,15 +14,21 @@ import { PracticeSearch } from "@/components/practice/PracticeSearch";
 import { Footer } from "@/components/layout/Footer";
 import { linkableEntries } from "@/lib/catalog/routes";
 import { PRIMARY_NAV, TRACKS_INDEX_HREF } from "@/lib/primary-navigation";
+import { publicPageMetadata } from "@/lib/seo";
 
 // The Problem list comes from the catalog at request time and is never built or cached statically.
 export const dynamic = "force-dynamic";
 
-export function generateMetadata(): Metadata {
-   return withPreviewRobots({
-      title: "Practice | InterviewNotes",
-      description: "Interview-style Problems for ML and system design, filterable by topic, difficulty, level, Track and access.",
-   });
+const DESCRIPTION = "Interview-style Problems for ML and system design, filterable by topic, difficulty, level, Track and access.";
+
+/** A filtered or searched view repeats Problems listed elsewhere, so it is left out of search; a later page is its own page. */
+export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
+   const params = Object.entries((await searchParams) ?? {}).filter(([, value]) => value !== undefined && value !== "");
+   const title = "Practice | InterviewNotes";
+   if (params.some(([name]) => name !== "cursor")) return withPreviewRobots({ title, description: DESCRIPTION, robots: { index: false, follow: true } });
+   const cursor = params.find(([name]) => name === "cursor")?.[1];
+   const path = typeof cursor === "string" ? `/practice?cursor=${encodeURIComponent(cursor)}` : "/practice";
+   return withPreviewRobots(publicPageMetadata({ title, description: DESCRIPTION, path }));
 }
 
 interface PageProps {
