@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, push: vi.fn() }
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ auth: { getSession: async () => ({ data: { session: { access_token: "token" } } }) } }) }));
 
 const billingAnswers = {
-   status: { status: "ok" as const, data: { plan: null, state: "none" } },
+   status: { status: "ok" as const, data: { plan: null, state: "none", premium: false } },
    export: { status: "ok" as const, data: { format_version: 1, exported_at: "2026-12-24T00:00:00Z", purchases: [] } },
 };
 const billing = {
@@ -44,7 +44,7 @@ describe("the account panel (design Account A)", () => {
       billing.getStatus.mockClear();
       prep.consentStatus.mockClear();
       prepAnswers.consent = { status: "ok", data: { accepted: false, accepted_at: null } };
-      billingAnswers.status = { status: "ok", data: { plan: null, state: "none" } };
+      billingAnswers.status = { status: "ok", data: { plan: null, state: "none", premium: false } };
       vi.stubEnv("NEXT_PUBLIC_PRACTICE_ENABLED", "true");
    });
 
@@ -95,17 +95,49 @@ describe("the account panel (design Account A)", () => {
       render(<AccountPanel apiUrl="https://api.example.test" />);
       await screen.findByText(/Your plan could not be loaded just now/);
       expect(screen.getByText("Behavioral answers and stories")).toBeTruthy();
-      billingAnswers.status = { status: "ok", data: { plan: null, state: "none" } };
+      billingAnswers.status = { status: "ok", data: { plan: null, state: "none", premium: false } };
       fireEvent.click(screen.getByRole("button", { name: "Try again" }));
       await screen.findByText("Free");
       expect(billing.getStatus.mock.calls.length).toBeGreaterThanOrEqual(2);
    });
 
    it("a paid member's plan row links to the billing detail page", async () => {
-      billingAnswers.status = { status: "ok", data: { plan: "annual", state: "active" } } as never;
+      billingAnswers.status = { status: "ok", data: { plan: "annual", state: "active", premium: true } } as never;
       render(<AccountPanel apiUrl="https://api.example.test" />);
       await screen.findByText("Annual");
       expect(screen.getByRole("link", { name: "Billing" })).toHaveAttribute("href", "/account/billing");
+   });
+
+   it("a manual grant renders as Premium with the billing link — the server premium flag, not a plan-key list", async () => {
+      billingAnswers.status = { status: "ok", data: { plan: "manual", state: "manual", premium: true } } as never;
+      render(<AccountPanel apiUrl="https://api.example.test" />);
+      await screen.findByText("Premium");
+      expect(screen.queryByText("Free · Free Lessons and their quizzes")).toBeNull();
+      expect(screen.queryByRole("link", { name: "See plans" })).toBeNull();
+      expect(screen.getByRole("link", { name: "Billing" })).toHaveAttribute("href", "/account/billing");
+   });
+
+   it("a lapsed plan with premium false renders as Free with See plans", async () => {
+      billingAnswers.status = { status: "ok", data: { plan: "annual", state: "expired", premium: false } } as never;
+      render(<AccountPanel apiUrl="https://api.example.test" />);
+      await screen.findByText("Free · Free Lessons and their quizzes");
+      expect(screen.getByRole("link", { name: "See plans" })).toHaveAttribute("href", "/pricing");
+   });
+
+   it("while the plan read is loading no plan name or button shows — a paying member is never told Free", async () => {
+      billing.getStatus.mockImplementationOnce(() => new Promise(() => {}));
+      render(<AccountPanel apiUrl="https://api.example.test" />);
+      await screen.findByText("Reading your plan");
+      expect(screen.queryByText("Free")).toBeNull();
+      expect(screen.queryByRole("link", { name: "See plans" })).toBeNull();
+      expect(screen.queryByRole("link", { name: "Billing" })).toBeNull();
+   });
+
+   it("the withdraw confirmation names exactly what stops and what stays", async () => {
+      prepAnswers.consent = { status: "ok", data: { accepted: true, accepted_at: "2026-12-01T00:00:00Z" } };
+      render(<AccountPanel apiUrl="https://api.example.test" />);
+      fireEvent.click(await screen.findByRole("button", { name: "Withdraw" }));
+      expect(screen.getByText("Withdraw consent for Behavioral Draft and Review? Your saved answers stay. Draft and Review stop until you accept again.")).toBeTruthy();
    });
 
    it("renders no practice history row while the practice flag is off — the destination is not found then", async () => {

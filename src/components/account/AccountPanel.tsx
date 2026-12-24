@@ -183,7 +183,9 @@ export function AccountPanel({ apiUrl }: { apiUrl: string | null }) {
    if (loading || !user) return <div className="py-12" />;
 
    const plan = planRow.state === "ok" ? planRow.value : null;
-   const paid = plan && plan.plan && ["annual", "three_year", "lifetime"].includes(plan.plan) && ["active", "canceling", "past_due"].includes(plan.state);
+   // The server's `premium` flag is the entitlement truth: it already knows manual grants, grace and
+   // lapse, which a client-side plan/state list cannot (a manual grant is no plan key at all).
+   const paid = planRow.state === "ok" && planRow.value.premium;
 
    return (
       <div className="grid gap-8">
@@ -208,13 +210,20 @@ export function AccountPanel({ apiUrl }: { apiUrl: string | null }) {
             <p className={GROUP_LABEL}>Plan</p>
             {planRow.state === "failed" ? (
                <RowFailure what="Your plan" onRetry={planRow.retry} />
+            ) : planRow.state === "loading" ? (
+               // No plan name and no action while the read is out: a paying member must never be
+               // told "Free", even for the seconds a cold backend takes.
+               <div className={ROW_CLASS}>
+                  <div className="min-w-0 flex-1">
+                     <p className={`m-0 ${ROW_NAME}`}>…</p>
+                     <p className={`m-0 ${ROW_LINE}`}>Reading your plan</p>
+                  </div>
+               </div>
             ) : (
                <div className={ROW_CLASS}>
                   <div className="min-w-0 flex-1">
-                     <p className={`m-0 ${ROW_NAME}`}>{paid && plan?.plan ? (PLAN_NAMES[plan.plan] ?? "Premium") : "Free"}</p>
-                     <p className={`m-0 ${ROW_LINE}`}>
-                        {paid ? "Premium membership" : planRow.state === "loading" ? "…" : "Free · Free Lessons and their quizzes"}
-                     </p>
+                     <p className={`m-0 ${ROW_NAME}`}>{paid ? (plan?.plan ? (PLAN_NAMES[plan.plan] ?? "Premium") : "Premium") : "Free"}</p>
+                     <p className={`m-0 ${ROW_LINE}`}>{paid ? "Premium membership" : "Free · Free Lessons and their quizzes"}</p>
                   </div>
                   {paid ? (
                      <Button asChild variant="outline" className="min-h-11">
@@ -265,7 +274,7 @@ export function AccountPanel({ apiUrl }: { apiUrl: string | null }) {
             )}
             {confirmingWithdraw ? (
                <div role="group" aria-label="Confirm withdrawal" className="mt-2 rounded-md border border-border bg-surface p-4">
-                  <p className="m-0 text-body text-foreground">Withdraw consent for Behavioral Draft and Review? Your saved answers stay; the AI actions stop asking nothing further and become unavailable.</p>
+                  <p className="m-0 text-body text-foreground">Withdraw consent for Behavioral Draft and Review? Your saved answers stay. Draft and Review stop until you accept again.</p>
                   {withdrawError ? <p className="m-0 mt-2 text-supporting text-destructive">The withdrawal could not be saved just now. Try again.</p> : null}
                   <div className="mt-3 flex flex-wrap gap-3">
                      <Button type="button" variant="outline" className="min-h-11" ref={confirmRef} onClick={() => setConfirmingWithdraw(false)} disabled={withdrawing}>
