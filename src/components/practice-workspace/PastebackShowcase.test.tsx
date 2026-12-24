@@ -115,6 +115,29 @@ describe("PastebackShowcase", () => {
       expect(screen.getAllByText("Copied").length).toBeGreaterThan(0);
    });
 
+   it("a shown reply is consumed: replacing it opens an empty paste box, not the old text", async () => {
+      await renderReady(props());
+      fireEvent.change(screen.getByLabelText("Paste the reply from your chat"), { target: { value: STRICT_REPLY } });
+      fireEvent.click(screen.getByRole("button", { name: "Show my review" }));
+      await act(async () => {
+         await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      // Replace the saved review: the compose box starts empty because the shown paste was consumed
+      // into the record — an unsubmitted draft, by contrast, is never cleared by this path.
+      fireEvent.click(screen.getByRole("button", { name: /paste a different reply|Replace/i }));
+      await act(async () => {
+         await Promise.resolve();
+      });
+      const confirm = screen.queryByRole("button", { name: "Yes, paste a different reply" });
+      if (confirm) {
+         fireEvent.click(confirm);
+         await act(async () => {
+            await Promise.resolve();
+         });
+      }
+      expect((screen.getByLabelText("Paste the reply from your chat") as HTMLTextAreaElement).value).toBe("");
+   });
+
    it("opens the full prompt selected when the clipboard is blocked", async () => {
       Object.assign(navigator, { clipboard: { writeText: vi.fn().mockRejectedValue(new Error("denied")) } });
       await renderReady(props());

@@ -198,11 +198,10 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
    const check = useMemo(() => (paste.trim() === "" ? null : formatCheck(paste)), [paste]);
 
    const resetCompose = useCallback(() => {
-      setPaste("");
       setPasteError(null);
       setView({ kind: "compose" });
       setConfirming(null);
-   }, [setPaste]);
+   }, []);
 
    const showReview = useCallback(async () => {
       const parsed = parsePastebackEvaluation(paste);
@@ -236,13 +235,16 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
       // Storage failure never loses the review the learner just pasted: it is shown unsaved, with the
       // limitation named in words (approved design's storage-unavailable state).
       setView({ kind: "result", record, unsaved: !saved });
+      // The paste is fully captured in the record now: clearing it here (not when compose opens) is
+      // what lets an unsubmitted draft survive a retry remount while a shown review never reappears.
+      setPaste("");
       if (saved) {
          setAnnounce("Your review is shown below. It is kept only in this browser.");
          setCompletion("Review added. Saved in this browser.");
       } else {
          setAnnounce("Your review is shown below. This browser is not saving reviews right now, so it will be gone when you leave.");
       }
-   }, [paste, userId, attemptId]);
+   }, [paste, setPaste, userId, attemptId]);
 
    const removeRecord = useCallback(async () => {
       await clearPastebackRecord(userId, attemptId);
