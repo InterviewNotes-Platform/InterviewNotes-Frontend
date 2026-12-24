@@ -526,7 +526,7 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
          status: "assessed" as const,
          level: "clearly_shown" as const,
          reasoning,
-         evidence: [{ source_id: "stage:frame/restate_task", quote: "Synthetic learner evidence", alias: null, show_in_answer: { surface: "stage" as const, position: "frame", field: "restate_task" } }],
+         evidence: [{ source_id: "stage:frame/restate_task", quote: "Synthetic learner evidence", alias: null, show_in_answer: { surface: "stage" as const, position: "frame", field: "restate_task", element_kind: null, element_id: null, event_id: null } }],
          open_questions: [],
          comment: "The framing states a concrete design choice and ties it to the prompt.",
       };
@@ -622,7 +622,7 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
          const prior = priorGeneration(record);
          items.push({ feedback_id: prior.feedback_id, generation: prior.generation, completeness: prior.completeness, rubric_version: prior.rubric_version, created_at: prior.created_at ?? stamp(), superseded: true });
       }
-      return { status: 200, body: items };
+      return { status: 200, body: { items } };
    });
 
    api.script("get_evaluation_generation", (request) => {

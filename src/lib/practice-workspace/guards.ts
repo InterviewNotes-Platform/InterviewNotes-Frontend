@@ -303,8 +303,8 @@ export function isEvaluationHistoryItem(body: unknown): boolean {
    );
 }
 
-export function isEvaluationHistory(body: unknown): body is import("./types").EvaluationHistoryItemOut[] {
-   return Array.isArray(body) && body.every(isEvaluationHistoryItem);
+export function isEvaluationHistory(body: unknown): body is import("./types").EvaluationHistoryOut {
+   return isRec(body) && Array.isArray(body.items) && body.items.every(isEvaluationHistoryItem);
 }
 
 function isAdditiveResultFields(body: Record<string, unknown>): boolean {

@@ -94,10 +94,16 @@ export interface EvaluationReasoningOut {
 
 /** §6.4: where one already validated evidence source sits in the learner's own answer, server-derived.
     Missing or unmappable attribution is null; it never invalidates validated evidence. */
-export type ShowInAnswerLocator =
-   | { surface: "stage"; position: string; field: string }
-   | { surface: "diagram"; element_kind: string; element_id: string; field: string }
-   | { surface: "conversation"; position: string; event_id: string };
+/** M2: the server-derived locator for "Show in my answer" — one flat object, exactly as backend dev serves it:
+    the surface's own fields are populated and the other surfaces' fields are null. */
+export interface ShowInAnswerLocator {
+   surface: "stage" | "diagram" | "conversation";
+   position: string | null;
+   field: string | null;
+   element_kind: "node" | "edge" | "boundary" | null;
+   element_id: string | null;
+   event_id: string | null;
+}
 
 /** M2: one exact learner-text quote the server validated against the immutable submission snapshot. */
 export interface EvaluationEvidenceOut {
@@ -188,6 +194,11 @@ export interface EvaluationResultOut {
 }
 
 /** §7: one immutable generation in the owner-scoped evaluation history, newest first. */
+/** §7: the history list read's envelope, exactly as backend dev serves it. */
+export interface EvaluationHistoryOut {
+   items: EvaluationHistoryItemOut[];
+}
+
 export interface EvaluationHistoryItemOut {
    feedback_id: string;
    generation: number;

@@ -432,7 +432,7 @@ function EvaluationHistory({ attemptId, currentFeedbackId, viewing, onView }: { 
       setState({ kind: "loading" });
       void client.listEvaluations(attemptId, { signal }).then((result) => {
          if (signal.aborted) return;
-         if (result.status === "ok" && result.data.length > 0) setState({ kind: "ready", items: result.data });
+         if (result.status === "ok" && result.data.items.length > 0) setState({ kind: "ready", items: result.data.items });
          else if (result.status === "ok") setState({ kind: "idle" });
          else setState({ kind: "unavailable" });
       });

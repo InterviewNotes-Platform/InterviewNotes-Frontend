@@ -51,6 +51,7 @@ import type {AssumptionIn,
    TurnOut,
    AttemptStatus,
    EvaluationHistoryItemOut,
+   EvaluationHistoryOut,
 } from "./types";
 
 /** Browser-to-API timeout; a starting value, not a measurement (the prep client's). */
@@ -295,7 +296,7 @@ export function createPracticeClient(config: PracticeClientConfig) {
       getEvaluation: (id: string, options: RequestOptions = {}) => call<EvaluationOut>({ route: "get_evaluation", params: attempt(id), read: guarded(isEvaluation), ...options }),
       getEvaluationBudget: (id: string, options: RequestOptions = {}) => call<EvaluationBudgetOut>({ route: "get_evaluation_budget", params: attempt(id), read: guarded(isEvaluationBudget), ...options }),
       getEvaluationResult: (id: string, options: RequestOptions = {}) => call<EvaluationResultOut>({ route: "get_evaluation_result", params: attempt(id), read: guarded(isEvaluationResult), ...options }),
-      listEvaluations: (id: string, options: RequestOptions = {}) => call<EvaluationHistoryItemOut[]>({ route: "list_evaluations", params: attempt(id), read: guarded(isEvaluationHistory), ...options }),
+      listEvaluations: (id: string, options: RequestOptions = {}) => call<EvaluationHistoryOut>({ route: "list_evaluations", params: attempt(id), read: guarded(isEvaluationHistory), ...options }),
       getEvaluationGeneration: (id: string, feedbackId: string, options: RequestOptions = {}) =>
          call<EvaluationResultOut>({ route: "get_evaluation_generation", params: attempt(id, { feedback_id: feedbackId }), read: guarded(isEvaluationResult), ...options }),
       retryEvaluation: (id: string, key: string, options: RequestOptions = {}) => call<EvaluationOut>({ route: "retry_evaluation", params: attempt(id), key, read: guarded(isEvaluation), ...options }),
