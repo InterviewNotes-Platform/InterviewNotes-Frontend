@@ -108,18 +108,21 @@ async function tabTo(page: Page, locator: Locator) {
 test.describe("purchase-enabled billing transitions", () => {
    test.use({ baseURL: PURCHASE_ORIGIN });
 
-   test("active annual account starts an explicit Lifetime upgrade from billing", async ({ page, request }) => {
+   test("active annual account starts an explicit upgrade from billing, and the Lifetime upgrade stays closed while its allowance terms are unreadable", async ({ page, request }) => {
       await activeAnnual(request, "annual", PURCHASE_BILLING_API_ORIGIN);
       await page.route("https://checkout.stripe.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "hosted checkout test double" }));
       await page.goto("/account/billing");
 
       await expect(page.getByRole("heading", { name: "Upgrade or renew" })).toBeVisible();
       await expect(page.getByText(/separate full-price payments/)).toBeVisible();
-      await page.getByRole("button", { name: "Upgrade to Lifetime" }).click();
-      await expect(page).toHaveURL(/^https:\/\/checkout\.stripe\.com\/c\/pay\/cs_test_fake\?plan=lifetime/);
+      // The Lifetime purchase path is closed everywhere while the allowance terms cannot be read (design re-check):
+      // no control renders, in billing exactly as on Pricing.
+      await expect(page.getByRole("button", { name: "Upgrade to Lifetime" })).toHaveCount(0);
+      await page.getByRole("button", { name: "Upgrade to 3-year" }).click();
+      await expect(page).toHaveURL(/^https:\/\/checkout\.stripe\.com\/c\/pay\/cs_test_fake\?plan=three_year/);
 
       const log = await (await request.get(`${PURCHASE_BILLING_API_ORIGIN}/__billing-log?scope=entitled`)).json();
-      expect(log.join("\n")).toContain('POST /me/billing/checkout {"plan":"lifetime","intent":"upgrade"}');
+      expect(log.join("\n")).toContain('POST /me/billing/checkout {"plan":"three_year","intent":"upgrade"}');
    });
 
    test("active 3-year account starts an explicit renewal from billing", async ({ page, request }) => {
@@ -155,7 +158,7 @@ test.describe("purchase-enabled billing transitions", () => {
    test("billing management actions are reachable by keyboard in order", async ({ page, request }) => {
       await activeAnnual(request, "annual", PURCHASE_BILLING_API_ORIGIN);
       await page.goto("/account/billing");
-      const upgrade = page.getByRole("button", { name: "Upgrade to Lifetime" });
+      const upgrade = page.getByRole("button", { name: "Upgrade to 3-year" });
       const manage = page.getByRole("button", { name: "Manage billing" });
       const exportButton = page.getByRole("button", { name: "Download billing history" });
       await expect(upgrade).toBeVisible();
@@ -193,7 +196,7 @@ test.describe("purchase-enabled billing transitions", () => {
             test("has no WCAG A or AA violation and no horizontal overflow", async ({ page, request }) => {
                await activeAnnual(request, "annual", PURCHASE_BILLING_API_ORIGIN);
                await page.goto("/account/billing");
-               await expect(page.getByRole("button", { name: "Upgrade to Lifetime" })).toBeVisible();
+               await expect(page.getByRole("button", { name: "Upgrade to 3-year" })).toBeVisible();
                const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
                expect(violations.map(({ id, nodes }) => `${id} on ${nodes.length} node(s)`)).toEqual([]);
                expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
