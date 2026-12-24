@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useHeroRunning } from "./HeroMotion";
 
@@ -19,7 +19,49 @@ interface RotatingTopicProps {
  */
 export function RotatingTopic({ topics, label }: RotatingTopicProps) {
    const [position, setPosition] = useState<{ active: number; leaving: number | null }>({ active: 0, leaving: null });
+   const cellRef = useRef<HTMLSpanElement>(null);
    const running = useHeroRunning();
+
+   // Only the active phrase (and the one fading out) is ever in the document, so a crawler never reads the whole
+   // rotation as one concatenated headline. Width then no longer comes from the widest stacked phrase, so it is
+   // locked instead: the widest phrase is measured once in an offscreen probe — never inserted into the page —
+   // and held as the cell's minimum, keeping the headline exactly where it was while the phrases rotate.
+   useEffect(() => {
+      const cell = cellRef.current;
+      if (!cell) return;
+      const measure = () => {
+         const styles = getComputedStyle(cell);
+         const probe = document.createElement("span");
+         probe.style.position = "absolute";
+         probe.style.visibility = "hidden";
+         probe.style.whiteSpace = "nowrap";
+         probe.style.fontFamily = styles.fontFamily;
+         probe.style.fontSize = styles.fontSize;
+         probe.style.fontWeight = styles.fontWeight;
+         probe.style.fontStyle = styles.fontStyle;
+         probe.style.letterSpacing = styles.letterSpacing;
+         document.body.appendChild(probe);
+         let widest = 0;
+         for (const topic of topics) {
+            probe.textContent = topic;
+            widest = Math.max(widest, probe.getBoundingClientRect().width);
+         }
+         probe.remove();
+         const frame = parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight) + parseFloat(styles.borderLeftWidth) + parseFloat(styles.borderRightWidth);
+         cell.style.minWidth = `${Math.ceil(widest + frame)}px`;
+      };
+      measure();
+      let settled = false;
+      // Font metrics change when the webfont arrives, and the breakpoint changes padding and size: measure again then.
+      document.fonts?.ready.then(() => {
+         if (!settled) measure();
+      });
+      window.addEventListener("resize", measure);
+      return () => {
+         settled = true;
+         window.removeEventListener("resize", measure);
+      };
+   }, [topics]);
 
    useEffect(() => {
       if (!running || topics.length < 2) return;
@@ -42,6 +84,7 @@ export function RotatingTopic({ topics, label }: RotatingTopicProps) {
       <>
          <span className="sr-only">{label}</span>
          <span
+            ref={cellRef}
             aria-hidden="true"
             className="inline-grid rounded-2xl border border-(--home-edge) bg-gold px-3 py-0.5 text-center text-[0.85em] whitespace-nowrap text-gold-foreground md:px-4 md:py-1 md:text-[1em]"
          >
