@@ -122,23 +122,28 @@ export function AccountPanel({ apiUrl }: { apiUrl: string | null }) {
    }, [apiUrl]);
 
    const me = useRow(user ? meRead : null, [meRead]);
+   // A signed-in learner with no API URL gets the row's failure state, never a spinner that outlives
+   // the truth: the reads fail fast when their client cannot exist. While signed out the rows stay
+   // pending for the redirect, as before.
    const planRow = useRow(
-      billing
+      user
           ? async (): Promise<BillingStatus | null> => {
+               if (!billing) return null;
                const result = await billing.getStatus();
                return result.status === "ok" ? result.data : null;
             }
           : null,
-      [billing],
+      [billing, user],
    );
    const consentRow = useRow(
-      prep
+      user
           ? async (): Promise<ConsentRead | null> => {
+               if (!prep) return null;
                const result = await prep.consentStatus();
                return result.status === "ok" ? { accepted: result.data.accepted, accepted_at: result.data.accepted_at } : null;
             }
           : null,
-      [prep],
+      [prep, user],
    );
 
    const [confirmingWithdraw, setConfirmingWithdraw] = useState(false);
@@ -167,6 +172,14 @@ export function AccountPanel({ apiUrl }: { apiUrl: string | null }) {
    const [downloadError, setDownloadError] = useState<string | null>(null);
    const download = async (which: "prep" | "billing") => {
       setDownloadError(null);
+      if (which === "prep" && !prep) {
+         setDownloadError("prep");
+         return;
+      }
+      if (which === "billing" && !billing) {
+         setDownloadError("billing");
+         return;
+      }
       if (which === "prep" && prep) {
          const result = await prep.exportJson();
          if (result.status === "ok") downloadJson(result.data, "interviewnotes-behavioral-export.json");
@@ -223,7 +236,7 @@ export function AccountPanel({ apiUrl }: { apiUrl: string | null }) {
                <div className={ROW_CLASS}>
                   <div className="min-w-0 flex-1">
                      <p className={`m-0 ${ROW_NAME}`}>{paid ? (plan?.plan ? (PLAN_NAMES[plan.plan] ?? "Premium") : "Premium") : "Free"}</p>
-                     <p className={`m-0 ${ROW_LINE}`}>{paid ? "Premium membership" : "Free · Free Lessons and their quizzes"}</p>
+                     <p className={`m-0 ${ROW_LINE}`}>{paid ? "Premium membership" : "Free Lessons and their quizzes"}</p>
                   </div>
                   {paid ? (
                      <Button asChild variant="outline" className="min-h-11">
