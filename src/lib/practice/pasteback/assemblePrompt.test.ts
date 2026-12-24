@@ -66,10 +66,35 @@ describe("assembleCopyPrompt", () => {
    it("marks missing and empty-field stages as [empty] in canonical order", () => {
       const result = assembleCopyPrompt(base);
       if (result.kind !== "ok") throw new Error("expected ok");
-      expect(result.prompt).toContain("Stage 1 (frame):\nclarifying_questions:\nWho reads?");
+      expect(result.prompt).toContain("Stage 1 (frame):\nClarifying questions:\nWho reads?");
       expect(result.prompt).toContain("Stage 2 (requirements):\n[empty]");
-      expect(result.prompt).toContain("Stage 3 (design):\nnotes:\nsharded store");
+      expect(result.prompt).toContain("Stage 3 (design):\nOther saved notes:\nsharded store");
       expect(result.prompt).toContain("Stage 6 (follow_ups):\n[empty]");
+   });
+
+   it("introduces each stage field by its learner-visible label, with ML sub-section titles and the neutral label for a withheld sub-prompt", () => {
+      const result = assembleCopyPrompt({
+         ...base,
+         category: "ml_system_design",
+         mlSubsections: [{ key: "ml_objective", title: "Objective" }],
+         stageWork: [
+            { position: "frame", fields: { restate_task: "Rank stories." } },
+            { position: "ml_reasoning", fields: { ml_objective: "Maximise watch time.", retired_probe: "kept but hidden" } },
+            { position: "follow_ups", fields: { follow_up_answers: "Prepared." } },
+         ],
+      });
+      if (result.kind !== "ok") throw new Error("expected ok");
+      // Known fields carry their review-page labels, never their keys.
+      expect(result.prompt).toContain("Restate the task:\nRank stories.");
+      expect(result.prompt).toContain("Your answers to the follow-ups:\nPrepared.");
+      expect(result.prompt).not.toContain("restate_task:");
+      expect(result.prompt).not.toContain("follow_up_answers:");
+      // An authored ML sub-section is introduced by its title.
+      expect(result.prompt).toContain("Objective:\nMaximise watch time.");
+      expect(result.prompt).not.toContain("ml_objective:");
+      // A saved key no longer shown is covered by the neutral label: the withheld sub-prompt is not named.
+      expect(result.prompt).toContain("Other saved notes:\nkept but hidden");
+      expect(result.prompt).not.toContain("retired_probe:");
    });
 
    it("orders interview events by ascending sequence, not input order", () => {
@@ -132,13 +157,17 @@ describe("assembleCopyPrompt", () => {
       // Measure the empty payload, then fill to just below the bound: boundary arithmetic is exact.
       const empty = assembleCopyPrompt({ ...base, stageWork: [] });
       if (empty.kind !== "ok") throw new Error("expected ok");
-      const fill = 64_000 - empty.units - 10;
-      const probe = assembleCopyPrompt({ ...base, stageWork: [{ position: "frame", fields: { notes: "x".repeat(fill) } }] });
+      // The field intro (its learner-visible label, not its key) is a constant overhead per field,
+      // so one measured correction lands exactly: both result kinds carry the unit count.
+      let fill = 64_000 - empty.units - 10;
+      const assemble = (count: number) => assembleCopyPrompt({ ...base, stageWork: [{ position: "frame", fields: { notes: "x".repeat(count) } }] });
+      fill -= assemble(fill).units - (64_000 - 10);
+      const probe = assemble(fill);
       expect(probe.kind).toBe("ok");
       if (probe.kind !== "ok") return;
       expect(probe.units).toBeLessThanOrEqual(64_000);
       expect(probe.units).toBeGreaterThan(63_000);
-      const over = assembleCopyPrompt({ ...base, stageWork: [{ position: "frame", fields: { notes: "x".repeat(fill + 20) } }] });
+      const over = assemble(fill + 20);
       expect(over.kind).toBe("over_cap");
    });
 

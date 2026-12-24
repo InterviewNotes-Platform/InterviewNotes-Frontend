@@ -2,6 +2,7 @@ import type { ComponentProps } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AttemptDetailOut } from "@/lib/practice-workspace/types";
+import { assembleCopyPrompt } from "@/lib/practice/pasteback/assemblePrompt";
 import type { PastebackShowcase } from "./PastebackShowcase";
 
 type ShowcaseProps = ComponentProps<typeof PastebackShowcase>;
@@ -113,5 +114,83 @@ describe("the paste-back card loader failure states (contract §2.2)", () => {
          await Promise.resolve();
       });
       expect(lastShowcaseProps?.assemble.diagramBoundaries).toEqual([{ id: "b1", type: "trust_boundary", label: "Edge" }]);
+   });
+})
+
+const at = "2026-12-24T00:00:00Z";
+const ev = (seq: number, kind: string, text: string, extra = {}) => ({ event_id: `e${seq}`, seq, position: "design", kind, text, created_at: at, interviewer: null, check: null, ...extra });
+
+function aiClient(events: unknown[], graph?: unknown) {
+   practiceState.client = {
+      capability: vi.fn(() => ok({ plan: "free" })),
+      getDiagram: vi.fn(() => ok({ graph: graph ?? { nodes: [{ id: "n1", type: "database", subtype: "vector", label: "Vec", explanation: "x" }, { id: "n2", type: "service", subtype: null, label: "API", explanation: "y" }], edges: [{ id: "e1", from: "n2", to: "n1", kind: "async", tag: "top-k", explanation: "" }], boundaries: [] } })),
+      getTranscript: vi.fn(() => ok({ events, pending: [] })),
+   };
+}
+
+async function assembledPrompt(events: unknown[], over: Partial<AttemptDetailOut> = {}, graph?: unknown): Promise<string> {
+   aiClient(events, graph);
+   render(<PastebackCardLoader detail={detail({ mode: "ai", ...over })} />);
+   await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+   });
+   if (!lastShowcaseProps) throw new Error("showcase did not mount");
+   const result = assembleCopyPrompt({ ...lastShowcaseProps.assemble, category: "system_design", freeLessons: [] });
+   if (result.kind !== "ok") throw new Error("over cap");
+   return result.prompt;
+}
+
+describe("the paste-back copy-prompt contract fidelity", () => {
+   beforeEach(() => {
+      vi.stubEnv("NEXT_PUBLIC_PRACTICE_PASTEBACK_ENABLED", "true");
+      lastShowcaseProps = null;
+      practiceState.owner = "user-a";
+   });
+
+   it("carries the node subtype and the edge kind and learner label", async () => {
+      const prompt = await assembledPrompt([]);
+      expect(prompt).toContain("database (vector): Vec");
+      expect(prompt).toContain("API -> Vec (async): top-k");
+   });
+
+   it("marks an empty edge explanation [empty], as for nodes", async () => {
+      const prompt = await assembledPrompt([]);
+      const edges = prompt.split("Diagram edges\n")[1].split("\n\nDiagram boundaries")[0];
+      expect(edges).toContain("[empty]");
+   });
+
+   it("carries the stage-check questions the interviewer asked, not just the summary", async () => {
+      const prompt = await assembledPrompt([ev(1, "stage_check", "SUM", { check: { summary: "SUM", questions: [{ text: "CHECKQ?" }] } })]);
+      expect(prompt).toContain("Stage check: SUM");
+      expect(prompt).toContain("CHECKQ?");
+   });
+
+   it("shows a posed follow-up once, never doubled across the interviewer turn and the posed record", async () => {
+      const prompt = await assembledPrompt([ev(1, "interviewer", "FQ?", { interviewer: { move: "pose_followup", message: "FQ?" } }), ev(2, "followup_posed", "FQ?")]);
+      expect(prompt.split("FQ?").length - 1).toBe(1);
+      expect(prompt).toContain("Follow-up question: FQ?");
+   });
+
+   it("orders events on the real attempt sequence across history and transcript", async () => {
+      const prompt = await assembledPrompt([ev(1, "learner", "EARLIER")], {
+         history: [{ event_id: "h5", seq: 5, position: "design", kind: "self_question", text: "LATER", created_at: at }],
+      } as never);
+      expect(prompt.indexOf("EARLIER")).toBeLessThan(prompt.indexOf("LATER"));
+   });
+
+   it("pages the transcript at the maximum page size until a short page returns", async () => {
+      const page1 = Array.from({ length: 200 }, (_, index) => ev(index + 1, "learner", `turn ${index + 1}`));
+      const page2 = [ev(201, "learner", "turn 201")];
+      aiClient([]);
+      practiceState.client!.getTranscript = vi.fn((_id: string, params: { afterSeq?: number; limit?: number }) => ok({ events: params.afterSeq ? page2 : page1, pending: [] }));
+      render(<PastebackCardLoader detail={detail({ mode: "ai" })} />);
+      await act(async () => {
+         await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      const calls = practiceState.client!.getTranscript!.mock.calls;
+      expect(calls[0][1]).toEqual({ afterSeq: undefined, limit: 200 });
+      expect(calls[1][1]).toEqual({ afterSeq: 200, limit: 200 });
+      if (!lastShowcaseProps) throw new Error("showcase did not mount");
+      expect(lastShowcaseProps.assemble.interviewEvents).toHaveLength(201);
    });
 });

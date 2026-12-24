@@ -13,6 +13,7 @@
  * explanation is exactly `[empty]`.
  */
 
+import { stageFields, withSavedFields, type MlSubsection } from "@/lib/practice-workspace/stages";
 import type { Position, Seniority } from "@/lib/practice-workspace/types";
 
 export const COPY_PROMPT_VERSION = "interviewnotes.system-design.copy-prompt.v2";
@@ -46,6 +47,7 @@ export interface AssembleInterviewEvent {
 export interface AssembleDiagramNode {
    id: string;
    type: string;
+   subtype?: string | null;
    label?: string;
    explanation?: string;
 }
@@ -54,6 +56,7 @@ export interface AssembleDiagramEdge {
    id: string;
    from: string;
    to: string;
+   kind?: string;
    label?: string;
    explanation?: string;
 }
@@ -81,6 +84,8 @@ export interface AssembleInput {
    diagramBoundaries: readonly AssembleDiagramBoundary[];
    /** The reviewed platform-owned free-Lesson allowlist; empty when none has been reviewed. */
    freeLessons: readonly FreeLessonRef[];
+   /** The Problem's authored ML sub-sections when the caller knows them, exactly as the review page is told them; the frozen detail may not carry them. */
+   mlSubsections?: readonly MlSubsection[];
 }
 
 export type AssembleResult = { kind: "ok"; prompt: string; units: number } | { kind: "over_cap"; units: number };
@@ -139,13 +144,18 @@ function problemContext(input: AssembleInput): string {
 function stageWork(input: AssembleInput): string {
    const spine = CANONICAL_STAGES[input.category];
    const byPosition = new Map(input.stageWork.map((work) => [work.position, work]));
+   const mlSubsections = input.mlSubsections ?? [];
    const sections = spine.map((position, index) => {
       const work = byPosition.get(position);
       const entries = Object.entries(work?.fields ?? {})
          .filter(([, value]) => value.trim() !== "")
          .sort(([a], [b]) => byUtf16(a, b));
       if (entries.length === 0) return `Stage ${index + 1} (${position}):\n[empty]`;
-      const body = entries.map(([key, value]) => `${key}:\n${value.trim() === "" ? "[empty]" : value}`).join("\n\n");
+      // Contract §2.2: a field is introduced by the learner-visible label the review page uses —
+      // `stageFields` for the position's own fields plus `withSavedFields` for saved keys no longer
+      // shown, which the neutral label covers so a withheld sub-prompt is never named — else its key.
+      const labels = new Map(withSavedFields(stageFields(position, mlSubsections), work?.fields ?? {}).map((field) => [field.key, field.label]));
+      const body = entries.map(([key, value]) => `${labels.get(key) ?? key}:\n${value.trim() === "" ? "[empty]" : value}`).join("\n\n");
       return `Stage ${index + 1} (${position}):\n${body}`;
    });
    return sections.join("\n\n");
@@ -183,7 +193,8 @@ function diagramNodes(input: AssembleInput): string {
    return nodes
       .map((node) => {
          const explanation = node.explanation?.trim() ?? "";
-         return `${node.type}: ${nodeDisplayName(node.id, node.label, counts)}\n${explanation === "" ? "[empty]" : explanation}`;
+         const subtype = node.subtype?.trim() ?? "";
+         return `${node.type}${subtype === "" ? "" : ` (${subtype})`}: ${nodeDisplayName(node.id, node.label, counts)}\n${explanation === "" ? "[empty]" : explanation}`;
       })
       .join("\n\n");
 }
@@ -200,9 +211,10 @@ function diagramEdges(input: AssembleInput): string {
    return edges
       .map((edge) => {
          const label = edge.label?.trim() ?? "";
+         const kind = edge.kind?.trim() ?? "";
          const explanation = edge.explanation?.trim() ?? "";
-         const head = `${nameOf(edge.from)} -> ${nameOf(edge.to)}${label === "" ? "" : `: ${label}`}`;
-         return explanation === "" ? head : `${head}\n${explanation}`;
+         const head = `${nameOf(edge.from)} -> ${nameOf(edge.to)}${kind === "" ? "" : ` (${kind})`}${label === "" ? "" : `: ${label}`}`;
+         return `${head}\n${explanation === "" ? "[empty]" : explanation}`;
       })
       .join("\n\n");
 }
@@ -263,5 +275,6 @@ export const SHARING_DISCLOSURE_ITEMS: readonly string[] = [
    "Interview text already revealed to you in this attempt",
    "Your diagram's node, edge and boundary details",
    "The stage-number list",
-   "The titles of the free Lessons in this list",
+   "The codes and titles of the free Lessons in this list",
+   "The fixed evaluation instructions at the top of the prompt",
 ];

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { IDBFactory } from "fake-indexeddb";
@@ -31,8 +32,16 @@ function props(overrides: Partial<PastebackShowcaseProps> = {}): PastebackShowca
       diagramBoundaries: [],
       },
       lessons: [{ code: "L-CACHING", title: "Caching basics", href: "/lessons/caching" }],
+      paste: "",
+      onPasteChange: () => {},
       ...overrides,
    };
+}
+
+function Stateful(p: PastebackShowcaseProps) {
+   // The draft is controlled in the component: tests exercise it through the same harness shape the loader uses.
+   const [paste, setPaste] = useState(p.paste);
+   return <PastebackShowcase {...p} paste={paste} onPasteChange={setPaste} />;
 }
 
 function storedRecord(overrides: Partial<PastebackStorageRecord> = {}): PastebackStorageRecord {
@@ -53,7 +62,7 @@ function storedRecord(overrides: Partial<PastebackStorageRecord> = {}): Pastebac
 }
 
 async function renderReady(p: PastebackShowcaseProps) {
-   const { container } = render(<PastebackShowcase {...p} />);
+   const { container } = render(<Stateful {...p} />);
    // Readiness is asynchronous (catalog re-verification, storage): the component renders nothing while loading,
    // so the state to wait on is any content at all — never a fixed clock slice, which machine load decides.
    await waitFor(() => expect(container.innerHTML).not.toBe(""));
@@ -67,9 +76,24 @@ describe("PastebackShowcase", () => {
       accessAnswers.set("L-CACHING", "free");
    });
 
+   it("offers no copy control anywhere while a submitted-work load has failed (contract §2.2)", async () => {
+      await renderReady(props({ copyBlocker: { onRetry: () => {} } }));
+      expect(screen.queryByText("Copy the review prompt")).toBeNull();
+      expect(screen.queryByText("Preview the full prompt")).toBeNull();
+      expect(screen.getByRole("button", { name: "Try loading it again" })).toBeTruthy();
+      // The character count is part of the copying surface and is hidden with it.
+      expect(screen.queryByText(/\/s*\/\s*64,000 characters/)).toBeNull();
+   });
+
+   it("the sharing disclosure names the evaluation instructions and the Lesson codes and titles", async () => {
+      const { SHARING_DISCLOSURE_ITEMS } = await import("@/lib/practice/pasteback/assemblePrompt");
+      expect(SHARING_DISCLOSURE_ITEMS.join(" ")).toMatch(/instruction/i);
+      expect(SHARING_DISCLOSURE_ITEMS.join(" ")).toMatch(/codes and titles/i);
+   });
+
    it("renders nothing when the flag is off", async () => {
       vi.stubEnv("NEXT_PUBLIC_PRACTICE_PASTEBACK_ENABLED", "");
-      const { container } = render(<PastebackShowcase {...props()} />);
+      const { container } = render(<Stateful {...props()} />);
       await act(async () => {
          await new Promise((resolve) => setTimeout(resolve, 10));
       });

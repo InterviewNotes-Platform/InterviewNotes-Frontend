@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { pastebackEnabled } from "@/lib/practice/pasteback/pastebackEnabled";
 import type { AssembleInput } from "@/lib/practice/pasteback/assemblePrompt";
+import type { TranscriptEventOut } from "@/lib/practice-workspace/types";
 import type { AttemptDetailOut, Position, PromptCalloutBlock, PromptMarkdownBlock } from "@/lib/practice-workspace/types";
 import type { PastebackLessonLink } from "./PastebackShowcase";
 import { PastebackShowcase } from "./PastebackShowcase";
@@ -63,8 +64,8 @@ function flattenBlocks(blocks: (PromptMarkdownBlock | PromptCalloutBlock)[]): st
 }
 
 interface GraphSnapshot {
-   nodes: { id: string; type: string; label?: string; explanation?: string }[];
-   edges: { id: string; from: string; to: string; explanation?: string }[];
+   nodes: { id: string; type: string; subtype?: string | null; label?: string; explanation?: string }[];
+   edges: { id: string; from: string; to: string; kind?: string; label?: string; explanation?: string }[];
    boundaries: { id: string; type: string; label?: string }[];
 }
 
@@ -76,7 +77,7 @@ const EVENT_PREFIX: Record<string, string> = {
    followup_posed: "Follow-up question: ",
 };
 
-function assembleInput(detail: AttemptDetailOut, graph: GraphSnapshot | null, transcriptEvents: { seq: number; kind: string; text: string }[]): Omit<AssembleInput, "freeLessons" | "category"> {
+function assembleInput(detail: AttemptDetailOut, graph: GraphSnapshot | null, transcriptEvents: readonly TranscriptEventOut[]): Omit<AssembleInput, "freeLessons" | "category"> {
    const history = detail.history ?? [];
    const assumptions = history.filter((event) => event.kind === "assumption_declared").map((event) => event.text);
    const interviewEvents: { seq: number; text: string }[] = [];
@@ -95,13 +96,29 @@ function assembleInput(detail: AttemptDetailOut, graph: GraphSnapshot | null, tr
       }
    }
    for (const event of transcriptEvents) {
+      // A posed follow-up is stored twice server-side: as the interviewer turn that posed it and as
+      // the followup record. The `Follow-up question:` record is the canonical one (contract §2.1).
+      if (event.kind === "interviewer" && event.interviewer?.move === "pose_followup") continue;
       const prefix = EVENT_PREFIX[event.kind];
-      if (prefix && event.text.trim() !== "") interviewEvents.push({ seq: 1_000_000 + event.seq, text: `${prefix}${event.text}` });
+      if (!prefix) continue;
+      if (event.text.trim() === "" && event.kind !== "stage_check") continue;
+      // A stage check is its summary plus the questions the interviewer actually asked (contract §2.1
+      // item 3), exactly as the interviewer panel presents them.
+      const lines = event.text.trim() === "" ? [] : [`${prefix}${event.text}`];
+      if (event.kind === "stage_check") {
+         if (lines.length === 0) lines.push(prefix.trimEnd());
+         for (const question of event.check?.questions ?? []) {
+            if (question.text.trim() !== "") lines.push(question.text);
+         }
+      }
+      // History and transcript share one attempt sequence: ordering is the real seq, not the source.
+      interviewEvents.push({ seq: event.seq, text: lines.join("\n") });
    }
    return {
       problemTitle: detail.challenge?.title ?? "Practice problem",
       targetSeniority: detail.target_seniority,
       promptText: detail.challenge ? flattenBlocks(detail.challenge.prompt) : [],
+      mlSubsections: detail.challenge?.stages?.find((stage) => stage.position === "ml_reasoning")?.subsections,
       stageWork: detail.stage_work.map((work) => ({ position: work.position, fields: work.fields })),
       assumptions,
       interviewEvents,
@@ -118,13 +135,24 @@ export function PastebackCardLoader({ detail, onGoToStage }: { detail: AttemptDe
    const enabled = pastebackEnabled();
    const [free, setFree] = useState(false);
    const [graph, setGraph] = useState<GraphSnapshot | null>(null);
-   const [transcript, setTranscript] = useState<{ seq: number; kind: string; text: string }[]>([]);
+   // The transcript events keep their `interviewer` and `check` payloads: the move decides
+   // deduplication against the posed-followup record, and the stage-check questions are the
+   // interviewer's own learner-visible text (contract §2.1 item 3).
+   const [transcript, setTranscript] = useState<TranscriptEventOut[]>([]);
    const [diagramState, setDiagramState] = useState<LoadState>("pending");
    // A non-AI attempt has no transcript to load: its state is ok from the first render, never
    // set synchronously inside an effect (the hooks lint forbids the cascading render).
    const noTranscript = detail.mode !== "ai" || !session.client.getTranscript;
    const [transcriptState, setTranscriptState] = useState<LoadState>(() => (noTranscript ? "ok" : "pending"));
    const [round, setRound] = useState(0);
+   // The pasted draft lives here, not in the card: a load retry remounts the card and would drop it.
+   // It resets only when the attempt itself changes, never on a retry round.
+   const [paste, setPaste] = useState("");
+   const [pasteAttempt, setPasteAttempt] = useState(detail.id);
+   if (pasteAttempt !== detail.id) {
+      setPasteAttempt(detail.id);
+      setPaste("");
+   }
 
    // A retry or a new attempt resets the loads. The reset happens during render — the documented
    // adjusting-state pattern — never synchronously inside the effect, which the hooks lint forbids.
@@ -147,8 +175,8 @@ export function PastebackCardLoader({ detail, onGoToStage }: { detail: AttemptDe
          if (!current || session.signal.aborted) return;
          if (result.status === "ok") {
             setGraph({
-               nodes: result.data.graph.nodes.map((node) => ({ id: node.id, type: node.type, label: node.label, explanation: node.explanation })),
-               edges: result.data.graph.edges.map((edge) => ({ id: edge.id, from: edge.from, to: edge.to, explanation: edge.explanation })),
+               nodes: result.data.graph.nodes.map((node) => ({ id: node.id, type: node.type, subtype: node.subtype, label: node.label, explanation: node.explanation })),
+               edges: result.data.graph.edges.map((edge) => ({ id: edge.id, from: edge.from, to: edge.to, kind: edge.kind, label: edge.tag, explanation: edge.explanation })),
                boundaries: result.data.graph.boundaries.map((boundary) => ({ id: boundary.id, type: boundary.type, label: boundary.label })),
             });
             setDiagramState("ok");
@@ -157,15 +185,28 @@ export function PastebackCardLoader({ detail, onGoToStage }: { detail: AttemptDe
          }
       });
       if (!noTranscript) {
-         session.client.getTranscript?.(detail.id, {}, { signal: session.signal }).then((result) => {
-            if (!current || session.signal.aborted) return;
-            if (result.status === "ok") {
-               setTranscript(result.data.events.map((event) => ({ seq: event.seq, kind: event.kind, text: event.text })));
-               setTranscriptState("ok");
-            } else {
-               setTranscriptState("failed");
+         // Page through the whole transcript at the server's maximum page size: the default page
+         // would silently cut a long attempt, and a cut transcript is a wrong prompt (§2.1 item 3).
+         const PAGE = 200;
+         void (async () => {
+            const events: TranscriptEventOut[] = [];
+            let afterSeq: number | undefined;
+            for (;;) {
+               const result = await session.client.getTranscript?.(detail.id, { afterSeq, limit: PAGE }, { signal: session.signal });
+               if (!current || session.signal.aborted) return;
+               if (!result || result.status !== "ok") {
+                  setTranscriptState("failed");
+                  return;
+               }
+               events.push(...result.data.events);
+               if (result.data.events.length < PAGE) break;
+               const last = result.data.events[result.data.events.length - 1];
+               if (last.seq === afterSeq) break;
+               afterSeq = last.seq;
             }
-         });
+            setTranscript(events);
+            setTranscriptState("ok");
+         })();
       }
       return () => {
          current = false;
@@ -178,5 +219,5 @@ export function PastebackCardLoader({ detail, onGoToStage }: { detail: AttemptDe
    // [none] would tell the chat the learner's work does not exist. A load that succeeds empty
    // serializes as [none] and stays copyable.
    const copyBlocker = diagramState === "failed" || transcriptState === "failed" ? { onRetry: () => setRound((value) => value + 1) } : null;
-   return <PastebackShowcase userId={session.owner} attemptId={detail.id} category={detail.category} assemble={assembleInput(detail, graph, transcript)} lessons={PASTEBACK_FREE_LESSONS} onGoToStage={onGoToStage} copyBlocker={copyBlocker} />;
+   return <PastebackShowcase userId={session.owner} attemptId={detail.id} category={detail.category} assemble={assembleInput(detail, graph, transcript)} lessons={PASTEBACK_FREE_LESSONS} onGoToStage={onGoToStage} copyBlocker={copyBlocker} paste={paste} onPasteChange={setPaste} />;
 }

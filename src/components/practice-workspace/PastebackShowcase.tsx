@@ -39,6 +39,9 @@ export interface PastebackShowcaseProps {
    /** Contract §2.2: when the diagram or transcript could not be loaded, copying is unavailable
        with an explanatory state and a retry — [none] would tell the chat the work does not exist. */
    copyBlocker?: { onRetry: () => void } | null;
+   /** The pasted-draft text, controlled by the caller so a load retry (which remounts this card) does not drop it. */
+   paste: string;
+   onPasteChange: (value: string) => void;
 }
 
 type View =
@@ -103,11 +106,11 @@ function GapText({ entry, category, onGoToStage }: { entry: string; category: "s
    );
 }
 
-export function PastebackShowcase({ userId, attemptId, category, assemble, lessons, onGoToStage, copyBlocker }: PastebackShowcaseProps) {
+export function PastebackShowcase({ userId, attemptId, category, assemble, lessons, onGoToStage, copyBlocker, paste, onPasteChange }: PastebackShowcaseProps) {
    const enabled = pastebackEnabled();
    const [view, setView] = useState<View>({ kind: "loading" });
    const [copy, setCopy] = useState<CopyState>({ kind: "idle" });
-   const [paste, setPaste] = useState("");
+   const setPaste = onPasteChange;
    const [pasteError, setPasteError] = useState<string | null>(null);
    const [busy, setBusy] = useState(false);
    const [confirming, setConfirming] = useState<"replace" | "remove" | null>(null);
@@ -177,6 +180,9 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
    }, [enabled, assemble, category, lessons]);
 
    const copyPrompt = useCallback(async () => {
+      // Contract §2.2: while any submitted-work load has failed, no path may copy — the prompt would
+      // carry [none] for work that exists. This refuses even if a caller renders a copy control anyway.
+      if (copyBlocker) return;
       if (!assembled || assembled.kind !== "ok") return;
       try {
          await navigator.clipboard.writeText(assembled.prompt);
@@ -187,7 +193,7 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
          setAnnounce("Copying was blocked. The full prompt is open and selected below.");
          requestAnimationFrame(() => promptRef.current?.select());
       }
-   }, [assembled]);
+   }, [assembled, copyBlocker]);
 
    const check = useMemo(() => (paste.trim() === "" ? null : formatCheck(paste)), [paste]);
 
@@ -300,6 +306,7 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                      </div>
                      <p className="m-0 mt-2 text-supporting text-foreground">You send this yourself, to a chat you choose. InterviewNotes doesn&apos;t send it anywhere. That chat&apos;s own terms decide what happens to it.</p>
                   </div>
+                  {!copyBlocker ? (
                   <details className="text-body">
                      <summary className="min-h-11 cursor-pointer content-center text-primary sm:min-h-0">Preview the full prompt</summary>
                      {assembled?.kind === "ok" ? (
@@ -313,7 +320,8 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                         </>
                      ) : null}
                   </details>
-                  {assembled?.kind === "ok" ? (
+                  ) : null}
+                  {assembled?.kind === "ok" && !copyBlocker ? (
                      <p className="m-0 text-supporting text-muted-foreground">
                         {assembled.units.toLocaleString()} / {PROMPT_CAP_UNITS.toLocaleString()} characters
                      </p>
