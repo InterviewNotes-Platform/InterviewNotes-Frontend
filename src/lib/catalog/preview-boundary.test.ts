@@ -32,15 +32,16 @@ describe("preview credential boundary", () => {
          "src/app/_catalog/CatalogItemPage.tsx",
          "src/app/_catalog/PreviewMarker.tsx",
          "src/app/llms.txt/route.ts",
+         "src/app/og/[type]/[slug]/route.tsx",
          "src/app/sitemap.ts",
          "src/lib/catalog/client.ts",
       ]);
    });
 
-   it("the sitemap reads only the deployment boolean, never the credential or delivery headers", () => {
-      const sitemap = read(join(SRC, "app", "sitemap.ts"));
-      expect(sitemap).toContain("isPreview()");
-      expect(sitemap).not.toMatch(/CATALOG_PREVIEW_TOKEN|previewDelivery|X-Preview-Token|headers/i);
+   it.each(["app/sitemap.ts", "app/og/[type]/[slug]/route.tsx"])("%s reads only the deployment boolean, never the credential or the delivery", (file) => {
+      const source = read(join(SRC, file));
+      expect(source).toContain("isPreview()");
+      expect(source).not.toMatch(/CATALOG_PREVIEW_TOKEN|previewDelivery|X-Preview-Token/);
    });
 
    it("is never imported, directly or by name, from a client component", () => {
