@@ -613,7 +613,8 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
 
    api.script("list_evaluations", (request) => {
       const record = find(request);
-      if (!record || !record.attempt.evaluation || record.attempt.evaluation.state !== "completed") return notFound();
+      // The saved generations outlive the current lifecycle state: a failed retry deletes none of them.
+      if (!record || !record.attempt.evaluation || !record.evaluationResult) return notFound();
       const latest = evaluationResult(record);
       const items = [
          { feedback_id: latest.feedback_id, generation: latest.generation, completeness: latest.completeness, rubric_version: latest.rubric_version, created_at: latest.created_at ?? stamp(), superseded: false },

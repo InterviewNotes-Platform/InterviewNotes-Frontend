@@ -1146,6 +1146,8 @@ describe("the final-evaluation wire additions (contract baseline §§6/7)", () =
       // Focus moves to the jump target — the sections are focusable for exactly this — and the way back
       // returns focus to the evidence control the jump started from.
       await waitFor(() => expect((document.activeElement as HTMLElement | null)?.id ?? "").toMatch(/^review-(stage-|diagram)/));
+      // The jump scroll must clear the sticky header, or the evidence start is hidden behind it.
+      expect(document.getElementById((document.activeElement as HTMLElement).id)?.className).toContain("scroll-mt-");
       const back = await screen.findByRole("button", { name: "Back to evaluation" });
       fireEvent.click(back);
       expect((document.activeElement as HTMLElement | null)?.id).toBe(buttons[0].id);
@@ -1230,5 +1232,18 @@ describe("the final-evaluation wire additions (contract baseline §§6/7)", () =
       expect(screen.queryByRole("button", { name: /Retry the dimensions/ })).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Back to the latest" }));
       await waitFor(() => expect(screen.queryByText(/Showing evaluation 1/)).not.toBeInTheDocument());
+   });
+
+   it("keeps the saved generations reachable when the evaluation ends failed", async () => {
+      const rig = await seedAi({ evaluation: "failed" });
+      const record = rig.store.records.get(rig.id)!;
+      record.attempt.status = "evaluation_failed";
+      record.attempt.evaluation = evaluation("failed");
+      rig.store.seedEvaluationResult(rig.id);
+      await renderAttempt(rig);
+      expect(await screen.findByText("Evaluation did not finish")).toBeInTheDocument();
+      // The failed generation closes no door: the saved ones still load and stay browsable.
+      fireEvent.click(await screen.findByText("Evaluation history"));
+      expect(await screen.findByText("Evaluation 1")).toBeInTheDocument();
    });
 });

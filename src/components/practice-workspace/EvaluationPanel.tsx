@@ -431,6 +431,7 @@ type HistoryState =
    | { kind: "idle" }
    | { kind: "loading" }
    | { kind: "ready"; items: EvaluationHistoryItemOut[] }
+   | { kind: "empty" }
    | { kind: "unavailable" };
 
 /** §7: the immutable generation list. Retry creates a new generation; nothing here edits or merges them. */
@@ -443,12 +444,12 @@ function EvaluationHistory({ attemptId, currentFeedbackId, viewing, onView }: { 
       void client.listEvaluations(attemptId, { signal }).then((result) => {
          if (signal.aborted) return;
          if (result.status === "ok" && result.data.items.length > 0) setState({ kind: "ready", items: result.data.items });
-         else if (result.status === "ok") setState({ kind: "idle" });
+         else if (result.status === "ok") setState({ kind: "empty" });
          else setState({ kind: "unavailable" });
       });
    }
 
-   if (state.kind === "unavailable") return null;
+   if (state.kind === "unavailable" || state.kind === "empty") return null;
    return (
       <details className="text-body" onToggle={(event) => {
          if ((event.target as HTMLDetailsElement).open && state.kind === "idle") load();
@@ -723,7 +724,7 @@ export function EvaluationPanel({ attemptId, initial, onChanged, onShowInAnswer 
                            onShowInAnswer={onShowInAnswer}
                         />
                      )}
-                     {evaluation.state === "completed" ? (
+                     {evaluation.state === "completed" || evaluation.state === "failed" ? (
                         <div className="mt-3 border-t border-border pt-3">
                            <EvaluationHistory attemptId={attemptId} currentFeedbackId={evaluation.feedback_id} viewing={viewingGeneration?.feedbackId ?? null} onView={viewGeneration} />
                         </div>
