@@ -11,7 +11,7 @@ import type { HomeRole } from "@/lib/catalog/roles";
 import { trackIdentityOfHref } from "@/lib/catalog/trackFamily";
 import { PREFETCH_PRIMARY } from "@/lib/primary-navigation";
 import { cn } from "@/lib/utils";
-import { CLOSING, FAQ, HERO, HERO_AREAS, HERO_TOPICS, KNOWLEDGE, PRICING, ROLES, STATS, STATS_DISCLOSURE, TRACKS } from "./home-copy";
+import { CLOSING, FAQ, HERO, HERO_AREAS, HERO_TOPICS, KNOWLEDGE, PRICING, ROLES, STATS, STATS_DISCLOSURE, TRACKS, tracksFaqAnswer } from "./home-copy";
 import { HeroMotion } from "./HeroMotion";
 import { HeroStage } from "./HeroStage";
 import { HOME_FONT_VARIABLES } from "./home-font";
@@ -434,13 +434,15 @@ function Pricing() {
 }
 
 /** Native `details`: Enter and Space work, the state is exposed, and every answer opens with JavaScript off. */
-function Faq() {
+function Faq({ tracks }: { tracks: HomeTracks }) {
+   const answer = tracksFaqAnswer(tracks.status === "ok" ? tracks.cards.map((card) => card.title) : []);
+   const items = FAQ.items.map((item, index) => (index === 0 ? { ...item, a: answer } : item));
    return (
       <section id="faq" aria-labelledby="home-faq-heading" className="scroll-mt-20 border-t border-border/50 py-20 md:py-28">
          <PageContainer>
             <SectionIntro id="home-faq-heading" label={FAQ.label} title={FAQ.heading} />
             <div className="home-reveal mx-auto flex max-w-2xl flex-col gap-3">
-               {FAQ.items.map(({ q, a }) => (
+               {items.map(({ q, a }) => (
                   <details key={q} className="group rounded-xl border border-border/60 bg-card px-5">
                      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-4 rounded-md py-3 text-left transition-micro -outline-offset-2 hover:text-primary focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
                         <h3 className="m-0 min-w-0 flex-1 text-body font-semibold text-balance">{q}</h3>
@@ -517,7 +519,7 @@ export function HomeContent({
             <Knowledge />
             <Testimonials />
             <Pricing />
-            <Faq />
+            <Faq tracks={tracks} />
             <Closing />
          </main>
          <Footer />

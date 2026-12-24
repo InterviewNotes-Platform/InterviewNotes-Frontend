@@ -127,6 +127,11 @@ describe("PastebackShowcase", () => {
       });
       expect(screen.getByText("clear decomposition")).toBeTruthy();
       for (const box of screen.getAllByRole("checkbox")) expect(box).toBeDisabled();
+      // The reason is stated in one line, and the rows no longer invite a click.
+      expect(screen.getByText(/You can’t tick steps while this browser isn’t saving reviews/)).toBeTruthy();
+      for (const box of screen.getAllByRole("checkbox")) {
+         expect(box.closest("label")?.className).not.toContain("cursor-pointer");
+      }
    });
 
    it("rejects a paste of the prompt itself", async () => {

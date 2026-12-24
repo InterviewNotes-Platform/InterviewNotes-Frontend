@@ -195,13 +195,23 @@ export const PRICING = {
    },
 };
 
+const BEHAVIORAL_LEVELS = "The Behavioral Track has a Lesson for each of four levels: SDE-1, SDE-2, SDE-3 and first-line engineering manager.";
+const TRACKS_QUESTION = "What interview types does InterviewNotes cover?";
+
+/** FAQ answer 1 from the catalog, so a newly published Track is named without a deploy; no completeness claim. */
+export function tracksFaqAnswer(titles: readonly string[]): string {
+   const named = titles.length ? `The published Tracks are ${new Intl.ListFormat("en-GB").format(titles)}.` : "The Tracks section lists what is published.";
+   const behavioral = titles.includes("Behavioral Interview Preparation") ? ` ${BEHAVIORAL_LEVELS}` : "";
+   return `${named}${behavioral} Each Track shows what is published.`;
+}
+
 export const FAQ = {
    label: "FAQ",
    heading: "Frequently Asked Questions",
    items: [
       {
-         q: "What interview types does InterviewNotes cover?",
-         a: "The published Tracks are GenAI System Design and Behavioral Interview Preparation. The Behavioral Track has a Lesson for each of four levels: SDE-1, SDE-2, SDE-3 and first-line engineering manager. Each Track shows what is published.",
+         q: TRACKS_QUESTION,
+         a: tracksFaqAnswer([]),
       },
       {
          q: "How is the content structured?",
