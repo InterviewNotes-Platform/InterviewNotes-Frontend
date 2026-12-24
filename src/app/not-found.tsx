@@ -4,7 +4,7 @@ import { ChevronRight } from "lucide-react";
 import { PageContainer, ReadingColumn } from "@/components/layout/PageContainer";
 import { Footer } from "@/components/layout/Footer";
 import { BottomTabBar } from "@/components/layout/BottomTabBar";
-import { NotFoundSearchButton, RequestedPath } from "@/components/not-found/NotFoundActions";
+import { NotFoundSearchButton, RequestedPath, SupportMailto } from "@/components/not-found/NotFoundActions";
 import { TRACKS_INDEX_HREF } from "@/lib/primary-navigation";
 
 export const metadata: Metadata = {
@@ -49,10 +49,7 @@ export default function NotFound() {
                   ))}
                </ul>
                <p className="m-0 mt-8 text-body text-muted-foreground">
-                  Followed a link on InterviewNotes to get here?{" "}
-                  <Link href="mailto:support@interviewnotes.io" className="inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-4">
-                     Tell us at support@interviewnotes.io
-                  </Link>
+                  Followed a link on InterviewNotes to get here? <SupportMailto />
                </p>
             </ReadingColumn>
          </PageContainer>

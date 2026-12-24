@@ -33,3 +33,16 @@ export function NotFoundSearchButton() {
       </button>
    );
 }
+
+/* The mailto lives inside this client component on purpose: the framework serializes the not-found
+   boundary into every document's payload as element props, and a production-origin address in those
+   props would be served by every preview deployment on every page. Assembled here, no prop carries it. */
+const SUPPORT_INBOX = "support@interviewnotes.io";
+
+export function SupportMailto() {
+   return (
+      <a href={`mailto:${SUPPORT_INBOX}`} className="inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-4">
+         Tell us at {SUPPORT_INBOX}
+      </a>
+   );
+}
