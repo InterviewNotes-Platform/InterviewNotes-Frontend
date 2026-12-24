@@ -139,9 +139,19 @@ export const DISCLOSURE_SLOTS = {
 /** Where the Lifetime allowance notice links: the Lifetime terms' "AI usage allowances" section. */
 export const LIFETIME_AI_ALLOWANCES_HREF = "/legal/lifetime#ai-allowances";
 
-/** The Lifetime purchase path opens only while the allowance notice carries wording (design re-review). */
+/** Whether the allowance terms the notice links to are actually readable: the legal pages are enabled
+    and the Lifetime document is fully approved. Until both hold the notice shows its sentence without a
+    link — a dead link to a 404 is never rendered (design re-check). */
+export function lifetimeAllowanceTermsReadable(): boolean {
+   if (!legalPagesEnabled()) return false;
+   const document = legalDocument("lifetime");
+   return document !== null && legalDocumentComplete(document);
+}
+
+/** The Lifetime purchase path opens only while the allowance notice carries wording and the allowance
+    terms it rests on can actually be read — never before they exist (design re-check). */
 export function lifetimePurchaseOpen(): boolean {
-   return DISCLOSURE_SLOTS.pricing_lifetime_ai_limit.paragraphs.length > 0;
+   return DISCLOSURE_SLOTS.pricing_lifetime_ai_limit.paragraphs.length > 0 && lifetimeAllowanceTermsReadable();
 }
 
 export type DisclosureSlotKey = keyof typeof DISCLOSURE_SLOTS;

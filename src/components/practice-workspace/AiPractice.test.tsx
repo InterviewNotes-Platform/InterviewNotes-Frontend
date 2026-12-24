@@ -900,6 +900,31 @@ describe("submitting and the evaluation lifecycle", () => {
       expect(screen.queryByText(/score|grade|rating/i)).not.toBeInTheDocument();
    });
 
+   it("a nothing-assessable partial result shows one retry inside the body, and the panel header follows it", async () => {
+      const rig = await seedAi({ evaluation: "partial" });
+      const record = rig.store.records.get(rig.id)!;
+      record.attempt.status = "evaluated";
+      record.attempt.evaluation = evaluation("completed", true);
+      rig.store.seedEvaluationResult(rig.id);
+      // Every dimension unassessable: the whole-attempt nothing-assessable case reaches the panel as completed + partial.
+      for (const dimension of record.evaluationResult!.dimensions) {
+         dimension.status = "unassessable";
+         dimension.level = null;
+      }
+      await renderAttempt(rig);
+      expect(await screen.findByText("We couldn’t assess this attempt")).toBeInTheDocument();
+      // The header follows the body: no "complete", no partial sentence (design re-check).
+      expect(screen.getByText("Evaluation finished")).toBeInTheDocument();
+      expect(screen.queryByText("Evaluation complete")).not.toBeInTheDocument();
+      expect(screen.queryByText(/part of it could not be completed/)).not.toBeInTheDocument();
+      // Exactly one retry — the result body's; the panel-level row stays out of this state.
+      expect(screen.queryByRole("button", { name: /Retry the dimensions that couldn't be assessed/ })).not.toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: /Retry the evaluation/ })).toHaveLength(1);
+      // And it still works.
+      fireEvent.click(screen.getByRole("button", { name: /Retry the evaluation/ }));
+      expect(await screen.findByText("Evaluating your submission")).toBeInTheDocument();
+   });
+
    it("presents the approved result anatomy: source label, counts, level track and glyph signals", async () => {
       const rig = await seedAi();
       const record = rig.store.records.get(rig.id)!;
