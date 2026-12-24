@@ -76,27 +76,6 @@ export const LEGAL_DOCUMENTS: readonly LegalDocument[] = [
       ]),
    },
    {
-      id: "ai-data-use",
-      title: "AI Use and Third-Party AI Data Sharing",
-      version: null,
-      effectiveDate: null,
-      sections: slots([
-         ["providers", "AI providers"],
-         ["what-is-shared", "What is shared"],
-         ["external-chat", "Your own external AI chats"],
-      ]),
-   },
-   {
-      id: "cookies",
-      title: "Cookies and Browser Storage",
-      version: null,
-      effectiveDate: null,
-      sections: slots([
-         ["what-is-stored", "What is stored in your browser"],
-         ["control", "Your control over browser storage"],
-      ]),
-   },
-   {
       id: "account-data",
       title: "Account Export and Deletion",
       version: null,
@@ -146,7 +125,24 @@ export const DISCLOSURE_SLOTS = {
    checkout_purchase_consent: { key: "checkout_purchase_consent", paragraphs: [] as readonly string[] },
    account_billing_cancellation: { key: "account_billing_cancellation", paragraphs: [] as readonly string[] },
    account_data_controls: { key: "account_data_controls", paragraphs: [] as readonly string[] },
+   /* The Lifetime AI-allowance notice (owner decision 24 December: Lifetime pricing requires a visible
+      explanation of its finite AI allowance; do not invent the quantity). The line below is the design
+      re-review's dictated content — no number, no "unlimited" — standing in until the central legal
+      draft's lifetime#ai-allowances wording lands, at which point this constant is replaced, not edited
+      in spirit. While it is empty nothing renders AND the Lifetime purchase path stays closed. */
+   pricing_lifetime_ai_limit: {
+      key: "pricing_lifetime_ai_limit",
+      paragraphs: ["Lifetime covers learning content permanently. AI features have a finite allowance."] as readonly string[],
+   },
 } as const;
+
+/** Where the Lifetime allowance notice links: the Lifetime terms' "AI usage allowances" section. */
+export const LIFETIME_AI_ALLOWANCES_HREF = "/legal/lifetime#ai-allowances";
+
+/** The Lifetime purchase path opens only while the allowance notice carries wording (design re-review). */
+export function lifetimePurchaseOpen(): boolean {
+   return DISCLOSURE_SLOTS.pricing_lifetime_ai_limit.paragraphs.length > 0;
+}
 
 export type DisclosureSlotKey = keyof typeof DISCLOSURE_SLOTS;
 

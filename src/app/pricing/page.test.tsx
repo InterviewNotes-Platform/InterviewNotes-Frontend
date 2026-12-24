@@ -20,7 +20,8 @@ describe("/pricing", () => {
       expect(plans.map((li) => li.textContent)).toEqual([
          "Annual$50USD per yearRenews automatically every year.Access lasts to the end of the period you have paid for.",
          "3-year$100USD, one paymentOne-time payment. It does not renew.Access lasts 36 months.",
-         "Lifetime$150USD, one paymentOne-time payment. It does not renew.Permanent access.",
+         // The owner-decided AI-allowance notice sits directly under "Permanent access." (no number, never "unlimited").
+         "Lifetime$150USD, one paymentOne-time payment. It does not renew.Permanent access.Lifetime covers learning content permanently. AI features have a finite allowance. AI usage allowances",
       ]);
       expect(PLANS.map((p) => p.amount)).toEqual(["$50", "$100", "$150"]);
    });
@@ -32,7 +33,8 @@ describe("/pricing", () => {
       const main = screen.getByRole("main");
       expect(within(main).queryAllByRole("button")).toEqual([]);
       expect(main.querySelector("form, input, select, textarea")).toBeNull();
-      expect(within(main).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/tracks"]);
+      // The allowance notice links to the Lifetime terms' AI-allowances section from the card and the renewal paragraph.
+      expect(within(main).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/legal/lifetime#ai-allowances", "/tracks", "/legal/lifetime#ai-allowances"]);
       expect(main.querySelector('[data-purchase-entry="off"]')).not.toBeNull();
    });
 
@@ -48,7 +50,14 @@ describe("/pricing", () => {
          "Buy Lifetime, $150 USD, one payment",
       ]);
       expect(main.querySelector("form")).toBeNull();
-      expect(within(main).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/tracks"]);
+      expect(within(main).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/legal/lifetime#ai-allowances", "/tracks", "/legal/lifetime#ai-allowances"]);
+   });
+
+   it("with purchase on and the allowance notice present, the Lifetime buy action is not disabled", () => {
+      vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
+      render(<PricingPage />);
+      const lifetime = screen.getAllByRole("button", { name: /Buy Lifetime/ })[0];
+      expect(lifetime).not.toHaveAttribute("aria-disabled", "true");
    });
 
    it("treats only the exact string true as on", () => {

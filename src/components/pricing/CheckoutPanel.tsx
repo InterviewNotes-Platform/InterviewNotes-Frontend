@@ -10,7 +10,7 @@ import { useBillingClient } from "@/lib/billing/useBillingClient";
 import { PLANS } from "@/lib/pricing";
 import { TRACKS_ENTRY } from "@/lib/primary-navigation";
 import { LegalDisclosureSlot } from "@/components/legal/LegalDisclosureSlot";
-import { DISCLOSURE_SLOTS } from "@/lib/legal/legalDocuments";
+import { DISCLOSURE_SLOTS, lifetimePurchaseOpen } from "@/lib/legal/legalDocuments";
 
 type View =
    | { kind: "idle" }
@@ -101,14 +101,18 @@ export function CheckoutPanel({ apiUrl, client: injected, navigate = defaultNavi
                const renewalDescribed = plan.key === "annual" && DISCLOSURE_SLOTS.checkout_annual_renewal.paragraphs.length > 0;
                const consentDescribed = DISCLOSURE_SLOTS.checkout_purchase_consent.paragraphs.length > 0;
                const describedBy = [...(renewalDescribed ? ["legal-disclosure-checkout_annual_renewal"] : []), ...(consentDescribed ? ["legal-disclosure-checkout_purchase_consent"] : [])];
+               // The Lifetime purchase path stays closed while its AI-allowance notice carries no wording
+               // (design re-review): the control is disabled exactly as the other purchase locks.
+               const lifetimeClosed = plan.key === "lifetime" && !lifetimePurchaseOpen();
+               const planLocked = locked || (plan.key === "annual" && annualRunning) || lifetimeClosed;
                return (
                   <li key={plan.key}>
                      {plan.key === "annual" ? <LegalDisclosureSlot slot="checkout_annual_renewal" /> : null}
                      <Button
                         type="button"
-                        aria-disabled={locked || (plan.key === "annual" && annualRunning)}
+                        aria-disabled={planLocked}
                         aria-describedby={describedBy.length > 0 ? describedBy.join(" ") : undefined}
-                        onClick={() => (locked || (plan.key === "annual" && annualRunning) ? undefined : void start(plan.key))}
+                        onClick={() => (planLocked ? undefined : void start(plan.key))}
                         className="min-h-11 w-full whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                      >
                         Buy {plan.name}, {plan.amount} {plan.unit}

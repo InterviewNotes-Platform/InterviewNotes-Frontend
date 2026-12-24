@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { LegalDocumentPage } from "@/components/legal/LegalDocumentPage";
 import { LEGAL_DOCUMENTS, legalDocument, legalDocumentComplete, legalPagesEnabled } from "@/lib/legal/legalDocuments";
 
@@ -21,8 +21,12 @@ export async function generateMetadata({ params }: { params: Promise<{ document:
 }
 
 export default async function LegalPage({ params }: { params: Promise<{ document: string }> }) {
-   if (!legalPagesEnabled()) notFound();
    const { document: id } = await params;
+   /* Privacy & AI Use is the one disclosure source (owner decision): the retired ai-data-use and cookies
+      documents live on as its named subsections, so their routes point at those anchors. */
+   if (id === "ai-data-use") redirect("/privacy#ai-processing");
+   if (id === "cookies") redirect("/privacy#cookies-and-browser-storage");
+   if (!legalPagesEnabled()) notFound();
    const document = legalDocument(id);
    // 404 until every section is approved (design review): a partial or unversioned policy never renders.
    if (!document || !legalDocumentComplete(document)) notFound();

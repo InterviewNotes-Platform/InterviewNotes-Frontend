@@ -81,7 +81,7 @@ export default function HowAiWorksPage() {
                         </li>,
                         ...(step.n < 3
                            ? [
-                                <li key={`${step.n}-divider`} aria-hidden="true" className="mx-4 hidden w-px self-stretch border-l border-dashed border-border md:mx-0 md:block md:w-auto md:border-l-0 md:border-t md:border-dashed md:border-border md:self-center" />,
+                                <li key={`${step.n}-divider`} aria-hidden="true" className="mx-4 hidden w-px self-stretch border-l border-dashed border-border md:mx-2 md:block md:h-px md:w-10 md:border-l-0 md:border-t md:border-dashed md:border-border md:self-center" />,
                              ]
                            : []),
                      ])}

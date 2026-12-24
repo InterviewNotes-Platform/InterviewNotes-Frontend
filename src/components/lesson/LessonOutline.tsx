@@ -103,7 +103,7 @@ export function LessonOutline({ entries, previous, next, title = "In this lesson
          {entries.map((entry) => (
             <li key={entry.id} className={entry.level === 3 ? "pl-8" : undefined}>
                {entry.note ? (
-                  <span className={cn("lesson-outline-link flex items-baseline gap-3 py-1.5 text-muted-foreground", touch && "min-h-11 items-center")}>
+                  <span className={cn("lesson-outline-link flex items-baseline gap-3 py-1.5 text-muted-foreground max-lg:min-h-11 max-lg:items-center", touch && "min-h-11 items-center")}>
                      {entry.level === 2 ? <span className="lesson-numeral w-6 shrink-0 text-right">{numbers.get(entry.id)}</span> : null}
                      <span className="min-w-0">
                         {entry.text} <em className="lesson-outline-note">— {entry.note}</em>
@@ -113,7 +113,7 @@ export function LessonOutline({ entries, previous, next, title = "In this lesson
                   <a
                      {...jumpProps(entry.id, choose, after)}
                      aria-current={entry.id === active ? "location" : undefined}
-                     className={cn("lesson-outline-link flex items-baseline gap-3 py-1.5 text-foreground no-underline", touch && "min-h-11 items-center")}
+                     className={cn("lesson-outline-link flex items-baseline gap-3 py-1.5 text-foreground no-underline max-lg:min-h-11 max-lg:items-center", touch && "min-h-11 items-center")}
                   >
                      {entry.level === 2 ? <span className="lesson-numeral w-6 shrink-0 text-right">{numbers.get(entry.id)}</span> : null}
                      <span className="min-w-0">{entry.text}</span>

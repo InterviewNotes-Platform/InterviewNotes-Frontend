@@ -81,7 +81,10 @@ export function QuizPlayer({ slug, apiUrl, getAccessToken }: QuizPlayerProps) {
          return;
       }
       if (shell.status !== "ok") {
-         setPlay({ kind: "error", message: "We could not load the quiz. You can try again." });
+         /* Design re-review: the error card belongs only to a Lesson KNOWN to have a quiz. Until the
+            catalogue carries a has-quiz signal (open D1/D2 contract item), a failed shell load is
+            indistinguishable from absence — and absence is not an error state — so nothing renders. */
+         setPlay({ kind: "unavailable", message: "" });
          return;
       }
       let detail: QuizAttemptDetailOut | null = null;

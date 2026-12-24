@@ -171,8 +171,11 @@ function LevelCounts({ dimensions }: { dimensions: readonly EvaluationDimensionO
 }
 
 function DimensionCard({ dimension, defaultOpen }: { dimension: EvaluationDimensionOut; defaultOpen: boolean }) {
+   /* Ambiguous and unassessable dimensions open so their comment and open questions are visible (design
+      re-review): a collapsed card that showed only "Ambiguous" dropped the explanation the wire sends. */
+   const mustOpen = dimension.status !== "assessed";
    return (
-      <details open={defaultOpen} className="rounded-md border border-border bg-background p-3">
+      <details open={defaultOpen || mustOpen} className="rounded-md border border-border bg-background p-3">
          <summary className="min-h-11 cursor-pointer list-none content-center [&::-webkit-details-marker]:hidden">
             <div className="flex flex-wrap items-center justify-between gap-2">
                <h4 className="m-0 text-body font-semibold text-foreground">{dimensionName(dimension.dimension_id)}</h4>
@@ -234,10 +237,44 @@ function DimensionCard({ dimension, defaultOpen }: { dimension: EvaluationDimens
    );
 }
 
-function ResultBody({ result, completedAt }: { result: EvaluationResultOut; completedAt: string | null }) {
-   const completedLabel = completedAt
-      ? new Date(completedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })
-      : "date not recorded";
+function ResultBody({ result, completedAt, retry }: { result: EvaluationResultOut; completedAt: string | null; retry?: { label: string; busy: boolean; onRetry: () => void } }) {
+   const completedLabel = completedAt ? new Date(completedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : null;
+   // The whole-attempt nothing-assessable state (approved design): every dimension unassessable means the
+   // attempt gets the dedicated reassurance, the retry action and no counts at all — a row of zeros would
+   // read as a failing score, which this outcome is not. Whether it uses an allowance is a contract
+   // question still open with D1/D2, so the copy says nothing about allowances either way.
+   const nothingAssessable = result.dimensions.length > 0 && result.dimensions.every((dimension) => dimension.status === "unassessable");
+   if (nothingAssessable) {
+      return (
+         <div className="grid gap-4 border-t border-border pt-4" data-evaluation-nothing-assessable="">
+            <div>
+               <h3 className="m-0 text-body font-semibold text-foreground">We couldn&rsquo;t assess this attempt</h3>
+               <p className="m-0 mt-2 text-body text-foreground">Nothing was held against you.</p>
+               <p className="m-0 mt-1 text-supporting text-muted-foreground">The evaluation could not read enough of this attempt to assess any dimension. You can retry it.</p>
+            </div>
+            {retry ? (
+               <div>
+                  <Button type="button" className="min-h-11" disabled={retry.busy} onClick={retry.onRetry}>
+                     {retry.busy ? "Retrying…" : retry.label}
+                  </Button>
+               </div>
+            ) : null}
+            <details className="text-body">
+               <summary className="min-h-11 cursor-pointer content-center text-primary">Result details</summary>
+               <dl className="m-0 grid gap-2 pt-1 text-supporting">
+                  <div>
+                     <dt className="inline font-semibold text-muted-foreground">Feedback ID: </dt>
+                     <dd className="m-0 inline break-all">{result.feedback_id}</dd>
+                  </div>
+                  <div>
+                     <dt className="inline font-semibold text-muted-foreground">Evaluation version: </dt>
+                     <dd className="m-0 inline break-all">{result.rubric_version}</dd>
+                  </div>
+               </dl>
+            </details>
+         </div>
+      );
+   }
    // The first dimension not yet clearly shown opens by default (the design opens the first dimension
    // with a next step; per-step dimension attribution is not in the current wire, so this is the nearest honest rule).
    const firstOpen = result.dimensions.findIndex((dimension) => dimension.status !== "assessed" || dimension.level !== "clearly_shown");
@@ -250,7 +287,8 @@ function ResultBody({ result, completedAt }: { result: EvaluationResultOut; comp
                <LevelCounts dimensions={result.dimensions} />
             </div>
             <p className="m-0 mt-2 text-supporting text-muted-foreground">
-               {result.completeness === "partial" ? "Partial" : "Complete"} · {completedLabel}
+               {/* A missing completion time is simply omitted (design re-review), never printed as a placeholder. */}
+               {result.completeness === "partial" ? "Partial" : "Complete"}{completedLabel ? ` · ${completedLabel}` : ""}
             </p>
          </div>
          {result.overall.next_steps.length ? (
@@ -469,7 +507,19 @@ export function EvaluationPanel({ attemptId, initial, onChanged }: { attemptId: 
                      ) : null}
                   </div>
                ) : (
-                  <ResultBody result={resultState.data} completedAt={evaluation.state === "completed" ? evaluation.updated_at : null} />
+                  <ResultBody
+                     result={resultState.data}
+                     completedAt={evaluation.state === "completed" ? evaluation.updated_at : null}
+                     retry={
+                        evaluation.retry.allowed
+                           ? {
+                                label: `Retry the evaluation${evaluation.retry.remaining > 0 ? ` (${evaluation.retry.remaining} left)` : ""}`,
+                                busy: busy !== null,
+                                onRetry: () => void retryEvaluation(),
+                             }
+                           : undefined
+                     }
+                  />
                )}
             </div>
          ) : null}

@@ -12,20 +12,33 @@ describe("legal document registry", () => {
    it("covers the owner-enumerated documents exactly once each", () => {
       const ids = LEGAL_DOCUMENTS.map((document) => document.id);
       expect(new Set(ids).size).toBe(ids.length);
-      for (const required of ["terms", "refunds", "subscription", "ai-data-use", "cookies", "account-data", "support", "intellectual-property", "lifetime"]) {
+      for (const required of ["terms", "refunds", "subscription", "account-data", "support", "intellectual-property", "lifetime"]) {
          expect(ids).toContain(required);
       }
+      // Owner decision 24 December: Privacy & AI Use is the one disclosure source — the separate
+      // ai-data-use and cookies documents do not exist; /privacy carries those named subsections.
+      expect(ids).not.toContain("ai-data-use");
+      expect(ids).not.toContain("cookies");
    });
 
-   it("carries no policy wording anywhere: every slot is empty", () => {
+   it("carries no policy wording anywhere: every slot is empty but the owner-decided Lifetime allowance notice", () => {
       for (const document of LEGAL_DOCUMENTS) {
          for (const section of document.sections) {
             expect(section.paragraphs).toEqual([]);
          }
       }
-      for (const slot of Object.values(DISCLOSURE_SLOTS)) {
-         expect(slot.paragraphs).toEqual([]);
+      for (const [key, slot] of Object.entries(DISCLOSURE_SLOTS)) {
+         if (key === "pricing_lifetime_ai_limit") continue;
+         expect(slot.paragraphs, key).toEqual([]);
       }
+   });
+
+   it("pins the Lifetime allowance notice to the owner-decided shape: finite allowance, no number, never unlimited", () => {
+      const notice = DISCLOSURE_SLOTS.pricing_lifetime_ai_limit.paragraphs.join(" ");
+      expect(notice.length).toBeGreaterThan(0);
+      expect(notice).not.toMatch(/unlimited/i);
+      expect(notice).not.toMatch(/\d/);
+      expect(notice).toMatch(/finite allowance/i);
    });
 
    it("keeps section keys unique within a document", () => {
