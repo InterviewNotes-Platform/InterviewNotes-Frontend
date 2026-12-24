@@ -326,7 +326,7 @@ describe("/practice route", () => {
    });
 
    it("titles itself Practice", async () => {
-      expect(await practiceModule.generateMetadata()).toMatchObject({ title: "Practice | InterviewNotes" });
+      expect(await practiceModule.generateMetadata({ searchParams: Promise.resolve({}) })).toMatchObject({ title: "Practice | InterviewNotes" });
    });
 });
 

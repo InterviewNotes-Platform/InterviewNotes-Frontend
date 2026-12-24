@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
 const DESCRIPTION = "Interview-style Problems for ML and system design, filterable by topic, difficulty, level, Track and access.";
 
 /** A filtered or searched view repeats Problems listed elsewhere, so it is left out of search; a later page is its own page. */
-export async function generateMetadata({ searchParams }: Partial<PageProps> = {}): Promise<Metadata> {
+export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
    const params = Object.entries((await searchParams) ?? {}).filter(([, value]) => value !== undefined && value !== "");
    const title = "Practice | InterviewNotes";
    if (params.some(([name]) => name !== "cursor")) return withPreviewRobots({ title, description: DESCRIPTION, robots: { index: false, follow: true } });
