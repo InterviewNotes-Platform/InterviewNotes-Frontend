@@ -259,12 +259,19 @@ const isEvaluationReasoning = (value: unknown): value is EvaluationResultOut["di
    isEvaluationSignal(value.addresses_failure_or_operation) &&
    isEvaluationSignal(value.adapts_to_changed_constraint);
 
+/** The flat §6.4 locator exactly as the contract declares it: surface is required, every other field is
+    nullable (an event can have no stage; a diagram source can have no field). Null is absent — whether the
+    locator is complete enough to act on is a presentation decision, not a wire-validity one. */
 function isShowInAnswer(body: unknown): boolean {
    if (!isRec(body)) return false;
-   if (body.surface === "stage") return isStr(body.position) && isStr(body.field);
-   if (body.surface === "diagram") return isStr(body.element_kind) && isStr(body.element_id) && isStr(body.field);
-   if (body.surface === "conversation") return isStr(body.position) && isStr(body.event_id);
-   return false;
+   if (!oneOf(["stage", "diagram", "conversation"] as const)(body.surface)) return false;
+   return (
+      isNullable(isStr)(body.position) &&
+      isNullable(isStr)(body.field) &&
+      (body.element_kind === null || body.element_kind === undefined || oneOf(["node", "edge", "boundary"] as const)(body.element_kind)) &&
+      isNullable(isStr)(body.element_id) &&
+      isNullable(isStr)(body.event_id)
+   );
 }
 
 
@@ -281,8 +288,8 @@ const isEvaluationDimension = (value: unknown): value is EvaluationResultOut["di
    arrayOf(isEvaluationEvidence)(value.evidence) &&
    arrayOf(isStr)(value.open_questions) &&
    isStr(value.comment) &&
-   (value.display_label === undefined || isStr(value.display_label)) &&
-   (value.dimension === undefined || isStr(value.dimension));
+   (value.display_label === undefined || isNullable(isStr)(value.display_label)) &&
+   (value.dimension === undefined || isNullable(isStr)(value.dimension));
 
 function isEvaluationReference(body: unknown): boolean {
    return isRec(body) && isStr(body.content_id) && oneOf(["lesson", "knowledge", "problem"] as const)(body.type) && isStr(body.slug) && isStr(body.title) && oneOf(["free", "premium"] as const)(body.access);

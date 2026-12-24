@@ -94,8 +94,10 @@ export interface EvaluationReasoningOut {
 
 /** §6.4: where one already validated evidence source sits in the learner's own answer, server-derived.
     Missing or unmappable attribution is null; it never invalidates validated evidence. */
-/** M2: the server-derived locator for "Show in my answer" — one flat object, exactly as backend dev serves it:
-    the surface's own fields are populated and the other surfaces' fields are null. */
+/** M2: the server-derived locator for "Show in my answer" — one flat object, exactly as backend dev serves it.
+    Every field but surface is nullable in the contract (an event can have no stage; a diagram source can have
+    no field): null means that part of the location is unknown, and a locator missing what a jump needs renders
+    no control. */
 export interface ShowInAnswerLocator {
    surface: "stage" | "diagram" | "conversation";
    position: string | null;
@@ -123,10 +125,12 @@ export interface EvaluationDimensionOut {
    evidence: EvaluationEvidenceOut[];
    open_questions: string[];
    comment: string;
-   /** Additive §6.4: the pinned rubric unit's authored title; absent while an older backend revision is serving. */
-   display_label?: string;
-   /** Additive §6.4: the canonical dimension vocabulary value; presentation metadata, never a score. */
-   dimension?: string;
+   /** Additive §6.4: the pinned rubric unit's authored title; null when the pinned unit is missing,
+       absent while an older backend revision is serving. Null is absent. */
+   display_label?: string | null;
+   /** Additive §6.4: the canonical dimension vocabulary value; null when the pinned unit is missing.
+       Presentation metadata, never a score. Null is absent. */
+   dimension?: string | null;
 }
 
 export interface EvaluationOverallOut {

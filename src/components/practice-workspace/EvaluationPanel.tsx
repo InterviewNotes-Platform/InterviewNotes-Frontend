@@ -202,6 +202,16 @@ function ReferenceList({ label, intro, references }: { label: string; intro: str
    );
 }
 
+/** A jump control renders only when the locator carries what the jump uses: a stage jump scrolls to the
+    stage section, so it needs the position; a diagram jump scrolls to the diagram as a whole; conversation
+    locators have no review surface at all. Every locator field but surface is nullable in the contract, and
+    null is absent (design review). */
+function jumpable(locator: ShowInAnswerLocator): boolean {
+   if (locator.surface === "stage") return typeof locator.position === "string";
+   if (locator.surface === "diagram") return true;
+   return false;
+}
+
 function DimensionCard({ dimension, defaultOpen, onShowInAnswer }: { dimension: EvaluationDimensionOut; defaultOpen: boolean; onShowInAnswer?: (locator: ShowInAnswerLocator) => void }) {
    /* Ambiguous and unassessable dimensions open so their comment and open questions are visible (design
       re-review): a collapsed card that showed only "Ambiguous" dropped the explanation the wire sends. */
@@ -237,7 +247,7 @@ function DimensionCard({ dimension, defaultOpen, onShowInAnswer }: { dimension: 
                      <li key={`${item.source_id}:${index}`} className="list-none border-l-2 border-border pl-3">
                         <q className="whitespace-pre-wrap">{item.quote}</q>
                         <span className="block break-all text-supporting text-muted-foreground">{evidenceSourceLabel(item)}</span>
-                        {item.show_in_answer && onShowInAnswer && item.show_in_answer.surface !== "conversation" ? (
+                        {item.show_in_answer && onShowInAnswer && jumpable(item.show_in_answer) ? (
                            <button type="button" className="mt-1 inline-flex min-h-11 items-center text-supporting text-primary underline underline-offset-2" onClick={() => onShowInAnswer(item.show_in_answer!)}>
                               Show in my answer
                            </button>
@@ -253,7 +263,7 @@ function DimensionCard({ dimension, defaultOpen, onShowInAnswer }: { dimension: 
                            <li key={`${item.source_id}:${index + 3}`} className="list-none border-l-2 border-border pl-3">
                               <q className="whitespace-pre-wrap">{item.quote}</q>
                               <span className="block break-all text-supporting text-muted-foreground">{evidenceSourceLabel(item)}</span>
-                              {item.show_in_answer && onShowInAnswer && item.show_in_answer.surface !== "conversation" ? (
+                              {item.show_in_answer && onShowInAnswer && jumpable(item.show_in_answer) ? (
                                  <button type="button" className="mt-1 inline-flex min-h-11 items-center text-supporting text-primary underline underline-offset-2" onClick={() => onShowInAnswer(item.show_in_answer!)}>
                                     Show in my answer
                                  </button>
