@@ -86,6 +86,48 @@ describe("the response guards", () => {
       expect(isEvaluationResult({ ...result, something_new: true })).toBe(true);
    });
 
+   it("accepts the contract nullability: null dimension metadata and null locator fields", () => {
+      const reasoning = {
+         states_choice: "present",
+         links_to_requirement_or_assumption: "partial",
+         names_alternative: "absent",
+         states_trade_off_cost: "not_applicable",
+         addresses_failure_or_operation: "not_applicable",
+         adapts_to_changed_constraint: "not_applicable",
+      } as const;
+      const dimension = {
+         dimension_id: "rubric-framing",
+         status: "assessed",
+         level: "clearly_shown",
+         reasoning,
+         evidence: [{ source_id: "stage:frame/restate_task", quote: "Synthetic learner evidence", alias: null }],
+         open_questions: [],
+         comment: "Synthetic comment.",
+      } as const;
+      const result = {
+         feedback_id: "60000000-0000-4000-8000-000000000001",
+         generation: 1,
+         completeness: "complete",
+         rubric_version: "synthetic-rubric-v1",
+         dimensions: [dimension],
+         overall: { strengths: ["Synthetic strength."], next_steps: [] },
+      } as const;
+      // dimension and display_label are string-or-null in the manifest: null when the pinned unit is missing.
+      expect(isEvaluationResult({ ...result, dimensions: [{ ...dimension, dimension: null, display_label: null }] })).toBe(true);
+      expect(isEvaluationResult({ ...result, dimensions: [{ ...dimension, dimension: 3 }] })).toBe(false);
+      expect(isEvaluationResult({ ...result, dimensions: [{ ...dimension, display_label: 3 }] })).toBe(false);
+      // Every show_in_answer field but surface is nullable: an event can have no stage, a diagram source no field.
+      const locator = { surface: "conversation", position: null, field: null, element_kind: null, element_id: null, event_id: null };
+      const evidence = [{ source_id: "conversation:1", quote: "q", alias: null, show_in_answer: locator }];
+      expect(isEvaluationResult({ ...result, dimensions: [{ ...dimension, evidence }] })).toBe(true);
+      const wrongType = [{ source_id: "conversation:1", quote: "q", alias: null, show_in_answer: { ...locator, position: 3 } }];
+      expect(isEvaluationResult({ ...result, dimensions: [{ ...dimension, evidence: wrongType }] })).toBe(false);
+      const badKind = [{ source_id: "conversation:1", quote: "q", alias: null, show_in_answer: { ...locator, element_kind: "vertex" } }];
+      expect(isEvaluationResult({ ...result, dimensions: [{ ...dimension, evidence: badKind }] })).toBe(false);
+      const badSurface = [{ source_id: "conversation:1", quote: "q", alias: null, show_in_answer: { ...locator, surface: "worksheet" } }];
+      expect(isEvaluationResult({ ...result, dimensions: [{ ...dimension, evidence: badSurface }] })).toBe(false);
+   });
+
    it("accept an additive member the contract does not list", async () => {
       const { attempt } = await sample();
       expect(isAttempt({ ...attempt, something_new: true })).toBe(true);
