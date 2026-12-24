@@ -15,7 +15,7 @@ const TAB =
 const ROW = "flex min-h-12 w-full cursor-pointer items-center px-6 text-left text-body text-foreground hover:bg-muted";
 
 /** The signed-in Account tab: the header's account destinations, in a sheet from the bottom. */
-function AccountSheet({ email }: { email: string | undefined }) {
+function AccountSheet({ email, current }: { email: string | undefined; current?: boolean }) {
    const signOut = useSignOut();
    const [open, setOpen] = useState(false);
    const release = useRef<() => void>(undefined);
@@ -29,7 +29,7 @@ function AccountSheet({ email }: { email: string | undefined }) {
    return (
       <Sheet open={open} onOpenChange={change}>
          <SheetTrigger asChild>
-            <button type="button" className={TAB}>
+            <button type="button" className={TAB} aria-current={current ? "page" : undefined}>
                <UserRound aria-hidden="true" className="size-5" />
                Account
             </button>
@@ -42,6 +42,9 @@ function AccountSheet({ email }: { email: string | undefined }) {
             <div className="py-2">
                <Link href={TRACKS_INDEX_HREF} prefetch={false} onClick={() => change(false)} className={ROW}>
                   Tracks
+               </Link>
+               <Link href="/account" prefetch={false} onClick={() => change(false)} className={ROW}>
+                  Account
                </Link>
                <Link href="/account/billing" prefetch={false} onClick={() => change(false)} className={ROW}>
                   Billing
@@ -64,7 +67,7 @@ function AccountSheet({ email }: { email: string | undefined }) {
 
 /** The phone's section bar on the Track pages only (FE-3 §8.4). The header and its menu stay as they are.
     Pages outside the Tracks section pass current={null}: no tab is current where nothing is being browsed. */
-export function BottomTabBar({ current = "tracks" }: { current?: "tracks" | null }) {
+export function BottomTabBar({ current = "tracks" }: { current?: "tracks" | "account" | null }) {
    const { user, loading } = useAuth();
    return (
       <nav aria-label="Sections" data-bottom-tabs="" className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:hidden">
@@ -77,11 +80,11 @@ export function BottomTabBar({ current = "tracks" }: { current?: "tracks" | null
             Search
          </button>
          {user ? (
-            <AccountSheet email={user.email} />
+            <AccountSheet email={user.email} current={current === "account"} />
          ) : loading ? (
             <span aria-hidden="true" className={TAB} />
          ) : (
-            <Link href="/login" prefetch={false} className={TAB}>
+            <Link href="/login" prefetch={false} className={TAB} aria-current={current === "account" ? "page" : undefined}>
                <UserRound aria-hidden="true" className="size-5" />
                Account
             </Link>

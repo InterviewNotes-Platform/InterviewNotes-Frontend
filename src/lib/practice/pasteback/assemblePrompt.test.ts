@@ -20,6 +20,7 @@ const base: AssembleInput = {
       { id: "n1", type: "database", label: "Store" },
    ],
    diagramEdges: [{ id: "e1", from: "n2", to: "n1", explanation: "writes through" }],
+   diagramBoundaries: [{ id: "b1", type: "trust_boundary", label: "Edge of our network" }],
    freeLessons: [
       { code: "L-CONSISTENCY", title: "Consistency trade-offs" },
       { code: "L-CACHING", title: "Caching basics" },
@@ -65,10 +66,35 @@ describe("assembleCopyPrompt", () => {
    it("marks missing and empty-field stages as [empty] in canonical order", () => {
       const result = assembleCopyPrompt(base);
       if (result.kind !== "ok") throw new Error("expected ok");
-      expect(result.prompt).toContain("Stage 1 (frame):\nclarifying_questions:\nWho reads?");
+      expect(result.prompt).toContain("Stage 1 (frame):\nClarifying questions:\nWho reads?");
       expect(result.prompt).toContain("Stage 2 (requirements):\n[empty]");
-      expect(result.prompt).toContain("Stage 3 (design):\nnotes:\nsharded store");
+      expect(result.prompt).toContain("Stage 3 (design):\nOther saved notes:\nsharded store");
       expect(result.prompt).toContain("Stage 6 (follow_ups):\n[empty]");
+   });
+
+   it("introduces each stage field by its learner-visible label, with ML sub-section titles and the neutral label for a withheld sub-prompt", () => {
+      const result = assembleCopyPrompt({
+         ...base,
+         category: "ml_system_design",
+         mlSubsections: [{ key: "ml_objective", title: "Objective" }],
+         stageWork: [
+            { position: "frame", fields: { restate_task: "Rank stories." } },
+            { position: "ml_reasoning", fields: { ml_objective: "Maximise watch time.", retired_probe: "kept but hidden" } },
+            { position: "follow_ups", fields: { follow_up_answers: "Prepared." } },
+         ],
+      });
+      if (result.kind !== "ok") throw new Error("expected ok");
+      // Known fields carry their review-page labels, never their keys.
+      expect(result.prompt).toContain("Restate the task:\nRank stories.");
+      expect(result.prompt).toContain("Your answers to the follow-ups:\nPrepared.");
+      expect(result.prompt).not.toContain("restate_task:");
+      expect(result.prompt).not.toContain("follow_up_answers:");
+      // An authored ML sub-section is introduced by its title.
+      expect(result.prompt).toContain("Objective:\nMaximise watch time.");
+      expect(result.prompt).not.toContain("ml_objective:");
+      // A saved key no longer shown is covered by the neutral label: the withheld sub-prompt is not named.
+      expect(result.prompt).toContain("Other saved notes:\nkept but hidden");
+      expect(result.prompt).not.toContain("retired_probe:");
    });
 
    it("orders interview events by ascending sequence, not input order", () => {
@@ -85,13 +111,64 @@ describe("assembleCopyPrompt", () => {
       expect(nodes.indexOf("database: Store")).toBeLessThan(nodes.indexOf("service: Writer"));
    });
 
-   it("emits [none] for empty subsections", () => {
-      const result = assembleCopyPrompt({ ...base, assumptions: [], interviewEvents: [], diagramNodes: [], diagramEdges: [] });
+   it("emits [none] for empty subsections — a genuinely empty diagram stays copyable as [none]", () => {
+      const result = assembleCopyPrompt({ ...base, assumptions: [], interviewEvents: [], diagramNodes: [], diagramEdges: [], diagramBoundaries: [] });
       if (result.kind !== "ok") throw new Error("expected ok");
       expect(result.prompt).toContain("Assumptions\n[none]");
       expect(result.prompt).toContain("Visible interview events\n[none]");
       expect(result.prompt).toContain("Diagram nodes\n[none]");
       expect(result.prompt).toContain("Diagram edges\n[none]");
+      expect(result.prompt).toContain("Diagram boundaries\n[none]");
+   });
+
+   it("serializes diagram boundaries sorted by stable element ID after the edges", () => {
+      const result = assembleCopyPrompt({
+         ...base,
+         diagramBoundaries: [
+            { id: "b2", type: "trust_boundary", label: "Our network" },
+            { id: "b1", type: "trust_boundary" },
+         ],
+      });
+      if (result.kind !== "ok") throw new Error("expected ok");
+      const section = result.prompt.split("Diagram boundaries\n")[1];
+      expect(section.indexOf("trust_boundary: b1")).toBeLessThan(section.indexOf("trust_boundary: Our network"));
+      expect(result.prompt.indexOf("Diagram edges")).toBeLessThan(result.prompt.indexOf("Diagram boundaries"));
+   });
+
+   it("carries the v2 instruction text verbatim, including the summary key and the stage-tag rule", () => {
+      const result = assembleCopyPrompt(base);
+      if (result.kind !== "ok") throw new Error("expected ok");
+      for (const verbatim of [
+         '"summary" is one plain-text string of one or two sentences about the answer as a whole.',
+         "A string over 500 characters will not be shown with the others.",
+         "End each string in \"gaps\" with exactly one tag [stage N] for the learner stage it concerns most",
+         "Expect more depth on failure cases, trade-offs and operations as the target seniority rises.",
+         "use single quotes instead of double quotes and do not use line breaks",
+      ]) {
+         expect(result.prompt).toContain(verbatim);
+      }
+      // The v1 shape is gone: keys are exactly the five of the v2 object.
+      expect(result.prompt).toContain('The object has exactly the keys "format", "summary", "strengths", "gaps" and "next_steps".');
+   });
+
+   it("a payload near the 64,000-unit bound still assembles, and one over it does not", () => {
+      // Grow the stage text until the payload sits just under the bound: assembling at the boundary
+      // is exact arithmetic, never silent truncation.
+      // Measure the empty payload, then fill to just below the bound: boundary arithmetic is exact.
+      const empty = assembleCopyPrompt({ ...base, stageWork: [] });
+      if (empty.kind !== "ok") throw new Error("expected ok");
+      // The field intro (its learner-visible label, not its key) is a constant overhead per field,
+      // so one measured correction lands exactly: both result kinds carry the unit count.
+      let fill = 64_000 - empty.units - 10;
+      const assemble = (count: number) => assembleCopyPrompt({ ...base, stageWork: [{ position: "frame", fields: { notes: "x".repeat(count) } }] });
+      fill -= assemble(fill).units - (64_000 - 10);
+      const probe = assemble(fill);
+      expect(probe.kind).toBe("ok");
+      if (probe.kind !== "ok") return;
+      expect(probe.units).toBeLessThanOrEqual(64_000);
+      expect(probe.units).toBeGreaterThan(63_000);
+      const over = assemble(fill + 20);
+      expect(over.kind).toBe("over_cap");
    });
 
    it("returns over_cap without a payload beyond the contract bound", () => {

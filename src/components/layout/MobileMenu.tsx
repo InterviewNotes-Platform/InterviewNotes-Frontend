@@ -109,6 +109,7 @@ export function MobileMenu({ active, user, loading, onSignOut, entitlement }: Mo
                         <>
                             <p className="truncate py-2 text-supporting text-muted-foreground">{user.email}</p>
                             <Link href={TRACKS_ENTRY} onClick={close} className={accountRow}>Tracks</Link>
+                            <Link href="/account" onClick={close} className={accountRow}>Account</Link>
                             <button
                                 type="button"
                                 onClick={() => { close(); onSignOut(); }}

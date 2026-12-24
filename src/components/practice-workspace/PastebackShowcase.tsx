@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { assembleCopyPrompt, PROMPT_CAP_UNITS, SHARING_DISCLOSURE_ITEMS, type AssembleInput } from "@/lib/practice/pasteback/assemblePrompt";
+import { assembleCopyPrompt, COPY_PROMPT_VERSION, PROMPT_CAP_UNITS, SHARING_DISCLOSURE_ITEMS, type AssembleInput } from "@/lib/practice/pasteback/assemblePrompt";
 import { deriveLessonToken, deriveStageTag } from "@/lib/practice/pasteback/deriveLinks";
 import { checkLessonFreeAccess } from "@/lib/practice/pasteback/lessonAccess";
 import { parsePastebackEvaluation, PASTE_INPUT_CAP_UNITS } from "@/lib/practice/pasteback/parseEvaluation";
@@ -36,6 +36,12 @@ export interface PastebackShowcaseProps {
    lessons: readonly PastebackLessonLink[];
    /** Jump to the learner's own answer for a stage (the review's compare step). */
    onGoToStage?: (position: Position) => void;
+   /** Contract §2.2: when the diagram or transcript could not be loaded, copying is unavailable
+       with an explanatory state and a retry — [none] would tell the chat the work does not exist. */
+   copyBlocker?: { onRetry: () => void } | null;
+   /** The pasted-draft text, controlled by the caller so a load retry (which remounts this card) does not drop it. */
+   paste: string;
+   onPasteChange: (value: string) => void;
 }
 
 type View =
@@ -100,11 +106,11 @@ function GapText({ entry, category, onGoToStage }: { entry: string; category: "s
    );
 }
 
-export function PastebackShowcase({ userId, attemptId, category, assemble, lessons, onGoToStage }: PastebackShowcaseProps) {
+export function PastebackShowcase({ userId, attemptId, category, assemble, lessons, onGoToStage, copyBlocker, paste, onPasteChange }: PastebackShowcaseProps) {
    const enabled = pastebackEnabled();
    const [view, setView] = useState<View>({ kind: "loading" });
    const [copy, setCopy] = useState<CopyState>({ kind: "idle" });
-   const [paste, setPaste] = useState("");
+   const setPaste = onPasteChange;
    const [pasteError, setPasteError] = useState<string | null>(null);
    const [busy, setBusy] = useState(false);
    const [confirming, setConfirming] = useState<"replace" | "remove" | null>(null);
@@ -174,6 +180,9 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
    }, [enabled, assemble, category, lessons]);
 
    const copyPrompt = useCallback(async () => {
+      // Contract §2.2: while any submitted-work load has failed, no path may copy — the prompt would
+      // carry [none] for work that exists. This refuses even if a caller renders a copy control anyway.
+      if (copyBlocker) return;
       if (!assembled || assembled.kind !== "ok") return;
       try {
          await navigator.clipboard.writeText(assembled.prompt);
@@ -184,12 +193,11 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
          setAnnounce("Copying was blocked. The full prompt is open and selected below.");
          requestAnimationFrame(() => promptRef.current?.select());
       }
-   }, [assembled]);
+   }, [assembled, copyBlocker]);
 
    const check = useMemo(() => (paste.trim() === "" ? null : formatCheck(paste)), [paste]);
 
    const resetCompose = useCallback(() => {
-      setPaste("");
       setPasteError(null);
       setView({ kind: "compose" });
       setConfirming(null);
@@ -209,9 +217,10 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
       const now = new Date().toISOString();
       const record: PastebackStorageRecord = {
          storage_version: PASTEBACK_STORAGE_VERSION,
-         prompt_version: "interviewnotes.system-design.copy-prompt.v1",
+         prompt_version: COPY_PROMPT_VERSION,
          reply_format_version: parsed.status === "strict" ? "interviewnotes.system-design.evaluation.v1" : null,
          parse_status: parsed.status,
+         summary: parsed.summary,
          strengths: parsed.strengths,
          gaps: parsed.gaps,
          next_steps: parsed.next_steps,
@@ -226,13 +235,16 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
       // Storage failure never loses the review the learner just pasted: it is shown unsaved, with the
       // limitation named in words (approved design's storage-unavailable state).
       setView({ kind: "result", record, unsaved: !saved });
+      // The paste is fully captured in the record now: clearing it here (not when compose opens) is
+      // what lets an unsubmitted draft survive a retry remount while a shown review never reappears.
+      setPaste("");
       if (saved) {
          setAnnounce("Your review is shown below. It is kept only in this browser.");
          setCompletion("Review added. Saved in this browser.");
       } else {
          setAnnounce("Your review is shown below. This browser is not saving reviews right now, so it will be gone when you leave.");
       }
-   }, [paste, userId, attemptId]);
+   }, [paste, setPaste, userId, attemptId]);
 
    const removeRecord = useCallback(async () => {
       await clearPastebackRecord(userId, attemptId);
@@ -296,6 +308,7 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                      </div>
                      <p className="m-0 mt-2 text-supporting text-foreground">You send this yourself, to a chat you choose. InterviewNotes doesn&apos;t send it anywhere. That chat&apos;s own terms decide what happens to it.</p>
                   </div>
+                  {!copyBlocker ? (
                   <details className="text-body">
                      <summary className="min-h-11 cursor-pointer content-center text-primary sm:min-h-0">Preview the full prompt</summary>
                      {assembled?.kind === "ok" ? (
@@ -309,12 +322,22 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                         </>
                      ) : null}
                   </details>
-                  {assembled?.kind === "ok" ? (
+                  ) : null}
+                  {assembled?.kind === "ok" && !copyBlocker ? (
                      <p className="m-0 text-supporting text-muted-foreground">
                         {assembled.units.toLocaleString()} / {PROMPT_CAP_UNITS.toLocaleString()} characters
                      </p>
                   ) : null}
-                  {assembled?.kind === "over_cap" ? (
+                  {copyBlocker ? (
+                     <div className="flex flex-wrap items-center gap-3">
+                        <p role="status" className="m-0 text-body text-muted-foreground">
+                           Your submitted work could not be loaded just now, so copying is unavailable — the prompt would say your work does not exist.
+                        </p>
+                        <Button type="button" variant="outline" onClick={copyBlocker.onRetry} className="min-h-11">
+                           Try loading it again
+                        </Button>
+                     </div>
+                  ) : assembled?.kind === "over_cap" ? (
                      <p role="status" className="m-0 text-body text-muted-foreground">
                         This attempt is too large to fit one review prompt, so copying is unavailable.
                      </p>
@@ -400,6 +423,11 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                   Pasted {new Date(record.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
                   {record.next_steps.length > 0 ? ` · ${doneCount} of ${record.next_steps.length} next steps done` : ""}
                </p>
+               {record.summary ? (
+                  <p className="m-0 text-body text-foreground whitespace-pre-wrap" data-reply-summary="">
+                     {record.summary}
+                  </p>
+               ) : null}
                {/* The counts summary is built only from the reply's own counts — nothing extra is generated (approved design). */}
                <dl className="m-0 flex flex-wrap gap-x-5 gap-y-1 text-supporting" data-reply-counts="">
                   <div className="flex items-baseline gap-1.5">

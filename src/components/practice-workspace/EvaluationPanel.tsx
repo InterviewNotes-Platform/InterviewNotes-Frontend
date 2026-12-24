@@ -300,7 +300,7 @@ function SeniorityExpectation({ expectation }: { expectation: NonNullable<Evalua
    );
 }
 
-function ResultBody({ result, completedAt, retry, onShowInAnswer }: { result: EvaluationResultOut; completedAt: string | null; retry?: { label: string; busy: boolean; onRetry: () => void }; onShowInAnswer?: (locator: ShowInAnswerLocator, controlId: string) => void }) {
+function ResultBody({ result, completedAt, retry, onShowInAnswer, lastFinishedAfterFailure = false }: { result: EvaluationResultOut; completedAt: string | null; retry?: { label: string; busy: boolean; onRetry: () => void }; onShowInAnswer?: (locator: ShowInAnswerLocator, controlId: string) => void; lastFinishedAfterFailure?: boolean }) {
    const completedLabel = completedAt ? new Date(completedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : null;
    // The whole-attempt nothing-assessable state (approved design): every dimension unassessable means the
    // attempt gets the dedicated reassurance, the retry action and no counts at all — a row of zeros would
@@ -350,8 +350,17 @@ function ResultBody({ result, completedAt, retry, onShowInAnswer }: { result: Ev
                <LevelCounts dimensions={result.dimensions} />
             </div>
             <p className="m-0 mt-2 text-supporting text-muted-foreground">
-               {/* A missing completion time is simply omitted (design re-review), never printed as a placeholder. */}
-               {result.completeness === "partial" ? "Partial" : "Complete"}{completedLabel ? ` · ${completedLabel}` : ""}
+               {lastFinishedAfterFailure ? (
+                  /* The failed retry produced nothing, so the result below is the earlier finished generation —
+                     labelled and dated as itself, or it would read as the failed run's own result (its completion
+                     time is null). */
+                  <>Your last finished evaluation · Evaluation {result.generation}{completedLabel ? `, ${completedLabel}` : ""}. The failed retry didn&rsquo;t change it.</>
+               ) : (
+                  <>
+                     {/* A missing completion time is simply omitted (design re-review), never printed as a placeholder. */}
+                     {result.completeness === "partial" ? "Partial" : "Complete"}{completedLabel ? ` · ${completedLabel}` : ""}
+                  </>
+               )}
             </p>
          </div>
          {result.seniority_expectation ? <SeniorityExpectation expectation={result.seniority_expectation} /> : null}
@@ -708,8 +717,11 @@ export function EvaluationPanel({ attemptId, initial, onChanged, onShowInAnswer 
                                  ? viewingGeneration.result.created_at ?? null
                                  : evaluation.state === "completed"
                                    ? evaluation.updated_at
-                                   : null
+                                   : evaluation.state === "failed"
+                                     ? resultState.data.created_at ?? null
+                                     : null
                            }
+                           lastFinishedAfterFailure={!viewingGeneration && evaluation.state === "failed"}
                            retry={
                               viewingGeneration
                                  ? undefined

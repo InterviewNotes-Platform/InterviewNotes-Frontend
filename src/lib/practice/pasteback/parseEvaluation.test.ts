@@ -34,23 +34,72 @@ describe("strict parsing (contract §3.1)", () => {
         expect(parsePastebackEvaluation(strictBlock(validObject({ format: "interviewnotes.system-design.evaluation.v2" }))).status).toBe("fallback");
         expect(parsePastebackEvaluation(strictBlock(validObject({ format: "other" }))).status).toBe("fallback");
     });
-    it("rejects arrays over five entries as strict results", () => {
+    it("keeps the first five eligible strict strings and excludes the sixth whole into remaining_text", () => {
         const six = { ...validObject(), strengths: ["a", "b", "c", "d", "e", "f"] };
-        expect(parsePastebackEvaluation(strictBlock(six)).status).toBe("fallback");
+        const result = parsePastebackEvaluation(strictBlock(six));
+        expect(result.status).toBe("strict");
+        if (result.status !== "strict") return;
+        expect(result.strengths).toEqual(["a", "b", "c", "d", "e"]);
+        expect(result.remaining_text).toBe("f");
     });
-    it("rejects strict strings over 500 UTF-16 code units measured before trimming", () => {
+    it("excludes a strict string over 500 UTF-16 code units whole, without hiding the rest", () => {
         const over = "x".repeat(501);
-        expect(parsePastebackEvaluation(strictBlock(validObject({ gaps: [over] }))).status).toBe("fallback");
+        const result = parsePastebackEvaluation(strictBlock(validObject({ gaps: [over, "short gap"] })));
+        expect(result.status).toBe("strict");
+        if (result.status !== "strict") return;
+        expect(result.gaps).toEqual(["short gap"]);
+        expect(result.remaining_text).toBe(over);
+        // Measured before trimming: padding past the bound excludes even when the trimmed text fits.
         const padded = ` ${"x".repeat(500)}`;
-        expect(parsePastebackEvaluation(strictBlock(validObject({ gaps: [padded] }))).status).toBe("fallback");
+        const paddedResult = parsePastebackEvaluation(strictBlock(validObject({ gaps: [padded] })));
+        if (paddedResult.status !== "strict") throw new Error("expected strict");
+        expect(paddedResult.gaps).toEqual([]);
+        expect(paddedResult.remaining_text).toBe(padded);
         const exact = "x".repeat(500);
-        expect(parsePastebackEvaluation(strictBlock(validObject({ gaps: [exact] }))).status).toBe("strict");
+        const exactResult = parsePastebackEvaluation(strictBlock(validObject({ gaps: [exact] })));
+        if (exactResult.status !== "strict") throw new Error("expected strict");
+        expect(exactResult.gaps).toEqual([exact]);
     });
-    it("rejects empty-after-trimming strict strings", () => {
-        expect(parsePastebackEvaluation(strictBlock(validObject({ strengths: ["   "] }))).status).toBe("fallback");
+    it("keeps later eligible strings when an over-limit string precedes them", () => {
+        const over = "y".repeat(501);
+        const result = parsePastebackEvaluation(strictBlock(validObject({ strengths: [over, "one", "two", "three", "four", "five"] })));
+        if (result.status !== "strict") throw new Error("expected strict");
+        expect(result.strengths).toEqual(["one", "two", "three", "four", "five"]);
+        expect(result.remaining_text).toBe(over);
+    });
+    it("drops empty-after-trimming strict strings without excluding them as text", () => {
+        const result = parsePastebackEvaluation(strictBlock(validObject({ strengths: ["   ", "real"] })));
+        if (result.status !== "strict") throw new Error("expected strict");
+        expect(result.strengths).toEqual(["real"]);
+        expect(result.remaining_text).toBe("");
+    });
+    it("excluded strict strings append after the block-removed remaining text in section order", () => {
+        const paste = ["chat prose", strictBlock(validObject({ strengths: ["a", "b", "c", "d", "e", "sixth strength"], gaps: ["x".repeat(501)] }))].join("\n");
+        const result = parsePastebackEvaluation(paste);
+        if (result.status !== "strict") throw new Error("expected strict");
+        expect(result.remaining_text).toBe(["chat prose", "sixth strength", "x".repeat(501)].join("\n"));
     });
     it("accepts empty arrays when there is no useful item", () => {
         expect(parsePastebackEvaluation(strictBlock(validObject({ gaps: [], next_steps: [] }))).status).toBe("strict");
+    });
+    it("parses the optional summary and reads a no-summary object as backward-compatible", () => {
+        const withSummary = parsePastebackEvaluation(strictBlock(validObject({ summary: "A solid answer overall." })));
+        if (withSummary.status !== "strict") throw new Error("expected strict");
+        expect(withSummary.summary).toBe("A solid answer overall.");
+        const without = parsePastebackEvaluation(strictBlock(validObject()));
+        if (without.status !== "strict") throw new Error("expected strict");
+        expect(without.summary).toBeNull();
+    });
+    it("rejects a non-string summary or a renamed key as strict", () => {
+        expect(parsePastebackEvaluation(strictBlock(validObject({ summary: ["not a string"] }))).status).toBe("fallback");
+        expect(parsePastebackEvaluation(strictBlock({ ...validObject(), summmary: "typo" })).status).toBe("fallback");
+    });
+    it("excludes an ineligible summary whole before the section strings", () => {
+        const over = "s".repeat(501);
+        const result = parsePastebackEvaluation(strictBlock(validObject({ summary: over, strengths: ["a", "b", "c", "d", "e", "sixth"] })));
+        if (result.status !== "strict") throw new Error("expected strict");
+        expect(result.summary).toBeNull();
+        expect(result.remaining_text).toBe([over, "sixth"].join("\n"));
     });
 });
 
@@ -86,6 +135,25 @@ describe("finite-state scanning (contract §3.1 rules 1-6)", () => {
         const result = parsePastebackEvaluation(paste);
         if (result.status !== "strict") throw new Error("expected strict");
         expect(result.remaining_text).toBe("before\nafter\nINTERVIEWNOTES_EVALUATION_V1\nunclosed tail");
+    });
+    it("prefers a later valid block with nothing to exclude over an earlier one with exclusions", () => {
+        const over = "x".repeat(501);
+        const earlier = strictBlock(validObject({ gaps: [over] }));
+        const later = strictBlock(validObject({ gaps: ["clean gap"] }));
+        const result = parsePastebackEvaluation([earlier, later].join("\n"));
+        if (result.status !== "strict") throw new Error("expected strict");
+        expect(result.gaps).toEqual(["clean gap"]);
+        // The unselected earlier block stays visible in remaining_text, sentinels and all.
+        expect(result.remaining_text).toContain(over);
+        expect(result.remaining_text).toContain("INTERVIEWNOTES_EVALUATION_V1");
+    });
+    it("selects the first valid block when both carry exclusions", () => {
+        const first = strictBlock(validObject({ strengths: ["a", "b", "c", "d", "e", "first-sixth"] }));
+        const second = strictBlock(validObject({ strengths: ["a", "b", "c", "d", "e", "second-sixth"] }));
+        const result = parsePastebackEvaluation([first, second].join("\n"));
+        if (result.status !== "strict") throw new Error("expected strict");
+        expect(result.remaining_text).toContain("first-sixth");
+        expect(result.remaining_text).toContain("END_INTERVIEWNOTES_EVALUATION_V1");
     });
     it("a bare closing sentinel outside a block is ordinary text", () => {
         const paste = ["END_INTERVIEWNOTES_EVALUATION_V1", strictBlock(validObject())].join("\n");
@@ -186,6 +254,13 @@ describe("deterministic fallback (contract §3.4)", () => {
         const result = parsePastebackEvaluation(paste);
         if (result.status !== "fallback") throw new Error("expected fallback");
         expect(result.strengths).toEqual([exact]);
+    });
+    it("keeps only the first eligible fallback summary entry", () => {
+        const paste = ["Summary", "The answer covers the main ground.", "", "Strengths", "- clear framing"].join("\n");
+        const result = parsePastebackEvaluation(paste);
+        if (result.status !== "fallback") throw new Error("expected fallback");
+        expect(result.summary).toBe("The answer covers the main ground.");
+        expect(result.remaining_text).toBe("");
     });
     it("excluded entries before kept entries keep their paste order in the original-reply portion", () => {
         const over = "y".repeat(501);

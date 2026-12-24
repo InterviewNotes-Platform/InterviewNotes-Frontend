@@ -989,7 +989,13 @@ describe("submitting and the evaluation lifecycle", () => {
       rig.store.seedEvaluationResult(rig.id);
       await renderAttempt(rig);
       expect(await screen.findByText("What this attempt showed")).toBeInTheDocument();
-      expect(screen.getByText("Partial", { exact: true })).toBeInTheDocument();
+      if (state === "queued") {
+         // A retry in progress changes nothing about how the earlier result is labelled.
+         expect(screen.getByText("Partial", { exact: true })).toBeInTheDocument();
+      } else {
+         // A failed retry never lends its null completion time to the earlier result.
+         expect(screen.getByText(/Your last finished evaluation · Evaluation \d+, /)).toBeInTheDocument();
+      }
       expect(rig.store.calls("get_evaluation_result")).toHaveLength(1);
    });
 
@@ -1242,6 +1248,10 @@ describe("the final-evaluation wire additions (contract baseline §§6/7)", () =
       rig.store.seedEvaluationResult(rig.id);
       await renderAttempt(rig);
       expect(await screen.findByText("Evaluation did not finish")).toBeInTheDocument();
+      // The saved earlier result is labelled and dated as itself — never reading as the failed run's own
+      // result, whose completion time is null.
+      expect(await screen.findByText(/Your last finished evaluation · Evaluation 1, .+\. The failed retry didn\u2019t change it\./)).toBeInTheDocument();
+      expect(screen.queryByText(/^Complete ·/)).not.toBeInTheDocument();
       // The failed generation closes no door: the saved ones still load and stay browsable.
       fireEvent.click(await screen.findByText("Evaluation history"));
       expect(await screen.findByText("Evaluation 1")).toBeInTheDocument();

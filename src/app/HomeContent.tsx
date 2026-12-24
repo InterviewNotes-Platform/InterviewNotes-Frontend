@@ -454,6 +454,11 @@ function Faq({ tracks }: { tracks: HomeTracks }) {
                      <p className="m-0 pb-4 text-supporting leading-relaxed text-pretty text-muted-foreground">{a}</p>
                   </details>
                ))}
+               <p className="m-0 mt-2 text-supporting text-muted-foreground">
+                  <PendingLink href="/help" className="font-medium text-foreground underline underline-offset-4 hover:text-primary">
+                     More questions
+                  </PendingLink>
+               </p>
             </div>
          </PageContainer>
       </section>

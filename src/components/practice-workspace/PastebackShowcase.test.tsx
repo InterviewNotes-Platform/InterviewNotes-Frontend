@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { IDBFactory } from "fake-indexeddb";
@@ -28,10 +29,19 @@ function props(overrides: Partial<PastebackShowcaseProps> = {}): PastebackShowca
          interviewEvents: [],
          diagramNodes: [],
          diagramEdges: [],
+      diagramBoundaries: [],
       },
       lessons: [{ code: "L-CACHING", title: "Caching basics", href: "/lessons/caching" }],
+      paste: "",
+      onPasteChange: () => {},
       ...overrides,
    };
+}
+
+function Stateful(p: PastebackShowcaseProps) {
+   // The draft is controlled in the component: tests exercise it through the same harness shape the loader uses.
+   const [paste, setPaste] = useState(p.paste);
+   return <PastebackShowcase {...p} paste={paste} onPasteChange={setPaste} />;
 }
 
 function storedRecord(overrides: Partial<PastebackStorageRecord> = {}): PastebackStorageRecord {
@@ -52,7 +62,7 @@ function storedRecord(overrides: Partial<PastebackStorageRecord> = {}): Pastebac
 }
 
 async function renderReady(p: PastebackShowcaseProps) {
-   const { container } = render(<PastebackShowcase {...p} />);
+   const { container } = render(<Stateful {...p} />);
    // Readiness is asynchronous (catalog re-verification, storage): the component renders nothing while loading,
    // so the state to wait on is any content at all — never a fixed clock slice, which machine load decides.
    await waitFor(() => expect(container.innerHTML).not.toBe(""));
@@ -66,9 +76,24 @@ describe("PastebackShowcase", () => {
       accessAnswers.set("L-CACHING", "free");
    });
 
+   it("offers no copy control anywhere while a submitted-work load has failed (contract §2.2)", async () => {
+      await renderReady(props({ copyBlocker: { onRetry: () => {} } }));
+      expect(screen.queryByText("Copy the review prompt")).toBeNull();
+      expect(screen.queryByText("Preview the full prompt")).toBeNull();
+      expect(screen.getByRole("button", { name: "Try loading it again" })).toBeTruthy();
+      // The character count is part of the copying surface and is hidden with it.
+      expect(screen.queryByText(/\/s*\/\s*64,000 characters/)).toBeNull();
+   });
+
+   it("the sharing disclosure names the evaluation instructions and the Lesson codes and titles", async () => {
+      const { SHARING_DISCLOSURE_ITEMS } = await import("@/lib/practice/pasteback/assemblePrompt");
+      expect(SHARING_DISCLOSURE_ITEMS.join(" ")).toMatch(/instruction/i);
+      expect(SHARING_DISCLOSURE_ITEMS.join(" ")).toMatch(/codes and titles/i);
+   });
+
    it("renders nothing when the flag is off", async () => {
       vi.stubEnv("NEXT_PUBLIC_PRACTICE_PASTEBACK_ENABLED", "");
-      const { container } = render(<PastebackShowcase {...props()} />);
+      const { container } = render(<Stateful {...props()} />);
       await act(async () => {
          await new Promise((resolve) => setTimeout(resolve, 10));
       });
@@ -88,6 +113,29 @@ describe("PastebackShowcase", () => {
       expect(copied).toContain("[INTERVIEWNOTES_SYSTEM_DESIGN_PROMPT_V1]");
       expect(copied).toContain("Who reads?");
       expect(screen.getAllByText("Copied").length).toBeGreaterThan(0);
+   });
+
+   it("a shown reply is consumed: replacing it opens an empty paste box, not the old text", async () => {
+      await renderReady(props());
+      fireEvent.change(screen.getByLabelText("Paste the reply from your chat"), { target: { value: STRICT_REPLY } });
+      fireEvent.click(screen.getByRole("button", { name: "Show my review" }));
+      await act(async () => {
+         await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      // Replace the saved review: the compose box starts empty because the shown paste was consumed
+      // into the record — an unsubmitted draft, by contrast, is never cleared by this path.
+      fireEvent.click(screen.getByRole("button", { name: /paste a different reply|Replace/i }));
+      await act(async () => {
+         await Promise.resolve();
+      });
+      const confirm = screen.queryByRole("button", { name: "Yes, paste a different reply" });
+      if (confirm) {
+         fireEvent.click(confirm);
+         await act(async () => {
+            await Promise.resolve();
+         });
+      }
+      expect((screen.getByLabelText("Paste the reply from your chat") as HTMLTextAreaElement).value).toBe("");
    });
 
    it("opens the full prompt selected when the clipboard is blocked", async () => {
@@ -224,11 +272,39 @@ describe("PastebackShowcase", () => {
    });
 
    it("shows the stored record on return with the one-line summary", async () => {
-      await savePastebackRecord("user-a", "attempt-1", storedRecord({ next_steps_done: [0] }));
+      await savePastebackRecord("user-a", "attempt-1", storedRecord({ next_steps_done: [0], summary: "A solid answer overall with sizing gaps." }));
       await renderReady(props());
       expect(screen.getByText("clear decomposition")).toBeTruthy();
       expect(screen.getByText(/1 of 2 next steps done/)).toBeTruthy();
       expect(screen.getByText("Start here")).toBeTruthy();
+      const summary = document.querySelector("[data-reply-summary]");
+      expect(summary?.textContent).toBe("A solid answer overall with sizing gaps.");
+   });
+
+   it("a strict paste with a summary shows it before the counts and saves the copy-prompt v2 version", async () => {
+      const withSummary = STRICT_REPLY.replace(
+         '"strengths":["clear decomposition"]',
+         '"summary":"A solid answer overall.","strengths":["clear decomposition"]'
+      );
+      await renderReady(props());
+      fireEvent.change(screen.getByLabelText("Paste the reply from your chat"), { target: { value: withSummary } });
+      fireEvent.click(screen.getByRole("button", { name: "Show my review" }));
+      await act(async () => {
+         await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(document.querySelector("[data-reply-summary]")?.textContent).toBe("A solid answer overall.");
+      const stored = await loadPastebackRecord("user-a", "attempt-1");
+      expect(stored?.prompt_version).toBe("interviewnotes.system-design.copy-prompt.v2");
+      expect(stored?.summary).toBe("A solid answer overall.");
+   });
+
+   it("a copy blocker replaces the copy step with the honest retry control", async () => {
+      const onRetry = vi.fn();
+      await renderReady(props({ copyBlocker: { onRetry } }));
+      expect(screen.getByText(/copying is unavailable/)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /Copy the prompt/i })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Try loading it again" }));
+      expect(onRetry).toHaveBeenCalledTimes(1);
    });
 
    it("ticks a next step and persists it in browser storage", async () => {
