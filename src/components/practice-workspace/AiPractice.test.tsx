@@ -1110,6 +1110,10 @@ describe("the final-evaluation wire additions (contract baseline §§6/7)", () =
       await completedReview();
       expect(screen.getByText("The SDE 2 bar")).toBeInTheDocument();
       expect(screen.getByText(/Synthetic bar: a mid-level answer/)).toBeInTheDocument();
+      // The bar precedes the next steps in the reading order (design review).
+      const bar = document.querySelector("[data-seniority-expectation]")!;
+      const steps = screen.getByLabelText("Do these next");
+      expect(bar.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
    });
 
    it("links the wire's read-next and practice-next references without inventing URLs", async () => {
@@ -1127,8 +1131,8 @@ describe("the final-evaluation wire additions (contract baseline §§6/7)", () =
       const region = screen.getByLabelText("Do these next");
       expect(within(region).getByText("Name the strongest alternative and its cost.")).toBeInTheDocument();
       expect(within(region).getByText("State how the design behaves when a dependency fails.")).toBeInTheDocument();
-      expect(within(region).getByText("Architecture")).toBeInTheDocument();
-      expect(within(region).getByText("Reliability")).toBeInTheDocument();
+      expect(within(region).getByText(/Architecture · /)).toBeInTheDocument();
+      expect(within(region).getByText(/Reliability · /)).toBeInTheDocument();
    });
 
    it("renders the Show-in-my-answer jump where the wire carries a locator, and it reaches the submitted work", async () => {
@@ -1139,6 +1143,12 @@ describe("the final-evaluation wire additions (contract baseline §§6/7)", () =
       Element.prototype.scrollIntoView = vi.fn();
       fireEvent.click(buttons[0]);
       expect(await screen.findByRole("heading", { level: 1, name: "Your work and the reference" })).toBeInTheDocument();
+      // Focus moves to the jump target — the sections are focusable for exactly this — and the way back
+      // returns focus to the evidence control the jump started from.
+      await waitFor(() => expect((document.activeElement as HTMLElement | null)?.id ?? "").toMatch(/^review-(stage-|diagram)/));
+      const back = await screen.findByRole("button", { name: "Back to evaluation" });
+      fireEvent.click(back);
+      expect((document.activeElement as HTMLElement | null)?.id).toBe(buttons[0].id);
    });
 
    it("renders no jump control when a locator lacks what the jump needs, accepting the contract nullability", async () => {
@@ -1164,9 +1174,10 @@ describe("the final-evaluation wire additions (contract baseline §§6/7)", () =
       }
       await renderAttempt(rig);
       expect(await screen.findByText("What this attempt showed")).toBeInTheDocument();
-      const jumps = screen.getAllByRole("button", { name: "Show in my answer" });
-      // Exactly one control survives: the diagram locator, whose jump needs nothing beyond the surface.
-      expect(jumps).toHaveLength(1);
+      // Exactly one control survives: the diagram locator, whose jump needs nothing beyond the surface —
+      // and a diagram locator reads "Show on my diagram".
+      expect(screen.queryByRole("button", { name: "Show in my answer" })).not.toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: "Show on my diagram" })).toHaveLength(1);
    });
 
    it("renders exactly the prior shape when the additive wire is absent end to end", async () => {
@@ -1215,7 +1226,7 @@ describe("the final-evaluation wire additions (contract baseline §§6/7)", () =
       expect(screen.getByText(/Evaluation 1/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Show this evaluation" }));
       expect(await screen.findByText(/Showing evaluation 1/)).toBeInTheDocument();
-      expect(screen.getAllByText(/superseded by a newer evaluation/).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/replaced by a newer evaluation/).length).toBeGreaterThan(0);
       expect(screen.queryByRole("button", { name: /Retry the dimensions/ })).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Back to the latest" }));
       await waitFor(() => expect(screen.queryByText(/Showing evaluation 1/)).not.toBeInTheDocument());

@@ -249,8 +249,12 @@ describe("the monthly evaluation allowance (contract §6.6)", () => {
       await screen.findByRole("heading", { level: 1 });
       fireEvent.click(screen.getByRole("button", { name: "Finish" }));
       await screen.findByRole("dialog");
-      expect(within(dialog()).getByText(/monthly evaluation allowance is used/)).toBeInTheDocument();
-      expect(within(dialog()).getByText(/Submitting still freezes your work/)).toBeInTheDocument();
+      // The note names the state in the approved words: no count, no dash placeholder, never "monthly".
+      expect(within(dialog()).getByText(/used this period’s final evaluations\. Your submission is saved, and you can use self-review now\./)).toBeInTheDocument();
+      expect(within(dialog()).queryByText(/monthly/)).toBeNull();
+      expect(within(dialog()).queryByText(/–/)).toBeNull();
+      // The renewal line appears because the budget carries resets_at.
+      expect(within(dialog()).getByText(/Final evaluations renew on /)).toBeInTheDocument();
       // §6.6: exhaustion never blocks submit — the freeze proceeds with evaluation: null.
       const submit = within(dialog()).getByRole("button", { name: "Submit attempt" });
       await waitFor(() => expect(submit).toBeEnabled());

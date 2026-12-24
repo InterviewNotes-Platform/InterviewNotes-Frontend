@@ -1,7 +1,11 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { useSyncExternalStore } from "react";
 import { openSearch } from "@/components/search/openSearch";
+
+const unchanging = () => () => {};
+const onApple = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
 /** The 404 page's client pieces: the requested path (text only, never HTML) and the search action
     that opens the header palette. */
@@ -20,6 +24,8 @@ export function RequestedPath() {
 }
 
 export function NotFoundSearchButton() {
+   // The visitor's own platform shortcut only — never both (design nit), matching the header's search entry.
+   const apple = useSyncExternalStore(unchanging, onApple, () => true);
    return (
       <button
          type="button"
@@ -28,7 +34,7 @@ export function NotFoundSearchButton() {
       >
          Search Lessons, Problems and Knowledge
          <span aria-hidden="true" className="hidden rounded border border-background/40 px-1.5 py-0.5 text-xs font-normal sm:inline">
-            ⌘K / Ctrl K
+            {apple ? "⌘K" : "Ctrl K"}
          </span>
       </button>
    );

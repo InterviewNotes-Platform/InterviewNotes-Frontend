@@ -467,7 +467,7 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                      </ol>
                   )}
                   {record.next_steps.length > 0 && !ticksUnavailable ? <p className="m-0 mt-1 text-supporting text-muted-foreground">Ticks stay in this browser and never count as progress.</p> : null}
-                  {record.next_steps.length > 0 && ticksUnavailable ? <p className="m-0 mt-1 text-supporting text-muted-foreground">Ticks are unavailable on an unsaved review — they persist only through a saved one.</p> : null}
+                  {record.next_steps.length > 0 && ticksUnavailable ? <p className="m-0 mt-1 text-supporting text-muted-foreground">You can’t tick steps while this browser isn’t saving reviews.</p> : null}
                </div>
 
                {record.remaining_text.trim() !== "" ? (

@@ -62,7 +62,7 @@ function EvaluationBudgetNotice({ state, onRetry }: { state: EvaluationBudgetSta
          <div role="note" className="flex items-start gap-2 rounded-md border border-border bg-surface px-3 py-2" data-monthly-exhausted="">
             <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             <p className="m-0 text-supporting text-foreground">
-               {`Your monthly evaluation allowance is used (${budget.final_evaluation_monthly_used ?? "–"} of ${budget.final_evaluation_monthly_limit ?? "–"}).${resets ? ` It resets on ${resets}.` : ""} Submitting still freezes your work for self-guided review; no new full evaluation starts until the reset.`}
+               {`You’ve used this period’s final evaluations. Your submission is saved, and you can use self-review now.${resets ? ` Final evaluations renew on ${resets}.` : ""}`}
             </p>
          </div>
       );

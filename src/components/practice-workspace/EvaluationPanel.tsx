@@ -212,7 +212,7 @@ function jumpable(locator: ShowInAnswerLocator): boolean {
    return false;
 }
 
-function DimensionCard({ dimension, defaultOpen, onShowInAnswer }: { dimension: EvaluationDimensionOut; defaultOpen: boolean; onShowInAnswer?: (locator: ShowInAnswerLocator) => void }) {
+function DimensionCard({ dimension, defaultOpen, onShowInAnswer }: { dimension: EvaluationDimensionOut; defaultOpen: boolean; onShowInAnswer?: (locator: ShowInAnswerLocator, controlId: string) => void }) {
    /* Ambiguous and unassessable dimensions open so their comment and open questions are visible (design
       re-review): a collapsed card that showed only "Ambiguous" dropped the explanation the wire sends. */
    const mustOpen = dimension.status !== "assessed";
@@ -248,8 +248,8 @@ function DimensionCard({ dimension, defaultOpen, onShowInAnswer }: { dimension: 
                         <q className="whitespace-pre-wrap">{item.quote}</q>
                         <span className="block break-all text-supporting text-muted-foreground">{evidenceSourceLabel(item)}</span>
                         {item.show_in_answer && onShowInAnswer && jumpable(item.show_in_answer) ? (
-                           <button type="button" className="mt-1 inline-flex min-h-11 items-center text-supporting text-primary underline underline-offset-2" onClick={() => onShowInAnswer(item.show_in_answer!)}>
-                              Show in my answer
+                           <button type="button" id={`evidence-jump-${dimension.dimension_id}-${index}`} className="mt-1 inline-flex min-h-11 items-center text-supporting text-primary underline underline-offset-2" onClick={() => onShowInAnswer(item.show_in_answer!, `evidence-jump-${dimension.dimension_id}-${index}`)}>
+                              {item.show_in_answer.surface === "diagram" ? "Show on my diagram" : "Show in my answer"}
                            </button>
                         ) : null}
                      </li>
@@ -264,8 +264,8 @@ function DimensionCard({ dimension, defaultOpen, onShowInAnswer }: { dimension: 
                               <q className="whitespace-pre-wrap">{item.quote}</q>
                               <span className="block break-all text-supporting text-muted-foreground">{evidenceSourceLabel(item)}</span>
                               {item.show_in_answer && onShowInAnswer && jumpable(item.show_in_answer) ? (
-                                 <button type="button" className="mt-1 inline-flex min-h-11 items-center text-supporting text-primary underline underline-offset-2" onClick={() => onShowInAnswer(item.show_in_answer!)}>
-                                    Show in my answer
+                                 <button type="button" id={`evidence-jump-${dimension.dimension_id}-${index + 3}`} className="mt-1 inline-flex min-h-11 items-center text-supporting text-primary underline underline-offset-2" onClick={() => onShowInAnswer(item.show_in_answer!, `evidence-jump-${dimension.dimension_id}-${index + 3}`)}>
+                                    {item.show_in_answer.surface === "diagram" ? "Show on my diagram" : "Show in my answer"}
                                  </button>
                               ) : null}
                            </li>
@@ -300,7 +300,7 @@ function SeniorityExpectation({ expectation }: { expectation: NonNullable<Evalua
    );
 }
 
-function ResultBody({ result, completedAt, retry, onShowInAnswer }: { result: EvaluationResultOut; completedAt: string | null; retry?: { label: string; busy: boolean; onRetry: () => void }; onShowInAnswer?: (locator: ShowInAnswerLocator) => void }) {
+function ResultBody({ result, completedAt, retry, onShowInAnswer }: { result: EvaluationResultOut; completedAt: string | null; retry?: { label: string; busy: boolean; onRetry: () => void }; onShowInAnswer?: (locator: ShowInAnswerLocator, controlId: string) => void }) {
    const completedLabel = completedAt ? new Date(completedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : null;
    // The whole-attempt nothing-assessable state (approved design): every dimension unassessable means the
    // attempt gets the dedicated reassurance, the retry action and no counts at all — a row of zeros would
@@ -354,6 +354,7 @@ function ResultBody({ result, completedAt, retry, onShowInAnswer }: { result: Ev
                {result.completeness === "partial" ? "Partial" : "Complete"}{completedLabel ? ` · ${completedLabel}` : ""}
             </p>
          </div>
+         {result.seniority_expectation ? <SeniorityExpectation expectation={result.seniority_expectation} /> : null}
          {result.ordered_next_steps?.length ? (
             <section aria-label="Do these next" className="rounded-md border border-border bg-background p-3">
                <h4 className="m-0 text-body font-semibold text-foreground">Do these next</h4>
@@ -366,7 +367,7 @@ function ResultBody({ result, completedAt, retry, onShowInAnswer }: { result: Ev
                            <span aria-hidden="true" className="font-semibold text-foreground">{index + 1}</span>
                            <span>
                               {step.text}
-                              {dimension ? <span className="block text-supporting text-muted-foreground">{dimensionLabel(dimension)}</span> : null}
+                              {dimension ? <span className="block text-supporting text-muted-foreground">{dimensionLabel(dimension)} · {statusLabel(dimension)}</span> : null}
                            </span>
                         </li>
                      );
@@ -397,7 +398,6 @@ function ResultBody({ result, completedAt, retry, onShowInAnswer }: { result: Ev
                </ul>
             </section>
          ) : null}
-         {result.seniority_expectation ? <SeniorityExpectation expectation={result.seniority_expectation} /> : null}
          <div>
             <h4 className="m-0 text-body font-semibold text-foreground">Dimensions</h4>
             <ol className="m-0 mt-2 grid list-none gap-3 p-0">
@@ -408,8 +408,8 @@ function ResultBody({ result, completedAt, retry, onShowInAnswer }: { result: Ev
                ))}
             </ol>
          </div>
-         {result.read_next?.length ? <ReferenceList label="Read next" intro="Reviewed links from this Problem's own curriculum relationships." references={result.read_next} /> : null}
-         {result.practice_next?.length ? <ReferenceList label="Practice next" intro="Related Problems from this Problem's authored relationships." references={result.practice_next} /> : null}
+         {result.read_next?.length ? <ReferenceList label="Read next" intro="Linked from this Problem." references={result.read_next} /> : null}
+         {result.practice_next?.length ? <ReferenceList label="Practice next" intro="Related Problems to practise next." references={result.practice_next} /> : null}
          <details className="text-body">
             <summary className="min-h-11 cursor-pointer content-center text-primary">Result details</summary>
             <dl className="m-0 grid gap-2 pt-1 text-supporting">
@@ -456,7 +456,7 @@ function EvaluationHistory({ attemptId, currentFeedbackId, viewing, onView }: { 
          <summary className="min-h-11 cursor-pointer content-center text-primary">Evaluation history</summary>
          <div className="pt-1">
             {state.kind === "loading" || state.kind === "idle" ? (
-               <p role="status" className="m-0 text-supporting text-muted-foreground">Loading generations…</p>
+               <p role="status" className="m-0 text-supporting text-muted-foreground">Loading earlier evaluations…</p>
             ) : (
                <ol className="m-0 grid list-none gap-2 p-0">
                   {state.items.map((item) => {
@@ -466,7 +466,7 @@ function EvaluationHistory({ attemptId, currentFeedbackId, viewing, onView }: { 
                      return (
                         <li key={item.feedback_id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-supporting">
                            <span className="font-semibold text-foreground">Evaluation {item.generation}</span>
-                           <span className="text-muted-foreground">{item.completeness === "partial" ? "Partial" : "Complete"} · {date}{item.superseded ? " · superseded by a newer evaluation" : ""}</span>
+                           <span className="text-muted-foreground">{item.completeness === "partial" ? "Partial" : "Complete"} · {date}{item.superseded ? " · replaced by a newer evaluation" : ""}</span>
                            {isViewing ? (
                               <span className="text-muted-foreground">Showing</span>
                            ) : (
@@ -488,7 +488,7 @@ function EvaluationHistory({ attemptId, currentFeedbackId, viewing, onView }: { 
  * The AI evaluation lifecycle after submit: poll only while the job is active, then show completion, a partial result's retry,
  * or failure with retry and close. Closing waives evaluation; it never discards or reopens the submitted work.
  */
-export function EvaluationPanel({ attemptId, initial, onChanged, onShowInAnswer }: { attemptId: string; initial: EvaluationOut | null; onChanged?: () => void; onShowInAnswer?: (locator: ShowInAnswerLocator) => void }) {
+export function EvaluationPanel({ attemptId, initial, onChanged, onShowInAnswer }: { attemptId: string; initial: EvaluationOut | null; onChanged?: () => void; onShowInAnswer?: (locator: ShowInAnswerLocator, controlId: string) => void }) {
    const { client, signal } = usePracticeSession();
    const [evaluation, setEvaluation] = useState<EvaluationOut | null>(initial);
    const [note, setNote] = useState<string | null>(null);
@@ -690,7 +690,7 @@ export function EvaluationPanel({ attemptId, initial, onChanged, onShowInAnswer 
                      {viewingGeneration ? (
                         <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-border bg-background px-3 py-2" data-viewing-generation="">
                            <p className="m-0 text-supporting text-foreground">
-                              Showing evaluation {viewingGeneration.result.generation}{viewingGeneration.result.superseded ? " — superseded by a newer evaluation" : ""}. It is kept exactly as it was; retries never rewrite it.
+                              Showing evaluation {viewingGeneration.result.generation}{viewingGeneration.result.superseded ? " — replaced by a newer evaluation" : ""}. Kept exactly as it was; retries never rewrite it.
                            </p>
                            <button type="button" className="inline-flex min-h-11 items-center text-supporting text-primary underline underline-offset-2" onClick={() => setViewingGeneration(null)}>
                               Back to the latest

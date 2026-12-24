@@ -43,9 +43,17 @@ describe("the app-wide not-found page", () => {
       const search = screen.getByRole("button", { name: "Search Lessons, Problems and Knowledge" });
       expect(search.className).toContain("w-full");
       expect(search.className).toContain("min-h-11");
-      const hint = screen.getByText("⌘K / Ctrl K");
+      // Only the visitor's platform shortcut renders — never the pair. jsdom is not an Apple platform.
+      const hint = screen.getByText("Ctrl K");
+      expect(screen.queryByText(/⌘K \/ Ctrl K/)).toBeNull();
       expect(hint).toHaveAttribute("aria-hidden", "true");
       expect(hint.className).toContain("hidden");
+   });
+
+   it("marks no tab current in the phone tab bar", () => {
+      render(<NotFound />);
+      // The 404 page is in no section, so nothing is current (design nit) — unlike the Track pages.
+      expect(document.querySelector("[data-bottom-tabs] [aria-current]")).toBeNull();
    });
 
    it("links the three destinations with descriptions, aria-hidden chevrons and no prefetching", () => {

@@ -1,3 +1,4 @@
+import { waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { watchFragment } from "./fragment-watch";
 
@@ -16,8 +17,7 @@ describe("watchFragment", () => {
       document.body.appendChild(target);
       const follow = vi.fn();
       const stop = watchFragment(follow);
-      await tick();
-      expect(follow).toHaveBeenCalled();
+      await waitFor(() => expect(follow).toHaveBeenCalled());
       stop();
    });
 
@@ -25,26 +25,24 @@ describe("watchFragment", () => {
       window.location.hash = "#late-target";
       const follow = vi.fn();
       const stop = watchFragment(follow);
-      await tick();
+      await waitFor(() => expect(follow).toHaveBeenCalled());
       const callsBeforeArrival = follow.mock.calls.length;
       // The named target is absent, so the observer stays armed: when it is streamed in, follow fires again.
       const target = document.createElement("div");
       target.id = "late-target";
       document.body.appendChild(target);
-      await tick();
-      expect(follow.mock.calls.length).toBeGreaterThan(callsBeforeArrival);
+      await waitFor(() => expect(follow.mock.calls.length).toBeGreaterThan(callsBeforeArrival));
       stop();
    });
 
    it("follows a hashchange written after load", async () => {
       const follow = vi.fn();
       const stop = watchFragment(follow);
-      await tick();
+      await waitFor(() => expect(follow).toHaveBeenCalled());
       follow.mockClear();
       window.location.hash = "#late-target";
       window.dispatchEvent(new HashChangeEvent("hashchange"));
-      await tick();
-      expect(follow).toHaveBeenCalled();
+      await waitFor(() => expect(follow).toHaveBeenCalled());
       stop();
    });
 
