@@ -120,14 +120,25 @@ export function PastebackCardLoader({ detail, onGoToStage }: { detail: AttemptDe
    const [graph, setGraph] = useState<GraphSnapshot | null>(null);
    const [transcript, setTranscript] = useState<{ seq: number; kind: string; text: string }[]>([]);
    const [diagramState, setDiagramState] = useState<LoadState>("pending");
-   const [transcriptState, setTranscriptState] = useState<LoadState>("pending");
+   // A non-AI attempt has no transcript to load: its state is ok from the first render, never
+   // set synchronously inside an effect (the hooks lint forbids the cascading render).
+   const noTranscript = detail.mode !== "ai" || !session.client.getTranscript;
+   const [transcriptState, setTranscriptState] = useState<LoadState>(() => (noTranscript ? "ok" : "pending"));
    const [round, setRound] = useState(0);
+
+   // A retry or a new attempt resets the loads. The reset happens during render — the documented
+   // adjusting-state pattern — never synchronously inside the effect, which the hooks lint forbids.
+   const [seenKey, setSeenKey] = useState(`${detail.id}:${round}`);
+   const key = `${detail.id}:${round}`;
+   if (seenKey !== key) {
+      setSeenKey(key);
+      setDiagramState("pending");
+      setTranscriptState(noTranscript ? "ok" : "pending");
+   }
 
    useEffect(() => {
       if (!enabled) return;
       let current = true;
-      setDiagramState("pending");
-      setTranscriptState("pending");
       void session.client.capability(detail.content_id, { signal: session.signal }).then((result) => {
          if (!current || session.signal.aborted) return;
          if (result.status === "ok" && result.data.plan === "free") setFree(true);
@@ -145,10 +156,8 @@ export function PastebackCardLoader({ detail, onGoToStage }: { detail: AttemptDe
             setDiagramState("failed");
          }
       });
-      const wantsTranscript = detail.mode === "ai" && session.client.getTranscript;
-      if (!wantsTranscript) setTranscriptState("ok");
-      else {
-         session.client.getTranscript(detail.id, {}, { signal: session.signal }).then((result) => {
+      if (!noTranscript) {
+         session.client.getTranscript?.(detail.id, {}, { signal: session.signal }).then((result) => {
             if (!current || session.signal.aborted) return;
             if (result.status === "ok") {
                setTranscript(result.data.events.map((event) => ({ seq: event.seq, kind: event.kind, text: event.text })));
