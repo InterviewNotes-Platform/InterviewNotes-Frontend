@@ -50,7 +50,6 @@ import type {AssumptionIn,
    TranscriptOut,
    TurnOut,
    AttemptStatus,
-   EvaluationHistoryItemOut,
    EvaluationHistoryOut,
 } from "./types";
 
