@@ -617,6 +617,10 @@ test.describe("reduced motion", () => {
    test("a contents jump lands at once and smooth scrolling is off", async ({ page }) => {
       await page.goto(route);
       await expect(page.locator("html")).toHaveCSS("scroll-behavior", "auto");
+      // Undrawn figures are a fraction of their drawn height, so a jump past one still drawing lands at a position
+      // that then shifts underneath and never comes back: settle the figures first, the way the reader's own
+      // scrolling would, and measure the jump against the final layout.
+      await diagrams(page);
       await contents(page).getByRole("link", { name: "Summary" }).click();
       const target = heading(page, "summary");
       // no animation to wait for: the heading is already in place a moment after the click

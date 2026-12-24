@@ -108,7 +108,11 @@ test.describe("motion", () => {
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await page.goto(LESSON);
       const next = page.getByRole("link", { name: /^Next lesson: / }).first();
-      await next.scrollIntoViewIfNeeded();
+      // Streamed-in content replaces the shell's early nodes once, so the located link can detach mid-action before
+      // the stream settles; retrying the scroll re-resolves the locator onto the final node. Every assertion below is unchanged.
+      await expect(async () => {
+         await next.scrollIntoViewIfNeeded({ timeout: 1000 });
+      }).toPass();
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
 
       await Promise.all([page.waitForURL((url) => url.pathname !== LESSON), next.click()]);
