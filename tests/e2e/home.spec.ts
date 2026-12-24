@@ -290,7 +290,8 @@ test.describe("FAQ without JavaScript", () => {
       await expect(answer).toBeHidden();
       await faq.locator("summary").first().click();
       await expect(answer).toBeVisible();
-      await expect(answer).toContainText("GenAI System Design");
+      // The answer is built from the catalog, so it names every Track the page lists.
+      for (const catalogTrack of CATALOG_TRACKS) await expect(answer).toContainText(catalogTrack.title);
    });
 });
 

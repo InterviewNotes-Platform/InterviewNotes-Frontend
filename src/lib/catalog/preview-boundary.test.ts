@@ -31,6 +31,7 @@ describe("preview credential boundary", () => {
       expect(rel(importers)).toEqual([
          "src/app/_catalog/CatalogItemPage.tsx",
          "src/app/_catalog/PreviewMarker.tsx",
+         "src/app/llms.txt/route.ts",
          "src/app/sitemap.ts",
          "src/lib/catalog/client.ts",
       ]);

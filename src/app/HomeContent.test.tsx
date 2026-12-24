@@ -6,7 +6,7 @@ import { HomeContent } from "./HomeContent";
 import { FREE_CHAPTER_LESSON_SLUG, HOME_READ_BUDGET_MS } from "@/lib/catalog/home";
 import { explorerHref, parseGroup } from "@/lib/catalog/knowledge";
 import { TRACKS_ENTRY } from "@/lib/primary-navigation";
-import { CLOSING, FAQ, HERO, HERO_AREAS, HERO_TOPICS, KNOWLEDGE, PRICING, STAGE, STATS, STATS_DISCLOSURE, TESTIMONIALS, TESTIMONIALS_SECTION, TRACKS } from "./home-copy";
+import { CLOSING, FAQ, HERO, HERO_AREAS, HERO_TOPICS, KNOWLEDGE, PRICING, STAGE, STATS, STATS_DISCLOSURE, TESTIMONIALS, TESTIMONIALS_SECTION, TRACKS, tracksFaqAnswer } from "./home-copy";
 import HomePage, * as homeModule from "./page";
 import { TOPIC_STEP_MS } from "./RotatingTopic";
 
@@ -677,7 +677,7 @@ describe("FAQ", () => {
         renderHome();
         disclosures().forEach((details, i) => {
             expect(details.querySelector("summary h3")).toHaveTextContent(FAQ.items[i].q);
-            expect(details.querySelector("summary + p")).toHaveTextContent(FAQ.items[i].a);
+            expect(details.querySelector("summary + p")).toHaveTextContent(i === 0 ? tracksFaqAnswer(CARDS.map((card) => card.title)) : FAQ.items[i].a);
         });
         expect(section(FAQ.heading).querySelector("button, [aria-expanded], [inert]")).toBeNull();
     });
@@ -703,16 +703,22 @@ describe("FAQ", () => {
         expect(FAQ.items[3].a).toMatch(/planned, not available yet/i);
     });
 
-    it("names exactly the published Tracks in answer 1, including Behavioral, by their catalog titles", () => {
-        // Titles as published in the catalog (track.genai-system-design, track.behavioral-interview-preparation).
-        const answer = FAQ.items[0].a;
-        expect(answer).toContain("GenAI System Design");
-        expect(answer).toContain("Behavioral Interview Preparation");
-        expect(answer).toMatch(/SDE-1, SDE-2, SDE-3 and first-line engineering manager/);
-        expect(answer).not.toMatch(/ML system design|LLM platform|MLOps/i);
-        // No completeness claim: only what is published is stated, so coverage phrases like
-        // "end to end" never appear (Integrator correction).
+    it("names exactly the Tracks the catalog publishes in answer 1, so a new Track needs no deploy", () => {
+        renderHome();
+        const answer = disclosures()[0].querySelector("summary + p")!.textContent!;
+        expect(answer).toBe("The published Tracks are Alpha Track, Beta Track and Gamma Track. Each Track shows what is published.");
+        // No completeness claim: only what is published is stated (Integrator correction).
         expect(answer).not.toMatch(/end[- ]to[- ]end|complete coverage|everything you need|comprehensive/i);
+    });
+
+    it("describes the Behavioral levels only while that Track is published", () => {
+        expect(tracksFaqAnswer(["Behavioral Interview Preparation"])).toMatch(/SDE-1, SDE-2, SDE-3 and first-line engineering manager/);
+        expect(tracksFaqAnswer(["GenAI System Design"])).not.toMatch(/SDE-1/);
+    });
+
+    it("names no Track when the catalog has not answered", () => {
+        renderHome({ tracks: { status: "unavailable" } });
+        expect(disclosures()[0].querySelector("summary + p")).toHaveTextContent("The Tracks section lists what is published. Each Track shows what is published.");
     });
 });
 

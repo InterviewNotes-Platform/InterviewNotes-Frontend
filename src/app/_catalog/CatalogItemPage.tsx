@@ -16,7 +16,7 @@ import { isPreview } from "@/lib/catalog/preview";
 import { catalogHref } from "@/lib/catalog/routes";
 import type { CatalogItemType, CatalogMeta } from "@/lib/catalog/types";
 import { reportRender } from "@/lib/perf/hotpath";
-import { pageTitle, publicPageMetadata } from "@/lib/seo";
+import { itemImage, pageTitle, publicPageMetadata } from "@/lib/seo";
 import { articleSchema, breadcrumbSchema, itemCrumbs } from "@/lib/structured-data";
 import { prepApiUrl, prepEnabled } from "@/lib/prep-flag";
 import type { ReaderPrefs } from "@/lib/reader/readerPrefs";
@@ -35,7 +35,7 @@ export async function catalogItemMetadata(type: CatalogItemType, slug: string): 
    const path = catalogHref(`${type}.${slug}`);
    const { title, summary: description, access } = result.data;
    if (!path) return withPreviewRobots({ title: pageTitle(title), description });
-   const metadata = publicPageMetadata({ title: pageTitle(title), description, path });
+   const metadata = publicPageMetadata({ title: pageTitle(title), description, path, image: itemImage(type, slug, title) });
    // A locked page offers a crawler only the teaser, so it does not enter the index as a thin stub.
    if (access !== "free") return withPreviewRobots({ ...metadata, robots: { index: false, follow: true } });
    return withPreviewRobots(metadata);

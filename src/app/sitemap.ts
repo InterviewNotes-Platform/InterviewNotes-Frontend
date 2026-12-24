@@ -1,11 +1,9 @@
 import type { MetadataRoute } from "next";
-import { getCatalogTrack, listCatalogItems, listCatalogTracks } from "@/lib/catalog/client";
+import { listAllCatalogItems } from "@/lib/catalog/all";
+import { getCatalogTrack, listCatalogTracks } from "@/lib/catalog/client";
 import { catalogEntryHref } from "@/lib/catalog/routes";
 import { isPreview } from "@/lib/catalog/preview";
 import { absoluteUrl as absolute } from "@/lib/seo";
-
-const PAGE_SIZE = 100;
-const PAGE_CAP = 50;
 
 const STATIC_ROUTES = [
    { path: "/", priority: 1 },
@@ -39,18 +37,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       }
    }
 
-   let cursor: string | undefined;
-   for (let page = 0; page < PAGE_CAP; page += 1) {
-      const result = await listCatalogItems({ limit: PAGE_SIZE, cursor });
-      if (result.status !== "ok") break;
-      for (const item of result.data.items) {
-         // Premium items are noindex (locked teaser to a crawler), so they do not belong in the sitemap either.
-         if (item.access !== "free") continue;
-         const href = catalogEntryHref(item);
-         if (href) entries.push({ url: absolute(href), priority: 0.8 });
-      }
-      if (!result.data.next_cursor) break;
-      cursor = result.data.next_cursor;
+   for (const item of (await listAllCatalogItems()).items) {
+      // Premium items are noindex (locked teaser to a crawler), so they do not belong in the sitemap either.
+      if (item.access !== "free") continue;
+      const href = catalogEntryHref(item);
+      if (href) entries.push({ url: absolute(href), priority: 0.8 });
    }
 
    return entries;

@@ -10,7 +10,7 @@ import { CompletionMarksProvider } from "@/components/track/CompletionMarks";
 import { trackTabs } from "@/components/track/tabList";
 import { BottomTabBar } from "@/components/layout/BottomTabBar";
 import { TrackTabsBar } from "@/components/track/TrackTabsBar";
-import { pageTitle, publicPageMetadata } from "@/lib/seo";
+import { itemImage, pageTitle, publicPageMetadata } from "@/lib/seo";
 import { breadcrumbSchema } from "@/lib/structured-data";
 import { getCatalogTrack, listCatalogTracks } from "@/lib/catalog/client";
 import { catalogHref } from "@/lib/catalog/routes";
@@ -33,7 +33,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
    if (result.status === "retired") return { robots: { index: false, follow: false } };
    if (result.status !== "ok") return withPreviewRobots({});
    const { title, summary: description } = result.data;
-   return withPreviewRobots(publicPageMetadata({ title: pageTitle(title), description, path: `/tracks/${slug}` }));
+   return withPreviewRobots(publicPageMetadata({ title: pageTitle(title), description, path: `/tracks/${slug}`, image: itemImage("track", slug, title) }));
 }
 
 // The tinted header with where to start or continue, then the board: one column per Module.
