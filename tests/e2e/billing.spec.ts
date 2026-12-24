@@ -223,7 +223,9 @@ test.describe("purchase-enabled billing transitions", () => {
       const buyAnnual = page.getByRole("button", { name: /Buy Annual/ });
       await expect(buyAnnual).toHaveAttribute("aria-disabled", "true");
       await expect(page.getByRole("button", { name: /Buy 3-year/ })).toHaveAttribute("aria-disabled", "false");
-      await expect(page.getByRole("button", { name: /Buy Lifetime/ })).toHaveAttribute("aria-disabled", "false");
+      // The Lifetime purchase path is closed while its allowance terms are unreadable (design re-check),
+      // on Pricing exactly as in billing; the other plans are unaffected.
+      await expect(page.getByRole("button", { name: /Buy Lifetime/ })).toHaveAttribute("aria-disabled", "true");
       await expect(page.getByText(/already runs on this account/)).toBeVisible();
       // No text on the page claims an active subscription for this account.
       await expect(page.getByText(/active Annual subscription/)).toHaveCount(0);
@@ -233,7 +235,7 @@ test.describe("purchase-enabled billing transitions", () => {
       await expect(page.getByText(/No active subscription renews it/).first()).toBeVisible();
       await expect(page.getByText(/renews automatically/)).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Upgrade to 3-year" })).toBeVisible();
-      await expect(page.getByRole("button", { name: "Upgrade to Lifetime" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Upgrade to Lifetime" })).toHaveCount(0);
    });
 
    test("a renewing Annual account keeps the active-subscription wording and the disabled duplicate purchase", async ({ page, request }) => {
