@@ -95,7 +95,12 @@ export function RotatingTopic({ topics, label }: RotatingTopicProps) {
                      key={topic}
                      className={cn(
                         "col-start-1 row-start-1 transition-[opacity,translate,filter] duration-300 ease-standard",
-                        i === position.active ? "translate-y-0 opacity-100" : "translate-y-2 opacity-0 blur-[6px]",
+                        // The entering phrase must not mount at its final classes: it would appear at full opacity
+                        // on top of the phrase still fading out. The starting: variant gives it an enter state it
+                        // transitions in from, so the crossfade never overlaps two readable phrases (design review).
+                        i === position.active
+                           ? "translate-y-0 opacity-100 starting:translate-y-2 starting:opacity-0 starting:blur-[6px]"
+                           : "translate-y-2 opacity-0 blur-[6px]",
                      )}
                   >
                      {topic}
