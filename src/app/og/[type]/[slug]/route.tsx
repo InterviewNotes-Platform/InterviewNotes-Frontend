@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { getCatalogItemMeta, getCatalogTrack } from "@/lib/catalog/client";
+import { isPreview } from "@/lib/catalog/preview";
 import { catalogHref } from "@/lib/catalog/routes";
 import { OG_IMAGE, SITE_ORIGIN } from "@/lib/seo";
 
@@ -44,7 +45,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ typ
          width: OG_IMAGE.width,
          height: OG_IMAGE.height,
          fonts: [{ name: "Source Serif", data: serif, weight: 400, style: "normal" }],
-         headers: { "Cache-Control": "public, max-age=3600" },
+         headers: { "Cache-Control": isPreview() ? "private, no-store" : "public, max-age=3600" },
       },
    );
 }

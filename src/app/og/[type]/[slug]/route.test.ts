@@ -18,6 +18,17 @@ describe("link-preview card", () => {
       expect(getCatalogItemMeta).toHaveBeenCalledWith("lesson", "dynamic-batching");
    });
 
+   it("never offers a preview deployment's card to shared caches", async () => {
+      vi.stubEnv("CATALOG_PREVIEW_TOKEN", "");
+      getCatalogItemMeta.mockResolvedValue({ status: "ok", data: { title: "Dynamic batching" } });
+      expect((await get("lesson", "dynamic-batching")).headers.get("cache-control")).toContain("public");
+
+      vi.stubEnv("CATALOG_PREVIEW_TOKEN", "a-preview-secret-of-at-least-32-chars");
+      const previewResponse = await get("lesson", "dynamic-batching");
+      expect(previewResponse.headers.get("cache-control")).not.toContain("public");
+      vi.unstubAllEnvs();
+   });
+
    it.each([["course", "x"], ["toString", "x"], ["lesson", "Not A Slug"]])("is not found for %s/%s, without reading the catalog", async (type, slug) => {
       getCatalogItemMeta.mockClear();
       expect((await get(type, slug)).status).toBe(404);
