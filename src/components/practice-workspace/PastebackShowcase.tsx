@@ -450,7 +450,7 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                      <ol className="m-0 mt-2 grid gap-2 p-0">
                         {record.next_steps.map((entry, index) => (
                            <li key={index} className="list-none">
-                              <label className="flex min-h-11 cursor-pointer items-start gap-2">
+                              <label className={`flex min-h-11 items-start gap-2 ${ticksUnavailable ? "" : "cursor-pointer"}`}>
                                  <input
                                     type="checkbox"
                                     checked={ticks.includes(index)}
@@ -467,6 +467,7 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                      </ol>
                   )}
                   {record.next_steps.length > 0 && !ticksUnavailable ? <p className="m-0 mt-1 text-supporting text-muted-foreground">Ticks stay in this browser and never count as progress.</p> : null}
+                  {record.next_steps.length > 0 && ticksUnavailable ? <p className="m-0 mt-1 text-supporting text-muted-foreground">Ticks are unavailable on an unsaved review — they persist only through a saved one.</p> : null}
                </div>
 
                {record.remaining_text.trim() !== "" ? (

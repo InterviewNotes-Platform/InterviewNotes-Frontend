@@ -78,6 +78,10 @@ export function QuizPlayer({ slug, apiUrl, getAccessToken }: QuizPlayerProps) {
    const headingRef = useRef<HTMLHeadingElement>(null);
    const feedbackRef = useRef<HTMLDivElement>(null);
    const loads = useRef(0);
+   /* True once a load has resolved to anything. The first load renders nothing while in flight:
+      most Lessons have no quiz, and a framed loading card that flashes and vanishes shifts the
+      reader's layout. After resolution the loading card still covers user-initiated retries. */
+   const [resolvedOnce, setResolvedOnce] = useState(false);
 
    const load = useCallback(async () => {
       setPlay({ kind: "loading" });
@@ -86,10 +90,12 @@ export function QuizPlayer({ slug, apiUrl, getAccessToken }: QuizPlayerProps) {
       setSignedIn(authed);
       const shell = await client.shell(slug);
       if (shell.status === "notFound") {
+         setResolvedOnce(true);
          setPlay({ kind: "unavailable", message: "This Lesson has no quiz yet." });
          return;
       }
       if (shell.status === "unauthenticated") {
+         setResolvedOnce(true);
          setPlay({ kind: "unavailable", message: "Sign in to take this quiz." });
          return;
       }
@@ -97,6 +103,7 @@ export function QuizPlayer({ slug, apiUrl, getAccessToken }: QuizPlayerProps) {
          /* Design re-review: the error card belongs only to a Lesson KNOWN to have a quiz. Until the
             catalogue carries a has-quiz signal (open D1/D2 contract item), a failed shell load is
             indistinguishable from absence — and absence is not an error state — so nothing renders. */
+         setResolvedOnce(true);
          setPlay({ kind: "unavailable", message: "" });
          return;
       }
@@ -108,6 +115,7 @@ export function QuizPlayer({ slug, apiUrl, getAccessToken }: QuizPlayerProps) {
       // A resumed attempt opens at its first unresolved question — reopening question one would show
       // an answered question without its feedback and block Continue behind a needless resubmission.
       const resumeIndex = detail && detail.attempt.state === "in_progress" ? firstUnresolved(detail) : 0;
+      setResolvedOnce(true);
       setPlay({ kind: "ready", shell: shell.data, detail, index: resumeIndex, selection: [], feedback: null, submitting: false, phase: detail && detail.attempt.state === "in_progress" ? "playing" : "intro", local: {} });
    }, [client, slug, getAccessToken]);
 
@@ -218,12 +226,14 @@ export function QuizPlayer({ slug, apiUrl, getAccessToken }: QuizPlayerProps) {
       update({ detail, phase: "review", reviewFrom: "intro" });
    }, [play, signedIn, client, slug, update]);
 
-   if (play.kind === "loading")
+   if (play.kind === "loading") {
+      if (!resolvedOnce) return null;
       return (
          <QuizFrame>
             <p role="status" className="m-0 text-body text-muted-foreground">Loading the quiz…</p>
          </QuizFrame>
       );
+   }
    if (play.kind === "unavailable") return null;
    if (play.kind === "error")
       return (

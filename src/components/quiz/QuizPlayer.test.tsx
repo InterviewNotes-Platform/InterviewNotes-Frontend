@@ -91,6 +91,10 @@ describe("QuizPlayer", () => {
    it("shows nothing quiz-shaped when the lesson has no quiz", async () => {
       vi.stubGlobal("fetch", fakeApi({}));
       renderSignedIn(fakeApi({}));
+      // While the first load is still in flight nothing renders either: most Lessons have no quiz,
+      // and a framed loading card flashing in and out would shift the reader's layout.
+      expect(screen.queryByText("Loading the quiz…")).toBeNull();
+      expect(document.querySelector("[aria-label='Lesson quiz']")).toBeNull();
       await settle();
       expect(screen.queryByText("Start the quiz")).toBeNull();
       expect(document.body.textContent).not.toContain("This Lesson has no quiz yet.");
