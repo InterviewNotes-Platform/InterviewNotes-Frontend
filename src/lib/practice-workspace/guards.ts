@@ -239,6 +239,10 @@ export function isEvaluationBudget(body: unknown): body is EvaluationBudgetOut {
       (body.input_infeasible === undefined || isBool(body.input_infeasible)) &&
       (body.attempt_budget_exceeded === undefined || isBool(body.attempt_budget_exceeded)) &&
       (body.budget_shortening_can_fit === undefined || isBool(body.budget_shortening_can_fit)) &&
+      (body.final_evaluation_monthly_used === undefined || isNum(body.final_evaluation_monthly_used)) &&
+      (body.final_evaluation_monthly_limit === undefined || isNum(body.final_evaluation_monthly_limit)) &&
+      (body.final_evaluation_monthly_resets_at === undefined || isStr(body.final_evaluation_monthly_resets_at)) &&
+      (body.final_evaluation_monthly_exhausted === undefined || isBool(body.final_evaluation_monthly_exhausted)) &&
       (body.final_evaluation_available === undefined || isBool(body.final_evaluation_available))
    );
 }
@@ -255,8 +259,18 @@ const isEvaluationReasoning = (value: unknown): value is EvaluationResultOut["di
    isEvaluationSignal(value.addresses_failure_or_operation) &&
    isEvaluationSignal(value.adapts_to_changed_constraint);
 
+function isShowInAnswer(body: unknown): boolean {
+   if (!isRec(body)) return false;
+   if (body.surface === "stage") return isStr(body.position) && isStr(body.field);
+   if (body.surface === "diagram") return isStr(body.element_kind) && isStr(body.element_id) && isStr(body.field);
+   if (body.surface === "conversation") return isStr(body.position) && isStr(body.event_id);
+   return false;
+}
+
+
 const isEvaluationEvidence = (value: unknown): value is EvaluationResultOut["dimensions"][number]["evidence"][number] =>
-   isRec(value) && isStr(value.source_id) && isStr(value.quote) && isNullable(isStr)(value.alias);
+   isRec(value) && isStr(value.source_id) && isStr(value.quote) && isNullable(isStr)(value.alias) &&
+   (value.show_in_answer === undefined || value.show_in_answer === null || isShowInAnswer(value.show_in_answer));
 
 const isEvaluationDimension = (value: unknown): value is EvaluationResultOut["dimensions"][number] =>
    isRec(value) &&
@@ -266,7 +280,44 @@ const isEvaluationDimension = (value: unknown): value is EvaluationResultOut["di
    isEvaluationReasoning(value.reasoning) &&
    arrayOf(isEvaluationEvidence)(value.evidence) &&
    arrayOf(isStr)(value.open_questions) &&
-   isStr(value.comment);
+   isStr(value.comment) &&
+   (value.display_label === undefined || isStr(value.display_label)) &&
+   (value.dimension === undefined || isStr(value.dimension));
+
+function isEvaluationReference(body: unknown): boolean {
+   return isRec(body) && isStr(body.content_id) && oneOf(["lesson", "knowledge", "problem"] as const)(body.type) && isStr(body.slug) && isStr(body.title) && oneOf(["free", "premium"] as const)(body.access);
+}
+
+/* Every additive §6.4/§7 field is optional at the boundary: an older backend revision omits them, and a
+   malformed additive entry must not invalidate the validated evaluation it rides on. An invalid present
+   value still fails the read — garbage is not absence. */
+export function isEvaluationHistoryItem(body: unknown): boolean {
+   return (
+      isRec(body) &&
+      isStr(body.feedback_id) &&
+      isNum(body.generation) &&
+      oneOf(["complete", "partial"] as const)(body.completeness) &&
+      isStr(body.rubric_version) &&
+      isStr(body.created_at) &&
+      isBool(body.superseded)
+   );
+}
+
+export function isEvaluationHistory(body: unknown): body is import("./types").EvaluationHistoryItemOut[] {
+   return Array.isArray(body) && body.every(isEvaluationHistoryItem);
+}
+
+function isAdditiveResultFields(body: Record<string, unknown>): boolean {
+   return (
+      (body.created_at === undefined || isStr(body.created_at)) &&
+      (body.superseded === undefined || isBool(body.superseded)) &&
+      (body.ordered_next_steps === undefined || (Array.isArray(body.ordered_next_steps) && body.ordered_next_steps.every((step) => isRec(step) && isStr(step.dimension_id) && isStr(step.text)))) &&
+      (body.level_counts === undefined || (isRec(body.level_counts) && isNum(body.level_counts.clearly_shown) && isNum(body.level_counts.partly_shown) && isNum(body.level_counts.not_yet_shown) && isNum(body.level_counts.ambiguous) && isNum(body.level_counts.unassessable))) &&
+      (body.seniority_expectation === undefined || body.seniority_expectation === null || (isRec(body.seniority_expectation) && isStr(body.seniority_expectation.seniority) && (body.seniority_expectation.presentation_label === null || isStr(body.seniority_expectation.presentation_label)) && isStr(body.seniority_expectation.text))) &&
+      (body.read_next === undefined || (Array.isArray(body.read_next) && body.read_next.every(isEvaluationReference))) &&
+      (body.practice_next === undefined || (Array.isArray(body.practice_next) && body.practice_next.every(isEvaluationReference)))
+   );
+}
 
 export function isEvaluationResult(body: unknown): body is EvaluationResultOut {
    return (
@@ -278,7 +329,8 @@ export function isEvaluationResult(body: unknown): body is EvaluationResultOut {
       arrayOf(isEvaluationDimension)(body.dimensions) &&
       isRec(body.overall) &&
       arrayOf(isStr)(body.overall.strengths) &&
-      arrayOf(isStr)(body.overall.next_steps)
+      arrayOf(isStr)(body.overall.next_steps) &&
+      isAdditiveResultFields(body)
    );
 }
 

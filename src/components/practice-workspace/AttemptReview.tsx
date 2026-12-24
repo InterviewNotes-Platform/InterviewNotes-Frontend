@@ -191,7 +191,23 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
             </p>
          </header>
 
-         {detail.mode === "ai" ? <EvaluationPanel attemptId={detail.id} initial={detail.evaluation} onChanged={onChanged} /> : null}
+         {detail.mode === "ai" ? (
+            <EvaluationPanel
+               attemptId={detail.id}
+               initial={detail.evaluation}
+               onChanged={onChanged}
+               onShowInAnswer={(locator) => {
+                  // Both resolved surfaces live in the compare view; the diagram sits above the stage sections there.
+                  go(0);
+                  requestAnimationFrame(() => {
+                     const id = locator.surface === "diagram" ? "review-diagram" : `review-stage-${locator.position}`;
+                     const target = document.getElementById(id);
+                     target?.scrollIntoView();
+                     target?.focus?.();
+                  });
+               }}
+            />
+         ) : null}
 
          <nav aria-label="Review steps" className="relative mt-4 overflow-x-auto">
             <ol className="m-0 flex list-none gap-2 p-0">
@@ -220,7 +236,9 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
                   <div className="grid gap-6 lg:grid-cols-2">
                      <Card title="Your submitted work">
                         <div className="grid gap-6">
-                           <ReadOnlyDiagram attemptId={detail.id} />
+                           <div id="review-diagram" tabIndex={-1} className="outline-none">
+                              <ReadOnlyDiagram attemptId={detail.id} />
+                           </div>
                            {positions.map((position) => (
                               <section key={position} id={`review-stage-${position}`} aria-label={STAGE_COPY[position].label}>
                                  <h3 className={`m-0 mb-2 ${SERIF} text-body font-semibold`}>{STAGE_COPY[position].label}</h3>
