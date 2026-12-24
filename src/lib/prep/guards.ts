@@ -155,9 +155,11 @@ export function isConsentStatus(value: unknown): value is ConsentStatus {
       typeof value.accepted === "boolean" &&
       (value.accepted_at === null || typeof value.accepted_at === "string") &&
       (value.withdrawn_at === null || typeof value.withdrawn_at === "string") &&
+      // `ai_available` is required, as in the prepare client for the same endpoint; the refine hint
+      // and engine choices are optional display hints the server may omit, and absence means hidden.
       typeof value.ai_available === "boolean" &&
-      typeof value.refine_available === "boolean" &&
-      Array.isArray(value.engine_choices)
+      (value.refine_available === undefined || typeof value.refine_available === "boolean") &&
+      (value.engine_choices === undefined || Array.isArray(value.engine_choices))
    );
 }
 

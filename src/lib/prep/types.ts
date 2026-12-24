@@ -83,8 +83,9 @@ export type ConsentStatus = {
    accepted_at: string | null;
    withdrawn_at: string | null;
    ai_available: boolean;
-   refine_available: boolean;
-   engine_choices: string[];
+   /** Optional display hints: the server may omit them, and absence means the hint stays hidden. */
+   refine_available?: boolean;
+   engine_choices?: string[];
 };
 
 export type ConsentRecord = {

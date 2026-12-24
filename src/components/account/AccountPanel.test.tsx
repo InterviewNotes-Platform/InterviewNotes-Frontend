@@ -112,7 +112,7 @@ describe("the account panel (design Account A)", () => {
       billingAnswers.status = { status: "ok", data: { plan: "manual", state: "manual", premium: true } } as never;
       render(<AccountPanel apiUrl="https://api.example.test" />);
       await screen.findByText("Premium");
-      expect(screen.queryByText("Free · Free Lessons and their quizzes")).toBeNull();
+      expect(screen.queryByText("Free Lessons and their quizzes")).toBeNull();
       expect(screen.queryByRole("link", { name: "See plans" })).toBeNull();
       expect(screen.getByRole("link", { name: "Billing" })).toHaveAttribute("href", "/account/billing");
    });
@@ -120,7 +120,7 @@ describe("the account panel (design Account A)", () => {
    it("a lapsed plan with premium false renders as Free with See plans", async () => {
       billingAnswers.status = { status: "ok", data: { plan: "annual", state: "expired", premium: false } } as never;
       render(<AccountPanel apiUrl="https://api.example.test" />);
-      await screen.findByText("Free · Free Lessons and their quizzes");
+      await screen.findByText("Free Lessons and their quizzes");
       expect(screen.getByRole("link", { name: "See plans" })).toHaveAttribute("href", "/pricing");
    });
 
@@ -138,6 +138,23 @@ describe("the account panel (design Account A)", () => {
       render(<AccountPanel apiUrl="https://api.example.test" />);
       fireEvent.click(await screen.findByRole("button", { name: "Withdraw" }));
       expect(screen.getByText("Withdraw consent for Behavioral Draft and Review? Your saved answers stay. Draft and Review stop until you accept again.")).toBeTruthy();
+   });
+
+   it("a consent answer without the optional display hints still reads — withdrawal stays offered", async () => {
+      // The refine hint and engine choices are optional in the server's answer; a strict read that
+      // rejects their absence would hide withdrawal from learners who already consented.
+      prepAnswers.consent = { status: "ok", data: { accepted: true, accepted_at: "2026-12-01T00:00:00Z" } } as never;
+      render(<AccountPanel apiUrl="https://api.example.test" />);
+      expect(await screen.findByRole("button", { name: "Withdraw" })).toBeTruthy();
+   });
+
+   it("without an API URL the rows fail honestly instead of loading forever, and downloads name their failure", async () => {
+      render(<AccountPanel apiUrl={null} />);
+      await screen.findByText(/Your plan could not be loaded just now/);
+      expect(screen.getByText(/Your AI choices could not be loaded just now/)).toBeTruthy();
+      expect(screen.queryByText("Reading your plan")).toBeNull();
+      fireEvent.click(screen.getAllByRole("button", { name: "Download" })[0]);
+      await screen.findByText(/The download could not be prepared just now/);
    });
 
    it("renders no practice history row while the practice flag is off — the destination is not found then", async () => {
