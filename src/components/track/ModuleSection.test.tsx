@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ModuleSection } from "./ModuleSection";
 
@@ -50,22 +50,23 @@ describe("ModuleSection", () => {
       expect(section()).toHaveAttribute("data-expanded");
    });
 
-   it("opens and scrolls into view when the page loads on its fragment, without moving focus", () => {
+   it("opens and scrolls into view when the page loads on its fragment, without moving focus", async () => {
       window.location.hash = "#depth";
       view();
-      expect(section()).toHaveAttribute("data-expanded");
+      // Arrival is deferred one macrotask, like every fragment follower, so the router's own writes never race it.
+      await waitFor(() => expect(section()).toHaveAttribute("data-expanded"));
       expect(scrollIntoView).toHaveBeenCalledWith({ block: "start", behavior: "instant" });
       expect(document.body).toHaveFocus();
    });
 
-   it("follows hashchange, and a later non-matching fragment scrolls nothing", () => {
+   it("follows hashchange, and a later non-matching fragment scrolls nothing", async () => {
       view();
       act(() => {
          window.location.hash = "#depth";
          fireEvent(window, new HashChangeEvent("hashchange"));
       });
-      expect(section()).toHaveAttribute("data-expanded");
-      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(section()).toHaveAttribute("data-expanded"));
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
       act(() => {
          window.location.hash = "#nothing";
          fireEvent(window, new HashChangeEvent("hashchange"));
