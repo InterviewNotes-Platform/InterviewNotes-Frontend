@@ -201,7 +201,7 @@ export const FAQ = {
    items: [
       {
          q: "What interview types does InterviewNotes cover?",
-         a: "Tracks cover ML and AI engineering interviews end to end, including GenAI System Design and Behavioral Interview Preparation. The Behavioral Track has a Lesson for each of four levels: SDE-1, SDE-2, SDE-3 and first-line engineering manager. Each Track shows what is published.",
+         a: "The published Tracks are GenAI System Design and Behavioral Interview Preparation. The Behavioral Track has a Lesson for each of four levels: SDE-1, SDE-2, SDE-3 and first-line engineering manager. Each Track shows what is published.",
       },
       {
          q: "How is the content structured?",

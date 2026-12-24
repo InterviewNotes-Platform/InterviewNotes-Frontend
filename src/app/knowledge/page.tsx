@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 const DESCRIPTION = "Reusable explanations of the concepts, technologies and patterns behind ML systems, each linked to the Lessons and Problems that use it.";
 
 /** A group or a later page is its own page; a tag view repeats entries listed elsewhere, so it is left out of search. */
-export async function generateMetadata({ searchParams }: Partial<PageProps> = {}): Promise<Metadata> {
+export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
    const { group, tag, cursor } = parseExplorerQuery((await searchParams) ?? {});
    const title = group ? `${group.label} | Knowledge | InterviewNotes` : "Knowledge | InterviewNotes";
    if (tag) return withPreviewRobots({ title, description: DESCRIPTION, robots: { index: false, follow: true } });

@@ -216,7 +216,7 @@ describe("/knowledge populated", () => {
    it("has no Preview marker or noindex in production", async () => {
       await view();
       expect(screen.queryByRole("complementary", { name: "Preview" })).not.toBeInTheDocument();
-      expect(await explorerModule.generateMetadata()).not.toHaveProperty("robots");
+      expect(await explorerModule.generateMetadata({ searchParams: Promise.resolve({}) })).not.toHaveProperty("robots");
    });
 });
 
@@ -366,7 +366,7 @@ describe("/knowledge in a preview deployment", () => {
       listCatalogItems.mockResolvedValue(page(TOPICS, "knowledge.uncategorised"));
       await view({ group: "patterns" });
       expect(screen.getByRole("complementary", { name: "Preview" })).toBeInTheDocument();
-      expect(await explorerModule.generateMetadata()).toMatchObject({ robots: { index: false, follow: false } });
+      expect(await explorerModule.generateMetadata({ searchParams: Promise.resolve({}) })).toMatchObject({ robots: { index: false, follow: false } });
       for (const link of screen.getByRole("main").querySelectorAll("a")) expect(link.getAttribute("href")).toMatch(/^\/knowledge/);
    });
 });
@@ -377,6 +377,6 @@ describe("/knowledge route configuration", () => {
    });
 
    it("titles itself Knowledge", async () => {
-      expect(await explorerModule.generateMetadata()).toMatchObject({ title: "Knowledge | InterviewNotes" });
+      expect(await explorerModule.generateMetadata({ searchParams: Promise.resolve({}) })).toMatchObject({ title: "Knowledge | InterviewNotes" });
    });
 });

@@ -1,6 +1,14 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CheckoutPanel } from "./CheckoutPanel";
+
+// These tests exercise the purchase-open paths, so the Lifetime gate reads open here: the allowance
+// terms are readable exactly as they will be once the document is approved. The closed gate is pinned
+// end-to-end on the pricing page tests (the Lifetime control disabled while the document is incomplete).
+vi.mock("@/lib/legal/legalDocuments", async (importOriginal) => {
+   const mod = await importOriginal<typeof import("@/lib/legal/legalDocuments")>();
+   return { ...mod, lifetimePurchaseOpen: () => true };
+});
 import type { BillingClient } from "@/lib/billing/client";
 import { CHECKOUT_COPY } from "@/lib/billing/copy";
 import type { BillingResult, BillingStatus } from "@/lib/billing/types";

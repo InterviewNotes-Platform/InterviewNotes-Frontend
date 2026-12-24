@@ -695,6 +695,9 @@ describe("FAQ", () => {
         expect(answer).toContain("Behavioral Interview Preparation");
         expect(answer).toMatch(/SDE-1, SDE-2, SDE-3 and first-line engineering manager/);
         expect(answer).not.toMatch(/ML system design|LLM platform|MLOps/i);
+        // No completeness claim: only what is published is stated, so coverage phrases like
+        // "end to end" never appear (Integrator correction).
+        expect(answer).not.toMatch(/end[- ]to[- ]end|complete coverage|everything you need|comprehensive/i);
     });
 });
 

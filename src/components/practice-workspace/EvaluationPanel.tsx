@@ -580,15 +580,34 @@ export function EvaluationPanel({ attemptId, initial, onChanged, onShowInAnswer 
    }
 
    const active = evaluation.state === "queued" || evaluation.state === "waiting_for_capacity" || evaluation.state === "running";
-   const title = active ? "Evaluating your submission" : evaluation.state === "completed" ? "Evaluation complete" : evaluation.state === "cancelled" ? "Evaluation closed" : "Evaluation did not finish";
+   // The whole-attempt nothing-assessable result has its own dedicated state inside the result body —
+   // header, reassurance and one retry. While it is what the panel shows, the panel header follows the
+   // body (no "complete", no partial sentence) and the panel-level retry row stays out entirely, so the
+   // reader sees exactly one retry and no contradictory heading (design re-check).
+   const nothingAssessable =
+      evaluation.state === "completed" &&
+      resultState.kind === "ready" &&
+      resultState.data.dimensions.length > 0 &&
+      resultState.data.dimensions.every((dimension) => dimension.status === "unassessable");
+   const title = active
+      ? "Evaluating your submission"
+      : evaluation.state === "completed"
+        ? nothingAssessable
+           ? "Evaluation finished"
+           : "Evaluation complete"
+        : evaluation.state === "cancelled"
+          ? "Evaluation closed"
+          : "Evaluation did not finish";
    const body = active
       ? evaluation.state === "waiting_for_capacity"
          ? "Your submission is waiting for evaluation capacity. You can leave this page; it will keep its place."
          : "Your submission is being evaluated. This usually takes a short time; you can leave and come back."
       : evaluation.state === "completed"
-        ? evaluation.completeness === "partial"
-           ? "The evaluation finished, but part of it could not be completed. You can retry it or continue with your submitted work."
-           : "Your evaluation is ready with your submitted attempt."
+        ? nothingAssessable
+           ? "The evaluation finished. Its result is below."
+           : evaluation.completeness === "partial"
+             ? "The evaluation finished, but part of it could not be completed. You can retry it or continue with your submitted work."
+             : "Your evaluation is ready with your submitted attempt."
         : evaluation.state === "cancelled"
           ? "The evaluation was closed. Your submitted work remains available."
           : ERROR_COPY[evaluation.error_code ?? "evaluation_failed"] ?? ERROR_COPY.evaluation_failed;
@@ -606,8 +625,9 @@ export function EvaluationPanel({ attemptId, initial, onChanged, onShowInAnswer 
             </div>
             {active ? <p className="m-0 rounded-full border border-border px-2.5 py-0.5 text-supporting text-muted-foreground">{busy === "poll" ? "Checking…" : "Waiting"}</p> : null}
          </div>
-         {/* Retry always mints a new generation from the latest — never the one being viewed — so it hides in the read-only historical view. */}
-         {!viewingGeneration && (evaluation.state === "failed" || (evaluation.state === "completed" && evaluation.completeness === "partial")) ? (
+         {/* Retry always mints a new generation from the latest — never the one being viewed — so it hides in the read-only
+             historical view. The whole-attempt nothing-assessable result keeps only its body retry, so the row stays out there too. */}
+         {!viewingGeneration && (evaluation.state === "failed" || (evaluation.state === "completed" && evaluation.completeness === "partial" && !nothingAssessable)) ? (
             <div className="mt-3 flex flex-wrap gap-3">
                {evaluation.retry.allowed ? (
                   <Button type="button" className="min-h-11" disabled={busy !== null} onClick={() => void retryEvaluation()}>
