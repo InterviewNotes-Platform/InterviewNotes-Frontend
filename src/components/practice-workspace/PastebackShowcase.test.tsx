@@ -115,6 +115,19 @@ describe("PastebackShowcase", () => {
       expect(stored?.strengths).toEqual(["clear decomposition"]);
    });
 
+   it("disables the next-step ticks when the review could not be saved", async () => {
+      await renderReady(props());
+      // Storage failure still shows the review, but ticks cannot persist — the boxes must not pretend to work.
+      vi.stubGlobal("indexedDB", undefined);
+      fireEvent.change(screen.getByLabelText("Paste the reply from your chat"), { target: { value: STRICT_REPLY } });
+      fireEvent.click(screen.getByRole("button", { name: "Show my review" }));
+      await act(async () => {
+         await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(screen.getByText("clear decomposition")).toBeTruthy();
+      for (const box of screen.getAllByRole("checkbox")) expect(box).toBeDisabled();
+   });
+
    it("rejects a paste of the prompt itself", async () => {
       await renderReady(props());
       fireEvent.change(screen.getByLabelText("Paste the reply from your chat"), { target: { value: "[INTERVIEWNOTES_SYSTEM_DESIGN_PROMPT_V1]\nrest" } });

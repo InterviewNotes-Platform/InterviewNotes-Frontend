@@ -253,6 +253,9 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
    if (!enabled || view.kind === "loading") return null;
 
    const record = view.kind === "result" ? view.record : null;
+   // Ticks persist through the saved record: an unsaved review cannot hold them, so the boxes are
+   // disabled rather than snapping back untouched — the unsaved limitation is already named in words.
+   const ticksUnavailable = view.kind === "result" && view.unsaved;
    const startHere = record && record.next_steps.length > 0 ? record.next_steps[0] : null;
    const doneCount = ticks.filter((index) => record && index < record.next_steps.length).length;
    const stageLinkCount = record ? record.gaps.filter((entry) => deriveStageTag(entry, category)).length : 0;
@@ -451,6 +454,7 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                                  <input
                                     type="checkbox"
                                     checked={ticks.includes(index)}
+                                    disabled={ticksUnavailable}
                                     onChange={() => toggleStep(index)}
                                     className="mt-1 h-5 w-5 shrink-0"
                                  />
@@ -462,7 +466,7 @@ export function PastebackShowcase({ userId, attemptId, category, assemble, lesso
                         ))}
                      </ol>
                   )}
-                  {record.next_steps.length > 0 ? <p className="m-0 mt-1 text-supporting text-muted-foreground">Ticks stay in this browser and never count as progress.</p> : null}
+                  {record.next_steps.length > 0 && !ticksUnavailable ? <p className="m-0 mt-1 text-supporting text-muted-foreground">Ticks stay in this browser and never count as progress.</p> : null}
                </div>
 
                {record.remaining_text.trim() !== "" ? (
