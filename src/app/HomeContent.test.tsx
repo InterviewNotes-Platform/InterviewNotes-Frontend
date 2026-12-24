@@ -393,6 +393,21 @@ describe("rotating subject", () => {
         }
     });
 
+    it("mounts the incoming phrase with an enter state, so it never overlaps the outgoing one at full opacity", () => {
+        vi.useFakeTimers();
+        renderHome();
+        act(() => void vi.advanceTimersByTime(TOPIC_STEP_MS));
+        const incoming = within(screen.getByRole("heading", { level: 1 })).getByText(HERO_TOPICS[1], { selector: "[aria-hidden='true'] > span" });
+        // Without a starting state the entering phrase would render at opacity-100 from its first frame, sitting
+        // readable on top of the outgoing phrase for the whole fade; the starting: classes are the enter state.
+        expect(incoming.className).toContain("starting:opacity-0");
+        expect(incoming.className).toContain("starting:translate-y-2");
+        expect(incoming.className).toContain("starting:blur-[6px]");
+        // At most two phrases are ever in the h1: the one entering and the one leaving.
+        const present = HERO_TOPICS.filter((topic) => within(screen.getByRole("heading", { level: 1 })).queryByText(topic, { selector: "[aria-hidden='true'] > span" }));
+        expect(present.length).toBeLessThanOrEqual(2);
+    });
+
     it("keeps one heading name throughout: the animated phrases are hidden from assistive technology", () => {
         vi.useFakeTimers();
         renderHome();
