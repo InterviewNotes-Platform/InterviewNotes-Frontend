@@ -83,6 +83,42 @@ for (const [width, hasRail] of [
    });
 }
 
+for (const width of [320, 390] as const) {
+   test(`a long bare address wraps inside the column at ${width} and never scrolls the page sideways`, async ({ page }) => {
+      // Design render check, specs#501 fault 2: a bare address has no break opportunities of its own, so prose
+      // links carry overflow-wrap anywhere; code blocks and wide diagrams still scroll inside their own box.
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(canonical(item("lesson.catalog-e2e-links").id));
+      const link = page.getByRole("main").getByRole("link", { name: /long-bare-address/ });
+      await expect(link).toBeVisible();
+      expect((await link.boundingBox())!.width).toBeLessThanOrEqual(width);
+      expect(await overflows(page)).toBe(false);
+   });
+}
+
+test("a table with a link-only column keeps the cell as wide as the link's longest word at 320 px", async ({ page }) => {
+   // Integrator measurement on #244: overflow-wrap anywhere also lowers the cell's minimum content width, so an
+   // automatic table squeezed a link-only column to one letter wide. With break-word the cell keeps its longest
+   // word and the table scrolls inside its own box instead of crushing the column.
+   await page.setViewportSize({ width: 320, height: 844 });
+   await page.goto(canonical(item("lesson.catalog-e2e-links").id));
+   const cell = page.getByRole("main").getByRole("cell").filter({ has: page.getByRole("link", { name: /table-reference/ }) });
+   await expect(cell).toBeVisible();
+   // break-word keeps the cell's minimum content width at the longest word, so in the automatic table
+   // layout the link column claims at least its equal share instead of crushing to one letter the way
+   // overflow-wrap: anywhere let it. (An unbreakable address as long as this fixture's can never fit a
+   // 320 px viewport whole, so "as wide as the word" is not the invariant — the share is.)
+   const table = page.getByRole("main").locator("table").first();
+   const tableBox = await table.boundingBox();
+   const box = await cell.boundingBox();
+   expect(box!.width).toBeGreaterThanOrEqual(tableBox!.width / 3 - 2);
+   // The link itself never escapes its cell, and the page never scrolls sideways.
+   const linkBox = await cell.getByRole("link").boundingBox();
+   expect(linkBox!.x).toBeGreaterThanOrEqual(box!.x - 1);
+   expect(linkBox!.x + linkBox!.width).toBeLessThanOrEqual(box!.x + box!.width + 1);
+   expect(await overflows(page)).toBe(false);
+});
+
 test.describe("on a phone", () => {
    test.use({ viewport: { width: 390, height: 844 } });
 

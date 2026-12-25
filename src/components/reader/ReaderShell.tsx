@@ -244,7 +244,9 @@ function Shell({ access, surface, outline, tools, modeControl = true, columns = 
       remember({ mode: live ? live.mode : mode, chosenSize: next, sidebar: live ? live.sidebar : prefs.sidebar });
    }
 
-   const sidebarState = focus.active ? "closed" : chosen === null ? (study ? "auto" : "closed") : chosen ? "open" : "closed";
+   // No Track means no sidebar and nothing to fold: the state is closed even in study with a stored open fold,
+   // so no rule keyed on the open state can act on a page the fold never visually concerned.
+   const sidebarState = !track || focus.active ? "closed" : chosen === null ? (study ? "auto" : "closed") : chosen ? "open" : "closed";
 
    // The sidebar's Problem rows share the one batched practice read for the whole outline (N3); with no Problem row
    // in it there is nothing to offer and nothing is read.

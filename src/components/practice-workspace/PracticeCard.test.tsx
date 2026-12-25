@@ -183,7 +183,16 @@ describe("when the card appears", () => {
       const link = await screen.findByRole("link", { name: "Resume at stage 1" });
       expect(link).toHaveAttribute("href", `/practice/attempts/${created.status === "ok" ? created.data.id : ""}`);
       expect(link).toHaveAttribute("data-prefetch", "false");
+      // With an open attempt Resume is the one clear next step: the second start is the outline button,
+      // never a filled one beside it (design review nit, #243).
+      expect(await screen.findByRole("button", { name: "Start another attempt" })).toHaveAttribute("data-variant", "outline");
       void store;
+   });
+
+   it("keeps the first start the filled button while no attempt is open", async () => {
+      const { ui } = rig({ consent: { requiredVersion: TERMS, accepted: true } });
+      render(ui());
+      expect(await screen.findByRole("button", { name: "Start practice" })).toHaveAttribute("data-variant", "default");
    });
 
    it("steps the start options back while the newest attempt is being reviewed, linking to it (§6)", async () => {
@@ -530,6 +539,10 @@ describe("creating the attempt", () => {
       await screen.findByRole("button", { name: "Start practice" });
       fireEvent.click(within(card()).getByRole("radio", { name: "Senior" }));
       const start = within(card()).getByRole("button", { name: "Start practice" });
+      // The rapid clicks must race the start itself, not the open-attempt read: wait for the control to go
+      // live first, exactly as clickStart does, or a slow machine swallows every click before it and the pin
+      // tests nothing.
+      await waitFor(() => expect(start).not.toHaveAttribute("aria-disabled", "true"));
       fireEvent.click(start);
       fireEvent.click(start);
       fireEvent.click(start);

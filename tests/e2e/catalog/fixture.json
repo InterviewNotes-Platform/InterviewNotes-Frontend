@@ -156,7 +156,7 @@
       "level": "foundational",
       "access": "free",
       "home": "",
-      "body": "Authored links marker.\n\n[production problem](https://interviewnotes.io/problems/catalog-e2e-related), [beta track](https://dev.interviewnotes.io/tracks/catalog-e2e-home#top), [legacy index](https://www.interviewnotes.io/learn), [elsewhere](https://example.com/lessons/catalog-e2e-free).\n",
+      "body": "Authored links marker.\n\n[production problem](https://interviewnotes.io/problems/catalog-e2e-related), [beta track](https://dev.interviewnotes.io/tracks/catalog-e2e-home#top), [legacy index](https://www.interviewnotes.io/learn), [elsewhere](https://example.com/lessons/catalog-e2e-free).\n\n[https://example.com/reference/this-is-a-very-long-bare-address-that-keeps-going-and-going-without-any-dashes-or-breaks-in-it-at-all](https://example.com/reference/this-is-a-very-long-bare-address-that-keeps-going-and-going-without-any-dashes-or-breaks-in-it-at-all) for reference.\n\n| Part | Reference | Note |\n| --- | --- | --- |\n| Alpha | [https://example.com/table-reference/another-very-long-unbroken-address-for-the-table-column-pin-that-also-keeps-going-without-breaks](https://example.com/table-reference/another-very-long-unbroken-address-for-the-table-column-pin-that-also-keeps-going-without-breaks) | tail |\n",
       "headings": [],
       "relations": {}
     },
