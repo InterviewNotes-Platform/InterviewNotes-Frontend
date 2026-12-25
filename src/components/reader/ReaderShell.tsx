@@ -191,6 +191,9 @@ function Shell({ access, surface, outline, tools, modeControl = true, columns = 
       if (prefs.sidebar !== null) return;
       const override = document.documentElement.dataset.readerSidebarOverride;
       if (override !== "open" && override !== "closed") return;
+      // The first client render must match the server HTML, so the stored fold can only enter state here, once mounted —
+      // the stylesheet has already painted it, so nothing moves. This adoption is exactly what the effect is for.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setChosenState(override === "open");
       setPrefs((current) => (current.sidebar === null ? { ...current, sidebar: override } : current));
       // Once, at mount: the adoption of the pre-paint record. Later writes update the record themselves.
