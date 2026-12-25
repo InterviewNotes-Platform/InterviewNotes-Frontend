@@ -1,8 +1,24 @@
 import { render, screen } from "@testing-library/react";
 import { ReaderToolStoreProvider } from "@/components/reader/readerState";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { LessonInteractiveBody } from "./LessonInteractiveBody";
 import type { CatalogItem } from "@/lib/catalog/types";
+import type { ArchitectureInteractionView } from "./sceneTypes";
+
+// The figure enhancement is an async server component in the real tree — the layout computation awaits
+// elkjs — and jsdom cannot render async components. These tests pin the wiring (anchor placement, prose
+// preservation, heading ids), so the boundary is stubbed synchronously with the view's own data; the
+// diagram itself is pinned in src/lib/flow and in the browser suite.
+vi.mock("@/components/learning/flow/FlowDiagramServer", () => ({
+   FlowDiagramServer: ({ view }: { view: ArchitectureInteractionView }) => (
+      <section data-flow-diagram-stub="">
+         <h3>{view.title}</h3>
+         {(view.scene?.nodes ?? []).map((node) => (
+            <span key={node.node_id}>{node.label}</span>
+         ))}
+      </section>
+   ),
+}));
 
 /**
  * The Lesson-surface wiring: enhancement exactly at the contract fallback anchor, everything else byte-for-byte

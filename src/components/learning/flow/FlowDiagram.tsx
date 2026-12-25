@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useInteraction } from "@/components/learning/interactionContext";
 import type { FlowDiagramModel, FlowEdgeModel } from "@/lib/flow/model";
 import { chevronPath, cylinderPath, endDirection, orthogonalPath, pillPath, rectPath, splinePath, startDirection } from "@/lib/flow/shapes";
 
@@ -87,7 +88,7 @@ function headerFor(view: View, model: FlowDiagramModel): { kicker: string; title
    return { kicker: `Step ${view.index + 1} of ${model.stepCount}`, title: step?.title ?? "", body: step?.explanation ?? "" };
 }
 
-export function FlowDiagram({ model, initialView = "step", focusOnArrival = false }: { model: FlowDiagramModel; initialView?: "step" | "core"; focusOnArrival?: boolean }) {
+export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArrival = false }: { model: FlowDiagramModel; anchorId?: string; initialView?: "step" | "core"; focusOnArrival?: boolean }) {
    const [view, setView] = useState<View>(() =>
       initialView === "core" && model.core ? { kind: "core" } : model.stepCount > 0 ? { kind: "step", index: 0 } : { kind: "all" },
    );
@@ -166,7 +167,16 @@ export function FlowDiagram({ model, initialView = "step", focusOnArrival = fals
    );
 
    const header = headerFor(view, model);
-   const litState = litStateFor(view, model);
+   const baseLitState = litStateFor(view, model);
+   // Requirement highlighting (the requirement rows in the prose survive the card replacement): while a
+   // requirement is highlighted its components take over the lit set and everything else fades, exactly the
+   // overlay the lane canvas carried. Tab-local state only; null interaction context means no overlay.
+   const interaction = useInteraction();
+   const activeRequirement = interaction?.activeRequirement ?? null;
+   const requirementRow = activeRequirement ? interaction?.view.requirement_map?.find((row) => row.requirement_id === activeRequirement) : undefined;
+   const litState: LitState = requirementRow
+      ? { lit: new Set(requirementRow.component_ids), near: new Set(), activeEdges: baseLitState.activeEdges }
+      : baseLitState;
    const isCore = view.kind === "core";
    const showChips = view.kind === "step" || view.kind === "part";
    const chips = view.kind === "step" ? (model.steps[view.index]?.chips ?? []) : view.kind === "part" ? (model.parts[view.nodeId]?.chips ?? []) : [];
@@ -200,7 +210,6 @@ export function FlowDiagram({ model, initialView = "step", focusOnArrival = fals
                // Edges outside the main path are drawn only while active.
                if (!edge.onMainPath && !active) return null;
                const d = edgePathD(edge);
-               const dimmed = !active;
                const arrowed = active || view.kind === "all";
                const stroke = active ? "var(--track-mark)" : "color-mix(in srgb, currentColor 16%, transparent)";
                return (
@@ -226,7 +235,7 @@ export function FlowDiagram({ model, initialView = "step", focusOnArrival = fals
                            data-flow-pulse=""
                         />
                      ) : null}
-                  </path>
+                  </g>
                );
             })}
             {model.boxes.map((box) => {
@@ -338,6 +347,7 @@ export function FlowDiagram({ model, initialView = "step", focusOnArrival = fals
    return (
       <div
          ref={rootRef}
+         id={anchorId}
          tabIndex={-1}
          data-flow-root=""
          onKeyDown={onKeyDown}
@@ -383,10 +393,24 @@ export function FlowDiagram({ model, initialView = "step", focusOnArrival = fals
                   </button>
                ))}
             </div>
-            <button type="button" className="h-11 rounded-md px-3 text-body-sm font-medium hover:bg-muted" disabled={currentIndex <= 0} onClick={() => goStep(currentIndex - 1)}>
+            <button
+               type="button"
+               className="h-11 rounded-md px-3 text-body-sm font-medium hover:bg-muted aria-disabled:opacity-50"
+               aria-disabled={currentIndex <= 0 || undefined}
+               onClick={() => {
+                  if (currentIndex > 0) goStep(currentIndex - 1);
+               }}
+            >
                Previous
             </button>
-            <button type="button" className="h-11 rounded-md px-3 text-body-sm font-medium hover:bg-muted" disabled={currentIndex >= stepCount - 1} onClick={() => goStep(currentIndex + 1)}>
+            <button
+               type="button"
+               className="h-11 rounded-md px-3 text-body-sm font-medium hover:bg-muted aria-disabled:opacity-50"
+               aria-disabled={currentIndex >= stepCount - 1 || undefined}
+               onClick={() => {
+                  if (currentIndex < stepCount - 1) goStep(currentIndex + 1);
+               }}
+            >
                Next
             </button>
             <button type="button" className="h-11 rounded-md px-3 text-body-sm font-medium hover:bg-muted" onClick={() => setPlaying((current) => !current)}>
@@ -496,10 +520,12 @@ export function FlowDiagram({ model, initialView = "step", focusOnArrival = fals
                      <button
                         type="button"
                         aria-label="Zoom out"
-                        className="h-11 w-11 rounded-md hover:bg-muted"
-                        disabled={zoom !== "fit" && zoom <= ZOOM_STEPS[0]}
+                        className="h-11 w-11 rounded-md hover:bg-muted aria-disabled:opacity-50"
+                        aria-disabled={zoom !== "fit" && zoom <= ZOOM_STEPS[0] ? true : undefined}
                         onClick={() => setZoom((current) => {
                            const value = current === "fit" ? 1 : current;
+                           // aria-disabled, never disabled: inside a modal a control that disables while
+                           // focused strands the keyboard user.
                            return Math.max(ZOOM_STEPS[0], value - 0.25);
                         })}
                      >
@@ -509,8 +535,8 @@ export function FlowDiagram({ model, initialView = "step", focusOnArrival = fals
                      <button
                         type="button"
                         aria-label="Zoom in"
-                        className="h-11 w-11 rounded-md hover:bg-muted"
-                        disabled={zoom !== "fit" && zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1]}
+                        className="h-11 w-11 rounded-md hover:bg-muted aria-disabled:opacity-50"
+                        aria-disabled={zoom !== "fit" && zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1] ? true : undefined}
                         onClick={() => setZoom((current) => {
                            const value = current === "fit" ? 1 : current;
                            return Math.min(ZOOM_STEPS[ZOOM_STEPS.length - 1], value + 0.25);
