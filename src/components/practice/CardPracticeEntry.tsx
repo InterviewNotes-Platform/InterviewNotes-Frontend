@@ -42,15 +42,16 @@ export interface PracticeCardsProviderProps {
 
 export function PracticeCardsProvider({ apiUrl, children, getAccessToken, fetch: fetchImpl, owner: given }: PracticeCardsProviderProps) {
    const { generation, owner } = useKeyedSession(given);
-   if (owner === undefined) return <CardsContext.Provider value={{ session: null, resume: { kind: "pending" } }}>{children}</CardsContext.Provider>;
+   // One stable outer component from the first render: resolving the session must never remount the card list
+   // underneath it (a remount blanks every card for a frame — and races any measurement of them).
    return (
-      <ProviderSession key={generation} apiUrl={apiUrl} owner={owner ?? null} signedOut={owner === null} getAccessToken={getAccessToken} fetch={fetchImpl}>
+      <ProviderSession key={generation} apiUrl={apiUrl} owner={owner ?? null} signedOut={owner === null} pending={owner === undefined} getAccessToken={getAccessToken} fetch={fetchImpl}>
          {children}
       </ProviderSession>
    );
 }
 
-function ProviderSession({ apiUrl, owner, signedOut, getAccessToken, fetch: fetchImpl, children }: Omit<PracticeCardsProviderProps, "children"> & { owner: string | null; signedOut: boolean; children: ReactNode }) {
+function ProviderSession({ apiUrl, owner, signedOut, pending = false, getAccessToken, fetch: fetchImpl, children }: Omit<PracticeCardsProviderProps, "children"> & { owner: string | null; signedOut: boolean; pending?: boolean; children: ReactNode }) {
    const session = useBoundPractice({ apiUrl, owner, getAccessToken, fetch: fetchImpl });
    const [resume, setResume] = useState<ResumeRead>({ kind: "pending" });
 
@@ -82,7 +83,7 @@ function ProviderSession({ apiUrl, owner, signedOut, getAccessToken, fetch: fetc
       };
    }, [session, signedOut]);
 
-   return <CardsContext.Provider value={{ session: practiceEnabled() && !signedOut ? session : null, resume }}>{children}</CardsContext.Provider>;
+   return <CardsContext.Provider value={{ session: practiceEnabled() && !signedOut && !pending ? session : null, resume }}>{children}</CardsContext.Provider>;
 }
 
 type Check =
