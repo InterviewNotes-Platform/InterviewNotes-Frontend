@@ -49,6 +49,13 @@ async function settle() {
    });
 }
 
+// The start control is inert until the open-attempt read answers, so a click that means to start waits for it —
+// otherwise an early click is correctly swallowed and the test hangs under load.
+async function clickStart() {
+   await waitFor(() => expect(within(card()).getByRole("button", { name: "Start practice" })).not.toHaveAttribute("aria-disabled", "true"));
+   fireEvent.click(within(card()).getByRole("button", { name: "Start practice" }));
+}
+
 beforeEach(() => {
    vi.stubEnv("NEXT_PUBLIC_PRACTICE_ENABLED", "true");
    push.mockReset();
@@ -358,7 +365,7 @@ describe("choosing a seniority", () => {
       await screen.findByRole("button", { name: "Start practice" });
       await settle();
       fireEvent.click(within(card()).getByRole("radio", { name: "Senior" }));
-      fireEvent.click(within(card()).getByRole("button", { name: "Start practice" }));
+      await clickStart();
       await settle();
       await settle();
       expect(store.calls("create_attempt")).toHaveLength(1);
@@ -374,7 +381,7 @@ describe("choosing a seniority", () => {
       await screen.findByRole("button", { name: "Start practice" });
       await settle();
       fireEvent.click(within(card()).getByRole("radio", { name: "Senior" }));
-      fireEvent.click(within(card()).getByRole("button", { name: "Start practice" }));
+      await clickStart();
       await settle();
       await settle();
       expect(store.calls("create_attempt")).toHaveLength(1);
@@ -394,7 +401,7 @@ describe("the practice-data acknowledgement", () => {
       render(r.ui());
       await screen.findByRole("button", { name: "Start practice" });
       fireEvent.click(within(card()).getByRole("radio", { name: seniority }));
-      fireEvent.click(within(card()).getByRole("button", { name: "Start practice" }));
+      await clickStart();
       await within(card()).findByRole("heading", { name: "Before you practise" });
    }
 
@@ -451,7 +458,7 @@ describe("the practice-data acknowledgement", () => {
       render(r.ui());
       await screen.findByRole("button", { name: "Start practice" });
       fireEvent.click(within(card()).getByRole("radio", { name: "Senior" }));
-      fireEvent.click(within(card()).getByRole("button", { name: "Start practice" }));
+      await clickStart();
       await within(card()).findByText("Practice is not available right now.");
       expect(r.store.calls("post_consent")).toHaveLength(0);
       expect(r.store.calls("create_attempt")).toHaveLength(0);
@@ -464,7 +471,7 @@ describe("the practice-data acknowledgement", () => {
       render(r.ui());
       await screen.findByRole("button", { name: "Start practice" });
       fireEvent.click(within(card()).getByRole("radio", { name: "Senior" }));
-      fireEvent.click(within(card()).getByRole("button", { name: "Start practice" }));
+      await clickStart();
       await within(card()).findByText(/could not check the practice notice, so nothing was started/);
       expect(r.store.calls("create_attempt")).toHaveLength(0);
    });
@@ -484,7 +491,7 @@ describe("the practice-data acknowledgement", () => {
       render(r.ui());
       await screen.findByRole("button", { name: "Start practice" });
       fireEvent.click(within(card()).getByRole("radio", { name: "Senior" }));
-      fireEvent.click(within(card()).getByRole("button", { name: "Start practice" }));
+      await clickStart();
       await within(card()).findByText("Practice is not available right now.");
       expect(r.store.calls("post_consent")).toHaveLength(0);
       expect(r.store.calls("create_attempt")).toHaveLength(0);
@@ -509,7 +516,7 @@ describe("the practice-data acknowledgement", () => {
       render(r.ui());
       await screen.findByRole("button", { name: "Start practice" });
       fireEvent.click(within(card()).getByRole("radio", { name: "Staff" }));
-      fireEvent.click(within(card()).getByRole("button", { name: "Start practice" }));
+      await clickStart();
       await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(1));
       expect(r.store.calls("post_consent")).toHaveLength(0);
       expect((r.store.calls("create_attempt")[0].body as { target_seniority: string }).target_seniority).toBe("staff");
@@ -551,10 +558,10 @@ describe("creating the attempt", () => {
       render(r.ui({ fetch: fetchLosingFirst }));
       await screen.findByRole("button", { name: "Start practice" });
       fireEvent.click(within(card()).getByRole("radio", { name: "Senior" }));
-      fireEvent.click(within(card()).getByRole("button", { name: "Start practice" }));
+      await clickStart();
       await within(card()).findByText(/could not confirm that your attempt started/);
       expect(push).not.toHaveBeenCalled();
-      fireEvent.click(within(card()).getByRole("button", { name: "Start practice" }));
+      await clickStart();
       await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(1));
       const keys = r.store.calls("create_attempt").map((request) => request.headers["Idempotency-Key"]);
       expect(keys).toHaveLength(2);
@@ -568,7 +575,7 @@ describe("creating the attempt", () => {
       render(r.ui());
       await screen.findByRole("button", { name: "Start practice" });
       fireEvent.click(within(card()).getByRole("radio", { name: "Senior" }));
-      fireEvent.click(within(card()).getByRole("button", { name: "Start practice" }));
+      await clickStart();
       await within(card()).findByText("That bar is not available for this Problem. Choose another.");
       expect(push).not.toHaveBeenCalled();
    });
@@ -579,7 +586,7 @@ describe("creating the attempt", () => {
       render(r.ui());
       await screen.findByRole("button", { name: "Start practice" });
       fireEvent.click(within(card()).getByRole("radio", { name: "Senior" }));
-      fireEvent.click(within(card()).getByRole("button", { name: "Start practice" }));
+      await clickStart();
       const link = await within(card()).findByRole("link", { name: "Your attempts" });
       expect(link).toHaveAttribute("href", "/practice/history");
       expect(link).toHaveAttribute("data-prefetch", "false");
