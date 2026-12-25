@@ -288,7 +288,7 @@ describe("unavailable never becomes not found (N8)", () => {
       ["map", () => TrackMapPage(params("foo"))],
    ])("%s renders its shell rather than answering 404", async (_name, page) => {
       // The notFound mock throws NEXT_NOT_FOUND; a page that answered 404 would surface it here.
-      const rendered = await (page() as Promise<JSX.Element>);
+      const rendered = (await page()) as Parameters<typeof render>[0];
       render(rendered);
    });
 });
