@@ -67,12 +67,13 @@ describe("when the entry appears", () => {
       expect(screen.queryByText("Checking whether you can practise this Problem…")).not.toBeInTheDocument();
    });
 
-   it("renders nothing, and asks nothing, with the frontend flag off", async () => {
+   it("says practice is not available here yet, and asks nothing, with the frontend flag off", async () => {
       vi.stubEnv("NEXT_PUBLIC_PRACTICE_ENABLED", "false");
       const { ui, api } = rig();
       render(ui());
       await settle();
       expect(control()).not.toBeInTheDocument();
+      expect(screen.getByText("Practice isn't available here yet. You can study the worked design now.")).toBeInTheDocument();
       expect(api.requests).toHaveLength(0);
    });
 
@@ -81,8 +82,7 @@ describe("when the entry appears", () => {
       render(ui({ owner: null, getAccessToken: async () => null }));
       await settle();
       expect(control()).not.toBeInTheDocument();
-      expect(screen.getByText("Sign in to see whether you can practise this Problem.")).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", `/login?redirect=${encodeURIComponent("/problems/llm-attribute-extraction-pipeline")}`);
+      expect(screen.getByRole("link", { name: "Sign in to practise" })).toHaveAttribute("href", `/login?redirect=${encodeURIComponent("/problems/llm-attribute-extraction-pipeline")}`);
       expect(api.requests).toHaveLength(0);
    });
 
@@ -90,7 +90,7 @@ describe("when the entry appears", () => {
       const { ui, api } = rig();
       api.script("capability", { status: 200, body: { practice_available: true, practice_ready: false, ai_available: false, voice_available: false, plan: "free", consent: { practice_data: "required", practice_ai: "required" }, limits: null } });
       render(ui());
-      expect(await screen.findByText("Practice is not available for this Problem yet. It has not been released for practice.")).toBeInTheDocument();
+      expect(await screen.findByText("Practice opens when this Problem is released.")).toBeInTheDocument();
       expect(control()).not.toBeInTheDocument();
    });
 
@@ -98,7 +98,7 @@ describe("when the entry appears", () => {
       const { ui, api } = rig();
       api.setEnabled(false);
       render(ui());
-      expect(await screen.findByText("Practice is not currently available for your account. Your reading is unaffected.")).toBeInTheDocument();
+      expect(await screen.findByText("Practice isn't available here yet. You can study the worked design now.")).toBeInTheDocument();
       expect(control()).not.toBeInTheDocument();
    });
 
@@ -106,9 +106,9 @@ describe("when the entry appears", () => {
       const { ui, api } = rig();
       api.failNext("network");
       render(ui());
-      expect(await screen.findByText("We could not check whether Practice is available for this Problem. Your reading is unaffected.")).toBeInTheDocument();
+      expect(await screen.findByText("We couldn't check practice right now.")).toBeInTheDocument();
       expect(api.requests.map((request) => request.route)).toEqual(["capability"]);
-      fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
       expect(await screen.findByRole("button", { name: "Practise this Problem" })).toBeInTheDocument();
       expect(api.requests.map((request) => request.route)).toEqual(["capability", "capability", "list_attempts"]);
    });
@@ -133,7 +133,7 @@ describe("when the entry appears", () => {
       render(ui({ seniorities: [] }));
       await settle();
       expect(control()).not.toBeInTheDocument();
-      expect(screen.getByText("Practice is not available for this Problem yet. It has not been released for practice.")).toBeInTheDocument();
+      expect(screen.getByText("Practice opens when this Problem is released.")).toBeInTheDocument();
       expect(api.requests).toHaveLength(0);
    });
 
@@ -167,6 +167,75 @@ describe("when the entry appears", () => {
       expect(link).toHaveAttribute("href", `/practice/attempts/${created.status === "ok" ? created.data.id : ""}`);
       expect(link).toHaveAttribute("data-prefetch", "false");
       void store;
+   });
+
+   it("steps the start options back while the newest attempt is being reviewed, linking to it (§6)", async () => {
+      const { ui, api } = rig();
+      const row = { id: "att-review-1", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "evaluating", stages_done: 6, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", submitted_at: "2026-12-20T10:00:00.000Z" };
+      api.script("list_attempts", { status: 200, body: { items: [row], next_cursor: null } });
+      render(ui());
+      const link = await screen.findByRole("link", { name: "See your attempt" });
+      expect(link).toHaveAttribute("href", "/practice/attempts/att-review-1");
+      expect(screen.getByText("Your attempt is being reviewed.")).toBeInTheDocument();
+      expect(control()).not.toBeInTheDocument();
+   });
+
+   it("keeps the way back to an older active attempt while the newest is being reviewed", async () => {
+      const { ui, api } = rig();
+      // Start a self-guided attempt, leave it active; start and submit an AI one later. The review is
+      // the news, but resuming is not a start option — the active attempt keeps its link.
+      const newerReviewing = { id: "att-review-1", content_id: CONTENT, mode: "ai", target_seniority: "senior", status: "evaluating", stages_done: 6, stages_total: 6, updated_at: "2026-12-21T10:00:00.000Z", submitted_at: "2026-12-21T10:00:00.000Z" };
+      const olderActive = { id: "att-active-0", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "active", stages_done: 2, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", submitted_at: null };
+      api.script("list_attempts", { status: 200, body: { items: [newerReviewing, olderActive], next_cursor: null } });
+      render(ui());
+      expect(await screen.findByText("Your attempt is being reviewed.")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "See your attempt" })).toHaveAttribute("href", "/practice/attempts/att-review-1");
+      expect(screen.getByRole("link", { name: "Resume your attempt" })).toHaveAttribute("href", "/practice/attempts/att-active-0");
+      expect(control()).not.toBeInTheDocument();
+   });
+
+   it("keeps the start options for a self-guided submitted attempt, offering to see it — submitted is final without AI", async () => {
+      const { ui, api } = rig();
+      const row = { id: "att-sub-1", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "submitted", stages_done: 6, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", submitted_at: "2026-12-20T10:00:00.000Z" };
+      api.script("list_attempts", { status: 200, body: { items: [row], next_cursor: null } });
+      render(ui());
+      const link = await screen.findByRole("link", { name: "See your attempt" });
+      expect(link).toHaveAttribute("href", "/practice/attempts/att-sub-1");
+      expect(await screen.findByRole("button", { name: "Practise this Problem" })).toBeInTheDocument();
+      expect(screen.queryByText("Your attempt is being reviewed.")).not.toBeInTheDocument();
+   });
+
+   it("shows no review row when an older evaluating attempt has a newer active one — the newest decides", async () => {
+      const { ui, api } = rig();
+      // The server's list is newest-first by creation: the active row is the newer one.
+      const newerActive = { id: "att-active-1", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "active", stages_done: 2, stages_total: 6, updated_at: "2026-12-21T10:00:00.000Z", submitted_at: null };
+      const olderReviewing = { id: "att-review-0", content_id: CONTENT, mode: "ai", target_seniority: "senior", status: "evaluating", stages_done: 6, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", submitted_at: "2026-12-20T10:00:00.000Z" };
+      api.script("list_attempts", { status: 200, body: { items: [newerActive, olderReviewing], next_cursor: null } });
+      render(ui());
+      expect(await screen.findByRole("link", { name: "Resume your attempt" })).toHaveAttribute("href", "/practice/attempts/att-active-1");
+      expect(screen.queryByText("Your attempt is being reviewed.")).not.toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Practise this Problem" })).toBeInTheDocument();
+   });
+
+   it("keeps the start options when the newest attempt's evaluation failed, offering to see it", async () => {
+      const { ui, api } = rig();
+      const row = { id: "att-failed-1", content_id: CONTENT, mode: "ai", target_seniority: "senior", status: "evaluation_failed", stages_done: 6, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", submitted_at: "2026-12-20T10:00:00.000Z" };
+      api.script("list_attempts", { status: 200, body: { items: [row], next_cursor: null } });
+      render(ui());
+      const link = await screen.findByRole("link", { name: "See your attempt" });
+      expect(link).toHaveAttribute("href", "/practice/attempts/att-failed-1");
+      expect(await screen.findByRole("button", { name: "Practise this Problem" })).toBeInTheDocument();
+      expect(screen.queryByText("Your attempt is being reviewed.")).not.toBeInTheDocument();
+   });
+
+   it("offers feedback on an evaluated attempt alongside the start options (§6)", async () => {
+      const { ui, api } = rig();
+      const row = { id: "att-eval-1", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "evaluated", stages_done: 6, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", submitted_at: "2026-12-20T09:00:00.000Z" };
+      api.script("list_attempts", { status: 200, body: { items: [row], next_cursor: null } });
+      render(ui());
+      const link = await screen.findByRole("link", { name: "See feedback" });
+      expect(link).toHaveAttribute("href", "/practice/attempts/att-eval-1");
+      expect(await screen.findByRole("button", { name: "Practise this Problem" })).toBeInTheDocument();
    });
 });
 

@@ -14,9 +14,12 @@ export interface ReaderOrientation {
 }
 
 /**
- * The shell's Track orientation for a page. A locked page shows none (S-LSN-18): no outline, position or Previous/Next, even
- * when a caller passes one. Fail-safe: anything but an explicit "readable" is treated as locked.
+ * The shell's Track orientation for a page. A locked page carried none until the 2026-12-25 revision of S-LSN-18: a locked
+ * Lesson now shows the orientation its server render built exclusively from the public Track outline, so the shell presents
+ * the outline it is given for either access. The safety the old suppression gave is unchanged in kind, because the gate is
+ * not here but in the caller: only the locked-Lesson wiring passes an outline for a locked page, and it builds it from
+ * public reads alone. Learner state still keys off the access where the shell consumes it.
  */
-export function readerOrientation(access: ReaderAccess, outline: TrackSidebarOutline | null | undefined): ReaderOrientation {
-   return { outline: access === "readable" ? (outline ?? null) : null };
+export function readerOrientation(outline: TrackSidebarOutline | null | undefined): ReaderOrientation {
+   return { outline: outline ?? null };
 }

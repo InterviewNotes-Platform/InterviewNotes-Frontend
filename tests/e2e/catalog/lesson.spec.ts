@@ -28,6 +28,7 @@ const trackContents = (page: Page) => page.getByRole("navigation", { name: "Trac
 // P8-T26: the reader shell's Track rail (expands to the sidebar from 768 px) and the Lesson's study tools (margin from 1280 px).
 const rail = (page: Page) => page.getByRole("complementary", { name: "Track navigation" });
 const expandSidebar = (page: Page) => page.getByRole("button", { name: "Expand Track sidebar" });
+const collapseSidebar = (page: Page) => page.getByRole("button", { name: "Collapse Track sidebar" });
 const folio = (page: Page) => page.getByRole("complementary", { name: "Study tools" });
 const toolsButton = (page: Page) => page.getByRole("button", { name: "Study tools" });
 // FE-3 §7.4: from 1280 px On this page replaces the opening contents and the docked bar.
@@ -645,7 +646,7 @@ test.describe("access", () => {
       test.describe(identity, () => {
          test.use({ identity });
 
-         test("a premium Lesson shows public metadata and a notice, and no body, contents, breadcrumb, relations or Practice", async ({ page, traffic }) => {
+         test("a premium Lesson shows public metadata, a notice and the public-track orientation, never the body (S-LSN-18 revised)", async ({ page, traffic }) => {
             const path = canonical(PREMIUM.id);
             expect((await page.goto(path))?.status()).toBe(200);
             await page.waitForLoadState("networkidle");
@@ -654,15 +655,25 @@ test.describe("access", () => {
             await expect(main(page).getByRole("heading", { level: 1 })).toHaveText(PREMIUM.title);
             await expect(page.getByText("Level: Advanced")).toBeVisible();
             await expect(main(page).getByRole("status")).toBeVisible();
-            // P8-T26/T27: also none of the new contents, section bar, Previous card, Track rail or study tools
-            for (const name of ["Breadcrumb", "Contents", "In this lesson", "Lesson sections", "Track contents", `Next in ${READING.title}`, `Previous in ${READING.title}`, "Curriculum", `Module: ${DEEPER.title}`]) {
+            // The orientation the revision admits, all of it built from the public Track outline reads: the Track
+            // sidebar, the breadcrumb naming the Track, the titled Previous across the sequence and — the locked
+            // Lesson being the Track's last — the end-of-Track way back.
+            await expect(page.getByRole("navigation", { name: "Track contents" })).toBeVisible();
+            await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText(READING.title);
+            await expect(main(page).getByRole("link", { name: /Previous lesson:/ })).toBeVisible();
+            await expect(page.getByRole("navigation", { name: `End of ${READING.title}` })).toBeVisible();
+            // Nothing body-borne, learner-owned or study-shaped: no folio landmarks, no Next (the Lesson is the
+            // Track's last), no Curriculum block or module navigation, no reading controls, no study tools.
+            for (const name of ["In this lesson", "Lesson sections", `Next in ${READING.title}`, "Curriculum", `Module: ${DEEPER.title}`]) {
                await expect(page.getByRole("navigation", { name }), name).toHaveCount(0);
             }
             await expect(page.getByRole("button", { name: "Contents", exact: true })).toHaveCount(0);
-            await expect(page.locator("[data-reader-sidebar], .lesson-dock-bar")).toHaveCount(0);
-            await expect(page.getByRole("button", { name: /Track sidebar|Track contents|Study tools/ })).toHaveCount(0);
+            await expect(page.locator(".lesson-dock-bar")).toHaveCount(0);
+            await expect(page.getByRole("button", { name: /Study tools/ })).toHaveCount(0);
+            await expect(page.getByRole("radiogroup", { name: "Reading mode" })).toHaveCount(0);
             await expect(main(page).getByRole("heading", { level: 2 })).toHaveCount(0);
-            await expect(page.locator("main [id]")).toHaveCount(0);
+            // No body heading anchors: the only ids inside main are the orientation cards' own.
+            await expect(page.locator("main h2[id], main h3[id], main h4[id]")).toHaveCount(0);
             await expect(page.getByRole("heading", { name: "Practice" })).toHaveCount(0);
          });
       });
@@ -821,10 +832,13 @@ test.describe("Track contents drawer (A-5, S6-RDR-4, S6-RDR-7)", () => {
    }
 
    test("1024: the sidebar shows and the drawer control does not", async ({ page }) => {
-      // FE-3 §7.5: from 1024 px the shell's rail replaces the drawer; it starts collapsed and one click shows the sidebar
+      // FE-3 §7.5: from 1024 px the shell's rail replaces the drawer; with nothing stored it starts collapsed and one
+      // click shows the sidebar. N2: the click is a stored choice, so the default is checked with a clean jar each
+      // time — otherwise the second page would rightly open already expanded.
       for (const width of [1024]) {
          await page.setViewportSize({ width, height: 900 });
          for (const path of PLACED) {
+            await page.context().clearCookies();
             await page.goto(path);
             await expect(rail(page), `${width} ${path}`).toBeVisible();
             await expect(opener(page)).toBeHidden();
@@ -834,6 +848,30 @@ test.describe("Track contents drawer (A-5, S6-RDR-4, S6-RDR-7)", () => {
             expect(await overflows(page)).toBe(false);
          }
       }
+   });
+
+   test("1024: an explicit fold is stored once and holds across page types at first paint (N2)", async ({ page }) => {
+      // N2: one fold state. Expanding on the Lesson is the learner's choice, so the Problem opens expanded without a
+      // click — and collapsing there holds in the other direction. No post-paint movement: the contents are in the
+      // first render, not appearing after it.
+      await page.setViewportSize({ width: 1024, height: 900 });
+      await page.context().clearCookies();
+      await page.goto(PLACED[0]);
+      await expandSidebar(page).click();
+      await expect(trackContents(page)).toBeVisible();
+
+      await page.goto(PLACED[1]);
+      await expect(trackContents(page)).toBeVisible();
+      await expect(trackContents(page).locator('a[aria-current="page"]')).toHaveAttribute("href", PLACED[1]);
+      await expect(expandSidebar(page)).toHaveCount(0);
+      expect(await overflows(page)).toBe(false);
+
+      await collapseSidebar(page).click();
+      await expect(trackContents(page)).toBeHidden();
+      await page.goto(PLACED[0]);
+      await expect(trackContents(page)).toBeHidden();
+      await expect(expandSidebar(page)).toBeVisible();
+      expect(await overflows(page)).toBe(false);
    });
 });
 

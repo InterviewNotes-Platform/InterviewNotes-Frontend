@@ -9,25 +9,42 @@ import type { ReaderMode } from "./shellPolicy";
 export const READ_SIZES = [17.5, 19.5, 21.5] as const;
 export type ReadSize = (typeof READ_SIZES)[number];
 
+/** The Track sidebar's fold, one state for every reader page (N2): null means never chosen, so the
+    responsive default applies — expanded where the rail has room, collapsed elsewhere. */
+export type SidebarFold = "open" | "closed";
+
 export interface ReaderPrefs {
    mode: ReaderMode;
    /** Null means never chosen (`auto`): the reader keeps its responsive default. */
    chosenSize: ReadSize | null;
+   /** Null means never chosen (`auto`): the rail follows the responsive default, never the page type. */
+   sidebar: SidebarFold | null;
 }
 
-export const DEFAULT_READER_PREFS: ReaderPrefs = { mode: "study", chosenSize: null };
+export const DEFAULT_READER_PREFS: ReaderPrefs = { mode: "study", chosenSize: null, sidebar: null };
 export const READER_PREFS_COOKIE = "in_reader_prefs";
 const ONE_YEAR = 60 * 60 * 24 * 365;
-const VALUE = /^v1\.(study|read)\.(auto|17\.5|19\.5|21\.5)$/;
 
-/** Anything but an exact value is ignored as a whole. */
+/**
+ * The pre-paint read for statically rendered reader pages (N2): the server cannot know the stored fold there, so this
+ * inline script records it on `<html>` before the first paint and the stylesheet mirrors the fold. Cookie-reading pages
+ * never depend on it — their server render is already exact — and the shell adopts the value once hydrated.
+ */
+export const READER_SIDEBAR_SCRIPT = `(function(){try{var m=document.cookie.match(/(?:^|;\\s*)${READER_PREFS_COOKIE}=([^;]*)/);if(m){var p=/^v1\\.(?:study|read)\\.(?:auto|17\\.5|19\\.5|21\\.5)\\.(open|closed|auto)$/.exec(m[1]);if(p&&(p[1]==="open"||p[1]==="closed"))document.documentElement.dataset.readerSidebarOverride=p[1];}}catch(e){}})();`;
+const VALUE = /^v1\.(study|read)\.(auto|17\.5|19\.5|21\.5)(?:\.(auto|open|closed))?$/;
+
+/** Anything but an exact value is ignored as a whole; a three-part value from before the fold was stored reads as never chosen. */
 export function parseReaderPrefs(value: string | null | undefined): ReaderPrefs {
    const found = VALUE.exec(value ?? "");
    if (!found) return DEFAULT_READER_PREFS;
-   return { mode: found[1] as ReaderMode, chosenSize: found[2] === "auto" ? null : (Number(found[2]) as ReadSize) };
+   return {
+      mode: found[1] as ReaderMode,
+      chosenSize: found[2] === "auto" ? null : (Number(found[2]) as ReadSize),
+      sidebar: found[3] === "open" || found[3] === "closed" ? found[3] : null,
+   };
 }
 
-export const serializeReaderPrefs = ({ mode, chosenSize }: ReaderPrefs) => `v1.${mode}.${chosenSize ?? "auto"}`;
+export const serializeReaderPrefs = ({ mode, chosenSize, sidebar }: ReaderPrefs) => `v1.${mode}.${chosenSize ?? "auto"}.${sidebar ?? "auto"}`;
 
 /** The server's read, from the request's cookies. */
 export function readReaderPrefs(cookies: { get(name: string): { value: string } | undefined }): ReaderPrefs {
@@ -39,7 +56,22 @@ let written = false;
 export function writeReaderPrefs(prefs: ReaderPrefs): void {
    const secure = window.location.protocol === "https:" ? "; Secure" : "";
    document.cookie = `${READER_PREFS_COOKIE}=${serializeReaderPrefs(prefs)}; Path=/; Max-Age=${ONE_YEAR}; SameSite=Lax${secure}`;
+   if (prefs.sidebar) document.documentElement.dataset.readerSidebarOverride = prefs.sidebar;
+   else delete document.documentElement.dataset.readerSidebarOverride;
    written = true;
+}
+
+/**
+ * The tab's live cookie, or null when it is absent or malformed. Statically rendered surfaces cannot know the stored
+ * mode or size — their server render reads no cookie — so a fold written there merges this value rather than writing
+ * the surface's defaults over the reader's choices.
+ */
+export function readLiveReaderPrefs(): ReaderPrefs | null {
+   if (typeof document === "undefined") return null;
+   const value = document.cookie.split("; ").find((pair) => pair.startsWith(`${READER_PREFS_COOKIE}=`));
+   if (!value) return null;
+   const raw = value.slice(READER_PREFS_COOKIE.length + 1);
+   return VALUE.test(raw) ? parseReaderPrefs(raw) : null;
 }
 
 /**
@@ -47,9 +79,8 @@ export function writeReaderPrefs(prefs: ReaderPrefs): void {
  * forward) would be stale, so once the tab has written the cookie it is read back; until then the server's value stands.
  */
 export function initialReaderPrefs(served: ReaderPrefs): ReaderPrefs {
-   if (!written || typeof document === "undefined") return served;
-   const value = document.cookie.split("; ").find((pair) => pair.startsWith(`${READER_PREFS_COOKIE}=`));
-   return parseReaderPrefs(value?.slice(READER_PREFS_COOKIE.length + 1));
+   if (!written) return served;
+   return readLiveReaderPrefs() ?? served;
 }
 
 /** Test seam. */

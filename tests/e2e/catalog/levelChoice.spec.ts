@@ -51,6 +51,9 @@ test("below 768px the outline keeps the levels in order and marks only the curre
    // P8-T26: from 768 px the shell's rail replaces the Full outline disclosure, which now shows only below 768 px.
    await page.setViewportSize({ width: 700, height: 900 });
    await page.goto(canonical(ids[2]));
+   // The close streams in behind the first paint: clicking before it settles can hit the fallback and the
+   // streamed copy in the same instant. The assertion itself is unchanged — it only ever sees one copy.
+   await page.waitForLoadState("networkidle");
    await page.getByText(`Full outline of ${levels.title}`).click();
    const outline = page.getByRole("navigation", { name: `${levels.title} outline` });
    await expect(outline.getByRole("link")).toHaveText(ids.map((id) => item(id).title));

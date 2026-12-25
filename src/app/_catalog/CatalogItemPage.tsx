@@ -10,7 +10,11 @@ import { ReaderShell } from "@/components/reader/ReaderShell";
 import { trackTabs } from "@/components/track/tabList";
 import { TrackTabsBar } from "@/components/track/TrackTabsBar";
 import { getCatalogItem, getCatalogItemMeta, listCatalogTracks } from "@/lib/catalog/client";
-import { loadItemEnrichment, loadItemNavigationCore } from "@/lib/catalog/navigation";
+import { loadItemEnrichment, loadItemNavigationCore, placeInTrack } from "@/lib/catalog/navigation";
+import { orientationTrack } from "@/lib/catalog/orientation";
+import { LessonBreadcrumb } from "@/components/catalog/TrackContext";
+import { EndOfTrack, NextLesson, PreviousInTrack } from "@/components/catalog/LessonClose";
+import { lessonPosition } from "@/lib/catalog/curriculum";
 import { outlineOf } from "@/lib/catalog/outline";
 import { isPreview } from "@/lib/catalog/preview";
 import { catalogHref } from "@/lib/catalog/routes";
@@ -66,7 +70,7 @@ const SURFACE: Record<CatalogItemType, ReaderSurface> = { lesson: "paper", knowl
  * One canonical page per catalog type + slug. The API decides what this caller may read; the page only presents the
  * result it is given. Relationships are loaded only for a body the API has already released, so a locked page shows no
  * Track or related context: it keeps the public header its type uses when readable, and a notice. Both sit in the reader
- * shell, which shows Track orientation only for `access="readable"` (S-LSN-18).
+ * shell; a locked Lesson also carries the public-track orientation the revision of S-LSN-18 (2026-12-25) admits, built below.
  */
 export async function CatalogItemPage({ type, slug, prefs }: { type: CatalogItemType; slug: string; prefs?: ReaderPrefs }) {
    reportRender(type);
@@ -108,7 +112,7 @@ export async function CatalogItemPage({ type, slug, prefs }: { type: CatalogItem
             <PreviewMarker />
             <JsonLd data={breadcrumbSchema(itemCrumbs(result.data, navigation?.home?.track ?? null))} />
             <JsonLd data={articleSchema(result.data)} />
-            {/* Only a readable Lesson or Problem placed in a Track: a locked page shows no Track orientation (S-LSN-18). */}
+            {/* Only a readable Lesson or Problem placed in a Track; the locked page's orientation is the locked wiring's own (S-LSN-18). */}
             {type !== "knowledge" && navigation?.home ? (
                <Suspense fallback={trackBarSpace}>
                   <StreamedTrackBar current={catalogHref(`track.${navigation.home.track.slug}`) ?? undefined} />
@@ -118,7 +122,6 @@ export async function CatalogItemPage({ type, slug, prefs }: { type: CatalogItem
                access="readable"
                surface={SURFACE[type]}
                outline={outline}
-               expandWide={type === "lesson"}
                prefs={prefs}
                columns={type !== "knowledge"}
                contents={type === "lesson" ? lessonContents(result.data).contents : undefined}
@@ -134,19 +137,52 @@ export async function CatalogItemPage({ type, slug, prefs }: { type: CatalogItem
    }
 
    let header: React.ReactNode = null;
+   let lockedOutline = null;
+   let lockedOrientation: React.ReactNode = null;
+   let lockedSequence: React.ReactNode = null;
    // Public metadata is a safe teaser; the body stays withheld.
    if (result.status === "unauthenticated" || result.status === "unentitled") {
-      const meta = await getCatalogItemMeta(type, slug);
+      // S-LSN-18 (revised 2026-12-25): a locked Lesson carries Track orientation built exclusively from the public
+      // Track outline — the same reads a signed-out visitor's Track page makes. Only Lessons: the revision's scope.
+      // A missing, slow or failed lookup or outline read is no orientation, never an error and never a retry.
+      const itemId = `${type}.${slug}`;
+      const [meta, track] = await Promise.all([
+         getCatalogItemMeta(type, slug),
+         type === "lesson" ? orientationTrack(itemId) : null,
+      ]);
       if (meta.status === "ok") header = <TeaserHeader type={type} meta={meta.data} />;
+      if (track) {
+         // placeInTrack confirms the item is really in this outline's sequence before anything is shown from it.
+         const placement = placeInTrack(track, itemId);
+         if (placement) {
+            lockedOutline = outlineOf(track, itemId);
+            // The orientation pieces a readable Lesson presents, reused unchanged: they are pure presentation over
+            // the public outline — titles, ordering and the access mark, no learner state, nothing body-borne.
+            // The Next Lesson's summary is never read here: titles and ordering only.
+            lockedOrientation = (
+               <>
+                  <LessonBreadcrumb placement={placement} position={lessonPosition(track, itemId)} />
+               </>
+            );
+            lockedSequence = (
+               <div className="mt-16 space-y-12">
+                  {placement.nextLesson ? <NextLesson placement={placement} summary={null} /> : <EndOfTrack placement={placement} />}
+                  <PreviousInTrack placement={placement} />
+               </div>
+            );
+         }
+      }
    }
    return (
       <>
          <PreviewMarker />
-         <ReaderShell access="locked" surface={SURFACE[type]} prefs={prefs}>
+         <ReaderShell access="locked" surface={SURFACE[type]} outline={lockedOutline} columns={type !== "knowledge"} prefs={prefs}>
             <PageContainer as="main" className="py-12 md:py-16">
                <ReadingColumn>
+                  {lockedOrientation}
                   {header}
                   <CatalogStateNotice state={result.status} signInPath={catalogHref(`${type}.${slug}`) ?? undefined} />
+                  {lockedSequence}
                </ReadingColumn>
             </PageContainer>
          </ReaderShell>

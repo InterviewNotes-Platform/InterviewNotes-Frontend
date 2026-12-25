@@ -76,6 +76,7 @@ afterEach(() => {
    // The mode is remembered on the device (FE-3 §7.3.1): each test starts with no preference.
    forgetWrittenReaderPrefs();
    document.cookie = "in_reader_prefs=; Path=/; Max-Age=0";
+   delete document.documentElement.dataset.readerSidebarOverride;
    listeners.clear();
    vi.unstubAllGlobals();
 });
@@ -97,29 +98,39 @@ function modeRadio(name: "Study" | "Read") {
    return screen.getByRole("radio", { name });
 }
 
-describe("readerOrientation (S-LSN-18)", () => {
-   it("keeps the outline only for a readable page and fails safe to none", () => {
-      expect(readerOrientation("readable", OUTLINE).outline).toBe(OUTLINE);
-      expect(readerOrientation("locked", OUTLINE).outline).toBeNull();
-      expect(readerOrientation("readable", undefined).outline).toBeNull();
+describe("readerOrientation (S-LSN-18, revised 2026-12-25)", () => {
+   it("presents the outline the server pass handed it, for either access, and none when there is none", () => {
+      // Since the revision a locked Lesson carries orientation built from public reads alone; the shell is not the gate.
+      expect(readerOrientation(OUTLINE).outline).toBe(OUTLINE);
+      expect(readerOrientation(undefined).outline).toBeNull();
+      expect(readerOrientation(null).outline).toBeNull();
    });
 });
 
 describe("ReaderShell", () => {
-   it("shows no Track orientation on a locked page even when an outline is passed (S-LSN-18)", () => {
+   it("shows a locked page the orientation it is handed, but no reading controls, tools or learner state (S-LSN-18 revised)", () => {
       render(
          <ReaderShell access="locked" surface="paper" outline={OUTLINE} tools={<p>Tool</p>}>
             {page}
          </ReaderShell>
       );
-      expect(screen.queryByRole("navigation", { name: "Track contents" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("complementary", { name: "Track navigation" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Track contents" })).not.toBeInTheDocument();
-      expect(screen.queryByText("Home Track")).not.toBeInTheDocument();
-      expect(screen.queryByText("Lesson B")).not.toBeInTheDocument();
+      // The orientation itself is present: the sidebar the Track page's public outline builds.
+      expect(screen.getByText("Lesson B")).toBeInTheDocument();
+      // Reading controls and study tools stay withheld: the locked page has no body they could act on.
       expect(screen.queryByRole("radiogroup", { name: "Reading mode" })).not.toBeInTheDocument();
       expect(screen.queryByText("Tool")).not.toBeInTheDocument();
       expect(screen.getByText("Page body")).toBeInTheDocument();
+   });
+
+   it("shows a locked page no orientation when the server found none (S-LSN-18)", () => {
+      render(
+         <ReaderShell access="locked" surface="paper" tools={<p>Tool</p>}>
+            {page}
+         </ReaderShell>
+      );
+      expect(screen.queryByRole("navigation", { name: "Track contents" })).not.toBeInTheDocument();
+      expect(screen.queryByText("Home Track")).not.toBeInTheDocument();
+      expect(screen.queryByText("Lesson B")).not.toBeInTheDocument();
    });
 
    it("acknowledges a click on the rail's Track overview icon: never prefetched, with the pending hint (P8-RSP-02)", () => {
@@ -159,7 +170,9 @@ describe("ReaderShell", () => {
       const rail = screen.getByRole("complementary", { name: "Track navigation" });
       const toggle = within(rail).getByRole("button", { name: "Expand Track sidebar" });
       expect(toggle).toHaveAttribute("aria-expanded", "false");
-      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "closed");
+      // Never chosen: the responsive auto state, collapsed at this width and expanded by the stylesheet alone
+      // where the rail has room — one fold rule for every reader page, never folded by page type (N2).
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "auto");
       const panel = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
       expect(panel).toContainElement(within(rail).getByRole("navigation", { name: "Track contents" }));
       expect(within(rail).getByRole("link", { name: "Lesson A" })).toHaveAttribute("aria-current", "page");
@@ -168,9 +181,9 @@ describe("ReaderShell", () => {
       expect(shell()).toHaveAttribute("data-reader-sidebar-state", "open");
    });
 
-   it("starts the Lesson's sidebar on the 1440 px default, which a click overrides", () => {
+   it("uses the one responsive default on every reader page, which a click overrides", () => {
       render(
-         <ReaderShell access="readable" surface="paper" outline={OUTLINE} expandWide>
+         <ReaderShell access="readable" surface="paper" outline={OUTLINE}>
             {page}
          </ReaderShell>
       );
@@ -179,10 +192,150 @@ describe("ReaderShell", () => {
       expect(shell()).toHaveAttribute("data-reader-sidebar-state", "open");
    });
 
+   it("reads a stored fold at first paint, open or closed, and stores the explicit choice (N2)", () => {
+      const { unmount } = render(
+         <ReaderShell access="readable" surface="paper" outline={OUTLINE} prefs={{ mode: "study", chosenSize: null, sidebar: "open" }}>
+            {page}
+         </ReaderShell>
+      );
+      // Open from the first render — the server reads the same cookie, so nothing moves after paint.
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "open");
+      unmount();
+      render(
+         <ReaderShell access="readable" surface="paper" outline={OUTLINE} prefs={{ mode: "study", chosenSize: null, sidebar: "closed" }}>
+            {page}
+         </ReaderShell>
+      );
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "closed");
+      fireEvent.click(screen.getByRole("button", { name: "Expand Track sidebar" }));
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "open");
+      expect(document.cookie).toContain("in_reader_prefs=v1.study.auto.open");
+      fireEvent.click(screen.getByRole("button", { name: "Collapse Track sidebar" }));
+      expect(document.cookie).toContain("in_reader_prefs=v1.study.auto.closed");
+   });
+
+   it("adopts the pre-paint record on a statically rendered page, and a later mode write keeps the fold (N2)", () => {
+      // A static page is served with the default preference; the root layout's inline script has already
+      // recorded the stored fold on <html> before the first paint.
+      document.documentElement.dataset.readerSidebarOverride = "closed";
+      render(
+         <ReaderShell access="readable" surface="paper" outline={OUTLINE}>
+            {page}
+         </ReaderShell>
+      );
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "closed");
+      // The adoption lands in the preference, so a mode write carries the fold instead of erasing it —
+      // and nothing rewrote the cookie just to adopt it.
+      fireEvent.click(modeRadio("Read"));
+      expect(document.cookie).toContain("in_reader_prefs=v1.read.auto.closed");
+   });
+
+   it("adopts a stored open the same way", () => {
+      document.documentElement.dataset.readerSidebarOverride = "open";
+      render(
+         <ReaderShell access="readable" surface="paper" outline={OUTLINE}>
+            {page}
+         </ReaderShell>
+      );
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "open");
+   });
+
+   it("keeps the stored mode and text size when a statically rendered page writes only the fold", () => {
+      // A static page is served the default preference whatever the cookie holds: the mode and size in
+      // its state are defaults, so the fold write must merge the live cookie rather than erase them.
+      document.cookie = "in_reader_prefs=v1.read.21.5.auto; Path=/";
+      render(
+         <ReaderShell access="readable" surface="paper" outline={OUTLINE}>
+            {page}
+         </ReaderShell>
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Expand Track sidebar" }));
+      expect(document.cookie).toContain("in_reader_prefs=v1.read.21.5.open");
+   });
+
+   it("uses the one responsive default at every width on every layout, never by page type (N2)", () => {
+      // 1366 px is between the two breakpoints the layouts used before the unification: the rail opens here.
+      width = 1366;
+      render(
+         <ReaderShell access="readable" surface="paper" outline={OUTLINE}>
+            {page}
+         </ReaderShell>
+      );
+      expect(screen.getByRole("button", { name: "Collapse Track sidebar" })).toHaveAttribute("aria-expanded", "true");
+   });
+
+   it("keeps the stored text size when a mode change is written on a statically rendered page", () => {
+      // No control writes a value it did not change: the mode write merges the live cookie's size and fold.
+      document.cookie = "in_reader_prefs=v1.study.21.5.auto; Path=/";
+      render(
+         <ReaderShell access="readable" surface="paper" outline={OUTLINE}>
+            {page}
+         </ReaderShell>
+      );
+      fireEvent.click(modeRadio("Read"));
+      expect(document.cookie).toContain("in_reader_prefs=v1.read.21.5.auto");
+   });
+
+   it("keeps a stored fold across a mode change, which collapses the rail only for the moment", () => {
+      render(
+         <ReaderShell access="readable" surface="paper" outline={OUTLINE} prefs={{ mode: "study", chosenSize: null, sidebar: "open" }}>
+            {page}
+         </ReaderShell>
+      );
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "open");
+      fireEvent.click(modeRadio("Read"));
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "closed");
+      // The mode write carries the stored fold with it rather than dropping it.
+      expect(document.cookie).toContain("in_reader_prefs=v1.read.auto.open");
+   });
+
+   it("returns to a stored closed fold on the way back to Study, using the default only when nothing is stored", () => {
+      width = 1440;
+      render(
+         <ReaderShell access="readable" surface="paper" outline={OUTLINE} prefs={{ mode: "study", chosenSize: null, sidebar: "closed" }}>
+            {page}
+         </ReaderShell>
+      );
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "closed");
+      fireEvent.click(modeRadio("Read"));
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "closed");
+      fireEvent.click(modeRadio("Study"));
+      // The stored fold wins over the wide-screen default: the rail stays closed.
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "closed");
+   });
+
+   it("returns to the responsive default on the way back to Study when no fold is stored", () => {
+      width = 1440;
+      render(
+         <ReaderShell access="readable" surface="paper" outline={OUTLINE} prefs={{ mode: "study", chosenSize: null, sidebar: null }}>
+            {page}
+         </ReaderShell>
+      );
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "auto");
+      fireEvent.click(modeRadio("Read"));
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "closed");
+      fireEvent.click(modeRadio("Study"));
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "auto");
+   });
+
+   it("starts folded on a reload in Read even with a stored open fold, as when Read is chosen", () => {
+      width = 1440;
+      render(
+         <ReaderShell access="readable" surface="paper" outline={OUTLINE} prefs={{ mode: "read", chosenSize: null, sidebar: "open" }}>
+            {page}
+         </ReaderShell>
+      );
+      expect(shell()).toHaveAttribute("data-reader-mode", "read");
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "closed");
+      // The stored fold is not erased: it is still there for the return to Study.
+      fireEvent.click(modeRadio("Study"));
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "open");
+   });
+
    it("switches Study and Read as a radio group; Read collapses the sidebar and hides the study tools", () => {
       width = 1280;
       render(
-         <ReaderShell access="readable" surface="paper" outline={OUTLINE} expandWide tools={<p>Margin tools</p>}>
+         <ReaderShell access="readable" surface="paper" outline={OUTLINE} tools={<p>Margin tools</p>}>
             {page}
          </ReaderShell>
       );

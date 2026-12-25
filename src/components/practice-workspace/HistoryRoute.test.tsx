@@ -45,6 +45,17 @@ describe("the attempt history", () => {
       expect(screen.getByRole("link", { name: "Browse Problems" })).toHaveAttribute("href", "/practice");
    });
 
+   it("trails Practice / My attempts, the last crumb current (§7)", async () => {
+      const r = await rig();
+      render(r.ui(r.ada, "ada"));
+      await screen.findByText(/You have not started a practice attempt yet/);
+      const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" });
+      expect(within(breadcrumb).getByRole("link", { name: "Practice" })).toHaveAttribute("href", "/practice");
+      const items = within(breadcrumb).getAllByRole("listitem");
+      expect(items[items.length - 1]).toHaveTextContent("My attempts");
+      expect(items[items.length - 1]).toHaveAttribute("aria-current", "page");
+   });
+
    it("lists active attempts to resume and ended ones to open, each link without prefetch", async () => {
       const r = await rig();
       const first = await r.make(r.ada, "problem.llm-attribute-extraction-pipeline", "senior", "history-key-aaaaaaa1");

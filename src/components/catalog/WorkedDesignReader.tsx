@@ -431,7 +431,8 @@ function PracticeHandoff({ item }: { item: CatalogItem }) {
             Read the worked design here.
             {practice ? " Practice interview starts in the separate interview workspace; its prompt stays free of hints and review material until you ask or submit." : ""}
          </p>
-         {practice ? <PracticeEntry key={`practice-${item.id}`} contentId={item.id} apiUrl={prepApiUrl()} seniorities={targetedSeniorities(item)} /> : null}
+         {/* Mounted whatever the frontend flag says: when practice is off on this site, the entry itself says so in place (§6). */}
+         <PracticeEntry key={`practice-${item.id}`} contentId={item.id} apiUrl={prepApiUrl()} seniorities={targetedSeniorities(item)} />
       </section>
    );
 }

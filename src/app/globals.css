@@ -560,7 +560,8 @@
 [data-reader][data-reader-surface="desk"] .reader-rail { background: var(--reader-desk); }
 [data-reader] .reader-rail a[aria-current="page"] { background: var(--reader-brand-soft); border-color: var(--primary-text); color: var(--foreground); }
 
-/* Rail 76 px, sidebar 272 px: open on a click, or by default on the Lesson from 1440 px ("auto"). */
+/* Rail 76 px, sidebar 272 px: open on a click, or by default from 1280 px ("auto") — one responsive default
+   for every reader page, never by page type (N2). */
 /* The Track panel carries its family: the current entry takes the family tint (FE-3 §7.2). */
 [data-reader] .reader-rail [data-track] a[aria-current="page"] { background: var(--track-tint); border-color: var(--track-mark); }
 @media (min-width: 768px) {
@@ -587,16 +588,20 @@
 [data-reader][data-reader-sidebar-state="open"] { --reader-rail-width: var(--reader-sidebar-width); }
 [data-reader][data-reader-sidebar-state="open"] .reader-sidebar { display: block; }
 [data-reader][data-reader-sidebar-state="open"] [data-reader-rail-icon] { display: none; }
-@media (min-width: 1440px) {
+@media (min-width: 1280px) {
   [data-reader][data-reader-sidebar-state="auto"] { --reader-rail-width: var(--reader-sidebar-width); }
   [data-reader][data-reader-sidebar-state="auto"] .reader-sidebar { display: block; }
   [data-reader][data-reader-sidebar-state="auto"] [data-reader-rail-icon] { display: none; }
 }
-@media (min-width: 1280px) {
-  [data-reader][data-reader-layout="columns"][data-reader-sidebar-state="auto"] { --reader-rail-width: var(--reader-sidebar-width); }
-  [data-reader][data-reader-layout="columns"][data-reader-sidebar-state="auto"] .reader-sidebar { display: block; }
-  [data-reader][data-reader-layout="columns"][data-reader-sidebar-state="auto"] [data-reader-rail-icon] { display: none; }
-}
+
+/* The stored fold on statically rendered reader pages (N2): the root layout's inline script records it on <html> before
+   the first paint, and these rules mirror exactly what the open and collapsed states do, outranking the responsive
+   default above. Once hydrated, the shell adopts the value and the state attribute takes over. */
+html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] { --reader-rail-width: var(--reader-sidebar-width); }
+html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] .reader-sidebar { display: block; }
+html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] [data-reader-rail-icon] { display: none; }
+html[data-reader-sidebar-override="closed"] [data-reader][data-reader-sidebar-state="auto"] { --reader-rail-width: 76px; }
+html[data-reader-sidebar-override="closed"] [data-reader][data-reader-sidebar-state="auto"] .reader-sidebar { display: none; }
 
 /* Faces inside <main data-home> only (P8-D-073): Inter for text, the reader's system serif (P8-D-071) for h1-h3, and the
    reader's tracked sans where the page had mono labels. Other routes keep the system stacks. */

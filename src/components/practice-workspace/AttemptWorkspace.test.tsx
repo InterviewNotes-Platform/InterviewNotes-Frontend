@@ -80,6 +80,15 @@ afterEach(() => {
    vi.restoreAllMocks();
 });
 
+describe("the workspace chrome", () => {
+   it("links back to the Problem by its title and names the mode, as the only trail (§7)", async () => {
+      await open();
+      const back = screen.getByRole("link", { name: /batch extraction pipeline/i });
+      expect(back).toHaveAttribute("href", "/problems/llm-attribute-extraction-pipeline");
+      expect(screen.getByText("Self-guided")).toBeInTheDocument();
+   });
+});
+
 describe("the stage engine's order and navigation", () => {
    it("presents the six System Design stages in the backend's spine order, with the P4 labels", async () => {
       await open(SD);

@@ -60,9 +60,17 @@ export function ProblemHeader({
                   </li>
                </ol>
             ) : (
-               <Link href={PRACTICE_HREF} prefetch={false} className="inline-flex min-h-11 items-center font-medium text-foreground transition-micro hover:text-primary">
-                  Practice
-               </Link>
+               <ol className="m-0 flex list-none flex-wrap items-center gap-x-2 gap-y-1 p-0">
+                  <li>
+                     <Link href={PRACTICE_HREF} prefetch={false} className="inline-flex min-h-11 items-center font-medium text-foreground transition-micro hover:text-primary">
+                        Practice
+                     </Link>
+                  </li>
+                  <li aria-hidden="true">/</li>
+                  <li aria-current="page" className="text-foreground">
+                     Design
+                  </li>
+               </ol>
             )}
          </nav>
          {contents}

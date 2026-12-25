@@ -3,6 +3,7 @@ import "./globals.css";
 import { AppShell } from "@/components/layout/AppShell";
 import { VercelInsights } from "@/components/layout/VercelInsights";
 import { HISTORY_PATCH } from "@/lib/history-patch";
+import { READER_SIDEBAR_SCRIPT } from "@/lib/reader/readerPrefs";
 import { withPreviewRobots } from "./_catalog/PreviewMarker";
 import { HOME_METADATA } from "./home-copy";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -27,6 +28,13 @@ export default function RootLayout({
         <script
           dangerouslySetInnerHTML={{
             __html: HISTORY_PATCH,
+          }}
+        />
+        {/* The stored Track-sidebar fold, before the first paint (N2): statically rendered reader pages cannot
+            read the cookie on the server, so the stylesheet mirrors this record until the shell adopts it. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: READER_SIDEBAR_SCRIPT,
           }}
         />
         <ThemeProvider
