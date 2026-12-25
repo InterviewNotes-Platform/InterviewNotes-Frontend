@@ -40,7 +40,7 @@ const QUESTIONS: readonly { question: string; answer: ReactNode }[] = [
       question: "What's free?",
       answer: (
          <>
-            Free Lessons and their quizzes. Premium content is labelled wherever it appears.{" "}
+            Free Lessons. Premium content is labelled wherever it appears.{" "}
             <Link href="/pricing" prefetch={false} className={LINK}>
                Pricing
             </Link>{" "}

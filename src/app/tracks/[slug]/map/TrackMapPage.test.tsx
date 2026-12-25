@@ -17,7 +17,7 @@ vi.mock("next/link", async () => {
    };
 });
 
-import TrackMapPage from "./page";
+import TrackMapPage, { generateMetadata } from "./page";
 
 const entry = (id: string, access = "free") => {
    const [type, slug] = id.split(".");
@@ -39,6 +39,13 @@ beforeEach(() => {
    vi.clearAllMocks();
    getCatalogTrack.mockResolvedValue({ status: "ok", data: TRACK });
    listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [{ id: TRACK.id, slug: TRACK.slug, title: TRACK.title, summary: TRACK.summary }] } });
+});
+
+describe("the map's metadata", () => {
+   it("is noindex but followable, since the map duplicates the Track page as a navigation aid", async () => {
+      const metadata = await generateMetadata({ params: Promise.resolve({ slug: TRACK.slug }) });
+      expect(metadata.robots).toMatchObject({ index: false, follow: true });
+   });
 });
 
 describe("design-first Track curriculum map page", () => {

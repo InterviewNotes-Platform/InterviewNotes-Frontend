@@ -16,7 +16,8 @@ const READ_FREE_CHAPTER = "Read a free chapter";
 /** The role strip's single public item page (`ROLE_LIST_LIMIT`). */
 const ROLE_ITEMS_READ = "/catalog/items?limit=100";
 
-const KNOWLEDGE_HREFS = ["/knowledge?group=core-concepts", "/knowledge?group=technologies-research", "/knowledge?group=patterns", "/knowledge?group=quick-references", "/knowledge"];
+// Technologies & Research stays unlinked while the group has no published entries (SEO audit 2026-12-25); restore it here when it does.
+const KNOWLEDGE_HREFS = ["/knowledge?group=core-concepts", "/knowledge?group=patterns", "/knowledge?group=quick-references", "/knowledge"];
 
 const hero = (page: Page) => page.getByRole("region", { name: /Crack Your Next/ });
 const tracks = (page: Page) => page.getByRole("region", { name: "Choose Your Track" });
@@ -128,7 +129,7 @@ test("offers one h1, a card for every published Track in the API's order, and Kn
       await expect(card).toContainText("Explore");
    }
    const knowledgeLinks = page.locator("#knowledge").getByRole("link");
-   await expect(knowledgeLinks).toHaveCount(5);
+   await expect(knowledgeLinks).toHaveCount(4);
    expect(await knowledgeLinks.evaluateAll((links) => links.map((l) => l.getAttribute("href")))).toEqual(KNOWLEDGE_HREFS);
    // Scoped to main: the navigation chrome carries Practice on every page since spec §5.4 restored it
    // (owner direction 2026-12-25); the pin's meaning is that the homepage's own sections still present no
@@ -266,15 +267,6 @@ test("puts the Tracks right after the hero, ahead of the sample statistics", asy
    await expect(page.getByText("80+", { exact: true })).toBeVisible();
 });
 
-test("shows all eight testimonials, Emily C. included, each marked a sample", async ({ page }) => {
-   await page.goto("/");
-   const section = page.getByRole("region", { name: "Sample Testimonials" });
-   await expect(section.getByText("not real customer testimonials", { exact: false })).toBeVisible();
-   for (const row of ["Testimonials, first row", "Testimonials, second row"]) await expect(section.getByRole("list", { name: row }).getByRole("figure")).toHaveCount(4);
-   await expect(section.getByRole("figure").filter({ hasText: "Emily C." })).toContainText("Premium was a no-brainer");
-   for (const figure of await section.getByRole("figure").all()) await expect(figure).toContainText("Sample, not a real customer");
-});
-
 test("every link on the page has a real destination, with no placeholder", async ({ page }) => {
    await page.goto("/");
    const hrefs = await page.locator("a").evaluateAll((links) => links.map((l) => l.getAttribute("href")));
@@ -312,22 +304,11 @@ test("the FAQ opens from the keyboard and exposes its state", async ({ page }) =
 test.describe("at 390px", () => {
    test.use({ viewport: { width: 390, height: 844 } });
 
-   test("the testimonial pause button and every FAQ summary are at least 44px high", async ({ page }) => {
+   test("every FAQ summary is at least 44px high", async ({ page }) => {
       await page.goto("/");
       const heights = async (selector: string) => page.locator(selector).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
-      expect(Math.min(...(await heights('button:has-text("Pause testimonials")')))).toBeGreaterThanOrEqual(44);
       expect(Math.min(...(await heights("#faq summary")))).toBeGreaterThanOrEqual(44);
    });
-});
-
-test("the testimonials drift, and the pause button stops them", async ({ page }) => {
-   await page.goto("/");
-   const row = page.locator(".testimonial-scroll-left");
-   await expect(row).toHaveCSS("animation-play-state", "running");
-   await page.getByRole("button", { name: "Pause testimonials" }).click();
-   await expect(row).toHaveCSS("animation-play-state", "paused");
-   await page.getByRole("button", { name: "Play testimonials" }).click();
-   await expect(row).toHaveCSS("animation-play-state", "running");
 });
 
 const TOPICS = ["ML and AI engineering", "ML platform design", "LLM platform design", "GenAI native design", "ML system design"];
@@ -633,15 +614,6 @@ test.describe("statistics without JavaScript", () => {
 
 test.describe("reduced motion", () => {
    test.use({ reducedMotion: "reduce" });
-
-   test("stops the testimonials, which scroll by hand, and removes the pause button", async ({ page }) => {
-      await page.goto("/");
-      await expect(page.locator(".testimonial-scroll-left")).toHaveCSS("animation-name", "none");
-      await expect(page.getByRole("button", { name: /testimonials/i })).toBeHidden();
-      const row = page.getByRole("list", { name: "Testimonials, first row" });
-      expect(await row.evaluate((el) => el.parentElement!.scrollWidth > el.parentElement!.clientWidth)).toBe(true);
-      await expect(row.getByRole("figure")).toHaveCount(4);
-   });
 
    test("uses native scrolling, so anchors, keyboard and touch scroll natively and the statistics show their final values at once", async ({ page }) => {
       await page.goto("/");

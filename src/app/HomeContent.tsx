@@ -19,7 +19,6 @@ import { RotatingTopic } from "./RotatingTopic";
 import { SectionIntro } from "./SectionIntro";
 import { TrackCardProgress, TrackCountsProvider } from "./TrackCardProgress";
 import { CARD_GRID } from "./tracksGrid";
-import { Testimonials } from "./Testimonials";
 import { FreeChapterRefresh, TracksPending, TracksRetryButton } from "./TracksRetry";
 
 const KNOWLEDGE_ICONS: Record<(typeof KNOWLEDGE.groups)[number]["key"], LucideIcon> = {
@@ -522,7 +521,6 @@ export function HomeContent({
             <Roles roles={roles} />
             <StatsBand />
             <Knowledge />
-            <Testimonials />
             <Pricing />
             <Faq tracks={tracks} />
             <Closing />

@@ -12,7 +12,11 @@ const onApple = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.use
 
 export function RequestedPath() {
    const pathname = usePathname();
-   if (!pathname) return null;
+   // Server-rendered 404 HTML cannot know the requested URL, so usePathname() serves `/_not-found` there and the
+   // real path only in the browser — a hydration mismatch. The store reads false on the server and true on the
+   // client, so the path block renders solely after hydration settles.
+   const mounted = useSyncExternalStore(unchanging, () => true, () => false);
+   if (!mounted || !pathname) return null;
    // usePathname never carries the query string or hash; the cap keeps a crafted endless path readable.
    const path = pathname.length > 200 ? `${pathname.slice(0, 199)}…` : pathname;
    return (

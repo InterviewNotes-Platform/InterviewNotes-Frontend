@@ -6,7 +6,7 @@ import { HomeContent } from "./HomeContent";
 import { FREE_CHAPTER_LESSON_SLUG, HOME_READ_BUDGET_MS } from "@/lib/catalog/home";
 import { explorerHref, parseGroup } from "@/lib/catalog/knowledge";
 import { TRACKS_ENTRY } from "@/lib/primary-navigation";
-import { CLOSING, FAQ, HERO, HERO_AREAS, HERO_TOPICS, KNOWLEDGE, PRICING, STAGE, STATS, STATS_DISCLOSURE, TESTIMONIALS, TESTIMONIALS_SECTION, TRACKS, tracksFaqAnswer } from "./home-copy";
+import { CLOSING, FAQ, HERO, HERO_AREAS, HERO_TOPICS, KNOWLEDGE, PRICING, STAGE, STATS, STATS_DISCLOSURE, TRACKS, tracksFaqAnswer } from "./home-copy";
 import HomePage, * as homeModule from "./page";
 import { TOPIC_STEP_MS } from "./RotatingTopic";
 
@@ -49,7 +49,6 @@ function stubMotion(reduce: boolean) {
 const section = (name: string | RegExp) => screen.getByRole("region", { name });
 const tracks = () => section(TRACKS.heading);
 const knowledge = () => section(KNOWLEDGE.heading);
-const testimonials = () => section(TESTIMONIALS_SECTION.heading);
 const pricing = () => section(PRICING.heading);
 
 beforeEach(() => {
@@ -62,15 +61,14 @@ afterEach(() => {
 });
 
 describe("structure", () => {
-    it("has one h1 and a heading outline that runs hero, Tracks, Knowledge, testimonials, pricing, FAQ", () => {
+    it("has one h1 and a heading outline that runs hero, Tracks, Knowledge, pricing, FAQ", () => {
         renderHome();
         const headings = within(screen.getByRole("main")).getAllByRole("heading");
-        expect(headings.map((h) => h.tagName)).toEqual([1, 2, 3, 3, 3, 2, 3, 3, 3, 3, 2, 2, 3, 2, 3, 3, 3, 3, 3, 2].map(H));
+        expect(headings.map((h) => h.tagName)).toEqual([1, 2, 3, 3, 3, 2, 3, 3, 3, 2, 3, 2, 3, 3, 3, 3, 3, 2].map(H));
         expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1); // page-wide, footer included
         expect(headings.filter((h) => h.tagName === "H2").map((h) => h.textContent)).toEqual([
             TRACKS.heading,
             KNOWLEDGE.heading,
-            TESTIMONIALS_SECTION.heading,
             PRICING.heading,
             FAQ.heading,
             CLOSING.heading,
@@ -81,12 +79,11 @@ describe("structure", () => {
     it("places the sections in order inside a single main landmark, Tracks first", () => {
         renderHome();
         const regions = within(screen.getByRole("main")).getAllByRole("region");
-        expect(regions).toHaveLength(7);
-        const [hero, tracksSection, knowledgeSection, testimonialsSection, pricingSection, faq, closing] = regions;
+        expect(regions).toHaveLength(6);
+        const [hero, tracksSection, knowledgeSection, pricingSection, faq, closing] = regions;
         expect(hero).toHaveAccessibleName(`${HERO.lead} ${HERO.subject} ${HERO.tail}`);
         expect(tracksSection).toHaveAccessibleName(TRACKS.heading);
         expect(knowledgeSection).toHaveAccessibleName(KNOWLEDGE.heading);
-        expect(testimonialsSection).toHaveAccessibleName(TESTIMONIALS_SECTION.heading);
         expect(pricingSection).toHaveAccessibleName(PRICING.heading);
         expect(faq).toHaveAccessibleName(FAQ.heading);
         expect(closing).toHaveAccessibleName(CLOSING.heading);
@@ -353,12 +350,7 @@ describe("stats band", () => {
 });
 
 describe("historical provenance", () => {
-    // The pre-P0 source is 51b99f3:src/app/HomeContent.tsx. This hash is of its eight testimonials as written there.
-    it("keeps all eight testimonials word for word as in the pre-P0 source", () => {
-        const fields = TESTIMONIALS.map(({ name, role, company, quote, initials }) => ({ name, role, company, quote, initials }));
-        expect(fields).toHaveLength(8);
-        expect(createHash("sha256").update(JSON.stringify(fields)).digest("hex")).toBe("e4e9271f3ddb6e701868b51dabbc4fcdf548c532c97d279bc13e3f2eebeb9ce6");
-    });
+
 
     it("keeps the four stats as in the pre-P0 source", () => {
         expect(STATS.map(({ value, label }) => `${value} ${label}`)).toEqual(["80+ Design Modules", "5K+ Engineers", "90% Offer Rate", "6 Tracks"]);
@@ -530,14 +522,9 @@ describe("tracks", () => {
 });
 
 describe("knowledge", () => {
-    it("presents the four editorial groups, each opening the explorer on its group, and one link into the explorer", () => {
+    it("presents the editorial groups, each opening the explorer on its group, and one link into the explorer", () => {
         renderHome();
-        expect(within(knowledge()).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
-            "Core Concepts",
-            "Technologies & Research",
-            "Patterns",
-            "Quick References",
-        ]);
+        expect(within(knowledge()).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Core Concepts", "Patterns", "Quick References"]);
         const links = within(knowledge()).getAllByRole("link");
         expect(links.map((l) => l.getAttribute("href"))).toEqual([...KNOWLEDGE.groups.map((group) => group.href), "/knowledge"]);
         expect(links.at(-1)).toHaveAccessibleName(KNOWLEDGE.action.label);
@@ -559,77 +546,6 @@ describe("knowledge", () => {
     });
 });
 
-describe("testimonials", () => {
-    it("presents the quotes as labelled samples, never as customer endorsements", () => {
-        renderHome();
-        expect(TESTIMONIALS_SECTION.heading).toBe("Sample Testimonials");
-        expect(TESTIMONIALS_SECTION.lead).toMatch(/not real customer testimonials/i);
-        expect(`${TESTIMONIALS_SECTION.heading} ${TESTIMONIALS_SECTION.lead}`).not.toMatch(/trusted|landed offers/i);
-        expect(within(testimonials()).getByText(TESTIMONIALS_SECTION.lead)).toBeInTheDocument();
-        for (const figure of within(testimonials()).getAllByRole("figure")) expect(figure).toHaveTextContent(TESTIMONIALS_SECTION.cardLabel);
-    });
-
-    it("shows all eight testimonials word for word, Emily C. included, in two rows of four", () => {
-        renderHome();
-        expect(TESTIMONIALS).toHaveLength(8);
-        const rows = within(testimonials()).getAllByRole("list");
-        expect(rows.map((row) => within(row).getAllByRole("figure").length)).toEqual([4, 4]);
-        const figures = within(testimonials()).getAllByRole("figure"); // the aria-hidden loop copies are not exposed
-        expect(figures).toHaveLength(TESTIMONIALS.length);
-        TESTIMONIALS.forEach(({ name, quote, role, company }, i) => {
-            expect(figures[i]).toHaveTextContent(quote);
-            expect(figures[i]).toHaveTextContent(`${name}${role} at ${company}`);
-        });
-        const emily = figures.find((figure) => figure.textContent?.includes("Emily C."))!;
-        expect(emily).toHaveTextContent(TESTIMONIALS.find(({ name }) => name === "Emily C.")!.quote);
-        expect(emily).toHaveTextContent(TESTIMONIALS_SECTION.cardLabel);
-    });
-
-    it("keeps every card visibly a sample and adds no logo or image implying an endorsement", () => {
-        const { container } = renderHome();
-        expect(TESTIMONIALS_SECTION.cardLabel).toMatch(/^Sample\b/);
-        for (const li of container.querySelectorAll("section[aria-labelledby='home-testimonials-heading'] li")) {
-            expect(li).toHaveTextContent(TESTIMONIALS_SECTION.cardLabel);
-        }
-        expect(testimonials().querySelector("img, svg:not([aria-hidden='true']), picture")).toBeNull();
-        expect(testimonials().textContent).not.toMatch(/trusted by|landed offers|verified/i);
-    });
-
-    it("duplicates each row for a seamless loop, hidden from assistive technology", () => {
-        const { container } = renderHome();
-        const hidden = container.querySelectorAll("section li[aria-hidden='true']");
-        expect(hidden).toHaveLength(TESTIMONIALS.length);
-        for (const copy of hidden) expect(copy.querySelector("a, button")).toBeNull();
-    });
-
-    it("pauses and resumes the drift from a labelled button", () => {
-        renderHome();
-        const button = within(testimonials()).getByRole("button", { name: "Pause testimonials" });
-        fireEvent.click(button);
-        expect(testimonials()).toHaveAttribute("data-paused", "true");
-        fireEvent.click(within(testimonials()).getByRole("button", { name: "Play testimonials" }));
-        expect(testimonials()).toHaveAttribute("data-paused", "false");
-    });
-
-    it("hides the pause button and the looped copies when the reader prefers reduced motion", () => {
-        stubMotion(true);
-        const { container } = renderHome();
-        expect(within(testimonials()).getByRole("button", { name: "Pause testimonials" }).parentElement).toHaveClass("motion-reduce:hidden");
-        for (const copy of container.querySelectorAll("section li[aria-hidden='true']")) expect(copy).toHaveClass("motion-reduce:hidden");
-        for (const row of within(testimonials()).getAllByRole("list")) expect(row.parentElement).toHaveClass("motion-reduce:overflow-x-auto");
-    });
-
-    it("lets the rows take keyboard focus so they can be scrolled by hand", () => {
-        renderHome();
-        for (const row of within(testimonials()).getAllByRole("list")) expect(row).toHaveAttribute("tabindex", "0");
-    });
-
-    it("drifts in opposite directions", () => {
-        const { container } = renderHome();
-        expect(container.querySelectorAll(".testimonial-scroll-left")).toHaveLength(1);
-        expect(container.querySelectorAll(".testimonial-scroll-right")).toHaveLength(1);
-    });
-});
 
 describe("pricing", () => {
     it("shows the three approved prices, exactly, as parallel informational plans with no Planned label", () => {
