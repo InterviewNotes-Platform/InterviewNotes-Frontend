@@ -203,7 +203,6 @@ export function CardPracticeEntry({ contentId, title }: { contentId: string; tit
 
    // The not-ready, unavailable and failed states keep the button mounted with aria-disabled, so keyboard focus
    // never drops off the card when the answer arrives; the message is a live status next to it.
-   const settled = check.kind === "not-ready" || check.kind === "unavailable" || check.kind === "failed";
    const message =
       check.kind === "not-ready"
          ? "Practice is not available for this Problem yet."
