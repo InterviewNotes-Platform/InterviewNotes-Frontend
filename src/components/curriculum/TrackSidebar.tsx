@@ -11,6 +11,8 @@ import { PendingLink } from "@/components/navigation/PendingLink";
 import { useCompletionMark, useStepProgress } from "@/components/track/CompletionMarks";
 import { ProgressBar, percentOf } from "@/components/track/ProgressBar";
 import { ModuleOpenContext } from "@/components/track/ModuleSection";
+import { SidebarPracticeAction } from "@/components/practice/SidebarPracticeAction";
+import { usePracticeCardsState } from "@/components/practice/CardPracticeEntry";
 
 const subscribe = () => () => {};
 /** False in the server HTML and while hydrating, so the filter, which needs JavaScript, is absent until it can work. */
@@ -42,6 +44,7 @@ export function TrackSidebar({
    const filtering = query.trim() !== "";
    const { groups, count } = filterOutline(outline.groups, query);
    const announcement = !filtering ? "" : count === 0 ? NO_MATCH : `${count} ${count === 1 ? "match" : "matches"}`;
+   const practice = usePracticeCardsState();
 
    return (
       <nav aria-label="Track contents" data-track={href ? trackIdentityOfHref(href)?.family : undefined} className={cn("space-y-4", className)}>
@@ -84,6 +87,16 @@ export function TrackSidebar({
             </div>
          ) : null}
          {filtering && count === 0 ? <p className="m-0 text-supporting text-muted-foreground">{NO_MATCH}</p> : null}
+         {practice?.resume.kind === "failed" ? (
+            <div className="rounded-md border border-border/60 px-3 py-2">
+               <p role="alert" className="m-0 text-supporting text-foreground">
+                  We could not check your open attempts.
+               </p>
+               <button type="button" onClick={practice.retry} className="mt-1 inline-flex min-h-11 cursor-pointer items-center text-supporting font-medium text-[var(--primary-text)] underline-offset-4 hover:underline">
+                  Retry
+               </button>
+            </div>
+         ) : null}
          <div className="space-y-1">
             {groups.map((group) => (
                <SidebarGroup key={group.key} group={group} open={filtering || group.current} touch={touch} onNavigate={onNavigate} />
@@ -153,9 +166,9 @@ function SidebarGroup({ group, open, ...row }: RowProps & { group: OutlineGroup;
 }
 
 /** One entry, led by its state: completed, being read, or neither. The slot is there from the first paint, so nothing moves. */
-function SidebarEntry({ entry, touch, onNavigate }: RowProps & { entry: OutlineEntry }) {
+function SidebarEntry({ entry, onNavigate }: RowProps & { entry: OutlineEntry }) {
    const done = useCompletionMark(entry.id) === "complete";
-   return (
+   const link = (
       <PendingLink
          href={entry.href}
          onClick={onNavigate}
@@ -163,7 +176,7 @@ function SidebarEntry({ entry, touch, onNavigate }: RowProps & { entry: OutlineE
          data-state={done ? "completed" : undefined}
          className={cn(
             "relative flex items-start gap-2 rounded-md border-l-2 py-1.5 pr-2 pl-2 text-supporting leading-snug transition-micro",
-            "min-h-11 items-center",
+            "min-h-11 min-w-0 flex-1 items-center",
             entry.current ? "border-primary bg-muted font-semibold text-foreground" : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground"
          )}
       >
@@ -190,5 +203,13 @@ function SidebarEntry({ entry, touch, onNavigate }: RowProps & { entry: OutlineE
          </span>
          {done ? <span className="sr-only">, completed</span> : null}
       </PendingLink>
+   );
+   // A Problem row carries one trailing practice action beside its reading link (N3); every other row stays the link alone.
+   if (entry.type !== "problem") return link;
+   return (
+      <div className="flex items-center gap-1">
+         {link}
+         <SidebarPracticeAction contentId={entry.id} title={entry.title} href={entry.href} access={entry.access} onNavigate={onNavigate} />
+      </div>
    );
 }

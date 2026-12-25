@@ -217,7 +217,7 @@ export function RecallView({ graph, client, actions }: Props) {
                               aria-current={current?.card.id === row.card.id}
                               className={cn(
                                  "w-full rounded-xl border p-3 text-left transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
-                                 current?.card.id === row.card.id ? "border-primary bg-primary/5" : "border-border bg-card hover:bg-accent/50",
+                                 current?.card.id === row.card.id ? "border-primary bg-primary/5" : "border-border bg-card hover:bg-muted/50",
                               )}
                            >
                               <span className="block truncate text-sm font-medium">{row.story.title}</span>

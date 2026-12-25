@@ -21,7 +21,7 @@ import { ProblemHeader } from "@/components/catalog/ProblemHeader";
 import { ProblemPreparation } from "@/components/catalog/ProblemPreparation";
 import { AlternateTracks } from "@/components/catalog/TrackContext";
 import { PageContainer, ReadingColumn } from "@/components/layout/PageContainer";
-import { PracticeEntry } from "@/components/practice-workspace/PracticeEntry";
+import { ProblemPracticeCard } from "@/components/practice/ProblemPracticeCard";
 import { ReaderControls } from "@/components/prepare/reader/ReaderControls";
 import { PremiumMark } from "@/components/catalog/EntryRow";
 import type { ItemNavigationCore } from "@/lib/catalog/navigation";
@@ -422,17 +422,15 @@ function SectionLinks({ chapters }: { chapters: readonly StudyChapter[] }) {
    );
 }
 
-function PracticeHandoff({ item }: { item: CatalogItem }) {
+function PracticeHandoff() {
    const practice = practiceEnabled();
    return (
       <section aria-label="Study and practice" className="mt-8 rounded-lg border border-border bg-surface p-4 md:p-5">
          <p className={EYEBROW}>Study design</p>
          <p className="mt-2 mb-0 max-w-reading text-body text-pretty text-muted-foreground">
             Read the worked design here.
-            {practice ? " Practice interview starts in the separate interview workspace; its prompt stays free of hints and review material until you ask or submit." : ""}
+            {practice ? " Practice starts from the card beside the title, in the separate interview workspace; its prompt stays free of hints and review material until you ask or submit." : ""}
          </p>
-         {/* Mounted whatever the frontend flag says: when practice is off on this site, the entry itself says so in place (§6). */}
-         <PracticeEntry key={`practice-${item.id}`} contentId={item.id} apiUrl={prepApiUrl()} seniorities={targetedSeniorities(item)} />
       </section>
    );
 }
@@ -458,10 +456,22 @@ export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { ite
       <RevealProvider>
 
          <PageContainer as="main" className="py-10 md:py-14">
-            <ReadingColumn>
+            {/* The practice entry is the sticky card at the top of the right column from 1024 px, and sits under the
+                title below it (N4): one grid, the rail spanning the header and body rows, so the same card serves both. */}
+            <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:grid-rows-[auto_1fr] lg:gap-x-10">
+            <ReadingColumn className="lg:col-start-1 lg:row-start-1">
             <ProblemHeader meta={item} placement={navigation?.home} />
             {prepEnabled() ? <ReaderControls key={item.id} contentId={item.id} apiUrl={prepApiUrl()} /> : null}
-            <PracticeHandoff item={item} />
+            </ReadingColumn>
+            <aside aria-label="Practice" className="mt-8 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:mt-0">
+               {/* The rail scrolls inside itself when the card is taller than the viewport — the acknowledgement
+                   notice included — so its buttons are always reachable on a short screen. */}
+               <div className="lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
+                  <ProblemPracticeCard key={`practice-${item.id}`} contentId={item.id} apiUrl={prepApiUrl()} seniorities={targetedSeniorities(item)} access={item.access} />
+               </div>
+            </aside>
+            <ReadingColumn className="lg:col-start-1 lg:row-start-2">
+            <PracticeHandoff />
             {item.sections_withheld ? (
                <p role="note" className="mt-8 mb-0 rounded-lg bg-surface p-4 text-supporting text-muted-foreground">
                   {WITHHELD_NOTE}
@@ -496,6 +506,7 @@ export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { ite
                </div>
             ) : null}
             </ReadingColumn>
+            </div>
          </PageContainer>
       </RevealProvider>
    );

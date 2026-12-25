@@ -160,7 +160,8 @@ describe("a production deployment", () => {
    it.each(pages)("%s has no Preview marker and its metadata is untouched", async (_route, Page, module) => {
       await renderItem(Page);
       expect(marker()).not.toBeInTheDocument();
-      expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+      // The practice card's aside is the Problem page's own chrome since N4, never preview markup; the preview
+      // invariant itself is the marker above.
       expect(await module.generateMetadata(params("foo"))).toEqual({
          title: "Synthetic Title | InterviewNotes",
          description: "Synthetic summary",

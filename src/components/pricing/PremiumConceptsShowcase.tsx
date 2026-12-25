@@ -139,7 +139,7 @@ export function PremiumConceptsShowcase({ initialConcept, apiUrl, purchaseOn, cl
                         className={`min-h-11 rounded-lg border px-3.5 py-2.5 text-left text-sm font-medium transition-micro ${
                            selected
                               ? "border-primary bg-primary text-primary-foreground"
-                              : "border-border bg-surface text-foreground hover:bg-accent"
+                              : "border-border bg-surface text-foreground hover:bg-muted"
                         }`}
                      >
                         {item.label}

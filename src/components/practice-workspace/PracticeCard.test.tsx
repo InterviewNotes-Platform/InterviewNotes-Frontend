@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakePracticeApi, failure } from "@/lib/practice-workspace/fakeApi";
 import { FAKE_PROBLEMS, installFakeAttempts } from "@/lib/practice-workspace/fakeAttempts";
@@ -12,7 +12,7 @@ vi.mock("next/link", async () => {
    return { default: ({ prefetch, ...props }: ComponentProps<"a"> & { prefetch?: boolean }) => createElement("a", { "data-prefetch": String(prefetch), ...props }) };
 });
 
-import { PracticeEntry } from "./PracticeEntry";
+import { PracticeCard } from "./PracticeCard";
 
 const API = "https://api.example.test";
 const CONTENT = "problem.llm-attribute-extraction-pipeline";
@@ -26,18 +26,34 @@ function rig(options: { consent?: { requiredVersion: string | null; accepted?: b
    const problems = options.problemSeniorities ? { ...FAKE_PROBLEMS, [CONTENT]: { ...FAKE_PROBLEMS[CONTENT], seniorities: options.problemSeniorities } } : undefined;
    const store = installFakeAttempts(api, { problems, consent: options.consent ?? { requiredVersion: TERMS, accepted: false } });
    const token = api.signIn("ada");
-   const ui = (props: Partial<ComponentProps<typeof PracticeEntry>> = {}) => (
-      <PracticeEntry contentId={CONTENT} apiUrl={API} seniorities={SENIORITIES} owner="ada" getAccessToken={async () => token} fetch={api.fetch} {...props} />
+   const ui = (props: Partial<ComponentProps<typeof PracticeCard>> = {}) => (
+      <PracticeCard contentId={CONTENT} apiUrl={API} seniorities={SENIORITIES} owner="ada" getAccessToken={async () => token} fetch={api.fetch} {...props} />
    );
    return { api, store, token, ui };
 }
 
-const control = () => screen.queryByRole("button", { name: "Practise this Problem" });
-const dialog = () => screen.getByRole("dialog");
+// The card makes two attempt reads — the active one for Resume, a general one for the review and feedback rows —
+// so a scripted list must answer each with what its filter asks, as the server would.
+function scriptAttempts(api: ReturnType<typeof createFakePracticeApi>, rows: Record<string, unknown>[]) {
+   api.script("list_attempts", (request) => ({
+      status: 200,
+      body: { items: rows.filter((row) => (request.query.status ? row.status === request.query.status : true)), next_cursor: null },
+   }));
+}
+
+const control = () => screen.queryByRole("button", { name: "Start practice" });
+const card = () => screen.getByRole("region", { name: "Practise this Problem" });
 async function settle() {
    await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
    });
+}
+
+// The start control is inert until the open-attempt read answers, so a click that means to start waits for it —
+// otherwise an early click is correctly swallowed and the test hangs under load.
+async function clickStart() {
+   await waitFor(() => expect(within(card()).getByRole("button", { name: "Start practice" })).not.toHaveAttribute("aria-disabled", "true"));
+   fireEvent.click(within(card()).getByRole("button", { name: "Start practice" }));
 }
 
 beforeEach(() => {
@@ -46,11 +62,11 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-describe("when the entry appears", () => {
+describe("when the card appears", () => {
    it("appears when the backend says practice is ready for this Problem", async () => {
       const { ui } = rig();
       render(ui());
-      expect(await screen.findByRole("button", { name: "Practise this Problem" })).toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Start practice" })).toBeInTheDocument();
    });
 
    it("names the availability check while it is pending instead of rendering nothing", async () => {
@@ -63,7 +79,7 @@ describe("when the entry appears", () => {
       render(ui({ fetch: slow }));
       const checking = await screen.findByText("Checking whether you can practise this Problem…");
       expect(checking).toHaveAttribute("role", "status");
-      expect(await screen.findByRole("button", { name: "Practise this Problem" })).toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Start practice" })).toBeInTheDocument();
       expect(screen.queryByText("Checking whether you can practise this Problem…")).not.toBeInTheDocument();
    });
 
@@ -109,8 +125,9 @@ describe("when the entry appears", () => {
       expect(await screen.findByText("We couldn't check practice right now.")).toBeInTheDocument();
       expect(api.requests.map((request) => request.route)).toEqual(["capability"]);
       fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-      expect(await screen.findByRole("button", { name: "Practise this Problem" })).toBeInTheDocument();
-      expect(api.requests.map((request) => request.route)).toEqual(["capability", "capability", "list_attempts"]);
+      expect(await screen.findByRole("button", { name: "Start practice" })).toBeInTheDocument();
+      // The reads settle after the button appears — assert the recovery's full shape once they have.
+      await waitFor(() => expect(api.requests.map((request) => request.route)).toEqual(["capability", "capability", "list_attempts", "list_attempts", "get_preference"]));
    });
 
    it.each([
@@ -151,8 +168,8 @@ describe("when the entry appears", () => {
    it("asks the capability for this Problem only, and fetches no reference material", async () => {
       const { ui, api } = rig();
       render(ui());
-      await screen.findByRole("button", { name: "Practise this Problem" });
-      expect(api.requests.map((request) => request.route)).toEqual(["capability", "list_attempts"]);
+      await screen.findByRole("button", { name: "Start practice" });
+      await waitFor(() => expect(api.requests.map((request) => request.route)).toEqual(["capability", "list_attempts", "list_attempts", "get_preference"]));
       expect(api.requests[0].query).toEqual({ content_id: CONTENT });
       expect(api.requests.some((request) => request.route === "get_reference")).toBe(false);
    });
@@ -163,7 +180,7 @@ describe("when the entry appears", () => {
       const client = createPracticeClient({ baseUrl: API, getAccessToken: async () => token, fetch: api.fetch });
       const created = await client.createAttempt({ content_id: CONTENT, mode: "self", target_seniority: "senior" }, "resume-key-aaaaaaaaaa");
       render(ui());
-      const link = await screen.findByRole("link", { name: "Resume your attempt" });
+      const link = await screen.findByRole("link", { name: "Resume at stage 1" });
       expect(link).toHaveAttribute("href", `/practice/attempts/${created.status === "ok" ? created.data.id : ""}`);
       expect(link).toHaveAttribute("data-prefetch", "false");
       void store;
@@ -172,7 +189,7 @@ describe("when the entry appears", () => {
    it("steps the start options back while the newest attempt is being reviewed, linking to it (§6)", async () => {
       const { ui, api } = rig();
       const row = { id: "att-review-1", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "evaluating", stages_done: 6, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", submitted_at: "2026-12-20T10:00:00.000Z" };
-      api.script("list_attempts", { status: 200, body: { items: [row], next_cursor: null } });
+      scriptAttempts(api, [row]);
       render(ui());
       const link = await screen.findByRole("link", { name: "See your attempt" });
       expect(link).toHaveAttribute("href", "/practice/attempts/att-review-1");
@@ -186,22 +203,23 @@ describe("when the entry appears", () => {
       // the news, but resuming is not a start option — the active attempt keeps its link.
       const newerReviewing = { id: "att-review-1", content_id: CONTENT, mode: "ai", target_seniority: "senior", status: "evaluating", stages_done: 6, stages_total: 6, updated_at: "2026-12-21T10:00:00.000Z", submitted_at: "2026-12-21T10:00:00.000Z" };
       const olderActive = { id: "att-active-0", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "active", stages_done: 2, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", submitted_at: null };
-      api.script("list_attempts", { status: 200, body: { items: [newerReviewing, olderActive], next_cursor: null } });
+      scriptAttempts(api, [newerReviewing, olderActive]);
       render(ui());
       expect(await screen.findByText("Your attempt is being reviewed.")).toBeInTheDocument();
       expect(screen.getByRole("link", { name: "See your attempt" })).toHaveAttribute("href", "/practice/attempts/att-review-1");
-      expect(screen.getByRole("link", { name: "Resume your attempt" })).toHaveAttribute("href", "/practice/attempts/att-active-0");
+      // The active read answers separately from the newest-first list, so the link is awaited, not expected.
+      expect(await screen.findByRole("link", { name: "Resume at stage 3" })).toHaveAttribute("href", "/practice/attempts/att-active-0");
       expect(control()).not.toBeInTheDocument();
    });
 
    it("keeps the start options for a self-guided submitted attempt, offering to see it — submitted is final without AI", async () => {
       const { ui, api } = rig();
       const row = { id: "att-sub-1", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "submitted", stages_done: 6, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", submitted_at: "2026-12-20T10:00:00.000Z" };
-      api.script("list_attempts", { status: 200, body: { items: [row], next_cursor: null } });
+      scriptAttempts(api, [row]);
       render(ui());
       const link = await screen.findByRole("link", { name: "See your attempt" });
       expect(link).toHaveAttribute("href", "/practice/attempts/att-sub-1");
-      expect(await screen.findByRole("button", { name: "Practise this Problem" })).toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Start practice" })).toBeInTheDocument();
       expect(screen.queryByText("Your attempt is being reviewed.")).not.toBeInTheDocument();
    });
 
@@ -210,32 +228,93 @@ describe("when the entry appears", () => {
       // The server's list is newest-first by creation: the active row is the newer one.
       const newerActive = { id: "att-active-1", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "active", stages_done: 2, stages_total: 6, updated_at: "2026-12-21T10:00:00.000Z", submitted_at: null };
       const olderReviewing = { id: "att-review-0", content_id: CONTENT, mode: "ai", target_seniority: "senior", status: "evaluating", stages_done: 6, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", submitted_at: "2026-12-20T10:00:00.000Z" };
-      api.script("list_attempts", { status: 200, body: { items: [newerActive, olderReviewing], next_cursor: null } });
+      scriptAttempts(api, [newerActive, olderReviewing]);
       render(ui());
-      expect(await screen.findByRole("link", { name: "Resume your attempt" })).toHaveAttribute("href", "/practice/attempts/att-active-1");
+      expect(await screen.findByRole("link", { name: "Resume at stage 3" })).toHaveAttribute("href", "/practice/attempts/att-active-1");
       expect(screen.queryByText("Your attempt is being reviewed.")).not.toBeInTheDocument();
-      expect(await screen.findByRole("button", { name: "Practise this Problem" })).toBeInTheDocument();
+      // With an open attempt the second start control says what it is: another attempt beside the open one.
+      expect(await screen.findByRole("button", { name: "Start another attempt" })).toBeInTheDocument();
    });
 
    it("keeps the start options when the newest attempt's evaluation failed, offering to see it", async () => {
       const { ui, api } = rig();
       const row = { id: "att-failed-1", content_id: CONTENT, mode: "ai", target_seniority: "senior", status: "evaluation_failed", stages_done: 6, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", submitted_at: "2026-12-20T10:00:00.000Z" };
-      api.script("list_attempts", { status: 200, body: { items: [row], next_cursor: null } });
+      scriptAttempts(api, [row]);
       render(ui());
       const link = await screen.findByRole("link", { name: "See your attempt" });
       expect(link).toHaveAttribute("href", "/practice/attempts/att-failed-1");
-      expect(await screen.findByRole("button", { name: "Practise this Problem" })).toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Start practice" })).toBeInTheDocument();
       expect(screen.queryByText("Your attempt is being reviewed.")).not.toBeInTheDocument();
    });
 
    it("offers feedback on an evaluated attempt alongside the start options (§6)", async () => {
       const { ui, api } = rig();
       const row = { id: "att-eval-1", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "evaluated", stages_done: 6, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", submitted_at: "2026-12-20T09:00:00.000Z" };
-      api.script("list_attempts", { status: 200, body: { items: [row], next_cursor: null } });
+      scriptAttempts(api, [row]);
       render(ui());
       const link = await screen.findByRole("link", { name: "See feedback" });
       expect(link).toHaveAttribute("href", "/practice/attempts/att-eval-1");
-      expect(await screen.findByRole("button", { name: "Practise this Problem" })).toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Start practice" })).toBeInTheDocument();
+   });
+
+   it("keeps Start inactive until the open-attempt read answers, and offers Retry rather than Start on its failure", async () => {
+      const { ui, api } = rig();
+      // An active read that never answers inside the test: while it is in the air the start control must not take
+      // Resume's place, and the click is inert — timing cannot flake what never arrives.
+      const realFetch = api.fetch.bind(api);
+      const openActive: typeof fetch = (input, init) => {
+         if (String(input).includes("status=active")) return new Promise<Response>(() => {});
+         return realFetch(input as never, init);
+      };
+      render(ui({ fetch: openActive }));
+      expect(await screen.findByText("Checking your open attempts…")).toBeInTheDocument();
+      const start = screen.getByRole("button", { name: "Start practice" });
+      expect(start).toHaveAttribute("aria-disabled", "true");
+      fireEvent.click(start);
+      // Nothing was checked or started: the click is inert while the read is out.
+      expect(api.requests.filter((request) => request.route === "get_consent")).toHaveLength(0);
+      expect(screen.getByRole("button", { name: "Start practice" })).toHaveAttribute("aria-disabled", "true");
+   });
+
+   it("enables Start once the open-attempt read answers", async () => {
+      const { ui } = rig();
+      render(ui());
+      const start = await screen.findByRole("button", { name: "Start practice" });
+      fireEvent.click(within(card()).getByRole("radio", { name: "Senior" }));
+      await settle();
+      // A level is chosen and the read has answered, so nothing holds the control back.
+      expect(start).not.toHaveAttribute("aria-disabled", "true");
+   });
+
+   it("offers Retry and never Start when the open-attempt read fails", async () => {
+      const { ui, api } = rig();
+      const realFetch = api.fetch.bind(api);
+      const failActive: typeof fetch = async (input, init) => {
+         if (String(input).includes("status=active")) return Promise.reject(new TypeError("network"));
+         return realFetch(input as never, init);
+      };
+      render(ui({ fetch: failActive }));
+      expect(await screen.findByText("We could not check your open attempts.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+      const start = screen.getByRole("button", { name: "Start practice" });
+      expect(start).toHaveAttribute("aria-disabled", "true");
+      fireEvent.click(start);
+      expect(api.requests.filter((request) => request.route === "get_consent")).toHaveLength(0);
+   });
+
+   it("says the failed open-attempt read while the newest attempt is being reviewed, with the same Retry", async () => {
+      const { ui, api } = rig();
+      const realFetch = api.fetch.bind(api);
+      const failActive: typeof fetch = async (input, init) => {
+         if (String(input).includes("status=active")) return Promise.reject(new TypeError("network"));
+         return realFetch(input as never, init);
+      };
+      const row = { id: "att-review-1", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "evaluating", stages_done: 6, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", submitted_at: "2026-12-20T10:00:00.000Z" };
+      scriptAttempts(api, [row]);
+      render(ui({ fetch: failActive }));
+      expect(await screen.findByText("Your attempt is being reviewed.")).toBeInTheDocument();
+      expect(await screen.findByText("We could not check your open attempts.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
    });
 });
 
@@ -243,11 +322,11 @@ describe("choosing a seniority", () => {
    it("offers only the seniorities the Problem targets and starts nothing until one is chosen", async () => {
       const { ui, store } = rig();
       render(ui());
-      fireEvent.click(await screen.findByRole("button", { name: "Practise this Problem" }));
-      const radios = within(dialog()).getAllByRole("radio");
+      await screen.findByRole("button", { name: "Start practice" });
+      const radios = within(card()).getAllByRole("radio");
       expect(radios.map((radio) => (radio as HTMLInputElement).value)).toEqual(["senior", "staff"]);
-      expect(within(dialog()).queryByRole("radio", { name: /Mid|Principal/ })).not.toBeInTheDocument();
-      fireEvent.click(within(dialog()).getByRole("button", { name: "Start practice" }));
+      expect(within(card()).queryByRole("radio", { name: /Mid|Principal/ })).not.toBeInTheDocument();
+      fireEvent.click(within(card()).getByRole("button", { name: "Start practice" }));
       await settle();
       expect(store.calls("get_consent")).toHaveLength(0);
       expect(store.calls("create_attempt")).toHaveLength(0);
@@ -257,25 +336,25 @@ describe("choosing a seniority", () => {
       const { ui, api } = rig();
       api.script("capability", { status: 200, body: { practice_available: true, practice_ready: true, ai_available: false, voice_available: false, plan: "free", consent: { practice_data: "required", practice_ai: "required" }, limits: null, seniorities: ["junior", "staff", "principal"] } });
       render(ui());
-      fireEvent.click(await screen.findByRole("button", { name: "Practise this Problem" }));
-      expect(within(dialog()).getAllByRole("radio").map((radio) => (radio as HTMLInputElement).value)).toEqual(["junior", "staff", "principal"]);
+      await screen.findByRole("button", { name: "Start practice" });
+      expect(within(card()).getAllByRole("radio").map((radio) => (radio as HTMLInputElement).value)).toEqual(["junior", "staff", "principal"]);
    });
 
    it("preselects the learner's saved default seniority when this Problem targets it (P9-AC-01.8)", async () => {
       const { ui, api } = rig();
       api.script("get_preference", { status: 200, body: { default_seniority: "staff", version: 3 } });
       render(ui());
-      fireEvent.click(await screen.findByRole("button", { name: "Practise this Problem" }));
-      expect(await within(dialog()).findByRole("radio", { name: "Staff" })).toBeChecked();
+      await screen.findByRole("button", { name: "Start practice" });
+      expect(await within(card()).findByRole("radio", { name: "Staff" })).toBeChecked();
    });
 
    it("preselects nothing when the saved default is not a seniority this Problem targets (no mapping is assumed)", async () => {
       const { ui, api } = rig();
       api.script("get_preference", { status: 200, body: { default_seniority: "principal", version: 1 } });
       render(ui());
-      fireEvent.click(await screen.findByRole("button", { name: "Practise this Problem" }));
+      await screen.findByRole("button", { name: "Start practice" });
       await settle();
-      expect(within(dialog()).getAllByRole("radio").every((radio) => !(radio as HTMLInputElement).checked)).toBe(true);
+      expect(within(card()).getAllByRole("radio").every((radio) => !(radio as HTMLInputElement).checked)).toBe(true);
    });
 
    it("records the started seniority as the default from the version it read, once, and never without a read", async () => {
@@ -283,10 +362,10 @@ describe("choosing a seniority", () => {
       api.script("get_preference", { status: 200, body: { default_seniority: null, version: 0 } });
       api.script("put_preference", { status: 200, body: { default_seniority: "senior", version: 1 } });
       render(ui());
-      fireEvent.click(await screen.findByRole("button", { name: "Practise this Problem" }));
+      await screen.findByRole("button", { name: "Start practice" });
       await settle();
-      fireEvent.click(within(dialog()).getByRole("radio", { name: "Senior" }));
-      fireEvent.click(within(dialog()).getByRole("button", { name: "Start practice" }));
+      fireEvent.click(within(card()).getByRole("radio", { name: "Senior" }));
+      await clickStart();
       await settle();
       await settle();
       expect(store.calls("create_attempt")).toHaveLength(1);
@@ -299,10 +378,10 @@ describe("choosing a seniority", () => {
       const { ui, api, store } = rig({ consent: { requiredVersion: TERMS, accepted: true } });
       api.script("get_preference", { status: 503, body: { code: "unavailable" } });
       render(ui());
-      fireEvent.click(await screen.findByRole("button", { name: "Practise this Problem" }));
+      await screen.findByRole("button", { name: "Start practice" });
       await settle();
-      fireEvent.click(within(dialog()).getByRole("radio", { name: "Senior" }));
-      fireEvent.click(within(dialog()).getByRole("button", { name: "Start practice" }));
+      fireEvent.click(within(card()).getByRole("radio", { name: "Senior" }));
+      await clickStart();
       await settle();
       await settle();
       expect(store.calls("create_attempt")).toHaveLength(1);
@@ -312,28 +391,28 @@ describe("choosing a seniority", () => {
    it("preselects the only targeted seniority", async () => {
       const { ui } = rig({ problemSeniorities: ["staff"] });
       render(ui({ seniorities: ["staff"] }));
-      fireEvent.click(await screen.findByRole("button", { name: "Practise this Problem" }));
-      expect(within(dialog()).getByRole("radio", { name: "Staff" })).toBeChecked();
+      await screen.findByRole("button", { name: "Start practice" });
+      expect(within(card()).getByRole("radio", { name: "Staff" })).toBeChecked();
    });
 });
 
 describe("the practice-data acknowledgement", () => {
    async function toNotice(r: ReturnType<typeof rig>, seniority = "Senior") {
       render(r.ui());
-      fireEvent.click(await screen.findByRole("button", { name: "Practise this Problem" }));
-      fireEvent.click(within(dialog()).getByRole("radio", { name: seniority }));
-      fireEvent.click(within(dialog()).getByRole("button", { name: "Start practice" }));
-      await within(dialog()).findByRole("heading", { name: "Before you practise" });
+      await screen.findByRole("button", { name: "Start practice" });
+      fireEvent.click(within(card()).getByRole("radio", { name: seniority }));
+      await clickStart();
+      await within(card()).findByRole("heading", { name: "Before you practise" });
    }
 
    it("is shown before anything is created and records nothing until the learner accepts", async () => {
       const r = rig();
       await toNotice(r);
-      const items = within(dialog()).getAllByRole("listitem").map((item) => item.textContent);
+      const items = within(card()).getAllByRole("listitem").map((item) => item.textContent);
       expect(items).toEqual([...PRACTICE_DATA_NOTICE.points]);
-      expect(dialog()).toHaveTextContent("You don't need to accept this to read Problems.");
-      expect(within(dialog()).getByRole("link", { name: `Read the practice data terms (version ${TERMS}), opens in a new tab` })).toHaveAttribute("href", PRACTICE_TERMS_HREF);
-      expect(dialog()).not.toHaveTextContent(/Draft notice/);
+      expect(card()).toHaveTextContent("You don't need to accept this to read Problems.");
+      expect(within(card()).getByRole("link", { name: `Read the practice data terms (version ${TERMS}), opens in a new tab` })).toHaveAttribute("href", PRACTICE_TERMS_HREF);
+      expect(card()).not.toHaveTextContent(/Draft notice/);
       expect(r.store.calls("post_consent")).toHaveLength(0);
       expect(r.store.calls("create_attempt")).toHaveLength(0);
    });
@@ -341,7 +420,7 @@ describe("the practice-data acknowledgement", () => {
    it("states the retention rule and backup behaviour without an unverified period, region or provider claim, and has no AI or voice consent", async () => {
       const r = rig();
       await toNotice(r);
-      const text = dialog().textContent ?? "";
+      const text = card().textContent ?? "";
       expect(text).toContain("We keep it until you delete it or your account is removed. Nothing deletes it on a timer.");
       expect(text).toContain("We keep no automatic backups, so export anything you want to keep.");
       expect(text).toContain("Withdrawing stops new attempts and deletes nothing.");
@@ -353,7 +432,7 @@ describe("the practice-data acknowledgement", () => {
    it("accepts the applicable version, creates one self-guided attempt and opens the workspace", async () => {
       const r = rig();
       await toNotice(r);
-      fireEvent.click(within(dialog()).getByRole("button", { name: "Accept and start" }));
+      fireEvent.click(within(card()).getByRole("button", { name: "Accept and start" }));
       await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(1));
       expect(r.store.calls("post_consent")[0].body).toEqual({ document_id: "practice-data", document_version: TERMS });
       const create = r.store.calls("create_attempt");
@@ -366,34 +445,34 @@ describe("the practice-data acknowledgement", () => {
    it("declining leaves the reader usable: nothing recorded, nothing created, focus back on the entry", async () => {
       const r = rig();
       await toNotice(r);
-      fireEvent.click(within(dialog()).getByRole("button", { name: "Decline" }));
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      fireEvent.click(within(card()).getByRole("button", { name: "Decline" }));
+      expect(within(card()).queryByRole("heading", { name: "Before you practise" })).not.toBeInTheDocument();
       expect(r.store.calls("post_consent")).toHaveLength(0);
       expect(r.store.calls("create_attempt")).toHaveLength(0);
       expect(push).not.toHaveBeenCalled();
-      expect(screen.getByRole("button", { name: "Practise this Problem" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Start practice" })).toBeInTheDocument();
    });
 
    it("fails closed when no notice version is required: nothing is accepted and nothing is created", async () => {
       const r = rig({ consent: { requiredVersion: null } });
       render(r.ui());
-      fireEvent.click(await screen.findByRole("button", { name: "Practise this Problem" }));
-      fireEvent.click(within(dialog()).getByRole("radio", { name: "Senior" }));
-      fireEvent.click(within(dialog()).getByRole("button", { name: "Start practice" }));
-      await within(dialog()).findByText("Practice is not available right now.");
+      await screen.findByRole("button", { name: "Start practice" });
+      fireEvent.click(within(card()).getByRole("radio", { name: "Senior" }));
+      await clickStart();
+      await within(card()).findByText("Practice is not available right now.");
       expect(r.store.calls("post_consent")).toHaveLength(0);
       expect(r.store.calls("create_attempt")).toHaveLength(0);
-      expect(within(dialog()).queryByRole("heading", { name: "Before you practise" })).not.toBeInTheDocument();
+      expect(within(card()).queryByRole("heading", { name: "Before you practise" })).not.toBeInTheDocument();
    });
 
    it("does not start when the notice status cannot be read", async () => {
       const r = rig();
       r.api.script("get_consent", { status: 200, body: { practice_data: "oops" } });
       render(r.ui());
-      fireEvent.click(await screen.findByRole("button", { name: "Practise this Problem" }));
-      fireEvent.click(within(dialog()).getByRole("radio", { name: "Senior" }));
-      fireEvent.click(within(dialog()).getByRole("button", { name: "Start practice" }));
-      await within(dialog()).findByText(/could not check the practice notice, so nothing was started/);
+      await screen.findByRole("button", { name: "Start practice" });
+      fireEvent.click(within(card()).getByRole("radio", { name: "Senior" }));
+      await clickStart();
+      await within(card()).findByText(/could not check the practice notice, so nothing was started/);
       expect(r.store.calls("create_attempt")).toHaveLength(0);
    });
 
@@ -401,8 +480,8 @@ describe("the practice-data acknowledgement", () => {
       const r = rig();
       await toNotice(r);
       r.store.setConsent({ requiredVersion: "2099-01-01" });
-      fireEvent.click(within(dialog()).getByRole("button", { name: "Accept and start" }));
-      await within(dialog()).findByText("Practice is not available right now.");
+      fireEvent.click(within(card()).getByRole("button", { name: "Accept and start" }));
+      await within(card()).findByText("Practice is not available right now.");
       expect(r.store.calls("post_consent").map((call) => call.body)).toEqual([{ document_id: "practice-data", document_version: TERMS }]);
       expect(r.store.calls("create_attempt")).toHaveLength(0);
    });
@@ -410,10 +489,10 @@ describe("the practice-data acknowledgement", () => {
    it("fails closed when the server requires a version other than this build's terms: nothing is accepted and nothing is created", async () => {
       const r = rig({ consent: { requiredVersion: "draft-1" } });
       render(r.ui());
-      fireEvent.click(await screen.findByRole("button", { name: "Practise this Problem" }));
-      fireEvent.click(within(dialog()).getByRole("radio", { name: "Senior" }));
-      fireEvent.click(within(dialog()).getByRole("button", { name: "Start practice" }));
-      await within(dialog()).findByText("Practice is not available right now.");
+      await screen.findByRole("button", { name: "Start practice" });
+      fireEvent.click(within(card()).getByRole("radio", { name: "Senior" }));
+      await clickStart();
+      await within(card()).findByText("Practice is not available right now.");
       expect(r.store.calls("post_consent")).toHaveLength(0);
       expect(r.store.calls("create_attempt")).toHaveLength(0);
    });
@@ -428,16 +507,16 @@ describe("the practice-data acknowledgement", () => {
          },
       });
       await toNotice(r);
-      expect(within(dialog()).getByRole("alert")).toHaveTextContent(PRACTICE_DATA_NOTICE.changedNote);
+      expect(within(card()).getByRole("alert")).toHaveTextContent(PRACTICE_DATA_NOTICE.changedNote);
       expect(r.store.calls("create_attempt")).toHaveLength(0);
    });
 
    it("skips the notice when the applicable version was already accepted", async () => {
       const r = rig({ consent: { requiredVersion: TERMS, accepted: true } });
       render(r.ui());
-      fireEvent.click(await screen.findByRole("button", { name: "Practise this Problem" }));
-      fireEvent.click(within(dialog()).getByRole("radio", { name: "Staff" }));
-      fireEvent.click(within(dialog()).getByRole("button", { name: "Start practice" }));
+      await screen.findByRole("button", { name: "Start practice" });
+      fireEvent.click(within(card()).getByRole("radio", { name: "Staff" }));
+      await clickStart();
       await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(1));
       expect(r.store.calls("post_consent")).toHaveLength(0);
       expect((r.store.calls("create_attempt")[0].body as { target_seniority: string }).target_seniority).toBe("staff");
@@ -448,9 +527,9 @@ describe("creating the attempt", () => {
    it("never creates a second attempt from rapid clicks", async () => {
       const r = rig({ consent: { requiredVersion: TERMS, accepted: true } });
       render(r.ui());
-      fireEvent.click(await screen.findByRole("button", { name: "Practise this Problem" }));
-      fireEvent.click(within(dialog()).getByRole("radio", { name: "Senior" }));
-      const start = within(dialog()).getByRole("button", { name: "Start practice" });
+      await screen.findByRole("button", { name: "Start practice" });
+      fireEvent.click(within(card()).getByRole("radio", { name: "Senior" }));
+      const start = within(card()).getByRole("button", { name: "Start practice" });
       fireEvent.click(start);
       fireEvent.click(start);
       fireEvent.click(start);
@@ -462,8 +541,8 @@ describe("creating the attempt", () => {
    it("retries a lost reply with the same idempotency key, so only one attempt exists", async () => {
       const r = rig({ consent: { requiredVersion: TERMS, accepted: true } });
       render(r.ui());
-      fireEvent.click(await screen.findByRole("button", { name: "Practise this Problem" }));
-      fireEvent.click(within(dialog()).getByRole("radio", { name: "Senior" }));
+      await screen.findByRole("button", { name: "Start practice" });
+      fireEvent.click(within(card()).getByRole("radio", { name: "Senior" }));
       // The server makes the attempt, then the reply is lost.
       const original = r.api.fetch;
       let lose = true;
@@ -477,12 +556,12 @@ describe("creating the attempt", () => {
       };
       cleanup();
       render(r.ui({ fetch: fetchLosingFirst }));
-      fireEvent.click(await screen.findByRole("button", { name: "Practise this Problem" }));
-      fireEvent.click(within(dialog()).getByRole("radio", { name: "Senior" }));
-      fireEvent.click(within(dialog()).getByRole("button", { name: "Start practice" }));
-      await within(dialog()).findByText(/could not confirm that your attempt started/);
+      await screen.findByRole("button", { name: "Start practice" });
+      fireEvent.click(within(card()).getByRole("radio", { name: "Senior" }));
+      await clickStart();
+      await within(card()).findByText(/could not confirm that your attempt started/);
       expect(push).not.toHaveBeenCalled();
-      fireEvent.click(within(dialog()).getByRole("button", { name: "Try again" }));
+      await clickStart();
       await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(1));
       const keys = r.store.calls("create_attempt").map((request) => request.headers["Idempotency-Key"]);
       expect(keys).toHaveLength(2);
@@ -494,10 +573,10 @@ describe("creating the attempt", () => {
       const r = rig({ consent: { requiredVersion: TERMS, accepted: true } });
       r.api.script("create_attempt", () => failure("validation_error", 422));
       render(r.ui());
-      fireEvent.click(await screen.findByRole("button", { name: "Practise this Problem" }));
-      fireEvent.click(within(dialog()).getByRole("radio", { name: "Senior" }));
-      fireEvent.click(within(dialog()).getByRole("button", { name: "Start practice" }));
-      await within(dialog()).findByText("That bar is not available for this Problem. Choose another.");
+      await screen.findByRole("button", { name: "Start practice" });
+      fireEvent.click(within(card()).getByRole("radio", { name: "Senior" }));
+      await clickStart();
+      await within(card()).findByText("That bar is not available for this Problem. Choose another.");
       expect(push).not.toHaveBeenCalled();
    });
 
@@ -505,10 +584,10 @@ describe("creating the attempt", () => {
       const r = rig({ consent: { requiredVersion: TERMS, accepted: true } });
       r.api.script("create_attempt", () => failure("attempt_limit_reached", 409));
       render(r.ui());
-      fireEvent.click(await screen.findByRole("button", { name: "Practise this Problem" }));
-      fireEvent.click(within(dialog()).getByRole("radio", { name: "Senior" }));
-      fireEvent.click(within(dialog()).getByRole("button", { name: "Start practice" }));
-      const link = await within(dialog()).findByRole("link", { name: "Your attempts" });
+      await screen.findByRole("button", { name: "Start practice" });
+      fireEvent.click(within(card()).getByRole("radio", { name: "Senior" }));
+      await clickStart();
+      const link = await within(card()).findByRole("link", { name: "Your attempts" });
       expect(link).toHaveAttribute("href", "/practice/history");
       expect(link).toHaveAttribute("data-prefetch", "false");
    });
@@ -519,10 +598,10 @@ describe("a change of user", () => {
       const r = rig();
       const bob = r.api.signIn("bob");
       const view = render(r.ui());
-      await screen.findByRole("button", { name: "Practise this Problem" });
+      await screen.findByRole("button", { name: "Start practice" });
       view.rerender(r.ui({ owner: "bob", getAccessToken: async () => bob }));
       await settle();
-      await screen.findByRole("button", { name: "Practise this Problem" });
+      await screen.findByRole("button", { name: "Start practice" });
       expect(r.api.requests.filter((request) => request.route === "capability").map((request) => request.token)).toEqual([r.token, bob]);
       view.rerender(r.ui({ owner: null, getAccessToken: async () => null }));
       expect(control()).not.toBeInTheDocument();

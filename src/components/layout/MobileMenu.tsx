@@ -15,7 +15,8 @@ import {
     SheetTrigger,
 } from "@/components/ui/sheet";
 import { inertPage } from "@/lib/inertPage";
-import { PREFETCH_PRIMARY, PREMIUM_HREF, primaryNav, TRACKS_ENTRY, type NavArea } from "@/lib/primary-navigation";
+import { practiceEnabled } from "@/lib/practice-flag";
+import { PREFETCH_PRIMARY, PREMIUM_HREF, primaryNav, type NavArea } from "@/lib/primary-navigation";
 import type { PremiumEntitlement } from "@/components/layout/usePremiumEntitlement";
 import { MemberAvatar } from "@/components/layout/AccountMenu";
 import { cn } from "@/lib/utils";
@@ -108,7 +109,11 @@ export function MobileMenu({ active, user, loading, onSignOut, entitlement }: Mo
                     {loading ? null : user ? (
                         <>
                             <p className="truncate py-2 text-supporting text-muted-foreground">{user.email}</p>
-                            <Link href={TRACKS_ENTRY} onClick={close} className={accountRow}>Tracks</Link>
+                            {/* The primary navigation above already carries Tracks; this row is the practice history,
+                                shown only while practice is available, per the design review of the menu. */}
+                            {practiceEnabled() ? (
+                                <Link href="/practice/history" onClick={close} className={accountRow}>Practice history</Link>
+                            ) : null}
                             <Link href="/account" onClick={close} className={accountRow}>Account</Link>
                             <button
                                 type="button"

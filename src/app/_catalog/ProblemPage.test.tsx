@@ -321,7 +321,9 @@ describe("the Level-0 worked-design Study reader", () => {
 
    it("is one reading column on the paper reading surface, with the reader's text-size control available", async () => {
       const { container } = await show();
-      expect(container.querySelector("main > div")).toHaveClass("mx-auto", "max-w-reading");
+      // N4: the grid splits the width between the reading cells and the practice rail; the measure holds inside them.
+      expect(container.querySelector("main > div")).toHaveClass("lg:grid-cols-[minmax(0,1fr)_18rem]");
+      expect(container.querySelector("main > div > div")).toHaveClass("mx-auto", "max-w-reading");
       expect(container.querySelector("main")?.closest("[data-reader]")).toHaveAttribute("data-reader-surface", "paper");
    });
 
@@ -330,7 +332,7 @@ describe("the Level-0 worked-design Study reader", () => {
       await show();
       const handoff = main().getByRole("region", { name: "Study and practice" });
       expect(handoff).toHaveTextContent("Study design");
-      expect(handoff).toHaveTextContent("Practice interview starts in the separate interview workspace");
+      expect(handoff).toHaveTextContent("Practice starts from the card beside the title, in the separate interview workspace");
       expect(handoff).not.toHaveTextContent(/score|scored|evaluation result/i);
    });
 
@@ -339,7 +341,7 @@ describe("the Level-0 worked-design Study reader", () => {
       const handoff = main().getByRole("region", { name: "Study and practice" });
       expect(handoff).toHaveTextContent("Study design");
       expect(handoff).toHaveTextContent("Read the worked design here.");
-      expect(handoff).not.toHaveTextContent(/Practice interview starts/);
+      expect(handoff).not.toHaveTextContent(/Practice starts/);
    });
 
    it("renders the optional item body as an unnumbered overview before the study chapters", async () => {
@@ -598,7 +600,7 @@ describe("the Track sidebar and drawer on a placed Problem", () => {
       const { container } = await show();
       expect(screen.queryByRole("navigation", { name: "Track contents" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Track contents" })).not.toBeInTheDocument();
-      expect(container.querySelector("main > div")).toHaveClass("max-w-reading");
+      expect(container.querySelector("main > div > div")).toHaveClass("max-w-reading");
    });
 
    it("is absent when the Track outline read fails, and the Problem still reads", async () => {

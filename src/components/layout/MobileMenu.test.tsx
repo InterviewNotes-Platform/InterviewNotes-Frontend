@@ -100,18 +100,30 @@ describe("mobile menu", () => {
         expect(current.map((a) => a.textContent)).toEqual(["Tracks"]);
     });
 
-    it("signed in: shows the email, Tracks and Log out instead of Sign in", () => {
+    it("signed in: shows the email, one Tracks, Practice history and Log out instead of Sign in", () => {
+        vi.stubEnv("NEXT_PUBLIC_PRACTICE_ENABLED", "true");
         const { open, onSignOut } = setup({ user: member });
         open();
         expect(within(menu()).queryByRole("link", { name: "Sign in" })).toBeNull();
         expect(within(menu()).getByText("grace@example.com")).toBeInTheDocument();
+        // Tracks is the primary navigation's own; the account block's second Tracks is Practice history instead
+        // (the design review's correction), shown only while practice is available.
         const tracks = within(menu()).getAllByRole("link", { name: "Tracks" });
-        expect(tracks.map((a) => a.getAttribute("href"))).toEqual(["/tracks", "/tracks"]);
+        expect(tracks.map((a) => a.getAttribute("href"))).toEqual(["/tracks"]);
+        expect(within(menu()).getByRole("link", { name: "Practice history" })).toHaveAttribute("href", "/practice/history");
         expect(within(menu()).queryByRole("link", { name: "Courses" })).toBeNull();
         expect(within(menu()).getByRole("link", { name: "Account" })).toHaveAttribute("href", "/account");
 
         fireEvent.click(within(menu()).getByRole("button", { name: "Log out" }));
         expect(onSignOut).toHaveBeenCalledTimes(1);
+    });
+
+    it("drops Practice history when practice is not available", () => {
+        vi.stubEnv("NEXT_PUBLIC_PRACTICE_ENABLED", "false");
+        const { open } = setup({ user: member });
+        open();
+        expect(within(menu()).queryByRole("link", { name: "Practice history" })).toBeNull();
+        expect(within(menu()).getByRole("link", { name: "Account" })).toHaveAttribute("href", "/account");
     });
 
     it("shows no account control while auth resolves", () => {
