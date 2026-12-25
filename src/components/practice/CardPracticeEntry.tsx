@@ -227,6 +227,12 @@ export function CardPracticeEntry({ contentId, title }: { contentId: string; tit
          >
             {check.kind === "checking" ? "Checking…" : "Practise"}
          </Button>
+         {check.kind === "checking" ? (
+            // The button's accessible name is fixed to the Problem, so the busy state would be silent: announce it.
+            <p role="status" className="sr-only">
+               Checking whether you can practise this Problem…
+            </p>
+         ) : null}
          {message ? (
             <p role="status" className="m-0 text-supporting text-muted-foreground">
                {message}
