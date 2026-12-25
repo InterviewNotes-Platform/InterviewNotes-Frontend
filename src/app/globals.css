@@ -615,6 +615,9 @@ html[data-reader-sidebar-override="closed"] [data-reader][data-reader-sidebar-st
   [data-reader][data-reader-sidebar-state="open"] [data-practice-grid] > [data-practice-rail],
   html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] [data-practice-grid] > [data-practice-rail] {
     margin-top: 2rem;
+    max-width: var(--container-reading);
+    margin-left: auto;
+    margin-right: auto;
   }
   [data-reader][data-reader-sidebar-state="open"] [data-practice-grid] > [data-practice-rail] > div,
   html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] [data-practice-grid] > [data-practice-rail] > div {
@@ -624,6 +627,17 @@ html[data-reader-sidebar-override="closed"] [data-reader][data-reader-sidebar-st
   html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] [data-practice-grid] > [data-practice-rail] > div > div {
     max-height: none;
     overflow-y: visible;
+  }
+}
+
+/* The rail under the title — below 1024 px always, in the collapse band by the rule above — aligns to the
+   reading column rather than spanning the wider container (design lane nit): at phone widths the column is
+   the container anyway, so the rule only narrows the in-between widths. */
+@media (max-width: 1023.98px) {
+  [data-practice-rail] {
+    max-width: var(--container-reading);
+    margin-left: auto;
+    margin-right: auto;
   }
 }
 
