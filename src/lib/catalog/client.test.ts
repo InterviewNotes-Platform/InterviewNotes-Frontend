@@ -520,13 +520,44 @@ describe("P4 section and spine fields (S-API-8)", () => {
 describe("the server read budget and the last good public copy (N8)", () => {
    const TRACK = { id: "track.llm-platform", slug: "llm-platform", title: "Synthetic Track", summary: "Synthetic summary", modules: [] };
 
-   it("sends every read with a timeout signal below the host's own limit", async () => {
+   it("bounds every read below the host's own limit without an abort signal on the fetch, so render deduplication survives", async () => {
       fetchMock.mockResolvedValue(reply(200, TRACK));
       await getCatalogTrack("llm-platform");
-      const signal = fetchMock.mock.calls[0][1].signal as AbortSignal;
-      expect(signal).toBeInstanceOf(AbortSignal);
+      // An abort signal on the fetch itself disables the deduplication that keeps a page's repeated need
+      // for the same read to one server request; the budget is enforced by racing the read instead.
+      expect(fetchMock.mock.calls[0][1].signal).toBeUndefined();
       expect(CATALOG_READ_TIMEOUT_MS).toBeLessThan(10000);
-      expect(signal.aborted).toBe(false);
+   });
+
+   it("a read that never answers fails as the ordinary transport failure once its budget is spent", async () => {
+      vi.useFakeTimers();
+      try {
+         fetchMock.mockImplementation(() => new Promise(() => {}));
+         const outcome = getCatalogTrack("llm-platform");
+         await vi.advanceTimersByTimeAsync(CATALOG_READ_TIMEOUT_MS + 1);
+         await expect(outcome).resolves.toEqual({ status: "unavailable", cause: "transport" });
+      } finally {
+         vi.useRealTimers();
+      }
+   });
+
+   it("a stalled body is the same failure as a stalled connection once the shared budget is spent", async () => {
+      vi.useFakeTimers();
+      try {
+         fetchMock.mockImplementation(() =>
+            Promise.resolve({
+               status: 200,
+               ok: true,
+               json: () => new Promise(() => {}),
+            } as unknown as Response)
+         );
+         const outcome = getCatalogTrack("llm-platform");
+         const assertion = expect(outcome).resolves.toEqual({ status: "unavailable", cause: "malformed" });
+         await vi.advanceTimersByTimeAsync(CATALOG_READ_TIMEOUT_MS + 1);
+         await assertion;
+      } finally {
+         vi.useRealTimers();
+      }
    });
 
    it("a rejected public read with nothing held is the ordinary transport failure the pages already render", async () => {

@@ -305,6 +305,31 @@ function isItem(value: unknown): value is CatalogItem {
    );
 }
 
+
+/**
+ * The read budget, enforced by racing the read rather than aborting it: an abort signal on the fetch
+ * itself disables the render-level deduplication that keeps a page's repeated need for the same read to
+ * one server request. The read the race abandons is never cancelled — it finishes in the background and
+ * fills the same cache it always did, exactly as a read abandoned at the render deadline does.
+ */
+function timed<T>(work: Promise<T>, deadlineAt: number): Promise<T> {
+   const ms = deadlineAt - Date.now();
+   if (ms <= 0) return Promise.reject(new Error("the read's budget was already spent"));
+   return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("the read exceeded its budget")), ms);
+      work.then(
+         (value) => {
+            clearTimeout(timer);
+            resolve(value);
+         },
+         (error) => {
+            clearTimeout(timer);
+            reject(error);
+         }
+      );
+   });
+}
+
 async function request<T>(
    path: string,
    isValid: (body: unknown) => body is T,
@@ -334,15 +359,18 @@ async function request<T>(
    };
    let response: Response | null = null;
    let status = 0;
+   const deadlineAt = Date.now() + CATALOG_READ_TIMEOUT_MS;
    try {
       try {
-         response = await fetch(`${base}${path}`, {
-            headers: { ...delivery.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-            signal: AbortSignal.timeout(CATALOG_READ_TIMEOUT_MS),
-            // Signed-in, preview and session-path (item body, /related) reads are never cached: a cached 200
-            // would outlive a later 401/404/410 (F-1). Only public metadata and lists keep the 60 s cache.
-            ...(noStore ? { cache: "no-store" as const } : { next: { revalidate: REVALIDATE_SECONDS } }),
-         });
+         response = await timed(
+            fetch(`${base}${path}`, {
+               headers: { ...delivery.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+               // Signed-in, preview and session-path (item body, /related) reads are never cached: a cached
+               // 200 would outlive a later 401/404/410 (F-1). Only public metadata and lists keep the 60 s cache.
+               ...(noStore ? { cache: "no-store" as const } : { next: { revalidate: REVALIDATE_SECONDS } }),
+            }),
+            deadlineAt
+         );
       } catch (error) {
          // A timeout lands here as a rejection like any other transport failure: the page renders its shell
          // with a retry message, and where a last good public copy of this read exists it is served instead.
@@ -384,7 +412,7 @@ async function request<T>(
 
       let body: unknown;
       try {
-         body = await response.json();
+         body = await timed(response.json(), deadlineAt);
       } catch (error) {
          // A stalled body fails here exactly like a stalled connection above — aborts included — and the last
          // good copy answers it the same way. Only the absence of a copy earns "malformed".
