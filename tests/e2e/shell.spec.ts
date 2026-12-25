@@ -61,7 +61,7 @@ const focusedName = (page: Page) =>
    });
 
 test.describe("desktop shell", () => {
-   test("shows the logo, Tracks / Knowledge / Pricing / FAQ, Premium, Sign in and the theme control", async ({ page }) => {
+   test("shows the logo, Tracks / Practice / Knowledge / Pricing / FAQ, Premium, Sign in and the theme control", async ({ page }) => {
       await page.goto("/login");
       await expect(banner(page).getByRole("link", { name: "InterviewNotes" })).toHaveAttribute("href", "/");
 
