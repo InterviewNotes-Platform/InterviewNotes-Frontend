@@ -160,4 +160,9 @@ describe("FlowDiagram interaction", () => {
       expect(screen.getByText("What moves in this step (1)")).toBeInTheDocument();
       expect(screen.getByText("Client → Service")).toBeInTheDocument();
    });
+   it("does not move the reader's focus when the island mounts", () => {
+      render(<FlowDiagram model={makeModel()} />);
+      expect(document.activeElement).toBe(document.body);
+   });
+
 });

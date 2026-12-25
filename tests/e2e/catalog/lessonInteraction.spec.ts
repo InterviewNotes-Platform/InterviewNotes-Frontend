@@ -96,7 +96,13 @@ for (const colorScheme of ["light", "dark"] as const) {
             const card = page.locator(CARD);
             await card.scrollIntoViewIfNeeded();
             await expect(card).toBeVisible();
-            await expect(card.getByRole("button", { name: "Synthetic client" })).toBeVisible();
+            if (width < 704) {
+               // Below 640 px of frame width the diagram swaps to the ordered lit-parts list (item 7).
+               await expect(card.getByText(/of 2 parts in this step/)).toBeVisible();
+               await expect(card.getByRole("listitem").first()).toBeVisible();
+            } else {
+               await expect(card.getByRole("button", { name: "Synthetic client" })).toBeVisible();
+            }
             await page.screenshot({ path: testInfo.outputPath(`lesson-figure-${width}-${colorScheme}.png`), fullPage: false });
          });
       });

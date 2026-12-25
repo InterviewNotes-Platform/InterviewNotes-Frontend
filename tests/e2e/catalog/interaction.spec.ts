@@ -93,7 +93,11 @@ for (const colorScheme of ["light", "dark"] as const) {
             const card = page.locator("#architecture-card");
             await card.scrollIntoViewIfNeeded();
             await expect(card).toBeVisible();
-            await expect(card.getByRole("button", { name: "Beta admission" })).toBeVisible();
+            if (width < 704) {
+               await expect(card.getByText(/of 3 parts in this step/)).toBeVisible();
+            } else {
+               await expect(card.getByRole("button", { name: "Beta admission" })).toBeVisible();
+            }
             await expect(page.getByRole("button", { name: /Highlight in the diagram/ }).first()).toBeVisible();
             await page.screenshot({ path: testInfo.outputPath(`interaction-${width}-${colorScheme}.png`), fullPage: false });
          });
@@ -151,12 +155,12 @@ test.describe("flow walkthrough transport", () => {
       // disables while focused drops keyboard focus.
       await expect(page.getByText("Step 1 of 2", { exact: true })).toBeVisible();
       await expect(group.getByRole("button", { name: "Previous" })).toHaveAttribute("aria-disabled", "true");
-      await expect(group.getByRole("button", { name: "Previous" })).toBeEnabled();
+      await expect(group.getByRole("button", { name: "Previous" })).toHaveJSProperty("disabled", false);
       await group.getByRole("button", { name: "Next" }).click();
       await expect(page.getByText("Step 2 of 2", { exact: true })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Synthetic outcome stored" })).toBeVisible();
       await expect(group.getByRole("button", { name: "Next" })).toHaveAttribute("aria-disabled", "true");
-      await expect(group.getByRole("button", { name: "Next" })).toBeEnabled();
+      await expect(group.getByRole("button", { name: "Next" })).toHaveJSProperty("disabled", false);
       await group.getByRole("button", { name: "Previous" }).click();
       await expect(page.getByRole("heading", { name: "Synthetic request admitted" })).toBeVisible();
    });

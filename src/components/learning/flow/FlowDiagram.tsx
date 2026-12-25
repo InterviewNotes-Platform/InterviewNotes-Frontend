@@ -126,7 +126,12 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
    }, [playing, stepCount]);
 
    // Focus starts on Close when the dialog opens; Escape closes it and returns focus to Full screen.
+   // The effect must not fire on mount: an unconditional run would steal the reader's focus to the
+   // Full screen button the moment the island hydrates.
+   const wasFullscreen = useRef(false);
    useEffect(() => {
+      if (wasFullscreen.current === fullscreen) return;
+      wasFullscreen.current = fullscreen;
       if (fullscreen) closeButtonRef.current?.focus();
       else fullscreenButtonRef.current?.focus();
    }, [fullscreen]);
@@ -211,27 +216,19 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
                if (!edge.onMainPath && !active) return null;
                const d = edgePathD(edge);
                const arrowed = active || view.kind === "all";
-               const stroke = active ? "var(--track-mark)" : "color-mix(in srgb, currentColor 16%, transparent)";
+               const stroke = active ? "var(--track-mark, var(--muted-foreground))" : "color-mix(in srgb, currentColor 16%, transparent)";
                return (
                   <g key={edge.edgeId} aria-hidden="true">
                      <path
                         d={d}
-                        fill="none"
-                        stroke={stroke}
-                        strokeWidth={active ? 2.25 : 1.25}
-                        strokeDasharray={edge.control ? "5 4" : undefined}
-                        strokeLinecap="round"
+                        style={{ fill: "none", stroke, strokeWidth: active ? 2.25 : 1.25, strokeDasharray: edge.control ? "5 4" : undefined, strokeLinecap: "round" }}
                      />
-                     {arrowed ? <path d={chevronPath(edge.points[edge.points.length - 1], endDirection(edge.points))} fill="none" stroke={stroke} strokeWidth={active ? 2.25 : 1.25} strokeLinecap="round" /> : null}
-                     {arrowed && edge.twoWay ? <path d={chevronPath(edge.points[0], startDirection(edge.points))} fill="none" stroke={stroke} strokeWidth={active ? 2.25 : 1.25} strokeLinecap="round" /> : null}
+                     {arrowed ? <path d={chevronPath(edge.points[edge.points.length - 1], endDirection(edge.points))} style={{ fill: "none", stroke, strokeWidth: active ? 2.25 : 1.25, strokeLinecap: "round" }} /> : null}
+                     {arrowed && edge.twoWay ? <path d={chevronPath(edge.points[0], startDirection(edge.points))} style={{ fill: "none", stroke, strokeWidth: active ? 2.25 : 1.25, strokeLinecap: "round" }} /> : null}
                      {active && !isCore ? (
                         <path
                            d={d}
-                           fill="none"
-                           stroke="var(--track-mark)"
-                           strokeWidth={active ? 2.25 : 1.25}
-                           strokeDasharray="1 22"
-                           strokeLinecap="round"
+                           style={{ fill: "none", stroke: "var(--track-mark, var(--muted-foreground))", strokeWidth: active ? 2.25 : 1.25, strokeDasharray: "1 22", strokeLinecap: "round" }}
                            data-flow-pulse=""
                         />
                      ) : null}
@@ -268,10 +265,12 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
                   >
                      <path
                         d={shapePath}
-                        fill={on ? "var(--track-tint)" : "var(--surface)"}
-                        stroke={on ? "var(--track-mark)" : near ? "var(--track-mark)" : "var(--border)"}
-                        strokeWidth={on ? 2 : near ? 1.5 : 1.25}
-                        strokeDasharray={box.kind === "actor" || box.kind === "outside" ? "5 4" : undefined}
+                        style={{
+                           fill: on ? "var(--track-tint, var(--surface))" : "var(--surface)",
+                           stroke: on || near ? "var(--track-mark, var(--muted-foreground))" : "var(--border)",
+                           strokeWidth: on ? 2 : near ? 1.5 : 1.25,
+                           strokeDasharray: box.kind === "actor" || box.kind === "outside" ? "5 4" : undefined,
+                        }}
                      />
                      <text
                         x={box.x + box.width / 2}
@@ -280,7 +279,7 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
                         style={{
                            fontSize: BOX_TEXT_SIZE,
                            fontWeight: on ? 600 : 500,
-                           fill: on ? "var(--track-ink)" : "var(--muted-foreground)",
+                           fill: on ? "var(--track-ink, var(--foreground))" : "var(--muted-foreground)",
                            fontFamily: "inherit",
                         }}
                      >
@@ -302,15 +301,13 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
                           width={chip.width}
                           height={chip.height}
                           rx={8}
-                          fill="var(--surface)"
-                          stroke="var(--track-mark)"
-                          strokeWidth={1.25}
+                          style={{ fill: "var(--surface)", stroke: "var(--track-mark, var(--muted-foreground))", strokeWidth: 1.25 }}
                        />
                        <text
                           x={chip.x + chip.width / 2}
                           y={chip.y + (chip.lines.length === 2 ? 14 : 15)}
                           textAnchor="middle"
-                          style={{ fontSize: 12.5, fontWeight: 600, fill: "var(--track-ink)", fontFamily: "inherit" }}
+                          style={{ fontSize: 12.5, fontWeight: 600, fill: "var(--track-ink, var(--foreground))", fontFamily: "inherit" }}
                        >
                           {chip.lines.map((line, index) => (
                              <tspan key={index} x={chip.x + chip.width / 2} dy={index === 0 ? 0 : 14}>
@@ -336,7 +333,7 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
          </p>
          <ol className="mt-2 list-decimal space-y-1 pl-5">
             {[...litState.lit].map((nodeId) => (
-               <li key={nodeId} className="text-body-sm font-medium" style={{ color: "var(--track-ink)" }}>
+               <li key={nodeId} className="text-body-sm font-medium" style={{ color: "var(--track-ink, var(--foreground))" }}>
                   {model.parts[nodeId]?.name ?? nodeId}
                </li>
             ))}
@@ -386,8 +383,8 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
                            width: view.kind === "step" && view.index === index ? 14 : 12,
                            height: view.kind === "step" && view.index === index ? 14 : 12,
                            borderRadius: "50%",
-                           backgroundColor: view.kind === "step" && view.index === index ? "var(--track-mark)" : "transparent",
-                           border: `1.5px solid ${view.kind === "step" && view.index === index ? "var(--track-mark)" : "var(--muted-foreground)"}`,
+                           backgroundColor: view.kind === "step" && view.index === index ? "var(--track-mark, var(--muted-foreground))" : "transparent",
+                           border: `1.5px solid ${view.kind === "step" && view.index === index ? "var(--track-mark, var(--muted-foreground))" : "var(--muted-foreground)"}`,
                         }}
                      />
                   </button>
@@ -469,7 +466,7 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
                <summary className="cursor-pointer text-body-sm font-medium">What moves in this step ({step.whatMoves.length})</summary>
                <ul className="mt-2 space-y-2">
                   {step.whatMoves.map((move, index) => (
-                     <li key={index} className="pl-3" style={{ borderLeft: "3px solid var(--track-mark)" }}>
+                     <li key={index} className="pl-3" style={{ borderLeft: "3px solid var(--track-mark, var(--muted-foreground))" }}>
                         <span className="text-body-sm font-semibold">
                            {model.parts[move.source]?.name ?? move.source} → {model.parts[move.target]?.name ?? move.target}
                         </span>

@@ -26,19 +26,15 @@ export function FlowStatic({ model, lit, width }: { model: FlowDiagramModel; lit
          {model.edges.map((edge) => {
             if (!edge.onMainPath) return null;
             const strong = litSet.has(edge.source) && litSet.has(edge.target);
-            const stroke = strong ? "var(--track-mark)" : "color-mix(in srgb, currentColor 16%, transparent)";
+            const stroke = strong ? "var(--track-mark, var(--muted-foreground))" : "color-mix(in srgb, currentColor 16%, transparent)";
             return (
                <g key={edge.edgeId} aria-hidden="true">
                   <path
                      d={edge.cornerRadius > 0 ? orthogonalPath(edge.points, edge.cornerRadius) : splinePath(edge.points)}
-                     fill="none"
-                     stroke={stroke}
-                     strokeWidth={strong ? 2.25 : 1.25}
-                     strokeDasharray={edge.control ? "5 4" : undefined}
-                     strokeLinecap="round"
+                     style={{ fill: "none", stroke, strokeWidth: strong ? 2.25 : 1.25, strokeDasharray: edge.control ? "5 4" : undefined, strokeLinecap: "round" }}
                   />
-                  {strong ? <path d={chevronPath(edge.points[edge.points.length - 1], endDirection(edge.points))} fill="none" stroke={stroke} strokeWidth={2.25} strokeLinecap="round" /> : null}
-                  {strong && edge.twoWay ? <path d={chevronPath(edge.points[0], startDirection(edge.points))} fill="none" stroke={stroke} strokeWidth={2.25} strokeLinecap="round" /> : null}
+                  {strong ? <path d={chevronPath(edge.points[edge.points.length - 1], endDirection(edge.points))} style={{ fill: "none", stroke, strokeWidth: 2.25, strokeLinecap: "round" }} /> : null}
+                  {strong && edge.twoWay ? <path d={chevronPath(edge.points[0], startDirection(edge.points))} style={{ fill: "none", stroke, strokeWidth: 2.25, strokeLinecap: "round" }} /> : null}
                </g>
             );
          })}
@@ -54,16 +50,18 @@ export function FlowStatic({ model, lit, width }: { model: FlowDiagramModel; lit
                <g key={box.nodeId}>
                   <path
                      d={shapePath}
-                     fill={on ? "var(--track-tint)" : "var(--surface)"}
-                     stroke={on ? "var(--track-mark)" : "var(--border)"}
-                     strokeWidth={on ? 2 : 1.25}
-                     strokeDasharray={box.kind === "actor" || box.kind === "outside" ? "5 4" : undefined}
+                     style={{
+                        fill: on ? "var(--track-tint, var(--surface))" : "var(--surface)",
+                        stroke: on ? "var(--track-mark, var(--muted-foreground))" : "var(--border)",
+                        strokeWidth: on ? 2 : 1.25,
+                        strokeDasharray: box.kind === "actor" || box.kind === "outside" ? "5 4" : undefined,
+                     }}
                   />
                   <text
                      x={box.x + box.width / 2}
                      y={box.y + box.height / 2 - ((box.labelLines.length - 1) * 17) / 2 + 13.5 / 2 - 2}
                      textAnchor="middle"
-                     style={{ fontSize: 13.5, fontWeight: on ? 600 : 500, fill: on ? "var(--track-ink)" : "var(--muted-foreground)", fontFamily: "inherit" }}
+                     style={{ fontSize: 13.5, fontWeight: on ? 600 : 500, fill: on ? "var(--track-ink, var(--foreground))" : "var(--muted-foreground)", fontFamily: "inherit" }}
                   >
                      {box.labelLines.map((line, index) => (
                         <tspan key={index} x={box.x + box.width / 2} dy={index === 0 ? 0 : 17}>

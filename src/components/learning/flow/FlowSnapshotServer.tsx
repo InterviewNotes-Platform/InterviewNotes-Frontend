@@ -32,7 +32,7 @@ export async function FlowSnapshotServer({ view, focus, walkthroughHref }: { vie
             ) : (
                <ol className="list-decimal space-y-1 pl-5">
                   {focus.component_ids.map((nodeId) => (
-                     <li key={nodeId} className="text-body-sm font-medium" style={{ color: "var(--track-ink)" }}>
+                     <li key={nodeId} className="text-body-sm font-medium" style={{ color: "var(--track-ink, var(--foreground))" }}>
                         {label(nodeId)}
                      </li>
                   ))}
