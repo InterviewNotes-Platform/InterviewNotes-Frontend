@@ -29,9 +29,9 @@ async function buildLookup(): Promise<ReadonlyMap<string, CatalogPlacement[]>> {
    );
    const placements = new Map<string, CatalogPlacement[]>();
    for (const track of tracks) {
-      for (const module of track.modules) {
-         for (const [index, entry] of module.items.entries()) {
-            const placement: CatalogPlacement = { track: track.slug, module: module.key, position: index, primary: entry.primary };
+      for (const outlineModule of track.modules) {
+         for (const [index, entry] of outlineModule.items.entries()) {
+            const placement: CatalogPlacement = { track: track.slug, module: outlineModule.key, position: index, primary: entry.primary };
             const existing = placements.get(entry.id);
             if (existing) existing.push(placement);
             else placements.set(entry.id, [placement]);
