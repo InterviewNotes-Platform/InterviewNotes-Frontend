@@ -132,4 +132,3 @@ describe("problemTopics", () => {
       expect(problemTopics([meta({ tags: [] })])).toEqual([]);
    });
 });
-

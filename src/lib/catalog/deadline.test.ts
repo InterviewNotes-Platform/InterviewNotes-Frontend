@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CATALOG_READ_TIMEOUT_MS } from "./client";
 import { orTransportAfter, PAGE_READ_DEADLINE_MS, pageReadDeadline } from "./deadline";
 
@@ -26,11 +26,10 @@ describe("the page read deadline (N8)", () => {
       expect(await orTransportAfter(never, -100)).toEqual({ status: "unavailable", cause: "transport" });
    });
 
-   it("counts down from the render's start, not from each phase", async () => {
-      const remaining = pageReadDeadline(1000);
-      const now = 1000 + 7500;
+   it("counts down from the render's start, not from each phase", () => {
+      vi.spyOn(Date, "now").mockReturnValue(1000 + 7500);
       // 7.5 s in, half a second remains — the second phase may not wait a whole further timeout.
-      expect(typeof remaining).toBe("function");
-      expect(PAGE_READ_DEADLINE_MS - (now - 1000)).toBe(500);
+      expect(pageReadDeadline(1000)()).toBe(500);
+      vi.restoreAllMocks();
    });
 });

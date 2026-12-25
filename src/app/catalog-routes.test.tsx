@@ -24,6 +24,8 @@ import LessonPage, * as lessonModule from "./lessons/[slug]/page";
 import ProblemPage, * as problemModule from "./problems/[slug]/page";
 import TrackPage, * as trackModule from "./tracks/[slug]/page";
 import TracksPage, * as tracksModule from "./tracks/page";
+import TrackMapPage from "./tracks/[slug]/map/page";
+import ModulePage from "./tracks/[slug]/modules/[moduleKey]/page";
 import { itemImage } from "@/lib/seo";
 
 const params = (slug: string) => ({ params: Promise.resolve({ slug }) });
@@ -263,5 +265,30 @@ describe("retired /learn; /tracks is a page (P8-NAV-01)", () => {
    it("keeps the legacy components and data, which are retired from serving but not deleted", () => {
       const learn = files(join(APP, "learn")).map((f) => relative(join(APP, "learn"), f)).sort();
       expect(learn).toEqual(["[course]/CourseDetail.tsx", "[course]/story-bank/StoryBankContent.tsx"]);
+   });
+});
+
+describe("unavailable never becomes not found (N8)", () => {
+   beforeEach(() => {
+      // Every catalog read fails: the pages render their unavailable shells, and none may answer 404 —
+      // a search engine reads 404 as "this page does not exist" and can drop a real page from its results.
+      getCatalogItem.mockResolvedValue({ status: "unavailable", cause: "transport" });
+      getCatalogItemMeta.mockResolvedValue({ status: "unavailable", cause: "transport" });
+      getCatalogTrack.mockResolvedValue({ status: "unavailable", cause: "transport" });
+      listCatalogTracks.mockResolvedValue({ status: "unavailable", cause: "transport" });
+      getCatalogRelated.mockResolvedValue({ status: "unavailable", cause: "transport" });
+   });
+
+   it.each([
+      ["Lesson", () => LessonPage(params("foo"))],
+      ["Problem", () => ProblemPage(params("foo"))],
+      ["Knowledge", () => KnowledgePage(params("foo"))],
+      ["Track", () => TrackPage(params("foo"))],
+      ["Module", () => ModulePage({ params: Promise.resolve({ slug: "foo", moduleKey: "m1" }) })],
+      ["map", () => TrackMapPage(params("foo"))],
+   ])("%s renders its shell rather than answering 404", async (_name, page) => {
+      // The notFound mock throws NEXT_NOT_FOUND; a page that answered 404 would surface it here.
+      const rendered = await (page() as Promise<JSX.Element>);
+      render(rendered);
    });
 });
