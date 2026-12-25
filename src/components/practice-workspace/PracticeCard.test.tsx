@@ -162,7 +162,7 @@ describe("when the card appears", () => {
       const { ui, api } = rig();
       render(ui());
       await screen.findByRole("button", { name: "Start practice" });
-      expect(api.requests.map((request) => request.route)).toEqual(["capability", "list_attempts", "list_attempts", "get_preference"]);
+      await waitFor(() => expect(api.requests.map((request) => request.route)).toEqual(["capability", "list_attempts", "list_attempts", "get_preference"]));
       expect(api.requests[0].query).toEqual({ content_id: CONTENT });
       expect(api.requests.some((request) => request.route === "get_reference")).toBe(false);
    });
