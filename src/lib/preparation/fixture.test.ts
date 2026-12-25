@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EMPTY_PROGRESS, fixturePreparationRepository, FIXTURE_GOALS, FIXTURE_NEXT_PROBLEMS, FIXTURE_PLAN, FIXTURE_PROFILE, FIXTURE_PROGRESS, FIXTURE_RECENT } from "./fixture";
-import { isGoalProgress, isNextProblems, isPreparationPlan, isPreparationProfile, isPrepProgress, isRecentResource } from "./guards";
+import { isGoalProgress, isNextProblems, isPreparationPlan, isPreparationProfile, isPrepProgress, isRecentResourceList } from "./guards";
 import { PREP_CATEGORIES } from "./types";
 
 describe("the synthetic preparation fixture", () => {
@@ -10,7 +10,7 @@ describe("the synthetic preparation fixture", () => {
       expect(isPrepProgress(FIXTURE_PROGRESS)).toBe(true);
       expect(isNextProblems(FIXTURE_NEXT_PROBLEMS)).toBe(true);
       expect(isPreparationPlan(FIXTURE_PLAN)).toBe(true);
-      expect(FIXTURE_RECENT.every(isRecentResource)).toBe(true);
+      expect(isRecentResourceList(FIXTURE_RECENT)).toBe(true);
    });
 
    it("carries every category exactly once in contract order, even with no evidence", () => {
@@ -34,19 +34,21 @@ describe("the synthetic preparation fixture", () => {
 
    it("the empty-evidence variant is honest everywhere: not_enough_evidence, no rows, every input missing", () => {
       expect(isPrepProgress(EMPTY_PROGRESS)).toBe(true);
-      expect(EMPTY_PROGRESS.categories.every((row) => row.evidence.state === "not_enough_evidence")).toBe(true);
+      expect(EMPTY_PROGRESS.categories.every((row: { evidence: { state: string } }) => row.evidence.state === "not_enough_evidence")).toBe(true);
       expect(EMPTY_PROGRESS.skill_labels).toEqual([]);
       expect(EMPTY_PROGRESS.topic_keys).toEqual([]);
       expect(EMPTY_PROGRESS.missing_inputs).toHaveLength(5);
    });
 
-   it("the repository hands out the fixture shapes and honours overrides", async () => {
+   it("the repository hands out the fixture shapes for the active learner and the new learner's own answers for the new one", async () => {
       const repository = fixturePreparationRepository();
       expect(await repository.readProfile()).toBe(FIXTURE_PROFILE);
       expect(await repository.readProgress()).toBe(FIXTURE_PROGRESS);
-      const empty = fixturePreparationRepository({ readProgress: EMPTY_PROGRESS });
-      expect(await empty.readProgress()).toBe(EMPTY_PROGRESS);
-      expect(await empty.readPlan()).toBe(FIXTURE_PLAN);
+      const fresh = fixturePreparationRepository("new");
+      expect(await fresh.readProgress()).toBe(EMPTY_PROGRESS);
+      expect((await fresh.readProfile()).target_role).toBeNull();
+      expect((await fresh.readPlan()).days_out[0].entries).toEqual([]);
+      expect((await fresh.readNextProblems()).evidence_state).toBe("not_enough_evidence");
    });
 
    it("self-reported and server-execution labels are exactly the contract's per input kind", () => {

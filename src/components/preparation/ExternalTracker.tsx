@@ -3,9 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
-import { fixturePreparationRepository } from "@/lib/preparation/fixture";
 import type { PreparationRepository } from "@/lib/preparation/repository";
-import type { ExternalCodingProblem, ExternalProblemList, ExternalResult } from "@/lib/preparation/types";
+import type { ExternalCodingProblem, ExternalProblemList } from "@/lib/preparation/types";
 
 /**
  * The external coding-practice tracker (specs#494 §11): problems the owner practised elsewhere, recorded
@@ -16,17 +15,10 @@ import type { ExternalCodingProblem, ExternalProblemList, ExternalResult } from 
 
 type State = { kind: "loading" } | { kind: "failed" } | { kind: "ready"; list: ExternalProblemList };
 
-const RESULT_TEXT: Record<ExternalResult, string> = {
-   unrun: "not run",
-   passed: "passed",
-   failed: "failed",
-   partial: "partially passed",
-};
-
 const STATUS_TEXT: Record<ExternalCodingProblem["status"], string> = {
    active: "In progress",
-   done: "Done",
-   dropped: "Dropped",
+   solved: "Solved",
+   abandoned: "Abandoned",
 };
 
 function ProblemRow({ problem }: { problem: ExternalCodingProblem }) {
@@ -34,17 +26,10 @@ function ProblemRow({ problem }: { problem: ExternalCodingProblem }) {
       <li className="border-t border-border py-4 first:border-t-0 first:pt-0">
          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <p className="m-0 text-body font-medium text-foreground">{problem.title ?? "Untitled problem"}</p>
-            <p className="m-0 text-xs text-muted-foreground">{STATUS_TEXT[problem.status]}</p>
+            <p className="m-0 text-supporting text-muted-foreground">{STATUS_TEXT[problem.status]}</p>
          </div>
-         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-supporting text-muted-foreground">
             {problem.platform_label ? <span>{problem.platform_label}</span> : null}
-            {problem.latest_result ? <span>Latest self-reported result: {RESULT_TEXT[problem.latest_result]}</span> : <span>No submissions yet</span>}
-            {problem.submission_count > 0 ? (
-               <span>
-                  {problem.submission_count} {problem.submission_count === 1 ? "submission" : "submissions"}
-                  {problem.assisted_submission_count > 0 ? ` · ${problem.assisted_submission_count} with assistance` : " · independent"}
-               </span>
-            ) : null}
             {problem.topic_keys.length > 0 ? <span>Topics: {problem.topic_keys.join(", ")}</span> : null}
          </div>
          {problem.notes ? <p className="mt-1.5 mb-0 text-sm text-pretty text-muted-foreground line-clamp-2">{problem.notes}</p> : null}
@@ -52,7 +37,7 @@ function ProblemRow({ problem }: { problem: ExternalCodingProblem }) {
    );
 }
 
-export function ExternalTracker({ repository = fixturePreparationRepository() }: { repository?: PreparationRepository }) {
+export function ExternalTracker({ repository }: { repository: PreparationRepository }) {
    const [state, setState] = useState<State>({ kind: "loading" });
    const [attempt, setAttempt] = useState(0);
 
@@ -72,7 +57,7 @@ export function ExternalTracker({ repository = fixturePreparationRepository() }:
          <PageContainer as="main" className="py-10 md:py-14">
             <div className="mx-auto max-w-3xl">
                <header className="mb-8 md:mb-10">
-                  <p className="m-0 text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                  <p className="m-0 text-supporting font-semibold tracking-[0.12em] text-muted-foreground uppercase">
                      <Link href="/prep" prefetch={false} className="underline-offset-4 hover:underline">
                         Preparation
                      </Link>
@@ -91,7 +76,10 @@ export function ExternalTracker({ repository = fixturePreparationRepository() }:
                {state.kind === "failed" ? (
                   <div role="status" className="text-body text-muted-foreground">
                      <p>Your external practice could not be read just now.</p>
-                     <button type="button" onClick={() => setAttempt((n) => n + 1)} className="mt-2 underline underline-offset-4 hover:text-foreground">
+                     <button type="button" onClick={() => {
+                           setState({ kind: "loading" });
+                           setAttempt((n) => n + 1);
+                        }} className="mt-2 underline underline-offset-4 hover:text-foreground">
                         Try again
                      </button>
                   </div>
@@ -104,7 +92,7 @@ export function ExternalTracker({ repository = fixturePreparationRepository() }:
                   ) : (
                      <ul className="list-none p-0">
                         {state.list.items.map((problem) => (
-                           <ProblemRow key={problem.problem_id} problem={problem} />
+                           <ProblemRow key={problem.id} problem={problem} />
                         ))}
                      </ul>
                   )

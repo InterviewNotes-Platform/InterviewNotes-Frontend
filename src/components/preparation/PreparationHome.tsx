@@ -4,9 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Footer } from "@/components/layout/Footer";
 import { PageContainer } from "@/components/layout/PageContainer";
-import { fixturePreparationRepository } from "@/lib/preparation/fixture";
 import type { PreparationRepository } from "@/lib/preparation/repository";
-import type { GoalProgress, NextProblems, PreparationPlan, PreparationProfile, RecentResource } from "@/lib/preparation/types";
+import type { GoalProgress, NextProblems, PreparationPlan, PreparationProfile, RecentResourceList } from "@/lib/preparation/types";
 import { preparationResourceHref } from "@/lib/preparation/href";
 import { ACTION_TEXT, REASON_TEXT } from "./copy";
 
@@ -33,7 +32,7 @@ type Reads = {
    profile: PreparationProfile;
    goals: GoalProgress;
    plan: PreparationPlan;
-   recent: RecentResource[];
+   recent: RecentResourceList;
    next: NextProblems;
 };
 
@@ -60,7 +59,7 @@ function minutes(value: number): string {
    return `${value} min`;
 }
 
-export function PreparationHome({ repository = fixturePreparationRepository() }: { repository?: PreparationRepository }) {
+export function PreparationHome({ repository }: { repository: PreparationRepository }) {
    const [state, setState] = useState<State>({ kind: "loading" });
    const [attempt, setAttempt] = useState(0);
 
@@ -81,7 +80,7 @@ export function PreparationHome({ repository = fixturePreparationRepository() }:
             <PageContainer as="main" className="py-10 md:py-14">
                <div className="mx-auto max-w-3xl">
                   <header className="mb-8 md:mb-10">
-                     <p className="m-0 text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">Preparation</p>
+                     <p className="m-0 text-supporting font-semibold tracking-[0.12em] text-muted-foreground uppercase">Preparation</p>
                      <h1 className="m-0 mt-2.5 text-title text-balance">Your preparation, day by day.</h1>
                      {state.kind === "ready" && (state.reads.profile.target_role || state.reads.plan.inputs.interview_on) ? (
                         <p className="mt-3 mb-0 text-body text-pretty text-muted-foreground">
@@ -165,13 +164,16 @@ function Today({ reads }: { reads: Reads }) {
             <div className="rounded-2xl border border-border/60 bg-background p-6">
                <p className="m-0 text-supporting text-muted-foreground">Items completed today</p>
                <p className="m-0 mt-2 text-2xl font-semibold text-foreground">
-                  {day.completed_items} <span className="text-base font-normal text-muted-foreground">of {day.goal_items}</span>
+                  {day.completed_items}
+                  {day.goal_items !== null ? <span className="text-base font-normal text-muted-foreground"> of {day.goal_items}</span> : null}
                </p>
+               {day.goal_items === null ? <p className="m-0 mt-1 text-supporting text-muted-foreground">Set a daily goal to measure against.</p> : null}
             </div>
             <div className="rounded-2xl border border-border/60 bg-background p-6">
                <p className="m-0 text-supporting text-muted-foreground">Items completed this week</p>
                <p className="m-0 mt-2 text-2xl font-semibold text-foreground">
-                  {week.completed_items} <span className="text-base font-normal text-muted-foreground">of {week.goal_items}</span>
+                  {week.completed_items}
+                  {week.goal_items !== null ? <span className="text-base font-normal text-muted-foreground"> of {week.goal_items}</span> : null}
                </p>
             </div>
          </div>
@@ -233,19 +235,19 @@ function NextSection({ next }: { next: NextProblems }) {
    );
 }
 
-function RecentSection({ recent }: { recent: RecentResource[] }) {
+function RecentSection({ recent }: { recent: RecentResourceList }) {
    return (
       <section aria-labelledby="prep-recent-heading">
          <h2 id="prep-recent-heading" className="m-0 text-lg font-semibold">
             Recently viewed
          </h2>
-         {recent.length === 0 ? (
+         {recent.items.length === 0 ? (
             <p className="mt-4 text-body text-muted-foreground">Nothing viewed yet. Lessons, Problems and Knowledge you open appear here.</p>
          ) : (
             <ul className="m-0 mt-4 flex list-none flex-col gap-3 p-0">
-               {recent.map((row, index) => (
+               {recent.items.map((row, index) => (
                   <li key={index} className="rounded-2xl border border-border/60 bg-background p-5">
-                     <ResourceTitle resource={row.resource} title={row.label ?? referenceLabel(row.resource.id)} className="m-0 text-body font-medium text-foreground" />
+                     <ResourceTitle resource={row.resource} title={row.display_label ?? referenceLabel(row.resource.id)} className="m-0 text-body font-medium text-foreground" />
                      <p className="m-0 mt-1.5 text-supporting text-muted-foreground">{row.resource.kind.replace(/_/g, " ")}</p>
                   </li>
                ))}

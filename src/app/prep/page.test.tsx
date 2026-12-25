@@ -34,10 +34,10 @@ describe("the preparation page", () => {
       expect(() => PrepPage()).toThrow("NEXT_NOT_FOUND");
    });
 
-   it("renders the preparation home when both flags are on", () => {
+   it("says the preparation space is not available right now until the real client exists", () => {
       vi.stubEnv("NEXT_PUBLIC_PREPARATION_EXPERIENCE_ENABLED", "true");
       render(PrepPage());
-      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your preparation, day by day.");
+      expect(screen.getByText("The preparation space is not available right now.")).toBeInTheDocument();
    });
 
    it("is never indexed", () => {

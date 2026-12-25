@@ -12,16 +12,14 @@ vi.mock("next/link", async () => {
 });
 
 describe("the external-practice tracker", () => {
-   it("lists recorded problems with self-reported results labelled as self-reported", async () => {
+   it("lists recorded problems with their platform, topics and self-reported status", async () => {
       render(<ExternalTracker repository={fixturePreparationRepository()} />);
-      await waitFor(() => expect(screen.getByText("Synthetic fixture external problem: two-sum variant")).toBeTruthy());
-      expect(screen.getByText(/Latest self-reported result: passed/)).toBeTruthy();
-   });
-
-   it("separates assisted work from independent work", async () => {
-      render(<ExternalTracker repository={fixturePreparationRepository()} />);
-      await waitFor(() => expect(screen.getByText(/1 with assistance/)).toBeTruthy());
-      expect(screen.getByText(/independent/)).toBeTruthy();
+      await waitFor(() => expect(screen.getByText("Synthetic fixture external problem: LRU cache")).toBeTruthy());
+      expect(screen.getByText("Solved")).toBeTruthy();
+      expect(screen.getByText("In progress")).toBeTruthy();
+      expect(screen.getByText(/caching, data-structures/)).toBeTruthy();
+      // A problem without a title is honest about it, never blank.
+      expect(screen.getByText("Untitled problem")).toBeTruthy();
    });
 
    it("states what InterviewNotes did: reviewed, never executed", async () => {
@@ -31,7 +29,7 @@ describe("the external-practice tracker", () => {
    });
 
    it("an empty tracker says so honestly", async () => {
-      render(<ExternalTracker repository={fixturePreparationRepository({ listExternalProblems: EMPTY_EXTERNAL_LIST })} />);
+      render(<ExternalTracker repository={{ ...fixturePreparationRepository(), listExternalProblems: async () => EMPTY_EXTERNAL_LIST }} />);
       await waitFor(() => expect(screen.getByText(/Nothing recorded yet/)).toBeTruthy());
    });
 
@@ -40,6 +38,9 @@ describe("the external-practice tracker", () => {
       repository.listExternalProblems = () => Promise.reject(new Error("synthetic failure"));
       render(<ExternalTracker repository={repository} />);
       await waitFor(() => expect(screen.getByText(/could not be read/)).toBeTruthy());
-      expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+      // The retry returns the screen to its loading state rather than sitting on the failure (P2-3).
+      const { fireEvent } = await import("@testing-library/react");
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await waitFor(() => expect(screen.queryByText(/could not be read/)).toBeNull());
    });
 });

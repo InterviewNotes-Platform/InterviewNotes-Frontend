@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
-import { fixturePreparationRepository } from "@/lib/preparation/fixture";
 import type { PreparationRepository } from "@/lib/preparation/repository";
 import type { EvidenceSummary, PrepProgress } from "@/lib/preparation/types";
 import { EVIDENCE_STATE_TEXT } from "./copy";
@@ -35,7 +34,7 @@ const MISSING_INPUT_TEXT: Record<string, string> = {
 
 function EvidenceLine({ evidence }: { evidence: EvidenceSummary }) {
    return (
-      <span className="text-xs text-muted-foreground">
+      <span className="text-supporting text-muted-foreground">
          {EVIDENCE_STATE_TEXT[evidence.state]}
          {evidence.observation_count > 0 ? ` · ${evidence.observation_count} observations` : ""}
          {evidence.inputs.some((input) => input.self_reported) ? " · includes self-reported" : ""}
@@ -43,7 +42,7 @@ function EvidenceLine({ evidence }: { evidence: EvidenceSummary }) {
    );
 }
 
-export function PreparationProgress({ repository = fixturePreparationRepository() }: { repository?: PreparationRepository }) {
+export function PreparationProgress({ repository }: { repository: PreparationRepository }) {
    const [state, setState] = useState<State>({ kind: "loading" });
    const [attempt, setAttempt] = useState(0);
 
@@ -63,7 +62,7 @@ export function PreparationProgress({ repository = fixturePreparationRepository(
          <PageContainer as="main" className="py-10 md:py-14">
             <div className="mx-auto max-w-3xl">
                <header className="mb-8 md:mb-10">
-                  <p className="m-0 text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                  <p className="m-0 text-supporting font-semibold tracking-[0.12em] text-muted-foreground uppercase">
                      <Link href="/prep" prefetch={false} className="underline-offset-4 hover:underline">
                         Preparation
                      </Link>
@@ -81,7 +80,10 @@ export function PreparationProgress({ repository = fixturePreparationRepository(
                {state.kind === "failed" ? (
                   <div role="status" className="text-body text-muted-foreground">
                      <p>Your progress could not be read just now.</p>
-                     <button type="button" onClick={() => setAttempt((n) => n + 1)} className="mt-2 underline underline-offset-4 hover:text-foreground">
+                     <button type="button" onClick={() => {
+                           setState({ kind: "loading" });
+                           setAttempt((n) => n + 1);
+                        }} className="mt-2 underline underline-offset-4 hover:text-foreground">
                         Try again
                      </button>
                   </div>
@@ -109,7 +111,7 @@ export function PreparationProgress({ repository = fixturePreparationRepository(
                                     <p className="m-0 text-body font-medium text-foreground">{CATEGORY_TEXT[row.category] ?? row.category}</p>
                                     <EvidenceLine evidence={row.evidence} />
                                  </div>
-                                 <p className="mt-1.5 mb-0 text-xs text-muted-foreground">
+                                 <p className="mt-1.5 mb-0 text-supporting text-muted-foreground">
                                     {[
                                        row.activity.catalog_item_completions > 0 ? `${row.activity.catalog_item_completions} items completed` : null,
                                        row.activity.submitted_practice_attempts > 0 ? `${row.activity.submitted_practice_attempts} practice attempts` : null,
@@ -144,7 +146,7 @@ export function PreparationProgress({ repository = fixturePreparationRepository(
                            <h2 id="topic-keys" className="m-0 text-lg font-semibold text-foreground">
                               By your own topic notes
                            </h2>
-                           <p className="mt-1 mb-0 text-xs text-muted-foreground">Topics you entered yourself — separate from evaluation skills, never merged.</p>
+                           <p className="mt-1 mb-0 text-supporting text-muted-foreground">Topics you entered yourself — separate from evaluation skills, never merged.</p>
                            <ul className="mt-4 list-none space-y-3 p-0">
                               {state.progress.topic_keys.map((row) => (
                                  <li key={row.topic_key} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">

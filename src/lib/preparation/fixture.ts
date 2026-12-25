@@ -1,11 +1,13 @@
 /**
- * The synthetic preparation fixture: one coherent owner picture across every read, built only from the contract
- * shapes. `fixturePreparationRepository` is the screens' data source until the backend ships. The shapes here are
- * synthetic — no catalog titles, problems or learner text from the real corpus.
+ * The synthetic preparation fixture: one JSON answer per read, shaped exactly as the backend's contract responses
+ * (the shape the backend tests of the derived-reads slice assert), for an active learner and for a new one.
+ * The fixture may only be used by tests and the harness — never by a page or a component — so a wrong shape fails
+ * in the tests, not in the browser. Everything here is synthetic: no catalog titles, problems or learner text
+ * from the real corpus.
  */
 
 import type { PreparationRepository } from "./repository";
-import type { EvidenceSummary, ExternalCodingProblem, ExternalProblemList, GoalProgress, MistakeList, MockSession, MockSessionList, NextProblems, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResource, RevisionScheduleEntry } from "./types";
+import type { EvidenceSummary, ExternalProblemList, GoalProgress, MistakeList, MockSessionList, NextProblems, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResourceList, RevisionScheduleList } from "./types";
 
 const ref = (kind: "catalog_item" | "mistake" | "mock_session", id: string) => ({ kind, id, schema_version: "in.prep-resource/1" as const });
 
@@ -16,9 +18,12 @@ const summary = (overrides: Partial<EvidenceSummary> = {}): EvidenceSummary => (
    negative_count: 0,
    unclear_count: 0,
    inputs: [],
-   last_observed_at: null,
    ...overrides,
 });
+
+const BREAKDOWN_ZERO = { catalog_item_completion: 0, quiz_attempt: 0, practice_attempt: 0, mistake_revision: 0, external_solution: 0, mock_session: 0 };
+
+/* ------------------------------------------------------------------ active learner */
 
 export const FIXTURE_PROFILE: PreparationProfile = {
    target_role: "ML platform engineering",
@@ -37,14 +42,14 @@ export const FIXTURE_GOALS: GoalProgress = {
    day: {
       goal_items: 2,
       completed_items: 1,
-      breakdown: { catalog_item: 1 },
+      breakdown: { ...BREAKDOWN_ZERO, catalog_item_completion: 1 },
       starts_at: "2026-12-24T18:30:00Z",
       ends_at: "2026-12-25T18:30:00Z",
    },
    week: {
       goal_items: 9,
       completed_items: 5,
-      breakdown: { catalog_item: 2, practice_attempt: 2, revision: 1 },
+      breakdown: { ...BREAKDOWN_ZERO, catalog_item_completion: 2, practice_attempt: 2, mistake_revision: 1 },
       starts_at: "2026-12-20T18:30:00Z",
       ends_at: "2026-12-27T18:30:00Z",
    },
@@ -59,7 +64,6 @@ const weakArchitecture = summary({
       { kind: "final_evaluation", observation_count: 2, positive_count: 1, negative_count: 1, unclear_count: 0, self_reported: false, server_execution: "not_applicable" },
       { kind: "practice_self_review", observation_count: 1, positive_count: 0, negative_count: 1, unclear_count: 0, self_reported: false, server_execution: "not_applicable" },
    ],
-   last_observed_at: "2026-12-22T10:00:00Z",
 });
 
 export const FIXTURE_PROGRESS: PrepProgress = {
@@ -84,7 +88,6 @@ export const FIXTURE_PROGRESS: PrepProgress = {
             positive_count: 1,
             negative_count: 3,
             inputs: [{ kind: "final_evaluation", observation_count: 4, positive_count: 1, negative_count: 3, unclear_count: 0, self_reported: false, server_execution: "not_applicable" }],
-            last_observed_at: "2026-12-22T10:00:00Z",
          }),
          activity: { catalog_item_completions: 8, submitted_practice_attempts: 4, completed_behavioral_sessions: 0, external_submissions: 0 },
          mock_sessions: { configured: 0, active: 0, completed: 0, abandoned: 0 },
@@ -108,7 +111,6 @@ export const FIXTURE_PROGRESS: PrepProgress = {
             observation_count: 2,
             positive_count: 2,
             inputs: [{ kind: "external_execution", observation_count: 2, positive_count: 2, negative_count: 0, unclear_count: 0, self_reported: true, server_execution: "not_executed" }],
-            last_observed_at: "2026-12-21T15:00:00Z",
          }),
          activity: { catalog_item_completions: 0, submitted_practice_attempts: 0, completed_behavioral_sessions: 0, external_submissions: 4 },
          mock_sessions: { configured: 0, active: 0, completed: 0, abandoned: 0 },
@@ -121,7 +123,7 @@ export const FIXTURE_PROGRESS: PrepProgress = {
       },
    ],
    skill_labels: [
-      { label: "architecture", ...weakArchitecture },
+      { label: "architecture", ...weakArchitecture, last_observed_at: "2026-12-22T10:00:00Z" },
       {
          label: "problem_framing",
          ...summary({
@@ -129,8 +131,8 @@ export const FIXTURE_PROGRESS: PrepProgress = {
             observation_count: 2,
             positive_count: 2,
             inputs: [{ kind: "final_evaluation", observation_count: 2, positive_count: 2, negative_count: 0, unclear_count: 0, self_reported: false, server_execution: "not_applicable" }],
-            last_observed_at: "2026-12-19T09:00:00Z",
          }),
+         last_observed_at: "2026-12-19T09:00:00Z",
       },
    ],
    topic_keys: [
@@ -145,8 +147,8 @@ export const FIXTURE_PROGRESS: PrepProgress = {
                { kind: "mistake", observation_count: 1, positive_count: 0, negative_count: 1, unclear_count: 0, self_reported: true, server_execution: "not_applicable" },
                { kind: "revision_completion", observation_count: 1, positive_count: 0, negative_count: 1, unclear_count: 0, self_reported: true, server_execution: "not_applicable" },
             ],
-            last_observed_at: "2026-12-23T18:00:00Z",
          }),
+         last_observed_at: "2026-12-23T18:00:00Z",
       },
    ],
    missing_inputs: [],
@@ -169,12 +171,22 @@ export const FIXTURE_NEXT_PROBLEMS: NextProblems = {
       },
       {
          rank: 2,
-         resource: ref("catalog_item", "problem.synthetic-embedding-store"),
-         title: "Synthetic fixture problem: embedding store",
-         category: "ml_system_design",
+         resource: ref("catalog_item", "problem.synthetic-notification-fanout"),
+         title: "Synthetic fixture problem: notification fanout",
+         category: "system_design",
          difficulty: "medium",
          access: "free",
          reasons: [{ code: "category_balance" }],
+         evidence_inputs: [],
+      },
+      {
+         rank: 3,
+         resource: ref("catalog_item", "problem.synthetic-ml-feature-store"),
+         title: "Synthetic fixture problem: feature store",
+         category: "ml_system_design",
+         difficulty: "hard",
+         access: "premium",
+         reasons: [{ code: "interview_date_proximity" }],
          evidence_inputs: [],
       },
    ],
@@ -202,17 +214,17 @@ export const FIXTURE_PLAN: PreparationPlan = {
          entries: [
             {
                action: "revise_mistake",
-               resource: ref("mistake", "3f6a9b2e-0000-4000-8000-fixturemistake"),
-               title: "Synthetic fixture mistake: cache invalidation ordering",
-               planned_minutes: 20,
+               resource: ref("mistake", "5f9a0a2e-0000-4000-8000-000000000001"),
+               title: "Synthetic fixture mistake: cache invalidation",
+               planned_minutes: 10,
                continues: false,
-               reasons: [{ code: "mistake_revision_due", mistake_id: "3f6a9b2e-0000-4000-8000-fixturemistake", due_at: "2026-12-25T09:00:00Z" }],
+               reasons: [{ code: "mistake_revision_due", due_at: "2026-12-25T09:00:00Z" }],
             },
             {
                action: "practice_problem",
                resource: ref("catalog_item", "problem.synthetic-rate-limiter"),
                title: "Synthetic fixture problem: rate limiter",
-               planned_minutes: 25,
+               planned_minutes: 35,
                continues: true,
                reasons: [{ code: "weak_dimension_evidence", label: "architecture" }],
             },
@@ -221,200 +233,290 @@ export const FIXTURE_PLAN: PreparationPlan = {
    ],
 };
 
-export const FIXTURE_RECENT: RecentResource[] = [
-   { resource: ref("catalog_item", "lesson.synthetic-backpressure"), surface: "reader", viewed_at: "2026-12-24T16:20:00Z", label: null },
-   { resource: ref("catalog_item", "problem.synthetic-rate-limiter"), surface: "reader", viewed_at: "2026-12-23T11:05:00Z", label: null },
-];
-
+export const FIXTURE_RECENT: RecentResourceList = {
+   total: 2,
+   items: [
+      { resource: ref("catalog_item", "problem.synthetic-rate-limiter"), surface: "reader", display_label: "Synthetic fixture problem: rate limiter", viewed_at: "2026-12-24T19:00:00Z" },
+      { resource: ref("catalog_item", "lesson.synthetic-caching-intro"), surface: "reader", display_label: null, viewed_at: "2026-12-23T08:30:00Z" },
+   ],
+};
 
 export const FIXTURE_MISTAKES: PrepMistake[] = [
    {
-      mistake_id: "3f6a9b2e-0000-4000-8000-fixturemistake",
-      title: "Synthetic fixture mistake: cache invalidation ordering",
-      detail: "Synthetic fixture detail text describing the ordering mistake and what the correct ordering is.",
-      topic_keys: ["caching", "invalidation"],
+      id: "5f9a0a2e-0000-4000-8000-000000000001",
+      title: "Synthetic fixture mistake: cache invalidation",
+      detail: "Synthetic detail text: invalidated by key instead of by versioned namespace.",
+      topic_keys: ["caching"],
       resource: ref("catalog_item", "problem.synthetic-rate-limiter"),
       source_kind: "practice_attempt",
       status: "active",
+      revision_step: 1,
       next_revision_due_at: "2026-12-25T09:00:00Z",
-      revision_count: 2,
-      created_at: "2026-12-10T08:00:00Z",
-      updated_at: "2026-12-22T08:00:00Z",
+      resolved_at: null,
+      created_at: "2026-12-10T10:00:00Z",
+      updated_at: "2026-12-22T10:00:00Z",
       version: 3,
    },
    {
-      mistake_id: "3f6a9b2e-0001-4000-8000-fixturemistake",
-      title: "Synthetic fixture mistake: backpressure propagation",
-      detail: "Synthetic fixture detail text describing the missing backpressure propagation in the pipeline design.",
-      topic_keys: ["backpressure"],
+      id: "5f9a0a2e-0000-4000-8000-000000000002",
+      title: "Synthetic fixture mistake: backpressure",
+      detail: "Synthetic detail text: no backpressure in the fanout design.",
+      topic_keys: ["scaling", "latency"],
       resource: null,
       source_kind: "manual",
       status: "active",
+      revision_step: 0,
       next_revision_due_at: "2026-12-28T09:00:00Z",
-      revision_count: 0,
-      created_at: "2026-12-21T08:00:00Z",
-      updated_at: "2026-12-21T08:00:00Z",
+      resolved_at: null,
+      created_at: "2026-12-18T10:00:00Z",
+      updated_at: "2026-12-18T10:00:00Z",
       version: 1,
    },
    {
-      mistake_id: "3f6a9b2e-0002-4000-8000-fixturemistake",
-      title: "Synthetic fixture mistake: index-only scan assumption",
-      detail: "Synthetic fixture detail text describing the wrong assumption about covering indexes.",
-      topic_keys: ["databases", "indexing"],
+      id: "5f9a0a2e-0000-4000-8000-000000000003",
+      title: "Synthetic fixture mistake: index choice",
+      detail: "Synthetic detail text: missing composite index in the retrieval design.",
+      topic_keys: ["databases"],
       resource: null,
-      source_kind: "final_evaluation",
+      source_kind: "other",
       status: "resolved",
+      revision_step: 4,
       next_revision_due_at: null,
-      revision_count: 4,
-      created_at: "2026-11-15T08:00:00Z",
-      updated_at: "2026-12-18T08:00:00Z",
+      resolved_at: "2026-12-20T10:00:00Z",
+      created_at: "2026-11-30T10:00:00Z",
+      updated_at: "2026-12-20T10:00:00Z",
       version: 6,
    },
 ];
 
 export const FIXTURE_MISTAKE_LIST: MistakeList = { items: FIXTURE_MISTAKES, total: FIXTURE_MISTAKES.length };
 
-export const FIXTURE_REVISION_SCHEDULE: RevisionScheduleEntry[] = [
-   { mistake_id: "3f6a9b2e-0000-4000-8000-fixturemistake", title: FIXTURE_MISTAKES[0].title, due_at: "2026-12-25T09:00:00Z", interval_days: 7, overdue: false },
-   { mistake_id: "3f6a9b2e-0001-4000-8000-fixturemistake", title: FIXTURE_MISTAKES[1].title, due_at: "2026-12-28T09:00:00Z", interval_days: 1, overdue: false },
-];
+export const FIXTURE_REVISION_SCHEDULE: RevisionScheduleList = {
+   total: 2,
+   items: [
+      {
+         mistake_id: "5f9a0a2e-0000-4000-8000-000000000001",
+         title: "Synthetic fixture mistake: cache invalidation",
+         topic_keys: ["caching"],
+         resource: ref("catalog_item", "problem.synthetic-rate-limiter"),
+         due_at: "2026-12-25T09:00:00Z",
+         interval_days: 3,
+         version: 3,
+      },
+      {
+         mistake_id: "5f9a0a2e-0000-4000-8000-000000000002",
+         title: "Synthetic fixture mistake: backpressure",
+         topic_keys: ["scaling", "latency"],
+         resource: null,
+         due_at: "2026-12-28T09:00:00Z",
+         interval_days: 1,
+         version: 1,
+      },
+   ],
+};
 
+export const FIXTURE_EXTERNAL_LIST: ExternalProblemList = {
+   total: 2,
+   items: [
+      {
+         id: "6a1b0c3d-0000-4000-8000-000000000001",
+         url: "https://example.invalid/problems/synthetic-lru",
+         title: "Synthetic fixture external problem: LRU cache",
+         platform_label: "Synthetic platform",
+         topic_keys: ["caching", "data-structures"],
+         notes: "",
+         status: "solved",
+         created_at: "2026-12-15T10:00:00Z",
+         updated_at: "2026-12-21T10:00:00Z",
+         version: 2,
+      },
+      {
+         id: "6a1b0c3d-0000-4000-8000-000000000002",
+         url: "https://example.invalid/problems/synthetic-rate-limiter",
+         title: null,
+         platform_label: "Synthetic platform",
+         topic_keys: ["distributed-systems"],
+         notes: "",
+         status: "active",
+         created_at: "2026-12-20T10:00:00Z",
+         updated_at: "2026-12-20T10:00:00Z",
+         version: 1,
+      },
+   ],
+};
 
-export const FIXTURE_EXTERNAL_PROBLEMS: ExternalCodingProblem[] = [
-   {
-      problem_id: "ext-fixture-0001",
-      url: "https://example.invalid/synthetic-two-sum-variant",
-      title: "Synthetic fixture external problem: two-sum variant",
-      platform_label: "Synthetic platform",
-      topic_keys: ["arrays", "hashing"],
-      notes: null,
-      status: "done",
-      submission_count: 2,
-      assisted_submission_count: 0,
-      latest_result: "passed",
-      created_at: "2026-12-15T08:00:00Z",
-      updated_at: "2026-12-20T08:00:00Z",
-      version: 3,
-   },
-   {
-      problem_id: "ext-fixture-0002",
-      url: "https://example.invalid/synthetic-lru-cache",
-      title: "Synthetic fixture external problem: LRU cache",
-      platform_label: "Synthetic platform",
-      topic_keys: ["design", "hashing"],
-      notes: "Synthetic fixture note: revisit the eviction ordering.",
-      status: "active",
-      submission_count: 1,
-      assisted_submission_count: 1,
-      latest_result: "partial",
-      created_at: "2026-12-18T08:00:00Z",
-      updated_at: "2026-12-23T08:00:00Z",
-      version: 2,
-   },
-   {
-      problem_id: "ext-fixture-0003",
-      url: "https://example.invalid/synthetic-graph-clone",
-      title: null,
-      platform_label: null,
-      topic_keys: ["graphs"],
-      notes: null,
-      status: "active",
-      submission_count: 0,
-      assisted_submission_count: 0,
-      latest_result: null,
-      created_at: "2026-12-24T08:00:00Z",
-      updated_at: "2026-12-24T08:00:00Z",
-      version: 1,
-   },
-];
+export const FIXTURE_MOCK_LIST: MockSessionList = {
+   total: 3,
+   options: [
+      { category: "system_design", activatable: true, modes: ["text"] },
+      { category: "ml_system_design", activatable: true, modes: ["text"] },
+      { category: "low_level_design", activatable: false, modes: [] },
+      { category: "coding", activatable: false, modes: [] },
+      { category: "behavioral", activatable: true, modes: ["text"] },
+   ],
+   items: [
+      {
+         id: "7c2d0e4f-0000-4000-8000-000000000001",
+         category: "system_design",
+         mode: "text",
+         duration_minutes: 45,
+         status: "completed",
+         mission_id: null,
+         mission_title: null,
+         resource: ref("catalog_item", "problem.synthetic-rate-limiter"),
+         resource_title: "Synthetic fixture problem: rate limiter",
+         ended_reason: "completed",
+         difficulty_input: { source: "preference", value: "senior" },
+         link: { kind: "technical_practice_attempt", id: "synthetic-attempt-1", created_at: "2026-12-21T11:00:00Z", available: true },
+         created_at: "2026-12-21T10:30:00Z",
+         updated_at: "2026-12-21T12:00:00Z",
+         activated_at: "2026-12-21T11:00:00Z",
+         completed_at: "2026-12-21T12:00:00Z",
+         abandoned_at: null,
+         version: 3,
+      },
+      {
+         id: "7c2d0e4f-0000-4000-8000-000000000002",
+         category: "behavioral",
+         mode: "text",
+         duration_minutes: 30,
+         status: "configured",
+         mission_id: null,
+         mission_title: null,
+         resource: null,
+         resource_title: null,
+         ended_reason: null,
+         difficulty_input: { source: "default", value: null },
+         link: null,
+         created_at: "2026-12-24T10:00:00Z",
+         updated_at: "2026-12-24T10:00:00Z",
+         activated_at: null,
+         completed_at: null,
+         abandoned_at: null,
+         version: 1,
+      },
+      {
+         id: "7c2d0e4f-0000-4000-8000-000000000003",
+         category: "coding",
+         mode: "text",
+         duration_minutes: 30,
+         status: "configured",
+         mission_id: null,
+         mission_title: null,
+         resource: null,
+         resource_title: null,
+         ended_reason: null,
+         difficulty_input: { source: "default", value: null },
+         link: null,
+         created_at: "2026-12-24T10:00:00Z",
+         updated_at: "2026-12-24T10:00:00Z",
+         activated_at: null,
+         completed_at: null,
+         abandoned_at: null,
+         version: 1,
+      },
+   ],
+};
 
-export const FIXTURE_EXTERNAL_LIST: ExternalProblemList = { items: FIXTURE_EXTERNAL_PROBLEMS, total: FIXTURE_EXTERNAL_PROBLEMS.length };
+export const EMPTY_MOCK_LIST: MockSessionList = {
+   items: [],
+   total: 0,
+   options: FIXTURE_MOCK_LIST.options,
+};
 
-
-export const FIXTURE_MOCK_SESSIONS: MockSession[] = [
-   {
-      mock_id: "mock-fixture-0001",
-      category: "system_design",
-      mode: "text",
-      duration_minutes: 45,
-      status: "configured",
-      activatable: true,
-      mission: null,
-      resource: ref("catalog_item", "problem.synthetic-rate-limiter"),
-      link: null,
-      created_at: "2026-12-24T08:00:00Z",
-      updated_at: "2026-12-24T08:00:00Z",
-      version: 1,
-   },
-   {
-      mock_id: "mock-fixture-0002",
-      category: "behavioral",
-      mode: "text",
-      duration_minutes: 30,
-      status: "completed",
-      activatable: true,
-      mission: null,
-      resource: null,
-      link: { kind: "behavioral_session", id: "bhv-fixture-0001", available: true },
-      created_at: "2026-12-20T08:00:00Z",
-      updated_at: "2026-12-21T09:00:00Z",
-      version: 3,
-   },
-   {
-      mock_id: "mock-fixture-0003",
-      category: "low_level_design",
-      mode: "text",
-      duration_minutes: 60,
-      status: "configured",
-      activatable: false,
-      mission: null,
-      resource: null,
-      link: null,
-      created_at: "2026-12-22T08:00:00Z",
-      updated_at: "2026-12-22T08:00:00Z",
-      version: 1,
-   },
-];
-
-export const FIXTURE_MOCK_LIST: MockSessionList = { items: FIXTURE_MOCK_SESSIONS, total: FIXTURE_MOCK_SESSIONS.length };
-
-/** The empty variant: a brand-new owner's mock list. */
-export const EMPTY_MOCK_LIST: MockSessionList = { items: [], total: 0 };
-
-/** The empty-tracker variant: a brand-new owner's list. */
 export const EMPTY_EXTERNAL_LIST: ExternalProblemList = { items: [], total: 0 };
 
-/** The empty-notebook variant: a brand-new owner's list and schedule. */
-export const EMPTY_MISTAKE_LIST: MistakeList = { items: [], total: 0 };
+/* ------------------------------------------------------------------ new learner */
 
-/** The empty-evidence variant: exactly what a brand-new owner's reads return — every state honest. */
+/** The same reads as the backend answers them for a learner who has done nothing yet. */
+/**
+ * The new learner's progress: every category unknown, every input missing — unknown is never a failure of the
+ * person. Exported because several tests need exactly this answer.
+ */
 export const EMPTY_PROGRESS: PrepProgress = {
-   ...FIXTURE_PROGRESS,
+   schema_version: "in.prep-progress/1",
+   date: "2026-12-25",
+   timezone: "UTC",
+   window: { days: 90, starts_at: "2026-09-26T00:00:00Z", ends_at: "2026-12-26T00:00:00Z" },
    activity: { catalog_item_completions: 0, completed_quiz_attempts: 0, submitted_practice_attempts: 0, completed_behavioral_sessions: 0, revision_completions: 0, external_submissions: 0 },
-   categories: FIXTURE_PROGRESS.categories.map((row) => ({
-      ...row,
+   categories: (["system_design", "ml_system_design", "low_level_design", "coding", "behavioral"] as const).map((category) => ({
+      category,
       evidence: summary(),
       activity: { catalog_item_completions: 0, submitted_practice_attempts: 0, completed_behavioral_sessions: 0, external_submissions: 0 },
+      mock_sessions: { configured: 0, active: 0, completed: 0, abandoned: 0 },
    })),
    skill_labels: [],
    topic_keys: [],
    missing_inputs: ["profile_target_role", "profile_interview_date", "profile_available_minutes", "technical_seniority_preference", "behavioral_target_level_preference"],
 };
 
-export function fixturePreparationRepository(overrides: Partial<{ [K in keyof PreparationRepository]: Awaited<ReturnType<PreparationRepository[K]>> }> = {}): PreparationRepository {
-   return {
-      readProfile: async () => overrides.readProfile ?? FIXTURE_PROFILE,
-      readGoalProgress: async () => overrides.readGoalProgress ?? FIXTURE_GOALS,
-      readProgress: async () => overrides.readProgress ?? FIXTURE_PROGRESS,
-      readNextProblems: async () => overrides.readNextProblems ?? FIXTURE_NEXT_PROBLEMS,
-      readPlan: async () => overrides.readPlan ?? FIXTURE_PLAN,
-      readRecentResources: async () => overrides.readRecentResources ?? FIXTURE_RECENT,
-      listMistakes: async (options) => {
-         const items = FIXTURE_MISTAKES.filter((row) => !options?.status || row.status === options.status);
-         return overrides.listMistakes ?? { items, total: items.length };
+export const NEW_LEARNER = {
+   profile: {
+      target_role: null,
+      interview_on: null,
+      timezone: null,
+      daily_goal_items: null,
+      weekly_goal_items: null,
+      available_minutes_per_day: null,
+      preferred_categories: [],
+      version: 0,
+   } satisfies PreparationProfile,
+   goals: {
+      date: "2026-12-25",
+      timezone: "UTC",
+      day: { goal_items: null, completed_items: 0, breakdown: { ...BREAKDOWN_ZERO }, starts_at: "2026-12-24T00:00:00Z", ends_at: "2026-12-25T00:00:00Z" },
+      week: { goal_items: null, completed_items: 0, breakdown: { ...BREAKDOWN_ZERO }, starts_at: "2026-12-21T00:00:00Z", ends_at: "2026-12-28T00:00:00Z" },
+   } satisfies GoalProgress,
+   recent: { items: [], total: 0 } satisfies RecentResourceList,
+   mistakes: { items: [], total: 0 } satisfies MistakeList,
+   revisionSchedule: { items: [], total: 0 } satisfies RevisionScheduleList,
+   externalProblems: EMPTY_EXTERNAL_LIST,
+   mockSessions: { items: [], total: 0, options: FIXTURE_MOCK_LIST.options } satisfies MockSessionList,
+   progress: EMPTY_PROGRESS,
+   nextProblems: { schema_version: "in.prep-next-problems/1", date: "2026-12-25", evidence_state: "not_enough_evidence", items: [] } satisfies NextProblems,
+   plan: {
+      schema_version: "in.prep-plan/1",
+      start_date: "2026-12-25",
+      days: 1,
+      timezone: "UTC",
+      inputs: {
+         target_role: null,
+         interview_on: null,
+         interview_date_source: "missing",
+         available_minutes_per_day: 45,
+         available_minutes_source: "default",
+         technical_seniority: null,
+         behavioral_target_level: null,
       },
-      readRevisionSchedule: async () => overrides.readRevisionSchedule ?? FIXTURE_REVISION_SCHEDULE,
-      listExternalProblems: async () => overrides.listExternalProblems ?? FIXTURE_EXTERNAL_LIST,
-      listMockSessions: async () => overrides.listMockSessions ?? FIXTURE_MOCK_LIST,
+      missing_inputs: ["profile_target_role", "profile_interview_date", "profile_available_minutes", "technical_seniority_preference", "behavioral_target_level_preference"],
+      days_out: [{ date: "2026-12-25", planned_minutes: 0, entries: [] }],
+   } satisfies PreparationPlan,
+};
+
+/* ------------------------------------------------------------------ repository */
+
+/**
+ * The fixture-backed repository, for tests and the harness only. `persona` picks the learner picture; the active
+ * learner is the default because most tests exercise populated screens.
+ */
+export function fixturePreparationRepository(persona: "active" | "new" = "active"): PreparationRepository {
+   const isNew = persona === "new";
+   return {
+      readProfile: async () => (isNew ? NEW_LEARNER.profile : FIXTURE_PROFILE),
+      readGoalProgress: async () => (isNew ? NEW_LEARNER.goals : FIXTURE_GOALS),
+      readProgress: async () => (isNew ? NEW_LEARNER.progress : FIXTURE_PROGRESS),
+      readNextProblems: async () => (isNew ? NEW_LEARNER.nextProblems : FIXTURE_NEXT_PROBLEMS),
+      readPlan: async () => (isNew ? NEW_LEARNER.plan : FIXTURE_PLAN),
+      readRecentResources: async () => (isNew ? NEW_LEARNER.recent : FIXTURE_RECENT),
+      listMistakes: async (options) => {
+         const list = isNew ? NEW_LEARNER.mistakes : FIXTURE_MISTAKE_LIST;
+         // Honour the status filter as the real service does — a read that ignores it double-renders every row.
+         if (!options?.status) return list;
+         const items = list.items.filter((mistake) => mistake.status === options.status);
+         return { items, total: items.length };
+      },
+      readRevisionSchedule: async () => (isNew ? NEW_LEARNER.revisionSchedule : FIXTURE_REVISION_SCHEDULE),
+      listExternalProblems: async () => (isNew ? NEW_LEARNER.externalProblems : FIXTURE_EXTERNAL_LIST),
+      listMockSessions: async () => (isNew ? NEW_LEARNER.mockSessions : FIXTURE_MOCK_LIST),
    };
 }

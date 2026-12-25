@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
-import { fixturePreparationRepository } from "@/lib/preparation/fixture";
 import type { PreparationRepository } from "@/lib/preparation/repository";
 import type { MockSession, MockSessionList } from "@/lib/preparation/types";
 
@@ -31,18 +30,18 @@ const STATUS_TEXT: Record<MockSession["status"], string> = {
    abandoned: "Abandoned",
 };
 
-function MockRow({ mock }: { mock: MockSession }) {
+function MockRow({ mock, activatable }: { mock: MockSession; activatable: boolean }) {
    return (
       <li className="border-t border-border py-4 first:border-t-0 first:pt-0">
          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <p className="m-0 text-body font-medium text-foreground">
                {CATEGORY_TEXT[mock.category]} · {mock.duration_minutes} min
             </p>
-            <p className="m-0 text-xs text-muted-foreground">{STATUS_TEXT[mock.status]}</p>
+            <p className="m-0 text-supporting text-muted-foreground">{STATUS_TEXT[mock.status]}</p>
          </div>
-         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-supporting text-muted-foreground">
             <span>{mock.mode === "voice" ? "Voice" : "Text"}</span>
-            {mock.status === "configured" && !mock.activatable ? <span>This kind of mock cannot start yet — its practice surface is still being built</span> : null}
+            {mock.status === "configured" && !activatable ? <span>This kind of mock cannot start yet — its practice surface is still being built</span> : null}
             {mock.status === "completed" ? <span>Counts as activity only — completing says nothing about quality</span> : null}
             {mock.link && !mock.link.available ? <span>The linked session is no longer available</span> : null}
          </div>
@@ -50,7 +49,7 @@ function MockRow({ mock }: { mock: MockSession }) {
    );
 }
 
-export function MockSessions({ repository = fixturePreparationRepository() }: { repository?: PreparationRepository }) {
+export function MockSessions({ repository }: { repository: PreparationRepository }) {
    const [state, setState] = useState<State>({ kind: "loading" });
    const [attempt, setAttempt] = useState(0);
 
@@ -70,7 +69,7 @@ export function MockSessions({ repository = fixturePreparationRepository() }: { 
          <PageContainer as="main" className="py-10 md:py-14">
             <div className="mx-auto max-w-3xl">
                <header className="mb-8 md:mb-10">
-                  <p className="m-0 text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                  <p className="m-0 text-supporting font-semibold tracking-[0.12em] text-muted-foreground uppercase">
                      <Link href="/prep" prefetch={false} className="underline-offset-4 hover:underline">
                         Preparation
                      </Link>
@@ -89,7 +88,10 @@ export function MockSessions({ repository = fixturePreparationRepository() }: { 
                {state.kind === "failed" ? (
                   <div role="status" className="text-body text-muted-foreground">
                      <p>Your mock interviews could not be read just now.</p>
-                     <button type="button" onClick={() => setAttempt((n) => n + 1)} className="mt-2 underline underline-offset-4 hover:text-foreground">
+                     <button type="button" onClick={() => {
+                           setState({ kind: "loading" });
+                           setAttempt((n) => n + 1);
+                        }} className="mt-2 underline underline-offset-4 hover:text-foreground">
                         Try again
                      </button>
                   </div>
@@ -100,7 +102,7 @@ export function MockSessions({ repository = fixturePreparationRepository() }: { 
                   ) : (
                      <ul className="list-none p-0">
                         {state.list.items.map((mock) => (
-                           <MockRow key={mock.mock_id} mock={mock} />
+                           <MockRow key={mock.id} mock={mock} activatable={state.list.options.find((option) => option.category === mock.category)?.activatable ?? false} />
                         ))}
                      </ul>
                   )

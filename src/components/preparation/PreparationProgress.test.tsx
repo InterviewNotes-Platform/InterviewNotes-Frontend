@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { EMPTY_PROGRESS, fixturePreparationRepository } from "@/lib/preparation/fixture";
+import { fixturePreparationRepository } from "@/lib/preparation/fixture";
 import { PreparationProgress } from "./PreparationProgress";
 
 vi.mock("next/link", async () => {
@@ -32,14 +32,14 @@ describe("the preparation progress screen", () => {
    });
 
    it("with no evidence every state is not enough evidence — unknown, never failure", async () => {
-      render(<PreparationProgress repository={fixturePreparationRepository({ readProgress: EMPTY_PROGRESS })} />);
+      render(<PreparationProgress repository={fixturePreparationRepository("new")} />);
       await waitFor(() => expect(screen.getByText("System design")).toBeTruthy());
       expect(screen.getAllByText(/Not enough evidence/).length).toBe(5);
       expect(screen.queryByText(/Weak signal/)).toBeNull();
    });
 
    it("names missing inputs as what would sharpen the picture", async () => {
-      render(<PreparationProgress repository={fixturePreparationRepository({ readProgress: EMPTY_PROGRESS })} />);
+      render(<PreparationProgress repository={fixturePreparationRepository("new")} />);
       await waitFor(() => expect(screen.getByText(/What would sharpen this picture/)).toBeTruthy());
    });
 
@@ -54,6 +54,9 @@ describe("the preparation progress screen", () => {
       repository.readProgress = () => Promise.reject(new Error("synthetic failure"));
       render(<PreparationProgress repository={repository} />);
       await waitFor(() => expect(screen.getByText(/could not be read/)).toBeTruthy());
-      expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+      // The retry returns the screen to its loading state rather than sitting on the failure (P2-3).
+      const { fireEvent } = await import("@testing-library/react");
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await waitFor(() => expect(screen.queryByText(/could not be read/)).toBeNull());
    });
 });

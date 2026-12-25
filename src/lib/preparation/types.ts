@@ -21,26 +21,29 @@ export type PreparationProfile = {
    target_role: string | null;
    /** Learner-entered preparation state, `YYYY-MM-DD`; never synchronized with a Behavioral mission's date. */
    interview_on: string | null;
-   /** IANA name; the server rejects malformed or unknown values. */
-   timezone: string;
-   daily_goal_items: number;
-   weekly_goal_items: number;
+   /** IANA name; the server rejects malformed or unknown values. Null until the learner sets it. */
+   timezone: string | null;
+   daily_goal_items: number | null;
+   weekly_goal_items: number | null;
    /** A planning budget only — never a measured goal. */
    available_minutes_per_day: number | null;
    preferred_categories: PrepCategory[];
    version: number;
 };
 
-/** The completion kinds one measured unit can be (§4). Reading time never counts. */
-export const COMPLETION_KINDS = ["catalog_item", "quiz_attempt", "practice_attempt", "revision", "external_submission", "mock_session"] as const;
+/** The completion kinds one measured unit can be, as the backend names them in the goal breakdown. Reading time never counts. */
+export const COMPLETION_KINDS = ["catalog_item_completion", "quiz_attempt", "practice_attempt", "mistake_revision", "external_solution", "mock_session"] as const;
 export type CompletionKind = (typeof COMPLETION_KINDS)[number];
+
+/** The goal breakdown: one fixed object, every kind present (the backend defaults a kind to zero). */
+export type GoalBreakdown = Record<CompletionKind, number>;
 
 /** One day or week window of `GET /me/prep/preparation/progress/goals`. */
 export type GoalWindow = {
-   goal_items: number;
+   /** Null when the learner has set no goal — the screen invites setting one, never "of null". */
+   goal_items: number | null;
    completed_items: number;
-   /** Completion units by kind; a kind with none may be absent or zero. */
-   breakdown: Partial<Record<CompletionKind, number>>;
+   breakdown: GoalBreakdown;
    starts_at: string;
    ends_at: string;
 };
@@ -85,7 +88,6 @@ export type EvidenceSummary = {
    negative_count: number;
    unclear_count: number;
    inputs: EvidenceInput[];
-   last_observed_at: string | null;
 };
 
 export type CategoryProgressRow = {
@@ -103,11 +105,14 @@ export type CategoryProgressRow = {
 export type SkillLabelRow = EvidenceSummary & {
    /** The authored skill label resolved from the attempt's pinned Problem version — never a Problem-local block name. */
    label: string;
+   /** Only the per-label and per-topic rows carry the recency timestamp; the category row does not. */
+   last_observed_at: string | null;
 };
 
 export type TopicKeyRow = EvidenceSummary & {
    /** An owner-entered lowercase slug — never presented as a canonical catalog taxonomy. */
    topic_key: string;
+   last_observed_at: string | null;
 };
 
 /** The closed v1 missing-input values (sorted in responses). */
@@ -241,17 +246,23 @@ export type PreparationPlan = {
 export type RecentResource = {
    resource: PrepResourceRef;
    surface: string | null;
+   display_label: string | null;
    viewed_at: string;
-   label: string | null;
 };
 
-/** The closed mistake source kinds (§8). */
-export const MISTAKE_SOURCE_KINDS = ["manual", "practice_attempt", "final_evaluation", "external_execution"] as const;
+/** `GET /me/prep/preparation/recent-resources` — `{items,total}` like every list read. */
+export type RecentResourceList = {
+   items: RecentResource[];
+   total: number;
+};
+
+/** The closed mistake source kinds, as the backend admits them. */
+export const MISTAKE_SOURCE_KINDS = ["manual", "quiz_attempt", "practice_attempt", "external_coding_problem", "mock_session", "other"] as const;
 export type MistakeSourceKind = (typeof MISTAKE_SOURCE_KINDS)[number];
 
 /** One mistake notebook row. Detail/topic keys are owner-entered text; never merged with skill labels. */
 export type PrepMistake = {
-   mistake_id: string;
+   id: string;
    title: string;
    detail: string;
    /** Owner-entered lowercase slugs — never presented as a canonical catalog taxonomy. */
@@ -259,9 +270,11 @@ export type PrepMistake = {
    resource: PrepResourceRef | null;
    source_kind: MistakeSourceKind;
    status: "active" | "resolved";
+   /** The deterministic spacing step reached (0–4 for 1, 3, 7, 14, 30 days). */
+   revision_step: number;
    /** The next due revision, null once resolved or deleted. */
    next_revision_due_at: string | null;
-   revision_count: number;
+   resolved_at: string | null;
    created_at: string;
    updated_at: string;
    version: number;
@@ -277,10 +290,18 @@ export type MistakeList = {
 export type RevisionScheduleEntry = {
    mistake_id: string;
    title: string;
+   topic_keys: string[];
+   resource: PrepResourceRef | null;
    due_at: string;
    /** The schedule step this revision belongs to, in days. */
-   interval_days: 1 | 3 | 7 | 14 | 30;
-   overdue: boolean;
+   interval_days: number;
+   version: number;
+};
+
+/** The revision-schedule read is `{items,total}`; lateness is computed from `due_at`, never stored. */
+export type RevisionScheduleList = {
+   items: RevisionScheduleEntry[];
+   total: number;
 };
 
 /** The closed external-execution self-report results (§11). Every one is self-reported; the server never runs learner code. */
@@ -291,19 +312,15 @@ export type ExternalResult = (typeof EXTERNAL_RESULTS)[number];
 export const ASSISTANCE_KINDS = ["hint", "editorial", "solution_view", "ai_assistance", "discussion", "other"] as const;
 export type AssistanceKind = (typeof ASSISTANCE_KINDS)[number];
 
-/** One external coding-problem row. The URL is owner-entered; the server never crawls, validates or fetches it. */
+/** One external coding-problem row. The URL is owner-entered; the server never crawls, validates or fetches it. The list row carries no submission counts or result — those come only from the submissions read of one problem. */
 export type ExternalCodingProblem = {
-   problem_id: string;
+   id: string;
    url: string;
    title: string | null;
    platform_label: string | null;
    topic_keys: string[];
-   notes: string | null;
-   status: "active" | "done" | "dropped";
-   submission_count: number;
-   /** Submissions carrying at least one assistance event — reported separately, never merged into independent work. */
-   assisted_submission_count: number;
-   latest_result: ExternalResult | null;
+   notes: string;
+   status: "active" | "solved" | "abandoned";
    created_at: string;
    updated_at: string;
    version: number;
@@ -329,24 +346,38 @@ export type MockStatus = (typeof MOCK_STATUSES)[number];
  * is false where no authoritative session type exists yet — low-level design and coding in v1.
  */
 export type MockSession = {
-   mock_id: string;
+   id: string;
    category: PrepCategory;
    mode: MockMode;
    duration_minutes: number;
    status: MockStatus;
-   /** False where the contract admits configuration but no authoritative linked session type exists yet. */
-   activatable: boolean;
-   mission: PrepResourceRef | null;
+   mission_id: string | null;
+   /** Response-time hydration, never stored truth. */
+   mission_title: string | null;
    resource: PrepResourceRef | null;
+   resource_title: string | null;
+   ended_reason: string | null;
+   difficulty_input: { source: string; value: string | null };
    /** The linked authoritative record, once created from the mock; `available` false crosses deletion boundaries without distinction. */
-   link: { kind: "practice_attempt" | "behavioral_session"; id: string; available: boolean } | null;
+   link: { kind: "technical_practice_attempt" | "behavioral_practice_session"; id: string; created_at: string; available: boolean } | null;
    created_at: string;
    updated_at: string;
+   activated_at: string | null;
+   completed_at: string | null;
+   abandoned_at: string | null;
    version: number;
 };
 
-/** `GET /me/prep/preparation/mock-sessions` — newest first, `{items,total}`. */
+/** Per-category activation options, carried on the list read: low-level design and coding cannot activate in v1. */
+export type MockCategoryOption = {
+   category: PrepCategory;
+   activatable: boolean;
+   modes: MockMode[];
+};
+
+/** `GET /me/prep/preparation/mock-sessions` — newest first. */
 export type MockSessionList = {
    items: MockSession[];
    total: number;
+   options: MockCategoryOption[];
 };

@@ -17,12 +17,21 @@ import {
    type NextProblems,
    type PlanEntryOut,
    type PreparationPlan,
+   type ExternalProblemList,
+   type MistakeList,
+   type MockSessionList,
    type PreparationProfile,
    type PrepProgress,
    type PrepResourceRef,
    type RecentResource,
+   type RecentResourceList,
+   type RevisionScheduleList,
    type SkillLabelRow,
    type TopicKeyRow,
+   COMPLETION_KINDS,
+   MISTAKE_SOURCE_KINDS,
+   MOCK_MODES,
+   MOCK_STATUSES,
 } from "./types";
 
 const PLAN_EXTRA = ["due_revision_before_interview", "goal_progress_shortfall", "profile_incomplete_default", "not_enough_evidence"];
@@ -44,9 +53,9 @@ export function isPreparationProfile(value: unknown): value is PreparationProfil
    return (
       isNullableStr(value.target_role) &&
       isNullableStr(value.interview_on) &&
-      isStr(value.timezone) &&
-      isNum(value.daily_goal_items) &&
-      isNum(value.weekly_goal_items) &&
+      isNullableStr(value.timezone) &&
+      (value.daily_goal_items === null || isNum(value.daily_goal_items)) &&
+      (value.weekly_goal_items === null || isNum(value.weekly_goal_items)) &&
       (value.available_minutes_per_day === null || isNum(value.available_minutes_per_day)) &&
       Array.isArray(value.preferred_categories) &&
       value.preferred_categories.every((category) => PREP_CATEGORIES.includes(category as never)) &&
@@ -57,10 +66,10 @@ export function isPreparationProfile(value: unknown): value is PreparationProfil
 function isGoalWindow(value: unknown): value is GoalWindow {
    if (!isObj(value)) return false;
    return (
-      isNum(value.goal_items) &&
+      (value.goal_items === null || isNum(value.goal_items)) &&
       isNum(value.completed_items) &&
       isObj(value.breakdown) &&
-      Object.values(value.breakdown).every(isNum) &&
+      COMPLETION_KINDS.every((kind) => isNum(value.breakdown ? (value.breakdown as Record<string, unknown>)[kind] : undefined)) &&
       isStr(value.starts_at) &&
       isStr(value.ends_at)
    );
@@ -92,8 +101,7 @@ function isEvidenceSummary(value: unknown): value is EvidenceSummary {
       isNum(value.negative_count) &&
       isNum(value.unclear_count) &&
       Array.isArray(value.inputs) &&
-      value.inputs.every(isEvidenceInput) &&
-      isNullableStr(value.last_observed_at)
+      value.inputs.every(isEvidenceInput)
    );
 }
 
@@ -131,9 +139,9 @@ export function isPrepProgress(value: unknown): value is PrepProgress {
       Array.isArray(value.categories) &&
       value.categories.every(isCategoryRow) &&
       Array.isArray(value.skill_labels) &&
-      value.skill_labels.every((row): row is SkillLabelRow => isObj(row) && isStr(row.label) && isEvidenceSummary(row)) &&
+      value.skill_labels.every((row): row is SkillLabelRow => isObj(row) && isStr(row.label) && isNullableStr((row as { last_observed_at?: unknown }).last_observed_at) && isEvidenceSummary(row)) &&
       Array.isArray(value.topic_keys) &&
-      value.topic_keys.every((row): row is TopicKeyRow => isObj(row) && isStr(row.topic_key) && isEvidenceSummary(row)) &&
+      value.topic_keys.every((row): row is TopicKeyRow => isObj(row) && isStr(row.topic_key) && isNullableStr((row as { last_observed_at?: unknown }).last_observed_at) && isEvidenceSummary(row)) &&
       Array.isArray(value.missing_inputs) &&
       value.missing_inputs.every((input) => MISSING_INPUTS.includes(input as never))
    );
@@ -208,5 +216,111 @@ export function isPreparationPlan(value: unknown): value is PreparationPlan {
 }
 
 export function isRecentResource(value: unknown): value is RecentResource {
-   return isObj(value) && isPrepResourceRef(value.resource) && isNullableStr(value.surface) && isStr(value.viewed_at) && isNullableStr(value.label);
+   return isObj(value) && isPrepResourceRef(value.resource) && isNullableStr(value.surface) && isStr(value.viewed_at) && isNullableStr(value.display_label);
+}
+
+export function isRecentResourceList(value: unknown): value is RecentResourceList {
+   return isObj(value) && Array.isArray(value.items) && value.items.every(isRecentResource) && isNum(value.total);
+}
+
+/* The guards below close the four reads the first iteration missed: mistakes, the revision schedule, external
+   problems and mock sessions. Same rule as everywhere else: a wrong shape rejects the whole answer. */
+
+export function isMistakeList(value: unknown): value is MistakeList {
+   if (!isObj(value) || !Array.isArray(value.items) || !isNum(value.total)) return false;
+   return value.items.every(
+      (item) =>
+         isObj(item) &&
+         isStr(item.id) &&
+         isStr(item.title) &&
+         isStr(item.detail) &&
+         Array.isArray(item.topic_keys) &&
+         item.topic_keys.every(isStr) &&
+         (item.resource === null || isPrepResourceRef(item.resource)) &&
+         MISTAKE_SOURCE_KINDS.includes(item.source_kind as never) &&
+         (item.status === "active" || item.status === "resolved") &&
+         isNum(item.revision_step) &&
+         isNullableStr(item.next_revision_due_at) &&
+         isNullableStr(item.resolved_at) &&
+         isStr(item.created_at) &&
+         isStr(item.updated_at) &&
+         isNum(item.version)
+   );
+}
+
+export function isRevisionScheduleList(value: unknown): value is RevisionScheduleList {
+   if (!isObj(value) || !Array.isArray(value.items) || !isNum(value.total)) return false;
+   return value.items.every(
+      (item) =>
+         isObj(item) &&
+         isStr(item.mistake_id) &&
+         isStr(item.title) &&
+         Array.isArray(item.topic_keys) &&
+         item.topic_keys.every(isStr) &&
+         (item.resource === null || isPrepResourceRef(item.resource)) &&
+         isStr(item.due_at) &&
+         isNum(item.interval_days) &&
+         isNum(item.version)
+   );
+}
+
+export function isExternalProblemList(value: unknown): value is ExternalProblemList {
+   if (!isObj(value) || !Array.isArray(value.items) || !isNum(value.total)) return false;
+   return value.items.every(
+      (item) =>
+         isObj(item) &&
+         isStr(item.id) &&
+         isStr(item.url) &&
+         isNullableStr(item.title) &&
+         isNullableStr(item.platform_label) &&
+         Array.isArray(item.topic_keys) &&
+         item.topic_keys.every(isStr) &&
+         isStr(item.notes) &&
+         (item.status === "active" || item.status === "solved" || item.status === "abandoned") &&
+         isStr(item.created_at) &&
+         isStr(item.updated_at) &&
+         isNum(item.version)
+   );
+}
+
+export function isMockSessionList(value: unknown): value is MockSessionList {
+   if (!isObj(value) || !Array.isArray(value.items) || !isNum(value.total) || !Array.isArray(value.options)) return false;
+   const optionsValid = value.options.every(
+      (option) => isObj(option) && PREP_CATEGORIES.includes(option.category as never) && isBool(option.activatable) && Array.isArray(option.modes) && option.modes.every((mode) => MOCK_MODES.includes(mode as never))
+   );
+   if (!optionsValid) return false;
+   return value.items.every((item) => {
+      if (!isObj(item)) return false;
+      const link = item.link;
+      const linkValid =
+         link === null ||
+         (isObj(link) &&
+            (link.kind === "technical_practice_attempt" || link.kind === "behavioral_practice_session") &&
+            isStr(link.id) &&
+            isStr(link.created_at) &&
+            isBool(link.available));
+      const difficulty = item.difficulty_input;
+      return (
+         isStr(item.id) &&
+         PREP_CATEGORIES.includes(item.category as never) &&
+         MOCK_MODES.includes(item.mode as never) &&
+         isNum(item.duration_minutes) &&
+         MOCK_STATUSES.includes(item.status as never) &&
+         isNullableStr(item.mission_id) &&
+         isNullableStr(item.mission_title) &&
+         (item.resource === null || isPrepResourceRef(item.resource)) &&
+         isNullableStr(item.resource_title) &&
+         isNullableStr(item.ended_reason) &&
+         isObj(difficulty) &&
+         isStr(difficulty.source) &&
+         isNullableStr(difficulty.value) &&
+         linkValid &&
+         isStr(item.created_at) &&
+         isStr(item.updated_at) &&
+         isNullableStr(item.activated_at) &&
+         isNullableStr(item.completed_at) &&
+         isNullableStr(item.abandoned_at) &&
+         isNum(item.version)
+      );
+   });
 }

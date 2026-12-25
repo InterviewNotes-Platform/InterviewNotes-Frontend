@@ -30,7 +30,7 @@ describe("the mock-interview list", () => {
    });
 
    it("an empty list says so honestly", async () => {
-      render(<MockSessions repository={fixturePreparationRepository({ listMockSessions: EMPTY_MOCK_LIST })} />);
+      render(<MockSessions repository={{ ...fixturePreparationRepository(), listMockSessions: async () => EMPTY_MOCK_LIST }} />);
       await waitFor(() => expect(screen.getByText(/No mock interviews yet/)).toBeTruthy());
    });
 
@@ -39,6 +39,9 @@ describe("the mock-interview list", () => {
       repository.listMockSessions = () => Promise.reject(new Error("synthetic failure"));
       render(<MockSessions repository={repository} />);
       await waitFor(() => expect(screen.getByText(/could not be read/)).toBeTruthy());
-      expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+      // The retry returns the screen to its loading state rather than sitting on the failure (P2-3).
+      const { fireEvent } = await import("@testing-library/react");
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await waitFor(() => expect(screen.queryByText(/could not be read/)).toBeNull());
    });
 });

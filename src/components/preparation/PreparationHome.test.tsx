@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { fixturePreparationRepository, EMPTY_PROGRESS, FIXTURE_NEXT_PROBLEMS, FIXTURE_PLAN, FIXTURE_RECENT } from "@/lib/preparation/fixture";
+import { fixturePreparationRepository, FIXTURE_RECENT } from "@/lib/preparation/fixture";
 import type { PreparationRepository } from "@/lib/preparation/repository";
 import { PreparationHome } from "./PreparationHome";
 
@@ -15,6 +15,24 @@ vi.mock("next/link", async () => {
 const renderHome = (repository: PreparationRepository = fixturePreparationRepository()) => render(<PreparationHome repository={repository} />);
 
 describe("PreparationHome", () => {
+   it("makes exactly one read per shape on one mount — the stable repository never re-reads on a re-render", async () => {
+      const counts: Record<string, number> = {};
+      const counting = fixturePreparationRepository();
+      const proxy = new Proxy(counting, {
+         get(target, prop, receiver) {
+            const value = Reflect.get(target, prop, receiver);
+            if (typeof value !== "function") return value;
+            return (...args: unknown[]) => {
+               counts[String(prop)] = (counts[String(prop)] ?? 0) + 1;
+               return (value as (...a: unknown[]) => unknown)(...args);
+            };
+         },
+      });
+      renderHome(proxy);
+      expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Your preparation, day by day.");
+      expect(counts).toEqual({ readProfile: 1, readGoalProgress: 1, readPlan: 1, readRecentResources: 1, readNextProblems: 1 });
+   });
+
    it("reads every contract shape once and renders the day, the plan, the suggestions and the recent views", async () => {
       renderHome();
       expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Your preparation, day by day.");
@@ -26,8 +44,8 @@ describe("PreparationHome", () => {
       expect(screen.getByText("Items completed this week")).toBeInTheDocument();
       // The plan entries with minutes, honest reasons and the continuation marker.
       const plan = screen.getByRole("region", { name: "Today's plan" }) ?? screen.getByLabelText("Today's plan");
-      expect(within(plan as HTMLElement).getByText("Synthetic fixture mistake: cache invalidation ordering")).toBeInTheDocument();
-      expect(within(plan as HTMLElement).getByText(/20 min/)).toBeInTheDocument();
+      expect(within(plan as HTMLElement).getByText("Synthetic fixture mistake: cache invalidation")).toBeInTheDocument();
+      expect(within(plan as HTMLElement).getAllByText(/10 min|35 min/).length).toBeGreaterThan(0);
       expect(within(plan as HTMLElement).getByText(/a mistake revision is due/)).toBeInTheDocument();
       expect(within(plan as HTMLElement).getByText(/continues tomorrow/)).toBeInTheDocument();
       // Next Problems with their reasons.
@@ -35,25 +53,19 @@ describe("PreparationHome", () => {
       expect(within(nextSection as HTMLElement).getByText("Synthetic fixture problem: rate limiter")).toBeInTheDocument();
       expect(within(nextSection as HTMLElement).getByText(/your recent evidence is weak here/)).toBeInTheDocument();
       // Recently viewed rows.
-      expect(screen.getByText("synthetic backpressure")).toBeInTheDocument();
+      expect(screen.getByText("synthetic caching intro")).toBeInTheDocument();
       // Catalog references navigate; a mistake reference has no route in v1 and renders honest text.
       // The same Problem appears in the plan and the suggestions; both navigate.
       for (const link of screen.getAllByRole("link", { name: "Synthetic fixture problem: rate limiter" })) {
          expect(link).toHaveAttribute("href", "/problems/synthetic-rate-limiter");
       }
-      expect(screen.getByRole("link", { name: "synthetic backpressure" })).toHaveAttribute("href", "/lessons/synthetic-backpressure");
-      expect(screen.queryByRole("link", { name: "Synthetic fixture mistake: cache invalidation ordering" })).toBeNull();
-      expect(screen.getByText("Synthetic fixture mistake: cache invalidation ordering")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "synthetic caching intro" })).toHaveAttribute("href", "/lessons/synthetic-caching-intro");
+      expect(screen.queryByRole("link", { name: "Synthetic fixture mistake: cache invalidation" })).toBeNull();
+      expect(screen.getByText("Synthetic fixture mistake: cache invalidation")).toBeInTheDocument();
    });
 
    it("is honest when there is nothing: empty states say what is unknown, never a failure of the person", async () => {
-      const empty = fixturePreparationRepository({
-         readPlan: { ...FIXTURE_PLAN, days_out: [{ date: "2026-12-25", planned_minutes: 0, entries: [] }] },
-         readNextProblems: { ...FIXTURE_NEXT_PROBLEMS, evidence_state: "not_enough_evidence", items: [] },
-         readRecentResources: [],
-         readProgress: EMPTY_PROGRESS,
-      });
-      renderHome(empty);
+      renderHome(fixturePreparationRepository("new"));
       expect(await screen.findByText(/Nothing is planned for today/)).toBeInTheDocument();
       expect(screen.getByText(/No Problem to suggest yet/)).toBeInTheDocument();
       expect(screen.getByText(/not enough evidence yet/i)).toBeInTheDocument();
@@ -85,9 +97,10 @@ describe("PreparationHome", () => {
    });
 
    it("prefers the owner-stored label on a recent row and falls back to the readable identifier", async () => {
-      const labelled = fixturePreparationRepository({
-         readRecentResources: [{ ...FIXTURE_RECENT[0], label: "My saved label" }],
-      });
+      const labelled = {
+         ...fixturePreparationRepository(),
+         readRecentResources: async () => ({ items: [{ ...FIXTURE_RECENT.items[0], display_label: "My saved label" }], total: 1 }),
+      };
       renderHome(labelled);
       expect(await screen.findByText("My saved label")).toBeInTheDocument();
    });
