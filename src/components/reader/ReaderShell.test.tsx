@@ -240,6 +240,30 @@ describe("ReaderShell", () => {
       expect(shell()).toHaveAttribute("data-reader-sidebar-state", "open");
    });
 
+   it("keeps the stored mode and text size when a statically rendered page writes only the fold", () => {
+      // A static page is served the default preference whatever the cookie holds: the mode and size in
+      // its state are defaults, so the fold write must merge the live cookie rather than erase them.
+      document.cookie = "in_reader_prefs=v1.read.21.5.auto; Path=/";
+      render(
+         <ReaderShell access="readable" surface="paper" outline={OUTLINE}>
+            {page}
+         </ReaderShell>
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Expand Track sidebar" }));
+      expect(document.cookie).toContain("in_reader_prefs=v1.read.21.5.open");
+   });
+
+   it("uses the one responsive default at every width on every layout, never by page type (N2)", () => {
+      // 1366 px is between the two breakpoints the layouts used before the unification: the rail opens here.
+      width = 1366;
+      render(
+         <ReaderShell access="readable" surface="paper" outline={OUTLINE}>
+            {page}
+         </ReaderShell>
+      );
+      expect(screen.getByRole("button", { name: "Collapse Track sidebar" })).toHaveAttribute("aria-expanded", "true");
+   });
+
    it("keeps a stored fold across a mode change, which collapses the rail only for the moment", () => {
       render(
          <ReaderShell access="readable" surface="paper" outline={OUTLINE} prefs={{ mode: "study", chosenSize: null, sidebar: "open" }}>

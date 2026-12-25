@@ -13,7 +13,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import type { TrackSidebarOutline } from "@/lib/catalog/outline";
 import { trackIdentityOfHref } from "@/lib/catalog/trackFamily";
 import { inertPage } from "@/lib/inertPage";
-import { DEFAULT_READER_PREFS, initialReaderPrefs, writeReaderPrefs, type ReaderPrefs, type ReadSize } from "@/lib/reader/readerPrefs";
+import { DEFAULT_READER_PREFS, initialReaderPrefs, readLiveReaderPrefs, writeReaderPrefs, type ReaderPrefs, type ReadSize } from "@/lib/reader/readerPrefs";
 import { readerOrientation, type ReaderAccess, type ReaderMode, type ReaderSurface } from "@/lib/reader/shellPolicy";
 import { cn } from "@/lib/utils";
 import { ReaderModeProvider, ToolsSheetProvider, useMediaQuery } from "./readerState";
@@ -22,7 +22,6 @@ import { ChapterBar, OnThisPage } from "./ReadingPosition";
 
 /** One shell per page, so the sidebar's id is fixed. */
 const SIDEBAR_ID = "reader-track-sidebar";
-const WIDE = "(min-width: 1440px)";
 /** The Margin Folio's breakpoint (§4.9): the tools sit beside the column from here, in a sheet below it. */
 const MARGIN = "(min-width: 1280px)";
 const TABLET = "(min-width: 768px)";
@@ -185,7 +184,12 @@ function Shell({ access, surface, outline, tools, modeControl = true, columns = 
    );
    function setChosen(next: boolean | null, { store = false }: { store?: boolean } = {}) {
       setChosenState(next);
-      if (store) remember({ mode, chosenSize, sidebar: next === null ? null : next ? "open" : "closed" });
+      if (!store) return;
+      // A statically rendered surface never knows the stored mode or size — its server render reads no cookie, so its
+      // state holds defaults — and writing the fold with those would erase the reader's choices. Where mode and size
+      // are controlled the cookie is already in step with the state, so the live cookie's values win either way.
+      const live = readLiveReaderPrefs();
+      remember({ mode: live ? live.mode : mode, chosenSize: live ? live.chosenSize : chosenSize, sidebar: next === null ? null : next ? "open" : "closed" });
    }
    // Statically rendered pages cannot know the stored fold on the server; the root layout's pre-paint script records
    // it on <html> and the stylesheet already paints it. Adopt the same value once mounted, into the preference as
@@ -206,7 +210,9 @@ function Shell({ access, surface, outline, tools, modeControl = true, columns = 
    // The header's place for a page control, from 768 px.
    const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
    const focus = useFocusView();
-   const wide = useMediaQuery(columns ? MARGIN : WIDE) === true;
+   // One responsive default for every reader page (N2): the rail opens where it has room, never by page type —
+   // a layout-dependent breakpoint re-created exactly the per-type difference the fold unification removed.
+   const wide = useMediaQuery(MARGIN) === true;
    const margin = useMediaQuery(MARGIN);
    const tablet = useMediaQuery(TABLET);
    const study = mode === "study";
