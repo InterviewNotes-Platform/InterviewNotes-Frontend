@@ -5,7 +5,7 @@
  */
 
 import type { PreparationRepository } from "./repository";
-import type { EvidenceSummary, GoalProgress, MistakeList, NextProblems, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResource, RevisionScheduleEntry } from "./types";
+import type { EvidenceSummary, ExternalCodingProblem, ExternalProblemList, GoalProgress, MistakeList, NextProblems, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResource, RevisionScheduleEntry } from "./types";
 
 const ref = (kind: "catalog_item" | "mistake" | "mock_session", id: string) => ({ kind, id, schema_version: "in.prep-resource/1" as const });
 
@@ -279,6 +279,60 @@ export const FIXTURE_REVISION_SCHEDULE: RevisionScheduleEntry[] = [
    { mistake_id: "3f6a9b2e-0001-4000-8000-fixturemistake", title: FIXTURE_MISTAKES[1].title, due_at: "2026-12-28T09:00:00Z", interval_days: 1, overdue: false },
 ];
 
+
+export const FIXTURE_EXTERNAL_PROBLEMS: ExternalCodingProblem[] = [
+   {
+      problem_id: "ext-fixture-0001",
+      url: "https://example.invalid/synthetic-two-sum-variant",
+      title: "Synthetic fixture external problem: two-sum variant",
+      platform_label: "Synthetic platform",
+      topic_keys: ["arrays", "hashing"],
+      notes: null,
+      status: "done",
+      submission_count: 2,
+      assisted_submission_count: 0,
+      latest_result: "passed",
+      created_at: "2026-12-15T08:00:00Z",
+      updated_at: "2026-12-20T08:00:00Z",
+      version: 3,
+   },
+   {
+      problem_id: "ext-fixture-0002",
+      url: "https://example.invalid/synthetic-lru-cache",
+      title: "Synthetic fixture external problem: LRU cache",
+      platform_label: "Synthetic platform",
+      topic_keys: ["design", "hashing"],
+      notes: "Synthetic fixture note: revisit the eviction ordering.",
+      status: "active",
+      submission_count: 1,
+      assisted_submission_count: 1,
+      latest_result: "partial",
+      created_at: "2026-12-18T08:00:00Z",
+      updated_at: "2026-12-23T08:00:00Z",
+      version: 2,
+   },
+   {
+      problem_id: "ext-fixture-0003",
+      url: "https://example.invalid/synthetic-graph-clone",
+      title: null,
+      platform_label: null,
+      topic_keys: ["graphs"],
+      notes: null,
+      status: "active",
+      submission_count: 0,
+      assisted_submission_count: 0,
+      latest_result: null,
+      created_at: "2026-12-24T08:00:00Z",
+      updated_at: "2026-12-24T08:00:00Z",
+      version: 1,
+   },
+];
+
+export const FIXTURE_EXTERNAL_LIST: ExternalProblemList = { items: FIXTURE_EXTERNAL_PROBLEMS, total: FIXTURE_EXTERNAL_PROBLEMS.length };
+
+/** The empty-tracker variant: a brand-new owner's list. */
+export const EMPTY_EXTERNAL_LIST: ExternalProblemList = { items: [], total: 0 };
+
 /** The empty-notebook variant: a brand-new owner's list and schedule. */
 export const EMPTY_MISTAKE_LIST: MistakeList = { items: [], total: 0 };
 
@@ -309,5 +363,6 @@ export function fixturePreparationRepository(overrides: Partial<{ [K in keyof Pr
          return overrides.listMistakes ?? { items, total: items.length };
       },
       readRevisionSchedule: async () => overrides.readRevisionSchedule ?? FIXTURE_REVISION_SCHEDULE,
+      listExternalProblems: async () => overrides.listExternalProblems ?? FIXTURE_EXTERNAL_LIST,
    };
 }

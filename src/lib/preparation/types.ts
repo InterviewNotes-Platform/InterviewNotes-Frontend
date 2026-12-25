@@ -279,3 +279,35 @@ export type RevisionScheduleEntry = {
    interval_days: 1 | 3 | 7 | 14 | 30;
    overdue: boolean;
 };
+
+/** The closed external-execution self-report results (§11). Every one is self-reported; the server never runs learner code. */
+export const EXTERNAL_RESULTS = ["unrun", "passed", "failed", "partial"] as const;
+export type ExternalResult = (typeof EXTERNAL_RESULTS)[number];
+
+/** The closed assistance kinds (§11). Assisted work is reported separately from independent work. */
+export const ASSISTANCE_KINDS = ["hint", "editorial", "solution_view", "ai_assistance", "discussion", "other"] as const;
+export type AssistanceKind = (typeof ASSISTANCE_KINDS)[number];
+
+/** One external coding-problem row. The URL is owner-entered; the server never crawls, validates or fetches it. */
+export type ExternalCodingProblem = {
+   problem_id: string;
+   url: string;
+   title: string | null;
+   platform_label: string | null;
+   topic_keys: string[];
+   notes: string | null;
+   status: "active" | "done" | "dropped";
+   submission_count: number;
+   /** Submissions carrying at least one assistance event — reported separately, never merged into independent work. */
+   assisted_submission_count: number;
+   latest_result: ExternalResult | null;
+   created_at: string;
+   updated_at: string;
+   version: number;
+};
+
+/** `GET /me/prep/preparation/external-coding/problems` — newest first, `{items,total}`. */
+export type ExternalProblemList = {
+   items: ExternalCodingProblem[];
+   total: number;
+};
