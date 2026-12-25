@@ -1015,10 +1015,12 @@ describe("footer", () => {
 });
 
 describe("product positioning", () => {
-    it("offers Tracks and Knowledge only: no standalone Practice product or unbuilt AI practice capability", () => {
-        const { container } = renderHome();
+    it("offers Tracks and Knowledge only in its own content: no practice section or unbuilt AI practice capability", () => {
+        // spec §5.4: the navigation chrome (header, footer) legitimately carries the Practice destination;
+        // the homepage's own sections still present no practice product and claim nothing unbuilt.
+        renderHome();
         const main = screen.getByRole("main");
-        const hrefs = [...container.querySelectorAll("a[href]")].map((a) => a.getAttribute("href")!);
+        const hrefs = [...main.querySelectorAll("a[href]")].map((a) => a.getAttribute("href")!);
         expect(hrefs.filter((href) => href.startsWith("/practice") || href.startsWith("/problems"))).toEqual([]);
         expect(within(main).queryByRole("heading", { name: /^practice$/i })).toBeNull();
         expect(main.textContent).not.toMatch(/mock interview|AI interviewer|whiteboard|AI scoring|voice practice|AI-powered/i);
