@@ -73,7 +73,9 @@ test.describe("the Level-0 Study reader initial view", () => {
             await expect(statement, "the bold lead syntax never shows literally").not.toContainText("**In scope**");
             for (const id of ["clarify-freshness", "deep-dive-labels"]) await expect(disclosure(page, id), id).not.toHaveAttribute("open");
             expect(await overflows(page)).toBe(false);
-            const measure = await main(page).locator(":scope > div").evaluate((element) => element.getBoundingClientRect().width);
+            // The reading column, not the grid that carries it: since the practice card joined the layout the page's
+            // first div is the two-column grid, and the invariant lives on the reading column inside it.
+            const measure = await main(page).locator(":scope > div > div.max-w-reading").first().evaluate((element) => element.getBoundingClientRect().width);
             expect(measure).toBeLessThanOrEqual(760);
          });
       });
