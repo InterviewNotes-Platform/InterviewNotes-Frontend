@@ -1,30 +1,45 @@
 import { canonical, expect, item, test } from "./harness";
 
 /**
- * R1 of the reusable interaction renderer (approved FE-3R §3 items 2/4/5, contract v0): the architecture card in
- * High-level design, requirement highlighting, and section snapshots — all driven by the synthetic fixture payload
- * of `problem.catalog-e2e-interaction`, which is clearly provisional and carries no real design content.
+ * The flow diagram (RD-1 §6b) in the reader, driven by the synthetic fixture payload of
+ * `problem.catalog-e2e-interaction`, which is clearly provisional and carries no real design content.
+ *
+ * Migration account of the wholesale replacement (design answers 8076956664): the tabbed card and lane
+ * canvas are gone from the reader. The What-if explorer, the failure/recovery drill picker, the decisions
+ * comparison tab, the inspector panel and its Escape-close, the "Show steps as text" toggle, the Restart
+ * control and the "Keep diagram in view" trigger have no home in §6b and are not rendered; their pins are
+ * retired here with the surfaces, while the components themselves stay in the codebase unchanged per the
+ * design lane's instruction. What carries over, rewritten against the flow diagram: figure replacement,
+ * requirement highlighting, snapshots, the transport invariants (aria-disabled never disabled, focus
+ * retention, user-started play), part selection, key decisions, contrast and the negative no-payload pins.
  */
 const INTERACTION = item("problem.catalog-e2e-interaction");
 const PLAIN = item("problem.p4-sd-complete");
 const route = canonical(INTERACTION.id);
 
-test.describe("interaction renderer R1", () => {
-   test("the architecture card replaces the first Mermaid figure in High-level design and carries the labelled nodes", async ({ page }) => {
+test.describe("flow diagram in the reader", () => {
+   test("the flow diagram replaces the first Mermaid figure in High-level design and carries the labelled parts", async ({ page }) => {
       await page.goto(route);
       const card = page.locator("#architecture-card");
       await expect(card).toBeVisible();
-      await expect(card.getByRole("heading", { name: "Synthetic interaction architecture" })).toBeVisible();
-      await expect(card.getByText("Alpha client", { exact: true })).toBeVisible();
-      await expect(card.getByText("Beta admission", { exact: true })).toBeVisible();
-      await expect(card.getByText("Gamma store", { exact: true })).toBeVisible();
-      // The prose around the figure survives, but the static Mermaid is not duplicated next to the card.
+      // The parts are real buttons inside the diagram, labelled in text.
+      await expect(card.getByRole("button", { name: "Alpha client" })).toBeVisible();
+      await expect(card.getByRole("button", { name: "Beta admission" })).toBeVisible();
+      await expect(card.getByRole("button", { name: "Gamma store" })).toBeVisible();
+      // The prose around the figure survives, but the static Mermaid is not duplicated next to the diagram.
       await expect(page.getByText("Synthetic design prose before the figure.")).toBeVisible();
       await expect(page.getByText("Synthetic design prose after the figure.")).toBeVisible();
       await expect(page.getByText("alpha --> beta")).toHaveCount(0);
    });
 
-   test("requirement rows carry highlight targets that dim the rest of the canvas", async ({ page }) => {
+   test("the diagram starts on step 1 with its kicker, title and explanation in a polite live region", async ({ page }) => {
+      await page.goto(route);
+      await expect(page.getByText("Step 1 of 2", { exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Synthetic request admitted" })).toBeVisible();
+      await expect(page.getByText("The synthetic alpha client sends a request the beta admission accepts.")).toBeVisible();
+   });
+
+   test("requirement rows carry highlight targets that toggle and keep their pressed state honest", async ({ page }) => {
       await page.goto(route);
       // Scoped to the FR-1 row: the control's name changes with its state, so a name-based locator would re-resolve to another row's control.
       const fr1Row = page.locator("li", { has: page.locator("span", { hasText: "FR-1" }) }).first();
@@ -33,13 +48,11 @@ test.describe("interaction renderer R1", () => {
       await expect(fr1).toHaveAttribute("aria-pressed", "false");
       await fr1.click();
       await expect(fr1).toHaveAttribute("aria-pressed", "true");
-      await expect(fr1Row.getByText("FR-1 highlights Alpha client, Beta admission.")).toBeVisible();
-      // Toggling off clears the highlight.
       await fr1.click();
       await expect(fr1).toHaveAttribute("aria-pressed", "false");
    });
 
-   test("section snapshots open the chapters they map to, name the highlighted components and are not in the tab order", async ({ page }) => {
+   test("section snapshots open the chapters they map to, name the highlighted components and link the walkthrough", async ({ page }) => {
       await page.goto(route);
       await expect(page.getByText("Beta admission is central to the synthetic requirements.")).toBeVisible();
       await expect(page.getByText("Highlighted: Beta admission.").first()).toBeVisible();
@@ -49,7 +62,7 @@ test.describe("interaction renderer R1", () => {
       await expect(links.first()).toHaveAttribute("href", /#architecture-card$/);
    });
 
-   test("a problem without a payload renders exactly as Level 0: no card, no highlight targets, no snapshots", async ({ page }) => {
+   test("a problem without a payload renders exactly as before: no diagram, no highlight targets, no snapshots", async ({ page }) => {
       await page.goto(canonical(PLAIN.id));
       await expect(page.getByRole("main").getByText("High-level design").first()).toBeVisible();
       expect(await page.locator("#architecture-card").count()).toBe(0);
@@ -67,7 +80,6 @@ test.describe("interaction renderer R1", () => {
       // Focus never leaves the control the learner is using.
       await expect(target).toBeFocused();
    });
-
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
@@ -75,12 +87,13 @@ for (const colorScheme of ["light", "dark"] as const) {
       test.describe(`visual evidence ${colorScheme} at ${width}px`, () => {
          test.use({ colorScheme, viewport: { width, height: 900 } });
 
-         test("the architecture card, highlight target and snapshot render readably", async ({ page }, testInfo) => {
+         test("the flow diagram, highlight target and snapshot render readably", async ({ page }, testInfo) => {
             await page.goto(route);
             await expect(page.locator("html")).toHaveClass(colorScheme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/);
             const card = page.locator("#architecture-card");
             await card.scrollIntoViewIfNeeded();
             await expect(card).toBeVisible();
+            await expect(card.getByRole("button", { name: "Beta admission" })).toBeVisible();
             await expect(page.getByRole("button", { name: /Highlight in the diagram/ }).first()).toBeVisible();
             await page.screenshot({ path: testInfo.outputPath(`interaction-${width}-${colorScheme}.png`), fullPage: false });
          });
@@ -89,15 +102,13 @@ for (const colorScheme of ["light", "dark"] as const) {
 }
 
 for (const colorScheme of ["light", "dark"] as const) {
-   test.describe(`node-state contrast ${colorScheme}`, () => {
+   test.describe(`box-label contrast ${colorScheme}`, () => {
       test.use({ colorScheme });
 
-      test("outside-step and unavailable node labels keep at least 4.5:1 contrast", async ({ page }) => {
+      test("inactive box labels keep at least 4.5:1 contrast against their box fill", async ({ page }) => {
          await page.goto(route);
          const card = page.locator("#architecture-card");
          await expect(card).toBeVisible();
-         // Step forward once so most nodes fall outside the current step, then read computed colours in the page.
-         await page.getByRole("button", { name: "Next" }).click();
          const ratios = await page.evaluate(() => {
             const luminance = (rgb: number[]): number => {
                const channel = rgb.map((v) => {
@@ -107,25 +118,19 @@ for (const colorScheme of ["light", "dark"] as const) {
                return 0.2126 * channel[0] + 0.7152 * channel[1] + 0.0722 * channel[2];
             };
             const parse = (color: string): number[] => color.match(/[\d.]+/g)!.map(Number);
-            const effectiveBackground = (el: Element): number[] => {
-               let node: Element | null = el;
-               while (node) {
-                  const bg = parse(getComputedStyle(node).backgroundColor);
-                  if (bg.length >= 3 && (bg[3] ?? 1) > 0.9) return bg.slice(0, 3);
-                  node = node.parentElement;
-               }
-               return parse(getComputedStyle(document.body).backgroundColor).slice(0, 3);
-            };
             const contrast = (fg: number[], bg: number[]): number => {
                const [l1, l2] = [luminance(fg), luminance(bg)];
                return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
             };
-            const out: { label: string; ratio: number; state: string }[] = [];
-            for (const button of document.querySelectorAll<HTMLElement>("#architecture-card button[id^='architecture-card-node-']")) {
-               const span = button.querySelector("span");
-               if (!span) continue;
-               const fg = parse(getComputedStyle(span).color).slice(0, 3);
-               out.push({ label: span.textContent ?? "", ratio: contrast(fg, effectiveBackground(button)), state: getComputedStyle(span).color });
+            const out: { label: string; ratio: number }[] = [];
+            for (const group of document.querySelectorAll<SVGGElement>("#architecture-card [data-flow-box]")) {
+               const text = group.querySelector("text");
+               const path = group.querySelector("path");
+               if (!text || !path) continue;
+               const fg = parse(getComputedStyle(text).fill).slice(0, 3);
+               const bg = parse(getComputedStyle(path).fill).slice(0, 3);
+               if (fg.length < 3 || bg.length < 3) continue;
+               out.push({ label: text.textContent ?? "", ratio: contrast(fg, bg) });
             }
             return out;
          });
@@ -137,245 +142,144 @@ for (const colorScheme of ["light", "dark"] as const) {
    });
 }
 
-test.describe("interaction renderer R2", () => {
-   test("the walkthrough transport steps forward and back, names the step and exposes the full text", async ({ page }) => {
+test.describe("flow walkthrough transport", () => {
+   test("next and previous step the walkthrough, naming the step, aria-disabled at the ends", async ({ page }) => {
       await page.goto(route);
-      const group = page.getByRole("group", { name: "Walkthrough transport" });
+      const group = page.getByRole("group", { name: "Walkthrough controls" });
       await expect(group).toBeVisible();
-      await expect(group.getByText("2 steps")).toBeVisible();
-      await group.getByRole("button", { name: "Next" }).click();
+      // Step 1 on load, per the spec; Previous rests aria-disabled, never disabled — a control that
+      // disables while focused drops keyboard focus.
       await expect(page.getByText("Step 1 of 2", { exact: true })).toBeVisible();
-      await expect(page.getByText("Synthetic request admitted", { exact: true })).toBeVisible();
-      // The step state override is labelled in text, never color alone.
-      await expect(page.getByText("Taking traffic", { exact: true })).toBeVisible();
+      await expect(group.getByRole("button", { name: "Previous" })).toHaveAttribute("aria-disabled", "true");
+      await expect(group.getByRole("button", { name: "Previous" })).toBeEnabled();
       await group.getByRole("button", { name: "Next" }).click();
-      await expect(page.getByText("Synthetic outcome stored", { exact: true })).toBeVisible();
-      // aria-disabled, never disabled: a control that disables while focused drops keyboard focus.
+      await expect(page.getByText("Step 2 of 2", { exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Synthetic outcome stored" })).toBeVisible();
       await expect(group.getByRole("button", { name: "Next" })).toHaveAttribute("aria-disabled", "true");
+      await expect(group.getByRole("button", { name: "Next" })).toBeEnabled();
       await group.getByRole("button", { name: "Previous" }).click();
-      await expect(page.getByText("Synthetic request admitted", { exact: true })).toBeVisible();
-      await group.getByRole("button", { name: "Restart" }).click();
-      await expect(page.getByText("2 steps")).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Synthetic request admitted" })).toBeVisible();
    });
 
-   test("play is user-started, advances and stops at the end", async ({ page }) => {
+   test("play is user-started, advances every 4.5 seconds and stops at the end", async ({ page }) => {
       await page.goto(route);
-      const group = page.getByRole("group", { name: "Walkthrough transport" });
-      // No autoplay: nothing moves before the learner asks.
-      await expect(page.getByText("Synthetic request admitted", { exact: true })).toHaveCount(0);
+      const group = page.getByRole("group", { name: "Walkthrough controls" });
+      // No autoplay: the walkthrough sits on step 1 until the learner asks.
+      await expect(page.getByText("Step 1 of 2", { exact: true })).toBeVisible();
       await group.getByRole("button", { name: "Play" }).click();
-      await expect(page.getByText("Synthetic request admitted", { exact: true })).toBeVisible({ timeout: 5000 });
-      await expect(page.getByText("Synthetic outcome stored", { exact: true })).toBeVisible({ timeout: 5000 });
+      await expect(page.getByText("Step 2 of 2", { exact: true })).toBeVisible({ timeout: 6000 });
       // It stops at the end rather than looping.
-      await page.waitForTimeout(3600);
-      await expect(page.getByText("Synthetic outcome stored", { exact: true })).toBeVisible();
+      await page.waitForTimeout(5000);
+      await expect(page.getByText("Step 2 of 2", { exact: true })).toBeVisible();
       await expect(group.getByRole("button", { name: "Pause" })).toHaveCount(0);
-   });
-
-   test("show steps as text reveals the complete ordered list, one row per step", async ({ page }) => {
-      await page.goto(route);
-      const toggle = page.getByRole("button", { name: "Show steps as text" });
-      await toggle.click();
-      await expect(page.getByRole("button", { name: "Hide steps as text" })).toHaveAttribute("aria-expanded", "true");
-      const items = page.locator("[data-flow-transport] ol li");
-      await expect(items).toHaveCount(2);
-      await expect(items.first()).toContainText("Synthetic request admitted");
    });
 
    test("keyboard: the transport buttons operate from the keyboard and keep focus", async ({ page }) => {
       await page.goto(route);
-      const next = page.getByRole("group", { name: "Walkthrough transport" }).getByRole("button", { name: "Next" });
+      const next = page.getByRole("group", { name: "Walkthrough controls" }).getByRole("button", { name: "Next" });
       await next.focus();
       await page.keyboard.press("Enter");
-      await expect(page.getByText("Step 1 of 2", { exact: true })).toBeVisible();
+      await expect(page.getByText("Step 2 of 2", { exact: true })).toBeVisible();
       await expect(next).toBeFocused();
+   });
+
+   test("arrow keys change the step while focus is inside the diagram block", async ({ page }) => {
+      await page.goto(route);
+      const beta = page.locator("#architecture-card").getByRole("button", { name: "Beta admission" });
+      await beta.focus();
+      await page.keyboard.press("ArrowRight");
+      await expect(page.getByText("Step 2 of 2", { exact: true })).toBeVisible();
+      await page.keyboard.press("ArrowLeft");
+      await expect(page.getByText("Step 1 of 2", { exact: true })).toBeVisible();
+   });
+
+   test("what moves in this step lists one row per distinct pair, closed by default", async ({ page }) => {
+      await page.goto(route);
+      const details = page.locator("[data-flow-what-moves]");
+      await expect(details).toBeVisible();
+      await expect(details).not.toHaveAttribute("open", "");
+      await details.getByText(/What moves in this step/).click();
+      await expect(details.getByText("Alpha client → Beta admission")).toBeVisible();
    });
 
    test("a problem without a payload shows no transport", async ({ page }) => {
       await page.goto(canonical(PLAIN.id));
-      expect(await page.getByRole("group", { name: "Walkthrough transport" }).count()).toBe(0);
+      expect(await page.getByRole("group", { name: "Walkthrough controls" }).count()).toBe(0);
    });
 });
 
-test.describe("interaction renderer R3", () => {
-   test("the scenario picker labels the drill as what-if, shows its mechanism and resets playback", async ({ page }) => {
+test.describe("flow part and decision views", () => {
+   test("selecting a part opens its view with the inspector responsibility, and reselecting returns to the step", async ({ page }) => {
       await page.goto(route);
-      const drill = page.getByRole("button", { name: "What if: Gamma store is unavailable" });
-      await expect(drill).toBeVisible();
-      const group = page.getByRole("group", { name: "Walkthrough transport" });
-      await group.getByRole("button", { name: "Next" }).click();
-      await expect(page.getByText("Step 1 of 2", { exact: true })).toBeVisible();
-      await drill.click();
-      // Playback reset on scenario change; the drill mechanism is stated in text.
-      await expect(page.getByText("Step 1 of 2", { exact: true })).toHaveCount(0);
-      await expect(page.getByText("The synthetic drill makes the gamma store unavailable and then recovers it.")).toBeVisible();
-      await group.getByRole("button", { name: "Next" }).click();
-      await expect(page.getByText("Synthetic store unavailable", { exact: true })).toBeVisible();
-      await expect(page.getByText("Unavailable").first()).toBeVisible();
-   });
-
-   test("the what-if tab looks outcomes up from the table with qualitative deltas", async ({ page }) => {
-      await page.goto(route);
-      await page.getByRole("tab", { name: "What-if" }).click();
-      await expect(page.getByText("Synthetic baseline.")).toBeVisible();
-      await page.getByRole("button", { name: "Large" }).click();
-      await expect(page.getByText("Synthetic pressure rises.")).toBeVisible();
-      await expect(page.getByText(/increases \(large\)/)).toBeVisible();
-      await page.getByRole("button", { name: "Small" }).click();
-      await expect(page.getByText("Synthetic pressure falls.")).toBeVisible();
-   });
-
-   test("the decisions tab shows chosen beside the design without it", async ({ page }) => {
-      await page.goto(route);
-      await page.getByRole("tab", { name: "Decisions" }).click();
-      await expect(page.getByText("Admit only feasible synthetic work.")).toBeVisible();
-      await expect(page.getByText("Queue every synthetic request.")).toBeVisible();
-      await expect(page.getByText(/Protects synthetic latency/)).toBeVisible();
-   });
-
-   test("selecting beta opens its inspector row and closing restores the plain canvas", async ({ page }) => {
-      await page.goto(route);
-      await page.getByRole("button", { name: /Beta admission/ }).first().click();
-      await expect(page.getByText("Admits only synthetic work the gamma store can durably keep.")).toBeVisible();
-      await expect(page.getByText("Synthetic over-admission.")).toBeVisible();
-      await page.getByRole("button", { name: "Close" }).click();
-      await expect(page.getByText("Admits only synthetic work the gamma store can durably keep.")).toHaveCount(0);
-   });
-
-   test("the selectable canvas is a group rather than an image", async ({ page }) => {
-      await page.goto(route);
-      const canvas = page.getByRole("group", { name: /Flows:/ });
-      await expect(canvas).toBeVisible();
-      // The component buttons stay reachable inside it rather than flattened into an image.
-      await expect(canvas.getByRole("button", { name: /Beta admission/ }).first()).toBeVisible();
-   });
-
-   test("Escape closes the inspector and focus returns to the component that opened it", async ({ page }) => {
-      await page.goto(route);
-      const beta = page.getByRole("button", { name: /Beta admission/ }).first();
+      const beta = page.locator("#architecture-card").getByRole("button", { name: "Beta admission" });
       await beta.click();
-      await expect(page.getByText("Admits only synthetic work the gamma store can durably keep.")).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(page.getByText("Admits only synthetic work the gamma store can durably keep.")).toHaveCount(0);
+      await expect(beta).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByText("Part", { exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Beta admission" })).toBeVisible();
+      await expect(page.getByText(/Admits only synthetic work the gamma store can durably keep/)).toBeVisible();
+      await expect(page.getByText(/It connects to 2 other parts/)).toBeVisible();
+      // Selecting the same part again returns to the step.
+      await beta.click();
+      await expect(page.getByText("Step 1 of 2", { exact: true })).toBeVisible();
+   });
+
+   test("keyboard: Enter opens the part view and focus stays on the selected box after the redraw", async ({ page }) => {
+      await page.goto(route);
+      const beta = page.locator("#architecture-card").getByRole("button", { name: "Beta admission" });
+      await beta.focus();
+      await page.keyboard.press("Enter");
+      await expect(beta).toHaveAttribute("aria-pressed", "true");
       await expect(beta).toBeFocused();
    });
 
+   test("the key decisions list lights the decision's parts and shows the chosen summary", async ({ page }) => {
+      await page.goto(route);
+      const decision = page.getByRole("button", { name: "Synthetic admission control" });
+      await expect(decision).toBeVisible();
+      await decision.click();
+      await expect(decision).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByText("Key decision", { exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Synthetic admission control" })).toBeVisible();
+      await expect(page.getByText("Admit only feasible synthetic work.")).toBeVisible();
+   });
+
+   test("show all parts toggles the all view with aria-pressed", async ({ page }) => {
+      await page.goto(route);
+      const toggle = page.getByRole("button", { name: "Show all parts" });
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByRole("heading", { name: "All 3 parts" })).toBeVisible();
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-pressed", "false");
+   });
+
+   test("full screen opens a modal dialog with zoom controls and Escape returns focus", async ({ page }) => {
+      await page.goto(route);
+      const fullScreen = page.getByRole("button", { name: "Full screen" });
+      await fullScreen.click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
+      await expect(dialog.getByRole("button", { name: "Zoom in" })).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Zoom out" })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      await expect(fullScreen).toBeFocused();
+   });
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
-   test.describe(`R3 visual evidence ${colorScheme}`, () => {
+   test.describe(`flow visual evidence ${colorScheme}`, () => {
       test.use({ colorScheme, viewport: { width: 1440, height: 900 } });
 
-      test("the what-if explorer and decisions comparison render readably", async ({ page }, testInfo) => {
+      test("the part view and the decision view render readably", async ({ page }, testInfo) => {
          await page.goto(route);
-         await page.getByRole("tab", { name: "What-if" }).click();
-         await expect(page.getByText("Synthetic baseline.")).toBeVisible();
-         await page.screenshot({ path: testInfo.outputPath(`interaction-whatif-1440-${colorScheme}.png`) });
-         await page.getByRole("tab", { name: "Decisions" }).click();
+         await page.locator("#architecture-card").getByRole("button", { name: "Beta admission" }).click();
+         await expect(page.getByRole("heading", { name: "Beta admission" })).toBeVisible();
+         await page.screenshot({ path: testInfo.outputPath(`interaction-part-1440-${colorScheme}.png`) });
+         await page.getByRole("button", { name: "Synthetic admission control" }).click();
          await expect(page.getByText("Admit only feasible synthetic work.")).toBeVisible();
-         await page.screenshot({ path: testInfo.outputPath(`interaction-decisions-1440-${colorScheme}.png`) });
-      });
-
-      test("the inspector row renders readably", async ({ page }, testInfo) => {
-         await page.goto(route);
-         await page.getByRole("button", { name: /Beta admission/ }).first().click();
-         await expect(page.getByText("Admits only synthetic work the gamma store can durably keep.")).toBeVisible();
-         await page.screenshot({ path: testInfo.outputPath(`interaction-inspector-1440-${colorScheme}.png`) });
+         await page.screenshot({ path: testInfo.outputPath(`interaction-decision-1440-${colorScheme}.png`) });
       });
    });
 }
-
-test.describe("dock and pin readability corrections (design follow-up)", () => {
-   test("decision pins and parameter badges render at 11px or larger", async ({ page }) => {
-      await page.goto(route);
-      const pin = page.locator("[data-decision-pin]").first();
-      await expect(pin).toBeVisible();
-      const pinSize = await pin.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
-      expect(pinSize).toBeGreaterThanOrEqual(11);
-      const badge = page.locator("[data-parameter-badge]").first();
-      await expect(badge).toBeVisible();
-      const badgeSize = await badge.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
-      expect(badgeSize).toBeGreaterThanOrEqual(11);
-   });
-
-   test("on a 390px phone the dock is opaque and covers at most a quarter of the viewport", async ({ page }) => {
-      await page.setViewportSize({ width: 390, height: 900 });
-      await page.goto(route);
-      await page.getByRole("button", { name: "Keep diagram in view" }).click();
-      const dock = page.locator("[data-diagram-dock]");
-      await expect(dock).toBeVisible();
-      const box = await dock.boundingBox();
-      expect(box).not.toBeNull();
-      // The design ruling: the dock may not cover more than 25% of the phone viewport (was 34%).
-      expect(box!.height).toBeLessThanOrEqual(900 * 0.25);
-      const background = await dock.evaluate((el) => getComputedStyle(el).backgroundColor);
-      const alphaMatch = background.match(/rgba?\(([^)]*)\)/);
-      expect(alphaMatch).not.toBeNull();
-      const parts = alphaMatch![1].split(",");
-      const alpha = parts.length > 3 ? Number(parts[3]) : 1;
-      expect(alpha).toBe(1);
-   });
-
-   test("pointing at a decision scrolls the first lit component into the dock window at 390x844", async ({ page }) => {
-      await page.setViewportSize({ width: 390, height: 844 });
-      await page.goto(route);
-      await page.getByRole("button", { name: "Keep diagram in view" }).click();
-      const dock = page.locator("[data-diagram-dock]");
-      await expect(dock).toBeVisible();
-      await page.getByRole("tab", { name: "Decisions" }).click();
-      // Focus the first decision row exactly as a keyboard user points at it; the dock lights its components.
-      await page.locator("[id$='-tabpanel-decisions'] [tabindex]").first().focus();
-      const area = dock.locator("div.overflow-auto");
-      await expect
-         .poll(async () =>
-            area.evaluate((el) => {
-               const lit = el.querySelector("[id$='-dock-node-beta']");
-               if (!lit) return -1;
-               const window = el.getBoundingClientRect();
-               const target = lit.getBoundingClientRect();
-               return target.top >= window.top - 1 && target.top < window.bottom ? target.top - window.top : -1;
-            }),
-         )
-         .toBeGreaterThanOrEqual(0);
-   });
-
-   test("at 360x640 the lit pin is inside the dock window and the status line ends inside the dock", async ({ page }) => {
-      await page.setViewportSize({ width: 360, height: 640 });
-      await page.goto(route);
-      await page.getByRole("button", { name: "Keep diagram in view" }).click();
-      const dock = page.locator("[data-diagram-dock]");
-      await expect(dock).toBeVisible();
-      await page.getByRole("tab", { name: "Decisions" }).click();
-      await page.locator("[id$='-tabpanel-decisions'] [tabindex]").first().focus();
-      const area = dock.locator("div.overflow-auto");
-      // The pin sits above the lit component's top edge; the scroll offset leaves room so the pin is not clipped.
-      await expect
-         .poll(async () =>
-            area.evaluate((el) => {
-               const pin = el.querySelector("[id$='-dock-node-beta'] [data-decision-pin]");
-               if (!pin) return -1;
-               const window = el.getBoundingClientRect();
-               const top = pin.getBoundingClientRect().top;
-               return top >= window.top - 1 && top < window.bottom ? top - window.top : -1;
-            }),
-         )
-         .toBeGreaterThanOrEqual(0);
-      const statusBottom = await dock.locator("[role='status']").evaluate((el) => el.getBoundingClientRect().bottom);
-      const dockBottom = await dock.evaluate((el) => el.getBoundingClientRect().bottom);
-      expect(statusBottom).toBeLessThanOrEqual(dockBottom + 1);
-   });
-
-   test("on a short landscape phone the diagram stays visible inside the dock", async ({ page }) => {
-      await page.setViewportSize({ width: 568, height: 320 });
-      await page.goto(route);
-      await page.getByRole("button", { name: "Keep diagram in view" }).click();
-      const dock = page.locator("[data-diagram-dock]");
-      await expect(dock).toBeVisible();
-      // The fixed chrome alone exceeds 25% of a 320px-tall viewport; the diagram must keep a floor instead of collapsing to zero.
-      const area = dock.locator("div.overflow-auto");
-      const box = await area.boundingBox();
-      expect(box, "diagram scroll area measurable").not.toBeNull();
-      expect(box!.height).toBeGreaterThan(0);
-      await expect(area.locator("svg")).toBeVisible();
-   });
-});
