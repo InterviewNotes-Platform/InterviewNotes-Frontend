@@ -1,5 +1,6 @@
 import "server-only";
 
+
 import { timeRead } from "@/lib/perf/hotpath";
 import { createClient } from "@/lib/supabase/server";
 import { previewDelivery } from "./preview";
@@ -25,6 +26,67 @@ import type {
 
 /** How long a signed-out (or metadata) response may be cached at the edge. */
 const REVALIDATE_SECONDS = 60;
+
+/**
+ * The server-side read budget (N8). A free-tier API sleeps and takes tens of seconds to wake; a host kills the
+ * invocation at its own limit and serves its bare error page instead of the product. The budget is far below any
+ * such limit and far above a warm read, so a sleeping backend costs the visitor one shell with a retry message —
+ * never the host's page — and the retry machinery wakes it in the background.
+ */
+export const CATALOG_READ_TIMEOUT_MS = 5000;
+
+/**
+ * The last good public copy of a shareable read, in this instance's memory (N8): when a fresh read fails or
+ * times out, a copy the cache already holds is served rather than nothing. Session-carrying reads are never
+ * stored here — exactly the reads the edge cache may keep, no others. Serverless instances are ephemeral, so this
+ * is a resilience for a warm instance, never a correctness dependency.
+ *
+ * Three bounds keep the store honest. Only the reads every visitor shares are kept — the Track list, each Track
+ * outline and the unfiltered first page of items — never a filtered or cursor path, so a crafted URL cannot grow
+ * the map. Copies expire after an hour: a warm instance must not serve last week's outline. And a copy is deleted
+ * the moment the API gives an authoritative answer about access or existence (401, 402, 404, 410): a withdrawn
+ * item never comes back through this door.
+ */
+const LAST_GOOD_TTL_MS = 3_600_000;
+const LAST_GOOD_MAX_ENTRIES = 64;
+
+type LastGoodCopy = { body: unknown; storedAt: number };
+const lastGoodPublicCopy = new Map<string, LastGoodCopy>();
+
+/** Test seam. */
+export function forgetLastGoodPublicCopies(): void {
+   lastGoodPublicCopy.clear();
+}
+
+const LIST_FILTER_KEYS = ["type", "tag", "difficulty", "level", "access", "track", "module", "cursor"];
+
+/** Only the reads shared by every visitor may be copied: the Track list, a Track outline, the unfiltered first page. */
+function copyablePublicPath(path: string): boolean {
+   if (path === "/catalog/tracks") return true;
+   if (/^\/catalog\/tracks\/[^/?]+$/.test(path)) return true;
+   if (!/^\/catalog\/items(?:\?|$)/.test(path)) return false;
+   const query = path.includes("?") ? path.slice(path.indexOf("?") + 1) : "";
+   return !query.split("&").some((pair) => LIST_FILTER_KEYS.includes(pair.split("=")[0]));
+}
+
+function heldFreshCopy(path: string): unknown {
+   const held = lastGoodPublicCopy.get(path);
+   if (!held) return undefined;
+   if (Date.now() - held.storedAt > LAST_GOOD_TTL_MS) {
+      lastGoodPublicCopy.delete(path);
+      return undefined;
+   }
+   return held.body;
+}
+
+function storeCopy(path: string, body: unknown): void {
+   if (!copyablePublicPath(path)) return;
+   if (!lastGoodPublicCopy.has(path) && lastGoodPublicCopy.size >= LAST_GOOD_MAX_ENTRIES) {
+      const oldest = lastGoodPublicCopy.keys().next().value;
+      if (oldest !== undefined) lastGoodPublicCopy.delete(oldest);
+   }
+   lastGoodPublicCopy.set(path, { body, storedAt: Date.now() });
+}
 
 type Unavailable = Extract<CatalogResult<never>, { status: "unavailable" }>;
 
@@ -243,6 +305,34 @@ function isItem(value: unknown): value is CatalogItem {
    );
 }
 
+
+/**
+ * The read budget, enforced by racing the read rather than aborting it: an abort signal on the fetch
+ * itself disables the render-level deduplication that keeps a page's repeated need for the same read to
+ * one server request. The read the race abandons is never cancelled — it finishes in the background and
+ * fills the same cache it always did, exactly as a read abandoned at the render deadline does.
+ */
+function timed<T>(work: Promise<T>, deadlineAt: number): Promise<T> {
+   // Observe the work's failure even when the budget is spent before the race starts: the read finishes
+   // in the background by design, and its rejection must never go unhandled.
+   work.catch(() => {});
+   const ms = deadlineAt - Date.now();
+   if (ms <= 0) return Promise.reject(new Error("the read's budget was already spent"));
+   return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("the read exceeded its budget")), ms);
+      work.then(
+         (value) => {
+            clearTimeout(timer);
+            resolve(value);
+         },
+         (error) => {
+            clearTimeout(timer);
+            reject(error);
+         }
+      );
+   });
+}
+
 async function request<T>(
    path: string,
    isValid: (body: unknown) => body is T,
@@ -264,17 +354,31 @@ async function request<T>(
    const token = withSession ? await getAccessToken() : null;
    timer.session();
    const noStore = withSession || Boolean(token) || !delivery.shareable;
+   // The copy this read may fall back to: never for a session-carrying read, only the shared public paths.
+   const fallback = (): { status: "ok"; data: T } | null => {
+      if (noStore) return null;
+      const held = heldFreshCopy(path);
+      return held !== undefined && isValid(held) ? { status: "ok", data: held } : null;
+   };
    let response: Response | null = null;
    let status = 0;
+   const deadlineAt = Date.now() + CATALOG_READ_TIMEOUT_MS;
    try {
       try {
-         response = await fetch(`${base}${path}`, {
-            headers: { ...delivery.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-            // Signed-in, preview and session-path (item body, /related) reads are never cached: a cached 200
-            // would outlive a later 401/404/410 (F-1). Only public metadata and lists keep the 60 s cache.
-            ...(noStore ? { cache: "no-store" as const } : { next: { revalidate: REVALIDATE_SECONDS } }),
-         });
+         response = await timed(
+            fetch(`${base}${path}`, {
+               headers: { ...delivery.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+               // Signed-in, preview and session-path (item body, /related) reads are never cached: a cached
+               // 200 would outlive a later 401/404/410 (F-1). Only public metadata and lists keep the 60 s cache.
+               ...(noStore ? { cache: "no-store" as const } : { next: { revalidate: REVALIDATE_SECONDS } }),
+            }),
+            deadlineAt
+         );
       } catch (error) {
+         // A timeout lands here as a rejection like any other transport failure: the page renders its shell
+         // with a retry message, and where a last good public copy of this read exists it is served instead.
+         const held = fallback();
+         if (held) return held;
          console.error(`catalog: request to ${path} failed:`, error);
          return unavailable("transport");
       } finally {
@@ -282,25 +386,51 @@ async function request<T>(
       }
 
       status = response.status;
-      if (response.status === 401) return { status: "unauthenticated" };
-      if (response.status === 402) return { status: "unentitled" };
-      if (response.status === 404) return { status: "notFound" };
-      if (response.status === 410) return { status: "retired" };
+      // The access statuses are authoritative — and they retire the stored copy, so a withdrawn item or a
+      // lapsed entitlement never comes back through the fallback on a later failure.
+      if (response.status === 401) {
+         lastGoodPublicCopy.delete(path);
+         return { status: "unauthenticated" };
+      }
+      if (response.status === 402) {
+         lastGoodPublicCopy.delete(path);
+         return { status: "unentitled" };
+      }
+      if (response.status === 404) {
+         lastGoodPublicCopy.delete(path);
+         return { status: "notFound" };
+      }
+      if (response.status === 410) {
+         lastGoodPublicCopy.delete(path);
+         return { status: "retired" };
+      }
       if (!response.ok) {
+         // A waking backend often answers through its platform's error pages before it can serve; the last good
+         // public copy is a better answer than none. The access statuses above are authoritative and never papered over.
+         const held = fallback();
+         if (held) return held;
          console.error(`catalog: ${path} returned ${response.status}`);
          return unavailable("upstream");
       }
 
       let body: unknown;
       try {
-         body = await response.json();
-      } catch {
+         body = await timed(response.json(), deadlineAt);
+      } catch (error) {
+         // A stalled body fails here exactly like a stalled connection above — aborts included — and the last
+         // good copy answers it the same way. Only the absence of a copy earns "malformed".
+         const held = fallback();
+         if (held) return held;
+         console.error(`catalog: the body of ${path} could not be read:`, error);
          return unavailable("malformed");
       }
       if (!isValid(body)) {
+         const held = fallback();
+         if (held) return held;
          console.error(`catalog: ${path} returned an unexpected shape`);
          return unavailable("malformed");
       }
+      if (!noStore) storeCopy(path, body);
       return { status: "ok", data: body };
    } finally {
       timer.end(status);

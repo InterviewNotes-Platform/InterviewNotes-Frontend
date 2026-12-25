@@ -16,7 +16,8 @@ const READ_FREE_CHAPTER = "Read a free chapter";
 /** The role strip's single public item page (`ROLE_LIST_LIMIT`). */
 const ROLE_ITEMS_READ = "/catalog/items?limit=100";
 
-const KNOWLEDGE_HREFS = ["/knowledge?group=core-concepts", "/knowledge?group=technologies-research", "/knowledge?group=patterns", "/knowledge?group=quick-references", "/knowledge"];
+// Technologies & Research stays unlinked while the group has no published entries (SEO audit 2026-12-25); restore it here when it does.
+const KNOWLEDGE_HREFS = ["/knowledge?group=core-concepts", "/knowledge?group=patterns", "/knowledge?group=quick-references", "/knowledge"];
 
 const hero = (page: Page) => page.getByRole("region", { name: /Crack Your Next/ });
 const tracks = (page: Page) => page.getByRole("region", { name: "Choose Your Track" });
@@ -128,7 +129,7 @@ test("offers one h1, a card for every published Track in the API's order, and Kn
       await expect(card).toContainText("Explore");
    }
    const knowledgeLinks = page.locator("#knowledge").getByRole("link");
-   await expect(knowledgeLinks).toHaveCount(5);
+   await expect(knowledgeLinks).toHaveCount(4);
    expect(await knowledgeLinks.evaluateAll((links) => links.map((l) => l.getAttribute("href")))).toEqual(KNOWLEDGE_HREFS);
    // Scoped to main: the navigation chrome carries Practice on every page since spec §5.4 restored it
    // (owner direction 2026-12-25); the pin's meaning is that the homepage's own sections still present no

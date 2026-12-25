@@ -55,7 +55,7 @@ describe("ModuleSection", () => {
       view();
       // Arrival is deferred one macrotask, like every fragment follower, so the router's own writes never race it.
       await waitFor(() => expect(section()).toHaveAttribute("data-expanded"));
-      expect(scrollIntoView).toHaveBeenCalledWith({ block: "start", behavior: "instant" });
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: "start", behavior: "instant" }));
       expect(document.body).toHaveFocus();
    });
 

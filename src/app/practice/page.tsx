@@ -7,6 +7,7 @@ import { PracticeFilters } from "@/components/catalog/PracticeFilters";
 import { NoProblems, ProblemCard, ProblemCount, ProblemPager } from "@/components/catalog/ProblemResults";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { listCatalogTracks } from "@/lib/catalog/client";
+import { orTransportAfter, pageReadDeadline } from "@/lib/catalog/deadline";
 import { activeFilterCount, parsePracticeQuery, withKnownTrack } from "@/lib/catalog/practice";
 import { loadProblemIndex, loadProblems } from "@/lib/catalog/problems";
 import { problemTopics } from "@/lib/catalog/practice";
@@ -54,11 +55,14 @@ const NO_FILTERS = {
 // scan those filters allow (search): list reads only, never an item.
 export default async function PracticePage({ searchParams }: PageProps) {
    const requested = parsePracticeQuery(await searchParams);
-   const [tracks, scan] = await Promise.all([listCatalogTracks(), loadProblemIndex(NO_FILTERS)]);
+   // The two read phases are sequential — the Problem query can only be built once the Track list is known —
+   // so they share one deadline rather than each waiting a whole timeout of their own.
+   const remaining = pageReadDeadline();
+   const [tracks, scan] = await Promise.all([orTransportAfter(listCatalogTracks(), remaining()), orTransportAfter(loadProblemIndex(NO_FILTERS), remaining())]);
    // A Track the catalog does not list is dropped before any request, so it can never reach the API.
    const query = withKnownTrack(requested, tracks.status === "ok" ? tracks.data.tracks.map(({ slug }) => slug) : []);
    const filters = activeFilterCount(query);
-   const [problems, index] = await Promise.all([loadProblems(query), filters === 0 ? scan : loadProblemIndex(query)]);
+   const [problems, index] = await Promise.all([orTransportAfter(loadProblems(query), remaining()), filters === 0 ? Promise.resolve(scan) : orTransportAfter(loadProblemIndex(query), remaining())]);
    if ([tracks, scan, problems, index].some(({ status }) => status === "notFound")) notFound();
    const topics = scan.status === "ok" ? { status: "ok" as const, data: problemTopics(scan.data.items) } : scan;
    const searchable =

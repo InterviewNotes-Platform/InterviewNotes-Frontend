@@ -30,8 +30,14 @@ interface PageProps {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
    const result = await getCatalogTrack((await params).slug);
-   if (result.status !== "ok") return withPreviewRobots({});
-   return withPreviewRobots(publicPageMetadata({ title: `Curriculum map | ${result.data.title}`, description: result.data.summary, path: `/tracks/${(await params).slug}/map` }));
+   // The map is noindex in every state, because it duplicates the Track page as a navigation aid — and a thin
+   // unavailable or retired notice is even less indexable than the duplicate. Its curriculum links stay followable.
+   const robots = { index: false, follow: true };
+   if (result.status !== "ok") return withPreviewRobots({ robots });
+   return withPreviewRobots({
+      robots,
+      ...publicPageMetadata({ title: `Curriculum map | ${result.data.title}`, description: result.data.summary, path: `/tracks/${(await params).slug}/map` }),
+   });
 }
 
 function mapRows(track: CatalogTrack) {

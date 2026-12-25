@@ -89,3 +89,18 @@ describe("the app-wide not-found page", () => {
       expect(container.querySelector("[data-bottom-tabs]")).not.toBeNull();
    });
 });
+
+describe("the requested-path block across hydration", () => {
+   it("renders no path in server HTML, so the server document never prints the boundary path", async () => {
+      const { renderToString } = await import("react-dom/server");
+      const html = renderToString(<NotFound />);
+      expect(html).not.toContain("/definitely-not-a-page");
+      expect(html).not.toContain("/_not-found");
+      expect(html).not.toContain("You asked for");
+   });
+
+   it("shows the real path once mounted in the browser", () => {
+      render(<NotFound />);
+      expect(screen.getByText("/definitely-not-a-page")).toBeInTheDocument();
+   });
+});

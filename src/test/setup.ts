@@ -18,6 +18,21 @@ afterEach(async () => {
 // The completion cache is module memory for the tab; a test is its own tab.
 afterEach(forgetCompletions);
 
+// The last good public copies are module memory for the instance; a test is its own instance, or a failure test
+// would be answered by an earlier test's success. Imported lazily inside the hook: a static import here would
+// evaluate the catalog client before a test file's own module mocks are installed, and the real module would win.
+afterEach(async () => {
+   try {
+      // A file that mocks the client wholesale may not define the seam; nothing is stored there anyway.
+      const mod: unknown = await import("@/lib/catalog/client");
+      if (mod && typeof (mod as Record<string, unknown>).forgetLastGoodPublicCopies === "function") {
+         ((mod as Record<string, unknown>).forgetLastGoodPublicCopies as () => void)();
+      }
+   } catch {
+      // No seam, nothing to forget.
+   }
+});
+
 // The full suite runs many jsdom workers at once; on a loaded machine a correct render can need longer than the
 // one-second default before waitFor/findBy give up. Only the deadline moves: every assertion is unchanged.
 configure({ asyncUtilTimeout: 4000 });

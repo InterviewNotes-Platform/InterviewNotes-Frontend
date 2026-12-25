@@ -140,10 +140,10 @@ export const KNOWLEDGE = {
    label: "Knowledge",
    heading: "Build the Foundations",
    lead: "Reusable technical knowledge behind every track. Each topic stands on its own and links to the lessons that rely on it.",
-   /** The four editorial groups of the Knowledge explorer (P2 spec §2.3). */
+   /** The editorial groups of the Knowledge explorer (P2 spec §2.3). Technologies & Research is
+       omitted while the group has no published entries; restore it here when it does. */
    groups: [
       { key: "core-concepts", href: "/knowledge?group=core-concepts", title: "Core Concepts", description: "The concepts and key terms behind ML and GenAI systems, explained one at a time." },
-      { key: "technologies-research", href: "/knowledge?group=technologies-research", title: "Technologies & Research", description: "The technologies and research that real systems are built on." },
       { key: "patterns", href: "/knowledge?group=patterns", title: "Patterns", description: "Reusable design patterns you can apply across interview problems." },
       { key: "quick-references", href: "/knowledge?group=quick-references", title: "Quick References", description: "Short references to scan before an interview." },
    ],
@@ -215,7 +215,7 @@ export const FAQ = {
       },
       {
          q: "How is the content structured?",
-         a: "Each track is broken into modules and lessons that build on each other, from foundational concepts to real interview problems. Knowledge topics stand on their own and link to the lessons that rely on them.",
+         a: "Each track is broken into modules and lessons that build on each other, from foundational concepts to interview-style problems. Knowledge topics stand on their own and link to the lessons that rely on them.",
       },
       {
          q: "Can I try it for free?",

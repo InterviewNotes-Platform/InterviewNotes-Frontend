@@ -65,7 +65,7 @@ describe("structure", () => {
     it("has one h1 and a heading outline that runs hero, Tracks, Knowledge, testimonials, pricing, FAQ", () => {
         renderHome();
         const headings = within(screen.getByRole("main")).getAllByRole("heading");
-        expect(headings.map((h) => h.tagName)).toEqual([1, 2, 3, 3, 3, 2, 3, 3, 3, 3, 2, 2, 3, 2, 3, 3, 3, 3, 3, 2].map(H));
+        expect(headings.map((h) => h.tagName)).toEqual([1, 2, 3, 3, 3, 2, 3, 3, 3, 2, 2, 3, 2, 3, 3, 3, 3, 3, 2].map(H));
         expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1); // page-wide, footer included
         expect(headings.filter((h) => h.tagName === "H2").map((h) => h.textContent)).toEqual([
             TRACKS.heading,
@@ -530,14 +530,9 @@ describe("tracks", () => {
 });
 
 describe("knowledge", () => {
-    it("presents the four editorial groups, each opening the explorer on its group, and one link into the explorer", () => {
+    it("presents the editorial groups, each opening the explorer on its group, and one link into the explorer", () => {
         renderHome();
-        expect(within(knowledge()).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
-            "Core Concepts",
-            "Technologies & Research",
-            "Patterns",
-            "Quick References",
-        ]);
+        expect(within(knowledge()).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Core Concepts", "Patterns", "Quick References"]);
         const links = within(knowledge()).getAllByRole("link");
         expect(links.map((l) => l.getAttribute("href"))).toEqual([...KNOWLEDGE.groups.map((group) => group.href), "/knowledge"]);
         expect(links.at(-1)).toHaveAccessibleName(KNOWLEDGE.action.label);
@@ -556,6 +551,14 @@ describe("knowledge", () => {
         renderHome();
         expect(tracks().compareDocumentPosition(knowledge()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(KNOWLEDGE.lead).toMatch(/every track/i);
+    });
+
+    it("lays the groups out in as many columns as there are groups, so the row never leans left", () => {
+        renderHome();
+        expect(KNOWLEDGE.groups).toHaveLength(3);
+        const list = within(knowledge()).getAllByRole("list")[0];
+        expect(list).toHaveClass("md:grid-cols-3");
+        expect(list).not.toHaveClass("lg:grid-cols-4");
     });
 });
 
@@ -826,14 +829,14 @@ describe("catalog reads", () => {
         vi.stubEnv("CATALOG_PREVIEW_TOKEN", TOKEN);
         await page();
         expect(screen.getByRole("complementary", { name: "Preview" })).toBeInTheDocument();
-        expect(homeModule.generateMetadata().robots).toEqual({ index: false, follow: false });
+        expect((await homeModule.generateMetadata()).robots).toEqual({ index: false, follow: false });
     });
 
     it("carries no preview marker and no robots rule in production", async () => {
         vi.stubEnv("CATALOG_PREVIEW_TOKEN", "");
         await page();
         expect(screen.queryByRole("complementary", { name: "Preview" })).toBeNull();
-        expect(homeModule.generateMetadata().robots).toBeUndefined();
+        expect((await homeModule.generateMetadata()).robots).toBeUndefined();
     });
 
     it("is rendered per request, so a build cannot freeze an unavailable catalog into it", () => {
@@ -1050,8 +1053,8 @@ describe("public claims", () => {
 });
 
 describe("metadata", () => {
-    it("describes the product without numbers, rankings or outcome promises", () => {
-        const metadata = homeModule.generateMetadata();
+    it("describes the product without numbers, rankings or outcome promises", async () => {
+        const metadata = await homeModule.generateMetadata();
         expect(metadata.title).toEqual(expect.stringContaining("InterviewNotes"));
         expect(typeof metadata.description).toBe("string");
         expect(metadata.description).not.toMatch(/\d|guarantee|best|#1|trusted|ranked/i);

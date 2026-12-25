@@ -5,7 +5,7 @@ vi.mock("@/lib/supabase/server", () => ({
    createClient: async () => ({ auth: { getSession } }),
 }));
 
-import { getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack } from "./client";
+import { CATALOG_READ_TIMEOUT_MS, forgetLastGoodPublicCopies, getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack, listCatalogItems } from "./client";
 
 const META = {
    id: "lesson.dynamic-batching",
@@ -62,6 +62,7 @@ afterEach(() => {
    vi.restoreAllMocks();
    fetchMock.mockReset();
    getSession.mockReset();
+   forgetLastGoodPublicCopies();
 });
 
 describe("getCatalogItem success", () => {
@@ -337,11 +338,17 @@ describe("getCatalogTrack outline", () => {
       expect(result.status === "ok" && result.data.modules.map((m) => m.key)).toEqual(["m2", "m1"]);
    });
 
-   it("accepts an outline entry summary and refuses a malformed one", async () => {
+   it("accepts an outline entry summary, and a malformed one is answered by the fresh copy the success stored", async () => {
       fetchMock
          .mockResolvedValueOnce(reply(200, { ...TRACK, modules: [{ key: "m", title: "M", position: 0, items: [{ ...ENTRY, summary: "Embedded." }] }] }))
          .mockResolvedValueOnce(reply(200, { ...TRACK, modules: [{ key: "m", title: "M", position: 0, items: [{ ...ENTRY, summary: 3 }] }] }));
       expect((await getCatalogTrack("t")).status).toBe("ok");
+      // The malformed answer is upstream-broken: the stored copy is served for up to an hour rather than nothing (N8).
+      expect((await getCatalogTrack("t")).status).toBe("ok");
+   });
+
+   it("refuses a malformed outline entry when no copy is held", async () => {
+      fetchMock.mockResolvedValue(reply(200, { ...TRACK, modules: [{ key: "m", title: "M", position: 0, items: [{ ...ENTRY, summary: 3 }] }] }));
       expect(await getCatalogTrack("t")).toEqual({ status: "unavailable", cause: "malformed" });
    });
 
@@ -508,4 +515,178 @@ describe("P4 section and spine fields (S-API-8)", () => {
    ])("refuses %s", async (_name, spine) => {
       expect(await get(problem([hint], spine))).toEqual(MALFORMED);
    });
+});
+
+describe("the server read budget and the last good public copy (N8)", () => {
+   const TRACK = { id: "track.llm-platform", slug: "llm-platform", title: "Synthetic Track", summary: "Synthetic summary", modules: [] };
+
+   it("bounds every read below the host's own limit without an abort signal on the fetch, so render deduplication survives", async () => {
+      fetchMock.mockResolvedValue(reply(200, TRACK));
+      await getCatalogTrack("llm-platform");
+      // An abort signal on the fetch itself disables the deduplication that keeps a page's repeated need
+      // for the same read to one server request; the budget is enforced by racing the read instead.
+      expect(fetchMock.mock.calls[0][1].signal).toBeUndefined();
+      expect(CATALOG_READ_TIMEOUT_MS).toBeLessThan(10000);
+   });
+
+   it("a read that never answers fails as the ordinary transport failure once its budget is spent", async () => {
+      vi.useFakeTimers();
+      try {
+         fetchMock.mockImplementation(() => new Promise(() => {}));
+         const outcome = getCatalogTrack("llm-platform");
+         await vi.advanceTimersByTimeAsync(CATALOG_READ_TIMEOUT_MS + 1);
+         await expect(outcome).resolves.toEqual({ status: "unavailable", cause: "transport" });
+      } finally {
+         vi.useRealTimers();
+      }
+   });
+
+   it("a failure of a read the race already abandoned never goes unhandled", async () => {
+      vi.useFakeTimers();
+      try {
+         let rejectRead: (error: Error) => void = () => {};
+         fetchMock.mockImplementation(
+            () =>
+               new Promise((_, reject) => {
+                  rejectRead = reject;
+               })
+         );
+         const outcome = getCatalogTrack("llm-platform");
+         const assertion = expect(outcome).resolves.toEqual({ status: "unavailable", cause: "transport" });
+         await vi.advanceTimersByTimeAsync(CATALOG_READ_TIMEOUT_MS + 1);
+         await assertion;
+         // The abandoned read fails afterwards: observed by the client, so vitest sees no unhandled rejection.
+         rejectRead(new Error("the backend answered after the budget, badly"));
+         await vi.advanceTimersByTimeAsync(1);
+      } finally {
+         vi.useRealTimers();
+      }
+   });
+
+   it("a stalled body is the same failure as a stalled connection once the shared budget is spent", async () => {
+      vi.useFakeTimers();
+      try {
+         fetchMock.mockImplementation(() =>
+            Promise.resolve({
+               status: 200,
+               ok: true,
+               json: () => new Promise(() => {}),
+            } as unknown as Response)
+         );
+         const outcome = getCatalogTrack("llm-platform");
+         const assertion = expect(outcome).resolves.toEqual({ status: "unavailable", cause: "malformed" });
+         await vi.advanceTimersByTimeAsync(CATALOG_READ_TIMEOUT_MS + 1);
+         await assertion;
+      } finally {
+         vi.useRealTimers();
+      }
+   });
+
+   it("a rejected public read with nothing held is the ordinary transport failure the pages already render", async () => {
+      fetchMock.mockRejectedValue(new Error("socket hang up"));
+      expect(await getCatalogTrack("llm-platform")).toEqual({ status: "unavailable", cause: "transport" });
+   });
+
+   it("serves the last good copy of a public read when a later read fails or times out", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, TRACK));
+      expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
+      fetchMock.mockRejectedValueOnce(new Error("timeout"));
+      expect(await getCatalogTrack("llm-platform")).toEqual({ status: "ok", data: TRACK });
+   });
+
+   it("serves the last good copy when the waking backend answers through its platform's error pages", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, TRACK));
+      expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
+      for (const status of [500, 502, 503]) {
+         fetchMock.mockResolvedValueOnce(reply(status));
+         expect(await getCatalogTrack("llm-platform")).toEqual({ status: "ok", data: TRACK });
+      }
+   });
+
+   it.each([401, 402, 404, 410])("never papers over the authoritative access or publication answer %i", async (code) => {
+      fetchMock.mockResolvedValueOnce(reply(200, { ...META, access: "free" }));
+      expect((await getCatalogItemMeta("lesson", "dynamic-batching")).status).toBe("ok");
+      fetchMock.mockResolvedValueOnce(reply(code));
+      const result = await getCatalogItemMeta("lesson", "dynamic-batching");
+      expect(result.status).not.toBe("ok");
+      expect(result.status).not.toBe("unavailable");
+   });
+
+   it("never stores or serves a session-carrying read, so one person's answer is never another's", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, LESSON));
+      expect((await getCatalogItem("lesson", "dynamic-batching")).status).toBe("ok");
+      fetchMock.mockRejectedValueOnce(new Error("timeout"));
+      expect(await getCatalogItem("lesson", "dynamic-batching")).toEqual({ status: "unavailable", cause: "transport" });
+   });
+
+   it("holds no copy across the test seam's reset", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, TRACK));
+      expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
+      forgetLastGoodPublicCopies();
+      fetchMock.mockRejectedValueOnce(new Error("timeout"));
+      expect(await getCatalogTrack("llm-platform")).toEqual({ status: "unavailable", cause: "transport" });
+   });
+
+   it.each([401, 402, 404, 410])("a %i retires the stored copy, so a withdrawn item never comes back", async (code) => {
+      fetchMock.mockResolvedValueOnce(reply(200, TRACK));
+      expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
+      fetchMock.mockResolvedValueOnce(reply(code));
+      await getCatalogTrack("llm-platform");
+      fetchMock.mockRejectedValueOnce(new Error("timeout"));
+      expect(await getCatalogTrack("llm-platform")).toEqual({ status: "unavailable", cause: "transport" });
+   });
+
+   it("lets a copy age out after an hour, so a warm instance never serves last week's outline", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, TRACK));
+      expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
+      const now = Date.now();
+      vi.spyOn(Date, "now").mockReturnValue(now + 3_600_001);
+      fetchMock.mockRejectedValueOnce(new Error("timeout"));
+      expect(await getCatalogTrack("llm-platform")).toEqual({ status: "unavailable", cause: "transport" });
+      vi.restoreAllMocks();
+   });
+
+   it("serves a copy aged under an hour", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, TRACK));
+      expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
+      const now = Date.now();
+      vi.spyOn(Date, "now").mockReturnValue(now + 3_599_000);
+      fetchMock.mockRejectedValueOnce(new Error("timeout"));
+      expect(await getCatalogTrack("llm-platform")).toEqual({ status: "ok", data: TRACK });
+      vi.restoreAllMocks();
+   });
+
+   it("keeps no copy of a filtered or cursor list read, so a crafted URL cannot grow the store", async () => {
+      fetchMock.mockImplementation(async () => reply(200, { items: [], next_cursor: null }));
+      expect((await listCatalogItems({ type: "lesson", track: "t" })).status).toBe("ok");
+      expect((await listCatalogItems({ cursor: "abc" })).status).toBe("ok");
+      fetchMock.mockRejectedValue(new Error("timeout"));
+      expect(await listCatalogItems({ type: "lesson", track: "t" })).toEqual({ status: "unavailable", cause: "transport" });
+      expect(await listCatalogItems({ cursor: "abc" })).toEqual({ status: "unavailable", cause: "transport" });
+   });
+
+   it("keeps a copy of the unfiltered first page, limit or no limit", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, { items: [], next_cursor: null }));
+      expect((await listCatalogItems({ limit: 100 })).status).toBe("ok");
+      fetchMock.mockRejectedValueOnce(new Error("timeout"));
+      expect((await listCatalogItems({ limit: 100 })).status).toBe("ok");
+   });
+
+   it("answers a stalled body with the copy, exactly like a stalled connection", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, TRACK));
+      expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
+      const stalled = new Response("{}", { status: 200 });
+      Object.defineProperty(stalled, "json", { value: () => Promise.reject(new DOMException("The operation timed out.", "TimeoutError")) });
+      fetchMock.mockResolvedValueOnce(stalled);
+      expect(await getCatalogTrack("llm-platform")).toEqual({ status: "ok", data: TRACK });
+   });
+
+   it("without a copy a stalled body is malformed, as before", async () => {
+      const stalled = new Response("{}", { status: 200 });
+      Object.defineProperty(stalled, "json", { value: () => Promise.reject(new Error("aborted")) });
+      fetchMock.mockResolvedValueOnce(stalled);
+      expect(await getCatalogTrack("llm-platform")).toEqual({ status: "unavailable", cause: "malformed" });
+   });
+
+
 });
