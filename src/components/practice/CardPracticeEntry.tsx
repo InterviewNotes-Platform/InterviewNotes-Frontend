@@ -23,6 +23,8 @@ interface CardsState {
    session: PracticeSession | null;
    /** The learner's active attempts, read once for the whole list: pending until the read answers, off when practice is off. */
    resume: ResumeRead;
+   /** Sets the batched read back to pending and runs it again — the only way a failed shared read is retried. */
+   retry: () => void;
 }
 
 const CardsContext = createContext<CardsState | null>(null);
@@ -54,6 +56,7 @@ export function PracticeCardsProvider({ apiUrl, children, getAccessToken, fetch:
 function ProviderSession({ apiUrl, owner, signedOut, pending = false, getAccessToken, fetch: fetchImpl, children }: Omit<PracticeCardsProviderProps, "children"> & { owner: string | null; signedOut: boolean; pending?: boolean; children: ReactNode }) {
    const session = useBoundPractice({ apiUrl, owner, getAccessToken, fetch: fetchImpl });
    const [resume, setResume] = useState<ResumeRead>({ kind: "pending" });
+   const [reads, setReads] = useState(0);
 
    useEffect(() => {
       // While the session owner is unknown the read must not start at all: it would run once bound to nobody and again
@@ -83,9 +86,16 @@ function ProviderSession({ apiUrl, owner, signedOut, pending = false, getAccessT
       return () => {
          current = false;
       };
-   }, [session, signedOut, pending]);
+   }, [session, signedOut, pending, reads]);
 
-   return <CardsContext.Provider value={{ session: practiceEnabled() && !signedOut && !pending ? session : null, resume }}>{children}</CardsContext.Provider>;
+   // A failed batched read never hides Resume for good: retrying sets the read back to pending and runs it again,
+   // and every surface riding the provider — the rows, the card — follows the one answer.
+   const retry = () => {
+      setResume({ kind: "pending" });
+      setReads((count) => count + 1);
+   };
+
+   return <CardsContext.Provider value={{ session: practiceEnabled() && !signedOut && !pending ? session : null, resume, retry }}>{children}</CardsContext.Provider>;
 }
 
 /** The shared list-level practice state, for the sibling surfaces that ride the same batched read (the Track sidebar's rows). */

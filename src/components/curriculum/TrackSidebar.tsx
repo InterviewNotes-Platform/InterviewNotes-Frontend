@@ -12,6 +12,7 @@ import { useCompletionMark, useStepProgress } from "@/components/track/Completio
 import { ProgressBar, percentOf } from "@/components/track/ProgressBar";
 import { ModuleOpenContext } from "@/components/track/ModuleSection";
 import { SidebarPracticeAction } from "@/components/practice/SidebarPracticeAction";
+import { usePracticeCardsState } from "@/components/practice/CardPracticeEntry";
 
 const subscribe = () => () => {};
 /** False in the server HTML and while hydrating, so the filter, which needs JavaScript, is absent until it can work. */
@@ -43,6 +44,7 @@ export function TrackSidebar({
    const filtering = query.trim() !== "";
    const { groups, count } = filterOutline(outline.groups, query);
    const announcement = !filtering ? "" : count === 0 ? NO_MATCH : `${count} ${count === 1 ? "match" : "matches"}`;
+   const practice = usePracticeCardsState();
 
    return (
       <nav aria-label="Track contents" data-track={href ? trackIdentityOfHref(href)?.family : undefined} className={cn("space-y-4", className)}>
@@ -85,6 +87,16 @@ export function TrackSidebar({
             </div>
          ) : null}
          {filtering && count === 0 ? <p className="m-0 text-supporting text-muted-foreground">{NO_MATCH}</p> : null}
+         {practice?.resume.kind === "failed" ? (
+            <div className="rounded-md border border-border/60 px-3 py-2">
+               <p role="alert" className="m-0 text-supporting text-foreground">
+                  We could not check your open attempts.
+               </p>
+               <button type="button" onClick={practice.retry} className="mt-1 inline-flex min-h-11 cursor-pointer items-center text-supporting font-medium text-[var(--primary-text)] underline-offset-4 hover:underline">
+                  Retry
+               </button>
+            </div>
+         ) : null}
          <div className="space-y-1">
             {groups.map((group) => (
                <SidebarGroup key={group.key} group={group} open={filtering || group.current} touch={touch} onNavigate={onNavigate} />
@@ -154,7 +166,7 @@ function SidebarGroup({ group, open, ...row }: RowProps & { group: OutlineGroup;
 }
 
 /** One entry, led by its state: completed, being read, or neither. The slot is there from the first paint, so nothing moves. */
-function SidebarEntry({ entry, touch, onNavigate }: RowProps & { entry: OutlineEntry }) {
+function SidebarEntry({ entry, onNavigate }: RowProps & { entry: OutlineEntry }) {
    const done = useCompletionMark(entry.id) === "complete";
    const link = (
       <PendingLink

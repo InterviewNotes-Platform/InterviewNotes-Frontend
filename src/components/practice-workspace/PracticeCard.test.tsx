@@ -199,7 +199,8 @@ describe("when the card appears", () => {
       render(ui());
       expect(await screen.findByText("Your attempt is being reviewed.")).toBeInTheDocument();
       expect(screen.getByRole("link", { name: "See your attempt" })).toHaveAttribute("href", "/practice/attempts/att-review-1");
-      expect(screen.getByRole("link", { name: "Resume at stage 3" })).toHaveAttribute("href", "/practice/attempts/att-active-0");
+      // The active read answers separately from the newest-first list, so the link is awaited, not expected.
+      expect(await screen.findByRole("link", { name: "Resume at stage 3" })).toHaveAttribute("href", "/practice/attempts/att-active-0");
       expect(control()).not.toBeInTheDocument();
    });
 
@@ -246,6 +247,66 @@ describe("when the card appears", () => {
       const link = await screen.findByRole("link", { name: "See feedback" });
       expect(link).toHaveAttribute("href", "/practice/attempts/att-eval-1");
       expect(await screen.findByRole("button", { name: "Start practice" })).toBeInTheDocument();
+   });
+
+   it("keeps Start inactive until the open-attempt read answers, and offers Retry rather than Start on its failure", async () => {
+      const { ui, api } = rig();
+      // An active read that never answers inside the test: while it is in the air the start control must not take
+      // Resume's place, and the click is inert — timing cannot flake what never arrives.
+      const realFetch = api.fetch.bind(api);
+      const openActive: typeof fetch = (input, init) => {
+         if (String(input).includes("status=active")) return new Promise<Response>(() => {});
+         return realFetch(input as never, init);
+      };
+      render(ui({ fetch: openActive }));
+      expect(await screen.findByText("Checking your open attempts…")).toBeInTheDocument();
+      const start = screen.getByRole("button", { name: "Start practice" });
+      expect(start).toHaveAttribute("aria-disabled", "true");
+      fireEvent.click(start);
+      // Nothing was checked or started: the click is inert while the read is out.
+      expect(api.requests.filter((request) => request.route === "get_consent")).toHaveLength(0);
+      expect(screen.getByRole("button", { name: "Start practice" })).toHaveAttribute("aria-disabled", "true");
+   });
+
+   it("enables Start once the open-attempt read answers", async () => {
+      const { ui } = rig();
+      render(ui());
+      const start = await screen.findByRole("button", { name: "Start practice" });
+      fireEvent.click(within(card()).getByRole("radio", { name: "Senior" }));
+      await settle();
+      // A level is chosen and the read has answered, so nothing holds the control back.
+      expect(start).not.toHaveAttribute("aria-disabled", "true");
+   });
+
+   it("offers Retry and never Start when the open-attempt read fails", async () => {
+      const { ui, api } = rig();
+      const realFetch = api.fetch.bind(api);
+      const failActive: typeof fetch = async (input, init) => {
+         if (String(input).includes("status=active")) return Promise.reject(new TypeError("network"));
+         return realFetch(input as never, init);
+      };
+      render(ui({ fetch: failActive }));
+      expect(await screen.findByText("We could not check your open attempts.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+      const start = screen.getByRole("button", { name: "Start practice" });
+      expect(start).toHaveAttribute("aria-disabled", "true");
+      fireEvent.click(start);
+      expect(api.requests.filter((request) => request.route === "get_consent")).toHaveLength(0);
+   });
+
+   it("says the failed open-attempt read while the newest attempt is being reviewed, with the same Retry", async () => {
+      const { ui, api } = rig();
+      const realFetch = api.fetch.bind(api);
+      const failActive: typeof fetch = async (input, init) => {
+         if (String(input).includes("status=active")) return Promise.reject(new TypeError("network"));
+         return realFetch(input as never, init);
+      };
+      const row = { id: "att-review-1", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "evaluating", stages_done: 6, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", submitted_at: "2026-12-20T10:00:00.000Z" };
+      scriptAttempts(api, [row]);
+      render(ui({ fetch: failActive }));
+      expect(await screen.findByText("Your attempt is being reviewed.")).toBeInTheDocument();
+      expect(await screen.findByText("We could not check your open attempts.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
    });
 });
 

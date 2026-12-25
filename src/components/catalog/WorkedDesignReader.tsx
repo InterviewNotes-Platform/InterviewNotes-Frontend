@@ -21,7 +21,7 @@ import { ProblemHeader } from "@/components/catalog/ProblemHeader";
 import { ProblemPreparation } from "@/components/catalog/ProblemPreparation";
 import { AlternateTracks } from "@/components/catalog/TrackContext";
 import { PageContainer, ReadingColumn } from "@/components/layout/PageContainer";
-import { PracticeCard } from "@/components/practice-workspace/PracticeCard";
+import { ProblemPracticeCard } from "@/components/catalog/ProblemPracticeCard";
 import { ReaderControls } from "@/components/prepare/reader/ReaderControls";
 import { PremiumMark } from "@/components/catalog/EntryRow";
 import type { ItemNavigationCore } from "@/lib/catalog/navigation";
@@ -467,7 +467,7 @@ export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { ite
                {/* The rail scrolls inside itself when the card is taller than the viewport — the acknowledgement
                    notice included — so its buttons are always reachable on a short screen. */}
                <div className="lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
-                  <PracticeCard key={`practice-${item.id}`} contentId={item.id} apiUrl={prepApiUrl()} seniorities={targetedSeniorities(item)} access={item.access} />
+                  <ProblemPracticeCard key={`practice-${item.id}`} contentId={item.id} apiUrl={prepApiUrl()} seniorities={targetedSeniorities(item)} access={item.access} />
                </div>
             </aside>
             <ReadingColumn className="lg:col-start-1 lg:row-start-2">

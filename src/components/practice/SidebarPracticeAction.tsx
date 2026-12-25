@@ -39,7 +39,7 @@ export function SidebarPracticeAction({ contentId, title, href, access, onNaviga
 
    // When the click turns the action into a Read or Resume link, focus follows the change: the control the keyboard
    // user pressed is gone, and leaving focus nowhere would make them start over.
-   const becameLink = resumeId !== null || check.kind === "not-ready" || check.kind === "unavailable";
+   const becameLink = resumeId !== null || check.kind === "not-ready" || check.kind === "unavailable" || check.kind === "session-ended";
    useEffect(() => {
       if (becameLink) changed.current?.focus();
    }, [becameLink]);
@@ -147,7 +147,7 @@ export function SidebarPracticeAction({ contentId, title, href, access, onNaviga
       // An ended session is said in words, never degraded to a Read that pretends nothing happened.
       return (
          <span className="flex shrink-0 flex-col items-end">
-            <Link href={`/login?redirect=${encodeURIComponent(href)}`} prefetch={false} className={ACTION}>
+            <Link ref={changed} href={`/login?redirect=${encodeURIComponent(href)}`} prefetch={false} className={ACTION}>
                Sign in again
             </Link>
             <span className="px-2 text-xs text-muted-foreground">Your session has ended.</span>
@@ -179,11 +179,6 @@ export function SidebarPracticeAction({ contentId, title, href, access, onNaviga
          {check.kind === "failed" ? (
             <span role="alert" className="px-2 text-xs text-muted-foreground">
                The check failed.
-            </span>
-         ) : null}
-         {check.kind === "idle" && resume.kind === "failed" ? (
-            <span role="status" className="px-2 text-xs text-muted-foreground">
-               Open attempts unread.
             </span>
          ) : null}
       </span>

@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { usePracticeCardsState } from "@/components/practice/CardPracticeEntry";
 import type { SessionOwner } from "@/hooks/use-session-owner";
 import { practiceEnabled } from "@/lib/practice-flag";
 import { PRACTICE_AI_NOTICE, PRACTICE_AI_TERMS_HREF, PRACTICE_DATA_NOTICE, PRACTICE_TERMS_HREF } from "@/lib/practice-terms";
@@ -23,6 +22,13 @@ export interface PracticeCardProps {
    getAccessToken?: () => Promise<string | null>;
    fetch?: typeof fetch;
    owner?: SessionOwner;
+   /**
+    * The outline's one batched active-attempt read, when the page carries it, as plain data threaded by the caller:
+    * its answer for this Problem (or null when it found none), and whether the read is still pending or failed.
+    * Given it, the card never reads its own. Kept out of the provider's hook so this module imports nothing of the
+    * reader's world — the boundary the practice workspace keeps.
+    */
+   sharedActive?: { pending: boolean; failed: boolean; attempt: { attemptId: string; stagesDone: number; stagesTotal: number } | null; retry?: () => void };
 }
 
 const KNOWN: readonly Seniority[] = ["junior", "mid", "senior", "staff", "principal"];
@@ -134,9 +140,8 @@ function LevelList({ seniorities, chosen, onChoose, disabled }: { seniorities: r
    );
 }
 
-function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fetchImpl, owner }: Omit<PracticeCardProps, "owner"> & { owner: string }) {
+function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fetchImpl, owner, sharedActive }: Omit<PracticeCardProps, "owner"> & { owner: string }) {
    const session = useBoundPractice({ apiUrl, getAccessToken, fetch: fetchImpl, owner });
-   const shared = usePracticeCardsState();
    const [availability, setAvailability] = useState<Availability>({ kind: "checking" });
    const [checks, setChecks] = useState(0);
    const [ownRead, setOwnRead] = useState<ActiveRead>({ kind: "checking" });
@@ -196,24 +201,21 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
    // The open-attempt state derives straight from the outline's one batched active read where the page carries it;
    // only without a provider does this card read by itself — and never the 10 newest of any status, which could miss
    // an older open attempt.
-   const sharedRead: ActiveRead | null = shared
-      ? shared.resume.kind === "pending"
+   const sharedRead: ActiveRead | null = sharedActive
+      ? sharedActive.pending
          ? { kind: "checking" }
-         : shared.resume.kind === "failed"
+         : sharedActive.failed
            ? { kind: "failed" }
-           : shared.resume.kind === "off"
-             ? { kind: "ready", resume: null }
-             : (() => {
-                  const hit = shared.resume.map.get(contentId);
-                  return {
-                     kind: "ready" as const,
-                     resume: hit ? { id: hit.attemptId, stage: hit.stagesTotal > 0 ? Math.min(hit.stagesDone + 1, hit.stagesTotal) : null } : null,
-                  };
-               })()
+           : {
+                kind: "ready",
+                resume: sharedActive.attempt
+                   ? { id: sharedActive.attempt.attemptId, stage: sharedActive.attempt.stagesTotal > 0 ? Math.min(sharedActive.attempt.stagesDone + 1, sharedActive.attempt.stagesTotal) : null }
+                   : null,
+             }
       : null;
 
    useEffect(() => {
-      if (!session || availability.kind !== "ready" || shared) return;
+      if (!session || availability.kind !== "ready" || sharedActive) return;
       // No synchronous reset here: the initial state is already checking, and the retry control sets checking itself
       // before bumping the read, so this effect only ever writes asynchronously.
       let current = true;
@@ -233,7 +235,7 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
       return () => {
          current = false;
       };
-   }, [session, availability.kind, contentId, shared, checks]);
+   }, [session, availability.kind, contentId, sharedActive, checks]);
 
    // Preselect the learner's default seniority once the server's list is known, exactly as the dialog does.
    const levels = offered ?? targeted;
@@ -253,9 +255,12 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
    // Focus follows the operation: the notice replaces the start controls, so focus moves to its heading; declining
    // puts focus back on the start control, exactly where the keyboard user was before.
    const acknowledge = start.step.kind === "acknowledge" ? start.step : null;
+   // Focus moves to the notice when it appears (or its document changes) — not when busy or note updates replace
+   // the object, or pressing Accept would throw focus back to the heading mid-save.
+   const acknowledgeDocument = acknowledge?.document ?? null;
    useEffect(() => {
-      if (acknowledge) noticeHeading.current?.focus();
-   }, [acknowledge]);
+      if (acknowledgeDocument) noticeHeading.current?.focus();
+   }, [acknowledgeDocument]);
 
    if (!session) return null;
 
@@ -264,6 +269,17 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
    const chosenLevel = chosen ?? (levels.length === 1 ? levels[0] : null);
    const activeRead = sharedRead ?? ownRead;
    const resume = activeRead.kind === "ready" ? activeRead.resume : null;
+
+   // The retry follows the read's owner: the shared outline read is retried through the provider, this card's own
+   // by running its effect again. Either way the checking state shows until the new answer arrives.
+   const retryActiveRead = () => {
+      if (sharedActive?.retry) {
+         sharedActive.retry();
+         return;
+      }
+      setOwnRead({ kind: "checking" });
+      setChecks((count) => count + 1);
+   };
 
    const startControls = (
       <>
@@ -297,9 +313,9 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
             type="button"
             ref={startButton}
             className="mt-4 min-h-11 w-full"
-            aria-disabled={starting || chosenLevel === null || undefined}
+            aria-disabled={starting || chosenLevel === null || activeRead.kind !== "ready" || undefined}
             onClick={() => {
-               if (starting || chosenLevel === null) return;
+               if (starting || chosenLevel === null || activeRead.kind !== "ready") return;
                void start.begin(chosenLevel, mode);
             }}
          >
@@ -419,10 +435,29 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
       );
    }
 
+   // The open-attempt read's failure or slowness is said in words wherever the card stands — a review in progress
+   // changes what the newest attempt means, never hides what became of Resume.
+   const activeReadNote = (
+      <>
+         {activeRead.kind === "failed" ? (
+            <div className="mt-3">
+               <p role="alert" className="m-0 text-supporting text-foreground">
+                  We could not check your open attempts.
+               </p>
+               <Button type="button" variant="outline" className="mt-2 min-h-11" onClick={retryActiveRead}>
+                  Retry
+               </Button>
+            </div>
+         ) : null}
+         {activeRead.kind === "checking" ? <CardNote role="status">Checking your open attempts…</CardNote> : null}
+      </>
+   );
+
    if (underReview) {
       return (
          <CardShell>
             <CardNote>Your attempt is being reviewed.</CardNote>
+            {activeReadNote}
             <div className="mt-3 grid gap-2">
                <Button asChild variant="outline" className="min-h-11">
                   <Link href={`/practice/attempts/${encodeURIComponent(underReview)}`} prefetch={false}>
@@ -443,25 +478,7 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
 
    return (
       <CardShell>
-         {activeRead.kind === "failed" ? (
-            <div className="mt-3">
-               <p role="alert" className="m-0 text-supporting text-foreground">
-                  We could not check your open attempts.
-               </p>
-               <Button
-                  type="button"
-                  variant="outline"
-                  className="mt-2 min-h-11"
-                  onClick={() => {
-                     setOwnRead({ kind: "checking" });
-                     setChecks((count) => count + 1);
-                  }}
-               >
-                  Retry
-               </Button>
-            </div>
-         ) : null}
-         {activeRead.kind === "checking" ? <CardNote role="status">Checking your open attempts…</CardNote> : null}
+         {activeReadNote}
          {resume ? (
             <Button asChild className="mt-3 min-h-11 w-full">
                <Link href={`/practice/attempts/${encodeURIComponent(resume.id)}`} prefetch={false}>
