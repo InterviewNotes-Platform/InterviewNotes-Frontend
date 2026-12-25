@@ -552,6 +552,14 @@ describe("knowledge", () => {
         expect(tracks().compareDocumentPosition(knowledge()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(KNOWLEDGE.lead).toMatch(/every track/i);
     });
+
+    it("lays the groups out in as many columns as there are groups, so the row never leans left", () => {
+        renderHome();
+        expect(KNOWLEDGE.groups).toHaveLength(3);
+        const list = within(knowledge()).getAllByRole("list")[0];
+        expect(list).toHaveClass("lg:grid-cols-3");
+        expect(list).not.toHaveClass("lg:grid-cols-4");
+    });
 });
 
 describe("testimonials", () => {
