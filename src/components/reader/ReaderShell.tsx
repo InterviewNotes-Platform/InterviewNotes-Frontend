@@ -174,7 +174,7 @@ export function ReaderShell({ itemState, ...props }: ReaderShellProps) {
 }
 
 function Shell({ access, surface, outline, expandWide = false, tools, modeControl = true, columns = false, contents, prefs: served = DEFAULT_READER_PREFS, children }: Omit<ReaderShellProps, "itemState">) {
-   const orientation = readerOrientation(access, outline);
+   const orientation = readerOrientation(outline);
    const track = orientation.outline;
    const [prefs, setPrefs] = useState(() => initialReaderPrefs(served));
    const { mode, chosenSize } = prefs;

@@ -8,6 +8,13 @@ const { getCatalogItem, getCatalogItemMeta, getCatalogRelated, listCatalogTracks
    getCatalogRelated: vi.fn(),
 }));
 vi.mock("@/lib/catalog/client", () => ({ getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack: vi.fn(), listCatalogTracks }));
+
+const { orientationPlacements, orientationOutline } = vi.hoisted(() => ({ orientationPlacements: vi.fn(), orientationOutline: vi.fn() }));
+vi.mock("@/lib/catalog/orientation", async (importOriginal) => {
+   const original = await importOriginal<typeof import("@/lib/catalog/orientation")>();
+   // The home rule stays real (it is pure); the reads are the page's to arrange.
+   return { ...original, orientationPlacements, orientationOutline, ORIENTATION_WAIT_MS: 5 };
+});
 vi.mock("next/navigation", () => ({
    notFound: () => {
       throw new Error("NEXT_NOT_FOUND");
@@ -107,11 +114,93 @@ describe("CatalogItemPage states", () => {
 
    it("keeps a locked page teaser to public metadata only", async () => {
       getCatalogItem.mockResolvedValue({ status: "unentitled" });
+      orientationPlacements.mockResolvedValue(null);
       await show("lesson", "dynamic-batching");
       expect(getCatalogItemMeta).toHaveBeenCalledWith("lesson", "dynamic-batching");
-      // No Track bar on a locked page, so the Track list is not even read (S-LSN-18).
-      expect(listCatalogTracks).not.toHaveBeenCalled();
+      // No Track bar on a locked page; the orientation lookup is its own read, and it found no placement here.
+      expect(orientationPlacements).toHaveBeenCalledWith("lesson.dynamic-batching");
       expect(screen.queryByRole("navigation", { name: "Tracks" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).not.toBeInTheDocument();
+   });
+
+   it("a locked Lesson in one Track carries the public orientation: sidebar titles, breadcrumb, titled Previous and Next", async () => {
+      getCatalogItem.mockResolvedValue({ status: "unentitled" });
+      orientationPlacements.mockResolvedValue([{ track: "systems", module: "m1", position: 1, primary: false }]);
+      orientationOutline.mockResolvedValue({
+         id: "track.systems",
+         slug: "systems",
+         title: "Public Track Title",
+         summary: "Synthetic track",
+         modules: [
+            {
+               key: "m1",
+               title: "Public Module Title",
+               position: 1,
+               items: [
+                  { id: "lesson.before", type: "lesson", slug: "before", title: "The Lesson Before", access: "free", primary: false },
+                  { id: "lesson.dynamic-batching", type: "lesson", slug: "dynamic-batching", title: "Synthetic Lesson", access: "premium", primary: false },
+                  { id: "lesson.after", type: "lesson", slug: "after", title: "The Lesson After", access: "free", primary: false },
+               ],
+            },
+         ],
+      });
+      await show("lesson", "dynamic-batching");
+      // The breadcrumb for the Track and Module, as a readable Lesson presents it.
+      const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
+      expect(crumbs).toHaveTextContent("Public Track Title");
+      expect(crumbs).toHaveTextContent("Public Module Title");
+      // Previous and Next, titled, across the public sequence.
+      expect(screen.getByRole("link", { name: /Previous lesson: The Lesson Before/ })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: /Next lesson: The Lesson After/ })).toBeInTheDocument();
+      // The sidebar lists the outline's titles with the locked Lesson the current entry.
+      expect(screen.getAllByText("The Lesson Before").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("The Lesson After").length).toBeGreaterThan(0);
+   });
+
+   it("no withheld text reaches a locked page's markup: no body sentinel, no neighbour summaries, no learner state", async () => {
+      getCatalogItem.mockResolvedValue({ status: "unentitled" });
+      orientationPlacements.mockResolvedValue([{ track: "systems", module: "m1", position: 0, primary: false }]);
+      orientationOutline.mockResolvedValue({
+         id: "track.systems",
+         slug: "systems",
+         title: "Public Track Title",
+         summary: "Synthetic track",
+         modules: [
+            {
+               key: "m1",
+               title: "Public Module Title",
+               position: 1,
+               items: [
+                  { id: "lesson.dynamic-batching", type: "lesson", slug: "dynamic-batching", title: "Synthetic Lesson", access: "premium", primary: false },
+                  { id: "lesson.after", type: "lesson", slug: "after", title: "The Lesson After", summary: "NEIGHBOUR-SUMMARY-SENTINEL", access: "free", primary: false },
+               ],
+            },
+         ],
+      });
+      const { container } = render(await CatalogItemPage({ type: "lesson", slug: "dynamic-batching" }));
+      const html = container.innerHTML;
+      expect(html).not.toContain("Synthetic premium prose.");
+      expect(html).not.toContain("NEIGHBOUR-SUMMARY-SENTINEL");
+      expect(html).not.toContain("sections_withheld");
+      // No completion or learner state, and no reading controls.
+      expect(screen.queryByRole("radiogroup", { name: "Reading mode" })).not.toBeInTheDocument();
+      expect(screen.queryByText(/completed|bookmark/i)).not.toBeInTheDocument();
+   });
+
+   it.each(["problem", "knowledge"] as const)("a locked %s never starts the orientation lookup, which is Lessons only", async (type) => {
+      getCatalogItem.mockResolvedValue({ status: "unentitled" });
+      orientationPlacements.mockResolvedValue(null);
+      await show(type, "dynamic-batching");
+      expect(orientationPlacements).not.toHaveBeenCalled();
+   });
+
+   it("a locked Lesson in no Track, or a failed lookup, is the access notice alone", async () => {
+      getCatalogItem.mockResolvedValue({ status: "unentitled" });
+      orientationPlacements.mockResolvedValue(null);
+      await show("lesson", "dynamic-batching");
+      expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /Next lesson:/ })).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toBeInTheDocument();
    });
 
    it("shows the not-found page for an unknown item", async () => {

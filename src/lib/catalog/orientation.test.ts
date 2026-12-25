@@ -1,0 +1,131 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// next/cache's unstable_cache, mocked to the documented contract the module relies on: resolutions are cached and
+// shared, rejections are never cached. What these tests pin is that the module itself never catches a partial build
+// into a cached success — the all-or-nothing property is the module's own.
+const cacheStore = new Map<string, Promise<unknown>>();
+vi.mock("next/cache", () => ({
+   unstable_cache: (fn: (...args: unknown[]) => unknown, keyParts: string[]) => {
+      const key = keyParts.join("|");
+      return (...args: unknown[]) => {
+         const existing = cacheStore.get(key);
+         if (existing) return existing;
+         const pending = Promise.resolve().then(() => fn(...args));
+         cacheStore.set(key, pending);
+         pending.catch(() => cacheStore.delete(key));
+         return pending;
+      };
+   },
+}));
+
+const listTracks = vi.fn();
+const getTrack = vi.fn();
+vi.mock("./client", () => ({
+   listCatalogTracks: (...args: unknown[]) => listTracks(...args),
+   getCatalogTrack: (...args: unknown[]) => getTrack(...args),
+}));
+
+import { orientationHome, orientationLookup, orientationPlacements } from "./orientation";
+
+function track(slug: string, items: { id: string; primary?: boolean }[], moduleKey = "m1") {
+   return {
+      id: `track.${slug}`,
+      slug,
+      title: `Track ${slug}`,
+      summary: "Synthetic track",
+      modules: [
+         {
+            key: moduleKey,
+            title: "Module",
+            position: 1,
+            items: items.map(({ id, primary }) => ({
+               id,
+               type: "lesson",
+               slug: id.replace("lesson.", ""),
+               title: `Title of ${id}`,
+               access: "free",
+               primary: primary ?? false,
+            })),
+         },
+      ],
+   };
+}
+
+function reply(data: unknown) {
+   return { status: "ok" as const, data };
+}
+
+beforeEach(() => {
+   cacheStore.clear();
+   listTracks.mockReset();
+   getTrack.mockReset();
+   vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+describe("orientation lookup (S-LSN-18, F-1 revised)", () => {
+   it("a partial build is never cached: a failed outline read means the next call builds again", async () => {
+      listTracks.mockResolvedValue(reply({ tracks: [{ slug: "alpha" }, { slug: "beta" }] }));
+      getTrack.mockImplementation(async (slug: string) => (slug === "alpha" ? reply(track("alpha", [{ id: "lesson.one" }])) : { status: "unavailable", reason: "upstream" }));
+      await expect(orientationLookup()).rejects.toThrow();
+      const firstReads = getTrack.mock.calls.length;
+      expect(firstReads).toBeGreaterThan(0);
+      // The second build runs the reads again: nothing of the partial answer was kept.
+      getTrack.mockImplementation(async () => reply(track("alpha", [{ id: "lesson.one" }])));
+      listTracks.mockResolvedValue(reply({ tracks: [{ slug: "alpha" }] }));
+      const lookup = await orientationLookup();
+      expect(lookup.get("lesson.one")).toHaveLength(1);
+      expect(getTrack.mock.calls.length).toBeGreaterThan(firstReads);
+   });
+
+   it("a render waiting past the cutoff gets null, and the finished build still fills the cache for the next one", async () => {
+      listTracks.mockResolvedValue(reply({ tracks: [{ slug: "alpha" }] }));
+      let release: (value: unknown) => void = () => {};
+      getTrack.mockImplementation(
+         () =>
+            new Promise((resolve) => {
+               release = resolve;
+            })
+      );
+      const slow = await orientationPlacements("lesson.one", 30);
+      expect(slow).toBeNull();
+      release(reply(track("alpha", [{ id: "lesson.one" }])));
+      await orientationLookup();
+      const after = await orientationPlacements("lesson.one", 30);
+      expect(after).toHaveLength(1);
+      expect(after?.[0]?.track).toBe("alpha");
+   });
+
+   it("a Lesson in several Tracks follows the home rule: one primary wins, anything else is no home", async () => {
+      listTracks.mockResolvedValue(reply({ tracks: [{ slug: "alpha" }, { slug: "beta" }] }));
+      getTrack.mockImplementation(async (slug: string) =>
+         reply(
+            slug === "alpha"
+               ? track("alpha", [{ id: "lesson.shared", primary: true }])
+               : track("beta", [{ id: "lesson.shared" }])
+         )
+      );
+      const placements = await orientationPlacements("lesson.shared", 200);
+      expect(placements).toHaveLength(2);
+      expect(orientationHome(placements!)?.track).toBe("alpha");
+   });
+
+   it("two primaries or several unmarked placements determine no home; a lone unmarked one is home (F-2)", async () => {
+      const two = [
+         { track: "alpha", module: "m1", position: 0, primary: true },
+         { track: "beta", module: "m1", position: 0, primary: true },
+      ];
+      expect(orientationHome(two)).toBeNull();
+      const several = [
+         { track: "alpha", module: "m1", position: 0, primary: false },
+         { track: "beta", module: "m1", position: 0, primary: false },
+      ];
+      expect(orientationHome(several)).toBeNull();
+      const lone = [{ track: "alpha", module: "m1", position: 0, primary: false }];
+      expect(orientationHome(lone)?.track).toBe("alpha");
+   });
+
+   it("a failed lookup answers null to the page, never an error it could retry from", async () => {
+      listTracks.mockResolvedValue({ status: "unavailable", reason: "upstream" });
+      expect(await orientationPlacements("lesson.anything", 50)).toBeNull();
+   });
+});
