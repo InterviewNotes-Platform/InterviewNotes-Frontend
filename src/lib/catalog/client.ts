@@ -1,6 +1,5 @@
 import "server-only";
 
-import { cache } from "react";
 
 import { timeRead } from "@/lib/perf/hotpath";
 import { createClient } from "@/lib/supabase/server";
@@ -35,31 +34,6 @@ const REVALIDATE_SECONDS = 60;
  * never the host's page — and the retry machinery wakes it in the background.
  */
 export const CATALOG_READ_TIMEOUT_MS = 5000;
-
-/**
- * One render's reads share this budget (N8). Reads add up: a page that reads one resource after another could
- * otherwise multiply the per-read timeout past the host's invocation limit. The budget is kept in a render-pass
- * clock so concurrent visitors never share it: React `cache` memoizes within a single render pass, and a read
- * outside any render (a route handler) measures from its own first call.
- */
-export const CATALOG_RENDER_READ_BUDGET_MS = 8000;
-
-/**
- * The clock one render pass shares. React `cache` memoizes within a single render pass, so concurrent visitors
- * never share a deadline; outside a render pass (a route handler, a test) each call starts fresh, which is the
- * conservative direction. The clock starts at the pass's first catalog read.
- */
-const renderClock = cache(() => Date.now());
-
-/** What a read may still wait, given when its render pass started: the per-read cap, or what the budget leaves. */
-export function remainingReadBudgetMs(renderStartedAt: number, now: number): number {
-   return Math.max(0, Math.min(CATALOG_READ_TIMEOUT_MS, CATALOG_RENDER_READ_BUDGET_MS - (now - renderStartedAt)));
-}
-
-/** What remains of this render's read budget, capped by the per-read timeout; zero means no more waiting. */
-function renderReadTimeoutMs(): number {
-   return remainingReadBudgetMs(renderClock(), Date.now());
-}
 
 /**
  * The last good public copy of a shareable read, in this instance's memory (N8): when a fresh read fails or
@@ -361,17 +335,10 @@ async function request<T>(
    let response: Response | null = null;
    let status = 0;
    try {
-      const budget = renderReadTimeoutMs();
       try {
-         if (budget <= 0) {
-            // This render has already waited its whole budget on earlier reads: no further waiting, the copy or the shell.
-            const held = fallback();
-            if (held) return held;
-            return unavailable("transport");
-         }
          response = await fetch(`${base}${path}`, {
             headers: { ...delivery.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-            signal: AbortSignal.timeout(budget),
+            signal: AbortSignal.timeout(CATALOG_READ_TIMEOUT_MS),
             // Signed-in, preview and session-path (item body, /related) reads are never cached: a cached 200
             // would outlive a later 401/404/410 (F-1). Only public metadata and lists keep the 60 s cache.
             ...(noStore ? { cache: "no-store" as const } : { next: { revalidate: REVALIDATE_SECONDS } }),

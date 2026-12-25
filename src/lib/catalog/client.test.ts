@@ -5,7 +5,7 @@ vi.mock("@/lib/supabase/server", () => ({
    createClient: async () => ({ auth: { getSession } }),
 }));
 
-import { CATALOG_READ_TIMEOUT_MS, CATALOG_RENDER_READ_BUDGET_MS, forgetLastGoodPublicCopies, remainingReadBudgetMs, getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack, listCatalogItems } from "./client";
+import { CATALOG_READ_TIMEOUT_MS, forgetLastGoodPublicCopies, getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack, listCatalogItems } from "./client";
 
 const META = {
    id: "lesson.dynamic-batching",
@@ -635,17 +635,5 @@ describe("the server read budget and the last good public copy (N8)", () => {
       expect(await getCatalogTrack("llm-platform")).toEqual({ status: "unavailable", cause: "malformed" });
    });
 
-   it("gives one render one shared deadline: a later read may wait only what earlier reads left behind", () => {
-      const started = 100_000;
-      // A fresh read may wait the per-read cap, never more.
-      expect(remainingReadBudgetMs(started, started)).toBe(CATALOG_READ_TIMEOUT_MS);
-      // Four seconds of waiting consumed: four remain of the eight-second render budget.
-      expect(remainingReadBudgetMs(started, started + 4000)).toBe(4000);
-      // The budget spent: nothing remains, and the read is not even attempted.
-      expect(remainingReadBudgetMs(started, started + 8000)).toBe(0);
-      expect(remainingReadBudgetMs(started, started + 30_000)).toBe(0);
-      // The budget is below the host's own limit, and the per-read cap never exceeds it.
-      expect(CATALOG_RENDER_READ_BUDGET_MS).toBeLessThan(10000);
-      expect(CATALOG_READ_TIMEOUT_MS).toBeLessThanOrEqual(CATALOG_RENDER_READ_BUDGET_MS);
-   });
+
 });

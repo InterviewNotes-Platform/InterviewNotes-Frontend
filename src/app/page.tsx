@@ -24,23 +24,9 @@ import { HOME_METADATA } from "./home-copy";
 // The two public metadata reads happen per request: a build must not freeze "unavailable", and a preview's answer is never shared.
 export const dynamic = "force-dynamic";
 
-export async function generateMetadata(): Promise<Metadata> {
+export function generateMetadata(): Metadata {
    const { title, description } = HOME_METADATA;
-   const metadata = withPreviewRobots(publicPageMetadata({ title: title as string, description: description!, path: "/" }));
-   // A crawler is given the whole page (below), so when the reads behind it cannot be answered at all — no copy,
-   // no cache — what it would index is the shell. Next gives a page render no way to answer 503, so the degraded
-   // render carries noindex instead: the partial answer is never indexed, and the crawler returns for the whole
-   // one. The reads are the page's own, deduplicated within the render, so this costs no further traffic. Only
-   // bots pay the wait; a browser's metadata is unchanged.
-   // A preview is already noindex,nofollow for every visitor; nothing here may weaken that.
-   if (metadata.robots) return metadata;
-   const requestHeaders = await headers();
-   const agent = userAgent({ headers: requestHeaders });
-   if (!wantsWholePage(requestHeaders.get("user-agent"), agent.isBot, requestHeaders.get("sec-fetch-mode"))) return metadata;
-   // The tracks are the page's primary content; the free-chapter read only costs its own link, never the index entry.
-   const tracksRead = await listCatalogTracks();
-   if (tracksRead.status === "ok") return metadata;
-   return { ...metadata, robots: { index: false, follow: true } };
+   return withPreviewRobots(publicPageMetadata({ title: title as string, description: description!, path: "/" }));
 }
 
 /**
