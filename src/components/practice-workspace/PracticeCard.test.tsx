@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakePracticeApi, failure } from "@/lib/practice-workspace/fakeApi";
 import { FAKE_PROBLEMS, installFakeAttempts } from "@/lib/practice-workspace/fakeAttempts";
@@ -119,7 +119,8 @@ describe("when the card appears", () => {
       expect(api.requests.map((request) => request.route)).toEqual(["capability"]);
       fireEvent.click(screen.getByRole("button", { name: "Retry" }));
       expect(await screen.findByRole("button", { name: "Start practice" })).toBeInTheDocument();
-      expect(api.requests.map((request) => request.route)).toEqual(["capability", "capability", "list_attempts", "list_attempts", "get_preference"]);
+      // The reads settle after the button appears — assert the recovery's full shape once they have.
+      await waitFor(() => expect(api.requests.map((request) => request.route)).toEqual(["capability", "capability", "list_attempts", "list_attempts", "get_preference"]));
    });
 
    it.each([
