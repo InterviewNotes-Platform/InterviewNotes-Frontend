@@ -20,13 +20,14 @@ const OTHER = "problem.incident-handoff-summary";
 const ALPHA = "Practise LLM attribute extraction";
 const BETA = "Practise Incident handoff";
 
-function rig(options: { signedOut?: boolean; enabled?: boolean; fetch?: typeof fetch } = {}) {
+function rig(options: { signedOut?: boolean; enabled?: boolean; fetch?: typeof fetch; wrapFetch?: (base: typeof fetch) => typeof fetch } = {}) {
    const api = createFakePracticeApi({ enabled: options.enabled ?? true });
    installFakeAttempts(api, { consent: { requiredVersion: PRACTICE_TERMS_VERSION, accepted: true } });
    const token = api.signIn("ada");
    const owner = options.signedOut ? null : "ada";
+   const fetchImpl = options.fetch ?? (options.wrapFetch ? options.wrapFetch(api.fetch) : api.fetch);
    const ui = (
-      <PracticeCardsProvider apiUrl={API} owner={owner} getAccessToken={async () => (options.signedOut ? null : token)} fetch={options.fetch ?? api.fetch}>
+      <PracticeCardsProvider apiUrl={API} owner={owner} getAccessToken={async () => (options.signedOut ? null : token)} fetch={fetchImpl}>
          <CardPracticeEntry contentId={CONTENT} title="LLM attribute extraction" />
          <CardPracticeEntry contentId={OTHER} title="Incident handoff" />
       </PracticeCardsProvider>
@@ -144,12 +145,14 @@ describe("CardPracticeEntry", () => {
    });
 
    it("announces the check to screen readers while it runs", async () => {
-      const { ui, api } = rig();
-      api.script("capability", () => new Promise(() => {}));
+      const { ui } = rig({
+         wrapFetch: (base) => (input, init) => (String(input).includes("/capability") ? new Promise<Response>(() => {}) : base(input, init)),
+      });
       render(ui);
       await settle();
       fireEvent.click(screen.getAllByRole("button", { name: ALPHA })[0]);
-      expect(await screen.findByRole("status")).toHaveTextContent("Checking whether you can practise this Problem");
+      const announcement = await screen.findByText("Checking whether you can practise this Problem…");
+      expect(announcement.closest("[role=status]")).not.toBeNull();
    });
 
    it("says in place when the Problem is not released for practice, as a live status with the button kept for focus", async () => {
