@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakePracticeApi, failure } from "@/lib/practice-workspace/fakeApi";
-import { installFakeAttempts } from "@/lib/practice-workspace/fakeAttempts";
+import { FAKE_PROBLEMS, installFakeAttempts } from "@/lib/practice-workspace/fakeAttempts";
 import { PRACTICE_DATA_NOTICE, PRACTICE_TERMS_HREF, PRACTICE_TERMS_VERSION } from "@/lib/practice-terms";
 
 const push = vi.hoisted(() => vi.fn());
@@ -20,9 +20,11 @@ const SENIORITIES = ["senior", "staff"];
 // The version the server requires must be the one whose text this build shows (P9-T17).
 const TERMS = PRACTICE_TERMS_VERSION;
 
-function rig(options: { consent?: { requiredVersion: string | null; accepted?: boolean } } = {}) {
+function rig(options: { consent?: { requiredVersion: string | null; accepted?: boolean }; problemSeniorities?: typeof FAKE_PROBLEMS[string]["seniorities"] } = {}) {
    const api = createFakePracticeApi();
-   const store = installFakeAttempts(api, { consent: options.consent ?? { requiredVersion: TERMS, accepted: false } });
+   // As in production, the seniorities the service offers for the Problem are the same ones the reader derived.
+   const problems = options.problemSeniorities ? { ...FAKE_PROBLEMS, [CONTENT]: { ...FAKE_PROBLEMS[CONTENT], seniorities: options.problemSeniorities } } : undefined;
+   const store = installFakeAttempts(api, { problems, consent: options.consent ?? { requiredVersion: TERMS, accepted: false } });
    const token = api.signIn("ada");
    const ui = (props: Partial<ComponentProps<typeof PracticeEntry>> = {}) => (
       <PracticeEntry contentId={CONTENT} apiUrl={API} seniorities={SENIORITIES} owner="ada" getAccessToken={async () => token} fetch={api.fetch} {...props} />
@@ -294,7 +296,7 @@ describe("choosing a seniority", () => {
    });
 
    it("preselects the only targeted seniority", async () => {
-      const { ui } = rig();
+      const { ui } = rig({ problemSeniorities: ["staff"] });
       render(ui({ seniorities: ["staff"] }));
       fireEvent.click(await screen.findByRole("button", { name: "Practise this Problem" }));
       expect(within(dialog()).getByRole("radio", { name: "Staff" })).toBeChecked();
