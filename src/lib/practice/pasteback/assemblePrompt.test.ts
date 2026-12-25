@@ -135,6 +135,66 @@ describe("assembleCopyPrompt", () => {
       expect(result.prompt.indexOf("Diagram edges")).toBeLessThan(result.prompt.indexOf("Diagram boundaries"));
    });
 
+   it("v3: lists under each boundary the nodes inside it, named exactly as in Diagram nodes", () => {
+      const result = assembleCopyPrompt({
+         ...base,
+         diagramNodes: [
+            { id: "n2", type: "service", label: "Writer", boundary: "b1" },
+            { id: "n1", type: "database", label: "Store", boundary: "b1" },
+            { id: "n3", type: "client", label: "Reader" },
+         ],
+         diagramBoundaries: [
+            { id: "b1", type: "trust_boundary", label: "Edge of our network" },
+            { id: "b2", type: "region", label: "Empty region" },
+         ],
+      });
+      if (result.kind !== "ok") throw new Error("expected ok");
+      const section = result.prompt.split("Diagram boundaries\n")[1];
+      // Nodes sorted by stable element ID inside the boundary, one "- name" line each.
+      expect(section).toContain("trust_boundary: Edge of our network\nContains:\n- Store\n- Writer");
+      // A boundary holding no node says [none].
+      expect(section).toContain("region: Empty region\nContains:\n[none]");
+      // A node in no boundary appears in no Contains list.
+      expect(section).not.toContain("- Reader");
+   });
+
+   it("v3: a boundary without a label next to one with a label, as the whole section text", () => {
+      const result = assembleCopyPrompt({
+         ...base,
+         diagramNodes: [
+            { id: "n1", type: "service", label: "Writer", boundary: "b1" },
+            { id: "n2", type: "database", label: "Store", boundary: "b2" },
+         ],
+         diagramBoundaries: [
+            { id: "b1", type: "trust_boundary" },
+            { id: "b2", type: "region", label: "Our network" },
+         ],
+      });
+      if (result.kind !== "ok") throw new Error("expected ok");
+      const section = result.prompt.split("Diagram boundaries\n")[1].split("\n[/INTERVIEWNOTES_SYSTEM_DESIGN_PROMPT_V1]")[0];
+      // The whole section, entry after entry: the unlabeled boundary falls back to its stable id, and exactly
+      // one blank line separates the entries — neither zero nor two.
+      expect(section).toBe(
+         "trust_boundary: b1\nContains:\n- Writer" +
+            "\n\n" +
+            "region: Our network\nContains:\n- Store"
+      );
+   });
+
+   it("v3: a duplicated label inside a boundary carries the same id suffix as in Diagram nodes", () => {
+      const result = assembleCopyPrompt({
+         ...base,
+         diagramNodes: [
+            { id: "n1", type: "service", label: "Store", boundary: "b1" },
+            { id: "n2", type: "database", label: "Store" },
+         ],
+         diagramBoundaries: [{ id: "b1", type: "trust_boundary" }],
+      });
+      if (result.kind !== "ok") throw new Error("expected ok");
+      const section = result.prompt.split("Diagram boundaries\n")[1];
+      expect(section).toContain("Contains:\n- Store (n1)");
+   });
+
    it("carries the v2 instruction text verbatim, including the summary key and the stage-tag rule", () => {
       const result = assembleCopyPrompt(base);
       if (result.kind !== "ok") throw new Error("expected ok");

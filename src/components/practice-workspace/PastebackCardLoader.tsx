@@ -64,7 +64,7 @@ function flattenBlocks(blocks: (PromptMarkdownBlock | PromptCalloutBlock)[]): st
 }
 
 interface GraphSnapshot {
-   nodes: { id: string; type: string; subtype?: string | null; label?: string; explanation?: string }[];
+   nodes: { id: string; type: string; subtype?: string | null; label?: string; explanation?: string; boundary?: string | null }[];
    edges: { id: string; from: string; to: string; kind?: string; label?: string; explanation?: string }[];
    boundaries: { id: string; type: string; label?: string }[];
 }
@@ -175,7 +175,7 @@ export function PastebackCardLoader({ detail, onGoToStage }: { detail: AttemptDe
          if (!current || session.signal.aborted) return;
          if (result.status === "ok") {
             setGraph({
-               nodes: result.data.graph.nodes.map((node) => ({ id: node.id, type: node.type, subtype: node.subtype, label: node.label, explanation: node.explanation })),
+               nodes: result.data.graph.nodes.map((node) => ({ id: node.id, type: node.type, subtype: node.subtype, label: node.label, explanation: node.explanation, boundary: node.boundary })),
                edges: result.data.graph.edges.map((edge) => ({ id: edge.id, from: edge.from, to: edge.to, kind: edge.kind, label: edge.tag, explanation: edge.explanation })),
                boundaries: result.data.graph.boundaries.map((boundary) => ({ id: boundary.id, type: boundary.type, label: boundary.label })),
             });

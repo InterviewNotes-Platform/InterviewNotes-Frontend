@@ -281,7 +281,7 @@ describe("PastebackShowcase", () => {
       expect(summary?.textContent).toBe("A solid answer overall with sizing gaps.");
    });
 
-   it("a strict paste with a summary shows it before the counts and saves the copy-prompt v2 version", async () => {
+   it("a strict paste with a summary shows it before the counts and saves the copy-prompt v3 version", async () => {
       const withSummary = STRICT_REPLY.replace(
          '"strengths":["clear decomposition"]',
          '"summary":"A solid answer overall.","strengths":["clear decomposition"]'
@@ -294,7 +294,7 @@ describe("PastebackShowcase", () => {
       });
       expect(document.querySelector("[data-reply-summary]")?.textContent).toBe("A solid answer overall.");
       const stored = await loadPastebackRecord("user-a", "attempt-1");
-      expect(stored?.prompt_version).toBe("interviewnotes.system-design.copy-prompt.v2");
+      expect(stored?.prompt_version).toBe("interviewnotes.system-design.copy-prompt.v3");
       expect(stored?.summary).toBe("A solid answer overall.");
    });
 

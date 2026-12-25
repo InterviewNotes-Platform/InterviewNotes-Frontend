@@ -86,6 +86,15 @@ describe("the paste-back card loader failure states (contract §2.2)", () => {
       expect(lastShowcaseProps?.assemble.diagramNodes).toEqual([{ id: "n1", type: "service", label: "API", explanation: undefined }]);
    });
 
+   it("forwards each node's boundary membership, so the v3 prompt can list what sits inside (contract §2.2 item 8)", async () => {
+      client(() => ok({ graph: { nodes: [{ id: "n1", type: "service", label: "API", boundary: "b1" }], edges: [], boundaries: [{ id: "b1", type: "trust_boundary", label: "Edge" }] } }));
+      render(<PastebackCardLoader detail={detail()} />);
+      await act(async () => {
+         await Promise.resolve();
+      });
+      expect(lastShowcaseProps?.assemble.diagramNodes).toEqual([expect.objectContaining({ id: "n1", boundary: "b1" })]);
+   });
+
    it("an empty diagram loads fine and stays copyable — [none] is honest when the diagram is genuinely empty", async () => {
       client(() => ok({ graph: { nodes: [], edges: [], boundaries: [] } }));
       render(<PastebackCardLoader detail={detail()} />);
