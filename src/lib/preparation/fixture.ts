@@ -5,7 +5,7 @@
  */
 
 import type { PreparationRepository } from "./repository";
-import type { EvidenceSummary, ExternalCodingProblem, ExternalProblemList, GoalProgress, MistakeList, NextProblems, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResource, RevisionScheduleEntry } from "./types";
+import type { EvidenceSummary, ExternalCodingProblem, ExternalProblemList, GoalProgress, MistakeList, MockSession, MockSessionList, NextProblems, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResource, RevisionScheduleEntry } from "./types";
 
 const ref = (kind: "catalog_item" | "mistake" | "mock_session", id: string) => ({ kind, id, schema_version: "in.prep-resource/1" as const });
 
@@ -330,6 +330,57 @@ export const FIXTURE_EXTERNAL_PROBLEMS: ExternalCodingProblem[] = [
 
 export const FIXTURE_EXTERNAL_LIST: ExternalProblemList = { items: FIXTURE_EXTERNAL_PROBLEMS, total: FIXTURE_EXTERNAL_PROBLEMS.length };
 
+
+export const FIXTURE_MOCK_SESSIONS: MockSession[] = [
+   {
+      mock_id: "mock-fixture-0001",
+      category: "system_design",
+      mode: "text",
+      duration_minutes: 45,
+      status: "configured",
+      activatable: true,
+      mission: null,
+      resource: ref("catalog_item", "problem.synthetic-rate-limiter"),
+      link: null,
+      created_at: "2026-12-24T08:00:00Z",
+      updated_at: "2026-12-24T08:00:00Z",
+      version: 1,
+   },
+   {
+      mock_id: "mock-fixture-0002",
+      category: "behavioral",
+      mode: "text",
+      duration_minutes: 30,
+      status: "completed",
+      activatable: true,
+      mission: null,
+      resource: null,
+      link: { kind: "behavioral_session", id: "bhv-fixture-0001", available: true },
+      created_at: "2026-12-20T08:00:00Z",
+      updated_at: "2026-12-21T09:00:00Z",
+      version: 3,
+   },
+   {
+      mock_id: "mock-fixture-0003",
+      category: "low_level_design",
+      mode: "text",
+      duration_minutes: 60,
+      status: "configured",
+      activatable: false,
+      mission: null,
+      resource: null,
+      link: null,
+      created_at: "2026-12-22T08:00:00Z",
+      updated_at: "2026-12-22T08:00:00Z",
+      version: 1,
+   },
+];
+
+export const FIXTURE_MOCK_LIST: MockSessionList = { items: FIXTURE_MOCK_SESSIONS, total: FIXTURE_MOCK_SESSIONS.length };
+
+/** The empty variant: a brand-new owner's mock list. */
+export const EMPTY_MOCK_LIST: MockSessionList = { items: [], total: 0 };
+
 /** The empty-tracker variant: a brand-new owner's list. */
 export const EMPTY_EXTERNAL_LIST: ExternalProblemList = { items: [], total: 0 };
 
@@ -364,5 +415,6 @@ export function fixturePreparationRepository(overrides: Partial<{ [K in keyof Pr
       },
       readRevisionSchedule: async () => overrides.readRevisionSchedule ?? FIXTURE_REVISION_SCHEDULE,
       listExternalProblems: async () => overrides.listExternalProblems ?? FIXTURE_EXTERNAL_LIST,
+      listMockSessions: async () => overrides.listMockSessions ?? FIXTURE_MOCK_LIST,
    };
 }

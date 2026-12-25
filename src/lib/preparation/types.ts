@@ -311,3 +311,39 @@ export type ExternalProblemList = {
    items: ExternalCodingProblem[];
    total: number;
 };
+
+/** The mock-session modes (§12). Voice is separately gated; where not enabled it is not offered. */
+export const MOCK_MODES = ["text", "voice"] as const;
+export type MockMode = (typeof MOCK_MODES)[number];
+
+/** The closed wrapper statuses; an abandoned wrapper is never counted as completed. */
+export const MOCK_STATUSES = ["configured", "active", "completed", "abandoned"] as const;
+export type MockStatus = (typeof MOCK_STATUSES)[number];
+
+/**
+ * One mock-session wrapper (§12). The wrapper copies no practice text: transcripts, answers, diagrams and
+ * provider output live only in the authoritative attempt or Behavioral session it links to. `activatable`
+ * is false where no authoritative session type exists yet — low-level design and coding in v1.
+ */
+export type MockSession = {
+   mock_id: string;
+   category: PrepCategory;
+   mode: MockMode;
+   duration_minutes: number;
+   status: MockStatus;
+   /** False where the contract admits configuration but no authoritative linked session type exists yet. */
+   activatable: boolean;
+   mission: PrepResourceRef | null;
+   resource: PrepResourceRef | null;
+   /** The linked authoritative record, once created from the mock; `available` false crosses deletion boundaries without distinction. */
+   link: { kind: "practice_attempt" | "behavioral_session"; id: string; available: boolean } | null;
+   created_at: string;
+   updated_at: string;
+   version: number;
+};
+
+/** `GET /me/prep/preparation/mock-sessions` — newest first, `{items,total}`. */
+export type MockSessionList = {
+   items: MockSession[];
+   total: number;
+};
