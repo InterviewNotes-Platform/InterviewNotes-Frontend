@@ -10,7 +10,11 @@ vi.mock("next/cache", () => ({
       return (...args: unknown[]) => {
          const existing = cacheStore.get(key);
          if (existing) return existing;
-         const pending = Promise.resolve().then(() => fn(...args));
+         // The production cache serializes what it stores: the resolution mirrors that round trip, so a shape
+         // that does not survive serialization (a Map, say) fails here exactly as it fails in production.
+         const pending = Promise.resolve()
+            .then(() => fn(...args))
+            .then((value) => JSON.parse(JSON.stringify(value)));
          cacheStore.set(key, pending);
          pending.catch(() => cacheStore.delete(key));
          return pending;
@@ -73,7 +77,7 @@ describe("orientation lookup (S-LSN-18, F-1 revised)", () => {
       getTrack.mockImplementation(async () => reply(track("alpha", [{ id: "lesson.one" }])));
       listTracks.mockResolvedValue(reply({ tracks: [{ slug: "alpha" }] }));
       const lookup = await orientationLookup();
-      expect(lookup.get("lesson.one")).toHaveLength(1);
+      expect(lookup["lesson.one"]).toHaveLength(1);
       expect(getTrack.mock.calls.length).toBeGreaterThan(firstReads);
    });
 

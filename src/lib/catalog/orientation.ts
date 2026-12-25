@@ -17,7 +17,11 @@ import type { CatalogPlacement, CatalogTrack } from "./types";
  * every item, so a cold build's cost (one list read plus one outline read per Track) is paid once, never per
  * visitor or per item.
  */
-async function buildLookup(): Promise<ReadonlyMap<string, CatalogPlacement[]>> {
+// The cached shape is a plain object, never a Map: `unstable_cache` serializes what it stores, and a Map does not
+// survive the round trip as a Map — the lookup consumer would crash on `.get`. A record serializes exactly.
+export type OrientationLookup = Readonly<Record<string, readonly CatalogPlacement[]>>;
+
+async function buildLookup(): Promise<OrientationLookup> {
    const list = await listCatalogTracks();
    if (list.status !== "ok") throw new Error(`orientation: the Track list read answered ${list.status}`);
    const tracks = await Promise.all(
@@ -27,14 +31,13 @@ async function buildLookup(): Promise<ReadonlyMap<string, CatalogPlacement[]>> {
          return result.data;
       })
    );
-   const placements = new Map<string, CatalogPlacement[]>();
+   const placements: Record<string, CatalogPlacement[]> = {};
    for (const track of tracks) {
       for (const outlineModule of track.modules) {
          for (const [index, entry] of outlineModule.items.entries()) {
-            const placement: CatalogPlacement = { track: track.slug, module: outlineModule.key, position: index, primary: entry.primary };
-            const existing = placements.get(entry.id);
-            if (existing) existing.push(placement);
-            else placements.set(entry.id, [placement]);
+            // Position is 1-based, matching the API's own outline entries.
+            const placement: CatalogPlacement = { track: track.slug, module: outlineModule.key, position: index + 1, primary: entry.primary };
+            (placements[entry.id] ??= []).push(placement);
          }
       }
    }
@@ -44,7 +47,7 @@ async function buildLookup(): Promise<ReadonlyMap<string, CatalogPlacement[]>> {
 const cachedLookup = unstable_cache(buildLookup, ["locked-orientation-lookup"], { revalidate: 60 });
 
 /** The shared lookup's settled value, or null when the build fails; the failure itself is never cached. */
-export function orientationLookup(): Promise<ReadonlyMap<string, CatalogPlacement[]>> {
+export function orientationLookup(): Promise<OrientationLookup> {
    return cachedLookup();
 }
 
@@ -60,7 +63,7 @@ export const ORIENTATION_WAIT_MS = 2000;
 export async function orientationPlacements(itemId: string, waitMs: number = ORIENTATION_WAIT_MS): Promise<readonly CatalogPlacement[] | null> {
    const build = cachedLookup().catch(() => null);
    const placements = await Promise.race([build, new Promise<null>((resolve) => setTimeout(() => resolve(null), waitMs))]);
-   return placements?.get(itemId) ?? null;
+   return placements?.[itemId] ?? null;
 }
 
 /**
