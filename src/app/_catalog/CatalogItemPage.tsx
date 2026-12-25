@@ -70,7 +70,7 @@ const SURFACE: Record<CatalogItemType, ReaderSurface> = { lesson: "paper", knowl
  * One canonical page per catalog type + slug. The API decides what this caller may read; the page only presents the
  * result it is given. Relationships are loaded only for a body the API has already released, so a locked page shows no
  * Track or related context: it keeps the public header its type uses when readable, and a notice. Both sit in the reader
- * shell, which shows Track orientation only for `access="readable"` (S-LSN-18).
+ * shell; a locked Lesson also carries the public-track orientation the revision of S-LSN-18 (2026-12-25) admits, built below.
  */
 export async function CatalogItemPage({ type, slug, prefs }: { type: CatalogItemType; slug: string; prefs?: ReaderPrefs }) {
    reportRender(type);
@@ -112,7 +112,7 @@ export async function CatalogItemPage({ type, slug, prefs }: { type: CatalogItem
             <PreviewMarker />
             <JsonLd data={breadcrumbSchema(itemCrumbs(result.data, navigation?.home?.track ?? null))} />
             <JsonLd data={articleSchema(result.data)} />
-            {/* Only a readable Lesson or Problem placed in a Track: a locked page shows no Track orientation (S-LSN-18). */}
+            {/* Only a readable Lesson or Problem placed in a Track; the locked page's orientation is the locked wiring's own (S-LSN-18). */}
             {type !== "knowledge" && navigation?.home ? (
                <Suspense fallback={trackBarSpace}>
                   <StreamedTrackBar current={catalogHref(`track.${navigation.home.track.slug}`) ?? undefined} />
