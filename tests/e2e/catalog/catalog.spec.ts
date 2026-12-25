@@ -217,8 +217,9 @@ test.describe("related content", () => {
          const paths = () => traffic.requests.map((url) => new URL(url).pathname);
 
          await page.goto(canonical(PROBLEM.id));
-         // The reader shell's Track sidebar starts collapsed on a Problem; expand it so its links are in view too.
-         await page.getByRole("button", { name: "Expand Track sidebar" }).click();
+         // N2: one fold state across page types — at 1280 px in the default study mode the shell auto-expands the
+         // Track sidebar on a Problem exactly as on a Lesson, so its links are already in view.
+         await expect(page.getByRole("navigation", { name: "Track contents" })).toBeVisible();
          // P8-T26: the sidebar now sits in the shell's "Track navigation" aside beside <main>, so both are page content here.
          const content = main(page).or(page.getByRole("complementary", { name: "Track navigation" }));
          const inView = content.locator('a[href^="/"]').filter({ visible: true }); // page content; header links are not under test
