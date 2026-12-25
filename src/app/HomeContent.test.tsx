@@ -829,14 +829,14 @@ describe("catalog reads", () => {
         vi.stubEnv("CATALOG_PREVIEW_TOKEN", TOKEN);
         await page();
         expect(screen.getByRole("complementary", { name: "Preview" })).toBeInTheDocument();
-        expect(homeModule.generateMetadata().robots).toEqual({ index: false, follow: false });
+        expect((await homeModule.generateMetadata()).robots).toEqual({ index: false, follow: false });
     });
 
     it("carries no preview marker and no robots rule in production", async () => {
         vi.stubEnv("CATALOG_PREVIEW_TOKEN", "");
         await page();
         expect(screen.queryByRole("complementary", { name: "Preview" })).toBeNull();
-        expect(homeModule.generateMetadata().robots).toBeUndefined();
+        expect((await homeModule.generateMetadata()).robots).toBeUndefined();
     });
 
     it("is rendered per request, so a build cannot freeze an unavailable catalog into it", () => {
@@ -1053,8 +1053,8 @@ describe("public claims", () => {
 });
 
 describe("metadata", () => {
-    it("describes the product without numbers, rankings or outcome promises", () => {
-        const metadata = homeModule.generateMetadata();
+    it("describes the product without numbers, rankings or outcome promises", async () => {
+        const metadata = await homeModule.generateMetadata();
         expect(metadata.title).toEqual(expect.stringContaining("InterviewNotes"));
         expect(typeof metadata.description).toBe("string");
         expect(metadata.description).not.toMatch(/\d|guarantee|best|#1|trusted|ranked/i);

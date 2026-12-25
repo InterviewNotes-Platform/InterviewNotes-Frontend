@@ -14,7 +14,7 @@ const trackDetail = (slug: string, modules: string[] = []) => ({
    },
 });
 
-import sitemap from "./sitemap";
+import { GET } from "./sitemap.xml/route";
 
 const item = (type: "knowledge" | "lesson" | "problem", slug: string, access: "free" | "premium" = "free") => ({
    id: `${type}.${slug}`,
@@ -31,7 +31,9 @@ const item = (type: "knowledge" | "lesson" | "problem", slug: string, access: "f
 
 const page = (items: ReturnType<typeof item>[], next_cursor: string | null = null) => ({ status: "ok" as const, data: { items, next_cursor } });
 
-describe("sitemap", () => {
+const urlsOf = (body: string) => [...body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
+
+describe("the sitemap route", () => {
    it("lists public routes, every catalog page and canonical tracks without duplicates", async () => {
       listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [{ id: "track.genai", slug: "genai-system-design", title: "GenAI", summary: "" }] } });
       getCatalogTrack.mockResolvedValue(trackDetail("genai-system-design", ["foundations", "scaling"]));
@@ -39,8 +41,10 @@ describe("sitemap", () => {
          .mockResolvedValueOnce(page([item("lesson", "one"), item("problem", "two", "premium")], "lesson.one"))
          .mockResolvedValueOnce(page([item("knowledge", "three")]));
 
-      const entries = await sitemap();
-      const urls = entries.map(({ url }) => url);
+      const response = await GET();
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Content-Type")).toContain("application/xml");
+      const urls = urlsOf(await response.text());
 
       // A premium item is a locked teaser to a crawler: noindex on the page, and absent here.
       expect(urls).toEqual([
@@ -64,22 +68,34 @@ describe("sitemap", () => {
       expect(listCatalogItems).toHaveBeenNthCalledWith(2, { limit: 100, cursor: "lesson.one" });
    });
 
-   it("keeps static and track URLs when the item list is unavailable", async () => {
+   it("answers 503 with Retry-After when the item list cannot be read completely, never a shorter list with status 200", async () => {
       listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [{ id: "track.genai", slug: "genai-system-design", title: "GenAI", summary: "" }] } });
+      getCatalogTrack.mockResolvedValue(trackDetail("genai-system-design"));
       listCatalogItems.mockResolvedValue({ status: "unavailable", cause: "upstream" });
-      getCatalogTrack.mockResolvedValue({ status: "unavailable", cause: "upstream" });
 
-      const urls = (await sitemap()).map(({ url }) => url);
-      expect(urls).toContain("https://interviewnotes.io/");
-      expect(urls).toContain("https://interviewnotes.io/tracks/genai-system-design");
-      expect(urls).not.toContain("https://interviewnotes.io/lessons/one");
+      const response = await GET();
+      expect(response.status).toBe(503);
+      expect(response.headers.get("Retry-After")).toBe("60");
    });
 
-   it("is empty on a preview deployment rather than publishing production URLs", async () => {
+   it("answers 503 when the track list cannot be read", async () => {
+      listCatalogTracks.mockResolvedValue({ status: "unavailable", cause: "transport" });
+      listCatalogItems.mockResolvedValue(page([item("lesson", "one")]));
+      expect((await GET()).status).toBe(503);
+   });
+
+   it("answers 503 when any track outline cannot be read", async () => {
+      listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [{ id: "track.genai", slug: "genai-system-design", title: "GenAI", summary: "" }] } });
+      getCatalogTrack.mockResolvedValue({ status: "unavailable", cause: "upstream" });
+      listCatalogItems.mockResolvedValue(page([item("lesson", "one")]));
+      expect((await GET()).status).toBe(503);
+   });
+
+   it("is absent on a preview deployment rather than publishing production URLs", async () => {
       vi.clearAllMocks();
       process.env.CATALOG_PREVIEW_TOKEN = "preview-token-with-enough-length";
       try {
-         expect(await sitemap()).toEqual([]);
+         expect((await GET()).status).toBe(404);
          expect(listCatalogTracks).not.toHaveBeenCalled();
          expect(getCatalogTrack).not.toHaveBeenCalled();
          expect(listCatalogItems).not.toHaveBeenCalled();

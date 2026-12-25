@@ -33,12 +33,12 @@ describe("preview credential boundary", () => {
          "src/app/_catalog/PreviewMarker.tsx",
          "src/app/llms.txt/route.ts",
          "src/app/og/[type]/[slug]/route.tsx",
-         "src/app/sitemap.ts",
+         "src/app/sitemap.xml/route.ts",
          "src/lib/catalog/client.ts",
       ]);
    });
 
-   it.each(["app/sitemap.ts", "app/og/[type]/[slug]/route.tsx"])("%s reads only the deployment boolean, never the credential or the delivery", (file) => {
+   it.each(["app/sitemap.xml/route.ts", "app/og/[type]/[slug]/route.tsx"])("%s reads only the deployment boolean, never the credential or the delivery", (file) => {
       const source = read(join(SRC, file));
       expect(source).toContain("isPreview()");
       expect(source).not.toMatch(/CATALOG_PREVIEW_TOKEN|previewDelivery|X-Preview-Token/);
