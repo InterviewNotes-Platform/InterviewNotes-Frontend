@@ -152,10 +152,12 @@ async function audit(page, label, viewport) {
    const violations = await axeScan(page);
    check(`${label}: axe finds no WCAG A/AA violation`, violations.length === 0, violations.join(", "));
    // Touch targets: every visible practice control is at least 44 px tall. Links flowing inline in prose are excepted
-   // (the WCAG inline-text exception); the contract names 44 px targets in the Outline, not every prose link.
+   // (the WCAG inline-text exception); the contract names 44 px targets in the Outline, not every prose link. React Flow's
+   // library chrome (zoom buttons, the licence-required attribution link) is not a practice control — the same exclusion
+   // practice-graph.smoke.mjs already measures by.
    const small = await page.evaluate(() =>
       [...document.querySelectorAll("[data-practice-workspace] :is(button, select, a[href], summary), [data-practice-entry] :is(button, a[href]), [role=dialog] :is(button, a[href], label)")]
-         .filter((el) => el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== "hidden" && !(el.tagName === "A" && el.closest("p") && getComputedStyle(el).display === "inline") && !el.closest("header[class*=sticky]")?.hasAttribute("data-site-header") && !el.closest("[data-site-nav], nav[aria-label=Primary], footer"))
+         .filter((el) => el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== "hidden" && !(el.tagName === "A" && el.closest("p") && getComputedStyle(el).display === "inline") && !el.closest("header[class*=sticky]")?.hasAttribute("data-site-header") && !el.closest("[data-site-nav], nav[aria-label=Primary], footer") && !el.closest(".react-flow__controls, .react-flow__attribution"))
          .map((el) => ({ name: (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 30), h: Math.round(el.getBoundingClientRect().height) }))
          .filter((item) => item.h < 44)
    );
