@@ -20,7 +20,7 @@ const SENIORITIES = ["senior", "staff"];
 // The version the server requires must be the one whose text this build shows (P9-T17).
 const TERMS = PRACTICE_TERMS_VERSION;
 
-function rig(options: { consent?: { requiredVersion: string | null; accepted?: boolean }; problemSeniorities?: string[] } = {}) {
+function rig(options: { consent?: { requiredVersion: string | null; accepted?: boolean }; problemSeniorities?: typeof FAKE_PROBLEMS[string]["seniorities"] } = {}) {
    const api = createFakePracticeApi();
    // As in production, the seniorities the service offers for the Problem are the same ones the reader derived.
    const problems = options.problemSeniorities ? { ...FAKE_PROBLEMS, [CONTENT]: { ...FAKE_PROBLEMS[CONTENT], seniorities: options.problemSeniorities } } : undefined;

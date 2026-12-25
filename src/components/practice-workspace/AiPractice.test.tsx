@@ -40,7 +40,7 @@ function apiRig(ai: Partial<AiOptions> = {}) {
    const api = createFakePracticeApi();
    // The fake service's capability answer carries the offered seniorities like the real backend, so the
    // harness's Problem targets the one seniority these tests render, exactly as reader and server agree in production.
-   const problems = { ...FAKE_PROBLEMS, [CONTENT]: { ...FAKE_PROBLEMS[CONTENT], seniorities: ["senior"] } };
+   const problems = { ...FAKE_PROBLEMS, [CONTENT]: { ...FAKE_PROBLEMS[CONTENT], seniorities: ["senior"] as typeof FAKE_PROBLEMS[typeof CONTENT]["seniorities"] } };
    const store = installFakeAttempts(api, {
       problems,
       consent: { requiredVersion: PRACTICE_TERMS_VERSION, accepted: true },
