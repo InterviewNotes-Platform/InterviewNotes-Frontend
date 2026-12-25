@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 import { practiceHref, type PracticeQuery } from "@/lib/catalog/practice";
 import type { CatalogMeta } from "@/lib/catalog/types";
@@ -10,13 +11,14 @@ import { CardTopics } from "./KnowledgeBrowse";
  * A Problem as a discovery surface, from list metadata alone. Difficulty and level lead the card (more prominent here than
  * on Lesson or Knowledge cards); topics are one quiet line; only a premium Problem carries an access mark.
  */
-export function ProblemCard({ problem, href }: { problem: CatalogMeta; href: string }) {
+export function ProblemCard({ problem, href, actions }: { problem: CatalogMeta; href: string; actions?: ReactNode }) {
    const { difficulty, level } = problem;
    return (
       <DiscoveryCard
          title={problem.title}
          summary={problem.summary}
          href={href}
+         actions={actions}
          cue="Open Problem"
          eyebrow={
             <>

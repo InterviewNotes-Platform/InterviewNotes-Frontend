@@ -186,6 +186,7 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
          body: {
             practice_available: true,
             practice_ready: contentId === undefined || contentId in problems,
+            seniorities: typeof contentId === "string" && contentId in problems ? problems[contentId].seniorities : [],
             ai_available: aiAvailable,
             voice_available: false,
             plan: "free",
@@ -306,7 +307,12 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
    });
 
    api.script("list_attempts", (request) => {
-      const items: AttemptListItem[] = [...records.values()]
+      // The real list accepts at most 50 a page (specs#477): refuse more, so a consumer asking over the limit
+      // fails in tests here exactly as it would against the service. The cursor is the offset into the filtered list.
+      const limit = Number(request.query.limit ?? "50");
+      if (!Number.isInteger(limit) || limit < 1 || limit > 50) return failure("validation_error", 422);
+      const offset = Math.max(0, Number(request.query.cursor ?? "0") || 0);
+      const all: AttemptListItem[] = [...records.values()]
          .filter((record) => record.owner === userOf(request))
          .filter((record) => (request.query.content_id ? record.attempt.content_id === request.query.content_id : true))
          .filter((record) => (request.query.status ? record.attempt.status === request.query.status : true))
@@ -322,7 +328,9 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
             submitted_at: record.attempt.submitted_at,
          }))
          .reverse();
-      return { status: 200, body: { items, next_cursor: null } };
+      const items = all.slice(offset, offset + limit);
+      const rest = offset + items.length;
+      return { status: 200, body: { items, next_cursor: rest < all.length ? String(rest) : null } };
    });
 
    api.script("get_attempt", (request) => {

@@ -3,7 +3,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { PRACTICE_AI_NOTICE, PRACTICE_AI_TERMS_HREF, PRACTICE_AI_TERMS_VERSION, PRACTICE_DATA_NOTICE, PRACTICE_TERMS_HREF, PRACTICE_TERMS_VERSION } from "@/lib/practice-terms";
 import { AI_BUSY_MESSAGE, quotaMessage } from "@/lib/practice-workspace/aiRefusalCopy";
@@ -28,6 +28,8 @@ interface Props {
    signal: AbortSignal;
    /** The control that opens the dialog; focus returns to it when the dialog closes. */
    trigger: ReactNode;
+   /** Mount with the dialog already open, as when a capability check ran before the dialog existed (a card's direct entry). */
+   initialOpen?: boolean;
 }
 
 const FAILURE: Partial<Record<NonNullable<PracticeFailure["code"]>, string>> = {
@@ -51,9 +53,9 @@ const FAILURE: Partial<Record<NonNullable<PracticeFailure["code"]>, string>> = {
  * it, and a started attempt records its seniority as the new default. Both are best effort: a failed read preselects nothing, a failed write is
  * ignored, and nothing is written unless the current version was read first (no blind overwrite). No Track-label mapping is assumed.
  */
-export function StartPracticeDialog({ contentId, seniorities, aiAvailable = false, client, signal, trigger }: Props) {
+export function StartPracticeDialog({ contentId, seniorities, aiAvailable = false, client, signal, trigger, initialOpen = false }: Props) {
    const router = useRouter();
-   const [open, setOpen] = useState(false);
+   const [open, setOpen] = useState(initialOpen);
    const [step, setStep] = useState<Step>({ kind: "choose" });
    const [chosen, setChosen] = useState<Seniority | null>(seniorities.length === 1 ? seniorities[0] : null);
    const [mode, setMode] = useState<"self" | "ai">("self");
@@ -72,6 +74,16 @@ export function StartPracticeDialog({ contentId, seniorities, aiAvailable = fals
       preference.current = { seniority: typeof saved === "string" ? (saved as Seniority) : null, version };
       if (known !== null) setChosen((current) => current ?? known);
    }
+
+   // Mounted already open (initialOpen): the open path never runs, so the preference read is made up once here.
+   const madeUp = useRef(false);
+   useEffect(() => {
+      if (!initialOpen || madeUp.current) return;
+      madeUp.current = true;
+      void readPreference();
+      // readPreference reads the dialog's own stable inputs; the makeup runs once at mount only.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, []);
 
    function rememberPreference(seniority: Seniority) {
       const read = preference.current;

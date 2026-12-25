@@ -13,6 +13,9 @@ interface DiscoveryCardProps {
    eyebrow?: ReactNode;
    /** A quiet line under the summary, such as topics; plain text, outside the link. */
    meta?: ReactNode;
+   /** Interactive actions, such as a direct practice entry. They sit above the stretched title link's layer,
+    *  so the card keeps its one-link body and the actions keep their own focus stops. */
+   actions?: ReactNode;
 }
 
 /**
@@ -20,7 +23,7 @@ interface DiscoveryCardProps {
  * there is one link, one focus stop and no nested control. It never prefetches: that would make the server read every
  * target just to list them. A click is acknowledged at once (PendingLink, P8-RSP-02); the card is the positioned row.
  */
-export function DiscoveryCard({ title, summary, href, cue, eyebrow, meta }: DiscoveryCardProps) {
+export function DiscoveryCard({ title, summary, href, cue, eyebrow, meta, actions }: DiscoveryCardProps) {
    return (
       <article className="group relative flex h-full flex-col rounded-lg bg-surface p-6 transition-micro hover:bg-secondary has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">
          {eyebrow !== undefined ? <p className="m-0 mb-3 flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1 text-supporting text-muted-foreground">{eyebrow}</p> : null}
@@ -35,6 +38,7 @@ export function DiscoveryCard({ title, summary, href, cue, eyebrow, meta }: Disc
             {cue}
             <ArrowRight className="size-4 transition-transform duration-200 ease-standard group-hover:translate-x-0.5" />
          </span>
+         {actions}
       </article>
    );
 }
