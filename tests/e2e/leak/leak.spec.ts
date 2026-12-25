@@ -269,17 +269,22 @@ for (const { name, baseURL } of [
                }
             });
 
-            test("the locked Lesson page is the P2 locked composition: public metadata and a notice, nothing from the body", async ({ page }) => {
+            test("the locked Lesson page is public metadata, a notice and public-track orientation, nothing from the body (S-LSN-18 revised 2026-12-25)", async ({ page }) => {
                expect((await page.goto(GATED.locked))?.status()).toBe(200);
                const main = page.getByRole("main");
                await expect(main.getByRole("heading", { level: 1 })).toHaveText(GATED.lockedItem.title);
                await expect(main.getByRole("status")).toContainText(NOTICE[identity]);
-               for (const name of ["Breadcrumb", "Contents", `Next in ${GATED.track.title}`, "Curriculum"]) {
-                  await expect(page.getByRole("navigation", { name }), name).toHaveCount(0);
-               }
+               // The orientation the revision admits, all of it built from the public Track outline: the breadcrumb,
+               // the titled Previous across the sequence, and — the locked Lesson being the Track's last — the end-of-Track way back.
+               await expect(main.getByRole("navigation", { name: "Breadcrumb" })).toContainText(GATED.track.title);
+               await expect(main.getByRole("link", { name: /Previous lesson:/ })).toBeVisible();
+               await expect(main.getByRole("navigation", { name: `End of ${GATED.track.title}` })).toBeVisible();
+               // Nothing from the body: no chapters, no figures, no working surface, no action.
                await expect(main.getByRole("heading", { level: 2 })).toHaveCount(0);
                await expect(main.getByRole("button")).toHaveCount(0);
-               await expect(main.locator("pre, figure, [data-catalog-body], [id]")).toHaveCount(0);
+               await expect(main.locator("pre, figure, [data-catalog-body]")).toHaveCount(0);
+               await expect(page.getByRole("navigation", { name: "Contents" })).toHaveCount(0);
+               await expect(page.getByRole("navigation", { name: "Curriculum" })).toHaveCount(0);
             });
 
             test("client navigation to a premium neighbour fetches RSC that holds no canary", async ({ page, traffic }) => {

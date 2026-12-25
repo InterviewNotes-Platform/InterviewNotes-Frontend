@@ -98,29 +98,39 @@ function modeRadio(name: "Study" | "Read") {
    return screen.getByRole("radio", { name });
 }
 
-describe("readerOrientation (S-LSN-18)", () => {
-   it("keeps the outline only for a readable page and fails safe to none", () => {
-      expect(readerOrientation("readable", OUTLINE).outline).toBe(OUTLINE);
-      expect(readerOrientation("locked", OUTLINE).outline).toBeNull();
-      expect(readerOrientation("readable", undefined).outline).toBeNull();
+describe("readerOrientation (S-LSN-18, revised 2026-12-25)", () => {
+   it("presents the outline the server pass handed it, for either access, and none when there is none", () => {
+      // Since the revision a locked Lesson carries orientation built from public reads alone; the shell is not the gate.
+      expect(readerOrientation(OUTLINE).outline).toBe(OUTLINE);
+      expect(readerOrientation(undefined).outline).toBeNull();
+      expect(readerOrientation(null).outline).toBeNull();
    });
 });
 
 describe("ReaderShell", () => {
-   it("shows no Track orientation on a locked page even when an outline is passed (S-LSN-18)", () => {
+   it("shows a locked page the orientation it is handed, but no reading controls, tools or learner state (S-LSN-18 revised)", () => {
       render(
          <ReaderShell access="locked" surface="paper" outline={OUTLINE} tools={<p>Tool</p>}>
             {page}
          </ReaderShell>
       );
-      expect(screen.queryByRole("navigation", { name: "Track contents" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("complementary", { name: "Track navigation" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Track contents" })).not.toBeInTheDocument();
-      expect(screen.queryByText("Home Track")).not.toBeInTheDocument();
-      expect(screen.queryByText("Lesson B")).not.toBeInTheDocument();
+      // The orientation itself is present: the sidebar the Track page's public outline builds.
+      expect(screen.getByText("Lesson B")).toBeInTheDocument();
+      // Reading controls and study tools stay withheld: the locked page has no body they could act on.
       expect(screen.queryByRole("radiogroup", { name: "Reading mode" })).not.toBeInTheDocument();
       expect(screen.queryByText("Tool")).not.toBeInTheDocument();
       expect(screen.getByText("Page body")).toBeInTheDocument();
+   });
+
+   it("shows a locked page no orientation when the server found none (S-LSN-18)", () => {
+      render(
+         <ReaderShell access="locked" surface="paper" tools={<p>Tool</p>}>
+            {page}
+         </ReaderShell>
+      );
+      expect(screen.queryByRole("navigation", { name: "Track contents" })).not.toBeInTheDocument();
+      expect(screen.queryByText("Home Track")).not.toBeInTheDocument();
+      expect(screen.queryByText("Lesson B")).not.toBeInTheDocument();
    });
 
    it("acknowledges a click on the rail's Track overview icon: never prefetched, with the pending hint (P8-RSP-02)", () => {
