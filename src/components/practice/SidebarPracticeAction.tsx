@@ -162,7 +162,7 @@ export function SidebarPracticeAction({ contentId, title, href, access, onNaviga
             variant="ghost"
             size="sm"
             className="min-h-11 px-2 text-xs font-semibold"
-            aria-label={practiseLabel}
+            aria-label={check.kind === "failed" ? `Retry the practice check for ${title}` : check.kind === "checking" ? `Checking practice for ${title}` : practiseLabel}
             aria-disabled={check.kind === "checking" || undefined}
             onClick={() => {
                if (check.kind === "checking") return;

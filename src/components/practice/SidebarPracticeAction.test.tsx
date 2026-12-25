@@ -123,8 +123,8 @@ describe("SidebarPracticeAction", () => {
       api.failNext("network");
       fireEvent.click(button);
       expect(await screen.findByText("The check failed.")).toBeInTheDocument();
-      // The retry is the same control, now named for what it does.
-      fireEvent.click(screen.getByRole("button", { name: "Practise Incident handoff" }));
+      // The retry is the same control, now named for what it does — voice control can say the visible word.
+      fireEvent.click(screen.getByRole("button", { name: "Retry the practice check for Incident handoff" }));
       expect(await screen.findByRole("dialog")).toBeInTheDocument();
    });
 
