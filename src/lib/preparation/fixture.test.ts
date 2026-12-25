@@ -50,7 +50,7 @@ describe("the synthetic preparation fixture", () => {
    });
 
    it("self-reported and server-execution labels are exactly the contract's per input kind", () => {
-      for (const row of [...FIXTURE_PROGRESS.skill_labels, ...FIXTURE_PROGRESS.topic_keys, ...FIXTURE_PROGRESS.categories.map((category) => ({ inputs: category.evidence.inputs, ...category.evidence }))]) {
+      for (const row of [...FIXTURE_PROGRESS.skill_labels, ...FIXTURE_PROGRESS.topic_keys, ...FIXTURE_PROGRESS.categories.map((category) => ({ ...category.evidence, inputs: category.evidence.inputs }))]) {
          for (const input of row.inputs) {
             if (input.kind === "external_execution") {
                expect(input.self_reported).toBe(true);

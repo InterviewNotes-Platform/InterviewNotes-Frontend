@@ -8,12 +8,12 @@ const item = (over: Partial<CatalogItem> = {}) =>
    ({ id: "lesson.one", type: "lesson", slug: "one", title: "One", summary: "About one", access: "free", sections_withheld: false, ...over }) as CatalogItem;
 
 describe("search discovery", () => {
-   it.each(["/login", "/signup", "/account/billing", "/prepare", "/prepare/new", "/practice/attempts/1", "/practice/history", "/pricing/return", "/api/search-index", "/auth/callback"])(
+   it.each(["/login", "/signup", "/account/billing", "/prep", "/prep/plan", "/prepare", "/prepare/new", "/practice/attempts/1", "/practice/history", "/pricing/return", "/api/search-index", "/auth/callback"])(
       "keeps %s out of search",
       (path) => expect(isUnindexedPath(path)).toBe(true)
    );
 
-   it.each(["/", "/practice", "/pricing", "/privacy", "/tracks/a", "/lessons/login", "/knowledge/demo", "/problems/a", "/loginx"])("leaves %s indexable", (path) =>
+   it.each(["/", "/practice", "/pricing", "/privacy", "/tracks/a", "/lessons/login", "/knowledge/demo", "/problems/a", "/loginx", "/prepx"])("leaves %s indexable", (path) =>
       expect(isUnindexedPath(path)).toBe(false)
    );
 
