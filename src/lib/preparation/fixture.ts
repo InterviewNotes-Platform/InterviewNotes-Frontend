@@ -5,7 +5,7 @@
  */
 
 import type { PreparationRepository } from "./repository";
-import type { EvidenceSummary, GoalProgress, NextProblems, PreparationPlan, PreparationProfile, PrepProgress, RecentResource } from "./types";
+import type { EvidenceSummary, GoalProgress, MistakeList, NextProblems, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResource, RevisionScheduleEntry } from "./types";
 
 const ref = (kind: "catalog_item" | "mistake" | "mock_session", id: string) => ({ kind, id, schema_version: "in.prep-resource/1" as const });
 
@@ -226,6 +226,62 @@ export const FIXTURE_RECENT: RecentResource[] = [
    { resource: ref("catalog_item", "problem.synthetic-rate-limiter"), surface: "reader", viewed_at: "2026-12-23T11:05:00Z", label: null },
 ];
 
+
+export const FIXTURE_MISTAKES: PrepMistake[] = [
+   {
+      mistake_id: "3f6a9b2e-0000-4000-8000-fixturemistake",
+      title: "Synthetic fixture mistake: cache invalidation ordering",
+      detail: "Synthetic fixture detail text describing the ordering mistake and what the correct ordering is.",
+      topic_keys: ["caching", "invalidation"],
+      resource: ref("catalog_item", "problem.synthetic-rate-limiter"),
+      source_kind: "practice_attempt",
+      status: "active",
+      next_revision_due_at: "2026-12-25T09:00:00Z",
+      revision_count: 2,
+      created_at: "2026-12-10T08:00:00Z",
+      updated_at: "2026-12-22T08:00:00Z",
+      version: 3,
+   },
+   {
+      mistake_id: "3f6a9b2e-0001-4000-8000-fixturemistake",
+      title: "Synthetic fixture mistake: backpressure propagation",
+      detail: "Synthetic fixture detail text describing the missing backpressure propagation in the pipeline design.",
+      topic_keys: ["backpressure"],
+      resource: null,
+      source_kind: "manual",
+      status: "active",
+      next_revision_due_at: "2026-12-28T09:00:00Z",
+      revision_count: 0,
+      created_at: "2026-12-21T08:00:00Z",
+      updated_at: "2026-12-21T08:00:00Z",
+      version: 1,
+   },
+   {
+      mistake_id: "3f6a9b2e-0002-4000-8000-fixturemistake",
+      title: "Synthetic fixture mistake: index-only scan assumption",
+      detail: "Synthetic fixture detail text describing the wrong assumption about covering indexes.",
+      topic_keys: ["databases", "indexing"],
+      resource: null,
+      source_kind: "final_evaluation",
+      status: "resolved",
+      next_revision_due_at: null,
+      revision_count: 4,
+      created_at: "2026-11-15T08:00:00Z",
+      updated_at: "2026-12-18T08:00:00Z",
+      version: 6,
+   },
+];
+
+export const FIXTURE_MISTAKE_LIST: MistakeList = { items: FIXTURE_MISTAKES, total: FIXTURE_MISTAKES.length };
+
+export const FIXTURE_REVISION_SCHEDULE: RevisionScheduleEntry[] = [
+   { mistake_id: "3f6a9b2e-0000-4000-8000-fixturemistake", title: FIXTURE_MISTAKES[0].title, due_at: "2026-12-25T09:00:00Z", interval_days: 7, overdue: false },
+   { mistake_id: "3f6a9b2e-0001-4000-8000-fixturemistake", title: FIXTURE_MISTAKES[1].title, due_at: "2026-12-28T09:00:00Z", interval_days: 1, overdue: false },
+];
+
+/** The empty-notebook variant: a brand-new owner's list and schedule. */
+export const EMPTY_MISTAKE_LIST: MistakeList = { items: [], total: 0 };
+
 /** The empty-evidence variant: exactly what a brand-new owner's reads return — every state honest. */
 export const EMPTY_PROGRESS: PrepProgress = {
    ...FIXTURE_PROGRESS,
@@ -248,5 +304,10 @@ export function fixturePreparationRepository(overrides: Partial<{ [K in keyof Pr
       readNextProblems: async () => overrides.readNextProblems ?? FIXTURE_NEXT_PROBLEMS,
       readPlan: async () => overrides.readPlan ?? FIXTURE_PLAN,
       readRecentResources: async () => overrides.readRecentResources ?? FIXTURE_RECENT,
+      listMistakes: async (options) => {
+         const items = FIXTURE_MISTAKES.filter((row) => !options?.status || row.status === options.status);
+         return overrides.listMistakes ?? { items, total: items.length };
+      },
+      readRevisionSchedule: async () => overrides.readRevisionSchedule ?? FIXTURE_REVISION_SCHEDULE,
    };
 }

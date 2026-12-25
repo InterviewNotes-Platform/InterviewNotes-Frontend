@@ -6,7 +6,7 @@
  * contract fails the guards in the tests, not in the browser.
  */
 
-import type { GoalProgress, NextProblems, PreparationPlan, PreparationProfile, PrepProgress, RecentResource } from "./types";
+import type { GoalProgress, MistakeList, NextProblems, PreparationPlan, PreparationProfile, PrepProgress, RecentResource, RevisionScheduleEntry } from "./types";
 
 export type PreparationRepository = {
    readProfile(): Promise<PreparationProfile>;
@@ -15,4 +15,6 @@ export type PreparationRepository = {
    readNextProblems(options?: { limit?: number; category?: "system_design" | "ml_system_design"; date?: string }): Promise<NextProblems>;
    readPlan(options?: { startDate?: string; days?: number }): Promise<PreparationPlan>;
    readRecentResources(): Promise<RecentResource[]>;
+   listMistakes(options?: { status?: "active" | "resolved"; limit?: number; offset?: number }): Promise<MistakeList>;
+   readRevisionSchedule(): Promise<RevisionScheduleEntry[]>;
 };

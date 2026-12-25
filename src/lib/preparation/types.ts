@@ -241,3 +241,41 @@ export type RecentResource = {
    viewed_at: string;
    label: string | null;
 };
+
+/** The closed mistake source kinds (§8). */
+export const MISTAKE_SOURCE_KINDS = ["manual", "practice_attempt", "final_evaluation", "external_execution"] as const;
+export type MistakeSourceKind = (typeof MISTAKE_SOURCE_KINDS)[number];
+
+/** One mistake notebook row. Detail/topic keys are owner-entered text; never merged with skill labels. */
+export type PrepMistake = {
+   mistake_id: string;
+   title: string;
+   detail: string;
+   /** Owner-entered lowercase slugs — never presented as a canonical catalog taxonomy. */
+   topic_keys: string[];
+   resource: PrepResourceRef | null;
+   source_kind: MistakeSourceKind;
+   status: "active" | "resolved";
+   /** The next due revision, null once resolved or deleted. */
+   next_revision_due_at: string | null;
+   revision_count: number;
+   created_at: string;
+   updated_at: string;
+   version: number;
+};
+
+/** `GET /me/prep/preparation/mistakes` — newest first by creation, `{items,total}`. */
+export type MistakeList = {
+   items: PrepMistake[];
+   total: number;
+};
+
+/** One row of `GET /me/prep/preparation/revision-schedule`: deterministic v1 spacing (1, 3, 7, 14, 30 days). */
+export type RevisionScheduleEntry = {
+   mistake_id: string;
+   title: string;
+   due_at: string;
+   /** The schedule step this revision belongs to, in days. */
+   interval_days: 1 | 3 | 7 | 14 | 30;
+   overdue: boolean;
+};
