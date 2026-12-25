@@ -557,7 +557,7 @@ describe("knowledge", () => {
         renderHome();
         expect(KNOWLEDGE.groups).toHaveLength(3);
         const list = within(knowledge()).getAllByRole("list")[0];
-        expect(list).toHaveClass("lg:grid-cols-3");
+        expect(list).toHaveClass("md:grid-cols-3");
         expect(list).not.toHaveClass("lg:grid-cols-4");
     });
 });

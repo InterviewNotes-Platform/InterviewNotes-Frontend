@@ -343,7 +343,7 @@ function Knowledge() {
          <PageContainer>
             <SectionIntro id="home-knowledge-heading" label={KNOWLEDGE.label} title={KNOWLEDGE.heading} lead={KNOWLEDGE.lead} />
             {/* The columns follow the group count: three groups in a four-column grid lean left with an empty column. */}
-            <ul className={cn("m-0 mx-auto grid max-w-6xl list-none gap-5 p-0 sm:grid-cols-2", KNOWLEDGE.groups.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-4")}>
+            <ul className={cn("m-0 mx-auto grid max-w-6xl list-none gap-5 p-0 sm:grid-cols-2", KNOWLEDGE.groups.length === 3 ? "md:grid-cols-3" : "lg:grid-cols-4")}>
                {KNOWLEDGE.groups.map(({ key, href, title, description }, i) => {
                   const Icon = KNOWLEDGE_ICONS[key];
                   return (
