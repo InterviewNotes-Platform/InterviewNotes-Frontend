@@ -186,6 +186,7 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
          body: {
             practice_available: true,
             practice_ready: contentId === undefined || contentId in problems,
+            seniorities: typeof contentId === "string" && contentId in problems ? problems[contentId].seniorities : [],
             ai_available: aiAvailable,
             voice_available: false,
             plan: "free",

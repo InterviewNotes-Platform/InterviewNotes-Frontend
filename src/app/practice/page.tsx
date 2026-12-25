@@ -11,6 +11,8 @@ import { activeFilterCount, parsePracticeQuery, withKnownTrack } from "@/lib/cat
 import { loadProblemIndex, loadProblems } from "@/lib/catalog/problems";
 import { problemTopics } from "@/lib/catalog/practice";
 import { PracticeSearch } from "@/components/practice/PracticeSearch";
+import { CardPracticeEntry, PracticeCardsProvider } from "@/components/practice/CardPracticeEntry";
+import { prepApiUrl } from "@/lib/prep-flag";
 import { Footer } from "@/components/layout/Footer";
 import { linkableEntries } from "@/lib/catalog/routes";
 import { PRIMARY_NAV, TRACKS_INDEX_HREF } from "@/lib/primary-navigation";
@@ -107,23 +109,25 @@ export default async function PracticePage({ searchParams }: PageProps) {
                      <>
                         <PracticeFilters query={query} topics={topics.data} tracks={tracks.data.tracks} />
                         <div className="mt-8">
-                           <PracticeSearch index={searchable} complete={index.status === "ok" && index.data.complete}>
-                              {cards.length === 0 ? (
-                                 <NoProblems query={query} filtered={filters > 0} />
-                              ) : (
-                                 <>
-                                    <ProblemCount count={cards.length} />
-                                    <ul role="list" className="m-0 mt-4 grid list-none gap-4 p-0 md:grid-cols-2 lg:grid-cols-3">
-                                       {cards.map(({ entry, href }) => (
-                                          <li key={entry.id}>
-                                             <ProblemCard problem={entry} href={href} />
-                                          </li>
-                                       ))}
-                                    </ul>
-                                 </>
-                              )}
-                              <ProblemPager query={query} next={problems.data.next_cursor} />
-                           </PracticeSearch>
+                           <PracticeCardsProvider apiUrl={prepApiUrl()}>
+                              <PracticeSearch index={searchable} complete={index.status === "ok" && index.data.complete}>
+                                 {cards.length === 0 ? (
+                                    <NoProblems query={query} filtered={filters > 0} />
+                                 ) : (
+                                    <>
+                                       <ProblemCount count={cards.length} />
+                                       <ul role="list" className="m-0 mt-4 grid list-none gap-4 p-0 md:grid-cols-2 lg:grid-cols-3">
+                                          {cards.map(({ entry, href }) => (
+                                             <li key={entry.id}>
+                                                <ProblemCard problem={entry} href={href} actions={<CardPracticeEntry contentId={entry.id} />} />
+                                             </li>
+                                          ))}
+                                       </ul>
+                                    </>
+                                 )}
+                                 <ProblemPager query={query} next={problems.data.next_cursor} />
+                              </PracticeSearch>
+                           </PracticeCardsProvider>
                         </div>
                      </>
                   )}
