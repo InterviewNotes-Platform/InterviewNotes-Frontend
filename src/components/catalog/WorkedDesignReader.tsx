@@ -21,7 +21,7 @@ import { ProblemHeader } from "@/components/catalog/ProblemHeader";
 import { ProblemPreparation } from "@/components/catalog/ProblemPreparation";
 import { AlternateTracks } from "@/components/catalog/TrackContext";
 import { PageContainer, ReadingColumn } from "@/components/layout/PageContainer";
-import { ProblemPracticeCard } from "@/components/catalog/ProblemPracticeCard";
+import { ProblemPracticeCard } from "@/components/practice/ProblemPracticeCard";
 import { ReaderControls } from "@/components/prepare/reader/ReaderControls";
 import { PremiumMark } from "@/components/catalog/EntryRow";
 import type { ItemNavigationCore } from "@/lib/catalog/navigation";
