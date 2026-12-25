@@ -142,14 +142,17 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
                   <div className="flex min-w-0 items-center gap-3">
                      {back ? (
-                        <Link href={back} prefetch={false} className="inline-flex min-h-11 items-center gap-1 text-supporting text-muted-foreground transition-micro hover:text-foreground">
-                           <ArrowLeft aria-hidden="true" className="size-4" />
-                           <span>The Problem</span>
+                        // §7: the workspace keeps no full trail — the way back is the Problem itself, titled.
+                        <Link href={back} prefetch={false} className="inline-flex min-h-11 min-w-0 items-center gap-1 truncate text-supporting text-muted-foreground transition-micro hover:text-foreground">
+                           <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
+                           <span className="truncate">{detail.challenge?.title ?? "The Problem"}</span>
                         </Link>
-                     ) : null}
-                     <p className="m-0 truncate font-[family-name:Iowan_Old_Style,Palatino_Linotype,Palatino,Book_Antiqua,Georgia,serif] text-body font-semibold" title={detail.challenge?.title}>
-                        {detail.challenge?.title ?? "Practice attempt"}
-                     </p>
+                     ) : (
+                        <p className="m-0 truncate font-[family-name:Iowan_Old_Style,Palatino_Linotype,Palatino,Book_Antiqua,Georgia,serif] text-body font-semibold" title={detail.challenge?.title}>
+                           {detail.challenge?.title ?? "Practice attempt"}
+                        </p>
+                     )}
+                     <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-supporting text-muted-foreground">{detail.mode === "ai" ? "AI-guided" : "Self-guided"}</span>
                   </div>
                   <div className="flex items-center gap-3">
                      <SaveStatus status={summary.state} message={summary.message} />
