@@ -76,6 +76,7 @@ afterEach(() => {
    // The mode is remembered on the device (FE-3 §7.3.1): each test starts with no preference.
    forgetWrittenReaderPrefs();
    document.cookie = "in_reader_prefs=; Path=/; Max-Age=0";
+   delete document.documentElement.dataset.readerSidebarOverride;
    listeners.clear();
    vi.unstubAllGlobals();
 });
@@ -201,6 +202,32 @@ describe("ReaderShell", () => {
       expect(document.cookie).toContain("in_reader_prefs=v1.study.auto.open");
       fireEvent.click(screen.getByRole("button", { name: "Collapse Track sidebar" }));
       expect(document.cookie).toContain("in_reader_prefs=v1.study.auto.closed");
+   });
+
+   it("adopts the pre-paint record on a statically rendered page, and a later mode write keeps the fold (N2)", () => {
+      // A static page is served with the default preference; the root layout's inline script has already
+      // recorded the stored fold on <html> before the first paint.
+      document.documentElement.dataset.readerSidebarOverride = "closed";
+      render(
+         <ReaderShell access="readable" surface="paper" outline={OUTLINE}>
+            {page}
+         </ReaderShell>
+      );
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "closed");
+      // The adoption lands in the preference, so a mode write carries the fold instead of erasing it —
+      // and nothing rewrote the cookie just to adopt it.
+      fireEvent.click(modeRadio("Read"));
+      expect(document.cookie).toContain("in_reader_prefs=v1.read.auto.closed");
+   });
+
+   it("adopts a stored open the same way", () => {
+      document.documentElement.dataset.readerSidebarOverride = "open";
+      render(
+         <ReaderShell access="readable" surface="paper" outline={OUTLINE}>
+            {page}
+         </ReaderShell>
+      );
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "open");
    });
 
    it("keeps a stored fold across a mode change, which collapses the rail only for the moment", () => {

@@ -598,6 +598,15 @@
   [data-reader][data-reader-layout="columns"][data-reader-sidebar-state="auto"] [data-reader-rail-icon] { display: none; }
 }
 
+/* The stored fold on statically rendered reader pages (N2): the root layout's inline script records it on <html> before
+   the first paint, and these rules mirror exactly what the open and collapsed states do, outranking the responsive
+   default above. Once hydrated, the shell adopts the value and the state attribute takes over. */
+html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] { --reader-rail-width: var(--reader-sidebar-width); }
+html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] .reader-sidebar { display: block; }
+html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] [data-reader-rail-icon] { display: none; }
+html[data-reader-sidebar-override="closed"] [data-reader][data-reader-sidebar-state="auto"] { --reader-rail-width: 76px; }
+html[data-reader-sidebar-override="closed"] [data-reader][data-reader-sidebar-state="auto"] .reader-sidebar { display: none; }
+
 /* Faces inside <main data-home> only (P8-D-073): Inter for text, the reader's system serif (P8-D-071) for h1-h3, and the
    reader's tracked sans where the page had mono labels. Other routes keep the system stacks. */
 [data-home] {

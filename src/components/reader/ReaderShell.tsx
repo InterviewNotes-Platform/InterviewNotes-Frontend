@@ -183,6 +183,19 @@ function Shell({ access, surface, outline, tools, modeControl = true, columns = 
       setChosenState(next);
       if (store) remember({ mode, chosenSize, sidebar: next === null ? null : next ? "open" : "closed" });
    }
+   // Statically rendered pages cannot know the stored fold on the server; the root layout's pre-paint script records
+   // it on <html> and the stylesheet already paints it. Adopt the same value once mounted, into the preference as
+   // well as the moment's state, so a later mode or size change never writes a null fold over the stored one. The
+   // cookie itself already holds the value — nothing here writes it again.
+   useLayoutEffect(() => {
+      if (prefs.sidebar !== null) return;
+      const override = document.documentElement.dataset.readerSidebarOverride;
+      if (override !== "open" && override !== "closed") return;
+      setChosenState(override === "open");
+      setPrefs((current) => (current.sidebar === null ? { ...current, sidebar: override } : current));
+      // Once, at mount: the adoption of the pre-paint record. Later writes update the record themselves.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, []);
    // The header's place for a page control, from 768 px.
    const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
    const focus = useFocusView();

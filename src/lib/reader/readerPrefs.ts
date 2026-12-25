@@ -24,6 +24,13 @@ export interface ReaderPrefs {
 export const DEFAULT_READER_PREFS: ReaderPrefs = { mode: "study", chosenSize: null, sidebar: null };
 export const READER_PREFS_COOKIE = "in_reader_prefs";
 const ONE_YEAR = 60 * 60 * 24 * 365;
+
+/**
+ * The pre-paint read for statically rendered reader pages (N2): the server cannot know the stored fold there, so this
+ * inline script records it on `<html>` before the first paint and the stylesheet mirrors the fold. Cookie-reading pages
+ * never depend on it — their server render is already exact — and the shell adopts the value once hydrated.
+ */
+export const READER_SIDEBAR_SCRIPT = `(function(){try{var m=document.cookie.match(/(?:^|;\\s*)${READER_PREFS_COOKIE}=([^;]*)/);if(m){var p=/^v1\\.(?:study|read)\\.(?:auto|17\\.5|19\\.5|21\\.5)\\.(open|closed|auto)$/.exec(m[1]);if(p&&(p[1]==="open"||p[1]==="closed"))document.documentElement.dataset.readerSidebarOverride=p[1];}}catch(e){}})();`;
 const VALUE = /^v1\.(study|read)\.(auto|17\.5|19\.5|21\.5)(?:\.(auto|open|closed))?$/;
 
 /** Anything but an exact value is ignored as a whole; a three-part value from before the fold was stored reads as never chosen. */
@@ -49,6 +56,8 @@ let written = false;
 export function writeReaderPrefs(prefs: ReaderPrefs): void {
    const secure = window.location.protocol === "https:" ? "; Secure" : "";
    document.cookie = `${READER_PREFS_COOKIE}=${serializeReaderPrefs(prefs)}; Path=/; Max-Age=${ONE_YEAR}; SameSite=Lax${secure}`;
+   if (prefs.sidebar) document.documentElement.dataset.readerSidebarOverride = prefs.sidebar;
+   else delete document.documentElement.dataset.readerSidebarOverride;
    written = true;
 }
 
