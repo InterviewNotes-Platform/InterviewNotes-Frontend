@@ -108,4 +108,60 @@ describe("SidebarPracticeAction", () => {
       expect(container.querySelectorAll("button, a")).toHaveLength(0);
       void ui;
    });
+
+   it("meets the 44 px target the row already carries", async () => {
+      const { ui } = rig();
+      render(ui);
+      const button = await screen.findByRole("button", { name: "Practise Incident handoff" });
+      expect(button.className).toContain("min-h-11");
+   });
+
+   it("says a failed check in words in the row, and retries it", async () => {
+      const { api, ui } = rig();
+      render(ui);
+      const button = await screen.findByRole("button", { name: "Practise Incident handoff" });
+      api.failNext("network");
+      fireEvent.click(button);
+      expect(await screen.findByText("The check failed.")).toBeInTheDocument();
+      // The retry is the same control, now named for what it does.
+      fireEvent.click(screen.getByRole("button", { name: "Practise Incident handoff" }));
+      expect(await screen.findByRole("dialog")).toBeInTheDocument();
+   });
+
+   it("says when the session has ended instead of degrading to Read", async () => {
+      const { api, ui } = rig();
+      api.script("capability", { status: 401, body: { detail: "unauthenticated", code: "unauthenticated" } });
+      render(ui);
+      fireEvent.click(await screen.findByRole("button", { name: "Practise Incident handoff" }));
+      expect(await screen.findByText("Your session has ended.")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Sign in again" })).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Read Incident handoff" })).not.toBeInTheDocument();
+   });
+
+   it("moves focus to the Read link when the click answers not-ready", async () => {
+      const { api, ui } = rig();
+      api.script("capability", { status: 200, body: { practice_available: true, practice_ready: false, ai_available: false, voice_available: false, plan: "free", consent: { practice_data: "required", practice_ai: "required" }, limits: null } });
+      render(ui);
+      fireEvent.click(await screen.findByRole("button", { name: "Practise Incident handoff" }));
+      const read = await screen.findByRole("link", { name: "Read Incident handoff" });
+      await settle();
+      expect(document.activeElement).toBe(read);
+   });
+
+   it("carries the drawer's close handler on the Read and Resume links", async () => {
+      const api = createFakePracticeApi({ enabled: true });
+      installFakeAttempts(api, { consent: { requiredVersion: PRACTICE_TERMS_VERSION, accepted: true } });
+      const token = api.signIn("ada");
+      api.script("capability", { status: 200, body: { practice_available: true, practice_ready: false, ai_available: false, voice_available: false, plan: "free", consent: { practice_data: "required", practice_ai: "required" }, limits: null } });
+      const onNavigate = vi.fn();
+      render(
+         <PracticeCardsProvider apiUrl={API} owner="ada" getAccessToken={async () => token} fetch={api.fetch}>
+            <SidebarPracticeAction contentId={CONTENT} title="LLM attribute extraction" href={HREF} access="free" onNavigate={onNavigate} />
+         </PracticeCardsProvider>
+      );
+      fireEvent.click(await screen.findByRole("button", { name: "Practise LLM attribute extraction" }));
+      const read = await screen.findByRole("link", { name: "Read LLM attribute extraction" });
+      fireEvent.click(read);
+      expect(onNavigate).toHaveBeenCalledTimes(1);
+   });
 });
