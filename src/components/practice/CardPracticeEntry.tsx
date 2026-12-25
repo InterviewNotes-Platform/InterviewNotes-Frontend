@@ -144,7 +144,8 @@ export function CardPracticeEntry({ contentId, title, access }: { contentId: str
                      Resume practice
                   </Link>
                </Button>
-               <p className="m-0 text-supporting text-muted-foreground">{progress}</p>
+               {/* The progress always sits under the button, never beside it — however short the line is (design review, #241). */}
+               <p className="m-0 basis-full text-supporting text-muted-foreground">{progress}</p>
             </div>
          );
       }
