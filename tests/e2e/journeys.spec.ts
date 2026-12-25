@@ -190,6 +190,29 @@ test("UJ-5: an old /learn chapter link arrives at /tracks, one click from a Trac
    await expect(h1(page)).toHaveText(SEQUENCE.title);
 });
 
+test.describe("practice discovery (spec §5.4)", () => {
+   test("UJ-9: a visitor reaches the Practice problem index from the primary navigation and opens a Problem", async ({ page }) => {
+      await page.goto("/");
+      await banner(page).getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Practice" }).click();
+      await expect(page).toHaveURL("/practice");
+      // The Practice area, not Tracks, reads as the current page.
+      await expect(banner(page).getByRole("navigation", { name: "Primary" }).locator('[aria-current="page"]')).toHaveText("Practice");
+
+      // The first Problem card on the index, whatever the fixture ordering, opens its Problem page.
+      const card = main(page).locator("article").first();
+      const title = (await card.getByRole("heading", { level: 3 }).textContent())!.trim();
+      await card.getByRole("link", { name: title }).first().click();
+      await expect(page).toHaveURL(/\/problems\/[a-z0-9-]+$/);
+      await expect(h1(page)).toHaveText(title);
+   });
+
+   test("UJ-10: the footer carries the same Practice destination", async ({ page }) => {
+      await page.goto("/");
+      await page.getByRole("contentinfo").getByRole("link", { name: "Practice" }).click();
+      await expect(page).toHaveURL("/practice");
+   });
+});
+
 test.describe("on a phone", () => {
    test.use({ viewport: { width: 390, height: 844 } });
 

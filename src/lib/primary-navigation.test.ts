@@ -2,17 +2,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { activeArea, PREPARE_HREF, primaryNav, PRIMARY_NAV } from "./primary-navigation";
 
 describe("primary navigation", () => {
-   it("lists Tracks, Knowledge, Pricing and FAQ with their exact destinations, and no Practice", () => {
+   it("lists Tracks, Practice, Knowledge, Pricing and FAQ with their exact destinations", () => {
       expect(PRIMARY_NAV.map(({ label, href }) => [label, href])).toEqual([
          ["Tracks", "/tracks"],
+         ["Practice", "/practice"],
          ["Knowledge", "/knowledge"],
          ["Pricing", "/pricing"],
          ["FAQ", "/#faq"],
       ]);
    });
 
-   it("gives only the two route entries an area; the section links never read as the current page", () => {
-      expect(PRIMARY_NAV.filter(({ area }) => area).map(({ label }) => label)).toEqual(["Tracks", "Knowledge"]);
+   it("gives only the route entries an area; the section links never read as the current page", () => {
+      expect(PRIMARY_NAV.filter(({ area }) => area).map(({ label }) => label)).toEqual(["Tracks", "Practice", "Knowledge"]);
    });
 });
 
@@ -31,6 +32,7 @@ describe("primaryNav", () => {
       vi.stubEnv("NEXT_PUBLIC_PREP_ENABLED", "true");
       expect(primaryNav().map(({ label, href }) => [label, href])).toEqual([
          ["Tracks", "/tracks"],
+         ["Practice", "/practice"],
          ["Knowledge", "/knowledge"],
          ["Prepare", PREPARE_HREF],
          ["Pricing", "/pricing"],
@@ -51,8 +53,8 @@ describe("activeArea", () => {
       ["/tracks", "learn"],
       ["/tracks/example", "learn"],
       ["/lessons/example", "learn"],
-      ["/practice", "learn"],
-      ["/practice/example", "learn"],
+      ["/practice", "practice"],
+      ["/practice/example", "practice"],
       ["/problems/example", "learn"],
       ["/knowledge", "knowledge"],
       ["/knowledge/example", "knowledge"],
