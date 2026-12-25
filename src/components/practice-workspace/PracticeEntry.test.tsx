@@ -180,6 +180,20 @@ describe("when the entry appears", () => {
       expect(control()).not.toBeInTheDocument();
    });
 
+   it("keeps the way back to an older active attempt while the newest is being reviewed", async () => {
+      const { ui, api } = rig();
+      // Start a self-guided attempt, leave it active; start and submit an AI one later. The review is
+      // the news, but resuming is not a start option — the active attempt keeps its link.
+      const newerReviewing = { id: "att-review-1", content_id: CONTENT, mode: "ai", target_seniority: "senior", status: "evaluating", stages_done: 6, stages_total: 6, updated_at: "2026-12-21T10:00:00.000Z", submitted_at: "2026-12-21T10:00:00.000Z" };
+      const olderActive = { id: "att-active-0", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "active", stages_done: 2, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", submitted_at: null };
+      api.script("list_attempts", { status: 200, body: { items: [newerReviewing, olderActive], next_cursor: null } });
+      render(ui());
+      expect(await screen.findByText("Your attempt is being reviewed.")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "See your attempt" })).toHaveAttribute("href", "/practice/attempts/att-review-1");
+      expect(screen.getByRole("link", { name: "Resume your attempt" })).toHaveAttribute("href", "/practice/attempts/att-active-0");
+      expect(control()).not.toBeInTheDocument();
+   });
+
    it("keeps the start options for a self-guided submitted attempt, offering to see it — submitted is final without AI", async () => {
       const { ui, api } = rig();
       const row = { id: "att-sub-1", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "submitted", stages_done: 6, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", submitted_at: "2026-12-20T10:00:00.000Z" };

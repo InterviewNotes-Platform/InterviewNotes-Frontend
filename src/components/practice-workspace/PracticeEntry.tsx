@@ -211,6 +211,7 @@ function EntrySession({ contentId, apiUrl, seniorities, getAccessToken, fetch: f
    }
    if (underReview) {
       // §6: while the newest attempt is being reviewed the start options step back — the review is the news.
+      // Resuming is not a start option: an older active attempt keeps its way back in even now.
       return (
          <Notice>
             <NoticeText>Your attempt is being reviewed.</NoticeText>
@@ -219,6 +220,13 @@ function EntrySession({ contentId, apiUrl, seniorities, getAccessToken, fetch: f
                   See your attempt
                </Link>
             </Button>
+            {resume ? (
+               <Button asChild variant="outline" className="min-h-11">
+                  <Link href={`/practice/attempts/${encodeURIComponent(resume)}`} prefetch={false}>
+                     Resume your attempt
+                  </Link>
+               </Button>
+            ) : null}
          </Notice>
       );
    }
