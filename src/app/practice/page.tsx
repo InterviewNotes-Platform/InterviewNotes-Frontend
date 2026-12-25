@@ -123,7 +123,7 @@ export default async function PracticePage({ searchParams }: PageProps) {
                                        <ul role="list" className="m-0 mt-4 grid list-none gap-4 p-0 md:grid-cols-2 lg:grid-cols-3">
                                           {cards.map(({ entry, href }) => (
                                              <li key={entry.id}>
-                                                <ProblemCard problem={entry} href={href} actions={<CardPracticeEntry contentId={entry.id} title={entry.title} />} />
+                                                <ProblemCard problem={entry} href={href} actions={<CardPracticeEntry contentId={entry.id} title={entry.title} access={entry.access} />} />
                                              </li>
                                           ))}
                                        </ul>

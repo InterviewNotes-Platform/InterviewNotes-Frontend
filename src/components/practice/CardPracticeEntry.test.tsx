@@ -236,4 +236,60 @@ describe("CardPracticeEntry", () => {
       expect(resume.getAttribute("href")).toMatch(/^\/practice\/attempts\//);
       expect(api.requests.filter((request) => request.route === "capability")).toHaveLength(0);
    });
+
+   it("a resume card says the progress in words, straight from the attempts list", async () => {
+      const { api, token, ui } = rig();
+      await seedActive(api, token, CONTENT, "prog-1");
+      render(ui);
+      await settle();
+      await settle();
+      expect(await screen.findByText(/In progress · \d+ of \d+ stages done/)).toBeTruthy();
+   });
+
+   it("a Premium Problem renders no practice action at all — decided on render, nothing requested", async () => {
+      const api = createFakePracticeApi({ enabled: true });
+      installFakeAttempts(api, { consent: { requiredVersion: PRACTICE_TERMS_VERSION, accepted: true } });
+      const token = api.signIn("ada");
+      render(
+         <PracticeCardsProvider apiUrl={API} owner="ada" getAccessToken={async () => token} fetch={api.fetch}>
+            <CardPracticeEntry contentId={CONTENT} title="LLM attribute extraction" access="premium" />
+         </PracticeCardsProvider>
+      );
+      await settle();
+      await settle();
+      expect(screen.queryByRole("button", { name: ALPHA })).toBeNull();
+      expect(screen.queryByText("Resume practice")).toBeNull();
+      // Nothing is requested for a Premium card at all: no capability check, ever.
+      expect(api.requests.filter((request) => request.route === "capability")).toHaveLength(0);
+   });
+
+   it.each([
+      ["the capability answer is unauthenticated", "capability" as const],
+      ["the attempts read answers unauthenticated after the click", "list_attempts" as const],
+   ])("a session that has ended says so in place, the button kept for focus: %s", async (_name, route) => {
+      const { ui, api } = rig();
+      api.script(route, { status: 401, body: { error: { code: "unauthenticated" } } });
+      render(ui);
+      await settle();
+      await settle();
+      fireEvent.click(screen.getAllByRole("button", { name: ALPHA })[0]);
+      const text = await screen.findByText("Your session has ended. Sign in again to start practice.");
+      expect(text.closest("[role=status]")).not.toBeNull();
+      // The button stays mounted, inert, so keyboard focus never drops off the card.
+      expect(screen.getAllByRole("button", { name: ALPHA })[0]).toHaveAttribute("aria-disabled", "true");
+   });
+
+   it("practice switched off for everyone says not available right now, never for your account", async () => {
+      const { ui, api } = rig();
+      // The capability answer after the click is `disabled`: the service is off for everyone, not for this learner.
+      api.script("capability", { status: 403, body: { code: "practice_disabled", detail: "practice is switched off" } });
+      render(ui);
+      await settle();
+      await settle();
+      fireEvent.click(screen.getAllByRole("button", { name: ALPHA })[0]);
+      expect(await screen.findByText("Practice is not available right now.")).toBeInTheDocument();
+      expect(screen.queryByText(/for your account/)).toBeNull();
+      expect(screen.getAllByRole("button", { name: ALPHA })[0]).toHaveAttribute("aria-disabled", "true");
+   });
+
 });

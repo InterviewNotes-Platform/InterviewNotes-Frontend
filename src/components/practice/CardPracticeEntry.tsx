@@ -17,7 +17,7 @@ type ResumeRead =
    | { kind: "pending" }
    | { kind: "failed" }
    | { kind: "off" }
-   | { kind: "ok"; map: ReadonlyMap<string, string> };
+   | { kind: "ok"; map: ReadonlyMap<string, { attemptId: string; stagesDone: number; stagesTotal: number }> };
 
 interface CardsState {
    session: PracticeSession | null;
@@ -61,7 +61,7 @@ function ProviderSession({ apiUrl, owner, signedOut, pending = false, getAccessT
       if (pending || !practiceEnabled() || signedOut || !session) return;
       let current = true;
       void (async () => {
-         const map = new Map<string, string>();
+         const map = new Map<string, { attemptId: string; stagesDone: number; stagesTotal: number }>();
          let cursor: string | undefined;
          for (let page = 0; page < MAX_PAGES; page += 1) {
             const result = await session.client.listAttempts({ status: "active", limit: PAGE, cursor }, { signal: session.signal });
@@ -74,7 +74,7 @@ function ProviderSession({ apiUrl, owner, signedOut, pending = false, getAccessT
                setResume({ kind: "failed" });
                return;
             }
-            for (const item of result.data.items) if (!map.has(item.content_id)) map.set(item.content_id, item.id);
+            for (const item of result.data.items) if (!map.has(item.content_id)) map.set(item.content_id, { attemptId: item.id, stagesDone: item.stages_done, stagesTotal: item.stages_total });
             if (!result.data.next_cursor) break;
             cursor = result.data.next_cursor;
          }
@@ -95,6 +95,7 @@ type Check =
    | { kind: "resume"; attemptId: string }
    | { kind: "not-ready" }
    | { kind: "unavailable" }
+   | { kind: "session-ended" }
    | { kind: "failed" };
 
 /**
@@ -106,9 +107,11 @@ type Check =
  * attempt over a running one. A Problem that is not ready, a service that is unavailable and a check that fails each
  * say so in place; none of them invents an entry.
  */
-export function CardPracticeEntry({ contentId, title }: { contentId: string; title: string }) {
+export function CardPracticeEntry({ contentId, title, access }: { contentId: string; title: string; access?: string }) {
    const state = useContext(CardsContext);
    const [check, setCheck] = useState<Check>({ kind: "idle" });
+   // Only Free Problems can be practised today: a Premium card shows the Open Problem link and nothing else.
+   if (access && access !== "free") return null;
    if (!state?.session) return null;
    const { session, resume } = state;
 
@@ -130,15 +133,19 @@ export function CardPracticeEntry({ contentId, title }: { contentId: string; tit
    }
 
    if (resume.kind === "ok" && check.kind === "idle") {
-      const attemptId = resume.map.get(contentId);
-      if (attemptId) {
+      const active = resume.map.get(contentId);
+      if (active) {
+         // The owner-approved wording: the progress in words, straight from the attempts list — no extra read.
+         const progress = active.stagesTotal > 0 ? `In progress · ${active.stagesDone} of ${active.stagesTotal} stages done` : "In progress";
          return (
             <div className="pointer-events-none relative z-10 mt-3 flex flex-wrap items-center gap-2">
                <Button asChild variant="outline" className="pointer-events-auto min-h-11">
-                  <Link href={`/practice/attempts/${encodeURIComponent(attemptId)}`} prefetch={false} aria-label={resumeLabel}>
+                  <Link href={`/practice/attempts/${encodeURIComponent(active.attemptId)}`} prefetch={false} aria-label={resumeLabel}>
                      Resume practice
                   </Link>
                </Button>
+               {/* The progress always sits under the button, never beside it — however short the line is (design review, #241). */}
+               <p className="m-0 basis-full text-supporting text-muted-foreground">{progress}</p>
             </div>
          );
       }
@@ -155,6 +162,10 @@ export function CardPracticeEntry({ contentId, title }: { contentId: string; tit
             setCheck({ kind: "unavailable" });
             return;
          }
+         if (active.status === "unauthenticated") {
+            setCheck({ kind: "session-ended" });
+            return;
+         }
          if (active.status !== "ok") {
             setCheck({ kind: "failed" });
             return;
@@ -168,7 +179,7 @@ export function CardPracticeEntry({ contentId, title }: { contentId: string; tit
       const capability = await client.capability(contentId, { signal });
       if (signal.aborted) return;
       if (capability.status !== "ok") {
-         setCheck(capability.status === "unauthenticated" || capability.status === "disabled" ? { kind: "unavailable" } : { kind: "failed" });
+         setCheck(capability.status === "unauthenticated" ? { kind: "session-ended" } : capability.status === "disabled" ? { kind: "unavailable" } : { kind: "failed" });
          return;
       }
       if (!capability.data.practice_available || !capability.data.practice_ready) {
@@ -209,10 +220,12 @@ export function CardPracticeEntry({ contentId, title }: { contentId: string; tit
       check.kind === "not-ready"
          ? "Practice is not available for this Problem yet."
          : check.kind === "unavailable"
-           ? "Practice is not currently available for your account."
-           : check.kind === "failed"
-             ? "The check failed; try again."
-             : null;
+           ? "Practice is not available right now."
+           : check.kind === "session-ended"
+             ? "Your session has ended. Sign in again to start practice."
+             : check.kind === "failed"
+               ? "The check failed; try again."
+               : null;
 
    return (
       <div className="pointer-events-none relative z-10 mt-3 flex flex-wrap items-center gap-2" data-card-practice="">
@@ -221,9 +234,9 @@ export function CardPracticeEntry({ contentId, title }: { contentId: string; tit
             variant="outline"
             className="pointer-events-auto min-h-11"
             aria-label={practiseLabel}
-            aria-disabled={check.kind === "not-ready" || check.kind === "unavailable" || check.kind === "checking" || undefined}
+            aria-disabled={check.kind === "not-ready" || check.kind === "unavailable" || check.kind === "session-ended" || check.kind === "checking" || undefined}
             onClick={() => {
-               if (check.kind === "not-ready" || check.kind === "unavailable" || check.kind === "checking") return;
+               if (check.kind === "not-ready" || check.kind === "unavailable" || check.kind === "session-ended" || check.kind === "checking") return;
                void run(session!.client, session!.signal);
             }}
          >
