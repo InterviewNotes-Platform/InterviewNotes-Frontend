@@ -143,14 +143,23 @@ describe("CardPracticeEntry", () => {
       expect(api.requests.filter((request) => request.route === "capability")).toHaveLength(1);
    });
 
+   it("announces the check to screen readers while it runs", async () => {
+      const { ui, api } = rig();
+      api.script("capability", () => new Promise(() => {}));
+      render(ui);
+      await settle();
+      fireEvent.click(screen.getAllByRole("button", { name: ALPHA })[0]);
+      expect(await screen.findByRole("status")).toHaveTextContent("Checking whether you can practise this Problem");
+   });
+
    it("says in place when the Problem is not released for practice, as a live status with the button kept for focus", async () => {
       const { ui, api } = rig();
       api.script("capability", { status: 200, body: { practice_available: true, practice_ready: false, ai_available: false, voice_available: false, plan: "free", consent: { practice_data: "accepted", practice_ai: "accepted" }, limits: null } });
       render(ui);
       await settle();
       fireEvent.click(screen.getAllByRole("button", { name: ALPHA })[0]);
-      const status = await screen.findAllByRole("status");
-      expect(status.some((node) => node.textContent === "Practice is not available for this Problem yet.")).toBe(true);
+      const status = await screen.findByText("Practice is not available for this Problem yet.");
+      expect(status.closest("[role=status]")).not.toBeNull();
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       // The button stays mounted, inert, so keyboard focus never drops off the card.
       const button = screen.getAllByRole("button", { name: ALPHA })[0];
