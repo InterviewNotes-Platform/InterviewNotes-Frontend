@@ -62,13 +62,25 @@ export function writeReaderPrefs(prefs: ReaderPrefs): void {
 }
 
 /**
+ * The tab's live cookie, or null when it is absent or malformed. Statically rendered surfaces cannot know the stored
+ * mode or size — their server render reads no cookie — so a fold written there merges this value rather than writing
+ * the surface's defaults over the reader's choices.
+ */
+export function readLiveReaderPrefs(): ReaderPrefs | null {
+   if (typeof document === "undefined") return null;
+   const value = document.cookie.split("; ").find((pair) => pair.startsWith(`${READER_PREFS_COOKIE}=`));
+   if (!value) return null;
+   const raw = value.slice(READER_PREFS_COOKIE.length + 1);
+   return VALUE.test(raw) ? parseReaderPrefs(raw) : null;
+}
+
+/**
  * The prefs a newly mounted reader starts from. A page served before this tab's last change (the router's cache, on back or
  * forward) would be stale, so once the tab has written the cookie it is read back; until then the server's value stands.
  */
 export function initialReaderPrefs(served: ReaderPrefs): ReaderPrefs {
-   if (!written || typeof document === "undefined") return served;
-   const value = document.cookie.split("; ").find((pair) => pair.startsWith(`${READER_PREFS_COOKIE}=`));
-   return parseReaderPrefs(value?.slice(READER_PREFS_COOKIE.length + 1));
+   if (!written) return served;
+   return readLiveReaderPrefs() ?? served;
 }
 
 /** Test seam. */
