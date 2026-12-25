@@ -541,6 +541,28 @@ describe("the server read budget and the last good public copy (N8)", () => {
       }
    });
 
+   it("a failure of a read the race already abandoned never goes unhandled", async () => {
+      vi.useFakeTimers();
+      try {
+         let rejectRead: (error: Error) => void = () => {};
+         fetchMock.mockImplementation(
+            () =>
+               new Promise((_, reject) => {
+                  rejectRead = reject;
+               })
+         );
+         const outcome = getCatalogTrack("llm-platform");
+         const assertion = expect(outcome).resolves.toEqual({ status: "unavailable", cause: "transport" });
+         await vi.advanceTimersByTimeAsync(CATALOG_READ_TIMEOUT_MS + 1);
+         await assertion;
+         // The abandoned read fails afterwards: observed by the client, so vitest sees no unhandled rejection.
+         rejectRead(new Error("the backend answered after the budget, badly"));
+         await vi.advanceTimersByTimeAsync(1);
+      } finally {
+         vi.useRealTimers();
+      }
+   });
+
    it("a stalled body is the same failure as a stalled connection once the shared budget is spent", async () => {
       vi.useFakeTimers();
       try {

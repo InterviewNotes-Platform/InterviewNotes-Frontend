@@ -313,6 +313,9 @@ function isItem(value: unknown): value is CatalogItem {
  * fills the same cache it always did, exactly as a read abandoned at the render deadline does.
  */
 function timed<T>(work: Promise<T>, deadlineAt: number): Promise<T> {
+   // Observe the work's failure even when the budget is spent before the race starts: the read finishes
+   // in the background by design, and its rejection must never go unhandled.
+   work.catch(() => {});
    const ms = deadlineAt - Date.now();
    if (ms <= 0) return Promise.reject(new Error("the read's budget was already spent"));
    return new Promise((resolve, reject) => {
