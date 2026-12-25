@@ -62,7 +62,7 @@ export function PracticeSearch({ index, complete, children }: { index: Searchabl
                   <ul role="list" className="m-0 mt-4 grid list-none gap-4 p-0 md:grid-cols-2 lg:grid-cols-3">
                      {matches.map(({ meta, href }) => (
                         <li key={meta.id}>
-                           <ProblemCard problem={meta} href={href} actions={<CardPracticeEntry contentId={meta.id} />} />
+                           <ProblemCard problem={meta} href={href} actions={<CardPracticeEntry contentId={meta.id} title={meta.title} />} />
                         </li>
                      ))}
                   </ul>

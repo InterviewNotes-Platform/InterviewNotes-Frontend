@@ -17,16 +17,18 @@ import { CardPracticeEntry, PracticeCardsProvider } from "./CardPracticeEntry";
 const API = "https://api.example.test";
 const CONTENT = "problem.llm-attribute-extraction-pipeline";
 const OTHER = "problem.incident-handoff-summary";
+const ALPHA = "Practise LLM attribute extraction";
+const BETA = "Practise Incident handoff";
 
-function rig(options: { signedOut?: boolean } = {}) {
-   const api = createFakePracticeApi();
+function rig(options: { signedOut?: boolean; enabled?: boolean; fetch?: typeof fetch } = {}) {
+   const api = createFakePracticeApi({ enabled: options.enabled ?? true });
    installFakeAttempts(api, { consent: { requiredVersion: PRACTICE_TERMS_VERSION, accepted: true } });
    const token = api.signIn("ada");
    const owner = options.signedOut ? null : "ada";
    const ui = (
-      <PracticeCardsProvider apiUrl={API} owner={owner} getAccessToken={async () => (options.signedOut ? null : token)} fetch={api.fetch}>
-         <CardPracticeEntry contentId={CONTENT} />
-         <CardPracticeEntry contentId={OTHER} />
+      <PracticeCardsProvider apiUrl={API} owner={owner} getAccessToken={async () => (options.signedOut ? null : token)} fetch={options.fetch ?? api.fetch}>
+         <CardPracticeEntry contentId={CONTENT} title="LLM attribute extraction" />
+         <CardPracticeEntry contentId={OTHER} title="Incident handoff" />
       </PracticeCardsProvider>
    );
    return { api, token, ui };
@@ -35,6 +37,14 @@ function rig(options: { signedOut?: boolean } = {}) {
 async function settle() {
    await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
+   });
+}
+
+async function seedActive(api: ReturnType<typeof createFakePracticeApi>, token: string, contentId: string, key: string) {
+   await api.fetch(`${API}/me/practice/attempts`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Idempotency-Key": key },
+      body: JSON.stringify({ content_id: contentId, mode: "self", target_seniority: "senior" }),
    });
 }
 
@@ -50,7 +60,7 @@ describe("CardPracticeEntry", () => {
       render(ui);
       await settle();
       expect(screen.queryByRole("button", { name: /Practise|Checking/ })).not.toBeInTheDocument();
-      expect(screen.queryByRole("link", { name: "Resume practice" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /Resume practice/ })).not.toBeInTheDocument();
       expect(api.requests).toHaveLength(0);
    });
 
@@ -63,24 +73,61 @@ describe("CardPracticeEntry", () => {
       expect(api.requests).toHaveLength(0);
    });
 
-   it("reads the active attempts once for the whole list, and a card with one offers Resume straight into the workspace", async () => {
+   it("offers no action on any card while the list read is still pending", async () => {
+      const { api } = rig();
+      const slow: typeof fetch = (input, init) =>
+         new Promise((resolve, reject) => {
+            const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+            if (url.includes("/me/practice/attempts") && (!init?.method || init.method === "GET")) return; // never answers
+            void api.fetch(input as never, init as never).then(resolve, reject);
+         }) as never;
+      const { ui } = rig({ fetch: slow });
+      render(ui);
+      await settle();
+      expect(screen.queryByRole("button", { name: /Practise/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /Resume practice/ })).not.toBeInTheDocument();
+      expect(api).toBeTruthy();
+   });
+
+   it("offers no action on any card when the service answers that practice is off", async () => {
+      const { ui } = rig({ enabled: false });
+      render(ui);
+      await settle();
+      await settle();
+      expect(screen.queryByRole("button", { name: /Practise/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /Resume practice/ })).not.toBeInTheDocument();
+   });
+
+   it("asks for at most 50 attempts a page and follows the cursor", async () => {
       const { ui, api, token } = rig();
-      // An active attempt on CONTENT, made directly in the service.
-      await api.fetch(`${API}/me/practice/attempts`, {
-         method: "POST",
-         headers: { Authorization: `Bearer ${token}`, "Idempotency-Key": "card-test-seed-aaaaaaa" },
-         body: JSON.stringify({ content_id: CONTENT, mode: "self", target_seniority: "senior" }),
-      });
+      for (let index = 0; index < 55; index += 1) await seedActive(api, token, index % 2 ? CONTENT : OTHER, `page-seed-${index}`);
       api.requests.length = 0;
       render(ui);
-      const resume = await screen.findByRole("link", { name: "Resume practice" });
+      await screen.findAllByRole("link", { name: /Resume practice/ });
+      const reads = api.requests.filter((request) => request.route === "list_attempts");
+      expect(reads.length).toBeGreaterThan(1);
+      for (const read of reads) expect(Number(read.query.limit)).toBeLessThanOrEqual(50);
+   });
+
+   it("the fake list refuses a limit over 50 as the real service does", async () => {
+      const { api, token } = rig();
+      const response = await api.fetch(`${API}/me/practice/attempts?limit=51`, { headers: { Authorization: `Bearer ${token}` } });
+      expect(response.status).toBe(422);
+   });
+
+   it("reads the active attempts once for the whole list, and a card with one offers Resume straight into the workspace", async () => {
+      const { ui, api, token } = rig();
+      await seedActive(api, token, CONTENT, "card-test-seed-aaaaaaa");
+      api.requests.length = 0;
+      render(ui);
+      const resume = await screen.findByRole("link", { name: "Resume practice: LLM attribute extraction" });
       expect(resume.getAttribute("href")).toMatch(/^\/practice\/attempts\//);
       // Exactly one list read covers both cards; no per-card capability check happens on render.
       expect(api.requests.filter((request) => request.route === "list_attempts")).toHaveLength(1);
       expect(api.requests.filter((request) => request.route === "capability")).toHaveLength(0);
-      // The other card offers the start action, not a second resume.
-      expect(screen.getAllByRole("link", { name: "Resume practice" })).toHaveLength(1);
-      expect(screen.getByRole("button", { name: "Practise" })).toBeInTheDocument();
+      // The other card offers the start action, not a second resume, each named by its Problem.
+      expect(screen.getAllByRole("link", { name: /Resume practice/ })).toHaveLength(1);
+      expect(screen.getByRole("button", { name: BETA })).toBeInTheDocument();
    });
 
    it("checks capability only when Practise is clicked, then opens the start dialog with the server's seniorities", async () => {
@@ -89,21 +136,25 @@ describe("CardPracticeEntry", () => {
       await settle();
       expect(api.requests.filter((request) => request.route === "capability")).toHaveLength(0);
 
-      fireEvent.click(screen.getAllByRole("button", { name: "Practise" })[0]);
+      fireEvent.click(screen.getAllByRole("button", { name: ALPHA })[0]);
       expect(await screen.findByRole("dialog")).toBeInTheDocument();
       expect(screen.getByText("Practise against the bar for")).toBeInTheDocument();
       expect(screen.getByRole("radio", { name: /Senior/ })).toBeInTheDocument();
       expect(api.requests.filter((request) => request.route === "capability")).toHaveLength(1);
    });
 
-   it("says in place when the Problem is not released for practice", async () => {
+   it("says in place when the Problem is not released for practice, as a live status with the button kept for focus", async () => {
       const { ui, api } = rig();
       api.script("capability", { status: 200, body: { practice_available: true, practice_ready: false, ai_available: false, voice_available: false, plan: "free", consent: { practice_data: "accepted", practice_ai: "accepted" }, limits: null } });
       render(ui);
       await settle();
-      fireEvent.click(screen.getAllByRole("button", { name: "Practise" })[0]);
-      expect(await screen.findAllByText("Practice is not available for this Problem yet.")).not.toHaveLength(0);
+      fireEvent.click(screen.getAllByRole("button", { name: ALPHA })[0]);
+      const status = await screen.findAllByRole("status");
+      expect(status.some((node) => node.textContent === "Practice is not available for this Problem yet.")).toBe(true);
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      // The button stays mounted, inert, so keyboard focus never drops off the card.
+      const button = screen.getAllByRole("button", { name: ALPHA })[0];
+      expect(button).toHaveAttribute("aria-disabled", "true");
    });
 
    it("says when the check failed and offers the action again", async () => {
@@ -111,9 +162,33 @@ describe("CardPracticeEntry", () => {
       render(ui);
       await settle();
       api.failNext("network");
-      fireEvent.click(screen.getAllByRole("button", { name: "Practise" })[0]);
+      fireEvent.click(screen.getAllByRole("button", { name: ALPHA })[0]);
       expect(await screen.findByText("The check failed; try again.")).toBeInTheDocument();
-      fireEvent.click(screen.getAllByRole("button", { name: "Practise" })[0]);
+      expect(screen.getByText("The check failed; try again.").closest("[role=status]")).not.toBeNull();
+      fireEvent.click(screen.getAllByRole("button", { name: ALPHA })[0]);
       expect(await screen.findByRole("dialog")).toBeInTheDocument();
+   });
+
+   it("with the list read failed, the click first asks for the Problem's own active attempt and offers Resume instead of a second start", async () => {
+      const { api, token } = rig();
+      await seedActive(api, token, CONTENT, "failed-list-seed-bbbbbbb");
+      // A list read that only fails without a content filter: the page's one batched read fails, the per-Problem one answers.
+      const selective: typeof fetch = (async (input: never, init: never) => {
+         const url = typeof input === "string" ? input : String(input);
+         if (url.includes("/me/practice/attempts") && (!init || !(init as { method?: string }).method || (init as { method?: string }).method === "GET") && !url.includes("content_id")) {
+            return new Response(JSON.stringify({ error: { code: "upstream" } }), { status: 502 });
+         }
+         return api.fetch(input, init);
+      }) as never;
+      const { ui } = rig({ fetch: selective });
+      render(ui);
+      await settle();
+      await settle();
+      // No Resume yet: the batched read failed, so the card does not know.
+      expect(screen.queryByRole("link", { name: /Resume practice/ })).not.toBeInTheDocument();
+      fireEvent.click(screen.getAllByRole("button", { name: ALPHA })[0]);
+      const resume = await screen.findByRole("link", { name: "Resume practice: LLM attribute extraction" });
+      expect(resume.getAttribute("href")).toMatch(/^\/practice\/attempts\//);
+      expect(api.requests.filter((request) => request.route === "capability")).toHaveLength(0);
    });
 });

@@ -9,11 +9,20 @@ import { useBoundPractice, useKeyedSession, type PracticeSession } from "@/compo
 import { StartPracticeDialog } from "@/components/practice-workspace/StartPracticeDialog";
 
 const KNOWN: readonly Seniority[] = ["junior", "mid", "senior", "staff", "principal"];
+/** The attempts list accepts at most 50 a page; a page cap keeps a broken cursor from looping forever. */
+const PAGE = 50;
+const MAX_PAGES = 20;
+
+type ResumeRead =
+   | { kind: "pending" }
+   | { kind: "failed" }
+   | { kind: "off" }
+   | { kind: "ok"; map: ReadonlyMap<string, string> };
 
 interface CardsState {
    session: PracticeSession | null;
-   /** The learner's active attempt by Problem content id, read once for the whole list; null until the read answers. */
-   resume: ReadonlyMap<string, string> | null;
+   /** The learner's active attempts, read once for the whole list: pending until the read answers, off when practice is off. */
+   resume: ResumeRead;
 }
 
 const CardsContext = createContext<CardsState | null>(null);
@@ -33,7 +42,7 @@ export interface PracticeCardsProviderProps {
 
 export function PracticeCardsProvider({ apiUrl, children, getAccessToken, fetch: fetchImpl, owner: given }: PracticeCardsProviderProps) {
    const { generation, owner } = useKeyedSession(given);
-   if (owner === undefined) return <CardsContext.Provider value={{ session: null, resume: null }}>{children}</CardsContext.Provider>;
+   if (owner === undefined) return <CardsContext.Provider value={{ session: null, resume: { kind: "pending" } }}>{children}</CardsContext.Provider>;
    return (
       <ProviderSession key={generation} apiUrl={apiUrl} owner={owner ?? null} signedOut={owner === null} getAccessToken={getAccessToken} fetch={fetchImpl}>
          {children}
@@ -43,17 +52,31 @@ export function PracticeCardsProvider({ apiUrl, children, getAccessToken, fetch:
 
 function ProviderSession({ apiUrl, owner, signedOut, getAccessToken, fetch: fetchImpl, children }: Omit<PracticeCardsProviderProps, "children"> & { owner: string | null; signedOut: boolean; children: ReactNode }) {
    const session = useBoundPractice({ apiUrl, owner, getAccessToken, fetch: fetchImpl });
-   const [resume, setResume] = useState<ReadonlyMap<string, string> | null>(null);
+   const [resume, setResume] = useState<ResumeRead>({ kind: "pending" });
 
    useEffect(() => {
       if (!practiceEnabled() || signedOut || !session) return;
       let current = true;
-      void session.client.listAttempts({ status: "active", limit: 200 }, { signal: session.signal }).then((result) => {
-         if (!current || session.signal.aborted || result.status !== "ok") return;
+      void (async () => {
          const map = new Map<string, string>();
-         for (const item of result.data.items) if (!map.has(item.content_id)) map.set(item.content_id, item.id);
-         setResume(map);
-      });
+         let cursor: string | undefined;
+         for (let page = 0; page < MAX_PAGES; page += 1) {
+            const result = await session.client.listAttempts({ status: "active", limit: PAGE, cursor }, { signal: session.signal });
+            if (!current || session.signal.aborted) return;
+            if (result.status === "disabled") {
+               setResume({ kind: "off" });
+               return;
+            }
+            if (result.status !== "ok") {
+               setResume({ kind: "failed" });
+               return;
+            }
+            for (const item of result.data.items) if (!map.has(item.content_id)) map.set(item.content_id, item.id);
+            if (!result.data.next_cursor) break;
+            cursor = result.data.next_cursor;
+         }
+         if (current && !session.signal.aborted) setResume({ kind: "ok", map });
+      })();
       return () => {
          current = false;
       };
@@ -66,6 +89,7 @@ type Check =
    | { kind: "idle" }
    | { kind: "checking" }
    | { kind: "ready"; seniorities: readonly Seniority[]; aiAvailable: boolean }
+   | { kind: "resume"; attemptId: string }
    | { kind: "not-ready" }
    | { kind: "unavailable" }
    | { kind: "failed" };
@@ -74,21 +98,27 @@ type Check =
  * The direct practice action on one Problem card (spec §5.4 correction direction: reaching Practice from Problems).
  * An active attempt is a Resume link straight into the workspace. Otherwise Practise checks the Problem's capability
  * on the click — never on the card's render, so a page of cards asks nothing until the learner means it — and opens
- * the start dialog with the server's own seniority list. A Problem that is not ready, a service that is unavailable
- * and a check that fails each say so in place; none of them invents an entry.
+ * the start dialog with the server's own seniority list. Until the list read answers there is no action at all, and
+ * when it failed the click first asks for this Problem's own active attempt, so a learner never starts a second
+ * attempt over a running one. A Problem that is not ready, a service that is unavailable and a check that fails each
+ * say so in place; none of them invents an entry.
  */
-export function CardPracticeEntry({ contentId }: { contentId: string }) {
+export function CardPracticeEntry({ contentId, title }: { contentId: string; title: string }) {
    const state = useContext(CardsContext);
    const [check, setCheck] = useState<Check>({ kind: "idle" });
    if (!state?.session) return null;
    const { session, resume } = state;
 
-   const attemptId = resume?.get(contentId) ?? null;
-   if (attemptId) {
+   if (resume.kind === "pending" || resume.kind === "off") return null;
+
+   const practiseLabel = `Practise ${title}`;
+   const resumeLabel = `Resume practice: ${title}`;
+
+   if (check.kind === "resume") {
       return (
          <div className="relative z-10 mt-3 flex flex-wrap items-center gap-2">
             <Button asChild variant="outline" className="min-h-11">
-               <Link href={`/practice/attempts/${encodeURIComponent(attemptId)}`} prefetch={false}>
+               <Link href={`/practice/attempts/${encodeURIComponent(check.attemptId)}`} prefetch={false} aria-label={resumeLabel}>
                   Resume practice
                </Link>
             </Button>
@@ -96,12 +126,46 @@ export function CardPracticeEntry({ contentId }: { contentId: string }) {
       );
    }
 
+   if (resume.kind === "ok" && check.kind === "idle") {
+      const attemptId = resume.map.get(contentId);
+      if (attemptId) {
+         return (
+            <div className="relative z-10 mt-3 flex flex-wrap items-center gap-2">
+               <Button asChild variant="outline" className="min-h-11">
+                  <Link href={`/practice/attempts/${encodeURIComponent(attemptId)}`} prefetch={false} aria-label={resumeLabel}>
+                     Resume practice
+                  </Link>
+               </Button>
+            </div>
+         );
+      }
+   }
+
    async function run(client: NonNullable<typeof session>["client"], signal: AbortSignal) {
       setCheck({ kind: "checking" });
+      if (resume.kind === "failed") {
+         // The list read failed, so the card does not know whether this Problem already has an active attempt:
+         // ask for this Problem's own before anything else, or the learner could start a second one over it.
+         const active = await client.listAttempts({ contentId, status: "active", limit: 1 }, { signal });
+         if (signal.aborted) return;
+         if (active.status === "disabled") {
+            setCheck({ kind: "unavailable" });
+            return;
+         }
+         if (active.status !== "ok") {
+            setCheck({ kind: "failed" });
+            return;
+         }
+         const open = active.data.items[0];
+         if (open) {
+            setCheck({ kind: "resume", attemptId: open.id });
+            return;
+         }
+      }
       const capability = await client.capability(contentId, { signal });
       if (signal.aborted) return;
       if (capability.status !== "ok") {
-         setCheck(capability.status === "unauthenticated" ? { kind: "unavailable" } : { kind: "failed" });
+         setCheck(capability.status === "unauthenticated" || capability.status === "disabled" ? { kind: "unavailable" } : { kind: "failed" });
          return;
       }
       if (!capability.data.practice_available || !capability.data.practice_ready) {
@@ -127,7 +191,7 @@ export function CardPracticeEntry({ contentId }: { contentId: string }) {
                signal={session!.signal}
                initialOpen
                trigger={
-                  <Button type="button" variant="outline" className="min-h-11">
+                  <Button type="button" variant="outline" className="min-h-11" aria-label={practiseLabel}>
                      Practise
                   </Button>
                }
@@ -136,19 +200,38 @@ export function CardPracticeEntry({ contentId }: { contentId: string }) {
       );
    }
 
-   if (check.kind === "not-ready") {
-      return <p className="relative z-10 m-0 mt-3 text-supporting text-muted-foreground">Practice is not available for this Problem yet.</p>;
-   }
-   if (check.kind === "unavailable") {
-      return <p className="relative z-10 m-0 mt-3 text-supporting text-muted-foreground">Practice is not currently available for your account.</p>;
-   }
+   // The not-ready, unavailable and failed states keep the button mounted with aria-disabled, so keyboard focus
+   // never drops off the card when the answer arrives; the message is a live status next to it.
+   const settled = check.kind === "not-ready" || check.kind === "unavailable" || check.kind === "failed";
+   const message =
+      check.kind === "not-ready"
+         ? "Practice is not available for this Problem yet."
+         : check.kind === "unavailable"
+           ? "Practice is not currently available for your account."
+           : check.kind === "failed"
+             ? "The check failed; try again."
+             : null;
 
    return (
       <div className="relative z-10 mt-3 flex flex-wrap items-center gap-2" data-card-practice="">
-         <Button type="button" variant="outline" className="min-h-11" disabled={check.kind === "checking"} onClick={() => void run(session!.client, session!.signal)}>
+         <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            aria-label={practiseLabel}
+            aria-disabled={check.kind === "not-ready" || check.kind === "unavailable" || check.kind === "checking" || undefined}
+            onClick={() => {
+               if (check.kind === "not-ready" || check.kind === "unavailable" || check.kind === "checking") return;
+               void run(session!.client, session!.signal);
+            }}
+         >
             {check.kind === "checking" ? "Checking…" : "Practise"}
          </Button>
-         {check.kind === "failed" ? <p className="m-0 text-supporting text-muted-foreground">The check failed; try again.</p> : null}
+         {message ? (
+            <p role="status" className="m-0 text-supporting text-muted-foreground">
+               {message}
+            </p>
+         ) : null}
       </div>
    );
 }
