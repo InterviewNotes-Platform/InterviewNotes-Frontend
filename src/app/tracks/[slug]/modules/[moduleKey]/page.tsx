@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { CatalogStateNotice } from "@/app/_catalog/CatalogStateNotice";
 import { PreviewMarker, withPreviewRobots } from "@/app/_catalog/PreviewMarker";
@@ -15,6 +16,7 @@ import { lessonSummariesOf } from "@/lib/catalog/summaries";
 import { trackIdentity } from "@/lib/catalog/trackFamily";
 import type { CatalogTrack } from "@/lib/catalog/types";
 import { reportRender } from "@/lib/perf/hotpath";
+import { readReaderPrefs } from "@/lib/reader/readerPrefs";
 import { pageTitle, publicPageMetadata } from "@/lib/seo";
 import { prepApiUrl, prepEnabled } from "@/lib/prep-flag";
 
@@ -60,6 +62,7 @@ export default async function ModulePage({ params }: PageProps) {
                surface="desk"
                outline={track ? panelOf(track, moduleKey) : null}
                modeControl={false}
+               prefs={readReaderPrefs(await cookies())}
                itemState={prepEnabled() ? { apiUrl: prepApiUrl() } : undefined}
             >
                <PageContainer as="main" className="py-6 md:py-10">

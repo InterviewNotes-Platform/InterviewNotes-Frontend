@@ -159,7 +159,9 @@ describe("ReaderShell", () => {
       const rail = screen.getByRole("complementary", { name: "Track navigation" });
       const toggle = within(rail).getByRole("button", { name: "Expand Track sidebar" });
       expect(toggle).toHaveAttribute("aria-expanded", "false");
-      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "closed");
+      // Never chosen: the responsive auto state, collapsed at this width and expanded by the stylesheet alone
+      // where the rail has room — one fold rule for every reader page, never folded by page type (N2).
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "auto");
       const panel = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
       expect(panel).toContainElement(within(rail).getByRole("navigation", { name: "Track contents" }));
       expect(within(rail).getByRole("link", { name: "Lesson A" })).toHaveAttribute("aria-current", "page");
@@ -168,9 +170,9 @@ describe("ReaderShell", () => {
       expect(shell()).toHaveAttribute("data-reader-sidebar-state", "open");
    });
 
-   it("starts the Lesson's sidebar on the 1440 px default, which a click overrides", () => {
+   it("uses the one responsive default on every reader page, which a click overrides", () => {
       render(
-         <ReaderShell access="readable" surface="paper" outline={OUTLINE} expandWide>
+         <ReaderShell access="readable" surface="paper" outline={OUTLINE}>
             {page}
          </ReaderShell>
       );
@@ -179,10 +181,45 @@ describe("ReaderShell", () => {
       expect(shell()).toHaveAttribute("data-reader-sidebar-state", "open");
    });
 
+   it("reads a stored fold at first paint, open or closed, and stores the explicit choice (N2)", () => {
+      const { unmount } = render(
+         <ReaderShell access="readable" surface="paper" outline={OUTLINE} prefs={{ mode: "study", chosenSize: null, sidebar: "open" }}>
+            {page}
+         </ReaderShell>
+      );
+      // Open from the first render — the server reads the same cookie, so nothing moves after paint.
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "open");
+      unmount();
+      render(
+         <ReaderShell access="readable" surface="paper" outline={OUTLINE} prefs={{ mode: "study", chosenSize: null, sidebar: "closed" }}>
+            {page}
+         </ReaderShell>
+      );
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "closed");
+      fireEvent.click(screen.getByRole("button", { name: "Expand Track sidebar" }));
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "open");
+      expect(document.cookie).toContain("in_reader_prefs=v1.study.auto.open");
+      fireEvent.click(screen.getByRole("button", { name: "Collapse Track sidebar" }));
+      expect(document.cookie).toContain("in_reader_prefs=v1.study.auto.closed");
+   });
+
+   it("keeps a stored fold across a mode change, which collapses the rail only for the moment", () => {
+      render(
+         <ReaderShell access="readable" surface="paper" outline={OUTLINE} prefs={{ mode: "study", chosenSize: null, sidebar: "open" }}>
+            {page}
+         </ReaderShell>
+      );
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "open");
+      fireEvent.click(modeRadio("Read"));
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "closed");
+      // The mode write carries the stored fold with it rather than dropping it.
+      expect(document.cookie).toContain("in_reader_prefs=v1.read.auto.open");
+   });
+
    it("switches Study and Read as a radio group; Read collapses the sidebar and hides the study tools", () => {
       width = 1280;
       render(
-         <ReaderShell access="readable" surface="paper" outline={OUTLINE} expandWide tools={<p>Margin tools</p>}>
+         <ReaderShell access="readable" surface="paper" outline={OUTLINE} tools={<p>Margin tools</p>}>
             {page}
          </ReaderShell>
       );

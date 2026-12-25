@@ -38,8 +38,6 @@ export interface ReaderShellProps {
    surface: ReaderSurface;
    /** The home Track's outline; ignored on a locked page. */
    outline?: TrackSidebarOutline | null;
-   /** Start the sidebar expanded at 1440 px and wider (the Lesson); elsewhere it starts collapsed. */
-   expandWide?: boolean;
    /**
     * Extension point: page-supplied study tools, mounted in exactly one place (the margin from 1280 px, a sheet below it, none
     * in Read). Their state belongs in `useReaderToolState` (the tab-level store in the root layout), which outlives those
@@ -173,13 +171,18 @@ export function ReaderShell({ itemState, ...props }: ReaderShellProps) {
    );
 }
 
-function Shell({ access, surface, outline, expandWide = false, tools, modeControl = true, columns = false, contents, prefs: served = DEFAULT_READER_PREFS, children }: Omit<ReaderShellProps, "itemState">) {
+function Shell({ access, surface, outline, tools, modeControl = true, columns = false, contents, prefs: served = DEFAULT_READER_PREFS, children }: Omit<ReaderShellProps, "itemState">) {
    const orientation = readerOrientation(access, outline);
    const track = orientation.outline;
    const [prefs, setPrefs] = useState(() => initialReaderPrefs(served));
    const { mode, chosenSize } = prefs;
-   // null follows the default (expanded on the Lesson where there is room); a click makes the choice explicit.
-   const [chosen, setChosen] = useState<boolean | null>(null);
+   // null follows the responsive default, never the page type (N2); an explicit choice is stored in the
+   // device prefs cookie, which the server reads, so a stored fold is already right at first paint.
+   const [chosen, setChosenState] = useState<boolean | null>(() => (prefs.sidebar === null ? null : prefs.sidebar === "open"));
+   function setChosen(next: boolean | null, { store = false }: { store?: boolean } = {}) {
+      setChosenState(next);
+      if (store) remember({ mode, chosenSize, sidebar: next === null ? null : next ? "open" : "closed" });
+   }
    // The header's place for a page control, from 768 px.
    const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
    const focus = useFocusView();
@@ -187,7 +190,7 @@ function Shell({ access, surface, outline, expandWide = false, tools, modeContro
    const margin = useMediaQuery(MARGIN);
    const tablet = useMediaQuery(TABLET);
    const study = mode === "study";
-   const expanded = !focus.active && (chosen ?? (expandWide && study && wide));
+   const expanded = !focus.active && (chosen ?? (study && wide));
    const readable = access === "readable";
    const hasTools = readable && study && tools != null;
    const headings = readable && columns && contents && contents.length > 0 ? contents : null;
@@ -200,15 +203,16 @@ function Shell({ access, surface, outline, expandWide = false, tools, modeContro
    }
    function changeMode(next: ReaderMode) {
       if (next === mode) return;
-      remember({ mode: next, chosenSize });
-      // Read collapses the sidebar; Study returns it to its default.
-      setChosen(next === "read" ? false : null);
+      remember({ mode: next, chosenSize, sidebar: prefs.sidebar });
+      // Read collapses the sidebar; Study returns it to its default. The move is of the moment —
+      // it is not written over a stored fold.
+      setChosenState(next === "read" ? false : null);
    }
    function changeSize(next: ReadSize) {
-      remember({ mode, chosenSize: next });
+      remember({ mode, chosenSize: next, sidebar: prefs.sidebar });
    }
 
-   const sidebarState = focus.active ? "closed" : chosen === null ? (expandWide && study ? "auto" : "closed") : chosen ? "open" : "closed";
+   const sidebarState = focus.active ? "closed" : chosen === null ? (study ? "auto" : "closed") : chosen ? "open" : "closed";
 
    return (
       <ReaderModeProvider mode={mode} chosenSize={chosenSize} headerSlot={headerSlot}>
@@ -237,7 +241,7 @@ function Shell({ access, surface, outline, expandWide = false, tools, modeContro
                            type="button"
                            aria-expanded={expanded}
                            aria-controls={SIDEBAR_ID}
-                           onClick={() => setChosen(!expanded)}
+                           onClick={() => setChosen(!expanded, { store: true })}
                            className="flex size-11 cursor-pointer items-center justify-center rounded-md text-foreground transition-micro hover:bg-muted"
                         >
                            {expanded ? <PanelLeftClose aria-hidden="true" className="size-5" /> : <PanelLeftOpen aria-hidden="true" className="size-5" />}

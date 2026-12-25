@@ -9,25 +9,35 @@ import type { ReaderMode } from "./shellPolicy";
 export const READ_SIZES = [17.5, 19.5, 21.5] as const;
 export type ReadSize = (typeof READ_SIZES)[number];
 
+/** The Track sidebar's fold, one state for every reader page (N2): null means never chosen, so the
+    responsive default applies — expanded where the rail has room, collapsed elsewhere. */
+export type SidebarFold = "open" | "closed";
+
 export interface ReaderPrefs {
    mode: ReaderMode;
    /** Null means never chosen (`auto`): the reader keeps its responsive default. */
    chosenSize: ReadSize | null;
+   /** Null means never chosen (`auto`): the rail follows the responsive default, never the page type. */
+   sidebar: SidebarFold | null;
 }
 
-export const DEFAULT_READER_PREFS: ReaderPrefs = { mode: "study", chosenSize: null };
+export const DEFAULT_READER_PREFS: ReaderPrefs = { mode: "study", chosenSize: null, sidebar: null };
 export const READER_PREFS_COOKIE = "in_reader_prefs";
 const ONE_YEAR = 60 * 60 * 24 * 365;
-const VALUE = /^v1\.(study|read)\.(auto|17\.5|19\.5|21\.5)$/;
+const VALUE = /^v1\.(study|read)\.(auto|17\.5|19\.5|21\.5)(?:\.(auto|open|closed))?$/;
 
-/** Anything but an exact value is ignored as a whole. */
+/** Anything but an exact value is ignored as a whole; a three-part value from before the fold was stored reads as never chosen. */
 export function parseReaderPrefs(value: string | null | undefined): ReaderPrefs {
    const found = VALUE.exec(value ?? "");
    if (!found) return DEFAULT_READER_PREFS;
-   return { mode: found[1] as ReaderMode, chosenSize: found[2] === "auto" ? null : (Number(found[2]) as ReadSize) };
+   return {
+      mode: found[1] as ReaderMode,
+      chosenSize: found[2] === "auto" ? null : (Number(found[2]) as ReadSize),
+      sidebar: found[3] === "open" || found[3] === "closed" ? found[3] : null,
+   };
 }
 
-export const serializeReaderPrefs = ({ mode, chosenSize }: ReaderPrefs) => `v1.${mode}.${chosenSize ?? "auto"}`;
+export const serializeReaderPrefs = ({ mode, chosenSize, sidebar }: ReaderPrefs) => `v1.${mode}.${chosenSize ?? "auto"}.${sidebar ?? "auto"}`;
 
 /** The server's read, from the request's cookies. */
 export function readReaderPrefs(cookies: { get(name: string): { value: string } | undefined }): ReaderPrefs {

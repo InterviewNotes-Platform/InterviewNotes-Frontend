@@ -118,7 +118,6 @@ export async function CatalogItemPage({ type, slug, prefs }: { type: CatalogItem
                access="readable"
                surface={SURFACE[type]}
                outline={outline}
-               expandWide={type === "lesson"}
                prefs={prefs}
                columns={type !== "knowledge"}
                contents={type === "lesson" ? lessonContents(result.data).contents : undefined}
