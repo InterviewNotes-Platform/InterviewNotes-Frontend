@@ -55,18 +55,6 @@ export function orientationLookup(): Promise<OrientationLookup> {
 export const ORIENTATION_WAIT_MS = 2000;
 
 /**
- * The item's placements for a locked page, waiting at most `waitMs` for a cold build. A render that gives up still
- * leaves the build running — `unstable_cache` shares the one underlying promise, so the build may finish and fill
- * the cache for the next visitor. A missing, slow or failed lookup is null, never an error: the locked page then
- * shows the access notice alone and never retries.
- */
-export async function orientationPlacements(itemId: string, waitMs: number = ORIENTATION_WAIT_MS): Promise<readonly CatalogPlacement[] | null> {
-   const build = cachedLookup().catch(() => null);
-   const placements = await Promise.race([build, new Promise<null>((resolve) => setTimeout(() => resolve(null), waitMs))]);
-   return placements?.[itemId] ?? null;
-}
-
-/**
  * The locked Lesson's home Track placement under the existing home-Track rule (S-CUR-1, F-2): exactly one primary
  * wins; no primary with exactly one placement is home; anything else is no home and the page shows no orientation.
  */
@@ -74,8 +62,29 @@ export function orientationHome(placements: readonly CatalogPlacement[]): Catalo
    return homePlacement(placements);
 }
 
-/** The public outline the orientation is presented from — the same read the Track page makes. */
-export async function orientationOutline(slug: string): Promise<CatalogTrack | null> {
-   const result = await getCatalogTrack(slug);
-   return result.status === "ok" ? result.data : null;
+/**
+ * The locked Lesson's orientation Track: the shared lookup's home placement for the item, then the public outline of
+ * that Track — the same read the Track page makes — under one shared deadline for both steps together (S-LSN-18). A
+ * render that gives up still leaves the work running: the lookup's build fills the cache for the next visitor, and
+ * the outline read is the ordinary public read. A missing, slow or failed step is null, never an error: the locked
+ * page then shows the access notice alone and never retries. The timer is cleared when the work wins the race, so a
+ * fast answer never leaves a pending timer behind.
+ */
+export async function orientationTrack(itemId: string, waitMs: number = ORIENTATION_WAIT_MS): Promise<CatalogTrack | null> {
+   let timer: ReturnType<typeof setTimeout> | undefined;
+   const cutoff = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), waitMs);
+   });
+   const work = (async () => {
+      const lookup = await cachedLookup().catch(() => null);
+      const placements = lookup?.[itemId];
+      if (!placements) return null;
+      const home = orientationHome(placements);
+      if (!home) return null;
+      const result = await getCatalogTrack(home.track);
+      return result.status === "ok" ? result.data : null;
+   })();
+   const winner = await Promise.race([work, cutoff]);
+   if (timer !== undefined) clearTimeout(timer);
+   return winner;
 }

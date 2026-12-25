@@ -29,7 +29,7 @@ vi.mock("./client", () => ({
    getCatalogTrack: (...args: unknown[]) => getTrack(...args),
 }));
 
-import { orientationHome, orientationLookup, orientationPlacements } from "./orientation";
+import { orientationHome, orientationLookup, orientationTrack } from "./orientation";
 
 function track(slug: string, items: { id: string; primary?: boolean }[], moduleKey = "m1") {
    return {
@@ -90,13 +90,30 @@ describe("orientation lookup (S-LSN-18, F-1 revised)", () => {
                release = resolve;
             })
       );
-      const slow = await orientationPlacements("lesson.one", 30);
+      const slow = await orientationTrack("lesson.one", 30);
       expect(slow).toBeNull();
       release(reply(track("alpha", [{ id: "lesson.one" }])));
       await orientationLookup();
-      const after = await orientationPlacements("lesson.one", 30);
-      expect(after).toHaveLength(1);
-      expect(after?.[0]?.track).toBe("alpha");
+      getTrack.mockImplementation(async () => reply(track("alpha", [{ id: "lesson.one" }])));
+      const after = await orientationTrack("lesson.one", 200);
+      expect(after?.slug).toBe("alpha");
+   });
+
+   it("the lookup ready but the outline read never answering still answers null at the one shared cutoff", async () => {
+      listTracks.mockResolvedValue(reply({ tracks: [{ slug: "alpha" }] }));
+      // The build's outline read answers at once; the direct read of the home Track never does — the page's wait
+      // covers both steps together, so this render answers null at the cutoff instead of waiting on the outline.
+      let calls = 0;
+      getTrack.mockImplementation(() => {
+         calls += 1;
+         if (calls === 1) return Promise.resolve(reply(track("alpha", [{ id: "lesson.one" }])));
+         return new Promise(() => {});
+      });
+      const start = Date.now();
+      const result = await orientationTrack("lesson.one", 40);
+      expect(result).toBeNull();
+      expect(Date.now() - start).toBeLessThan(1000);
+      expect(getTrack.mock.calls.length).toBe(2);
    });
 
    it("a Lesson in several Tracks follows the home rule: one primary wins, anything else is no home", async () => {
@@ -108,7 +125,7 @@ describe("orientation lookup (S-LSN-18, F-1 revised)", () => {
                : track("beta", [{ id: "lesson.shared" }])
          )
       );
-      const placements = await orientationPlacements("lesson.shared", 200);
+      const placements = (await orientationLookup())["lesson.shared"];
       expect(placements).toHaveLength(2);
       expect(orientationHome(placements!)?.track).toBe("alpha");
    });
@@ -130,6 +147,6 @@ describe("orientation lookup (S-LSN-18, F-1 revised)", () => {
 
    it("a failed lookup answers null to the page, never an error it could retry from", async () => {
       listTracks.mockResolvedValue({ status: "unavailable", reason: "upstream" });
-      expect(await orientationPlacements("lesson.anything", 50)).toBeNull();
+      expect(await orientationTrack("lesson.anything", 50)).toBeNull();
    });
 });

@@ -9,11 +9,11 @@ const { getCatalogItem, getCatalogItemMeta, getCatalogRelated, listCatalogTracks
 }));
 vi.mock("@/lib/catalog/client", () => ({ getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack: vi.fn(), listCatalogTracks }));
 
-const { orientationPlacements, orientationOutline } = vi.hoisted(() => ({ orientationPlacements: vi.fn(), orientationOutline: vi.fn() }));
+const { orientationTrack } = vi.hoisted(() => ({ orientationTrack: vi.fn() }));
 vi.mock("@/lib/catalog/orientation", async (importOriginal) => {
    const original = await importOriginal<typeof import("@/lib/catalog/orientation")>();
-   // The home rule stays real (it is pure); the reads are the page's to arrange.
-   return { ...original, orientationPlacements, orientationOutline, ORIENTATION_WAIT_MS: 5 };
+   // The reads are the page's to arrange; the module's own cutoff behaviour is pinned in its own suite.
+   return { ...original, orientationTrack, ORIENTATION_WAIT_MS: 5 };
 });
 vi.mock("next/navigation", () => ({
    notFound: () => {
@@ -114,19 +114,18 @@ describe("CatalogItemPage states", () => {
 
    it("keeps a locked page teaser to public metadata only", async () => {
       getCatalogItem.mockResolvedValue({ status: "unentitled" });
-      orientationPlacements.mockResolvedValue(null);
+      orientationTrack.mockResolvedValue(null);
       await show("lesson", "dynamic-batching");
       expect(getCatalogItemMeta).toHaveBeenCalledWith("lesson", "dynamic-batching");
       // No Track bar on a locked page; the orientation lookup is its own read, and it found no placement here.
-      expect(orientationPlacements).toHaveBeenCalledWith("lesson.dynamic-batching");
+      expect(orientationTrack).toHaveBeenCalledWith("lesson.dynamic-batching");
       expect(screen.queryByRole("navigation", { name: "Tracks" })).not.toBeInTheDocument();
       expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).not.toBeInTheDocument();
    });
 
    it("a locked Lesson in one Track carries the public orientation: sidebar titles, breadcrumb, titled Previous and Next", async () => {
       getCatalogItem.mockResolvedValue({ status: "unentitled" });
-      orientationPlacements.mockResolvedValue([{ track: "systems", module: "m1", position: 1, primary: false }]);
-      orientationOutline.mockResolvedValue({
+      orientationTrack.mockResolvedValue({
          id: "track.systems",
          slug: "systems",
          title: "Public Track Title",
@@ -159,8 +158,7 @@ describe("CatalogItemPage states", () => {
 
    it("no withheld text reaches a locked page's markup: no body sentinel, no neighbour summaries, no learner state", async () => {
       getCatalogItem.mockResolvedValue({ status: "unentitled" });
-      orientationPlacements.mockResolvedValue([{ track: "systems", module: "m1", position: 0, primary: false }]);
-      orientationOutline.mockResolvedValue({
+      orientationTrack.mockResolvedValue({
          id: "track.systems",
          slug: "systems",
          title: "Public Track Title",
@@ -189,14 +187,14 @@ describe("CatalogItemPage states", () => {
 
    it.each(["problem", "knowledge"] as const)("a locked %s never starts the orientation lookup, which is Lessons only", async (type) => {
       getCatalogItem.mockResolvedValue({ status: "unentitled" });
-      orientationPlacements.mockResolvedValue(null);
+      orientationTrack.mockResolvedValue(null);
       await show(type, "dynamic-batching");
-      expect(orientationPlacements).not.toHaveBeenCalled();
+      expect(orientationTrack).not.toHaveBeenCalled();
    });
 
    it("a locked Lesson in no Track, or a failed lookup, is the access notice alone", async () => {
       getCatalogItem.mockResolvedValue({ status: "unentitled" });
-      orientationPlacements.mockResolvedValue(null);
+      orientationTrack.mockResolvedValue(null);
       await show("lesson", "dynamic-batching");
       expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).not.toBeInTheDocument();
       expect(screen.queryByRole("link", { name: /Next lesson:/ })).not.toBeInTheDocument();

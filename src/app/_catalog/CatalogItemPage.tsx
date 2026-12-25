@@ -11,7 +11,7 @@ import { trackTabs } from "@/components/track/tabList";
 import { TrackTabsBar } from "@/components/track/TrackTabsBar";
 import { getCatalogItem, getCatalogItemMeta, listCatalogTracks } from "@/lib/catalog/client";
 import { loadItemEnrichment, loadItemNavigationCore, placeInTrack } from "@/lib/catalog/navigation";
-import { orientationHome, orientationOutline, orientationPlacements } from "@/lib/catalog/orientation";
+import { orientationTrack } from "@/lib/catalog/orientation";
 import { LessonBreadcrumb } from "@/components/catalog/TrackContext";
 import { EndOfTrack, NextLesson, PreviousInTrack } from "@/components/catalog/LessonClose";
 import { lessonPosition } from "@/lib/catalog/curriculum";
@@ -146,17 +146,15 @@ export async function CatalogItemPage({ type, slug, prefs }: { type: CatalogItem
       // Track outline — the same reads a signed-out visitor's Track page makes. Only Lessons: the revision's scope.
       // A missing, slow or failed lookup or outline read is no orientation, never an error and never a retry.
       const itemId = `${type}.${slug}`;
-      const [meta, placements] = await Promise.all([
+      const [meta, track] = await Promise.all([
          getCatalogItemMeta(type, slug),
-         type === "lesson" ? orientationPlacements(itemId) : null,
+         type === "lesson" ? orientationTrack(itemId) : null,
       ]);
       if (meta.status === "ok") header = <TeaserHeader type={type} meta={meta.data} />;
-      const home = placements ? orientationHome(placements) : null;
-      if (home) {
-         const track = await orientationOutline(home.track);
+      if (track) {
          // placeInTrack confirms the item is really in this outline's sequence before anything is shown from it.
-         const placement = track ? placeInTrack(track, itemId) : null;
-         if (track && placement) {
+         const placement = placeInTrack(track, itemId);
+         if (placement) {
             lockedOutline = outlineOf(track, itemId);
             // The orientation pieces a readable Lesson presents, reused unchanged: they are pure presentation over
             // the public outline — titles, ordering and the access mark, no learner state, nothing body-borne.
