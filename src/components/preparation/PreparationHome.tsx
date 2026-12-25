@@ -124,9 +124,28 @@ export function PreparationHome({ repository = fixturePreparationRepository() }:
    );
 }
 
+const SECTION_LINKS = [
+   { href: "/prep/progress", label: "Progress" },
+   { href: "/prep/mistakes", label: "Mistake notebook" },
+   { href: "/prep/external", label: "External practice" },
+   { href: "/prep/mocks", label: "Mock interviews" },
+] as const;
+
 function Ready({ reads }: { reads: Reads }) {
    return (
       <div className="flex flex-col gap-10">
+         {/* The home leads to its sections: a dashboard that does not link anywhere is the dead end this lane exists to remove. */}
+         <nav aria-label="Preparation sections">
+            <ul className="m-0 flex list-none flex-wrap gap-x-6 gap-y-2 p-0">
+               {SECTION_LINKS.map(({ href, label }) => (
+                  <li key={href}>
+                     <Link href={href} prefetch={false} className="inline-flex min-h-11 items-center text-[15px] font-medium text-[var(--primary-text)] underline-offset-4 hover:underline">
+                        {label}
+                     </Link>
+                  </li>
+               ))}
+            </ul>
+         </nav>
          <Today reads={reads} />
          <PlanSection plan={reads.plan} />
          <NextSection next={reads.next} />

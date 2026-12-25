@@ -91,4 +91,13 @@ describe("PreparationHome", () => {
       renderHome(labelled);
       expect(await screen.findByText("My saved label")).toBeInTheDocument();
    });
+
+   it("leads to the progress, notebook, tracker and mock sections — the home is not a dead end", async () => {
+      render(<PreparationHome repository={fixturePreparationRepository()} />);
+      await screen.findByRole("heading", { name: "Today" });
+      const nav = screen.getByRole("navigation", { name: "Preparation sections" });
+      for (const label of ["Progress", "Mistake notebook", "External practice", "Mock interviews"]) {
+         expect(nav.textContent).toContain(label);
+      }
+   });
 });
