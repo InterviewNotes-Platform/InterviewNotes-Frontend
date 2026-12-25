@@ -261,14 +261,16 @@ function Shell({ access, surface, outline, expandWide = false, tools, modeContro
                </aside>
             ) : null}
             <div className="min-w-0">
-               {readable && (modeControl || track) ? (
+               {(modeControl && readable) || track ? (
                   // Without the reading control the bar holds only the drawer button, so it goes where the rail appears.
-                  <div className={cn("reader-topbar sticky top-16 z-40 flex min-h-14 items-center gap-2 border-b border-border px-4 md:px-6", !modeControl && "md:hidden")}>
+                  // A locked page with orientation gets the same bar: the drawer is how its Track contents open on narrow
+                  // widths (S-LSN-18 revised) — the reading controls themselves stay readable-only.
+                  <div className={cn("reader-topbar sticky top-16 z-40 flex min-h-14 items-center gap-2 border-b border-border px-4 md:px-6", !(modeControl && readable) && (columns ? "lg:hidden" : "md:hidden"))}>
                      {track ? <TrackDrawer outline={track} below={columns ? "lg" : "md"} /> : null}
                      {headings ? <ChapterBar entries={headings} className="md:hidden" /> : null}
                      <div className="ml-auto flex shrink-0 items-center gap-1 md:gap-2">
                         {hasTools && margin === false ? <ToolsSheet tools={tools} /> : null}
-                        {modeControl ? (
+                        {modeControl && readable ? (
                            <>
                               <ReadingMenu mode={mode} onModeChange={changeMode} chosenSize={chosenSize} onSizeChange={surface === "paper" ? changeSize : undefined} />
                               <button type="button" aria-pressed={focus.active} onClick={focus.toggle} className={cn(BAR_BUTTON, "max-md:hidden aria-pressed:bg-muted")}>

@@ -179,7 +179,7 @@ export async function CatalogItemPage({ type, slug, prefs }: { type: CatalogItem
    return (
       <>
          <PreviewMarker />
-         <ReaderShell access="locked" surface={SURFACE[type]} outline={lockedOutline} prefs={prefs}>
+         <ReaderShell access="locked" surface={SURFACE[type]} outline={lockedOutline} expandWide={type === "lesson"} columns={type !== "knowledge"} prefs={prefs}>
             <PageContainer as="main" className="py-12 md:py-16">
                <ReadingColumn>
                   {lockedOrientation}
