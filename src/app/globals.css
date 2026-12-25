@@ -993,6 +993,40 @@ html:has([data-reveal]) {
 }
 
 /* Infinite scroll carousel */
+@keyframes scroll-left {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+@keyframes scroll-right {
+  0% { transform: translateX(-50%); }
+  100% { transform: translateX(0); }
+}
+
+.testimonial-scroll-left {
+  animation: scroll-left 30s linear infinite;
+}
+
+.testimonial-scroll-right {
+  animation: scroll-right 30s linear infinite;
+}
+
+.testimonial-scroll-left:hover,
+.testimonial-scroll-right:hover,
+.testimonial-scroll-left:focus-visible,
+.testimonial-scroll-right:focus-visible,
+[data-paused="true"] .testimonial-scroll-left,
+[data-paused="true"] .testimonial-scroll-right {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .testimonial-scroll-left,
+  .testimonial-scroll-right {
+    animation: none;
+  }
+}
+
 /* Markdown content styling */
 .prose-invert {
   --tw-prose-body: var(--foreground);
