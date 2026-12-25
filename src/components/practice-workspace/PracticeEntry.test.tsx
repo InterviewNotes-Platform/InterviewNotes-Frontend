@@ -59,7 +59,8 @@ describe("when the entry appears", () => {
          return api.fetch(input, init);
       };
       render(ui({ fetch: slow }));
-      expect(await screen.findByText("Checking whether you can practise this Problem…")).toBeInTheDocument();
+      const checking = await screen.findByText("Checking whether you can practise this Problem…");
+      expect(checking).toHaveAttribute("role", "status");
       expect(await screen.findByRole("button", { name: "Practise this Problem" })).toBeInTheDocument();
       expect(screen.queryByText("Checking whether you can practise this Problem…")).not.toBeInTheDocument();
    });
