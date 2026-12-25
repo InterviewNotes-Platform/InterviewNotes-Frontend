@@ -1,4 +1,5 @@
 import { listAllCatalogItems } from "@/lib/catalog/all";
+import { orTransportAfter, pageReadDeadline } from "@/lib/catalog/deadline";
 import { getCatalogTrack, listCatalogTracks } from "@/lib/catalog/client";
 import { catalogEntryHref } from "@/lib/catalog/routes";
 import { isPreview } from "@/lib/catalog/preview";
@@ -32,8 +33,11 @@ export async function GET(): Promise<Response> {
 
    const entries: { url: string; priority: number }[] = STATIC_ROUTES.map(({ path, priority }) => ({ url: absolute(path), priority }));
 
-   // Read in parallel: a dead backend then costs one timeout, not two in series.
-   const [tracks, all] = await Promise.all([listCatalogTracks(), listAllCatalogItems()]);
+   // One deadline across every read of this answer, exactly as the pages do it: the chain budget and the outline
+   // reads would otherwise add their own timeouts on top, and a slow backend could hold the invocation past the
+   // host's limit — the very failure the retry answer exists to replace.
+   const remaining = pageReadDeadline();
+   const [tracks, all] = await Promise.all([orTransportAfter(listCatalogTracks(), remaining()), listAllCatalogItems()]);
    // The reads fall back to the last good copy where one is held, so a failure here means nothing sound exists.
    if (tracks.status !== "ok" || !all.complete) {
       return new Response(null, { status: 503, headers: { "Retry-After": "60" } });
@@ -42,7 +46,7 @@ export async function GET(): Promise<Response> {
    entries.push(...tracks.data.tracks.map((track) => ({ url: absolute(`/tracks/${track.slug}`), priority: 0.8 })));
    // The list endpoint carries no outline, so each Track is read for its Module routes. A Track outline that
    // cannot be read is a partial answer: same 503, for the same reason.
-   const details = await Promise.all(tracks.data.tracks.map((track) => getCatalogTrack(track.slug)));
+   const details = await Promise.all(tracks.data.tracks.map((track) => orTransportAfter(getCatalogTrack(track.slug), remaining())));
    if (details.some((detail) => detail.status !== "ok")) {
       return new Response(null, { status: 503, headers: { "Retry-After": "60" } });
    }

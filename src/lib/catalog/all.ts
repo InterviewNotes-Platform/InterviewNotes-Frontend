@@ -1,4 +1,5 @@
 import { listCatalogItems } from "@/lib/catalog/client";
+import { orTransportAfter } from "@/lib/catalog/deadline";
 import type { CatalogMeta } from "@/lib/catalog/types";
 
 const PAGE_SIZE = 100;
@@ -17,7 +18,10 @@ export async function listAllCatalogItems(): Promise<{ items: CatalogMeta[]; com
    let cursor: string | undefined;
    for (let page = 0; page < PAGE_CAP; page += 1) {
       if (Date.now() >= deadline) return { items, complete: false };
-      const result = await listCatalogItems({ limit: PAGE_SIZE, cursor });
+      // The read is cut off at the chain deadline rather than allowed its own full timeout: without this a read
+      // starting just inside the budget could end a whole timeout past it, and the sitemap's retry answer would
+      // miss the host's invocation window. The read itself is never cancelled and fills the cache as usual.
+      const result = await orTransportAfter(listCatalogItems({ limit: PAGE_SIZE, cursor }), deadline - Date.now());
       if (result.status !== "ok") return { items, complete: false };
       items.push(...result.data.items);
       if (!result.data.next_cursor) break;
