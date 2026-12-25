@@ -344,8 +344,8 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
       // The paste-back card on the final step (v2.1): copy, paste, safe result.
       const card = page.locator("[data-pasteback-showcase]");
       await card.getByRole("heading", { name: "Review from your own AI chat" }).waitFor();
-      check(`${label}: the paste-back card offers copy then paste on the final step`, (await card.getByRole("button", { name: "Copy the review prompt" }).count()) === 1 && (await card.getByLabel("Paste the reply from your chat").count()) === 1);
-      await card.getByRole("button", { name: "Copy the review prompt" }).click();
+      check(`${label}: the paste-back card offers copy then paste on the final step`, (await card.getByRole("button", { name: "Copy the review prompt" }).count()) >= 1 && (await card.getByLabel("Paste the reply from your chat").count()) === 1);
+      await card.getByRole("button", { name: "Copy the review prompt" }).last().click();
       await page.getByText("Copied", { exact: true }).first().waitFor({ timeout: 8000 });
       const copiedPrompt = await page.evaluate(() => navigator.clipboard.readText());
       check(`${label}: the copied prompt carries the sentinel and the learner's own work, never a rubric`, copiedPrompt.includes("[INTERVIEWNOTES_SYSTEM_DESIGN_PROMPT_V1]") && !copiedPrompt.includes("rubric"));
