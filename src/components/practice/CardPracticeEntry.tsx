@@ -56,7 +56,9 @@ function ProviderSession({ apiUrl, owner, signedOut, pending = false, getAccessT
    const [resume, setResume] = useState<ResumeRead>({ kind: "pending" });
 
    useEffect(() => {
-      if (!practiceEnabled() || signedOut || !session) return;
+      // While the session owner is unknown the read must not start at all: it would run once bound to nobody and again
+      // once the owner arrives, and the first answer could leave a stale failure behind the second.
+      if (pending || !practiceEnabled() || signedOut || !session) return;
       let current = true;
       void (async () => {
          const map = new Map<string, string>();
@@ -81,7 +83,7 @@ function ProviderSession({ apiUrl, owner, signedOut, pending = false, getAccessT
       return () => {
          current = false;
       };
-   }, [session, signedOut]);
+   }, [session, signedOut, pending]);
 
    return <CardsContext.Provider value={{ session: practiceEnabled() && !signedOut && !pending ? session : null, resume }}>{children}</CardsContext.Provider>;
 }

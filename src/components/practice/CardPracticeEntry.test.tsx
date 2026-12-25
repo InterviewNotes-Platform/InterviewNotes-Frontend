@@ -56,6 +56,29 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("CardPracticeEntry", () => {
+   it("asks nothing while the session owner is unknown, reads once when it arrives, and stops when it leaves", async () => {
+      const api = createFakePracticeApi({ enabled: true });
+      installFakeAttempts(api, { consent: { requiredVersion: PRACTICE_TERMS_VERSION, accepted: true } });
+      const token = api.signIn("ada");
+      const tree = (owner: string | null | undefined) => (
+         <PracticeCardsProvider apiUrl={API} owner={owner} getAccessToken={async () => token} fetch={api.fetch}>
+            <CardPracticeEntry contentId={CONTENT} title="LLM attribute extraction" />
+         </PracticeCardsProvider>
+      );
+      const { rerender } = render(tree(undefined));
+      await settle();
+      expect(api.requests).toHaveLength(0);
+      rerender(tree("ada"));
+      await settle();
+      const readsForUser = api.requests.filter((request) => request.route === "list_attempts").length;
+      expect(readsForUser).toBe(1);
+      await settle();
+      const total = api.requests.length;
+      rerender(tree(null));
+      await settle();
+      expect(api.requests.length).toBe(total);
+   });
+
    it("renders nothing for a signed-out visitor and asks nothing", async () => {
       const { ui, api } = rig({ signedOut: true });
       render(ui);
