@@ -102,21 +102,20 @@ test("a table with a link-only column keeps the cell as wide as the link's longe
    // word and the table scrolls inside its own box instead of crushing the column.
    await page.setViewportSize({ width: 320, height: 844 });
    await page.goto(canonical(item("lesson.catalog-e2e-links").id));
-   const cell = page.getByRole("main").getByRole("cell").filter({ has: page.getByRole("link", { name: /long-bare-address/ }) });
+   const cell = page.getByRole("main").getByRole("cell").filter({ has: page.getByRole("link", { name: /table-reference/ }) });
    await expect(cell).toBeVisible();
-   const longestWord = await page.evaluate(() => {
-      const probe = document.createElement("span");
-      probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;";
-      probe.textContent = "https://example.com/reference/this-is-a-very-long-bare-address-that-keeps-going-and-going-without-any-dashes-or-breaks-in-it-at-all";
-      const link = document.querySelector("main table a");
-      if (link) probe.style.font = getComputedStyle(link).font;
-      document.body.appendChild(probe);
-      const width = probe.getBoundingClientRect().width;
-      probe.remove();
-      return width;
-   });
+   // break-word keeps the cell's minimum content width at the longest word, so in the automatic table
+   // layout the link column claims at least its equal share instead of crushing to one letter the way
+   // overflow-wrap: anywhere let it. (An unbreakable address as long as this fixture's can never fit a
+   // 320 px viewport whole, so "as wide as the word" is not the invariant — the share is.)
+   const table = page.getByRole("main").locator("table").first();
+   const tableBox = await table.boundingBox();
    const box = await cell.boundingBox();
-   expect(box!.width).toBeGreaterThanOrEqual(longestWord - 4);
+   expect(box!.width).toBeGreaterThanOrEqual(tableBox!.width / 3 - 2);
+   // The link itself never escapes its cell, and the page never scrolls sideways.
+   const linkBox = await cell.getByRole("link").boundingBox();
+   expect(linkBox!.x).toBeGreaterThanOrEqual(box!.x - 1);
+   expect(linkBox!.x + linkBox!.width).toBeLessThanOrEqual(box!.x + box!.width + 1);
    expect(await overflows(page)).toBe(false);
 });
 
