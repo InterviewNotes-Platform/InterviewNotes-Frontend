@@ -36,7 +36,7 @@ export function Header() {
                                     <Button
                                         asChild
                                         variant="ghost"
-                                        className="h-9 text-sm font-medium text-foreground/70 hover:bg-muted/50 hover:text-foreground aria-[current=page]:bg-muted/50 aria-[current=page]:text-foreground"
+                                        className="h-9 px-2.5 text-sm font-medium text-foreground/70 hover:bg-muted/50 hover:text-foreground aria-[current=page]:bg-muted/50 aria-[current=page]:text-foreground xl:px-4"
                                     >
                                         <Link href={href} prefetch={PREFETCH_PRIMARY} aria-current={area && area === active ? "page" : undefined} className="relative">
                                             {label}

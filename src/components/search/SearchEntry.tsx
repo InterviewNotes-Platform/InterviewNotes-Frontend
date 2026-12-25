@@ -100,12 +100,12 @@ export function SearchEntry() {
             aria-label="Search the library"
             aria-keyshortcuts="Meta+K Control+K"
             onClick={show}
-            className="size-11 border-0 px-0 text-foreground/70 shadow-none lg:h-8 lg:w-auto lg:border lg:px-3 lg:shadow-xs"
+            className="size-11 border-0 px-0 text-foreground/70 shadow-none min-[1100px]:h-8 min-[1100px]:w-auto min-[1100px]:border min-[1100px]:px-3 min-[1100px]:shadow-xs"
          >
-            <Search aria-hidden="true" className="size-5 lg:size-4" />
-            <span className="hidden text-sm font-medium lg:inline xl:hidden">Search</span>
+            <Search aria-hidden="true" className="size-5 min-[1100px]:size-4" />
+            <span className="hidden text-sm font-medium min-[1100px]:inline xl:hidden">Search</span>
             <span className="hidden text-sm font-medium xl:inline">Search the library</span>
-            <kbd aria-hidden="true" className="hidden rounded border border-border px-1.5 font-sans text-xs text-muted-foreground lg:inline">
+            <kbd aria-hidden="true" className="hidden rounded border border-border px-1.5 font-sans text-xs text-muted-foreground min-[1100px]:inline">
                {apple ? "⌘K" : "Ctrl K"}
             </kbd>
          </Button>
