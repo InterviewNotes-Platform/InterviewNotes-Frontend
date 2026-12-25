@@ -646,7 +646,7 @@ test.describe("access", () => {
       test.describe(identity, () => {
          test.use({ identity });
 
-         test("a premium Lesson shows public metadata and a notice, and no body, contents, breadcrumb, relations or Practice", async ({ page, traffic }) => {
+         test("a premium Lesson shows public metadata, a notice and the public-track orientation, never the body (S-LSN-18 revised)", async ({ page, traffic }) => {
             const path = canonical(PREMIUM.id);
             expect((await page.goto(path))?.status()).toBe(200);
             await page.waitForLoadState("networkidle");
@@ -655,15 +655,25 @@ test.describe("access", () => {
             await expect(main(page).getByRole("heading", { level: 1 })).toHaveText(PREMIUM.title);
             await expect(page.getByText("Level: Advanced")).toBeVisible();
             await expect(main(page).getByRole("status")).toBeVisible();
-            // P8-T26/T27: also none of the new contents, section bar, Previous card, Track rail or study tools
-            for (const name of ["Breadcrumb", "Contents", "In this lesson", "Lesson sections", "Track contents", `Next in ${READING.title}`, `Previous in ${READING.title}`, "Curriculum", `Module: ${DEEPER.title}`]) {
+            // The orientation the revision admits, all of it built from the public Track outline reads: the Track
+            // sidebar, the breadcrumb naming the Track, the titled Previous across the sequence and — the locked
+            // Lesson being the Track's last — the end-of-Track way back.
+            await expect(page.getByRole("navigation", { name: "Track contents" })).toBeVisible();
+            await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText(READING.title);
+            await expect(main(page).getByRole("link", { name: /Previous lesson:/ })).toBeVisible();
+            await expect(page.getByRole("navigation", { name: `End of ${READING.title}` })).toBeVisible();
+            // Nothing body-borne, learner-owned or study-shaped: no folio landmarks, no Next (the Lesson is the
+            // Track's last), no Curriculum block or module navigation, no reading controls, no study tools.
+            for (const name of ["In this lesson", "Lesson sections", `Next in ${READING.title}`, "Curriculum", `Module: ${DEEPER.title}`]) {
                await expect(page.getByRole("navigation", { name }), name).toHaveCount(0);
             }
             await expect(page.getByRole("button", { name: "Contents", exact: true })).toHaveCount(0);
-            await expect(page.locator("[data-reader-sidebar], .lesson-dock-bar")).toHaveCount(0);
-            await expect(page.getByRole("button", { name: /Track sidebar|Track contents|Study tools/ })).toHaveCount(0);
+            await expect(page.locator(".lesson-dock-bar")).toHaveCount(0);
+            await expect(page.getByRole("button", { name: /Study tools/ })).toHaveCount(0);
+            await expect(page.getByRole("radiogroup", { name: "Reading mode" })).toHaveCount(0);
             await expect(main(page).getByRole("heading", { level: 2 })).toHaveCount(0);
-            await expect(page.locator("main [id]")).toHaveCount(0);
+            // No body heading anchors: the only ids inside main are the orientation cards' own.
+            await expect(page.locator("main h2[id], main h3[id], main h4[id]")).toHaveCount(0);
             await expect(page.getByRole("heading", { name: "Practice" })).toHaveCount(0);
          });
       });

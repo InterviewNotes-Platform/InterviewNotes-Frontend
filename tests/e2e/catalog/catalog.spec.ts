@@ -93,9 +93,12 @@ test.describe("premium lesson", () => {
             } else {
                await expect(signIn).toHaveCount(0);
             }
-            // Track and related context are loaded only for a body the API released.
+            // S-LSN-18 (revised 2026-12-25): the locked Lesson carries the public-track orientation — the
+            // breadcrumb naming the Track, the titled Previous and the end-of-Track way back — all of it built
+            // from the public outline reads. Related context is still loaded only for a body the API released.
+            await expect(breadcrumb(page)).toContainText(HOME.title);
+            await expect(main(page).getByRole("link", { name: /Previous lesson:/ })).toBeVisible();
             await expect(trackContext(page)).toHaveCount(0);
-            await expect(breadcrumb(page)).toHaveCount(0);
             await expect(related(page)).toHaveCount(0);
             await expect(main(page).getByRole("region", { name: LESSON_RELATED })).toHaveCount(0);
          });

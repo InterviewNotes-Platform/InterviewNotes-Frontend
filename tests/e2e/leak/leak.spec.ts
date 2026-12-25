@@ -283,7 +283,10 @@ for (const { name, baseURL } of [
                await expect(main.getByRole("heading", { level: 2 })).toHaveCount(0);
                await expect(main.getByRole("button")).toHaveCount(0);
                await expect(main.locator("pre, figure, [data-catalog-body]")).toHaveCount(0);
-               await expect(page.getByRole("navigation", { name: "Contents" })).toHaveCount(0);
+               // The folio's own landmarks by their exact names: a plain "Contents" substring would match the
+               // orientation sidebar's "Track contents", which the revision admits.
+               await expect(page.getByRole("navigation", { name: "In this lesson" })).toHaveCount(0);
+               await expect(page.getByRole("navigation", { name: "Lesson sections" })).toHaveCount(0);
                await expect(page.getByRole("navigation", { name: "Curriculum" })).toHaveCount(0);
             });
 
