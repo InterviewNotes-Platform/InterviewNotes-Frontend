@@ -46,6 +46,12 @@ describe("the map's metadata", () => {
       const metadata = await generateMetadata({ params: Promise.resolve({ slug: TRACK.slug }) });
       expect(metadata.robots).toMatchObject({ index: false, follow: true });
    });
+
+   it("stays noindex when the Track read is unavailable — a thin notice is even less indexable than the duplicate", async () => {
+      getCatalogTrack.mockResolvedValue({ status: "unavailable", cause: "transport" });
+      const metadata = await generateMetadata({ params: Promise.resolve({ slug: TRACK.slug }) });
+      expect(metadata.robots).toMatchObject({ index: false, follow: true });
+   });
 });
 
 describe("design-first Track curriculum map page", () => {
