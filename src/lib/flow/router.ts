@@ -19,7 +19,6 @@ const CORNER_RADIUS = 18;
 type Direction = "right" | "down" | "left" | "up";
 const DIRECTIONS: Direction[] = ["right", "down", "left", "up"];
 const STEP: Record<Direction, [number, number]> = { right: [1, 0], down: [0, 1], left: [-1, 0], up: [0, -1] };
-const OPPOSITE: Record<Direction, Direction> = { right: "left", left: "right", down: "up", up: "down" };
 
 export type Port = "top" | "bottom" | "left" | "right";
 
@@ -73,7 +72,7 @@ const PORT_DIRECTION: Record<Port, Direction> = { bottom: "down", top: "up", lef
 /** The direction of travel as a route ARRIVES at a port: into the box, opposite the port's outward direction. */
 const OPPOSITE_PORT: Record<Port, Direction> = { bottom: "up", top: "down", left: "right", right: "left" };
 
-function astar(grid: Grid, start: LayoutPoint, startDir: Direction, end: LayoutPoint, endDir: Direction): LayoutPoint[] | null {
+function astar(grid: Grid, start: LayoutPoint, startDir: Direction, end: LayoutPoint): LayoutPoint[] | null {
    const { cols, rows, blocked, along, ox, oy } = grid;
    const cellOf = (point: LayoutPoint): number => {
       const cx = Math.floor((point.x - ox) / CELL);
@@ -247,7 +246,7 @@ export function routeOrthogonal(
       const end = portPoint(target, targetPort);
       const mouthA = corridorMouth(source, sourcePort);
       const mouthB = corridorMouth(target, targetPort);
-      const path = astar(grid, mouthA, PORT_DIRECTION[sourcePort], mouthB, OPPOSITE_PORT[targetPort]);
+      const path = astar(grid, mouthA, PORT_DIRECTION[sourcePort], mouthB);
       if (path && path.length >= 2) {
          // The port legs are axis-aligned by construction; the grid path runs through cell centres, so each
          // joint takes an explicit corner or the line would jag diagonally for a pixel or two.

@@ -124,11 +124,25 @@ describe("buildFlowDiagramModel", () => {
    it("carries decision lit nodes and summaries", async () => {
       const view = makeView({
          decisions: [{ decision_id: "d1", title: "Why queues", component_ids: ["b"], section_key: "hld" }],
-         comparisons: [{ comparison_id: "c1", decision_id: "d1", chosen: "A queue absorbs bursts.", alternative: "direct", serves: "spikes" }],
+         comparisons: [{ comparison_id: "c1", decision_id: "d1", chosen: "A queue absorbs bursts.", alternative: "direct", serves: "spikes", costs: "a moving part", better_when: "bursty traffic" }],
       });
       const model = await buildFlowDiagramModel(view);
       expect(model!.decisions).toHaveLength(1);
       expect(model!.decisions[0].summary).toBe("A queue absorbs bursts.");
       expect(model!.decisions[0].litNodes).toEqual(["b"]);
+   });
+
+   it("carries no decision or core view for concept_flow, however much the payload offers", async () => {
+      const view = makeView({
+         kind: "concept_flow",
+         decisions: [{ decision_id: "d1", title: "Why queues", component_ids: ["b"], section_key: "hld" }],
+         section_focus: { problem_statement: { component_ids: ["a", "b"], caption: "" } },
+      });
+      const model = await buildFlowDiagramModel(view);
+      expect(model!.decisions).toEqual([]);
+      expect(model!.core).toBeNull();
+      // The layout and the scenario-driven views are exactly the same as for an architecture scene.
+      expect(model!.boxes).toHaveLength(3);
+      expect(model!.steps).toHaveLength(2);
    });
 });

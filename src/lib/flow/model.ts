@@ -233,11 +233,16 @@ export async function buildFlowDiagramModel(view: ArchitectureInteractionView): 
          chips: placeChips(chipRequestsFor(touching, edgeModels), layout.boxes),
       };
    }
-   const decisions: FlowDecisionModel[] = (view.decisions ?? []).map((decision) => {
-      const comparison = view.comparisons?.find((candidate) => candidate.decision_id === decision.decision_id);
-      return { decisionId: decision.decision_id, title: decision.title, summary: comparison?.chosen ?? null, litNodes: decision.component_ids };
-   });
-   const focus = view.section_focus?.problem_statement?.component_ids;
+   // concept_flow (design answers 8076956664): the same layout and views from its scenarios and inspector,
+   // but no decision view and no core view — those controls never render for it.
+   const isConcept = view.kind === "concept_flow";
+   const decisions: FlowDecisionModel[] = isConcept
+      ? []
+      : (view.decisions ?? []).map((decision) => {
+           const comparison = view.comparisons?.find((candidate) => candidate.decision_id === decision.decision_id);
+           return { decisionId: decision.decision_id, title: decision.title, summary: comparison?.chosen ?? null, litNodes: decision.component_ids };
+        });
+   const focus = isConcept ? undefined : view.section_focus?.problem_statement?.component_ids;
    const core = focus?.length
       ? {
            litNodes: focus,

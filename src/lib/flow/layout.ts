@@ -79,7 +79,10 @@ const wrapOptions = {
 /** The main path: the contract field when the scene serves it, otherwise every forward edge (D2 fallback). */
 export function mainPathEdgeIds(scene: Scene & { main_path?: string[] }): Set<string> {
    if (Array.isArray(scene.main_path) && scene.main_path.length > 0) return new Set(scene.main_path);
-   return new Set(scene.edges.filter((edge) => edge.direction === "forward").map((edge) => edge.edge_id));
+   // The documented fallback is the forward edges. concept_flow scenes omit `direction` entirely — an
+   // unannotated edge is the plain forward link of its narrative — so absence reads as forward here;
+   // an empty main path would draw no lines at all, the broken outcome the fallback exists to prevent.
+   return new Set(scene.edges.filter((edge) => edge.direction === "forward" || edge.direction === undefined).map((edge) => edge.edge_id));
 }
 
 function sectionPoints(section: ElkSection): LayoutPoint[] {
@@ -104,12 +107,12 @@ async function lay(scene: Scene, pathIds: Set<string>, layerSpacing: number, wra
          .filter((edge) => pathIds.has(edge.edge_id))
          .map((edge) => ({ id: edge.edge_id, sources: [edge.source], targets: [edge.target] })),
    };
-   return elk.layout(graph as never) as Promise<{
+   return elk.layout(graph as never).then((laid) => laid as unknown as {
       width: number;
       height: number;
       children: { id: string; x: number; y: number }[];
       edges: { id: string; sections?: ElkSection[] }[];
-   }>;
+   });
 }
 
 function rowsIn(boxes: FlowNodeBox[]): number {

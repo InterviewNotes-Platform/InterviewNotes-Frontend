@@ -1,9 +1,10 @@
-import "server-only";
 import type { LayoutPoint } from "./layout";
 
 /**
  * Pure SVG geometry for the flow diagram (RD-1 §6b items 2-4). Every helper returns a path `d` string in
  * layout coordinates; nothing here knows about React, themes or scaling — the renderer composes them.
+ * Deliberately NOT server-only: the client island re-renders the same geometry after hydration, and only
+ * the elkjs layout itself (layout.ts) is forbidden in browser bundles.
  */
 
 /** Rounded rectangle (component shape): 8 px corners on a 156 x 70 box. */
