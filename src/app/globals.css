@@ -624,6 +624,44 @@ html[data-reader-sidebar-override="closed"] [data-reader][data-reader-sidebar-st
   stroke-width: 3;
 }
 
+/* While the Track sidebar is open from 1024 to 1279 px the reading column is too narrow for the practice
+   card rail beside it (design review, #243): the card then sits under the title exactly as it does below
+   1024 px — the grid collapses to one flow and the rail loses its sticky scroll shell. Both the adopted
+   state and the pre-paint mirror of a stored explicit fold select the same layout. */
+@media (min-width: 1024px) and (max-width: 1279.98px) {
+  [data-reader][data-reader-sidebar-state="open"] [data-practice-grid],
+  html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] [data-practice-grid] {
+    display: block;
+  }
+  [data-reader][data-reader-sidebar-state="open"] [data-practice-grid] > [data-practice-rail],
+  html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] [data-practice-grid] > [data-practice-rail] {
+    margin-top: 2rem;
+    max-width: var(--container-reading);
+    margin-left: auto;
+    margin-right: auto;
+  }
+  [data-reader][data-reader-sidebar-state="open"] [data-practice-grid] > [data-practice-rail] > div,
+  html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] [data-practice-grid] > [data-practice-rail] > div {
+    position: static;
+  }
+  [data-reader][data-reader-sidebar-state="open"] [data-practice-grid] > [data-practice-rail] > div > div,
+  html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] [data-practice-grid] > [data-practice-rail] > div > div {
+    max-height: none;
+    overflow-y: visible;
+  }
+}
+
+/* The rail under the title — below 1024 px always, in the collapse band by the rule above — aligns to the
+   reading column rather than spanning the wider container (design lane nit): at phone widths the column is
+   the container anyway, so the rule only narrows the in-between widths. */
+@media (max-width: 1023.98px) {
+  [data-practice-rail] {
+    max-width: var(--container-reading);
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
 /* Faces inside <main data-home> only (P8-D-073): Inter for text, the reader's system serif (P8-D-071) for h1-h3, and the
    reader's tracked sans where the page had mono labels. Other routes keep the system stacks. */
 [data-home] {

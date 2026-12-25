@@ -214,6 +214,18 @@ describe("ReaderShell", () => {
       expect(document.cookie).toContain("in_reader_prefs=v1.study.auto.closed");
    });
 
+   it("reports the sidebar closed on a page without a Track even when an open fold is stored", () => {
+      // A Problem not placed in any Track renders no sidebar; the stored fold then has nothing to act on, and
+      // no rule keyed on the open state — the practice-rail placement among them — may fire.
+      render(
+         <ReaderShell access="readable" surface="paper" prefs={{ mode: "study", chosenSize: null, sidebar: "open" }}>
+            {page}
+         </ReaderShell>
+      );
+      expect(screen.queryByRole("complementary", { name: "Track navigation" })).not.toBeInTheDocument();
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "closed");
+   });
+
    it("adopts the pre-paint record on a statically rendered page, and a later mode write keeps the fold (N2)", () => {
       // A static page is served with the default preference; the root layout's inline script has already
       // recorded the stored fold on <html> before the first paint.

@@ -312,6 +312,7 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
          <Button
             type="button"
             ref={startButton}
+            variant={resume ? "outline" : "default"}
             className="mt-4 min-h-11 w-full"
             aria-disabled={starting || chosenLevel === null || activeRead.kind !== "ready" || undefined}
             onClick={() => {
