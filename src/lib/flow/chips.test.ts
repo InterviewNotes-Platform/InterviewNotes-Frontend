@@ -3,7 +3,7 @@ import { placeChips, type ChipRequest } from "./chips";
 import { BOX_HEIGHT, BOX_WIDTH, type FlowNodeBox } from "./layout";
 
 function box(id: string, x: number, y: number): FlowNodeBox {
-   return { id, x, y, width: BOX_WIDTH, height: BOX_HEIGHT, labelLines: [id] };
+   return { nodeId: id, x, y, width: BOX_WIDTH, height: BOX_HEIGHT };
 }
 
 function overlapsAny(rect: { x: number; y: number; width: number; height: number }, boxes: FlowNodeBox[], inflate = 3): boolean {

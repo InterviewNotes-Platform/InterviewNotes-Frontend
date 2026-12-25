@@ -603,6 +603,27 @@ html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-stat
 html[data-reader-sidebar-override="closed"] [data-reader][data-reader-sidebar-state="auto"] { --reader-rail-width: 76px; }
 html[data-reader-sidebar-override="closed"] [data-reader][data-reader-sidebar-state="auto"] .reader-sidebar { display: none; }
 
+/* The flow diagram (RD-1 §6b): below 640 px of frame width the SVG is hidden and the ordered lit-parts
+   list shows instead; the pulse overlay is a slow dotted drift, off under reduced motion. Both are pure
+   CSS so they hold identically before and after hydration. */
+[data-flow-narrow] { display: none; }
+@container (max-width: 639.98px) {
+  [data-flow-wide] { display: none; }
+  [data-flow-narrow] { display: block; }
+}
+@keyframes flow-pulse-drift {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -23; }
+}
+[data-flow-pulse] { animation: flow-pulse-drift 1.6s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  [data-flow-pulse] { animation: none; display: none; }
+}
+[data-flow-box]:focus-visible > path {
+  outline: none;
+  stroke-width: 3;
+}
+
 /* Faces inside <main data-home> only (P8-D-073): Inter for text, the reader's system serif (P8-D-071) for h1-h3, and the
    reader's tracked sans where the page had mono labels. Other routes keep the system stacks. */
 [data-home] {

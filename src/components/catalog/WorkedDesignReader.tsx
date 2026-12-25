@@ -1,13 +1,14 @@
 import { Children, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import Link from "next/link";
 import ReactMarkdown, { type ExtraProps } from "react-markdown";
-import { ArchitectureCard } from "@/components/learning/ArchitectureCard";
+import { FlowDiagramServer } from "@/components/learning/flow/FlowDiagramServer";
+import { FlowDockServer } from "@/components/learning/flow/FlowDockServer";
 import { cardHtmlId } from "@/components/learning/sceneTypes";
 import { architectureViews } from "@/components/learning/architectureView";
 import { InteractionProvider } from "@/components/learning/InteractionProvider";
 import { RequirementHighlightTarget } from "@/components/learning/RequirementHighlightTarget";
 import type { ArchitectureInteractionView } from "@/components/learning/sceneTypes";
-import { SectionSnapshot } from "@/components/learning/SectionSnapshot";
+import { FlowSnapshotServer } from "@/components/learning/flow/FlowSnapshotServer";
 import { withoutFirstMermaid } from "@/components/learning/withoutFirstMermaid";
 import remarkGfm from "remark-gfm";
 import { CatalogBody, safeUrl } from "@/components/catalog/CatalogBody";
@@ -288,10 +289,11 @@ function OpenGroup({ chapter, group, stayOnDeployment, released, spaced = true, 
                   <UnitHints group={group} section={section} stayOnDeployment={stayOnDeployment} />
                   <SectionBody section={enhancedSection} stayOnDeployment={stayOnDeployment} headingOffset={bodyOffset} interactionView={interactionView} />
                   {enhances ? (
-                     // The approved design order in High-level design: prose, then the architecture card (FE-3R §3
-                     // item 4). The first Mermaid fence — the static fallback — is suppressed exactly here because the
-                     // enhancement carries the same figure; without a valid payload nothing changes at all.
-                     <ArchitectureCard view={interactionView!} />
+                     // The approved design order in High-level design: prose, then the flow diagram (RD-1 §6b —
+                     // the owner-approved replacement of the lane-canvas card). The first Mermaid fence — the static
+                     // fallback — is suppressed exactly here because the enhancement carries the same figure;
+                     // without a valid payload nothing changes at all.
+                     <FlowDiagramServer view={interactionView!} />
                   ) : null}
                </div>
             );
@@ -356,7 +358,7 @@ function Chapter({ chapter, index, stayOnDeployment, released, interactionView =
             {chapter.title}
          </h2>
          {interactionView?.scene
-            ? snapshots.map(([key, focus]) => <SectionSnapshot key={key} scene={interactionView.scene!} focus={focus} walkthroughHref={`#${cardHtmlId(interactionView)}`} />)
+            ? snapshots.map(([key, focus]) => <FlowSnapshotServer key={key} view={interactionView} focus={focus} walkthroughHref={`#${cardHtmlId(interactionView)}`} />)
             : null}
          {chapter.withheld ? (
             <p role="note" className="mt-4 mb-0 rounded-lg bg-surface p-4 text-supporting text-muted-foreground">
@@ -511,5 +513,12 @@ export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { ite
       </RevealProvider>
    );
 
-   return view ? <InteractionProvider view={view}>{tree}</InteractionProvider> : tree;
+   return view ? (
+      <InteractionProvider view={view}>
+         {tree}
+         <FlowDockServer view={view} />
+      </InteractionProvider>
+   ) : (
+      tree
+   );
 }
