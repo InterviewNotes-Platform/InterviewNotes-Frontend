@@ -450,6 +450,25 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
       return { status: 200, body: { events, pending: [] } };
    });
 
+   // The diagram is served empty and read-only: enough for the paste-back lane's honest `[none]`,
+   // and any harness that edits a diagram fails loudly on the unimplemented PUT instead of going silently wrong.
+   api.script("get_diagram", (request) => {
+      const record = find(request);
+      if (!record) return notFound();
+      return {
+         status: 200,
+         body: {
+            version: record.attempt.diagram_version,
+            graph: { schema: "in.arch-graph/1", nodes: [], edges: [], boundaries: [] },
+            layout: null,
+            graph_hash: "fake-empty-graph",
+            topology_hash: "fake-empty-topology",
+            structure_findings: [],
+            tombstones: [],
+         },
+      };
+   });
+
    api.script("stage_turn", (request) => {
       const record = find(request);
       if (!record) return notFound();

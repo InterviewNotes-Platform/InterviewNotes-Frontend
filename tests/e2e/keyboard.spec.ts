@@ -29,6 +29,9 @@ test.describe("mobile menu", () => {
         await expect(menu.getByRole("link", { name: "Tracks" })).toBeFocused();
 
         await page.keyboard.press("Tab");
+        await expect(menu.getByRole("link", { name: "Practice" })).toBeFocused();
+
+        await page.keyboard.press("Tab");
         await expect(menu.getByRole("link", { name: "Knowledge" })).toBeFocused();
 
         await page.keyboard.press("Escape");

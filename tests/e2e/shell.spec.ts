@@ -1,14 +1,36 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { BILLING_API_ORIGIN, canonical, expect, FAKE_API_ORIGIN, FAKE_AUTH_ORIGIN, legacyCourse, test, track } from "./catalog/harness";
+import { BILLING_API_ORIGIN, canonical, expect, FAKE_API_ORIGIN, FAKE_AUTH_ORIGIN, legacyCourse, READER_ORIGIN, test, track } from "./catalog/harness";
 
 // P2-T2 application shell: structure, active area, skip link, account states, mobile menu and legacy reachability.
 const [freeChapter] = legacyCourse.chapters;
 const LESSON = canonical("lesson.catalog-e2e-free");
-const NAMES = ["Tracks", "Knowledge", "Pricing", "FAQ"];
-const HREFS = ["/tracks", "/knowledge", "/pricing", "/#faq"];
+const NAMES = ["Tracks", "Practice", "Knowledge", "Pricing", "FAQ"];
+const HREFS = ["/tracks", "/practice", "/knowledge", "/pricing", "/#faq"];
 
 const banner = (page: Page) => page.getByRole("banner");
+
+/** Visible header controls that overlap each other, as "name / name" pairs. */
+const headerOverlaps = (page: Page) =>
+   banner(page).evaluate((root) => {
+      const boxes = [...root.querySelectorAll<HTMLElement>("a, button")]
+         .filter((element) => {
+            const rect = element.getBoundingClientRect();
+            const style = getComputedStyle(element);
+            return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden";
+         })
+         .map((element) => ({ name: element.textContent?.trim() || element.getAttribute("aria-label") || "control", rect: element.getBoundingClientRect() }));
+      const collisions: string[] = [];
+      for (const [index, left] of boxes.entries()) {
+         for (const right of boxes.slice(index + 1)) {
+            const overlap = Math.min(left.rect.right, right.rect.right) - Math.max(left.rect.left, right.rect.left);
+            if (overlap > 1) collisions.push(`${left.name} / ${right.name}`);
+         }
+      }
+      return collisions;
+   });
+
+
 const primary = (page: Page) => banner(page).getByRole("navigation", { name: "Primary" });
 const noHorizontalOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 
@@ -61,7 +83,7 @@ const focusedName = (page: Page) =>
    });
 
 test.describe("desktop shell", () => {
-   test("shows the logo, Tracks / Knowledge / Pricing / FAQ, Premium, Sign in and the theme control", async ({ page }) => {
+   test("shows the logo, Tracks / Practice / Knowledge / Pricing / FAQ, Premium, Sign in and the theme control", async ({ page }) => {
       await page.goto("/login");
       await expect(banner(page).getByRole("link", { name: "InterviewNotes" })).toHaveAttribute("href", "/");
 
@@ -84,10 +106,10 @@ test.describe("desktop shell", () => {
       await expect(page).toHaveURL("/tracks");
    });
 
-   test("has no Practice entry, Subscribe, Upgrade, search or Sign up affordance", async ({ page }) => {
+   test("has no Subscribe, Upgrade or Sign up affordance in the header", async ({ page }) => {
       await page.goto("/login");
       await expect(banner(page).getByRole("link", { name: "Sign in" })).toBeVisible();
-      await expect(banner(page).getByRole("link", { name: /subscribe|upgrade|practice|sign up|log in/i })).toHaveCount(0);
+      await expect(banner(page).getByRole("link", { name: /subscribe|upgrade|sign up|log in/i })).toHaveCount(0);
       await expect(page.getByRole("search")).toHaveCount(0);
       await expect(page.getByRole("searchbox")).toHaveCount(0);
    });
@@ -106,6 +128,7 @@ test.describe("active area", () => {
       [LESSON, "Tracks"],
       [canonical("problem.catalog-e2e-related"), "Tracks"],
       [canonical("knowledge.catalog-e2e-sections"), "Knowledge"],
+      ["/practice", "Practice"],
       ["/login", null],
    ];
 
@@ -139,7 +162,7 @@ test.describe("keyboard", () => {
       await expect(banner(page).getByRole("link", { name: "Sign in" })).toBeVisible();
 
       const order: (string | undefined)[] = [];
-      for (let stop = 0; stop < 10; stop++) {
+      for (let stop = 0; stop < 11; stop++) {
          await page.keyboard.press("Tab");
          order.push(await focusedName(page));
       }
@@ -235,27 +258,31 @@ test.describe("desktop shell boundary at 1024px", () => {
       await expect(primary(page)).toBeVisible();
       await expect(banner(page).getByRole("button", { name: "Menu", exact: true })).toBeHidden();
 
-      const overlaps = await banner(page).evaluate((root) => {
-         const boxes = [...root.querySelectorAll<HTMLElement>("a, button")]
-            .filter((element) => {
-               const rect = element.getBoundingClientRect();
-               const style = getComputedStyle(element);
-               return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden";
-            })
-            .map((element) => ({ name: element.textContent?.trim() || element.getAttribute("aria-label") || "control", rect: element.getBoundingClientRect() }));
-         const collisions: string[] = [];
-         for (const [index, left] of boxes.entries()) {
-            for (const right of boxes.slice(index + 1)) {
-               const overlap = Math.min(left.rect.right, right.rect.right) - Math.max(left.rect.left, right.rect.left);
-               if (overlap > 1) collisions.push(`${left.name} / ${right.name}`);
-            }
-         }
-         return collisions;
-      });
-      expect(overlaps).toEqual([]);
+      expect(await headerOverlaps(page)).toEqual([]);
       expect(await noHorizontalOverflow(page)).toBe(true);
    });
 });
+
+
+// With Prepare on the header carries six links: at the lg boundary the search control must collapse to its icon-only
+// form instead of spilling over the controls beside it. The Prepare-enabled reader build is the only one with six.
+for (const width of [1024, 1100]) {
+   for (const [label, identity] of [
+      ["signed out", "signed-out"],
+      ["signed in on Free", "unentitled"],
+   ] as const) {
+      test.describe(`six-link header at ${width}px, ${label}`, () => {
+         test.use({ viewport: { width, height: 900 }, identity });
+
+         test("no control overlaps and nothing scrolls sideways", async ({ page }) => {
+            await page.goto(`${READER_ORIGIN}${LESSON}`);
+            await expect(primary(page)).toBeVisible();
+            expect(await headerOverlaps(page)).toEqual([]);
+            expect(await noHorizontalOverflow(page)).toBe(true);
+         });
+      });
+   }
+}
 
 test.describe("retired /learn", () => {
    test("/login still renders under the new header", async ({ page }) => {

@@ -130,7 +130,10 @@ test("offers one h1, a card for every published Track in the API's order, and Kn
    const knowledgeLinks = page.locator("#knowledge").getByRole("link");
    await expect(knowledgeLinks).toHaveCount(5);
    expect(await knowledgeLinks.evaluateAll((links) => links.map((l) => l.getAttribute("href")))).toEqual(KNOWLEDGE_HREFS);
-   const hrefs = await page.locator("a").evaluateAll((links) => links.map((l) => l.getAttribute("href")));
+   // Scoped to main: the navigation chrome carries Practice on every page since spec §5.4 restored it
+   // (owner direction 2026-12-25); the pin's meaning is that the homepage's own sections still present no
+   // practice product, unchanged from §5.3.
+   const hrefs = await page.getByRole("main").locator("a").evaluateAll((links) => links.map((l) => l.getAttribute("href")));
    expect(hrefs.filter((href) => href?.startsWith("/practice") || href?.startsWith("/problems"))).toEqual([]);
 });
 
