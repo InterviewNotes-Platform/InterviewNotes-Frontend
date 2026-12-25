@@ -151,7 +151,7 @@ function EntrySession({ contentId, apiUrl, seniorities, getAccessToken, fetch: f
       // at the exact moment a reader came looking for it (RC-2, specs#283 8052181454); the check is named instead.
       return (
          <Notice>
-            {/* role="status" so the check — and its re-run after Check again — is announced, matching the workspace precedent. */}
+            {/* role="status" so the check — and its re-run after Retry — is announced, matching the workspace precedent. */}
             <NoticeText role="status">Checking whether you can practise this Problem…</NoticeText>
          </Notice>
       );
