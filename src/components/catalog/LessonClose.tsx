@@ -161,7 +161,7 @@ const CARD =
 /**
  * The end-of-page "Previous in the Track" card (§4.2): the previous Lesson's type, access and Module from the Track's public
  * outline (the same entries the shell's sidebar shows), or, at the start of the Track, the way to its overview. "Next" stays the
- * one Next lesson action above (S-LSN-16). Readable pages only, like every other piece of Track orientation (S-LSN-18).
+ * one Next lesson action above (S-LSN-16). Pure presentation over the public outline, so the locked-Lesson wiring reuses it unchanged (S-LSN-18, revised 2026-12-25).
  */
 export function PreviousInTrack({ placement }: { placement: TrackPlacement }) {
    const previous = placement.previousLesson;

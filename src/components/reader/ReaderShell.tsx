@@ -13,7 +13,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import type { TrackSidebarOutline } from "@/lib/catalog/outline";
 import { trackIdentityOfHref } from "@/lib/catalog/trackFamily";
 import { inertPage } from "@/lib/inertPage";
-import { DEFAULT_READER_PREFS, initialReaderPrefs, writeReaderPrefs, type ReaderPrefs, type ReadSize } from "@/lib/reader/readerPrefs";
+import { DEFAULT_READER_PREFS, initialReaderPrefs, readLiveReaderPrefs, writeReaderPrefs, type ReaderPrefs, type ReadSize } from "@/lib/reader/readerPrefs";
 import { readerOrientation, type ReaderAccess, type ReaderMode, type ReaderSurface } from "@/lib/reader/shellPolicy";
 import { cn } from "@/lib/utils";
 import { ReaderModeProvider, ToolsSheetProvider, useMediaQuery } from "./readerState";
@@ -22,7 +22,6 @@ import { ChapterBar, OnThisPage } from "./ReadingPosition";
 
 /** One shell per page, so the sidebar's id is fixed. */
 const SIDEBAR_ID = "reader-track-sidebar";
-const WIDE = "(min-width: 1440px)";
 /** The Margin Folio's breakpoint (§4.9): the tools sit beside the column from here, in a sheet below it. */
 const MARGIN = "(min-width: 1280px)";
 const TABLET = "(min-width: 768px)";
@@ -38,8 +37,6 @@ export interface ReaderShellProps {
    surface: ReaderSurface;
    /** The home Track's outline; ignored on a locked page. */
    outline?: TrackSidebarOutline | null;
-   /** Start the sidebar expanded at 1440 px and wider (the Lesson); elsewhere it starts collapsed. */
-   expandWide?: boolean;
    /**
     * Extension point: page-supplied study tools, mounted in exactly one place (the margin from 1280 px, a sheet below it, none
     * in Read). Their state belongs in `useReaderToolState` (the tab-level store in the root layout), which outlives those
@@ -173,21 +170,53 @@ export function ReaderShell({ itemState, ...props }: ReaderShellProps) {
    );
 }
 
-function Shell({ access, surface, outline, expandWide = false, tools, modeControl = true, columns = false, contents, prefs: served = DEFAULT_READER_PREFS, children }: Omit<ReaderShellProps, "itemState">) {
-   const orientation = readerOrientation(access, outline);
+function Shell({ access, surface, outline, tools, modeControl = true, columns = false, contents, prefs: served = DEFAULT_READER_PREFS, children }: Omit<ReaderShellProps, "itemState">) {
+   const orientation = readerOrientation(outline);
    const track = orientation.outline;
    const [prefs, setPrefs] = useState(() => initialReaderPrefs(served));
    const { mode, chosenSize } = prefs;
-   // null follows the default (expanded on the Lesson where there is room); a click makes the choice explicit.
-   const [chosen, setChosen] = useState<boolean | null>(null);
+   // null follows the responsive default, never the page type (N2); an explicit choice is stored in the
+   // device prefs cookie, which the server reads, so a stored fold is already right at first paint.
+   // A reload in Read starts folded even with a stored "open", exactly as choosing Read folds it in session;
+   // the stored fold is for Study, where the return restores it.
+   const [chosen, setChosenState] = useState<boolean | null>(() =>
+      mode === "read" ? false : prefs.sidebar === null ? null : prefs.sidebar === "open"
+   );
+   function setChosen(next: boolean | null, { store = false }: { store?: boolean } = {}) {
+      setChosenState(next);
+      if (!store) return;
+      // A statically rendered surface never knows the stored mode or size — its server render reads no cookie, so its
+      // state holds defaults — and writing the fold with those would erase the reader's choices. Where mode and size
+      // are controlled the cookie is already in step with the state, so the live cookie's values win either way.
+      const live = readLiveReaderPrefs();
+      remember({ mode: live ? live.mode : mode, chosenSize: live ? live.chosenSize : chosenSize, sidebar: next === null ? null : next ? "open" : "closed" });
+   }
+   // Statically rendered pages cannot know the stored fold on the server; the root layout's pre-paint script records
+   // it on <html> and the stylesheet already paints it. Adopt the same value once mounted, into the preference as
+   // well as the moment's state, so a later mode or size change never writes a null fold over the stored one. The
+   // cookie itself already holds the value — nothing here writes it again.
+   useLayoutEffect(() => {
+      if (prefs.sidebar !== null) return;
+      const override = document.documentElement.dataset.readerSidebarOverride;
+      if (override !== "open" && override !== "closed") return;
+      // The first client render must match the server HTML, so the stored fold can only enter state here, once mounted —
+      // the stylesheet has already painted it, so nothing moves. This adoption is exactly what the effect is for.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setChosenState(override === "open");
+      setPrefs((current) => (current.sidebar === null ? { ...current, sidebar: override } : current));
+      // Once, at mount: the adoption of the pre-paint record. Later writes update the record themselves.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, []);
    // The header's place for a page control, from 768 px.
    const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
    const focus = useFocusView();
-   const wide = useMediaQuery(columns ? MARGIN : WIDE) === true;
+   // One responsive default for every reader page (N2): the rail opens where it has room, never by page type —
+   // a layout-dependent breakpoint re-created exactly the per-type difference the fold unification removed.
+   const wide = useMediaQuery(MARGIN) === true;
    const margin = useMediaQuery(MARGIN);
    const tablet = useMediaQuery(TABLET);
    const study = mode === "study";
-   const expanded = !focus.active && (chosen ?? (expandWide && study && wide));
+   const expanded = !focus.active && (chosen ?? (study && wide));
    const readable = access === "readable";
    const hasTools = readable && study && tools != null;
    const headings = readable && columns && contents && contents.length > 0 ? contents : null;
@@ -200,15 +229,20 @@ function Shell({ access, surface, outline, expandWide = false, tools, modeContro
    }
    function changeMode(next: ReaderMode) {
       if (next === mode) return;
-      remember({ mode: next, chosenSize });
-      // Read collapses the sidebar; Study returns it to its default.
-      setChosen(next === "read" ? false : null);
+      // Every preference write merges the live cookie for the fields it does not control: a statically rendered
+      // surface never knows the stored values, and no control may write a value it did not change.
+      const live = readLiveReaderPrefs();
+      remember({ mode: next, chosenSize: live ? live.chosenSize : chosenSize, sidebar: live ? live.sidebar : prefs.sidebar });
+      // Read folds the sidebar; Study returns it to the stored fold, using the responsive default only when
+      // nothing is stored. The move itself is never written over the stored fold.
+      setChosenState(next === "read" ? false : prefs.sidebar === null ? null : prefs.sidebar === "open");
    }
    function changeSize(next: ReadSize) {
-      remember({ mode, chosenSize: next });
+      const live = readLiveReaderPrefs();
+      remember({ mode: live ? live.mode : mode, chosenSize: next, sidebar: live ? live.sidebar : prefs.sidebar });
    }
 
-   const sidebarState = focus.active ? "closed" : chosen === null ? (expandWide && study ? "auto" : "closed") : chosen ? "open" : "closed";
+   const sidebarState = focus.active ? "closed" : chosen === null ? (study ? "auto" : "closed") : chosen ? "open" : "closed";
 
    return (
       <ReaderModeProvider mode={mode} chosenSize={chosenSize} headerSlot={headerSlot}>
@@ -237,7 +271,7 @@ function Shell({ access, surface, outline, expandWide = false, tools, modeContro
                            type="button"
                            aria-expanded={expanded}
                            aria-controls={SIDEBAR_ID}
-                           onClick={() => setChosen(!expanded)}
+                           onClick={() => setChosen(!expanded, { store: true })}
                            className="flex size-11 cursor-pointer items-center justify-center rounded-md text-foreground transition-micro hover:bg-muted"
                         >
                            {expanded ? <PanelLeftClose aria-hidden="true" className="size-5" /> : <PanelLeftOpen aria-hidden="true" className="size-5" />}
@@ -261,14 +295,16 @@ function Shell({ access, surface, outline, expandWide = false, tools, modeContro
                </aside>
             ) : null}
             <div className="min-w-0">
-               {readable && (modeControl || track) ? (
+               {(modeControl && readable) || track ? (
                   // Without the reading control the bar holds only the drawer button, so it goes where the rail appears.
-                  <div className={cn("reader-topbar sticky top-16 z-40 flex min-h-14 items-center gap-2 border-b border-border px-4 md:px-6", !modeControl && "md:hidden")}>
+                  // A locked page with orientation gets the same bar: the drawer is how its Track contents open on narrow
+                  // widths (S-LSN-18 revised) — the reading controls themselves stay readable-only.
+                  <div className={cn("reader-topbar sticky top-16 z-40 flex min-h-14 items-center gap-2 border-b border-border px-4 md:px-6", !(modeControl && readable) && (columns ? "lg:hidden" : "md:hidden"))}>
                      {track ? <TrackDrawer outline={track} below={columns ? "lg" : "md"} /> : null}
                      {headings ? <ChapterBar entries={headings} className="md:hidden" /> : null}
                      <div className="ml-auto flex shrink-0 items-center gap-1 md:gap-2">
                         {hasTools && margin === false ? <ToolsSheet tools={tools} /> : null}
-                        {modeControl ? (
+                        {modeControl && readable ? (
                            <>
                               <ReadingMenu mode={mode} onModeChange={changeMode} chosenSize={chosenSize} onSizeChange={surface === "paper" ? changeSize : undefined} />
                               <button type="button" aria-pressed={focus.active} onClick={focus.toggle} className={cn(BAR_BUTTON, "max-md:hidden aria-pressed:bg-muted")}>

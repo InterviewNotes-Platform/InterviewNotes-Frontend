@@ -38,11 +38,16 @@ function prepareLinks(item: CatalogItem): ReadingMode["prepare"] {
 }
 
 /** Contents link to heading ids, so they exist only while the rendered headings carry the API's ids. */
-export function lessonContents(item: CatalogItem): { blocks: ReturnType<typeof parseBlocks> | null; contents: ContentsEntry[] } {
+export function lessonContents(item: CatalogItem): { blocks: ReturnType<typeof parseBlocks> | null; contents: ContentsEntry[]; chapters: number } {
    const { body, headings } = item;
    const blocks = body?.format === "markdown@1" ? parseBlocks(body.text) : null;
    const anchored = blocks !== null && headingIds(blocks, headings) !== null;
-   return { blocks, contents: anchored ? contentsOf(headings) : [] };
+   // The chapter total counts the level-2 headings themselves, never the contents list: the list is suppressed
+   // below two entries because a short Lesson has no use for a folio, but the chapter numbering is the headings'
+   // own. Anchoring guarantees the metadata and the rendered headings are the same set, so the count the CSS
+   // increments towards is exactly the count of headings that render — a one-chapter Lesson reads "of 1", never "of 0".
+   const chapters = anchored ? headings.filter(({ level }) => level === 2).length : 0;
+   return { blocks, contents: anchored ? contentsOf(headings) : [], chapters };
 }
 
 /** The Lesson's study tools for the reader shell's `tools` slot (P8-T27): readable Lessons only, as the shell mounts them. */
@@ -142,11 +147,11 @@ export function LessonPage({
    const home = navigation?.home ?? null;
    const levels = home && isLevelChoiceTrack(home.track) ? levelsOf(home.track) : null;
    const prerequisites = navigation ? prerequisitesOf(navigation.relations) : [];
-   const { contents } = lessonContents(item);
+   const { contents, chapters: chaptersCount } = lessonContents(item);
    const support = navigation ? knowledgeSupport(navigation.relations) : undefined;
    const position = home && navigation ? lessonPosition(home.track, navigation.id) : null;
    const kicker = navigation && home ? null : "Lesson";
-   const counts = { chapters: contents.filter(({ level }) => level === 2).length, ...countExhibits(item.body?.format === "markdown@1" ? item.body.text : "") };
+   const counts = { chapters: chaptersCount, ...countExhibits(item.body?.format === "markdown@1" ? item.body.text : "") };
    const adjacent = home && !levels ? { previous: neighbour(home.previousLesson), next: neighbour(home.nextLesson) } : { previous: null, next: null };
 
    return (

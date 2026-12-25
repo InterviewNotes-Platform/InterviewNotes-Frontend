@@ -27,7 +27,7 @@ const viewport = (width: number) =>
    }));
 
 const shell = (more: Partial<ReaderShellProps> = {}) => (
-   <ReaderShell access="readable" surface="paper" outline={OUTLINE} expandWide columns contents={CONTENTS} tools={<p>Tool</p>} {...more}>
+   <ReaderShell access="readable" surface="paper" outline={OUTLINE} columns contents={CONTENTS} tools={<p>Tool</p>} {...more}>
       <LessonReaderFrame chapters={2}>
          <div data-catalog-body="">
             <h2 id="one">One</h2>
@@ -68,31 +68,31 @@ describe("the reading preference", () => {
       openMenu();
       expect(screen.queryByRole("radiogroup", { name: "Text size" })).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole("radio", { name: "Read" }));
-      expect(cookie()).toBe("in_reader_prefs=v1.read.auto");
+      expect(cookie()).toBe("in_reader_prefs=v1.read.auto.auto");
       const sizes = screen.getByRole("radiogroup", { name: "Text size" });
       expect(within(sizes).getByRole("radio", { name: "Standard text" })).toHaveAttribute("aria-checked", "true");
       expect(column()).not.toHaveAttribute("data-read-size");
       fireEvent.keyDown(within(sizes).getByRole("radio", { name: "Standard text" }), { key: "ArrowRight" });
       expect(within(sizes).getByRole("radio", { name: "Larger text" })).toHaveFocus();
       expect(column()).toHaveAttribute("data-read-size", "21.5");
-      expect(cookie()).toBe("in_reader_prefs=v1.read.21.5");
+      expect(cookie()).toBe("in_reader_prefs=v1.read.21.5.auto");
       fireEvent.click(screen.getByRole("radio", { name: "Study" }));
-      expect(cookie()).toBe("in_reader_prefs=v1.study.21.5");
+      expect(cookie()).toBe("in_reader_prefs=v1.study.21.5.auto");
       expect(column()).not.toHaveAttribute("data-read-size");
    });
 
    it("starts from what the server read", () => {
-      render(shell({ prefs: { mode: "read", chosenSize: 17.5 } }));
+      render(shell({ prefs: { mode: "read", chosenSize: 17.5, sidebar: null } }));
       expect(reader()).toHaveAttribute("data-reader-mode", "read");
       expect(column()).toHaveAttribute("data-read-size", "17.5");
    });
 
    it("offers no text size on a Problem, and keeps the remembered one when the mode changes there", () => {
-      render(shell({ surface: "desk", prefs: { mode: "read", chosenSize: 19.5 } }));
+      render(shell({ surface: "desk", prefs: { mode: "read", chosenSize: 19.5, sidebar: null } }));
       openMenu();
       expect(screen.queryByRole("radiogroup", { name: "Text size" })).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole("radio", { name: "Study" }));
-      expect(cookie()).toBe("in_reader_prefs=v1.study.19.5");
+      expect(cookie()).toBe("in_reader_prefs=v1.study.19.5.auto");
    });
 
    it("closes the menu on Escape, returning focus, and on a press outside", () => {
@@ -158,7 +158,7 @@ describe("reading position", () => {
    });
 
    it.each(["study", "read"] as const)("keeps a long list inside the window, scrolling on its own, in %s mode", (mode) => {
-      render(shell({ prefs: { mode, chosenSize: null } }));
+      render(shell({ prefs: { mode, chosenSize: null, sidebar: null } }));
       expect(screen.getByRole("navigation", { name: "On this page" }).parentElement).toHaveClass("xl:max-h-[calc(100vh-8rem)]", "xl:overflow-y-auto");
    });
 

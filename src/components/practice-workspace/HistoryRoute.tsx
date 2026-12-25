@@ -114,7 +114,23 @@ export function HistoryRoute({ titles = {} }: { titles?: Readonly<Record<string,
    const removedAll = useCallback(() => setLoad((now) => (now.kind === "ready" ? { ...now, items: [], next: null } : now)), []);
 
    const heading = (
-      <h1 className="m-0 font-[family-name:Iowan_Old_Style,Palatino_Linotype,Palatino,Book_Antiqua,Georgia,serif] text-title text-balance">Your practice attempts</h1>
+      <>
+         {/* §7: the attempts list belongs to Practice. */}
+         <nav aria-label="Breadcrumb" className="mb-6 text-supporting text-muted-foreground">
+            <ol className="m-0 flex list-none flex-wrap items-center gap-x-2 gap-y-1 p-0">
+               <li>
+                  <Link href="/practice" prefetch={false} className="inline-flex min-h-11 items-center font-medium text-foreground transition-micro hover:text-primary">
+                     Practice
+                  </Link>
+               </li>
+               <li aria-hidden="true">/</li>
+               <li aria-current="page" className="text-foreground">
+                  My attempts
+               </li>
+            </ol>
+         </nav>
+         <h1 className="m-0 font-[family-name:Iowan_Old_Style,Palatino_Linotype,Palatino,Book_Antiqua,Georgia,serif] text-title text-balance">Your practice attempts</h1>
+      </>
    );
 
    if (load.kind === "loading") {

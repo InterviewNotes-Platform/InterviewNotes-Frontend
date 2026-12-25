@@ -132,9 +132,9 @@ test.describe("the remembered preference (AC-29)", () => {
       await page.goto(route);
       await menu(page).click();
       await radio(page, "Read").click();
-      expect(await prefsCookie(page)).toBe("v1.read.auto");
+      expect(await prefsCookie(page)).toBe("v1.read.auto.auto");
       await radio(page, "Larger text").click();
-      expect(await prefsCookie(page)).toBe("v1.read.21.5");
+      expect(await prefsCookie(page)).toBe("v1.read.21.5.auto");
       const served = await html(page, canonical(NEXT.id));
       expect(served).toContain('data-reader-mode="read"');
       await page.reload();
@@ -143,7 +143,7 @@ test.describe("the remembered preference (AC-29)", () => {
       expect(await html(page, route)).toContain('data-read-size="21.5"');
       await menu(page).click();
       await radio(page, "Study").click();
-      expect(await prefsCookie(page)).toBe("v1.study.21.5");
+      expect(await prefsCookie(page)).toBe("v1.study.21.5.auto");
       const kept = await page.evaluate(() => [localStorage.length, sessionStorage.length]);
       expect(kept).toEqual([0, 0]);
    });

@@ -580,6 +580,45 @@ describe("contents are only offered when they can work", () => {
    });
 });
 
+// N5 (specs#479): the chapter total counts the level-2 headings themselves, never the contents list — the list is
+// suppressed below two entries, but the numbering is the headings' own. Anchoring guarantees the metadata and the
+// rendered headings are one set, so the total is exactly the count of headings that render.
+describe("the chapter count counts the headings, not the suppressed contents list (N5)", () => {
+   const readerTotal = () => {
+      const frame = document.querySelector("[data-lesson-reader]");
+      const style = frame?.getAttribute("style") ?? "";
+      return /lesson-chapters-total\s+(\d+)/.exec(style)?.[1] ?? null;
+   };
+
+   it("a one-chapter Lesson counts 1 — the folio suppression never zeroes the total", async () => {
+      getCatalogItem.mockResolvedValue({
+         status: "ok",
+         data: { ...LESSON, body: { format: "markdown@1", text: "Intro.\n\n## Only chapter\n\nText." }, headings: [{ id: "only-chapter", level: 2, text: "Only chapter" }] },
+      });
+      await show();
+      // The folio is suppressed for a single entry, exactly as before.
+      expect(screen.queryByRole("navigation", { name: "In this lesson" })).not.toBeInTheDocument();
+      // But the chapter opens with its own number out of its own total: 1 of 1, never 1 of 0.
+      expect(readerTotal()).toBe("1");
+      expect(bodyHeadingIds()).toEqual(["only-chapter"]);
+   });
+
+   it("a two-chapter Lesson counts 2, and section-level headings never enter the total", async () => {
+      await show();
+      expect(readerTotal()).toBe("2");
+   });
+
+   it("a Lesson without chapters keeps a zero total and renders no numbered heading at all", async () => {
+      getCatalogItem.mockResolvedValue({
+         status: "ok",
+         data: { ...LESSON, body: { format: "markdown@1", text: "Intro prose only, no headings." }, headings: [] },
+      });
+      await show();
+      expect(readerTotal()).toBe("0");
+      expect(bodyHeadingIds()).toEqual([]);
+   });
+});
+
 describe("a locked Lesson", () => {
    it.each(["unauthenticated", "unentitled"] as const)("shows only public metadata and a notice to a %s reader", async (status) => {
       getCatalogItem.mockResolvedValue({ status });

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { LessonStepBar, PlaceChip } from "./ReadingPosition";
+import { ChapterBar, LessonStepBar, OnThisPage, PlaceChip } from "./ReadingPosition";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/lessons/a", useRouter: () => ({ push: vi.fn() }) }));
 
@@ -47,4 +47,31 @@ describe("PlaceChip (FE-3 §7.6)", () => {
       render(<PlaceChip entries={[]} track="GenAI" module={1} />);
       expect(chip().textContent).toBe("GenAI · Module 1");
    });
+});
+
+// N5: no chapter count may ever render a zero total, whatever the contents' shape — a one-chapter Lesson,
+// a Lesson whose headings are all sections, or one with no contents at all (specs#479).
+describe("chapter counts never name a zero total (N5)", () => {
+   const shapes: [string, { id: string; level: 2 | 3; text: string }[]][] = [
+      ["no contents", []],
+      ["one chapter", [{ id: "only", level: 2, text: "Only" }]],
+      ["sections only", [
+         { id: "a", level: 3, text: "A" },
+         { id: "b", level: 3, text: "B" },
+      ]],
+   ];
+   for (const [label, entries] of shapes) {
+      it(`${label}: OnThisPage, ChapterBar, PlaceChip and the step bar are free of any zero total`, () => {
+         const { container } = render(
+            <>
+               <OnThisPage entries={entries} />
+               <ChapterBar entries={entries} />
+               <PlaceChip entries={entries} track="GenAI" module={1} />
+               <LessonStepBar entries={entries} previous={null} next={null} />
+            </>
+         );
+         expect(container.textContent).not.toMatch(/of 0|\/ 0/);
+         for (const node of container.querySelectorAll("[aria-label]")) expect(node.getAttribute("aria-label")).not.toMatch(/of 0/);
+      });
+   }
 });
