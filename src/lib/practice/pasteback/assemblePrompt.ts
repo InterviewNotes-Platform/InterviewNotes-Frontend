@@ -1,5 +1,5 @@
 /**
- * The deterministic copy-prompt assembler of `interviewnotes.system-design.copy-prompt.v2`
+ * The deterministic copy-prompt assembler of `interviewnotes.system-design.copy-prompt.v3`
  * (specs `technical-practice/free-paste-back-contract.md` §2). Pure logic: no provider call, no
  * backend AI action, no network. The input is the immutable submitted-attempt state the caller
  * already holds (attempt detail, diagram, revealed clarifications); nothing here decides what a
@@ -16,7 +16,7 @@
 import { stageFields, withSavedFields, type MlSubsection } from "@/lib/practice-workspace/stages";
 import type { Position, Seniority } from "@/lib/practice-workspace/types";
 
-export const COPY_PROMPT_VERSION = "interviewnotes.system-design.copy-prompt.v2";
+export const COPY_PROMPT_VERSION = "interviewnotes.system-design.copy-prompt.v3";
 export const PROMPT_OPEN_SENTINEL = "[INTERVIEWNOTES_SYSTEM_DESIGN_PROMPT_V1]";
 export const PROMPT_CLOSE_SENTINEL = "[/INTERVIEWNOTES_SYSTEM_DESIGN_PROMPT_V1]";
 /** The proposed starting bound of the contract (§2.2): the whole copied prompt in UTF-16 code units. */
@@ -50,6 +50,8 @@ export interface AssembleDiagramNode {
    subtype?: string | null;
    label?: string;
    explanation?: string;
+   /** The stable element ID of the boundary this node sits in, when it sits in one (v3). */
+   boundary?: string | null;
 }
 
 export interface AssembleDiagramEdge {
@@ -222,7 +224,17 @@ function diagramEdges(input: AssembleInput): string {
 function diagramBoundaries(input: AssembleInput): string {
    const boundaries = [...input.diagramBoundaries].sort((a, b) => byUtf16(a.id, b.id));
    if (boundaries.length === 0) return "[none]";
-   return boundaries.map((boundary) => `${boundary.type}: ${boundary.label?.trim() || boundary.id}`).join("\n\n");
+   // v3: under each boundary, the nodes inside it — sorted by stable element ID and named exactly as in
+   // `Diagram nodes`, so the external chat can match the names across the sections.
+   const counts = duplicateLabels(input);
+   const nodes = [...input.diagramNodes].sort((a, b) => byUtf16(a.id, b.id));
+   return boundaries
+      .map((boundary) => {
+         const inside = nodes.filter((node) => node.boundary === boundary.id);
+         const contents = inside.length === 0 ? "[none]" : inside.map((node) => `- ${nodeDisplayName(node.id, node.label, counts)}`).join("\n");
+         return `${boundary.type}: ${boundary.label?.trim() || boundary.id}\nContains:\n${contents}`;
+      })
+      .join("\n\n");
 }
 
 /**
