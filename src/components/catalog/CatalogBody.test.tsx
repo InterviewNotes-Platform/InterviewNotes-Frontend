@@ -138,6 +138,13 @@ describe("CatalogBody links", () => {
       expect(external).toHaveAttribute("rel", "noopener noreferrer");
    });
 
+   it("wraps a long bare address inside the column instead of scrolling the page sideways", () => {
+      // A bare address has no break opportunities of its own; prose links carry overflow-wrap anywhere so the
+      // phone page never gains horizontal scroll from one (design render check, specs#501 fault 2).
+      renderText("[https://example.com/a-very-long-bare-address-that-keeps-going-and-going-without-any-dashes-or-spaces](https://example.com/x)");
+      expect(screen.getByRole("link", { name: /a-very-long-bare-address/ })).toHaveClass("wrap-anywhere");
+   });
+
    it.each([
       "javascript:alert(1)",
       "data:text/html,<b>x</b>",

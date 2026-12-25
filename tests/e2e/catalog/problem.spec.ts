@@ -593,3 +593,41 @@ test.describe("nothing is remembered", () => {
       expect(await page.evaluate(() => [localStorage.length, sessionStorage.length, document.cookie, window.location.search])).toEqual([0, 0, "", ""]);
    });
 });
+
+test.describe("the practice rail while the Track sidebar is open below 1280 px", () => {
+   // Design review nit on #243: while the sidebar is open from 1024 to 1279 px the reading column is too
+   // narrow for the card beside it, so the rail sits under the title exactly as it does below 1024 px.
+   // The fold is the stored one-state-everywhere cookie (N2); 1100 px is inside the band.
+   test.use({ viewport: { width: 1100, height: 900 } });
+
+   const railBox = async (page: Page) => {
+      const rail = page.locator("[data-practice-rail]");
+      await expect(rail).toBeVisible();
+      return rail.boundingBox();
+   };
+   const titleBox = async (page: Page) => {
+      const title = main(page).getByRole("heading", { level: 1 });
+      await expect(title).toHaveText(ML.title);
+      return title.boundingBox();
+   };
+   const prefs = (page: Page, fold: string) =>
+      page.context().addCookies([{ name: "in_reader_prefs", value: `v1.study.auto.${fold}`, url: new URL("/", test.info().project.use.baseURL!).href }]);
+
+   test("with the sidebar open the rail sits under the title, beside it when the sidebar is closed", async ({ page }) => {
+      await prefs(page, "open");
+      await page.goto(route);
+      const [title, rail] = [await titleBox(page), await railBox(page)];
+      // One flow: the rail starts below the title's bottom, beside nothing.
+      expect(rail!.y).toBeGreaterThanOrEqual(title!.y + title!.height - 4);
+      expect(await overflows(page)).toBe(false);
+
+      await page.context().clearCookies();
+      await prefs(page, "closed");
+      await page.goto(route);
+      const [titleClosed, railClosed] = [await titleBox(page), await railBox(page)];
+      // Two columns: the rail stands beside the header, clearly to the reading column's right.
+      expect(railClosed!.x - titleClosed!.x).toBeGreaterThan(400);
+      expect(railClosed!.y).toBeLessThanOrEqual(titleClosed!.y + titleClosed!.height);
+      expect(await overflows(page)).toBe(false);
+   });
+});

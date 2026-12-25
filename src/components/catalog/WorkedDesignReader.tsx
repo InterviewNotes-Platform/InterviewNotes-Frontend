@@ -22,6 +22,7 @@ import { ProblemPreparation } from "@/components/catalog/ProblemPreparation";
 import { AlternateTracks } from "@/components/catalog/TrackContext";
 import { PageContainer, ReadingColumn } from "@/components/layout/PageContainer";
 import { ProblemPracticeCard } from "@/components/practice/ProblemPracticeCard";
+import { PracticeRailScroll } from "@/components/practice/PracticeRailScroll";
 import { ReaderControls } from "@/components/prepare/reader/ReaderControls";
 import { PremiumMark } from "@/components/catalog/EntryRow";
 import type { ItemNavigationCore } from "@/lib/catalog/navigation";
@@ -458,17 +459,15 @@ export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { ite
          <PageContainer as="main" className="py-10 md:py-14">
             {/* The practice entry is the sticky card at the top of the right column from 1024 px, and sits under the
                 title below it (N4): one grid, the rail spanning the header and body rows, so the same card serves both. */}
-            <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:grid-rows-[auto_1fr] lg:gap-x-10">
+            <div data-practice-grid="" className="lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:grid-rows-[auto_1fr] lg:gap-x-10">
             <ReadingColumn className="lg:col-start-1 lg:row-start-1">
             <ProblemHeader meta={item} placement={navigation?.home} />
             {prepEnabled() ? <ReaderControls key={item.id} contentId={item.id} apiUrl={prepApiUrl()} /> : null}
             </ReadingColumn>
-            <aside aria-label="Practice" className="mt-8 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:mt-0">
-               {/* The rail scrolls inside itself when the card is taller than the viewport — the acknowledgement
-                   notice included — so its buttons are always reachable on a short screen. */}
-               <div className="lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
+            <aside aria-label="Practice" data-practice-rail="" className="mt-8 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:mt-0">
+               <PracticeRailScroll>
                   <ProblemPracticeCard key={`practice-${item.id}`} contentId={item.id} apiUrl={prepApiUrl()} seniorities={targetedSeniorities(item)} access={item.access} />
-               </div>
+               </PracticeRailScroll>
             </aside>
             <ReadingColumn className="lg:col-start-1 lg:row-start-2">
             <PracticeHandoff />

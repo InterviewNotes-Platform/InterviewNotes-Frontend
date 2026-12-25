@@ -165,10 +165,10 @@ const exhibitTable = (blockPath: string): Components["table"] => function Exhibi
 };
 
 const EYEBROW = "m-0 mb-2 text-supporting font-semibold uppercase tracking-wide text-muted-foreground";
-const LINK_STYLE = "text-primary underline underline-offset-4 decoration-primary/40 transition-micro hover:decoration-primary";
+const LINK_STYLE = "wrap-anywhere text-primary underline underline-offset-4 decoration-primary/40 transition-micro hover:decoration-primary";
 // A reference to Knowledge reads as a reference, not a link away: quiet, dotted, and distinct from LINK_STYLE.
 const KNOWLEDGE_REF_STYLE =
-   "text-foreground underline decoration-dotted decoration-muted-foreground underline-offset-4 transition-micro hover:text-primary hover:decoration-primary";
+   "wrap-anywhere text-foreground underline decoration-dotted decoration-muted-foreground underline-offset-4 transition-micro hover:text-primary hover:decoration-primary";
 
 /** A prose link wraps across lines, so while its navigation is pending it dims and thickens its underline (InlineLinkPending). */
 const PENDING_STYLE = "has-[[data-nav-pending]]:opacity-60 has-[[data-nav-pending]]:decoration-2"; // no transition: it leaves `transition-micro` alone and is static for reduced motion

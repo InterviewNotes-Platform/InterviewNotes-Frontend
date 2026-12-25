@@ -83,6 +83,19 @@ for (const [width, hasRail] of [
    });
 }
 
+for (const width of [320, 390] as const) {
+   test(`a long bare address wraps inside the column at ${width} and never scrolls the page sideways`, async ({ page }) => {
+      // Design render check, specs#501 fault 2: a bare address has no break opportunities of its own, so prose
+      // links carry overflow-wrap anywhere; code blocks and wide diagrams still scroll inside their own box.
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(canonical(item("lesson.catalog-e2e-links").id));
+      const link = page.getByRole("main").getByRole("link", { name: /long-bare-address/ });
+      await expect(link).toBeVisible();
+      expect((await link.boundingBox())!.width).toBeLessThanOrEqual(width);
+      expect(await overflows(page)).toBe(false);
+   });
+}
+
 test.describe("on a phone", () => {
    test.use({ viewport: { width: 390, height: 844 } });
 
