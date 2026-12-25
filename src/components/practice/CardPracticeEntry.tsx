@@ -64,7 +64,7 @@ function ProviderSession({ apiUrl, owner, signedOut, pending = false, getAccessT
       if (pending || !practiceEnabled() || signedOut || !session) return;
       let current = true;
       void (async () => {
-         const map = new Map<string, { attemptId: string; stagesDone: number; stagesTotal: number }>();
+         const map = new Map<string, { attemptId: string; stagesDone: number; stagesTotal: number; updated: string }>();
          let cursor: string | undefined;
          for (let page = 0; page < MAX_PAGES; page += 1) {
             const result = await session.client.listAttempts({ status: "active", limit: PAGE, cursor }, { signal: session.signal });
@@ -77,7 +77,12 @@ function ProviderSession({ apiUrl, owner, signedOut, pending = false, getAccessT
                setResume({ kind: "failed" });
                return;
             }
-            for (const item of result.data.items) if (!map.has(item.content_id)) map.set(item.content_id, { attemptId: item.id, stagesDone: item.stages_done, stagesTotal: item.stages_total });
+            for (const item of result.data.items) {
+               const existing = map.get(item.content_id);
+               // Two open attempts on one Problem: Resume belongs to the one the learner touched last, whatever
+               // order the pages arrive in, so a newer update always wins the slot.
+               if (!existing || item.updated_at > existing.updated) map.set(item.content_id, { attemptId: item.id, stagesDone: item.stages_done, stagesTotal: item.stages_total, updated: item.updated_at });
+            }
             if (!result.data.next_cursor) break;
             cursor = result.data.next_cursor;
          }

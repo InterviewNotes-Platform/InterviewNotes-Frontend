@@ -164,6 +164,36 @@ describe("CardPracticeEntry", () => {
       expect(screen.getByRole("button", { name: BETA })).toBeInTheDocument();
    });
 
+   it("with two open attempts on one Problem, Resume opens the one updated most recently, whatever the list order", async () => {
+      const { api, token } = rig();
+      await seedActive(api, token, CONTENT, "card-test-seed-bbbbbbb");
+      api.requests.length = 0;
+      const wrapFetch = (base: typeof fetch): typeof fetch => {
+         return async (input, init) => {
+            const response = await base(input as never, init);
+            const url = String(input);
+            if (!url.includes("/me/practice/attempts") || !url.includes("status=active")) return response;
+            const body = await response.clone().json().catch(() => null);
+            if (!body || !Array.isArray(body.items)) return response;
+            // Script two open attempts on the same Problem, cloning the seeded row: the older one listed first.
+            const seeded = body.items.find((item: { content_id?: string }) => item.content_id === CONTENT);
+            if (!seeded) return response;
+            const newer = { ...seeded, id: "att-newer", stages_done: 3, updated_at: "2026-12-20T12:00:00.000Z" };
+            const older = { ...seeded, id: "att-older", stages_done: 1, updated_at: "2026-12-20T09:00:00.000Z" };
+            body.items = [older, newer, ...body.items.filter((item: { content_id?: string }) => item.content_id !== CONTENT)];
+            return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+         };
+      };
+      const ui2 = (
+         <PracticeCardsProvider apiUrl={API} owner="ada" getAccessToken={async () => token} fetch={wrapFetch(api.fetch)}>
+            <CardPracticeEntry contentId={CONTENT} title="LLM attribute extraction" />
+         </PracticeCardsProvider>
+      );
+      render(ui2);
+      const resume = await screen.findByRole("link", { name: "Resume practice: LLM attribute extraction" });
+      expect(resume.getAttribute("href")).toBe("/practice/attempts/att-newer");
+   });
+
    it("checks capability only when Practise is clicked, then opens the start dialog with the server's seniorities", async () => {
       const { ui, api } = rig();
       render(ui);
