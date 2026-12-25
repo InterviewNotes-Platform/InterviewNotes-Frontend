@@ -123,7 +123,15 @@ function EntrySession({ contentId, apiUrl, seniorities, getAccessToken, fetch: f
          </Notice>
       );
    }
-   if (availability.kind === "checking") return null;
+   if (availability.kind === "checking") {
+      // The capability read can take tens of seconds on a cold service. Rendering nothing here hid the practice entry
+      // at the exact moment a reader came looking for it (RC-2, specs#283 8052181454); the check is named instead.
+      return (
+         <Notice>
+            <NoticeText>Checking whether you can practise this Problem…</NoticeText>
+         </Notice>
+      );
+   }
    if (availability.kind === "signed-out") {
       return (
          <Notice>

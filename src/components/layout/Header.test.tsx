@@ -43,11 +43,12 @@ const banner = () => screen.getByRole("banner");
 const primary = () => within(banner()).getByRole("navigation", { name: "Primary" });
 
 describe("desktop shell", () => {
-    it("holds the logo, Tracks / Knowledge / Pricing / FAQ, Premium, account and theme controls in the banner", () => {
+    it("holds the logo, Tracks / Practice / Knowledge / Pricing / FAQ, Premium, account and theme controls in the banner", () => {
         render(<Header />);
         expect(within(banner()).getByRole("link", { name: "InterviewNotes" })).toHaveAttribute("href", "/");
         expect(within(primary()).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
             ["Tracks", "/tracks"],
+            ["Practice", "/practice"],
             ["Knowledge", "/knowledge"],
             ["Pricing", "/pricing"],
             ["FAQ", "/#faq"],
@@ -57,9 +58,8 @@ describe("desktop shell", () => {
         expect(within(banner()).getByRole("button", { name: "Toggle theme" })).toBeInTheDocument();
     });
 
-    it("has no Practice entry or purchase affordance, and one search button", () => {
+    it("has no purchase affordance, and one search button", () => {
         render(<Header />);
-        expect(screen.queryByRole("link", { name: /practice/i })).toBeNull();
         expect(screen.queryByRole("link", { name: /subscribe|upgrade|buy|checkout|get premium/i })).toBeNull();
         expect(screen.queryByRole("searchbox")).toBeNull();
         expect(within(banner()).getByRole("button", { name: "Search the library" })).toHaveAttribute("aria-keyshortcuts", "Meta+K Control+K");
@@ -145,6 +145,7 @@ describe("Prepare entry", () => {
         const links = within(primary()).getAllByRole("link");
         expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
             ["Tracks", "/tracks"],
+            ["Practice", "/practice"],
             ["Knowledge", "/knowledge"],
             ["Prepare", "/prepare"],
             ["Pricing", "/pricing"],
@@ -159,8 +160,8 @@ describe("active area", () => {
         ["/tracks", "Tracks"],
         ["/tracks/example", "Tracks"],
         ["/lessons/example", "Tracks"],
-        ["/practice", "Tracks"],
-        ["/practice/example", "Tracks"],
+        ["/practice", "Practice"],
+        ["/practice/example", "Practice"],
         ["/problems/example", "Tracks"],
         ["/knowledge", "Knowledge"],
         ["/knowledge/example", "Knowledge"],

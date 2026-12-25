@@ -59,17 +59,17 @@ describe("mobile menu", () => {
         expect(within(menu()).queryByRole("link", { name: /Premium membership/ })).toBeNull();
     });
 
-    it("offers Tracks, Knowledge, Pricing and FAQ, the Premium link, account and theme control", () => {
+    it("offers Tracks, Practice, Knowledge, Pricing and FAQ, the Premium link, account and theme control", () => {
         setup().open();
         const nav = within(menu()).getByRole("navigation", { name: "Primary" });
         expect(within(nav).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
             ["Tracks", "/tracks"],
+            ["Practice", "/practice"],
             ["Knowledge", "/knowledge"],
             ["Pricing", "/pricing"],
             ["FAQ", "/#faq"],
         ]);
         expect(within(menu()).getByRole("link", { name: "Premium" })).toHaveAttribute("href", "/pricing");
-        expect(within(nav).queryByRole("link", { name: "Practice" })).toBeNull();
         expect(within(menu()).getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
         expect(within(menu()).getByRole("button", { name: "Toggle theme" })).toBeInTheDocument();
         expect(within(menu()).getByRole("button", { name: "Close" })).toBeInTheDocument();
@@ -88,7 +88,7 @@ describe("mobile menu", () => {
             setup({ active: "prepare" }).open();
             const nav = within(menu()).getByRole("navigation", { name: "Primary" });
             const links = within(nav).getAllByRole("link");
-            expect(links.map((a) => a.textContent)).toEqual(["Tracks", "Knowledge", "Prepare", "Pricing", "FAQ"]);
+            expect(links.map((a) => a.textContent)).toEqual(["Tracks", "Practice", "Knowledge", "Prepare", "Pricing", "FAQ"]);
             expect(within(nav).getByRole("link", { name: "Prepare" })).toHaveAttribute("href", "/prepare");
             expect(links.filter((a) => a.hasAttribute("aria-current")).map((a) => a.textContent)).toEqual(["Prepare"]);
         });
@@ -199,7 +199,7 @@ describe("mobile menu", () => {
         page.remove();
     });
 
-    it.each(["Tracks", "Knowledge", "Pricing", "FAQ", "Premium", "Sign in"])("closes after choosing %s", async (name) => {
+    it.each(["Tracks", "Practice", "Knowledge", "Pricing", "FAQ", "Premium", "Sign in"])("closes after choosing %s", async (name) => {
         setup().open();
         const link = within(menu()).getByRole("link", { name });
         link.addEventListener("click", (event) => event.preventDefault()); // jsdom cannot navigate

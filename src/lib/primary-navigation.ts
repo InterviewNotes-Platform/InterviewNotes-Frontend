@@ -1,6 +1,6 @@
 import { prepEnabled } from "@/lib/prep-flag";
 
-export type NavArea = "learn" | "knowledge" | "prepare";
+export type NavArea = "learn" | "knowledge" | "prepare" | "practice";
 
 /** Where Tracks open: the `/tracks` discovery page (P8-NAV-04).
  *  The header, the mobile menu and every Browse Tracks action share it. */
@@ -12,9 +12,11 @@ export const TRACKS_INDEX_HREF = TRACKS_ENTRY;
 /** The pricing page (P8-NAV-02, P8-NAV-04). */
 export const PRICING_HREF = "/pricing";
 
-/** Pricing is the `/pricing` page; FAQ is a homepage section. Practice is not a product of its own: its routes belong to the Tracks area (spec §5.3). */
+/** Pricing is the `/pricing` page; FAQ is a homepage section. Practice is a destination again (spec §5.4, owner direction 2026-12-25),
+ *  listed right after Tracks in the original Learn / Practice / Knowledge order (§17). */
 export const PRIMARY_NAV: readonly { area?: NavArea; label: string; href: string }[] = [
    { area: "learn", label: "Tracks", href: TRACKS_ENTRY },
+   { area: "practice", label: "Practice", href: "/practice" },
    { area: "knowledge", label: "Knowledge", href: "/knowledge" },
    { label: "Pricing", href: PRICING_HREF },
    { label: "FAQ", href: "/#faq" },
@@ -38,7 +40,7 @@ export function primaryNav(enabled: boolean = prepEnabled()): readonly (typeof P
    return [...PRIMARY_NAV.slice(0, at), PREPARE_ENTRY, ...PRIMARY_NAV.slice(at)];
 }
 
-/** The Practice route still exists inside the Tracks area; it is linked from Problems and filters, not from the navigation. */
+/** The Practice discovery home: the problem index the navigation's Practice entry opens (spec §5.4). */
 export const PRACTICE_HREF = "/practice";
 
 /** The gold Premium button in the header opens the same `/pricing` page. */
@@ -50,7 +52,7 @@ export const PREFETCH_PRIMARY = false;
 const AREA_BY_ROOT = new Map<string, NavArea>([
    ["tracks", "learn"],
    ["lessons", "learn"],
-   ["practice", "learn"],
+   ["practice", "practice"],
    ["problems", "learn"],
    ["knowledge", "knowledge"],
    ["prepare", "prepare"],

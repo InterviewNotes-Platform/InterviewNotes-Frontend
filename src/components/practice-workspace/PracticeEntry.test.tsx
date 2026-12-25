@@ -51,6 +51,19 @@ describe("when the entry appears", () => {
       expect(await screen.findByRole("button", { name: "Practise this Problem" })).toBeInTheDocument();
    });
 
+   it("names the availability check while it is pending instead of rendering nothing", async () => {
+      const { ui, api } = rig();
+      // A slow service, as a cold backend is: every answer takes a little while. The entry must say what it is doing (RC-2).
+      const slow: typeof fetch = async (input, init) => {
+         await new Promise((resolve) => setTimeout(resolve, 50));
+         return api.fetch(input, init);
+      };
+      render(ui({ fetch: slow }));
+      expect(await screen.findByText("Checking whether you can practise this Problem…")).toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Practise this Problem" })).toBeInTheDocument();
+      expect(screen.queryByText("Checking whether you can practise this Problem…")).not.toBeInTheDocument();
+   });
+
    it("renders nothing, and asks nothing, with the frontend flag off", async () => {
       vi.stubEnv("NEXT_PUBLIC_PRACTICE_ENABLED", "false");
       const { ui, api } = rig();

@@ -5,8 +5,8 @@ import { BILLING_API_ORIGIN, canonical, expect, FAKE_API_ORIGIN, FAKE_AUTH_ORIGI
 // P2-T2 application shell: structure, active area, skip link, account states, mobile menu and legacy reachability.
 const [freeChapter] = legacyCourse.chapters;
 const LESSON = canonical("lesson.catalog-e2e-free");
-const NAMES = ["Tracks", "Knowledge", "Pricing", "FAQ"];
-const HREFS = ["/tracks", "/knowledge", "/pricing", "/#faq"];
+const NAMES = ["Tracks", "Practice", "Knowledge", "Pricing", "FAQ"];
+const HREFS = ["/tracks", "/practice", "/knowledge", "/pricing", "/#faq"];
 
 const banner = (page: Page) => page.getByRole("banner");
 const primary = (page: Page) => banner(page).getByRole("navigation", { name: "Primary" });
@@ -84,10 +84,10 @@ test.describe("desktop shell", () => {
       await expect(page).toHaveURL("/tracks");
    });
 
-   test("has no Practice entry, Subscribe, Upgrade, search or Sign up affordance", async ({ page }) => {
+   test("has no Subscribe, Upgrade or Sign up affordance in the header", async ({ page }) => {
       await page.goto("/login");
       await expect(banner(page).getByRole("link", { name: "Sign in" })).toBeVisible();
-      await expect(banner(page).getByRole("link", { name: /subscribe|upgrade|practice|sign up|log in/i })).toHaveCount(0);
+      await expect(banner(page).getByRole("link", { name: /subscribe|upgrade|sign up|log in/i })).toHaveCount(0);
       await expect(page.getByRole("search")).toHaveCount(0);
       await expect(page.getByRole("searchbox")).toHaveCount(0);
    });
@@ -106,6 +106,7 @@ test.describe("active area", () => {
       [LESSON, "Tracks"],
       [canonical("problem.catalog-e2e-related"), "Tracks"],
       [canonical("knowledge.catalog-e2e-sections"), "Knowledge"],
+      ["/practice", "Practice"],
       ["/login", null],
    ];
 
@@ -139,7 +140,7 @@ test.describe("keyboard", () => {
       await expect(banner(page).getByRole("link", { name: "Sign in" })).toBeVisible();
 
       const order: (string | undefined)[] = [];
-      for (let stop = 0; stop < 10; stop++) {
+      for (let stop = 0; stop < 11; stop++) {
          await page.keyboard.press("Tab");
          order.push(await focusedName(page));
       }
