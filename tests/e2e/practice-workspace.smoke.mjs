@@ -131,7 +131,37 @@ async function newPage(browser, fakes, viewport, scheme, options) {
       if (!raw || raw.__centred) continue;
       proto[verb] = Object.assign(
          async function (...args) {
-            await this.evaluate((node) => node.scrollIntoView({ block: "center" })).catch(() => {});
+            // Sticky chrome (the site header, the workspace's own bar) can still cover a centred element when the
+            // scroll hits a boundary, so centering alone leaves the hit test intercepted. Nudge the scroll in small
+            // steps, alternating direction, until the element's centre really is the topmost hit — any position a
+            // learner could scroll to counts, so this is harness patience, never a weakened check.
+            await this.evaluate((node) => {
+               node.scrollIntoView({ block: "center" });
+               const clear = () => {
+                  const box = node.getBoundingClientRect();
+                  if (box.width === 0 || box.height === 0) return true;
+                  if (box.bottom < 0 || box.top > window.innerHeight) return false;
+                  const at = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+                  return !at || at === node || node.contains(at) || at.contains(node);
+               };
+               const scrollers = [window];
+               for (let up = node.parentElement; up; up = up.parentElement) {
+                  const style = window.getComputedStyle(up);
+                  if (/(auto|scroll)/.test(style.overflowY) && up.scrollHeight > up.clientHeight) scrollers.push(up);
+               }
+               const nudge = (amount) => {
+                  for (const scroller of scrollers) {
+                     if (scroller === window) window.scrollBy(0, amount);
+                     else scroller.scrollTop += amount;
+                  }
+               };
+               for (let step = 0; step < 12 && !clear(); step += 1) {
+                  const direction = step % 2 === 0 ? 1 : -1;
+                  nudge(direction * 60 * Math.ceil((step + 1) / 2));
+               }
+               // When no nudge cleared it, put the element back where the raw action's own scroll expects it.
+               if (!clear()) node.scrollIntoView({ block: "center" });
+            }).catch(() => {});
             return raw.apply(this, args);
          },
          { __centred: true }
@@ -146,6 +176,42 @@ async function newPage(browser, fakes, viewport, scheme, options) {
 // Two messages every in-app navigation of the site logs in development, with the practice flag off too (checked on the reader's own "Practice" link): not from T13.
 const PRE_EXISTING = /useInsertionEffect must not schedule updates/;
 const shot = async (page, name) => SHOTS && (await page.screenshot({ path: `${SHOTS}/${name}.png` }));
+
+// A control hidden behind sticky chrome at one scroll position is a harness problem to work around — a learner scrolls
+// on and taps where it is clear. A control occluded at EVERY position is a product defect, and this says so with evidence.
+async function tapWhenClear(page, locator, label) {
+   const handle = await locator.elementHandle();
+   if (!handle) throw new Error(`${label}: nothing to tap`);
+   const found = await handle.evaluate((node) => {
+      const scroller = document.scrollingElement || document.documentElement;
+      const positions = [];
+      const hit = () => {
+         const box = node.getBoundingClientRect();
+         if (box.width === 0 || box.height === 0) return null;
+         const x = box.x + box.width / 2;
+         const y = box.y + box.height / 2;
+         if (y < 0 || y > window.innerHeight) return null;
+         const at = document.elementFromPoint(x, y);
+         return { x, y, clear: !at || at === node || node.contains(at) || at.contains(node), cover: at ? (at.getAttribute("aria-label") || at.textContent || at.tagName || "").trim().slice(0, 40) : "nothing" };
+      };
+      node.scrollIntoView({ block: "center" });
+      // Sweep the whole scroll range in small steps, remembering every position where the centre is really hittable.
+      const max = scroller.scrollHeight - scroller.clientHeight;
+      for (const ratio of [0.5, 0.9, 0.7, 0.3, 0.1, 0.6, 0.8, 0.4, 0.2, 0, 1]) {
+         scroller.scrollTop = Math.round(max * ratio);
+         const state = hit();
+         if (state) positions.push({ ratio, ...state });
+         if (state?.clear) break;
+      }
+      const clear = positions.find((position) => position.clear);
+      return { clear: clear ?? null, sampled: positions };
+   });
+   if (!found.clear) {
+      const evidence = found.sampled.map((position) => `${Math.round(position.ratio * 100)}% covered by ${position.cover}`).join("; ");
+      throw new Error(`${label}: occluded at every scroll position — ${evidence || "never in view"}`);
+   }
+   await page.mouse.click(found.clear.x, found.clear.y);
+}
 
 async function audit(page, label, viewport) {
    check(`${label}: no horizontal page overflow`, !(await overflows(page)));
@@ -311,7 +377,7 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
       check(`${label}: a conflict keeps the learner's text and offers Keep mine, Take theirs and Combine`, (await conflict.getByRole("button").count()) === 3 && (await page.getByRole("textbox", { name: "Restate the task" }).inputValue()) === "The learner's own version.");
       if (viewport.width === 1280 && scheme === "light") await shot(page, "P9-T13-conflict-light-1280");
       await audit(page, `${label} (conflict)`, viewport);
-      await conflict.getByRole("button", { name: "Combine" }).click();
+      await tapWhenClear(page, conflict.getByRole("button", { name: "Combine" }), `${label}: Combine`);
       await page.getByText("Saved", { exact: true }).waitFor({ timeout: 8000 });
       check(`${label}: Combine kept both versions on the server`, /^The learner's own version\.\n\nAnother device wrote this\./.test(server.store.stage(sd, "frame").fields.restate_task));
 
