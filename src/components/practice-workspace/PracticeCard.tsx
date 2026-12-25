@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { usePracticeCardsState } from "@/components/practice/CardPracticeEntry";
 import type { SessionOwner } from "@/hooks/use-session-owner";
 import { practiceEnabled } from "@/lib/practice-flag";
 import { PRACTICE_AI_NOTICE, PRACTICE_AI_TERMS_HREF, PRACTICE_DATA_NOTICE, PRACTICE_TERMS_HREF } from "@/lib/practice-terms";
@@ -17,6 +18,8 @@ export interface PracticeCardProps {
    apiUrl: string | null;
    /** The seniorities the Problem targets, from the reader's released sections; none means Practice is not offered here. */
    seniorities: readonly string[];
+   /** The catalog access of the item, known on render: a premium item is never offered practice in v1, exactly as the cards rule. */
+   access?: string;
    getAccessToken?: () => Promise<string | null>;
    fetch?: typeof fetch;
    owner?: SessionOwner;
@@ -31,6 +34,9 @@ type Availability =
    | { kind: "service-unavailable" }
    | { kind: "check-failed" }
    | { kind: "signed-out" };
+
+/** The open-attempt read: until it answers the card does not know whether Resume belongs at the top, and a failure must say so in words — never quietly show Start as if nothing were open. */
+type ActiveRead = { kind: "checking" } | { kind: "failed" } | { kind: "ready"; resume: { id: string; stage: number | null } | null };
 
 function readerHref(contentId: string): string {
    return /^problem\.[a-z0-9][a-z0-9._-]*$/.test(contentId) ? `/problems/${contentId.slice("problem.".length)}` : "/practice";
@@ -67,6 +73,24 @@ function CardNote({ children, role }: { children: ReactNode; role?: "status" }) 
 export function PracticeCard({ owner: given, ...props }: PracticeCardProps) {
    const { generation, owner } = useKeyedSession(given);
    if (!practiceEnabled()) {
+      return (
+         <CardShell>
+            <CardNote>Practice isn&apos;t available here yet. You can study the worked design now.</CardNote>
+         </CardShell>
+      );
+   }
+   // What is known on render never waits for a request and never collapses afterwards: a Problem without the
+   // practice-ready tag (no targeted seniorities in the released sections) and a premium item both show their final
+   // note at once, exactly as the cards send no capability request for them.
+   const targeted = props.seniorities.filter((value) => (KNOWN as readonly string[]).includes(value));
+   if (targeted.length === 0) {
+      return (
+         <CardShell>
+            <CardNote>Practice opens when this Problem is released.</CardNote>
+         </CardShell>
+      );
+   }
+   if (props.access && props.access !== "free") {
       return (
          <CardShell>
             <CardNote>Practice isn&apos;t available here yet. You can study the worked design now.</CardNote>
@@ -112,9 +136,10 @@ function LevelList({ seniorities, chosen, onChoose, disabled }: { seniorities: r
 
 function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fetchImpl, owner }: Omit<PracticeCardProps, "owner"> & { owner: string }) {
    const session = useBoundPractice({ apiUrl, getAccessToken, fetch: fetchImpl, owner });
+   const shared = usePracticeCardsState();
    const [availability, setAvailability] = useState<Availability>({ kind: "checking" });
    const [checks, setChecks] = useState(0);
-   const [resume, setResume] = useState<{ id: string; stage: number | null } | null>(null);
+   const [ownRead, setOwnRead] = useState<ActiveRead>({ kind: "checking" });
    const [underReview, setUnderReview] = useState<string | null>(null);
    const [seeAttempt, setSeeAttempt] = useState<string | null>(null);
    const [feedback, setFeedback] = useState<string | null>(null);
@@ -123,7 +148,9 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
    const [chosen, setChosen] = useState<Seniority | null>(null);
    const [mode, setMode] = useState<"self" | "ai">("self");
    const targeted = seniorities.filter((value): value is Seniority => (KNOWN as readonly string[]).includes(value));
-   const start = useStartPractice({ contentId, client: session?.client as never, signal: session?.signal as never });
+   const start = useStartPractice({ contentId, client: session?.client ?? null, signal: session?.signal ?? null });
+   const startButton = useRef<HTMLButtonElement | null>(null);
+   const noticeHeading = useRef<HTMLHeadingElement | null>(null);
 
    useEffect(() => {
       if (!session || targeted.length === 0) return;
@@ -151,15 +178,10 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
          setOffered(fromServer.length > 0 ? fromServer : null);
          setAiAvailable(capability.data.ai_available);
          setAvailability({ kind: "ready" });
+         // Finished attempts are a second read, accepted as such: being reviewed, see the attempt, see feedback.
          const list = await session.client.listAttempts({ contentId, limit: 10 }, { signal: session.signal });
          if (!current || list.status !== "ok") return;
          const recent = [...list.data.items].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
-         const activeAttempt = recent.find((item) => item.status === "active");
-         if (activeAttempt) {
-            // "Resume at stage n": the stage the attempt is working on now — one past the count done — or no number
-            // when the total is unknown, so the copy never invents one.
-            setResume({ id: activeAttempt.id, stage: activeAttempt.stages_total > 0 ? Math.min(activeAttempt.stages_done + 1, activeAttempt.stages_total) : null });
-         }
          const newest = list.data.items[0];
          if (newest?.status === "evaluating") setUnderReview(newest.id);
          if (newest?.status === "submitted" || newest?.status === "evaluation_failed") setSeeAttempt(newest.id);
@@ -170,6 +192,48 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
          current = false;
       };
    }, [session, contentId, targeted.length, checks]);
+
+   // The open-attempt state derives straight from the outline's one batched active read where the page carries it;
+   // only without a provider does this card read by itself — and never the 10 newest of any status, which could miss
+   // an older open attempt.
+   const sharedRead: ActiveRead | null = shared
+      ? shared.resume.kind === "pending"
+         ? { kind: "checking" }
+         : shared.resume.kind === "failed"
+           ? { kind: "failed" }
+           : shared.resume.kind === "off"
+             ? { kind: "ready", resume: null }
+             : (() => {
+                  const hit = shared.resume.map.get(contentId);
+                  return {
+                     kind: "ready" as const,
+                     resume: hit ? { id: hit.attemptId, stage: hit.stagesTotal > 0 ? Math.min(hit.stagesDone + 1, hit.stagesTotal) : null } : null,
+                  };
+               })()
+      : null;
+
+   useEffect(() => {
+      if (!session || availability.kind !== "ready" || shared) return;
+      // No synchronous reset here: the initial state is already checking, and the retry control sets checking itself
+      // before bumping the read, so this effect only ever writes asynchronously.
+      let current = true;
+      void (async () => {
+         const result = await session.client.listAttempts({ contentId, status: "active", limit: 1 }, { signal: session.signal });
+         if (!current) return;
+         if (result.status !== "ok") {
+            setOwnRead({ kind: "failed" });
+            return;
+         }
+         const attempt = result.data.items[0];
+         setOwnRead({
+            kind: "ready",
+            resume: attempt ? { id: attempt.id, stage: attempt.stages_total > 0 ? Math.min(attempt.stages_done + 1, attempt.stages_total) : null } : null,
+         });
+      })();
+      return () => {
+         current = false;
+      };
+   }, [session, availability.kind, contentId, shared, checks]);
 
    // Preselect the learner's default seniority once the server's list is known, exactly as the dialog does.
    const levels = offered ?? targeted;
@@ -186,19 +250,20 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [session, availability.kind]);
 
-   if (!session) return null;
-   if (targeted.length === 0) {
-      return (
-         <CardShell>
-            <CardNote>Practice opens when this Problem is released.</CardNote>
-         </CardShell>
-      );
-   }
-
+   // Focus follows the operation: the notice replaces the start controls, so focus moves to its heading; declining
+   // puts focus back on the start control, exactly where the keyboard user was before.
    const acknowledge = start.step.kind === "acknowledge" ? start.step : null;
+   useEffect(() => {
+      if (acknowledge) noticeHeading.current?.focus();
+   }, [acknowledge]);
+
+   if (!session) return null;
+
    const failed = start.step.kind === "failed" ? start.step : null;
    const starting = start.step.kind === "checking" || start.step.kind === "starting";
    const chosenLevel = chosen ?? (levels.length === 1 ? levels[0] : null);
+   const activeRead = sharedRead ?? ownRead;
+   const resume = activeRead.kind === "ready" ? activeRead.resume : null;
 
    const startControls = (
       <>
@@ -230,6 +295,7 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
          <LevelList seniorities={levels} chosen={chosenLevel} onChoose={setChosen} disabled={starting} />
          <Button
             type="button"
+            ref={startButton}
             className="mt-4 min-h-11 w-full"
             aria-disabled={starting || chosenLevel === null || undefined}
             onClick={() => {
@@ -237,7 +303,7 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
                void start.begin(chosenLevel, mode);
             }}
          >
-            {starting ? (start.step.kind === "checking" ? "Checking…" : "Starting your attempt…") : "Start practice"}
+            {starting ? (start.step.kind === "checking" ? "Checking…" : "Starting your attempt…") : resume ? "Start another attempt" : "Start practice"}
          </Button>
          {starting ? (
             <p role="status" className="sr-only">
@@ -292,7 +358,7 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
                className="mt-3 min-h-11"
                onClick={() => {
                   setAvailability({ kind: "checking" });
-                  setResume(null);
+                  setOwnRead({ kind: "checking" });
                   setUnderReview(null);
                   setSeeAttempt(null);
                   setFeedback(null);
@@ -309,7 +375,9 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
       const notice = acknowledge.document === "practice-ai" ? PRACTICE_AI_NOTICE : PRACTICE_DATA_NOTICE;
       return (
          <CardShell>
-            <h3 className="m-0 mt-3 text-body font-semibold text-foreground">{notice.title}</h3>
+            <h3 ref={noticeHeading} tabIndex={-1} className="m-0 mt-3 text-body font-semibold text-foreground outline-none">
+               {notice.title}
+            </h3>
             <p className="m-0 mt-2 text-supporting text-muted-foreground">{notice.intro}</p>
             <ul className="m-0 mt-2 list-disc space-y-2 pl-5 text-supporting text-foreground">
                {notice.points.map((point) => (
@@ -329,7 +397,18 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
                </p>
             ) : null}
             <div className="mt-3 flex flex-wrap gap-3">
-               <Button type="button" variant="outline" className="min-h-11" aria-disabled={acknowledge.busy || undefined} onClick={() => !acknowledge.busy && start.reset()}>
+               <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-11"
+                  aria-disabled={acknowledge.busy || undefined}
+                  onClick={() => {
+                     if (acknowledge.busy) return;
+                     start.reset();
+                     // Focus returns to the control that opened the notice, as a dialog would return it.
+                     requestAnimationFrame(() => startButton.current?.focus());
+                  }}
+               >
                   Decline
                </Button>
                <Button type="button" className="min-h-11" aria-disabled={acknowledge.busy || undefined} onClick={() => void start.accept()}>
@@ -364,6 +443,25 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
 
    return (
       <CardShell>
+         {activeRead.kind === "failed" ? (
+            <div className="mt-3">
+               <p role="alert" className="m-0 text-supporting text-foreground">
+                  We could not check your open attempts.
+               </p>
+               <Button
+                  type="button"
+                  variant="outline"
+                  className="mt-2 min-h-11"
+                  onClick={() => {
+                     setOwnRead({ kind: "checking" });
+                     setChecks((count) => count + 1);
+                  }}
+               >
+                  Retry
+               </Button>
+            </div>
+         ) : null}
+         {activeRead.kind === "checking" ? <CardNote role="status">Checking your open attempts…</CardNote> : null}
          {resume ? (
             <Button asChild className="mt-3 min-h-11 w-full">
                <Link href={`/practice/attempts/${encodeURIComponent(resume.id)}`} prefetch={false}>

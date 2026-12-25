@@ -2,22 +2,13 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { PRACTICE_AI_NOTICE, PRACTICE_AI_TERMS_HREF, PRACTICE_AI_TERMS_VERSION, PRACTICE_DATA_NOTICE, PRACTICE_TERMS_HREF, PRACTICE_TERMS_VERSION } from "@/lib/practice-terms";
-import { AI_BUSY_MESSAGE, quotaMessage } from "@/lib/practice-workspace/aiRefusalCopy";
-import { newIdempotencyKey, type PracticeClient, type PracticeFailure } from "@/lib/practice-workspace/client";
-import type { ConsentDocumentStatus, Seniority } from "@/lib/practice-workspace/types";
+import { PRACTICE_AI_NOTICE, PRACTICE_AI_TERMS_HREF, PRACTICE_DATA_NOTICE, PRACTICE_TERMS_HREF } from "@/lib/practice-terms";
+import type { PracticeClient } from "@/lib/practice-workspace/client";
+import type { Seniority } from "@/lib/practice-workspace/types";
+import { useStartPractice } from "./useStartPractice";
 import { SENIORITY_NAME } from "./HistoryRoute";
-
-type Step =
-   | { kind: "choose"; note?: string }
-   | { kind: "checking" }
-   | { kind: "acknowledge"; document: "practice-data" | "practice-ai"; version: string; note?: string; busy?: boolean }
-   | { kind: "starting" }
-   | { kind: "failed"; message: string; retry: "start" | "choose"; historyLink?: boolean }
-   | { kind: "closed" };
 
 interface Props {
    contentId: string;
@@ -32,47 +23,28 @@ interface Props {
    initialOpen?: boolean;
 }
 
-const FAILURE: Partial<Record<NonNullable<PracticeFailure["code"]>, string>> = {
-   practice_not_ready: "This Problem is not ready for practice yet.",
-   practice_disabled: "Practice is not available right now.",
-   content_withdrawn: "This Problem is no longer available for practice.",
-   ai_disabled: "AI-guided practice is not available right now. You can still practise self-guided.",
-   ai_unavailable: "AI-guided practice is not available right now. You can still practise self-guided.",
-};
-
 /**
  * Start a self-guided or AI-guided attempt: choose a seniority the Problem targets, read the practice-data acknowledgement when the server says one is needed,
- * create the attempt, open the workspace. Declining the acknowledgement closes the dialog and leaves the reader as it was. It fails closed:
- * without a required notice version, or with one other than the practice data terms this build shows (`PRACTICE_TERMS_VERSION`), nothing
- * is accepted and nothing is created. The notice wording is T17's (`src/lib/practice-terms.ts`).
+ * create the attempt, open the workspace. Declining the acknowledgement closes the dialog and leaves the reader as it was.
  *
- * One create operation has one idempotency key, kept across retries of the same choice, so a lost reply followed by a retry cannot make a second
- * attempt; a second click while one request is in the air does nothing.
- *
- * The learner's default seniority (`P9-AC-01.8`, the owner-scoped `/preference` of the M1 contract) preselects a choice when this Problem targets
- * it, and a started attempt records its seniority as the new default. Both are best effort: a failed read preselects nothing, a failed write is
- * ignored, and nothing is written unless the current version was read first (no blind overwrite). No Track-label mapping is assumed.
+ * The consent and create operation itself lives in exactly one place — `useStartPractice`, shared with the practice
+ * card: one idempotency key per operation across retries, no second click while a request is in the air, fail closed
+ * on a missing or unknown required notice version, and the learner's default seniority written back best-effort only
+ * from a read version. The dialog is the operation's modal presentation: the level and style choice, the notices as
+ * dialog text, and focus returning to the trigger. The notice wording is T17's (`src/lib/practice-terms.ts`).
  */
 export function StartPracticeDialog({ contentId, seniorities, aiAvailable = false, client, signal, trigger, initialOpen = false }: Props) {
-   const router = useRouter();
    const [open, setOpen] = useState(initialOpen);
-   const [step, setStep] = useState<Step>({ kind: "choose" });
    const [chosen, setChosen] = useState<Seniority | null>(seniorities.length === 1 ? seniorities[0] : null);
    const [mode, setMode] = useState<"self" | "ai">("self");
-   const inflight = useRef(false);
-   const operation = useRef<{ seniority: Seniority; mode: "self" | "ai"; key: string } | null>(null);
-   // The saved default as last read from the server, or null when it was not read; written only from a read version.
-   const preference = useRef<{ seniority: Seniority | null; version: number } | null>(null);
+   const start = useStartPractice({ contentId, client, signal });
+   const step = start.step;
+   const busy = start.busy;
 
+   // The saved default preselects a choice when this Problem targets it; read once per open, never blocking the dialog.
    async function readPreference() {
-      const result = await client.getPreference();
-      if (signal.aborted || result.status !== "ok") return;
-      // The preference reader does not validate the body (the client's `pending()` reader), so check its shape here.
-      const { default_seniority: saved, version }: { default_seniority?: unknown; version?: unknown } = result.data ?? {};
-      if (typeof version !== "number" || !Number.isInteger(version) || version < 0) return;
-      const known = typeof saved === "string" && (seniorities as readonly string[]).includes(saved) ? (saved as Seniority) : null;
-      preference.current = { seniority: typeof saved === "string" ? (saved as Seniority) : null, version };
-      if (known !== null) setChosen((current) => current ?? known);
+      const saved = await start.readPreference(seniorities);
+      if (saved) setChosen((current) => current ?? saved);
    }
 
    // Mounted already open (initialOpen): the open path never runs, so the preference read is made up once here.
@@ -81,109 +53,9 @@ export function StartPracticeDialog({ contentId, seniorities, aiAvailable = fals
       if (!initialOpen || madeUp.current) return;
       madeUp.current = true;
       void readPreference();
-      // readPreference reads the dialog's own stable inputs; the makeup runs once at mount only.
+      // readPreference reads the hook's stable inputs; the makeup runs once at mount only.
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, []);
-
-   function rememberPreference(seniority: Seniority) {
-      const read = preference.current;
-      if (read === null || read.seniority === seniority) return;
-      preference.current = null;
-      void client.putPreference({ default_seniority: seniority, version: read.version === 0 ? null : read.version });
-   }
-
-   function reset() {
-      setStep({ kind: "choose" });
-      operation.current = null;
-   }
-   const busy = step.kind === "checking" || step.kind === "starting" || (step.kind === "acknowledge" && step.busy === true);
-
-   async function create(seniority: Seniority) {
-      {
-         if (inflight.current) return;
-         inflight.current = true;
-         setStep({ kind: "starting" });
-         // The same choice reuses its key; a different seniority is a different operation.
-         if (operation.current?.seniority !== seniority || operation.current.mode !== mode) operation.current = { seniority, mode, key: newIdempotencyKey() };
-         const result = await client.createAttempt({ content_id: contentId, mode, target_seniority: seniority }, operation.current.key, { signal });
-         inflight.current = false;
-         if (signal.aborted) return;
-         if (result.status === "ok") {
-            operation.current = null;
-            rememberPreference(seniority);
-            setStep({ kind: "closed" });
-            router.push(`/practice/attempts/${encodeURIComponent(result.data.id)}`);
-            return;
-         }
-         if (result.status === "unavailable") {
-            // The outcome is unknown: the attempt may exist. Retrying with the same key returns it instead of making another.
-            setStep({ kind: "failed", retry: "start", message: "We could not confirm that your attempt started. Nothing was lost; try again and we will not start a second one." });
-            return;
-         }
-         // A definite answer: this operation is over.
-         const keep = result.status === "failed" && result.code === "request_in_progress";
-         if (!keep) operation.current = null;
-         if (result.status === "unauthenticated") return setStep({ kind: "failed", retry: "choose", message: "Your session has ended. Sign in again to start practice." });
-         if (result.status === "disabled" || result.status === "notFound") return setStep({ kind: "failed", retry: "choose", message: "Practice is not available right now." });
-         if (result.code === "consent_version_stale" || result.code === "ai_consent_required") return void begin(seniority);
-         if (result.code === "validation_error") return setStep({ kind: "failed", retry: "choose", message: "That bar is not available for this Problem. Choose another." });
-         if (result.code === "attempt_limit_reached") return setStep({ kind: "failed", retry: "choose", historyLink: true, message: "You have reached the limit of active attempts. Resume or end one from your attempts, then start again." });
-         if (result.code === "request_in_progress") return setStep({ kind: "failed", retry: "start", message: "Your attempt is still being started. Give it a moment, then try again." });
-         if (result.status === "failed" && result.code === "ai_quota_exhausted") return setStep({ kind: "failed", retry: "choose", message: quotaMessage(result) });
-         if (result.status === "failed" && result.code === "ai_busy") return setStep({ kind: "failed", retry: "start", message: AI_BUSY_MESSAGE });
-         setStep({ kind: "failed", retry: "start", message: (result.code && FAILURE[result.code]) || "We could not start your attempt. Nothing was lost." });
-      }
-   }
-
-   /** Read the consent status first: an accepted notice goes straight on; a missing version fails closed. */
-   async function begin(seniority: Seniority) {
-      {
-         if (inflight.current) return;
-         inflight.current = true;
-         setStep({ kind: "checking" });
-         const result = await client.getConsent({ signal });
-         inflight.current = false;
-         if (signal.aborted) return;
-         if (result.status !== "ok") {
-            return setStep({ kind: "failed", retry: "start", message: result.status === "unauthenticated" ? "Your session has ended. Sign in again to start practice." : "We could not check the practice notice, so nothing was started. Try again." });
-         }
-         const document: ConsentDocumentStatus = result.data.practice_data;
-         if (!(document.state === "accepted" && document.accepted_version !== null && document.accepted_version === document.required_version)) {
-            if (document.required_version === null || document.required_version !== PRACTICE_TERMS_VERSION) {
-               // Fail closed: no terms version is required yet, or the server requires a version whose text this build does not show.
-               return setStep({ kind: "failed", retry: "choose", message: "Practice is not available right now." });
-            }
-            return setStep({ kind: "acknowledge", document: "practice-data", version: document.required_version, note: document.state === "outdated" ? PRACTICE_DATA_NOTICE.changedNote : undefined });
-         }
-         if (mode === "ai") {
-            const ai: ConsentDocumentStatus = result.data.practice_ai;
-            if (!(ai.state === "accepted" && ai.accepted_version !== null && ai.accepted_version === ai.required_version)) {
-               if (ai.required_version === null || ai.required_version !== PRACTICE_AI_TERMS_VERSION) {
-                  return setStep({ kind: "failed", retry: "choose", message: "AI-guided practice is not available right now. You can still practise self-guided." });
-               }
-               return setStep({ kind: "acknowledge", document: "practice-ai", version: ai.required_version, note: ai.state === "outdated" ? PRACTICE_AI_NOTICE.changedNote : undefined });
-            }
-         }
-         return void create(seniority);
-      }
-   }
-
-   async function accept() {
-      if (step.kind !== "acknowledge" || step.busy || chosen === null || inflight.current) return;
-      inflight.current = true;
-      const version = step.version;
-      setStep({ ...step, busy: true, note: undefined });
-      const result = await client.postConsent({ document_id: step.document, document_version: version }, { signal });
-      inflight.current = false;
-      if (signal.aborted) return;
-      if (result.status === "ok") {
-         // After the data acknowledgement, read the consent state again before an AI create: the AI document may still be unaccepted.
-         if (step.document === "practice-data" && mode === "ai") return void begin(chosen);
-         return void create(chosen);
-      }
-      if (result.status === "failed" && (result.code === "consent_version_stale" || result.code === "ai_consent_required")) return void begin(chosen); // read the new version, and ask again
-      setStep({ kind: "acknowledge", document: step.document, version, note: result.status === "unauthenticated" ? "Your session has ended. Sign in again to continue." : "We could not record your choice. Nothing was started; try again." });
-   }
 
    const onOpenChange = (next: boolean) => {
       if (next) {
@@ -193,7 +65,7 @@ export function StartPracticeDialog({ contentId, seniorities, aiAvailable = fals
       }
       if (busy) return; // a request is being made: the dialog stays until it is answered
       setOpen(false);
-      reset();
+      start.reset();
    };
 
    return (
@@ -234,7 +106,7 @@ export function StartPracticeDialog({ contentId, seniorities, aiAvailable = fals
                         <Button type="button" variant="outline" className="min-h-11" aria-disabled={step.busy || undefined} onClick={() => !step.busy && onOpenChange(false)}>
                            Decline
                         </Button>
-                        <Button type="button" className="min-h-11" aria-disabled={step.busy || undefined} onClick={() => void accept()}>
+                        <Button type="button" className="min-h-11" aria-disabled={step.busy || undefined} onClick={() => void start.accept()}>
                            Accept and start
                         </Button>
                      </div>
@@ -261,7 +133,7 @@ export function StartPracticeDialog({ contentId, seniorities, aiAvailable = fals
                                     aria-pressed={mode === value}
                                     disabled={busy}
                                     onClick={() => setMode(value)}
-                                    className="min-h-11 rounded-md border border-border px-3 py-2 text-left text-body transition-micro hover:bg-muted aria-pressed:border-primary aria-pressed:bg-accent"
+                                    className="min-h-11 rounded-md border border-border px-3 py-2 text-left text-body transition-micro hover:bg-muted aria-pressed:border-primary aria-pressed:bg-muted"
                                  >
                                     <span className="block font-semibold">{label}</span>
                                     <span className="mt-1 block text-supporting text-muted-foreground">{help}</span>
@@ -273,7 +145,7 @@ export function StartPracticeDialog({ contentId, seniorities, aiAvailable = fals
                      <fieldset disabled={busy} className="m-0 grid gap-2 border-0 p-0">
                         <legend className="mb-1 p-0 text-body font-semibold">Practise against the bar for</legend>
                         {seniorities.map((seniority) => (
-                           <label key={seniority} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md border border-border px-3 text-body has-[:checked]:border-primary has-[:checked]:bg-accent">
+                           <label key={seniority} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md border border-border px-3 text-body has-[:checked]:border-primary has-[:checked]:bg-muted">
                               <input type="radio" name="practice-seniority" value={seniority} checked={chosen === seniority} onChange={() => setChosen(seniority)} className="size-4 accent-[var(--primary)]" />
                               {SENIORITY_NAME[seniority]}
                            </label>
@@ -305,7 +177,7 @@ export function StartPracticeDialog({ contentId, seniorities, aiAvailable = fals
                            className="min-h-11"
                            aria-disabled={busy || chosen === null || undefined}
                            onClick={() => {
-                              if (!busy && chosen !== null) void begin(chosen);
+                              if (!busy && chosen !== null) void start.begin(chosen, mode);
                            }}
                         >
                            {step.kind === "failed" && step.retry === "start" ? "Try again" : "Start practice"}

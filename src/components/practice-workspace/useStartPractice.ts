@@ -32,7 +32,9 @@ export const START_COPY = { PRACTICE_AI_NOTICE, PRACTICE_DATA_NOTICE };
  * second click while one request is in the air, fail closed on a missing or unknown required notice version, and the
  * learner's default seniority written back best-effort only from a read version.
  */
-export function useStartPractice({ contentId, client, signal }: { contentId: string; client: PracticeClient; signal: AbortSignal }) {
+export function useStartPractice({ contentId, client, signal }: { contentId: string; client: PracticeClient | null; signal: AbortSignal | null }) {
+   // The card calls this hook before the session binds (hooks may not be conditional); every operation is inert
+   // until both exist, and the controls that fire them only render once they do.
    const router = useRouter();
    const [step, setStep] = useState<StartStep>({ kind: "idle" });
    const inflight = useRef(false);
@@ -41,6 +43,7 @@ export function useStartPractice({ contentId, client, signal }: { contentId: str
    const choice = useRef<{ seniority: Seniority; mode: "self" | "ai" } | null>(null);
 
    async function readPreference(seniorities: readonly Seniority[]): Promise<Seniority | null> {
+      if (!client || !signal) return null;
       const result = await client.getPreference();
       if (signal.aborted || result.status !== "ok") return null;
       const { default_seniority: saved, version }: { default_seniority?: unknown; version?: unknown } = result.data ?? {};
@@ -50,6 +53,7 @@ export function useStartPractice({ contentId, client, signal }: { contentId: str
    }
 
    function rememberPreference(seniority: Seniority) {
+      if (!client) return;
       const read = preference.current;
       if (read === null || read.seniority === seniority) return;
       preference.current = null;
@@ -57,7 +61,7 @@ export function useStartPractice({ contentId, client, signal }: { contentId: str
    }
 
    async function create(seniority: Seniority, mode: "self" | "ai") {
-      if (inflight.current) return;
+      if (!client || !signal || inflight.current) return;
       inflight.current = true;
       setStep({ kind: "starting" });
       if (operation.current?.seniority !== seniority || operation.current.mode !== mode) operation.current = { seniority, mode, key: newIdempotencyKey() };
@@ -90,7 +94,7 @@ export function useStartPractice({ contentId, client, signal }: { contentId: str
 
    /** Read the consent status first: an accepted notice goes straight on; a missing version fails closed. */
    async function begin(seniority: Seniority, mode: "self" | "ai") {
-      if (inflight.current) return;
+      if (!client || !signal || inflight.current) return;
       inflight.current = true;
       choice.current = { seniority, mode };
       setStep({ kind: "checking" });
@@ -120,7 +124,7 @@ export function useStartPractice({ contentId, client, signal }: { contentId: str
    }
 
    async function accept() {
-      if (step.kind !== "acknowledge" || step.busy || choice.current === null || inflight.current) return;
+      if (!client || !signal || step.kind !== "acknowledge" || step.busy || choice.current === null || inflight.current) return;
       inflight.current = true;
       const version = step.version;
       const { seniority, mode } = choice.current;

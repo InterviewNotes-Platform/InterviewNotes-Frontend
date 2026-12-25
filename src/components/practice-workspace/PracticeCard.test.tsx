@@ -32,6 +32,15 @@ function rig(options: { consent?: { requiredVersion: string | null; accepted?: b
    return { api, store, token, ui };
 }
 
+// The card makes two attempt reads — the active one for Resume, a general one for the review and feedback rows —
+// so a scripted list must answer each with what its filter asks, as the server would.
+function scriptAttempts(api: ReturnType<typeof createFakePracticeApi>, rows: Record<string, unknown>[]) {
+   api.script("list_attempts", (request) => ({
+      status: 200,
+      body: { items: rows.filter((row) => (request.query.status ? row.status === request.query.status : true)), next_cursor: null },
+   }));
+}
+
 const control = () => screen.queryByRole("button", { name: "Start practice" });
 const card = () => screen.getByRole("region", { name: "Practise this Problem" });
 async function settle() {
@@ -110,7 +119,7 @@ describe("when the card appears", () => {
       expect(api.requests.map((request) => request.route)).toEqual(["capability"]);
       fireEvent.click(screen.getByRole("button", { name: "Retry" }));
       expect(await screen.findByRole("button", { name: "Start practice" })).toBeInTheDocument();
-      expect(api.requests.map((request) => request.route)).toEqual(["capability", "capability", "list_attempts", "get_preference"]);
+      expect(api.requests.map((request) => request.route)).toEqual(["capability", "capability", "list_attempts", "list_attempts", "get_preference"]);
    });
 
    it.each([
@@ -152,7 +161,7 @@ describe("when the card appears", () => {
       const { ui, api } = rig();
       render(ui());
       await screen.findByRole("button", { name: "Start practice" });
-      expect(api.requests.map((request) => request.route)).toEqual(["capability", "list_attempts", "get_preference"]);
+      expect(api.requests.map((request) => request.route)).toEqual(["capability", "list_attempts", "list_attempts", "get_preference"]);
       expect(api.requests[0].query).toEqual({ content_id: CONTENT });
       expect(api.requests.some((request) => request.route === "get_reference")).toBe(false);
    });
@@ -172,7 +181,7 @@ describe("when the card appears", () => {
    it("steps the start options back while the newest attempt is being reviewed, linking to it (§6)", async () => {
       const { ui, api } = rig();
       const row = { id: "att-review-1", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "evaluating", stages_done: 6, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", submitted_at: "2026-12-20T10:00:00.000Z" };
-      api.script("list_attempts", { status: 200, body: { items: [row], next_cursor: null } });
+      scriptAttempts(api, [row]);
       render(ui());
       const link = await screen.findByRole("link", { name: "See your attempt" });
       expect(link).toHaveAttribute("href", "/practice/attempts/att-review-1");
@@ -186,7 +195,7 @@ describe("when the card appears", () => {
       // the news, but resuming is not a start option — the active attempt keeps its link.
       const newerReviewing = { id: "att-review-1", content_id: CONTENT, mode: "ai", target_seniority: "senior", status: "evaluating", stages_done: 6, stages_total: 6, updated_at: "2026-12-21T10:00:00.000Z", submitted_at: "2026-12-21T10:00:00.000Z" };
       const olderActive = { id: "att-active-0", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "active", stages_done: 2, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", submitted_at: null };
-      api.script("list_attempts", { status: 200, body: { items: [newerReviewing, olderActive], next_cursor: null } });
+      scriptAttempts(api, [newerReviewing, olderActive]);
       render(ui());
       expect(await screen.findByText("Your attempt is being reviewed.")).toBeInTheDocument();
       expect(screen.getByRole("link", { name: "See your attempt" })).toHaveAttribute("href", "/practice/attempts/att-review-1");
@@ -197,7 +206,7 @@ describe("when the card appears", () => {
    it("keeps the start options for a self-guided submitted attempt, offering to see it — submitted is final without AI", async () => {
       const { ui, api } = rig();
       const row = { id: "att-sub-1", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "submitted", stages_done: 6, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", submitted_at: "2026-12-20T10:00:00.000Z" };
-      api.script("list_attempts", { status: 200, body: { items: [row], next_cursor: null } });
+      scriptAttempts(api, [row]);
       render(ui());
       const link = await screen.findByRole("link", { name: "See your attempt" });
       expect(link).toHaveAttribute("href", "/practice/attempts/att-sub-1");
@@ -210,17 +219,18 @@ describe("when the card appears", () => {
       // The server's list is newest-first by creation: the active row is the newer one.
       const newerActive = { id: "att-active-1", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "active", stages_done: 2, stages_total: 6, updated_at: "2026-12-21T10:00:00.000Z", submitted_at: null };
       const olderReviewing = { id: "att-review-0", content_id: CONTENT, mode: "ai", target_seniority: "senior", status: "evaluating", stages_done: 6, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", submitted_at: "2026-12-20T10:00:00.000Z" };
-      api.script("list_attempts", { status: 200, body: { items: [newerActive, olderReviewing], next_cursor: null } });
+      scriptAttempts(api, [newerActive, olderReviewing]);
       render(ui());
       expect(await screen.findByRole("link", { name: "Resume at stage 3" })).toHaveAttribute("href", "/practice/attempts/att-active-1");
       expect(screen.queryByText("Your attempt is being reviewed.")).not.toBeInTheDocument();
-      expect(await screen.findByRole("button", { name: "Start practice" })).toBeInTheDocument();
+      // With an open attempt the second start control says what it is: another attempt beside the open one.
+      expect(await screen.findByRole("button", { name: "Start another attempt" })).toBeInTheDocument();
    });
 
    it("keeps the start options when the newest attempt's evaluation failed, offering to see it", async () => {
       const { ui, api } = rig();
       const row = { id: "att-failed-1", content_id: CONTENT, mode: "ai", target_seniority: "senior", status: "evaluation_failed", stages_done: 6, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", submitted_at: "2026-12-20T10:00:00.000Z" };
-      api.script("list_attempts", { status: 200, body: { items: [row], next_cursor: null } });
+      scriptAttempts(api, [row]);
       render(ui());
       const link = await screen.findByRole("link", { name: "See your attempt" });
       expect(link).toHaveAttribute("href", "/practice/attempts/att-failed-1");
@@ -231,7 +241,7 @@ describe("when the card appears", () => {
    it("offers feedback on an evaluated attempt alongside the start options (§6)", async () => {
       const { ui, api } = rig();
       const row = { id: "att-eval-1", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "evaluated", stages_done: 6, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", submitted_at: "2026-12-20T09:00:00.000Z" };
-      api.script("list_attempts", { status: 200, body: { items: [row], next_cursor: null } });
+      scriptAttempts(api, [row]);
       render(ui());
       const link = await screen.findByRole("link", { name: "See feedback" });
       expect(link).toHaveAttribute("href", "/practice/attempts/att-eval-1");

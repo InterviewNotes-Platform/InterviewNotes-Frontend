@@ -197,7 +197,7 @@ function SidebarEntry({ entry, touch, onNavigate }: RowProps & { entry: OutlineE
    return (
       <div className="flex items-center gap-1">
          {link}
-         <SidebarPracticeAction contentId={entry.id} title={entry.title} href={entry.href} access={entry.access} />
+         <SidebarPracticeAction contentId={entry.id} title={entry.title} href={entry.href} access={entry.access} onNavigate={onNavigate} />
       </div>
    );
 }

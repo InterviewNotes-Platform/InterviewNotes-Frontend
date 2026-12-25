@@ -464,8 +464,10 @@ export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { ite
             {prepEnabled() ? <ReaderControls key={item.id} contentId={item.id} apiUrl={prepApiUrl()} /> : null}
             </ReadingColumn>
             <aside aria-label="Practice" className="mt-8 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:mt-0">
-               <div className="lg:sticky lg:top-24">
-                  <PracticeCard key={`practice-${item.id}`} contentId={item.id} apiUrl={prepApiUrl()} seniorities={targetedSeniorities(item)} />
+               {/* The rail scrolls inside itself when the card is taller than the viewport — the acknowledgement
+                   notice included — so its buttons are always reachable on a short screen. */}
+               <div className="lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
+                  <PracticeCard key={`practice-${item.id}`} contentId={item.id} apiUrl={prepApiUrl()} seniorities={targetedSeniorities(item)} access={item.access} />
                </div>
             </aside>
             <ReadingColumn className="lg:col-start-1 lg:row-start-2">
