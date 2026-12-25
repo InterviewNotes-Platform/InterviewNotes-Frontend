@@ -286,7 +286,7 @@ export function PromotionView({ graph, graphRevision, client, actions }: Props) 
                               }}
                               className={cn(
                                  "w-full rounded-xl border p-3 text-left transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
-                                 selected?.criterion.id === row.criterion.id ? "border-primary bg-primary/5" : "border-border bg-card hover:bg-accent/50",
+                                 selected?.criterion.id === row.criterion.id ? "border-primary bg-primary/5" : "border-border bg-card hover:bg-muted/50",
                               )}
                            >
                               <span className="flex items-start justify-between gap-2">

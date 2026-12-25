@@ -17,6 +17,8 @@ import { DEFAULT_READER_PREFS, initialReaderPrefs, readLiveReaderPrefs, writeRea
 import { readerOrientation, type ReaderAccess, type ReaderMode, type ReaderSurface } from "@/lib/reader/shellPolicy";
 import { cn } from "@/lib/utils";
 import { ReaderModeProvider, ToolsSheetProvider, useMediaQuery } from "./readerState";
+import { PracticeCardsProvider } from "@/components/practice/CardPracticeEntry";
+import { prepApiUrl } from "@/lib/prep-flag";
 import { ReadingMenu } from "./ReadingMenu";
 import { ChapterBar, OnThisPage } from "./ReadingPosition";
 
@@ -244,7 +246,10 @@ function Shell({ access, surface, outline, tools, modeControl = true, columns = 
 
    const sidebarState = focus.active ? "closed" : chosen === null ? (study ? "auto" : "closed") : chosen ? "open" : "closed";
 
-   return (
+   // The sidebar's Problem rows share the one batched practice read for the whole outline (N3); with no Problem row
+   // in it there is nothing to offer and nothing is read.
+   const withPractice = track?.groups.some((group) => group.entries.some((entry) => entry.type === "problem")) === true;
+   const tree = (
       <ReaderModeProvider mode={mode} chosenSize={chosenSize} headerSlot={headerSlot}>
          <div
             data-reader
@@ -339,5 +344,10 @@ function Shell({ access, surface, outline, tools, modeControl = true, columns = 
             </div>
          </div>
       </ReaderModeProvider>
+   );
+   return withPractice ? (
+      <PracticeCardsProvider apiUrl={prepApiUrl()}>{tree}</PracticeCardsProvider>
+   ) : (
+      tree
    );
 }

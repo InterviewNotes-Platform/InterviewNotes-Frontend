@@ -88,6 +88,11 @@ function ProviderSession({ apiUrl, owner, signedOut, pending = false, getAccessT
    return <CardsContext.Provider value={{ session: practiceEnabled() && !signedOut && !pending ? session : null, resume }}>{children}</CardsContext.Provider>;
 }
 
+/** The shared list-level practice state, for the sibling surfaces that ride the same batched read (the Track sidebar's rows). */
+export function usePracticeCardsState(): CardsState | null {
+   return useContext(CardsContext);
+}
+
 type Check =
    | { kind: "idle" }
    | { kind: "checking" }

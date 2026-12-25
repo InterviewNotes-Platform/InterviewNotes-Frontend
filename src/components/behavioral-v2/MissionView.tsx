@@ -96,7 +96,7 @@ function MissionRow({ mission, competencies, onOpen }: { mission: Mission; compe
          <button
             type="button"
             onClick={onOpen}
-            className="hover:bg-accent/60 focus-visible:border-ring focus-visible:ring-ring/50 w-full rounded-xl border border-border bg-card p-4 text-left transition-colors focus-visible:ring-[3px] focus-visible:outline-none md:p-5"
+            className="hover:bg-muted/60 focus-visible:border-ring focus-visible:ring-ring/50 w-full rounded-xl border border-border bg-card p-4 text-left transition-colors focus-visible:ring-[3px] focus-visible:outline-none md:p-5"
          >
             <span className="flex flex-wrap items-start justify-between gap-3">
                <span className="min-w-0 space-y-1">
@@ -306,7 +306,7 @@ function MissionForm({
             <p className="text-muted-foreground text-sm">Choose the competencies this loop is likely to test. Readiness counts grounded, current stories only.</p>
             <div className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-2">
                {frameworkCompetencies.map((competency) => (
-                  <label key={competency.id} className="flex min-h-9 items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-accent/60">
+                  <label key={competency.id} className="flex min-h-9 items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted/60">
                      <input
                         type="checkbox"
                         className="size-4 accent-current"

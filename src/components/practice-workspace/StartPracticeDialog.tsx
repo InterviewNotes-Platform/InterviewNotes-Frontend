@@ -261,7 +261,7 @@ export function StartPracticeDialog({ contentId, seniorities, aiAvailable = fals
                                     aria-pressed={mode === value}
                                     disabled={busy}
                                     onClick={() => setMode(value)}
-                                    className="min-h-11 rounded-md border border-border px-3 py-2 text-left text-body transition-micro hover:bg-accent aria-pressed:border-primary aria-pressed:bg-accent"
+                                    className="min-h-11 rounded-md border border-border px-3 py-2 text-left text-body transition-micro hover:bg-muted aria-pressed:border-primary aria-pressed:bg-accent"
                                  >
                                     <span className="block font-semibold">{label}</span>
                                     <span className="mt-1 block text-supporting text-muted-foreground">{help}</span>

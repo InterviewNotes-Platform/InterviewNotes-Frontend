@@ -206,7 +206,7 @@ function missionLabel(graph: Graph, id: string | null) {
 function SessionRow({ session, graph, current, onOpen }: { session: PracticeSession; graph: Graph; current: boolean; onOpen: () => void }) {
    return (
       <li>
-         <button type="button" aria-current={current ? "true" : undefined} onClick={current ? undefined : onOpen} className={cn("hover:bg-accent/60 focus-visible:border-ring focus-visible:ring-ring/50 min-h-11 w-full rounded-md border border-border bg-card px-3 py-2 text-left text-sm focus-visible:ring-[3px] focus-visible:outline-none", current && "border-primary bg-accent/60")}>
+         <button type="button" aria-current={current ? "true" : undefined} onClick={current ? undefined : onOpen} className={cn("hover:bg-muted/60 focus-visible:border-ring focus-visible:ring-ring/50 min-h-11 w-full rounded-md border border-border bg-card px-3 py-2 text-left text-sm focus-visible:ring-[3px] focus-visible:outline-none", current && "border-primary bg-accent/60")}>
             <span className="flex flex-wrap items-center justify-between gap-1">
                <span className="min-w-0">
                   <span className="block font-semibold">{session.turns.length ? `${session.turns.length} ${session.turns.length === 1 ? "answer" : "answers"}` : "Not started"}</span>

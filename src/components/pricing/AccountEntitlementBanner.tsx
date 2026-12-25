@@ -74,7 +74,7 @@ export function AccountEntitlementBanner({ apiUrl, client: injected, signInRedir
                </div>
                <Link
                   href={`/login?redirect=${encodeURIComponent(signInRedirect)}`}
-                  className="inline-flex min-h-11 items-center rounded-md border border-border bg-background px-4 text-sm font-medium text-foreground transition-micro hover:bg-accent"
+                  className="inline-flex min-h-11 items-center rounded-md border border-border bg-background px-4 text-sm font-medium text-foreground transition-micro hover:bg-muted"
                >
                   Sign in
                </Link>

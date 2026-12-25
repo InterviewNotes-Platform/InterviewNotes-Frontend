@@ -222,7 +222,7 @@ async function audit(page, label, viewport) {
    // library chrome (zoom buttons, the licence-required attribution link) is not a practice control — the same exclusion
    // practice-graph.smoke.mjs already measures by.
    const small = await page.evaluate(() =>
-      [...document.querySelectorAll("[data-practice-workspace] :is(button, select, a[href], summary), [data-practice-entry] :is(button, a[href]), [role=dialog] :is(button, a[href], label)")]
+      [...document.querySelectorAll("[data-practice-workspace] :is(button, select, a[href], summary), [data-practice-card] :is(button, a[href]), [role=dialog] :is(button, a[href], label)")]
          .filter((el) => el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== "hidden" && !(el.tagName === "A" && el.closest("p") && getComputedStyle(el).display === "inline") && !el.closest("header[class*=sticky]")?.hasAttribute("data-site-header") && !el.closest("[data-site-nav], nav[aria-label=Primary], footer") && !el.closest(".react-flow__controls, .react-flow__attribution"))
          .map((el) => ({ name: (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 30), h: Math.round(el.getBoundingClientRect().height) }))
          .filter((item) => item.h < 44)
@@ -236,33 +236,34 @@ async function entryFlow(browser, fakes, viewport, scheme) {
    const label = `entry ${viewport.width} ${scheme}`;
    const { server, context, page, problems } = await newPage(browser, fakes, viewport, scheme);
    await page.goto(`${APP}/problems/p4-sd-complete`);
-   const entry = page.getByRole("button", { name: "Practise this Problem" });
-   await entry.waitFor({ timeout: 60000 });
-   check(`${label}: the reader shows "Practise this Problem" only after the capability answer`, server.log[0] === "GET /me/practice/capability");
+   // N4: the entry is the practice card — the level choice in the card itself, no dialog — server-rendered before the
+   // capability answer, with the controls waking up when it answers.
+   const card = page.locator("[data-practice-card]");
+   await card.waitFor({ timeout: 60000 });
+   check(`${label}: the practice card is in the first paint, before the capability answer`, true);
+   const startButton = card.getByRole("button", { name: "Start practice" });
+   await startButton.waitFor({ timeout: 60000 });
+   check(`${label}: the card's first read is the capability check`, server.log[0] === "GET /me/practice/capability");
    check(`${label}: the reader page is unchanged in structure (its challenge is still on the page)`, (await page.getByRole("heading", { level: 1 }).count()) > 0);
-   await entry.click();
-   const dialog = page.getByRole("dialog", { name: "Practise this Problem" });
-   await dialog.waitFor();
-   const offered = await dialog.getByRole("radio").evaluateAll((radios) => radios.map((radio) => radio.value));
+   const offered = await card.getByRole("radio").evaluateAll((radios) => radios.map((radio) => radio.value));
    check(`${label}: only the seniorities the Problem's bars target are offered`, JSON.stringify(offered) === JSON.stringify(["senior", "staff"]) || JSON.stringify(offered) === JSON.stringify(["mid", "senior", "staff"]), JSON.stringify(offered));
    if (viewport.width === 1280 && scheme === "light") await shot(page, "P9-T13-entry-seniority-light-1280");
    await audit(page, `${label} (seniority)`, viewport);
-   await dialog.getByRole("radio", { name: "Senior" }).check();
-   await dialog.getByRole("button", { name: "Start practice" }).click();
-   const notice = page.getByRole("dialog", { name: "Before you practise" });
+   await card.getByRole("radio", { name: "Senior" }).check();
+   await startButton.click();
+   const notice = card.getByRole("heading", { name: "Before you practise" });
    await notice.waitFor();
    check(`${label}: nothing is recorded or created before the learner accepts`, !server.log.some((entry) => entry.startsWith("POST /me/practice/consent") || entry.startsWith("POST /me/practice/attempts")), server.log.join(" | "));
    if (viewport.width === 1280 && scheme === "light") await shot(page, "P9-T13-entry-consent-light-1280");
    await audit(page, `${label} (acknowledgement)`, viewport);
    // Decline leaves the reader usable.
-   await notice.getByRole("button", { name: "Decline" }).click();
-   await page.getByRole("dialog").waitFor({ state: "detached" });
-   check(`${label}: declining leaves the reader and the entry in place, with nothing created`, (await entry.isVisible()) && !server.log.some((entry) => entry.startsWith("POST /me/practice/attempts")));
+   await card.getByRole("button", { name: "Decline" }).click();
+   await notice.waitFor({ state: "detached" });
+   check(`${label}: declining leaves the reader and the card in place, with nothing created`, (await startButton.isVisible()) && !server.log.some((entry) => entry.startsWith("POST /me/practice/attempts")));
    // Accept and start.
-   await entry.click();
-   await dialog.getByRole("radio", { name: "Senior" }).check();
-   await dialog.getByRole("button", { name: "Start practice" }).click();
-   await notice.getByRole("button", { name: "Accept and start" }).click();
+   await card.getByRole("radio", { name: "Senior" }).check();
+   await startButton.click();
+   await card.getByRole("button", { name: "Accept and start" }).click();
    await page.waitForURL(/\/practice\/attempts\/[0-9a-f-]{36}$/, { timeout: 30000 });
    await page.getByRole("heading", { level: 1, name: "Frame" }).waitFor({ timeout: 30000 });
    check(`${label}: accepting creates exactly one self-guided attempt and opens the workspace`, server.log.filter((entry) => entry === "POST /me/practice/attempts").length === 1);

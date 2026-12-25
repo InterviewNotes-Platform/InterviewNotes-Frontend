@@ -19,7 +19,9 @@ const buttonVariants = cva(
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost:
-          "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
+          // Neutral like the outline hover: butter gold is the premium/access signal, and a plain-action
+          // hover must never read as premium. (Owner ruling, 2026-12-25.)
+          "hover:bg-muted hover:text-foreground dark:hover:bg-input/50",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
