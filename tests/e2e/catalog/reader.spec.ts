@@ -96,6 +96,30 @@ for (const width of [320, 390] as const) {
    });
 }
 
+test("a table with a link-only column keeps the cell as wide as the link's longest word at 320 px", async ({ page }) => {
+   // Integrator measurement on #244: overflow-wrap anywhere also lowers the cell's minimum content width, so an
+   // automatic table squeezed a link-only column to one letter wide. With break-word the cell keeps its longest
+   // word and the table scrolls inside its own box instead of crushing the column.
+   await page.setViewportSize({ width: 320, height: 844 });
+   await page.goto(canonical(item("lesson.catalog-e2e-links").id));
+   const cell = page.getByRole("main").getByRole("cell").filter({ has: page.getByRole("link", { name: /long-bare-address/ }) });
+   await expect(cell).toBeVisible();
+   const longestWord = await page.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;";
+      probe.textContent = "https://example.com/reference/this-is-a-very-long-bare-address-that-keeps-going-and-going-without-any-dashes-or-breaks-in-it-at-all";
+      const link = document.querySelector("main table a");
+      if (link) probe.style.font = getComputedStyle(link).font;
+      document.body.appendChild(probe);
+      const width = probe.getBoundingClientRect().width;
+      probe.remove();
+      return width;
+   });
+   const box = await cell.boundingBox();
+   expect(box!.width).toBeGreaterThanOrEqual(longestWord - 4);
+   expect(await overflows(page)).toBe(false);
+});
+
 test.describe("on a phone", () => {
    test.use({ viewport: { width: 390, height: 844 } });
 
