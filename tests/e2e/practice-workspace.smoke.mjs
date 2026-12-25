@@ -122,6 +122,21 @@ async function newPage(browser, fakes, viewport, scheme, options) {
       Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (text) => (writes.push(text), Promise.resolve()), readText: () => Promise.resolve(writes[writes.length - 1] ?? "") } });
    });
    const page = await context.newPage();
+   // The workspace header is sticky: a raw click scrolls its target to the viewport's top edge, underneath it,
+   // and the hit-test retries never settle. Centre the target first — what a reader does with the scroll wheel —
+   // so the click's own interception check still fails genuinely overlaid controls, just not honest sticky chrome.
+   const proto = Object.getPrototypeOf(page.locator("html"));
+   for (const verb of ["click", "fill"]) {
+      const raw = proto[verb];
+      if (!raw || raw.__centred) continue;
+      proto[verb] = Object.assign(
+         async function (...args) {
+            await this.evaluate((node) => node.scrollIntoView({ block: "center" })).catch(() => {});
+            return raw.apply(this, args);
+         },
+         { __centred: true }
+      );
+   }
    const problems = [];
    page.on("pageerror", (error) => problems.push(`pageerror ${error.message}`));
    page.on("console", (message) => ["error", "warning"].includes(message.type()) && !/Failed to load resource|favicon|Download the React DevTools/.test(message.text()) && !PRE_EXISTING.test(message.text()) && problems.push(`${message.type()} ${message.text().slice(0, 200)}`));
