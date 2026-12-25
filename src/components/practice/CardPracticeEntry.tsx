@@ -119,8 +119,8 @@ export function CardPracticeEntry({ contentId, title }: { contentId: string; tit
 
    if (check.kind === "resume") {
       return (
-         <div className="relative z-10 mt-3 flex flex-wrap items-center gap-2">
-            <Button asChild variant="outline" className="min-h-11">
+         <div className="pointer-events-none relative z-10 mt-3 flex flex-wrap items-center gap-2">
+            <Button asChild variant="outline" className="pointer-events-auto min-h-11">
                <Link href={`/practice/attempts/${encodeURIComponent(check.attemptId)}`} prefetch={false} aria-label={resumeLabel}>
                   Resume practice
                </Link>
@@ -133,8 +133,8 @@ export function CardPracticeEntry({ contentId, title }: { contentId: string; tit
       const attemptId = resume.map.get(contentId);
       if (attemptId) {
          return (
-            <div className="relative z-10 mt-3 flex flex-wrap items-center gap-2">
-               <Button asChild variant="outline" className="min-h-11">
+            <div className="pointer-events-none relative z-10 mt-3 flex flex-wrap items-center gap-2">
+               <Button asChild variant="outline" className="pointer-events-auto min-h-11">
                   <Link href={`/practice/attempts/${encodeURIComponent(attemptId)}`} prefetch={false} aria-label={resumeLabel}>
                      Resume practice
                   </Link>
@@ -185,7 +185,7 @@ export function CardPracticeEntry({ contentId, title }: { contentId: string; tit
 
    if (check.kind === "ready") {
       return (
-         <div className="relative z-10 mt-3 flex flex-wrap items-center gap-2" data-card-practice="">
+         <div className="pointer-events-none relative z-10 mt-3 flex flex-wrap items-center gap-2" data-card-practice="">
             <StartPracticeDialog
                contentId={contentId}
                seniorities={check.seniorities}
@@ -194,7 +194,7 @@ export function CardPracticeEntry({ contentId, title }: { contentId: string; tit
                signal={session!.signal}
                initialOpen
                trigger={
-                  <Button type="button" variant="outline" className="min-h-11" aria-label={practiseLabel}>
+                  <Button type="button" variant="outline" className="pointer-events-auto min-h-11" aria-label={practiseLabel}>
                      Practise
                   </Button>
                }
@@ -215,11 +215,11 @@ export function CardPracticeEntry({ contentId, title }: { contentId: string; tit
              : null;
 
    return (
-      <div className="relative z-10 mt-3 flex flex-wrap items-center gap-2" data-card-practice="">
+      <div className="pointer-events-none relative z-10 mt-3 flex flex-wrap items-center gap-2" data-card-practice="">
          <Button
             type="button"
             variant="outline"
-            className="min-h-11"
+            className="pointer-events-auto min-h-11"
             aria-label={practiseLabel}
             aria-disabled={check.kind === "not-ready" || check.kind === "unavailable" || check.kind === "checking" || undefined}
             onClick={() => {

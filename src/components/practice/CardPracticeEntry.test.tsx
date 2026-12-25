@@ -79,6 +79,16 @@ describe("CardPracticeEntry", () => {
       expect(api.requests.length).toBe(total);
    });
 
+   it("the action row never swallows the card's own click: blank space passes through to the title link", async () => {
+      const { ui } = rig();
+      render(ui);
+      await settle();
+      const button = await screen.findAllByRole("button", { name: /^Practise / });
+      const row = button[0].closest("div");
+      expect(row).toHaveClass("pointer-events-none");
+      expect(button[0]).toHaveClass("pointer-events-auto");
+   });
+
    it("renders nothing for a signed-out visitor and asks nothing", async () => {
       const { ui, api } = rig({ signedOut: true });
       render(ui);
