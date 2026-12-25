@@ -229,13 +229,17 @@ function Shell({ access, surface, outline, tools, modeControl = true, columns = 
    }
    function changeMode(next: ReaderMode) {
       if (next === mode) return;
-      remember({ mode: next, chosenSize, sidebar: prefs.sidebar });
+      // Every preference write merges the live cookie for the fields it does not control: a statically rendered
+      // surface never knows the stored values, and no control may write a value it did not change.
+      const live = readLiveReaderPrefs();
+      remember({ mode: next, chosenSize: live ? live.chosenSize : chosenSize, sidebar: live ? live.sidebar : prefs.sidebar });
       // Read folds the sidebar; Study returns it to the stored fold, using the responsive default only when
       // nothing is stored. The move itself is never written over the stored fold.
       setChosenState(next === "read" ? false : prefs.sidebar === null ? null : prefs.sidebar === "open");
    }
    function changeSize(next: ReadSize) {
-      remember({ mode, chosenSize: next, sidebar: prefs.sidebar });
+      const live = readLiveReaderPrefs();
+      remember({ mode: live ? live.mode : mode, chosenSize: next, sidebar: live ? live.sidebar : prefs.sidebar });
    }
 
    const sidebarState = focus.active ? "closed" : chosen === null ? (study ? "auto" : "closed") : chosen ? "open" : "closed";

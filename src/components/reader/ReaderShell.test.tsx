@@ -264,6 +264,18 @@ describe("ReaderShell", () => {
       expect(screen.getByRole("button", { name: "Collapse Track sidebar" })).toHaveAttribute("aria-expanded", "true");
    });
 
+   it("keeps the stored text size when a mode change is written on a statically rendered page", () => {
+      // No control writes a value it did not change: the mode write merges the live cookie's size and fold.
+      document.cookie = "in_reader_prefs=v1.study.21.5.auto; Path=/";
+      render(
+         <ReaderShell access="readable" surface="paper" outline={OUTLINE}>
+            {page}
+         </ReaderShell>
+      );
+      fireEvent.click(modeRadio("Read"));
+      expect(document.cookie).toContain("in_reader_prefs=v1.read.21.5.auto");
+   });
+
    it("keeps a stored fold across a mode change, which collapses the rail only for the moment", () => {
       render(
          <ReaderShell access="readable" surface="paper" outline={OUTLINE} prefs={{ mode: "study", chosenSize: null, sidebar: "open" }}>
