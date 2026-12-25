@@ -4,6 +4,7 @@ import { useId, useState, type ReactNode } from "react";
 import { Search, X } from "lucide-react";
 import { ProblemCard } from "@/components/catalog/ProblemResults";
 import { matchProblems, type SearchableProblem } from "@/lib/catalog/practiceSearch";
+import { CardPracticeEntry } from "@/components/practice/CardPracticeEntry";
 
 /**
  * Search over the Problems the current filters allow, in the page: the metadata was read once on the server from the existing
@@ -61,7 +62,7 @@ export function PracticeSearch({ index, complete, children }: { index: Searchabl
                   <ul role="list" className="m-0 mt-4 grid list-none gap-4 p-0 md:grid-cols-2 lg:grid-cols-3">
                      {matches.map(({ meta, href }) => (
                         <li key={meta.id}>
-                           <ProblemCard problem={meta} href={href} />
+                           <ProblemCard problem={meta} href={href} actions={<CardPracticeEntry contentId={meta.id} title={meta.title} />} />
                         </li>
                      ))}
                   </ul>

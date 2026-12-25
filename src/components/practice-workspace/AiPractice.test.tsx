@@ -6,7 +6,7 @@ import { PRACTICE_AI_TERMS_VERSION, PRACTICE_TERMS_VERSION } from "@/lib/practic
 import { createPracticeClient } from "@/lib/practice-workspace/client";
 import { writeAiResume } from "@/lib/practice-workspace/aiResume";
 import { createFakePracticeApi, failure } from "@/lib/practice-workspace/fakeApi";
-import { installFakeAttempts, type FakeAttemptsOptions } from "@/lib/practice-workspace/fakeAttempts";
+import { FAKE_PROBLEMS, installFakeAttempts, type FakeAttemptsOptions } from "@/lib/practice-workspace/fakeAttempts";
 import type { EvaluationOut } from "@/lib/practice-workspace/types";
 
 const push = vi.hoisted(() => vi.fn());
@@ -38,7 +38,11 @@ type AiOptions = NonNullable<FakeAttemptsOptions["ai"]>;
 
 function apiRig(ai: Partial<AiOptions> = {}) {
    const api = createFakePracticeApi();
+   // The fake service's capability answer carries the offered seniorities like the real backend, so the
+   // harness's Problem targets the one seniority these tests render, exactly as reader and server agree in production.
+   const problems = { ...FAKE_PROBLEMS, [CONTENT]: { ...FAKE_PROBLEMS[CONTENT], seniorities: ["senior"] as typeof FAKE_PROBLEMS[typeof CONTENT]["seniorities"] } };
    const store = installFakeAttempts(api, {
+      problems,
       consent: { requiredVersion: PRACTICE_TERMS_VERSION, accepted: true },
       ai: { ...AI_OPTIONS, ...ai },
    });
