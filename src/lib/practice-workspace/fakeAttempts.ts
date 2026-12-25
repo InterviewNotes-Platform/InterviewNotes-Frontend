@@ -409,6 +409,25 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
       return { status: 200, body: { event_id: made.event_id } };
    });
 
+   // The diagram row every attempt carries (T14): versioned with the attempt, empty until the learner draws.
+   // The paste-back copy contract reads it, so a harness without it can never offer copy.
+   api.script("get_diagram", (request) => {
+      const record = find(request);
+      if (!record) return notFound();
+      return {
+         status: 200,
+         body: {
+            version: record.attempt.diagram_version,
+            graph: { schema: "in.arch-graph/1", nodes: [], edges: [], boundaries: [] },
+            layout: null,
+            graph_hash: `graph-${record.attempt.id}`,
+            topology_hash: `topology-${record.attempt.id}`,
+            structure_findings: [],
+            tombstones: [],
+         },
+      };
+   });
+
    api.script("get_transcript", (request) => {
       const record = find(request);
       if (!record) return notFound();
