@@ -12,6 +12,7 @@ export const REASON_TEXT: Record<RecommendationReasonCode | PlanReasonCode, stri
    category_balance: "balances your recent practice across categories",
    interview_date_proximity: "your interview date is close",
    low_self_reported_confidence: "you marked low confidence here",
+   in_progress: "already in progress",
    due_revision_before_interview: "due before your interview date",
    goal_progress_shortfall: "your weekly goal is not yet met",
    profile_incomplete_default: "a starting point while your profile is incomplete",

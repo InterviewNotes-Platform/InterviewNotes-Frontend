@@ -149,6 +149,9 @@ export const RECOMMENDATION_REASONS = [
    "category_balance",
    "interview_date_proximity",
    "low_self_reported_confidence",
+   // The derived-read rulings (specs#498): the fallbacks that keep every row machine-readable.
+   "in_progress",
+   "not_enough_evidence",
 ] as const;
 export type RecommendationReasonCode = (typeof RECOMMENDATION_REASONS)[number];
 
