@@ -13,6 +13,7 @@ import {
 afterEach(() => {
    forgetWrittenReaderPrefs();
    document.cookie = "in_reader_prefs=; Path=/; Max-Age=0";
+   delete document.documentElement.dataset.readerSidebarOverride;
 });
 
 describe("in_reader_prefs", () => {
@@ -37,6 +38,15 @@ describe("in_reader_prefs", () => {
       "ignores %j as a whole",
       (value) => expect(parseReaderPrefs(value)).toEqual(DEFAULT_READER_PREFS)
    );
+
+   it("mirrors the fold onto <html> when written, so statically rendered pages in this tab adopt it (N2)", () => {
+      writeReaderPrefs({ mode: "study", chosenSize: null, sidebar: "closed" });
+      expect(document.documentElement.dataset.readerSidebarOverride).toBe("closed");
+      writeReaderPrefs({ mode: "study", chosenSize: null, sidebar: "open" });
+      expect(document.documentElement.dataset.readerSidebarOverride).toBe("open");
+      writeReaderPrefs({ mode: "study", chosenSize: null, sidebar: null });
+      expect(document.documentElement.dataset.readerSidebarOverride).toBeUndefined();
+   });
 
    it("reads the request's cookie by name", () => {
       expect(readReaderPrefs({ get: (name) => (name === "in_reader_prefs" ? { value: "v1.read.19.5.open" } : undefined) })).toEqual({ mode: "read", chosenSize: 19.5, sidebar: "open" });
