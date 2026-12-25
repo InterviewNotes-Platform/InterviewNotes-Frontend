@@ -26,6 +26,27 @@ import type {
 /** How long a signed-out (or metadata) response may be cached at the edge. */
 const REVALIDATE_SECONDS = 60;
 
+/**
+ * The server-side read budget (N8). A free-tier API sleeps and takes tens of seconds to wake; a host kills the
+ * invocation at its own limit and serves its bare error page instead of the product. The budget is far below any
+ * such limit and far above a warm read, so a sleeping backend costs the visitor one shell with a retry message —
+ * never the host's page — and the retry machinery wakes it in the background.
+ */
+export const CATALOG_READ_TIMEOUT_MS = 5000;
+
+/**
+ * The last good public copy of each shareable read, in this instance's memory (N8): when a fresh read fails or
+ * times out, a copy the cache already holds is served rather than nothing. Session-carrying reads are never
+ * stored here — exactly the reads the edge cache may keep, no others. Serverless instances are ephemeral, so this
+ * is a resilience for a warm instance, never a correctness dependency.
+ */
+const lastGoodPublicCopy = new Map<string, unknown>();
+
+/** Test seam. */
+export function forgetLastGoodPublicCopies(): void {
+   lastGoodPublicCopy.clear();
+}
+
 type Unavailable = Extract<CatalogResult<never>, { status: "unavailable" }>;
 
 function unavailable(cause: Unavailable["cause"]): Unavailable {
@@ -270,11 +291,18 @@ async function request<T>(
       try {
          response = await fetch(`${base}${path}`, {
             headers: { ...delivery.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+            signal: AbortSignal.timeout(CATALOG_READ_TIMEOUT_MS),
             // Signed-in, preview and session-path (item body, /related) reads are never cached: a cached 200
             // would outlive a later 401/404/410 (F-1). Only public metadata and lists keep the 60 s cache.
             ...(noStore ? { cache: "no-store" as const } : { next: { revalidate: REVALIDATE_SECONDS } }),
          });
       } catch (error) {
+         // A timeout lands here as a rejection like any other transport failure: the page renders its shell
+         // with a retry message, and where a last good public copy of this read exists it is served instead.
+         if (!noStore) {
+            const held = lastGoodPublicCopy.get(path);
+            if (held !== undefined && isValid(held)) return { status: "ok", data: held };
+         }
          console.error(`catalog: request to ${path} failed:`, error);
          return unavailable("transport");
       } finally {
@@ -287,6 +315,12 @@ async function request<T>(
       if (response.status === 404) return { status: "notFound" };
       if (response.status === 410) return { status: "retired" };
       if (!response.ok) {
+         // A waking backend often answers through its platform's error pages before it can serve; the last good
+         // public copy is a better answer than none. The access statuses above are authoritative and never papered over.
+         if (!noStore) {
+            const held = lastGoodPublicCopy.get(path);
+            if (held !== undefined && isValid(held)) return { status: "ok", data: held };
+         }
          console.error(`catalog: ${path} returned ${response.status}`);
          return unavailable("upstream");
       }
@@ -301,6 +335,7 @@ async function request<T>(
          console.error(`catalog: ${path} returned an unexpected shape`);
          return unavailable("malformed");
       }
+      if (!noStore) lastGoodPublicCopy.set(path, body);
       return { status: "ok", data: body };
    } finally {
       timer.end(status);

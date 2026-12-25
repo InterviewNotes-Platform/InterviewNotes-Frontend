@@ -5,7 +5,7 @@ vi.mock("@/lib/supabase/server", () => ({
    createClient: async () => ({ auth: { getSession } }),
 }));
 
-import { getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack } from "./client";
+import { CATALOG_READ_TIMEOUT_MS, forgetLastGoodPublicCopies, getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack } from "./client";
 
 const META = {
    id: "lesson.dynamic-batching",
@@ -62,6 +62,7 @@ afterEach(() => {
    vi.restoreAllMocks();
    fetchMock.mockReset();
    getSession.mockReset();
+   forgetLastGoodPublicCopies();
 });
 
 describe("getCatalogItem success", () => {
@@ -507,5 +508,63 @@ describe("P4 section and spine fields (S-API-8)", () => {
       ["a review surface without withheld", [{ position: "self_review", kind: "review_surface" }]],
    ])("refuses %s", async (_name, spine) => {
       expect(await get(problem([hint], spine))).toEqual(MALFORMED);
+   });
+});
+
+describe("the server read budget and the last good public copy (N8)", () => {
+   const TRACK = { id: "track.llm-platform", slug: "llm-platform", title: "Synthetic Track", summary: "Synthetic summary", modules: [] };
+
+   it("sends every read with a timeout signal below the host's own limit", async () => {
+      fetchMock.mockResolvedValue(reply(200, TRACK));
+      await getCatalogTrack("llm-platform");
+      const signal = fetchMock.mock.calls[0][1].signal as AbortSignal;
+      expect(signal).toBeInstanceOf(AbortSignal);
+      expect(CATALOG_READ_TIMEOUT_MS).toBeLessThan(10000);
+      expect(signal.aborted).toBe(false);
+   });
+
+   it("a rejected public read with nothing held is the ordinary transport failure the pages already render", async () => {
+      fetchMock.mockRejectedValue(new Error("socket hang up"));
+      expect(await getCatalogTrack("llm-platform")).toEqual({ status: "unavailable", cause: "transport" });
+   });
+
+   it("serves the last good copy of a public read when a later read fails or times out", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, TRACK));
+      expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
+      fetchMock.mockRejectedValueOnce(new Error("timeout"));
+      expect(await getCatalogTrack("llm-platform")).toEqual({ status: "ok", data: TRACK });
+   });
+
+   it("serves the last good copy when the waking backend answers through its platform's error pages", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, TRACK));
+      expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
+      for (const status of [500, 502, 503]) {
+         fetchMock.mockResolvedValueOnce(reply(status));
+         expect(await getCatalogTrack("llm-platform")).toEqual({ status: "ok", data: TRACK });
+      }
+   });
+
+   it.each([401, 402, 404, 410])("never papers over the authoritative access or publication answer %i", async (code) => {
+      fetchMock.mockResolvedValueOnce(reply(200, { ...META, access: "free" }));
+      expect((await getCatalogItemMeta("lesson", "dynamic-batching")).status).toBe("ok");
+      fetchMock.mockResolvedValueOnce(reply(code));
+      const result = await getCatalogItemMeta("lesson", "dynamic-batching");
+      expect(result.status).not.toBe("ok");
+      expect(result.status).not.toBe("unavailable");
+   });
+
+   it("never stores or serves a session-carrying read, so one person's answer is never another's", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, LESSON));
+      expect((await getCatalogItem("lesson", "dynamic-batching")).status).toBe("ok");
+      fetchMock.mockRejectedValueOnce(new Error("timeout"));
+      expect(await getCatalogItem("lesson", "dynamic-batching")).toEqual({ status: "unavailable", cause: "transport" });
+   });
+
+   it("holds no copy across the test seam's reset", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, TRACK));
+      expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
+      forgetLastGoodPublicCopies();
+      fetchMock.mockRejectedValueOnce(new Error("timeout"));
+      expect(await getCatalogTrack("llm-platform")).toEqual({ status: "unavailable", cause: "transport" });
    });
 });
