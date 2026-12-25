@@ -243,6 +243,49 @@ describe("ReaderShell", () => {
       expect(document.cookie).toContain("in_reader_prefs=v1.read.auto.open");
    });
 
+   it("returns to a stored closed fold on the way back to Study, using the default only when nothing is stored", () => {
+      width = 1440;
+      render(
+         <ReaderShell access="readable" surface="paper" outline={OUTLINE} prefs={{ mode: "study", chosenSize: null, sidebar: "closed" }}>
+            {page}
+         </ReaderShell>
+      );
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "closed");
+      fireEvent.click(modeRadio("Read"));
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "closed");
+      fireEvent.click(modeRadio("Study"));
+      // The stored fold wins over the wide-screen default: the rail stays closed.
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "closed");
+   });
+
+   it("returns to the responsive default on the way back to Study when no fold is stored", () => {
+      width = 1440;
+      render(
+         <ReaderShell access="readable" surface="paper" outline={OUTLINE} prefs={{ mode: "study", chosenSize: null, sidebar: null }}>
+            {page}
+         </ReaderShell>
+      );
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "auto");
+      fireEvent.click(modeRadio("Read"));
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "closed");
+      fireEvent.click(modeRadio("Study"));
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "auto");
+   });
+
+   it("starts folded on a reload in Read even with a stored open fold, as when Read is chosen", () => {
+      width = 1440;
+      render(
+         <ReaderShell access="readable" surface="paper" outline={OUTLINE} prefs={{ mode: "read", chosenSize: null, sidebar: "open" }}>
+            {page}
+         </ReaderShell>
+      );
+      expect(shell()).toHaveAttribute("data-reader-mode", "read");
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "closed");
+      // The stored fold is not erased: it is still there for the return to Study.
+      fireEvent.click(modeRadio("Study"));
+      expect(shell()).toHaveAttribute("data-reader-sidebar-state", "open");
+   });
+
    it("switches Study and Read as a radio group; Read collapses the sidebar and hides the study tools", () => {
       width = 1280;
       render(

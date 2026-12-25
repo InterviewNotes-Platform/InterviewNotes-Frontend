@@ -88,6 +88,7 @@ function EntrySession({ contentId, apiUrl, seniorities, getAccessToken, fetch: f
    const [checks, setChecks] = useState(0);
    const [resume, setResume] = useState<string | null>(null);
    const [underReview, setUnderReview] = useState<string | null>(null);
+   const [seeAttempt, setSeeAttempt] = useState<string | null>(null);
    const [feedback, setFeedback] = useState<string | null>(null);
    // A-01: the server's own list of the seniorities the Problem offers wins over the reader-derived one when it is given.
    const [offered, setOffered] = useState<Seniority[] | null>(null);
@@ -128,8 +129,13 @@ function EntrySession({ contentId, apiUrl, seniorities, getAccessToken, fetch: f
          const recent = [...list.data.items].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
          const activeAttempt = recent.find((item) => item.status === "active");
          if (activeAttempt) setResume(activeAttempt.id);
-         const reviewing = recent.find((item) => item.status === "submitted" || item.status === "evaluating");
-         if (reviewing) setUnderReview(reviewing.id);
+         // The newest attempt decides the §6 rows; the server's list is already newest-first by creation. `submitted` is
+         // final for a self-guided attempt — only an AI attempt goes on to `evaluating` — so a scan that treats any
+         // recent `submitted` as under review would hide the start options for good, and one older `evaluating` attempt
+         // would hide them behind a newer active one.
+         const newest = list.data.items[0];
+         if (newest?.status === "evaluating") setUnderReview(newest.id);
+         if (newest?.status === "submitted" || newest?.status === "evaluation_failed") setSeeAttempt(newest.id);
          const evaluated = recent.find((item) => item.status === "evaluated");
          if (evaluated) setFeedback(evaluated.id);
       })();
@@ -193,6 +199,7 @@ function EntrySession({ contentId, apiUrl, seniorities, getAccessToken, fetch: f
                   setAvailability({ kind: "checking" });
                   setResume(null);
                   setUnderReview(null);
+                  setSeeAttempt(null);
                   setFeedback(null);
                   setChecks((count) => count + 1);
                }}
@@ -225,6 +232,13 @@ function EntrySession({ contentId, apiUrl, seniorities, getAccessToken, fetch: f
             signal={session.signal}
             trigger={<Button type="button" className="min-h-11">Practise this Problem</Button>}
          />
+         {seeAttempt ? (
+            <Button asChild variant="outline" className="min-h-11">
+               <Link href={`/practice/attempts/${encodeURIComponent(seeAttempt)}`} prefetch={false}>
+                  See your attempt
+               </Link>
+            </Button>
+         ) : null}
          {resume ? (
             <Button asChild variant="outline" className="min-h-11">
                <Link href={`/practice/attempts/${encodeURIComponent(resume)}`} prefetch={false}>

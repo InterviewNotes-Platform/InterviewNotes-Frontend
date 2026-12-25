@@ -178,7 +178,11 @@ function Shell({ access, surface, outline, tools, modeControl = true, columns = 
    const { mode, chosenSize } = prefs;
    // null follows the responsive default, never the page type (N2); an explicit choice is stored in the
    // device prefs cookie, which the server reads, so a stored fold is already right at first paint.
-   const [chosen, setChosenState] = useState<boolean | null>(() => (prefs.sidebar === null ? null : prefs.sidebar === "open"));
+   // A reload in Read starts folded even with a stored "open", exactly as choosing Read folds it in session;
+   // the stored fold is for Study, where the return restores it.
+   const [chosen, setChosenState] = useState<boolean | null>(() =>
+      mode === "read" ? false : prefs.sidebar === null ? null : prefs.sidebar === "open"
+   );
    function setChosen(next: boolean | null, { store = false }: { store?: boolean } = {}) {
       setChosenState(next);
       if (store) remember({ mode, chosenSize, sidebar: next === null ? null : next ? "open" : "closed" });
@@ -220,9 +224,9 @@ function Shell({ access, surface, outline, tools, modeControl = true, columns = 
    function changeMode(next: ReaderMode) {
       if (next === mode) return;
       remember({ mode: next, chosenSize, sidebar: prefs.sidebar });
-      // Read collapses the sidebar; Study returns it to its default. The move is of the moment —
-      // it is not written over a stored fold.
-      setChosenState(next === "read" ? false : null);
+      // Read folds the sidebar; Study returns it to the stored fold, using the responsive default only when
+      // nothing is stored. The move itself is never written over the stored fold.
+      setChosenState(next === "read" ? false : prefs.sidebar === null ? null : prefs.sidebar === "open");
    }
    function changeSize(next: ReadSize) {
       remember({ mode, chosenSize: next, sidebar: prefs.sidebar });

@@ -178,6 +178,40 @@ describe("when the entry appears", () => {
       expect(control()).not.toBeInTheDocument();
    });
 
+   it("keeps the start options for a self-guided submitted attempt, offering to see it — submitted is final without AI", async () => {
+      const { ui, api } = rig();
+      const row = { id: "att-sub-1", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "submitted", stages_done: 6, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", submitted_at: "2026-12-20T10:00:00.000Z" };
+      api.script("list_attempts", { status: 200, body: { items: [row], next_cursor: null } });
+      render(ui());
+      const link = await screen.findByRole("link", { name: "See your attempt" });
+      expect(link).toHaveAttribute("href", "/practice/attempts/att-sub-1");
+      expect(await screen.findByRole("button", { name: "Practise this Problem" })).toBeInTheDocument();
+      expect(screen.queryByText("Your attempt is being reviewed.")).not.toBeInTheDocument();
+   });
+
+   it("shows no review row when an older evaluating attempt has a newer active one — the newest decides", async () => {
+      const { ui, api } = rig();
+      // The server's list is newest-first by creation: the active row is the newer one.
+      const newerActive = { id: "att-active-1", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "active", stages_done: 2, stages_total: 6, updated_at: "2026-12-21T10:00:00.000Z", submitted_at: null };
+      const olderReviewing = { id: "att-review-0", content_id: CONTENT, mode: "ai", target_seniority: "senior", status: "evaluating", stages_done: 6, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", submitted_at: "2026-12-20T10:00:00.000Z" };
+      api.script("list_attempts", { status: 200, body: { items: [newerActive, olderReviewing], next_cursor: null } });
+      render(ui());
+      expect(await screen.findByRole("link", { name: "Resume your attempt" })).toHaveAttribute("href", "/practice/attempts/att-active-1");
+      expect(screen.queryByText("Your attempt is being reviewed.")).not.toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Practise this Problem" })).toBeInTheDocument();
+   });
+
+   it("keeps the start options when the newest attempt's evaluation failed, offering to see it", async () => {
+      const { ui, api } = rig();
+      const row = { id: "att-failed-1", content_id: CONTENT, mode: "ai", target_seniority: "senior", status: "evaluation_failed", stages_done: 6, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", submitted_at: "2026-12-20T10:00:00.000Z" };
+      api.script("list_attempts", { status: 200, body: { items: [row], next_cursor: null } });
+      render(ui());
+      const link = await screen.findByRole("link", { name: "See your attempt" });
+      expect(link).toHaveAttribute("href", "/practice/attempts/att-failed-1");
+      expect(await screen.findByRole("button", { name: "Practise this Problem" })).toBeInTheDocument();
+      expect(screen.queryByText("Your attempt is being reviewed.")).not.toBeInTheDocument();
+   });
+
    it("offers feedback on an evaluated attempt alongside the start options (§6)", async () => {
       const { ui, api } = rig();
       const row = { id: "att-eval-1", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "evaluated", stages_done: 6, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", submitted_at: "2026-12-20T09:00:00.000Z" };
