@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { appendFileSync, cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { P3_CANARIES, P4_CANARIES, PROTECTED_CANARIES } from "../../leak/canaries";
+import { P3_CANARIES, P4_CANARIES, P4_CLARIFICATION_QUESTION_CANARY, P4_TARGET_TITLE_CANARY, PROTECTED_CANARIES } from "../../leak/canaries";
 import { findMaterializedRoutes, format, prerendered, scanNextBuild, scanResponse, walk } from "../../leak/scanner";
 import fixture from "../catalog/fixture.json";
 import { ITEM_API_ORIGIN, PREVIEW_DIST, PREVIEW_ORIGIN, PRODUCTION_ORIGIN, READER_ORIGIN, canonical, expect, exposures, exposuresMany, inlinedRsc, item, test, track } from "../catalog/harness";
@@ -19,6 +19,16 @@ const ROUTES = [...fixture.items, ...fixture.tracks].map((record) => ({
    expected: holds(studyVisible(record)),
    premium: "access" in record && record.access === "premium",
 }));
+/* X-3 (reading-depth amendment 2026-12-25): the authored titles of withheld sections are deliberately disclosed in
+   the locked-part note — the owner accepted exactly that, and nowhere else. A canary embedded in such a title
+   therefore legitimately reaches raw channels (HTML, RSC, the API payload itself); what never changes is that every
+   other canary — bodies, ids, types — is zero-tolerance everywhere, and that the title canaries render only inside
+   the disclosure, which the browser scan pins at DOM level. The exemption is computed from the fixture and pinned to
+   exactly the two known title canaries so a future one forces a conscious review here; neither appears in any body. */
+const PREMIUM_TITLES = fixture.items.flatMap((record) => (record.sections ?? []).filter((section) => section.access === "premium").map((section) => section.title ?? ""));
+const TITLE_DISCLOSED_CANARIES = PROTECTED_CANARIES.filter((canary) => PREMIUM_TITLES.some((title) => title.includes(canary)));
+const ZERO_TOLERANCE_CANARIES = PROTECTED_CANARIES.filter((canary) => !TITLE_DISCLOSED_CANARIES.includes(canary));
+
 // P4: every Problem served with a spine, with the ids and titles of its premium sections (S-ENT-1b).
 const P4_ROUTES = fixture.items
    .filter(({ id }) => id.startsWith("problem.p4-"))
@@ -173,7 +183,7 @@ for (const { name, baseURL } of [
                      expect(document.status(), where).toBe(200);
                      const html = await document.text();
                      expect(inlinedRsc(html), `${where}: no inlined RSC payload decoded`).not.toBe("");
-                     expect(format(scanResponse("html", route, html)), where).toEqual([]);
+                     expect(format(scanResponse("html", route, html, ZERO_TOLERANCE_CANARIES)), where).toEqual([]);
                      if (premium) expect(html, `${where}: not served as this identity`).toContain(NOTICE[identity]);
 
                      const flights: Record<string, string>[] = [{ RSC: "1" }, { RSC: "1", "Next-Router-Prefetch": "1" }];
@@ -182,7 +192,7 @@ for (const { name, baseURL } of [
                         expect(flight.headers()["content-type"], where).toContain("text/x-component");
                         const text = await flight.text();
                         expect(text, `${where}: empty RSC payload`).not.toBe("");
-                        expect(format(scanResponse("rsc", route, text)), `${where} ${Object.keys(headers)}`).toEqual([]);
+                        expect(format(scanResponse("rsc", route, text, ZERO_TOLERANCE_CANARIES)), `${where} ${Object.keys(headers)}`).toEqual([]);
                      }
                   }
                });
@@ -207,15 +217,34 @@ for (const { name, baseURL } of [
                      await page.waitForLoadState("networkidle");
                      const received = await traffic.responses();
                      expect(received.some((r) => r.kind === "document" && new URL(r.url).pathname === route), `${route}: no document captured`).toBe(true);
-                     const found = await exposuresMany(page, received, PROTECTED_CANARIES);
-                     for (const canary of PROTECTED_CANARIES) {
+                     const found = await exposuresMany(page, received, ZERO_TOLERANCE_CANARIES);
+                     for (const canary of ZERO_TOLERANCE_CANARIES) {
                         expect(found[canary], `${route} as ${identity}: ${canary}`).toEqual([]);
                      }
+                     // X-3: a title-embedded canary may render — but every occurrence must sit inside a locked-part disclosure.
+                     const outsideDisclosure = await page.evaluate((canaries) => {
+                        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+                        const bad: string[] = [];
+                        let node: Node | null;
+                        while ((node = walker.nextNode())) {
+                           // Inlined RSC scripts serialize the disclosure too; placement is a visible-DOM invariant.
+                           const parent = (node as Text).parentElement;
+                           if (parent?.closest("script")) continue;
+                           for (const canary of canaries) {
+                              if (node.nodeValue?.includes(canary) && !parent?.closest("[data-locked-parts]")) bad.push(canary);
+                           }
+                        }
+                        return [...new Set(bad)];
+                     }, TITLE_DISCLOSED_CANARIES);
+                     expect(outsideDisclosure, `${route} as ${identity}: title canary outside a locked-part disclosure`).toEqual([]);
                   }
                });
             });
 
             test("every P4 Problem renders Study chapters and carries no premium canary, withheld section id or title in HTML or RSC", async ({ page }) => {
+               expect(sorted(TITLE_DISCLOSED_CANARIES), "the title-canary exemption is exactly the two known canaries — a new one is a conscious review here").toEqual(
+                  sorted([P4_CLARIFICATION_QUESTION_CANARY, P4_TARGET_TITLE_CANARY]),
+               );
                expect(P4_ROUTES.length).toBeGreaterThanOrEqual(12);
                expect(P4_ROUTES.flatMap(({ withheld }) => withheld).length, "the fixture withholds something").toBeGreaterThan(0);
                for (const { route, withheld, released } of P4_ROUTES) {
@@ -229,12 +258,13 @@ for (const { name, baseURL } of [
                      ["inlined RSC", inlinedRsc(html)],
                      ["fetched RSC", rsc],
                   ] as const) {
-                     for (const canary of P4_CANARIES) expect(text, `${where} ${channel}: ${canary}`).not.toContain(canary);
+                     // The two title-embedded canaries are exempt here for the same X-3 reason; they are not in this list's body duty.
+                     for (const canary of P4_CANARIES.filter((canary) => !TITLE_DISCLOSED_CANARIES.includes(canary))) expect(text, `${where} ${channel}: ${canary}`).not.toContain(canary);
                      for (const section of withheld) {
                         expect(text, `${where} ${channel}: withheld id ${section.id}`).not.toMatch(idPattern(section.id));
-                        // A whole text node or string value: "Prompt" may sit inside the public title "P4 Premium Prompt".
-                        const title = section.title?.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-                        if (title) expect(text, `${where} ${channel}: withheld title`).not.toMatch(new RegExp(`[>"]${title}\\\\?[<"]`));
+                        // X-3: the title itself is the approved disclosure and now renders inside the locked-part
+                        // note — raw text cannot scope by region, so placement is pinned at DOM level in the browser
+                        // scan above; what stays zero-tolerance here is the id and every canary in the channels.
                      }
                   }
                }
