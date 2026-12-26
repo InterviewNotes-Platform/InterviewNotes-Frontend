@@ -134,15 +134,12 @@ describe("diagram figures from a catalog body", () => {
    const MERMAID = "graph LR\n  A --> B";
 
    it.each([false, true])("puts the figure, caption and named container in the server HTML (reading: %s)", (reading) => {
+      // R-05: one adaptive figure markup in every catalog body — the reading flag no longer forks it.
       const host = html(fence('mermaid caption="Shared pool" alt="Three requests share one pool."', MERMAID), reading);
       const figure = host.querySelector("figure")!;
-      if (reading) {
-         // FE-3L §6.5: the caption goes under the figure as plain text; without a diagramName the header carries no text.
-         expect(figure.querySelector("figcaption")).toHaveTextContent("");
-         expect(figure.querySelector("p")).toHaveTextContent("Shared pool");
-      } else {
-         expect(figure.querySelector("figcaption")).toHaveTextContent("Shared pool");
-      }
+      // FE-3L §6.5: the caption goes under the figure as plain text; without a diagramName the header carries no text.
+      expect(figure.querySelector("figcaption")).toHaveTextContent("");
+      expect(figure.querySelector("p")).toHaveTextContent("Shared pool");
       expect(figure.querySelector("[role=img]")).toHaveAttribute("aria-label", "Three requests share one pool.");
    });
 
@@ -150,20 +147,22 @@ describe("diagram figures from a catalog body", () => {
       expect(html(fence('mermaid caption="Shared pool"', MERMAID)).querySelector("[role=img]")).toHaveAttribute("aria-label", "Shared pool");
       const plain = html(fence("mermaid", MERMAID));
       expect(plain.querySelector("[role=img]")).toHaveAttribute("aria-label", "Diagram");
-      expect(plain.querySelector("figcaption")).toBeNull();
+      // The adaptive frame's header figcaption is always present; what must not appear is a caption text.
+      expect(plain.querySelector("figcaption")).toHaveTextContent("");
+      expect(plain.querySelector("figure p")).toBeNull();
    });
 
    it("ignores a title on a diagram and a caption on code", () => {
       const host = html([fence('mermaid title="t"', MERMAID), fence('python caption="c" alt="a"', "x")].join("\n\n"));
-      expect(host.querySelector("figcaption")).toBeNull();
+      expect(host.querySelector("figure p")).toBeNull();
       expect(host.querySelector("[role=img]")).toHaveAttribute("aria-label", "Diagram");
-      expect(host.querySelector("[role=group]")).toHaveAttribute("aria-label", "Python code");
+      expect(host.querySelector("[role=group][aria-label='Python code']")).not.toBeNull();
    });
 
    it("keeps the language when a diagram's metadata is malformed", () => {
       const host = html(fence('mermaid caption="unterminated', MERMAID));
       expect(host.querySelector("[role=img]")).toHaveAttribute("aria-label", "Diagram");
-      expect(host.querySelector("figcaption")).toBeNull();
+      expect(host.querySelector("figure p")).toBeNull();
    });
 
    it("uses neither legacy diagram name", () => {

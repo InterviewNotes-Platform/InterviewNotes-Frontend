@@ -95,6 +95,41 @@ function spineOut(item, withheld) {
    });
 }
 
+/**
+ * The X-3 locked-part disclosure (reading-depth amendment §2.2), computed for the caller exactly as the contract
+ * backend does: one entry per spine position with withheld sections, in spine order, carrying only presence, the
+ * authored titles (null where a section has none) and the approximate size — never text, types or exact counts.
+ * A fixture item without a spine is a pre-P4 backend and discloses nothing, exactly as an older backend would.
+ */
+function lockedPartsOut(item, sections, withheld) {
+   if (withheld.size === 0) return {};
+   // A Problem served without a spine simulates a backend that predates P4 — and that backend predates X-3 too,
+   // so it discloses nothing. Knowledge has no spine by nature and discloses at the null position.
+   if (item.type === "problem" && !Array.isArray(item.spine)) return {};
+   const positions = [];
+   for (const section of sections) {
+      if (!withheld.has(section.id)) continue;
+      const position = section.spine_position ?? null;
+      if (!positions.includes(position)) positions.push(position);
+   }
+   if (positions.length === 0) return {};
+   const words = (text) => {
+      const stripped = String(text ?? "").replace(/```[\s\S]*?```/g, " ");
+      const count = (stripped.match(/[\p{L}\p{N}]+/gu) ?? []).length;
+      return Math.max(100, Math.round(count / 100) * 100);
+   };
+   const entries = positions.map((position) => {
+      const here = sections.filter((section) => (section.spine_position ?? null) === position && withheld.has(section.id));
+      return {
+         spine_position: position,
+         section_count: here.length,
+         approx_words: words(here.map((section) => section.text).join(" ")),
+         section_titles: here.map((section) => section.title ?? null),
+      };
+   });
+   return { locked_parts: entries };
+}
+
 function itemOut(item, withheld, identity) {
    const sections = item.sections ?? [];
    const p4 = Array.isArray(item.spine);
@@ -112,6 +147,7 @@ function itemOut(item, withheld, identity) {
             body: { format: "markdown@1", text: section.text },
          })),
       sections_withheld: sections.some((section) => withheld.has(section.id)),
+      ...lockedPartsOut(item, sections, withheld),
       ...(p4 ? { spine: spineOut(item, withheld) } : {}),
       ...(item.architecture_interaction ? { educational_interactions: [interactionOut(item.architecture_interaction, identity)] } : {}),
    };

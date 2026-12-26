@@ -16,7 +16,7 @@ type View =
    | { kind: "idle" }
    | { kind: "starting" }
    | { kind: "redirecting" }
-   | { kind: "failed"; reason: "signIn" | "disabled" | "entitled" | "entitledAnnual" | "subscription" | "manual" | "pending" | "disputed" | "transition" | "rateLimited" | "unavailable" | "ambiguous" | "invalid" | "notConfigured"; retryAfterSeconds?: number };
+   | { kind: "failed"; reason: "signIn" | "disabled" | "entitled" | "entitledAnnual" | "subscription" | "manual" | "pending" | "disputed" | "transition" | "rateLimited" | "lifetimeClosed" | "unavailable" | "ambiguous" | "invalid" | "notConfigured"; retryAfterSeconds?: number };
 
 interface Props {
    apiUrl: string | null;
@@ -102,8 +102,13 @@ export function CheckoutPanel({ apiUrl, client: injected, navigate = defaultNavi
                const consentDescribed = DISCLOSURE_SLOTS.checkout_purchase_consent.paragraphs.length > 0;
                const describedBy = [...(renewalDescribed ? ["legal-disclosure-checkout_annual_renewal"] : []), ...(consentDescribed ? ["legal-disclosure-checkout_purchase_consent"] : [])];
                // The Lifetime purchase path stays closed while its AI-allowance notice carries no wording
-               // (design re-review): the control is disabled exactly as the other purchase locks.
-               const lifetimeClosed = plan.key === "lifetime" && !lifetimePurchaseOpen();
+               // (design re-review): the control is disabled exactly as the other purchase locks. Once the billing
+               // status read has answered, the server's `lifetime_purchase_enabled` decides too — closed is the safe
+               // reading, and an older backend's missing field normalizes to false in the client. While the read has
+               // not answered (a signed-out reader cannot answer it at all) the button stays as the local gate leaves
+               // it: the server's own checkout gate is the final word and its refusal reads in words below.
+               const serverClosed = entitlement !== null && entitlement.lifetime_purchase_enabled !== true;
+               const lifetimeClosed = plan.key === "lifetime" && (!lifetimePurchaseOpen() || serverClosed);
                const planLocked = locked || (plan.key === "annual" && annualRunning) || lifetimeClosed;
                return (
                   <li key={plan.key}>
@@ -143,7 +148,7 @@ function reasonOf(result: Awaited<ReturnType<BillingClient["startCheckout"]>>): 
       case "unauthenticated":
          return "signIn";
       case "refused":
-         return result.code === "billing_disabled" ? "disabled" : result.code === "already_entitled" ? (result.current === "annual" ? "entitledAnnual" : "entitled") : result.code === "subscription_active" ? "subscription" : result.code === "manual_grant_exists" ? "manual" : result.code === "payment_pending" ? "pending" : result.code === "payment_disputed" ? "disputed" : result.code === "transition_not_available" ? "transition" : result.code === "billing_rate_limited" ? "rateLimited" : "unavailable";
+         return result.code === "billing_disabled" ? "disabled" : result.code === "already_entitled" ? (result.current === "annual" ? "entitledAnnual" : "entitled") : result.code === "subscription_active" ? "subscription" : result.code === "manual_grant_exists" ? "manual" : result.code === "payment_pending" ? "pending" : result.code === "payment_disputed" ? "disputed" : result.code === "transition_not_available" ? "transition" : result.code === "billing_rate_limited" ? "rateLimited" : result.code === "lifetime_purchase_closed" ? "lifetimeClosed" : "unavailable";
       case "unavailable":
          return result.cause === "timeout" || result.cause === "transport" ? "ambiguous" : result.cause === "malformed" ? "invalid" : "unavailable";
       default:

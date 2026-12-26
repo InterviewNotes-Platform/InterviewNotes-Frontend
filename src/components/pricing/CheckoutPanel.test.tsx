@@ -27,6 +27,7 @@ const FREE_STATUS: BillingStatus = {
    dispute: null,
    cancellation_pending: false,
    purchase_enabled: true,
+   lifetime_purchase_enabled: true,
 };
 
 function setup(...replies: (Start | Promise<Start>)[]) {
@@ -49,6 +50,26 @@ beforeEach(() => window.history.replaceState({}, "", "/pricing"));
 afterEach(() => vi.restoreAllMocks());
 
 describe("CheckoutPanel", () => {
+   it("a server-closed Lifetime disables only the Lifetime control once the status answers", async () => {
+      const closed = { status: "ok" as const, data: { ...FREE_STATUS, lifetime_purchase_enabled: false } };
+      const { startCheckout } = setupWithStatus(closed);
+      // The read has not answered yet: the control is as the local gate leaves it.
+      expect(buy(/Buy Lifetime/)).toHaveAttribute("aria-disabled", "false");
+      await waitFor(() => expect(buy(/Buy Lifetime/)).toHaveAttribute("aria-disabled", "true"));
+      fireEvent.click(buy(/Buy Lifetime/));
+      expect(startCheckout).not.toHaveBeenCalled();
+      expect(buy(/Buy Annual/)).toHaveAttribute("aria-disabled", "false");
+      expect(buy(/Buy 3-year/)).toHaveAttribute("aria-disabled", "false");
+   });
+
+   it("the server's lifetime_purchase_closed refusal reads in words and starts nothing", async () => {
+      const { startCheckout, navigate } = setup({ status: "refused", code: "lifetime_purchase_closed" });
+      fireEvent.click(buy(/Buy Lifetime/));
+      await waitFor(() => expect(status()).toHaveTextContent(CHECKOUT_COPY.lifetimeClosed));
+      expect(navigate).not.toHaveBeenCalled();
+      expect(startCheckout).toHaveBeenCalledTimes(1);
+   });
+
    it("makes no request until a plan is chosen", () => {
       const { startCheckout, navigate } = setup();
       expect(screen.getAllByRole("button")).toHaveLength(3);

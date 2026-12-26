@@ -17,7 +17,7 @@ vi.mock("@/lib/billing/useBillingClient", () => ({
    useBillingClient: (_apiUrl: string | null, injected?: BillingClient) => (mocks.nullClient ? null : injected ?? (mocks.stableClient ??= { getStatus: (...args: unknown[]) => mocks.getStatus(...args) })),
 }));
 
-const STATUS = { premium: true, source: "stripe", plan: "annual", state: "active", active_until: null, grace_until: null, renews: true, purchase_enabled: true };
+const STATUS = { premium: true, source: "stripe", plan: "annual", state: "active", active_until: null, grace_until: null, renews: true, purchase_enabled: true, lifetime_purchase_enabled: false };
 
 beforeEach(() => {
    clearEntitlementCache();

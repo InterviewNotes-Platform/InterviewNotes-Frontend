@@ -164,9 +164,14 @@ test.describe("section-level access", () => {
 
             await expect(sectionTitled(page, publicSection.title!)).toContainText(publicSection.text);
             await expect(page.getByRole("heading", { name: premiumSection.title! })).toHaveCount(0);
-            await expect(main(page).getByRole("note")).toHaveText(
-               "Some sections of this content are premium and are not included in your access."
-            );
+            // X-3: the locked-parts disclosure carries the page — it names the withheld part itself, so the
+            // plain note it replaced stays away (integrator 8088657852). Exactly one note renders, the
+            // disclosure, and its one action is the plans link; the withheld signal the pin protects is
+            // stronger now, never weaker.
+            const notes = main(page).getByRole("note");
+            await expect(notes).toHaveCount(1);
+            await expect(notes.first()).toContainText(premiumSection.title!);
+            await expect(notes.first().getByRole("link", { name: "See Premium plans" })).toHaveAttribute("href", "/pricing");
          });
       });
    }

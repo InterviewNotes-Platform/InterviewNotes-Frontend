@@ -27,7 +27,8 @@ vi.mock("@/lib/billing/useBillingClient", () => ({
 
 const signedIn = (user: Partial<User>) => (mocks.auth = { user: { user_metadata: {}, ...user }, loading: false });
 
-const PREMIUM_STATUS = { premium: true, source: "stripe", plan: "annual", state: "active", active_until: null, grace_until: null, renews: true, purchase_enabled: true };
+const PREMIUM_STATUS = { premium: true, source: "stripe", plan: "annual", state: "active", active_until: null, grace_until: null, renews: true, purchase_enabled: true,
+      lifetime_purchase_enabled: false };
 
 beforeEach(() => {
         clearEntitlementCache();
