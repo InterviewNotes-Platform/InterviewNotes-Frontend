@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { BrandMark } from "@/components/layout/BrandMark";
-import { PRIMARY_NAV } from "@/lib/primary-navigation";
+import { FOOTER_ONLY_NAV, PRIMARY_NAV } from "@/lib/primary-navigation";
 import { PRIVACY_HREF } from "@/lib/privacy";
 
 export function Footer() {
@@ -25,6 +25,13 @@ export function Footer() {
                         <h3 className="text-sm font-bold text-foreground uppercase tracking-wider mb-4">Explore</h3>
                         <ul className="space-y-2.5 text-sm text-muted-foreground">
                             {PRIMARY_NAV.map(({ label, href }) => (
+                                <li key={href}>
+                                    <Link href={href} prefetch={false} className="-my-1 inline-flex min-h-11 items-center py-1 hover:text-[var(--gold)] transition-colors">
+                                        {label}
+                                    </Link>
+                                </li>
+                            ))}
+                            {FOOTER_ONLY_NAV.map(({ label, href }) => (
                                 <li key={href}>
                                     <Link href={href} prefetch={false} className="-my-1 inline-flex min-h-11 items-center py-1 hover:text-[var(--gold)] transition-colors">
                                         {label}

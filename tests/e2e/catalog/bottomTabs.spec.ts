@@ -2,7 +2,8 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { canonical, expect, item, test, track } from "./harness";
 
-// FE-3 §8.4: the phone's section bar, on the Track pages only.
+// The phone's one menu (spec §5.6, design check 2026-12-27): Home, Learn, Practice, Progress and Account,
+// on the same pages as before. Search stays in the phone header.
 const CURRICULUM = track("p2-t4-curriculum");
 const LESSON = item("lesson.p2-t4-foundations");
 const bar = (page: Page) => page.getByRole("navigation", { name: "Sections" });
@@ -12,9 +13,22 @@ test.describe("at 390", () => {
    test.use({ viewport: { width: 390, height: 844 } });
 
    for (const path of PAGES) {
-      test(`${path}: three tabs that cover nothing, with no axe violation`, async ({ page }) => {
+      test(`${path}: five tabs with the menu's links, the Learn mark, and no axe violation`, async ({ page }) => {
          await page.goto(path);
-         await expect(bar(page).getByRole("link", { name: "Tracks" })).toHaveAttribute("aria-current", "page");
+         // The Account tab resolves with the sign-in check: wait for it before reading the list.
+         await expect(bar(page).getByRole("link", { name: "Account" })).toHaveAttribute("href", "/login");
+         expect(
+            await bar(page)
+               .getByRole("link")
+               .evaluateAll((links) => links.map((link) => [link.textContent, link.getAttribute("href")])),
+         ).toEqual([
+            ["Home", "/"],
+            ["Learn", "/tracks"],
+            ["Practice", "/practice"],
+            ["Progress", "/progress"],
+            ["Account", "/login"],
+         ]);
+         await expect(bar(page).getByRole("link", { name: "Learn" })).toHaveAttribute("aria-current", "page");
          for (const tab of await bar(page).locator("a, button").all()) {
             expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(44);
          }
@@ -27,9 +41,10 @@ test.describe("at 390", () => {
       });
    }
 
-   test("Search opens the palette and Escape returns to the tab", async ({ page }) => {
+   test("carries no Search tab: Search stays in the phone header and opens the palette there", async ({ page }) => {
       await page.goto(canonical(CURRICULUM.id));
-      const search = bar(page).getByRole("button", { name: "Search" });
+      await expect(bar(page).getByRole("button", { name: "Search" })).toHaveCount(0);
+      const search = page.getByRole("banner").getByRole("button", { name: /search/i });
       await search.click();
       await expect(page.getByRole("combobox", { name: "Search the library" })).toBeFocused();
       await page.keyboard.press("Escape");

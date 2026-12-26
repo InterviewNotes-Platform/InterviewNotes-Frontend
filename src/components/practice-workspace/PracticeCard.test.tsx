@@ -354,7 +354,8 @@ describe("choosing a seniority", () => {
       api.script("get_preference", { status: 200, body: { default_seniority: "staff", version: 3 } });
       render(ui());
       await screen.findByRole("button", { name: "Start practice" });
-      expect(await within(card()).findByRole("radio", { name: "Staff" })).toBeChecked();
+      await within(card()).findByRole("radio", { name: "Staff" });
+      await waitFor(() => expect(within(card()).getByRole("radio", { name: "Staff" })).toBeChecked());
    });
 
    it("preselects nothing when the saved default is not a seniority this Problem targets (no mapping is assumed)", async () => {

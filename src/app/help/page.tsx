@@ -99,7 +99,7 @@ export default function HelpPage() {
             </div>
          </PageContainer>
          <Footer />
-         <BottomTabBar current={null} />
+         <BottomTabBar />
       </>
    );
 }

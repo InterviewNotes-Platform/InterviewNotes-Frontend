@@ -44,15 +44,14 @@ const banner = () => screen.getByRole("banner");
 const primary = () => within(banner()).getByRole("navigation", { name: "Primary" });
 
 describe("desktop shell", () => {
-    it("holds the logo, Tracks / Practice / Knowledge / Pricing / FAQ, Premium, account and theme controls in the banner", () => {
+    it("holds the logo, Home / Learn / Practice / Progress, Premium, account and theme controls in the banner", () => {
         render(<Header />);
         expect(within(banner()).getByRole("link", { name: "InterviewNotes" })).toHaveAttribute("href", "/");
         expect(within(primary()).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-            ["Tracks", "/tracks"],
+            ["Home", "/"],
+            ["Learn", "/tracks"],
             ["Practice", "/practice"],
-            ["Knowledge", "/knowledge"],
-            ["Pricing", "/pricing"],
-            ["FAQ", "/#faq"],
+            ["Progress", "/progress"],
         ]);
         expect(within(banner()).getByRole("link", { name: "Premium" })).toHaveAttribute("href", "/pricing");
         expect(within(banner()).getByRole("link", { name: "Sign in" })).toBeInTheDocument();
@@ -139,18 +138,17 @@ describe("Prepare entry", () => {
         expect(screen.queryByRole("link", { name: "Prepare" })).toBeNull();
     });
 
-    it("is listed after Knowledge when the flag is on, and is the current page on /prepare", () => {
+    it("is listed after Practice when the flag is on, and is the current page on /prepare", () => {
         vi.stubEnv("NEXT_PUBLIC_PREP_ENABLED", "true");
         mocks.pathname = "/prepare";
         render(<Header />);
         const links = within(primary()).getAllByRole("link");
         expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-            ["Tracks", "/tracks"],
+            ["Home", "/"],
+            ["Learn", "/tracks"],
             ["Practice", "/practice"],
-            ["Knowledge", "/knowledge"],
             ["Prepare", "/prepare"],
-            ["Pricing", "/pricing"],
-            ["FAQ", "/#faq"],
+            ["Progress", "/progress"],
         ]);
         expect(links.filter((a) => a.hasAttribute("aria-current")).map((a) => a.textContent)).toEqual(["Prepare"]);
     });
@@ -158,14 +156,16 @@ describe("Prepare entry", () => {
 
 describe("active area", () => {
     it.each([
-        ["/tracks", "Tracks"],
-        ["/tracks/example", "Tracks"],
-        ["/lessons/example", "Tracks"],
+        ["/tracks", "Learn"],
+        ["/tracks/example", "Learn"],
+        ["/lessons/example", "Learn"],
         ["/practice", "Practice"],
         ["/practice/example", "Practice"],
-        ["/problems/example", "Tracks"],
-        ["/knowledge", "Knowledge"],
-        ["/knowledge/example", "Knowledge"],
+        ["/problems/example", "Learn"],
+        ["/knowledge", "Learn"],
+        ["/knowledge/example", "Learn"],
+        ["/learn", "Learn"],
+        ["/progress", "Progress"],
     ])("marks only %s's area as the current page", (pathname, label) => {
         mocks.pathname = pathname;
         render(<Header />);
@@ -173,7 +173,14 @@ describe("active area", () => {
         expect(current.map((a) => [a.textContent, a.getAttribute("aria-current")])).toEqual([[label, "page"]]);
     });
 
-    it.each(["/", "/login", "/signup", "/demo", "/not-a-route", "/learn", "/learn/ml-system-design/intro"])("marks nothing on %s", (pathname) => {
+    it("marks Home on the homepage exactly", () => {
+        mocks.pathname = "/";
+        render(<Header />);
+        const current = within(primary()).getAllByRole("link").filter((a) => a.getAttribute("aria-current"));
+        expect(current.map((a) => a.textContent)).toEqual(["Home"]);
+    });
+
+    it.each(["/login", "/signup", "/demo", "/not-a-route", "/pricing"])("marks nothing on %s", (pathname) => {
         mocks.pathname = pathname;
         render(<Header />);
         expect(within(primary()).getAllByRole("link").filter((a) => a.hasAttribute("aria-current"))).toEqual([]);

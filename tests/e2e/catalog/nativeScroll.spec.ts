@@ -52,7 +52,7 @@ test.describe("native scrolling foundation", () => {
       page.on("pageerror", (error) => errors.push(error.message));
       page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
       await page.goto("/knowledge");
-      for (const [name, url] of [["Tracks", /\/tracks$/], ["Pricing", /\/pricing$/], ["Knowledge", /\/knowledge$/]] as const) {
+      for (const [name, url] of [["Learn", /\/tracks$/], ["Practice", /\/practice$/], ["Progress", /\/progress$/]] as const) {
          await header(page).getByRole("link", { name, exact: true }).first().click();
          await expect(page).toHaveURL(url);
          expect(await instances(page)).toBe(0);
@@ -118,8 +118,8 @@ test.describe("wheel scrolling", () => {
 test.describe("navigation and reduced motion", () => {
    test("wheel input followed by a link navigation does not drag the next page down", async ({ page }) => {
       const follow = async () => {
-         await header(page).getByRole("link", { name: "Pricing", exact: true }).first().click();
-         await expect(page).toHaveURL(/\/pricing$/);
+         await header(page).getByRole("link", { name: "Practice", exact: true }).first().click();
+         await expect(page).toHaveURL(/\/practice$/);
          await page.waitForTimeout(300);
          return scrollY(page);
       };

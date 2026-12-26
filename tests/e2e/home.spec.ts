@@ -188,10 +188,13 @@ test.describe("Browse Tracks", () => {
       await expect(page).toHaveURL(/\/tracks$/);
    });
 
-   test("the header's Tracks link opens the /tracks page from another page", async ({ page }) => {
+   test("the header's Learn link opens the /tracks page, and the switch carries Knowledge one step away", async ({ page }) => {
       await page.goto("/knowledge");
-      await page.getByRole("banner").getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Tracks" }).click();
+      await page.getByRole("banner").getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Learn" }).click();
       await expect(page).toHaveURL(/\/tracks$/);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await page.getByRole("main").getByRole("navigation", { name: "Learn" }).getByRole("link", { name: "Knowledge" }).click();
+      await expect(page).toHaveURL(/\/knowledge$/);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
    });
 
@@ -513,6 +516,7 @@ test.describe("when the catalog has no Track", () => {
 
 const html = (page: Page) => page.locator("html");
 const header = (page: Page) => page.getByRole("banner");
+const footer = (page: Page) => page.getByRole("contentinfo");
 /** Distance from the viewport top to the section, less its scroll margin: 0 when the section sits exactly where an anchor should leave it. */
 const offBy = (page: Page, selector: string) =>
    page.locator(selector).evaluate((el) => Math.round(el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).scrollMarginTop)));
@@ -543,8 +547,8 @@ test.describe("native scrolling", () => {
       await expect(html(page)).not.toHaveClass(/lenis/);
       await expect(html(page)).toHaveCSS("scroll-behavior", "auto");
       expect(await instances()).toBe(0);
-      await header(page).getByRole("link", { name: "Knowledge", exact: true }).first().click();
-      await expect(page).toHaveURL(/\/knowledge$/);
+      await header(page).getByRole("link", { name: "Learn", exact: true }).first().click();
+      await expect(page).toHaveURL(/\/tracks$/);
       await expect(html(page)).not.toHaveClass(/lenis/);
       await page.goBack();
       await expect(page).toHaveURL(/\/$/);
@@ -556,7 +560,7 @@ test.describe("native scrolling", () => {
    test("the header's FAQ link lands the section at its scroll margin and keeps #faq in the URL", async ({ page }) => {
       await page.goto("/");
       await expect(html(page)).toHaveCSS("scroll-behavior", "auto");
-      await header(page).getByRole("link", { name: "FAQ", exact: true }).first().click();
+      await footer(page).getByRole("link", { name: "FAQ", exact: true }).first().click();
       await expect(page).toHaveURL(/#faq$/);
       await expect.poll(async () => Math.abs(await offBy(page, "#faq"))).toBeLessThanOrEqual(2);
    });
@@ -568,12 +572,13 @@ test.describe("native scrolling", () => {
    });
 
    test("a link from another route lands on the fragment, and back and forward move through the history", async ({ page }) => {
-      await page.goto("/knowledge");
-      await header(page).getByRole("link", { name: "FAQ", exact: true }).first().click();
+      // /tracks carries the shared footer; /knowledge renders no footer at all (pre-existing structure).
+      await page.goto("/tracks");
+      await footer(page).getByRole("link", { name: "FAQ", exact: true }).first().click();
       await expect(page).toHaveURL(/\/#faq$/);
       await expect(page.locator("#faq")).toBeInViewport();
       await page.goBack();
-      await expect(page).toHaveURL(/\/knowledge$/);
+      await expect(page).toHaveURL(/\/tracks$/);
       await page.goForward();
       await expect(page).toHaveURL(/\/#faq$/);
       await expect(html(page)).not.toHaveClass(/lenis/);
@@ -647,7 +652,7 @@ test.describe("reduced motion", () => {
    test("uses native scrolling, so anchors, keyboard and touch scroll natively and the statistics show their final values at once", async ({ page }) => {
       await page.goto("/");
       await expect(html(page)).not.toHaveClass(/lenis/);
-      await header(page).getByRole("link", { name: "FAQ", exact: true }).first().click();
+      await footer(page).getByRole("link", { name: "FAQ", exact: true }).first().click();
       await expect(page).toHaveURL(/#faq$/);
       await expect.poll(() => offBy(page, "#faq")).toBeLessThanOrEqual(2);
       const shown = await page.locator(".home-count").evaluateAll((els) => els.map((el) => getComputedStyle(el).getPropertyValue("--n")));

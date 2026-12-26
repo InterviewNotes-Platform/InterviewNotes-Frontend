@@ -1008,11 +1008,13 @@ describe("a slow API", () => {
 });
 
 describe("footer", () => {
-    it("sits outside the main landmark and sends Tracks to /tracks, never into /learn", () => {
+    it("sits outside the main landmark and carries the four destinations plus Pricing and FAQ (owner decision 2026-12-26, spec §5.6)", () => {
         renderHome();
         const footer = screen.getByRole("contentinfo");
-        expect(within(footer).getByRole("link", { name: "Tracks" })).toHaveAttribute("href", "/tracks");
-        for (const a of footer.querySelectorAll("a")) expect(a.getAttribute("href")).not.toMatch(/^\/learn/);
+        for (const [name, href] of [["Home", "/"], ["Learn", "/tracks"], ["Practice", "/practice"], ["Progress", "/progress"], ["Pricing", "/pricing"]] as const) {
+            expect(within(footer).getByRole("link", { name }), name).toHaveAttribute("href", href);
+        }
+        expect(within(footer).queryByRole("link", { name: "Tracks" })).toBeNull();
         expect(screen.getByRole("main")).not.toContainElement(footer);
     });
 });

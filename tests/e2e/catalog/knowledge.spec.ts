@@ -218,7 +218,14 @@ test.describe("the explorer in a preview deployment", () => {
       await page.goto("/knowledge");
       await expect(marker(page)).toBeVisible();
       await expect(robots(page)).toHaveAttribute("content", "noindex, nofollow");
-      for (const href of await main(page).locator("a[href]").evaluateAll((links) => links.map((link) => link.getAttribute("href")))) {
+      // Every explorer link stays in /knowledge on this deployment; the one exception is the design check's
+      // Tracks | Knowledge switch (2026-12-27), whose own two links top the page by decision and stay on it too.
+      const scan = await main(page)
+         .locator("a[href]")
+         .evaluateAll((links) => links.map((link) => ({ href: link.getAttribute("href"), inSwitch: link.closest('nav[aria-label="Learn"]') !== null })));
+      expect(scan.filter(({ inSwitch }) => inSwitch).map(({ href }) => href)).toEqual(["/tracks", "/knowledge"]);
+      for (const { href, inSwitch } of scan) {
+         if (inSwitch) continue;
          expect(href, "a link left this deployment").toMatch(/^\/(knowledge|login)/);
       }
    });

@@ -6,6 +6,8 @@ import { PreviewMarker, withPreviewRobots } from "@/app/_catalog/PreviewMarker";
 import { DiscoveryCard } from "@/components/catalog/DiscoveryCard";
 import { PremiumMark } from "@/components/catalog/EntryRow";
 import { CardTopics, KnowledgeCategories, TopicPager, TopicTags } from "@/components/catalog/KnowledgeBrowse";
+import { Footer } from "@/components/layout/Footer";
+import { LearnSwitch } from "@/components/layout/LearnSwitch";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { categoryLabel, explorerHref, parseExplorerQuery, topicsOf } from "@/lib/catalog/knowledge";
 import { linkableEntries } from "@/lib/catalog/routes";
@@ -58,6 +60,7 @@ export default async function KnowledgeExplorerPage({ searchParams }: PageProps)
       <>
          <PreviewMarker />
          <PageContainer as="main" className="py-12 md:py-20">
+            <LearnSwitch current="knowledge" />
             <header className="max-w-2xl">
                <h1 className="m-0 text-title text-balance">Knowledge, ready when you need it.</h1>
                <p className="mt-4 mb-0 text-body text-pretty text-muted-foreground">
@@ -114,6 +117,8 @@ export default async function KnowledgeExplorerPage({ searchParams }: PageProps)
                {result.status === "ok" ? <TopicPager query={query} next={result.data.next_cursor} /> : null}
             </section>
          </PageContainer>
+         {/* §5.6 keeps Pricing and FAQ in the footer — the page must carry one for them to stay reachable. */}
+         <Footer />
       </>
    );
 }

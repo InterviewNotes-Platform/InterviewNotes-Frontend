@@ -1,6 +1,5 @@
 import { prepEnabled } from "@/lib/prep-flag";
 
-export type NavArea = "learn" | "knowledge" | "prepare" | "practice";
 
 /** Where Tracks open: the `/tracks` discovery page (P8-NAV-04).
  *  The header, the mobile menu and every Browse Tracks action share it. */
@@ -12,12 +11,32 @@ export const TRACKS_INDEX_HREF = TRACKS_ENTRY;
 /** The pricing page (P8-NAV-02, P8-NAV-04). */
 export const PRICING_HREF = "/pricing";
 
-/** Pricing is the `/pricing` page; FAQ is a homepage section. Practice is a destination again (spec §5.4, owner direction 2026-12-25),
- *  listed right after Tracks in the original Learn / Practice / Knowledge order (§17). */
+export type NavArea = "home" | "learn" | "knowledge" | "prepare" | "practice" | "progress";
+
+/** Learn is the learning area's one entry (spec §5.6, design check 2026-12-27): it opens the Tracks
+ *  discovery page directly. Knowledge stays one step away through the Tracks | Knowledge switch that
+ *  tops both pages. */
+export const LEARN_HREF = "/tracks";
+
+/** Progress is a real page for everybody (spec §5.6): never a 404, never invented numbers. */
+export const PROGRESS_HREF = "/progress";
+
+/** Knowledge keeps its page and URL one step inside Learn (spec §5.6 rule 2) — it simply no longer
+ *  sits in the primary navigation, so nothing may look it up there. */
+export const KNOWLEDGE_HREF = "/knowledge";
+
+/** The definitive primary navigation (owner decision 2026-12-26, spec §5.6): Home, Learn, Practice,
+ *  Progress in that order, in the header, the mobile menu and the footer. Pricing and FAQ leave the
+ *  main menu and stay in the footer (FOOTER_ONLY_NAV). */
 export const PRIMARY_NAV: readonly { area?: NavArea; label: string; href: string }[] = [
-   { area: "learn", label: "Tracks", href: TRACKS_ENTRY },
+   { area: "home", label: "Home", href: "/" },
+   { area: "learn", label: "Learn", href: LEARN_HREF },
    { area: "practice", label: "Practice", href: "/practice" },
-   { area: "knowledge", label: "Knowledge", href: "/knowledge" },
+   { area: "progress", label: "Progress", href: PROGRESS_HREF },
+];
+
+/** Destinations that left the main menu by the same decision: they stay in the footer. */
+export const FOOTER_ONLY_NAV: readonly { label: string; href: string }[] = [
    { label: "Pricing", href: PRICING_HREF },
    { label: "FAQ", href: "/#faq" },
 ];
@@ -36,7 +55,7 @@ const PREPARE_ENTRY = { area: "prepare", label: "Prepare", href: PREPARE_HREF } 
 /** What the header and the mobile menu list: `PRIMARY_NAV`, plus Prepare after Knowledge when the flag is on. */
 export function primaryNav(enabled: boolean = prepEnabled()): readonly (typeof PRIMARY_NAV)[number][] {
    if (!enabled) return PRIMARY_NAV;
-   const at = PRIMARY_NAV.findIndex(({ area }) => area === "knowledge") + 1;
+   const at = PRIMARY_NAV.findIndex(({ area }) => area === "practice") + 1;
    return [...PRIMARY_NAV.slice(0, at), PREPARE_ENTRY, ...PRIMARY_NAV.slice(at)];
 }
 
@@ -50,16 +69,20 @@ export const PREMIUM_HREF = PRICING_HREF;
 export const PREFETCH_PRIMARY = false;
 
 const AREA_BY_ROOT = new Map<string, NavArea>([
+   ["learn", "learn"],
    ["tracks", "learn"],
    ["lessons", "learn"],
    ["practice", "practice"],
    ["problems", "learn"],
-   ["knowledge", "knowledge"],
+   ["knowledge", "learn"],
+   ["progress", "progress"],
    ["prepare", "prepare"],
 ]);
 
-/** The primary area a pathname belongs to, decided by its first segment alone; null for every other route. */
+/** The primary area a pathname belongs to: the homepage marks Home exactly, everything else is decided
+    by its first segment alone; null for every other route. */
 export function activeArea(pathname: string | null | undefined): NavArea | null {
-   const root = (pathname ?? "").split(/[?#]/, 1)[0].split("/")[1];
-   return AREA_BY_ROOT.get(root) ?? null;
+   const clean = (pathname ?? "").split(/[?#]/, 1)[0];
+   if (clean === "/") return "home";
+   return AREA_BY_ROOT.get(clean.split("/")[1]) ?? null;
 }

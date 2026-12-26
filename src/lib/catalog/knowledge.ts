@@ -1,4 +1,4 @@
-import { PRIMARY_NAV } from "@/lib/primary-navigation";
+import { KNOWLEDGE_HREF } from "@/lib/primary-navigation";
 import type { LinkedMeta } from "./lesson";
 import { linkableEntries } from "./routes";
 import type { CatalogCategory, CatalogMeta, CatalogSection } from "./types";
@@ -70,8 +70,6 @@ export function parseExplorerQuery(raw: Record<string, string | string[] | undef
       cursor: bounded(raw.cursor, MAX_CURSOR_LENGTH),
    };
 }
-
-const KNOWLEDGE_HREF = PRIMARY_NAV.find(({ area }) => area === "knowledge")!.href;
 
 export function explorerHref({ group, tag, cursor }: { group?: KnowledgeGroup | null; tag?: string | null; cursor?: string | null } = {}): string {
    const named: [string, string | null | undefined][] = [["group", group?.id], ["tag", tag], ["cursor", cursor]];
