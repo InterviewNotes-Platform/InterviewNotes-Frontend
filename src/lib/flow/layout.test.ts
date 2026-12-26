@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { computeFlowLayout, mainPathEdgeIds, BOX_WIDTH, BOX_HEIGHT } from "./layout";
+import { lineCrossings, chipOverlaps } from "./audit";
+import { buildFlowDiagramModel } from "./model";
 import type { Scene } from "@/components/learning/sceneTypes";
+
+/** Build the full diagram model for a bare scene through the same assembly the served views use. */
+async function buildModelForScene(scene: Scene) {
+   const model = await buildFlowDiagramModel({ scene, capabilities: {} } as never);
+   if (!model) throw new Error("the deep-slice scene must produce a model");
+   return model;
+}
 
 function sceneOf(nodeCount: number, edges: [string, string, string][], lanes = 3): Scene {
    return {
@@ -208,6 +217,9 @@ describe("computeFlowLayout", () => {
    });
 
    it("keeps no line through a box, no chip overlap and one deterministic result for the compressed scene", async () => {
+      const model = await buildModelForScene(deepSliceScene());
+      expect(lineCrossings(model)).toEqual([]);
+      expect(chipOverlaps(model)).toEqual([]);
       const first = await computeFlowLayout(deepSliceScene());
       const second = await computeFlowLayout(deepSliceScene());
       expect(second.boxes).toEqual(first.boxes);
@@ -224,12 +236,21 @@ describe("computeFlowLayout", () => {
 
    it("keeps exactly the present geometry for a drawing without a tall empty band", async () => {
       // A compact scene compresses nothing: the compression mapping is the identity, so the geometry is
-      // the same as the uncompressed pipeline would produce — pinned by determinism against itself and
-      // by the height matching the content bottom.
+      // the same as the uncompressed pipeline would produce. The positions below are the values the
+      // code before the fix produces, pinned exactly — any drift in either pipeline fails this pin.
       const layout = await computeFlowLayout(sceneOf(6, chain(6)));
       expect(tallestEmptyBand(layout)).toBeLessThanOrEqual(96 + 4);
-      const contentBottom = Math.max(...layout.boxes.map((box) => box.y + box.height));
-      expect(layout.height).toBeLessThanOrEqual(contentBottom + 96 + 4);
+      expect(layout.width).toBe(660);
+      expect(layout.height).toBe(236);
+      expect(layout.rows).toBe(2);
+      expect(layout.boxes).toEqual([
+         { nodeId: "n0", x: 0, y: 0, width: 156, height: 70 },
+         { nodeId: "n1", x: 252, y: 0, width: 156, height: 70 },
+         { nodeId: "n2", x: 504, y: 0, width: 156, height: 70 },
+         { nodeId: "n3", x: 0, y: 166, width: 156, height: 70 },
+         { nodeId: "n4", x: 252, y: 166, width: 156, height: 70 },
+         { nodeId: "n5", x: 504, y: 166, width: 156, height: 70 },
+      ]);
    });
 
    it("gives non-main-path edges no spline points, so they route orthogonally when drawn", async () => {
