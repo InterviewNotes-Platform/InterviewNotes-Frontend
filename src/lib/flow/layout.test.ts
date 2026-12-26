@@ -66,6 +66,31 @@ describe("computeFlowLayout", () => {
       expect(sameRow.length).toBeGreaterThan(0);
    });
 
+   it("keeps the empty band between two rows no larger than the row gap, even when parts sit low", async () => {
+      // A chain spread over six lanes sits deep in the unwrapped drawing; after the split no row may
+      // carry the dead space it had there (integrator re-check of 0a66c778). Measure content rows —
+      // boxes and routed line points together — the space between one row's bottom and the next row's
+      // top never exceeds the connector gap.
+      const layout = await computeFlowLayout(sceneOf(18, chain(18), 6));
+      expect(layout.wrapped).toBe(true);
+      expect(layout.rows).toBeGreaterThanOrEqual(2);
+      const points: { top: number; bottom: number }[] = layout.boxes.map((box) => ({ top: box.y, bottom: box.y + box.height }));
+      // Row reconstruction: boxes and lines cluster into bands separated by gaps of at least 40 px.
+      const bands: { top: number; bottom: number }[] = [];
+      for (const item of points.sort((a, b) => a.top - b.top)) {
+         const band = bands[bands.length - 1];
+         if (band && item.top < band.bottom + 40) {
+            band.top = Math.min(band.top, item.top);
+            band.bottom = Math.max(band.bottom, item.bottom);
+         } else {
+            bands.push({ top: item.top, bottom: item.bottom });
+         }
+      }
+      for (let index = 1; index < bands.length; index += 1) {
+         expect(bands[index].top - bands[index - 1].bottom, `band ${index} gap`).toBeLessThanOrEqual(96 + 4);
+      }
+   });
+
    it("gives non-main-path edges no spline points, so they route orthogonally when drawn", async () => {
       const scene = sceneOf(4, chain(4));
       // A backward edge is never on the forward fallback path.

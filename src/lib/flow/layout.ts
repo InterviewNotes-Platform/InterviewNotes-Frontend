@@ -159,33 +159,66 @@ function splitRows(result: Awaited<ReturnType<typeof lay>>, scene: Scene, rowCou
       return rowCount - 1;
    };
    const rowAssignments = result.children.map((child) => rowOf(child.x + BOX_WIDTH / 2));
-   const rowHeights: number[] = Array.from({ length: rowCount }, () => 0);
-   result.children.forEach((child, index) => {
-      rowHeights[rowAssignments[index]] = Math.max(rowHeights[rowAssignments[index]], child.y + heightOf(child.id));
+   const childRow = new Map(result.children.map((child, index) => [child.id, rowAssignments[index]]));
+   // Split the edges first in raw row-local coordinates (x relative to the split boundary, y unchanged):
+   // cross-row connectors fall to the orthogonal router, same-row lines keep their exact splines.
+   const rawEdges = result.edges.map((edge) => {
+      const section = edge.sections?.[0];
+      if (!section) return { id: edge.id, sections: edge.sections, row: -1 };
+      const sceneEdge = scene.edges.find((candidate) => candidate.edge_id === edge.id);
+      const sourceRow = sceneEdge ? childRow.get(sceneEdge.source) ?? 0 : 0;
+      const targetRow = sceneEdge ? childRow.get(sceneEdge.target) ?? 0 : 0;
+      if (sourceRow !== targetRow) return { id: edge.id, crossRow: true, row: -1 };
+      const xShift = boundaries[sourceRow];
+      const translate = (point: LayoutPoint) => ({ x: point.x - xShift, y: point.y });
+      return {
+         id: edge.id,
+         row: sourceRow,
+         sections: [{ startPoint: translate(section.startPoint), endPoint: translate(section.endPoint), bendPoints: (section.bendPoints ?? []).map(translate) }],
+      };
    });
+   // Normalize every row over its boxes AND its kept lines (integrator re-check of 0a66c778): a row whose
+   // boxes sat low in the unwrapped drawing otherwise keeps the empty space above them — the document
+   // assistant carried a 314 px band — and later rows drift right of the first. The row's height comes
+   // from the same range, because a line may run above or below the boxes.
+   const rowMinX: number[] = Array.from({ length: rowCount }, () => Infinity);
+   const rowMinY: number[] = Array.from({ length: rowCount }, () => Infinity);
+   const rowMaxY: number[] = Array.from({ length: rowCount }, () => 0);
+   result.children.forEach((child, index) => {
+      const row = rowAssignments[index];
+      rowMinX[row] = Math.min(rowMinX[row], child.x - boundaries[row]);
+      rowMinY[row] = Math.min(rowMinY[row], child.y);
+      rowMaxY[row] = Math.max(rowMaxY[row], child.y + heightOf(child.id));
+   });
+   for (const edge of rawEdges) {
+      const section = edge.sections?.[0];
+      if (!section || edge.row < 0) continue;
+      const points = [section.startPoint, ...(section.bendPoints ?? []), section.endPoint];
+      for (const point of points) {
+         rowMinX[edge.row] = Math.min(rowMinX[edge.row], point.x);
+         rowMinY[edge.row] = Math.min(rowMinY[edge.row], point.y);
+         rowMaxY[edge.row] = Math.max(rowMaxY[edge.row], point.y);
+      }
+   }
    const rowOffsets: number[] = [];
    let cursor = 0;
    for (let index = 0; index < rowCount; index += 1) {
       rowOffsets.push(cursor);
-      cursor += rowHeights[index] + ROW_GAP;
+      cursor += rowMaxY[index] - rowMinY[index] + ROW_GAP;
    }
+   const shiftX = rowMinX.map((value) => (Number.isFinite(value) ? value : 0));
+   const shiftY = rowMinY.map((value) => (Number.isFinite(value) ? value : 0));
    const children = result.children.map((child, index) => {
       const row = rowAssignments[index];
-      return { id: child.id, x: child.x - boundaries[row], y: child.y + rowOffsets[row] };
+      return { id: child.id, x: child.x - boundaries[row] - shiftX[row], y: child.y - shiftY[row] + rowOffsets[row] };
    });
    const width = Math.max(...children.map((child) => child.x + BOX_WIDTH));
    const height = cursor - ROW_GAP;
-   const childRow = new Map(result.children.map((child, index) => [child.id, rowAssignments[index]]));
-   const edges = result.edges.map((edge) => {
+   const edges = rawEdges.map((edge) => {
       const section = edge.sections?.[0];
-      if (!section) return { id: edge.id, sections: edge.sections };
-      const sceneEdge = scene.edges.find((candidate) => candidate.edge_id === edge.id);
-      const sourceRow = sceneEdge ? childRow.get(sceneEdge.source) ?? 0 : 0;
-      const targetRow = sceneEdge ? childRow.get(sceneEdge.target) ?? 0 : 0;
-      if (sourceRow !== targetRow) return { id: edge.id, crossRow: true };
-      const xShift = boundaries[sourceRow];
-      const yShift = rowOffsets[sourceRow];
-      const translate = (point: LayoutPoint) => ({ x: point.x - xShift, y: point.y + yShift });
+      if (!section || edge.row < 0) return { id: edge.id, sections: edge.sections, crossRow: edge.crossRow };
+      const row = edge.row;
+      const translate = (point: LayoutPoint) => ({ x: point.x - shiftX[row], y: point.y - shiftY[row] + rowOffsets[row] });
       return {
          id: edge.id,
          sections: [{ startPoint: translate(section.startPoint), endPoint: translate(section.endPoint), bendPoints: (section.bendPoints ?? []).map(translate) }],
