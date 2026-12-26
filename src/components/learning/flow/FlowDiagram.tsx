@@ -29,6 +29,11 @@ type View =
 const BOX_TEXT_SIZE = 13.5;
 const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
+// The practice-card step-aside (design answer 8088605922): which broad frames are on screen right now,
+// keyed by element, so several diagrams on one page share one grid state correctly. Module-level because
+// the state belongs to the viewport, not to any one instance.
+const broadOnScreen = new WeakMap<Element, boolean>();
+
 function edgePathD(edge: FlowEdgeModel): string {
    return edge.cornerRadius > 0 ? orthogonalPath(edge.points, edge.cornerRadius) : splinePath(edge.points);
 }
@@ -690,6 +695,73 @@ export function FlowDiagram({
       }
       return { sentence: `${litState.lit.size} of ${model.nodeCount} parts in this step`, ids: [...litState.lit] };
    })();
+   // The practice card steps aside while a broad frame is on screen. The frame is "broad" when its
+   // full-size width + 46 px does not fit the 46 rem reading column — known here, server-computed, so the
+   // first paint already carries the attribute and nothing changes size after loading (integrator point 1
+   // of 8088644959). The CSS does the hiding: the card starts hidden whenever a broad frame exists (no
+   // overlap before this observer runs, point 3), and this effect only ever reveals it — when every broad
+   // frame has left the viewport, while full screen is open, or while focus is inside the card.
+   const broad = model.width + 46 > 736;
+   useEffect(() => {
+      if (!broad) return;
+      const root = rootRef.current;
+      const grid = root?.closest("[data-practice-grid]");
+      const rail = grid?.querySelector("[data-practice-rail]") as HTMLElement | null | undefined;
+      if (!root || !grid || !rail) return;
+      let fsActive = false;
+      let focusInside = false;
+      let inertTimer = 0;
+      const anyBroadOnScreen = () =>
+         Array.from(grid.querySelectorAll("[data-flow-broad]")).some((el) => broadOnScreen.get(el) === true);
+      const update = () => {
+         const show = !anyBroadOnScreen() || fsActive || focusInside;
+         window.clearTimeout(inertTimer);
+         if (show) {
+            grid.setAttribute("data-flow-card-visible", "");
+            rail.inert = false;
+         } else {
+            grid.removeAttribute("data-flow-card-visible");
+            // Inert follows the fade (150 ms, instant under reduced motion): focus can still enter while
+            // the card fades, and then the card comes back at once instead of hiding (integrator point 4).
+            const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            inertTimer = window.setTimeout(() => {
+               if (!rail.contains(document.activeElement)) rail.inert = true;
+            }, reduce ? 0 : 150) as never as number;
+         }
+      };
+      const observer = new IntersectionObserver((entries) => {
+         for (const entry of entries) broadOnScreen.set(entry.target, entry.isIntersecting);
+         update();
+      });
+      observer.observe(root);
+      const onFs = () => {
+         fsActive = Boolean(document.fullscreenElement);
+         update();
+      };
+      const onFocusIn = () => {
+         focusInside = true;
+         update();
+      };
+      const onFocusOut = (event: FocusEvent) => {
+         focusInside = rail.contains(event.relatedTarget as Node | null);
+         update();
+      };
+      document.addEventListener("fullscreenchange", onFs);
+      rail.addEventListener("focusin", onFocusIn);
+      rail.addEventListener("focusout", onFocusOut);
+      return () => {
+         observer.disconnect();
+         document.removeEventListener("fullscreenchange", onFs);
+         rail.removeEventListener("focusin", onFocusIn);
+         rail.removeEventListener("focusout", onFocusOut);
+         window.clearTimeout(inertTimer);
+         broadOnScreen.delete(root);
+         // Recompute rather than force-show: another broad frame may still be on screen. And when the
+         // reader changes the page the whole grid unmounts with this effect, so nothing survives (point 4).
+         if (grid.isConnected) update();
+      };
+   }, [broad]);
+
    const litPartsList = (
       <div data-flow-narrow="">
          <p className="text-body-sm text-muted-foreground">{narrowEntries.sentence}</p>
@@ -710,6 +782,7 @@ export function FlowDiagram({
          id={anchorId}
          tabIndex={-1}
          data-flow-root=""
+         data-flow-broad={broad ? "" : undefined}
          onKeyDown={onKeyDown}
          style={{ outline: "none" }}
       >

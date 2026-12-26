@@ -1199,6 +1199,41 @@ main {
    transform: translateX(-50%);
 }
 
+/* The practice card steps aside for a broad diagram (owner answer 8088605922, "Card steps aside"): while
+   the frame is on screen the card fades out over 150 ms and leaves the tree; it returns the moment the
+   frame leaves the viewport, while focus is inside it, or while full screen is open. The hidden state is
+   the default whenever a broad frame exists — a direct link that opens at the diagram never overlaps the
+   card before the observer runs — and JavaScript only ever reveals it. Where the card already sits under
+   the title (the collapse band) nothing hides. Without JavaScript the reserve is kept instead, so the
+   card and the diagram never overlap (integrator points 2 and 3 of 8088644959). */
+@media (min-width: 1024px) and (scripting: enabled) {
+   [data-practice-grid] [data-flow-root][data-flow-broad] { --flow-reserve: 0px; }
+   [data-practice-grid] > [data-practice-rail] {
+      transition: opacity 150ms ease;
+   }
+   [data-practice-grid]:has([data-flow-broad]):not([data-flow-card-visible]) > [data-practice-rail]:not(:focus-within) {
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 150ms ease, visibility 0s linear 150ms;
+   }
+}
+@media (min-width: 1024px) and (scripting: enabled) and (prefers-reduced-motion: reduce) {
+   [data-practice-grid] > [data-practice-rail],
+   [data-practice-grid]:has([data-flow-broad]):not([data-flow-card-visible]) > [data-practice-rail]:not(:focus-within) {
+      transition: none;
+   }
+}
+/* The collapse band exception: from 1024 to 1279 px with the sidebar open the card already sits under the
+   title — nothing is beside the diagram, so nothing hides (case 3 of the design answer). The conditions
+   mirror the collapse rule exactly. */
+@media (min-width: 1024px) and (max-width: 1279.98px) and (scripting: enabled) {
+   [data-reader][data-reader-sidebar-state="open"] [data-practice-grid]:has([data-flow-broad]):not([data-flow-card-visible]) > [data-practice-rail],
+   html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] [data-practice-grid]:has([data-flow-broad]):not([data-flow-card-visible]) > [data-practice-rail] {
+      opacity: 1;
+      visibility: visible;
+   }
+}
+
 /* Full screen on a touch phone whose rotation was refused (design text 8088591667): the dialog's content
    box takes the window's height as its width and the width as its height, rotated a quarter turn clockwise
    around the centre — the drawing reads sideways while the phone stays upright. The rotation drops out in

@@ -1,4 +1,4 @@
-import { canonical, expect, item, test } from "./harness";
+import { canonical, expect, item, READER_ORIGIN, sessionCookie, test } from "./harness";
 
 /**
  * The flow diagram (RD-1 §6b) in the reader, driven by the synthetic fixture payload of
@@ -166,11 +166,17 @@ for (const width of [1440, 1280, 1024, 390] as const) {
             }
          }
       }
+      // The step-aside settles first: the observer and the 150 ms fade are asynchronous, and a broad
+      // frame legitimately shares the card's space only once the card is hidden.
+      await page.waitForTimeout(450);
       // The practice card never overlaps the diagram — two-dimensional intersection, since the card
       // legitimately stacks above or below the frame at narrower widths.
       const card = page.locator("[data-practice-card]");
       if (await card.count()) {
-         const cardBox = await card.first().boundingBox();
+         // Overlap is measured only while the card is visible: a broad frame legitimately takes the
+         // card's space because the card steps aside — hidden — exactly then (owner answer 8088605922).
+         const cardVisible = await card.first().isVisible();
+         const cardBox = cardVisible ? await card.first().boundingBox() : null;
          const frameBox = await frame.boundingBox();
          if (cardBox && frameBox) {
             const xOverlap = Math.min(frameBox.x + frameBox.width, cardBox.x + cardBox.width) - Math.max(frameBox.x, cardBox.x);
@@ -184,7 +190,9 @@ for (const width of [1440, 1280, 1024, 390] as const) {
 }
 
 test("the frame scrolls itself — never the page — so a step's lit parts become visible", async ({ page }) => {
-   await page.setViewportSize({ width: 1440, height: 900 });
+   // At 1024: since the broad escape the frame legitimately takes the whole area, and at 1440 that is
+   // wide enough that nothing overflows — the scroll invariant is pinned where overflow still exists.
+   await page.setViewportSize({ width: 1024, height: 900 });
    await page.goto("/problems/catalog-e2e-flowscale");
    const frame = page.locator("[data-flow-frame]");
    await frame.scrollIntoViewIfNeeded();
@@ -345,6 +353,71 @@ test.describe("full screen on a touch phone", () => {
       await page.waitForTimeout(300);
       const clean = await page.evaluate(() => document.fullscreenElement === null);
       expect(clean, "no browser full screen left behind after leaving the page").toBe(true);
+   });
+
+   test("Back closes the dialog and never the page; Close leaves no extra history entry", async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      // A preceding page, so the no-extra-entry half has somewhere to go back to.
+      await page.goto("/practice");
+      await page.goto(route);
+      await page.getByRole("button", { name: "Full screen" }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      await page.goBack();
+      await expect(dialog, "Back closes the dialog").toHaveCount(0);
+      expect(page.url(), "Back never leaves the page").toContain(route);
+      // And the other way round: Close removes the pushed entry, so Back then leaves the page entirely.
+      await page.getByRole("button", { name: "Full screen" }).click();
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole("button", { name: "Close" }).click();
+      await expect(dialog).toHaveCount(0);
+      await page.goBack();
+      expect(page.url(), "Close leaves no dead entry behind").toContain("/practice");
+   });
+
+   test("client navigation with the dialog open ends full screen and the lock cleanly", async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(route);
+      await page.getByRole("button", { name: "Full screen" }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      // The page behind the dialog is inert by design; the test navigates the way client navigation
+      // really reaches the island — a link activation — with the inertness lifted by the harness,
+      // because no real input can pass it. What is pinned is the island's unmount clean-up.
+      await page.evaluate(() => {
+         document.querySelectorAll("[inert]").forEach((el) => el.removeAttribute("inert"));
+      });
+      await page.evaluate(() => {
+         const link = document.querySelector<HTMLAnchorElement>('header a[href="/"]');
+         if (!link) throw new Error("no home link in the header");
+         link.click();
+      });
+      await page.waitForURL((url) => !url.pathname.startsWith("/problems/"), { timeout: 10000 });
+      await page.waitForTimeout(300);
+      const clean = await page.evaluate(() => document.fullscreenElement === null);
+      expect(clean, "no browser full screen left after client navigation").toBe(true);
+   });
+
+   test("leaving browser full screen with the system gesture ends the rotation cleanly", async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(route);
+      await page.getByRole("button", { name: "Full screen" }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      // Headless Chromium grants the lock, so the mode is real: no sideways layout while full screen lasts.
+      await expect(async () => {
+         const fs = await page.evaluate(() => document.fullscreenElement !== null);
+         expect(fs, "browser full screen entered").toBe(true);
+      }).toPass({ timeout: 5000 });
+      expect(await dialog.getAttribute("data-flow-sideways"), "no sideways layout while the lock holds").toBeNull();
+      // The system gesture leaves browser full screen without any control of ours: the rotation must
+      // end clean — the dialog stays usable in the sideways layout, nothing half-rotated behind it.
+      await page.evaluate(() => document.exitFullscreen());
+      await expect(async () => {
+         expect(await dialog.getAttribute("data-flow-sideways"), "sideways layout once the gesture ends full screen").not.toBeNull();
+      }).toPass({ timeout: 5000 });
+      await dialog.getByRole("button", { name: "Close" }).click();
+      await expect(dialog).toHaveCount(0);
    });
 
    test("a phone that rotates to landscape while the dialog is open drops the sideways layout at once", async ({ page }) => {
@@ -700,4 +773,101 @@ test("the §6c extras hold under reduced motion", async ({ page }) => {
    await extras.getByRole("button", { name: "How it works" }).click();
    await expect(page.locator("[data-flow-pulse]").first()).toBeHidden();
 });
+});
+
+
+test.describe("the practice card steps aside for a broad diagram", () => {
+   const broadRoute = "/problems/catalog-e2e-flowscale";
+   const smallRoute = route;
+
+   test("the broad scene carries the server-decided attribute and the small one does not", async ({ page }) => {
+      await page.goto(broadRoute);
+      await expect(page.locator("[data-flow-root][data-flow-broad]").first()).toHaveCount(1);
+      await page.goto(smallRoute);
+      await expect(page.locator("[data-flow-root][data-flow-broad]")).toHaveCount(0);
+   });
+
+   for (const width of [1440, 1280, 1024] as const) {
+      test(`at ${width} the card hides only while the frame is on screen and returns afterwards`, async ({ page }) => {
+         await page.setViewportSize({ width, height: 900 });
+         await page.goto(broadRoute);
+         const card = page.locator("[data-practice-card]").first();
+         const frame = page.locator("[data-flow-frame]").first();
+         await expect(frame).toHaveCount(1);
+         // Scrolled to the diagram: the frame intersects the viewport and the card is hidden.
+         await frame.scrollIntoViewIfNeeded();
+         await page.waitForTimeout(400);
+         await expect(card, "card hidden while the frame is on screen").toBeHidden();
+         // Scrolled well past the diagram: the card returns.
+         await page.evaluate(() => window.scrollBy(0, 1400));
+         await page.waitForTimeout(400);
+         await expect(card, "card returns after scrolling past").toBeVisible();
+         // Scrolled back up above the diagram: still visible.
+         await page.evaluate(() => window.scrollTo(0, 0));
+         await page.waitForTimeout(400);
+         await expect(card, "card visible before the diagram").toBeVisible();
+      });
+   }
+
+   test("at 1024 with the sidebar open the card sits under the title and nothing hides it", async ({ page }) => {
+      await page.setViewportSize({ width: 1024, height: 900 });
+      await page.goto(broadRoute);
+      const expander = page.getByRole("button", { name: /Expand Track sidebar/ });
+      if (await expander.count()) await expander.first().click();
+      const frame = page.locator("[data-flow-frame]").first();
+      await frame.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(400);
+      await expect(page.locator("[data-practice-card]").first(), "the collapse band never hides the card").toBeVisible();
+   });
+
+   test("focus inside the card keeps it visible while the frame is on screen", async ({ page, context }) => {
+      await context.addCookies([sessionCookie("entitled", READER_ORIGIN)]);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(broadRoute);
+      const card = page.locator("[data-practice-card]").first();
+      const frame = page.locator("[data-flow-frame]").first();
+      // Focus is already inside the card before the frame scrolls into view — then the card must never
+      // hide, however long the frame stays on screen (the design's hard rule).
+      // This fixture problem is not practice-capable, so its card carries no controls — the pin focuses
+      // the card itself. The rule is indifferent to which element inside holds the focus.
+      const focused = await card.evaluate((el) => {
+         (el as HTMLElement).setAttribute("tabindex", "-1");
+         (el as HTMLElement).focus();
+         return el.contains(document.activeElement);
+      });
+      expect(focused, "the pin's focus is really inside the card").toBe(true);
+      await frame.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(500);
+      await expect(card, "focus inside keeps the card visible").toBeVisible();
+   });
+
+   test("a small scene that fits leaves the card visible throughout", async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(smallRoute);
+      const frame = page.locator("[data-flow-frame]").first();
+      await frame.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(400);
+      await expect(page.locator("[data-practice-card]").first(), "the card never hides for a fitting scene").toBeVisible();
+   });
+
+   test("a direct link that opens at the diagram never overlaps the card", async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      // The section anchor opens the page with the diagram already on screen — before any observer
+      // runs, the card must not sit over the frame. The CSS makes the hidden state the default.
+      await page.goto(`${broadRoute}#high-level-design`);
+      await page.waitForTimeout(100);
+      const overlap = await page.evaluate(() => {
+         const frame = document.querySelector("[data-flow-frame]");
+         const card = document.querySelector("[data-practice-card]");
+         if (!frame || !card) return 0;
+         const f = frame.getBoundingClientRect();
+         const c = card.getBoundingClientRect();
+         const visible = c.width > 0 && getComputedStyle(card).visibility !== "hidden" && Number(getComputedStyle(card).opacity) > 0.05;
+         if (!visible) return 0;
+         const x = Math.min(f.right, c.right) - Math.max(f.left, c.left);
+         const y = Math.min(f.bottom, c.bottom) - Math.max(f.top, c.top);
+         return Math.max(0, x) * Math.max(0, y);
+      });
+      expect(overlap, "no overlap even before the observer runs").toBeLessThanOrEqual(1);
+   });
 });
