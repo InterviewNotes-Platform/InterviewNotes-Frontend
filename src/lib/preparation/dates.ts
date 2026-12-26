@@ -15,3 +15,13 @@ export function todayInTimezone(timezone: string | null | undefined, now: Date =
    }
    return now.toISOString().slice(0, 10);
 }
+
+/**
+ * The `YYYY-MM-DD` of an ISO instant in the answer's own timezone — the one calendar for both the
+ * comparison and the shown date (integrator review 8106291295): a revision due `2026-12-27T20:00:00Z`
+ * is December 28 for a learner in Asia/Kolkata, and the list must say so. Null or unparseable timezone
+ * falls back to the UTC date, exactly as `todayInTimezone` does.
+ */
+export function dateInTimezone(iso: string, timezone: string | null | undefined): string {
+   return todayInTimezone(timezone, new Date(iso));
+}

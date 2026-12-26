@@ -8,7 +8,7 @@ import type { PreparationRepository } from "@/lib/preparation/repository";
 import { preparationRepository } from "@/lib/preparation/client";
 import { PreparationUnavailable } from "./PreparationUnavailable";
 import type { PrepMistake, RevisionScheduleList } from "@/lib/preparation/types";
-import { todayInTimezone } from "@/lib/preparation/dates";
+import { dateInTimezone, todayInTimezone } from "@/lib/preparation/dates";
 import { usePaginatedRead, usePreparationRead, useSignin, ListFooter, SectionFailed, SignInState } from "./reads";
 
 /**
@@ -33,12 +33,13 @@ function useRetry(): [number, () => void] {
    return [attempt, () => setAttempt((value) => value + 1)];
 }
 
-function dueText(iso: string | null): string {
+function dueText(iso: string | null, timezone: string | null): string {
    if (!iso) return "No revision scheduled";
-   return `Next revision ${iso.slice(0, 10)}`;
+   // The shown date is the due instant in the learner's own calendar, never the UTC date of it (integrator review 8106291295).
+   return `Next revision ${dateInTimezone(iso, timezone)}`;
 }
 
-function MistakeRow({ mistake }: { mistake: PrepMistake }) {
+function MistakeRow({ mistake, timezone }: { mistake: PrepMistake; timezone: string | null }) {
    const href = mistake.resource ? preparationResourceHref(mistake.resource) : null;
    return (
       <li className="border-t border-border py-4 first:border-t-0 first:pt-0">
@@ -48,7 +49,7 @@ function MistakeRow({ mistake }: { mistake: PrepMistake }) {
          </div>
          {mistake.detail ? <p className="mt-1.5 mb-0 text-sm text-pretty text-muted-foreground line-clamp-2">{mistake.detail}</p> : null}
          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-supporting text-muted-foreground">
-            {mistake.status === "active" ? <span>{dueText(mistake.next_revision_due_at)}</span> : <span>Resolved</span>}
+            {mistake.status === "active" ? <span>{dueText(mistake.next_revision_due_at, timezone)}</span> : <span>Resolved</span>}
             {mistake.topic_keys.length > 0 ? <span>Topics: {mistake.topic_keys.join(", ")}</span> : null}
             {href ? (
                <Link href={href} prefetch={false} className="underline-offset-4 hover:underline">
@@ -65,11 +66,13 @@ function MistakeSection({
    status,
    emptyText,
    repository,
+   timezone,
 }: {
    title: string;
    status: "active" | "resolved";
    emptyText: string;
    repository: PreparationRepository;
+   timezone: string | null;
 }) {
    const [attempt, retry] = useRetry();
    const [state, showMore] = usePaginatedRead(repository, (repo, offset) => repo.listMistakes({ status, offset }), attempt);
@@ -92,7 +95,7 @@ function MistakeSection({
                ) : (
                   <ul className="mt-4 list-none p-0">
                      {state.items.map((mistake) => (
-                        <MistakeRow key={mistake.id} mistake={mistake} />
+                        <MistakeRow key={mistake.id} mistake={mistake} timezone={timezone} />
                      ))}
                   </ul>
                )}
@@ -125,7 +128,7 @@ function ScheduleList({ schedule, timezone }: { schedule: RevisionScheduleList; 
                <li key={`${entry.mistake_id}-${entry.due_at}`} className="flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
                   <span className="text-foreground">{entry.title}</span>
                   <span className="text-supporting text-muted-foreground">
-                     {entry.due_at.slice(0, 10) < today ? "Overdue · " : ""}due {entry.due_at.slice(0, 10)}
+                     {dateInTimezone(entry.due_at, timezone) < today ? "Overdue · " : ""}due {dateInTimezone(entry.due_at, timezone)}
                   </span>
                </li>
             ))}
@@ -167,8 +170,8 @@ export function MistakeNotebook({ repository: injected }: { repository?: Prepara
       <Shell>
          <ScheduleSection repository={repository} timezone={timezone} />
          {/* Until the write slice exists there is no way to record one here: the empty state says what is (integrator review 8104847773 point 7). */}
-         <MistakeSection title="Active" status="active" emptyText="No mistakes recorded." repository={repository} />
-         <MistakeSection title="Resolved" status="resolved" emptyText="Nothing resolved yet — resolved mistakes stay here as exportable history." repository={repository} />
+         <MistakeSection title="Active" status="active" emptyText="No mistakes recorded." repository={repository} timezone={timezone} />
+         <MistakeSection title="Resolved" status="resolved" emptyText="Nothing resolved yet — resolved mistakes stay here as exportable history." repository={repository} timezone={timezone} />
       </Shell>
    );
 }

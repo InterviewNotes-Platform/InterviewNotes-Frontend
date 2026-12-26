@@ -197,7 +197,7 @@ function PlanSection({ repository }: { repository: PreparationRepository }) {
             </p>
          ) : null}
          {state.kind === "failed" ? <SectionFailed label="Today's plan" onRetry={retry} /> : null}
-         {state.kind === "unauthenticated" ? <SignInState path="/progress" holds="Your plan is part of your preparation." /> : null}
+         {/* One sign-in box for the page is enough (integrator review 8106291295): the reads share one token, so Today carries it for all. */}
          {state.kind === "ready" ? <PlanEntries plan={state.value} /> : null}
       </section>
    );
@@ -244,7 +244,6 @@ function EvidenceSection({ repository }: { repository: PreparationRepository }) 
             </p>
          ) : null}
          {state.kind === "failed" ? <SectionFailed label="Your progress" onRetry={retry} /> : null}
-         {state.kind === "unauthenticated" ? <SignInState path="/progress" holds="Your progress is part of your preparation." /> : null}
          {state.kind === "ready" ? <EvidenceBody progress={state.value} /> : null}
       </section>
    );
@@ -335,7 +334,6 @@ function NextSection({ repository }: { repository: PreparationRepository }) {
             </p>
          ) : null}
          {state.kind === "failed" ? <SectionFailed label="Your next Problems" onRetry={retry} /> : null}
-         {state.kind === "unauthenticated" ? <SignInState path="/progress" holds="Your next Problems are part of your preparation." /> : null}
          {state.kind === "ready" ? <NextItems next={state.value} /> : null}
       </section>
    );
@@ -371,7 +369,6 @@ function RecentSection({ repository }: { repository: PreparationRepository }) {
             </p>
          ) : null}
          {state.kind === "failed" ? <SectionFailed label="Your recently viewed" onRetry={retry} /> : null}
-         {state.kind === "unauthenticated" ? <SignInState path="/progress" holds="Your recently viewed items are part of your preparation." /> : null}
          {state.kind === "ready" ? <RecentItems recent={state.value} /> : null}
       </section>
    );
@@ -379,7 +376,7 @@ function RecentSection({ repository }: { repository: PreparationRepository }) {
 
 function RecentItems({ recent }: { recent: RecentResourceList }) {
    if (recent.items.length === 0) {
-      return <p className="mt-4 text-body text-muted-foreground">Nothing viewed yet. Lessons, Problems and Knowledge you open appear here.</p>;
+      return <p className="mt-4 text-body text-muted-foreground">Nothing viewed yet.</p>;
    }
    return (
       <ul className="m-0 mt-4 flex list-none flex-col gap-3 p-0">
