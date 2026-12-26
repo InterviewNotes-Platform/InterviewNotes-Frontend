@@ -1,5 +1,3 @@
-import { prepEnabled } from "@/lib/prep-flag";
-
 
 /** Where Tracks open: the `/tracks` discovery page (P8-NAV-04).
  *  The header, the mobile menu and every Browse Tracks action share it. */
@@ -50,13 +48,11 @@ export const PREPARE_NEW_HREF = "/prepare/new";
 /** The answer editor lives under this path (P7-T19). */
 export const PREPARE_ANSWERS_HREF = "/prepare/answers";
 
-const PREPARE_ENTRY = { area: "prepare", label: "Prepare", href: PREPARE_HREF } as const;
-
-/** What the header and the mobile menu list: `PRIMARY_NAV`, plus Prepare after Knowledge when the flag is on. */
-export function primaryNav(enabled: boolean = prepEnabled()): readonly (typeof PRIMARY_NAV)[number][] {
-   if (!enabled) return PRIMARY_NAV;
-   const at = PRIMARY_NAV.findIndex(({ area }) => area === "practice") + 1;
-   return [...PRIMARY_NAV.slice(0, at), PREPARE_ENTRY, ...PRIMARY_NAV.slice(at)];
+/** What the header and the mobile menu list: exactly `PRIMARY_NAV`. Prepare is never a header item — it is
+    reached from inside Practice (integrator correction, design check 2026-12-27). The function stays as the
+    one reading point so a future entry is added in one place. */
+export function primaryNav(): readonly (typeof PRIMARY_NAV)[number][] {
+   return PRIMARY_NAV;
 }
 
 /** The Practice discovery home: the problem index the navigation's Practice entry opens (spec §5.4). */

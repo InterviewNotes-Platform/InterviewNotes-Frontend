@@ -87,6 +87,20 @@ describe("/practice populated", () => {
       expect(knowledge).toHaveAttribute("data-prefetch", "false");
    });
 
+   it("carries the way into the Prepare workspace only while the flag is on: Prepare is reached from inside Practice, never the header (design check 2026-12-27)", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PREP_ENABLED", "true");
+      await view();
+      const entry = main().getByRole("link", { name: "Prepare workspace" });
+      expect(entry).toHaveAttribute("href", "/prepare");
+      expect(entry).toHaveAttribute("data-prefetch", "false");
+      vi.unstubAllEnvs();
+   });
+
+   it("offers no Prepare entry while the flag is off", async () => {
+      await view();
+      expect(main().queryByRole("link", { name: "Prepare workspace" })).toBeNull();
+   });
+
    it("lists Problems in the API's order, which it never reorders", async () => {
       listCatalogItems.mockImplementation(async () => page([PROBLEMS[2], PROBLEMS[0], PROBLEMS[1]]));
       await view();

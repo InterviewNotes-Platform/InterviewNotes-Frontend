@@ -13,10 +13,10 @@ import { loadProblemIndex, loadProblems } from "@/lib/catalog/problems";
 import { problemTopics } from "@/lib/catalog/practice";
 import { PracticeSearch } from "@/components/practice/PracticeSearch";
 import { CardPracticeEntry, PracticeCardsProvider } from "@/components/practice/CardPracticeEntry";
-import { prepApiUrl } from "@/lib/prep-flag";
+import { prepApiUrl, prepEnabled } from "@/lib/prep-flag";
 import { Footer } from "@/components/layout/Footer";
 import { linkableEntries } from "@/lib/catalog/routes";
-import { KNOWLEDGE_HREF, TRACKS_INDEX_HREF } from "@/lib/primary-navigation";
+import { KNOWLEDGE_HREF, PREPARE_HREF, TRACKS_INDEX_HREF } from "@/lib/primary-navigation";
 import { publicPageMetadata } from "@/lib/seo";
 
 // The Problem list comes from the catalog at request time and is never built or cached statically.
@@ -99,6 +99,15 @@ export default async function PracticePage({ searchParams }: PageProps) {
                      </Link>
                      . Problems point back to both.
                   </p>
+                  {prepEnabled() ? (
+                     <p className="mt-4 mb-0 text-supporting text-pretty text-muted-foreground">
+                        Rehearsing in earnest? Your{" "}
+                        <Link href={PREPARE_HREF} prefetch={false} className={LINK}>
+                           Prepare workspace
+                        </Link>{" "}
+                        holds your answers, stories and practice data in one place.
+                     </p>
+                  ) : null}
                </header>
                <section aria-labelledby="problems-heading" className="mt-12 md:mt-16">
                   <h2 id="problems-heading" className="m-0 mb-6 text-section">
