@@ -572,12 +572,13 @@ test.describe("native scrolling", () => {
    });
 
    test("a link from another route lands on the fragment, and back and forward move through the history", async ({ page }) => {
-      await page.goto("/knowledge");
+      // /tracks carries the shared footer; /knowledge renders no footer at all (pre-existing structure).
+      await page.goto("/tracks");
       await footer(page).getByRole("link", { name: "FAQ", exact: true }).first().click();
       await expect(page).toHaveURL(/\/#faq$/);
       await expect(page.locator("#faq")).toBeInViewport();
       await page.goBack();
-      await expect(page).toHaveURL(/\/knowledge$/);
+      await expect(page).toHaveURL(/\/tracks$/);
       await page.goForward();
       await expect(page).toHaveURL(/\/#faq$/);
       await expect(html(page)).not.toHaveClass(/lenis/);
