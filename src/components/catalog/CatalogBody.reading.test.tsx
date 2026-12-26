@@ -171,12 +171,14 @@ describe("references in reading mode", () => {
 });
 
 describe("diagrams", () => {
-   it("are adaptive only in reading mode", () => {
+   it("are adaptive in every catalog body, reading mode or not (R-05)", () => {
+      // R-05: diagrams readable at 375 px — the adaptive figure keeps labels at 11 px or larger and pans,
+      // where the plain box scaled a wide figure below readability. Reading mode no longer decides.
       const text = "```mermaid\ngraph LR\nA-->B\n```";
       show(text, []);
       expect(screen.getByTestId("mermaid")).toHaveAttribute("data-adaptive", "true");
       document.body.innerHTML = "";
       show(text);
-      expect(screen.getByTestId("mermaid")).toHaveAttribute("data-adaptive", "false");
+      expect(screen.getByTestId("mermaid")).toHaveAttribute("data-adaptive", "true");
    });
 });

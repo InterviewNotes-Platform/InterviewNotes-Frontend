@@ -22,6 +22,7 @@ export const CHECKOUT_COPY = {
    pending: "A payment for this plan is still being processed, so a new checkout cannot start yet. Check your Premium status again later.",
    disputed: "A payment dispute is under review for this account, so checkout is unavailable. For billing help, email support@interviewnotes.io; never send card details.",
    transition: "That billing change is not available from Pricing. If you already have Premium, use Billing for an upgrade or renewal.",
+   lifetimeClosed: "The Lifetime plan is not on sale right now. Annual and 3-year stay available, and nothing was charged.",
    rateLimited: (retryAfterSeconds?: number) => `Please wait ${billingWaitText(retryAfterSeconds)} before trying again. This request did not start checkout.`,
    unavailable: "Checkout is temporarily unavailable. Please try again in a few minutes.",
    ambiguous: "We could not confirm that checkout started, so we do not know whether a checkout was created. You can try again, or check your Premium status first.",

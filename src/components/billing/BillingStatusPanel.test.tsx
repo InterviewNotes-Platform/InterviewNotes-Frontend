@@ -24,6 +24,7 @@ const base: BillingStatus = {
    dispute: null,
    cancellation_pending: false,
    purchase_enabled: true,
+      lifetime_purchase_enabled: false,
 };
 
 function setup(result: BillingResult<BillingStatus>, portalResult: BillingResult<{ portalUrl: string }> = { status: "unavailable", cause: "upstream" }) {
@@ -61,7 +62,8 @@ describe("BillingStatusPanel", () => {
    });
 
    it("shows a support route rather than portal claims when billing management is stopped", async () => {
-      setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true, purchase_enabled: false }));
+      setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true, purchase_enabled: false,
+      lifetime_purchase_enabled: false }));
       await waitFor(() => expect(screen.getByText(/Billing management is temporarily stopped/)).toBeInTheDocument());
       expect(screen.getByRole("link", { name: "Contact billing support" })).toHaveAttribute("href", "mailto:support@interviewnotes.io");
       expect(screen.queryByRole("button", { name: "Manage billing" })).toBeNull();
@@ -260,7 +262,8 @@ describe("BillingStatusPanel", () => {
    });
 
    it("does not invite repurchase while purchases are stopped after a refund", async () => {
-      setup(ok({ state: "refunded", source: "stripe", plan: "three_year", purchase_enabled: false }));
+      setup(ok({ state: "refunded", source: "stripe", plan: "three_year", purchase_enabled: false,
+      lifetime_purchase_enabled: false }));
       await waitFor(() => expect(screen.getByText(/processed refund ended this billing grant/)).toBeInTheDocument());
       expect(document.body.textContent).not.toMatch(/choose a plan again/i);
       expect(document.body.textContent).toContain("support@interviewnotes.io");
@@ -269,7 +272,8 @@ describe("BillingStatusPanel", () => {
    });
 
    it("hides the purchase action when the backend says purchase is off", async () => {
-      setup(ok({ purchase_enabled: false }));
+      setup(ok({ purchase_enabled: false,
+      lifetime_purchase_enabled: false }));
       await waitFor(() => expect(screen.getByText(/Nothing is for sale/)).toBeInTheDocument());
       expect(screen.queryByRole("link", { name: "See plans" })).toBeNull();
    });
@@ -447,6 +451,7 @@ describe("BillingStatusPanel", () => {
             active_until: "2027-01-05T00:00:00Z",
             grace_until: "2027-01-12T00:00:00Z",
             purchase_enabled: false,
+      lifetime_purchase_enabled: false,
          }),
       );
       await waitFor(() => expect(screen.getByRole("heading", { name: "Failed-payment recovery" })).toBeInTheDocument());

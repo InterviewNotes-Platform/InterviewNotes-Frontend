@@ -409,6 +409,22 @@ test.describe("a Knowledge topic", () => {
          // The code line is wider than a phone, so its box (not the page) is what scrolls.
          await expect(main(page).locator('[data-slot="technical-scroll"][data-scrolls="true"]')).not.toHaveCount(0);
       });
+
+      // R-05: the architecture figure of the Attention topic is wide in natural units. At 375 px a fitted render would
+      // shrink its labels far below the 11 px floor, so it holds the floor and pans inside its own scroll container —
+      // the page itself never gains sideways scroll.
+      test("at 375 px a wide diagram renders at its 11 px label floor and pans inside its own scroll container", async ({ page }) => {
+         await page.setViewportSize({ width: 375, height: 812 });
+         await page.goto(route);
+         const figure = main(page).locator("figure").first();
+         await figure.scrollIntoViewIfNeeded(); // figures draw lazily as they approach the viewport
+         await expect(figure.locator("svg")).toBeVisible();
+         await expect(figure.getByRole("group", { name: "Zoom" })).toBeVisible();
+         const scale = await figure.locator("svg").evaluate((svg) => svg.getBoundingClientRect().width / Number(svg.getAttribute("viewBox")!.split(/\s+/)[2]));
+         expect(scale, "labels never shrink below the 11 px floor").toBeGreaterThanOrEqual(11 / 16 - 0.01);
+         await expect(figure.getByRole("button", { name: "Zoom in" })).toBeVisible();
+         expect(await overflows(page)).toBe(false);
+      });
    });
 
    test("a quick reference is its quick facts alone: no empty band, heading or contents", async ({ page }) => {

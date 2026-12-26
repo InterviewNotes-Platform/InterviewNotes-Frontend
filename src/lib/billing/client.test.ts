@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { BILLING_TIMEOUT_MS, createBillingClient, isBillingExport, isBillingStatus, isSessionId } from "./client";
 import type { BillingExport, BillingStatus } from "./types";
 
-const STATUS: BillingStatus = { premium: false, source: "none", plan: null, state: "none", active_until: null, grace_until: null, renews: false, dispute: null, cancellation_pending: false, purchase_enabled: true };
+const STATUS: BillingStatus = { premium: false, source: "none", plan: null, state: "none", active_until: null, grace_until: null, renews: false, dispute: null, cancellation_pending: false, purchase_enabled: true,
+      lifetime_purchase_enabled: false };
 const EXPORT: BillingExport = {
    format_version: 1,
    exported_at: "2026-12-07T00:00:00Z",
@@ -25,6 +26,20 @@ describe("billing client", () => {
       expect(url).toBe("https://api.example.com/me/billing/checkout");
       expect(init).toMatchObject({ method: "POST", cache: "no-store", credentials: "omit", body: '{"plan":"three_year"}' });
       expect(init?.headers).toEqual({ Authorization: "Bearer tok", Accept: "application/json", "Content-Type": "application/json" });
+   });
+
+   it("a missing lifetime_purchase_enabled reads as closed, a served one survives, a wrong-typed one is malformed", async () => {
+      // Older backend: the field is absent, and the answer still parses — normalized to false, never malformed.
+      const absent = { ...STATUS } as Record<string, unknown>;
+      delete absent.lifetime_purchase_enabled;
+      const first = setup(() => json(200, absent));
+      expect(await first.client.getStatus()).toEqual({ status: "ok", data: { ...STATUS, lifetime_purchase_enabled: false } });
+      // Newer backend: the served true survives.
+      const second = setup(() => json(200, { ...STATUS, lifetime_purchase_enabled: true }));
+      expect(await second.client.getStatus()).toEqual({ status: "ok", data: { ...STATUS, lifetime_purchase_enabled: true } });
+      // Present but wrong-typed is a malformed answer, exactly like any other wrong-typed field.
+      const third = setup(() => json(200, { ...STATUS, lifetime_purchase_enabled: "yes" }));
+      expect(await third.client.getStatus()).toEqual({ status: "unavailable", cause: "malformed" });
    });
 
    it("makes no request without a session", async () => {

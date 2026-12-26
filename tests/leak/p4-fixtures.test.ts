@@ -52,6 +52,16 @@ const TYPE_POSITION: Record<string, string> = {
    rubric_dimension: "self_review",
    common_mistakes: "self_review",
 };
+
+/* The reading-depth amendment's reference types (X-3/R-03, owner decision 25 Dec) are category-independent. Positions
+   follow the D2/D4 alignment transcribed in design-first/diagram-quiz-source-contracts.md §4: the walkthrough and the
+   evidence references sit in depth_and_trade_offs, the design quiz in self_review. They join the vocabulary the
+   fixture may use without entering the core per-category completeness table. */
+const REFERENCE_TYPE_POSITION: Record<string, string> = {
+   interaction_walkthrough: "depth_and_trade_offs",
+   evidence_references: "depth_and_trade_offs",
+   design_quiz: "self_review",
+};
 const DIMENSIONS = [
    "problem_framing",
    "estimation_and_scale",
@@ -131,8 +141,16 @@ describe("P4 fixtures are present and complete", () => {
    ])("%s carries every unit its category allows, and a hint", (id, category) => {
       const item = items.find((candidate) => candidate.id === id);
       expect(item?.category).toBe(category);
-      const types = new Set(item?.sections?.map((section) => section.type));
+      // Reference types sit outside the core per-category table by design; their coverage is pinned separately below.
+      const types = new Set(item?.sections?.map((section) => section.type).filter((type) => !(type in REFERENCE_TYPE_POSITION)));
       expect([...types].sort()).toEqual([...allowedIn(category), "hint"].sort());
+   });
+
+   it("the complete fixture carries the amendment's reference types in their aligned positions", () => {
+      const types = new Map((items.find((candidate) => candidate.id === "problem.p4-sd-complete")?.sections ?? []).map((section) => [section.id, [section.type, section.spine_position]]));
+      expect(types.get("walkthrough")).toEqual(["interaction_walkthrough", "depth_and_trade_offs"]);
+      expect(types.get("sources")).toEqual(["evidence_references", "depth_and_trade_offs"]);
+      expect(types.get("quiz")).toEqual(["design_quiz", "self_review"]);
    });
 
    it("holds the shapes the cases need: structured and legacy expectations, a branch, a withheld parent, authored disorder, unknowns", () => {
@@ -162,7 +180,7 @@ describe.each(p4.map((item) => [item.id, item] as const))("%s fixture values mat
    const expectedPosition = (section: Section): string | null => {
       if (Object.hasOwn(unknown, section.id)) return unknown[section.id];
       if (section.type === "hint") return expectedPosition(byId.get(section.link as string) as Section);
-      return TYPE_POSITION[section.type];
+      return TYPE_POSITION[section.type] ?? REFERENCE_TYPE_POSITION[section.type];
    };
 
    it("positions every section by its type, and a hint by its target", () => {
@@ -180,7 +198,7 @@ describe.each(p4.map((item) => [item.id, item] as const))("%s fixture values mat
    it("uses only types the category allows, except the deliberate unknowns", () => {
       for (const section of sections) {
          if (Object.hasOwn(unknown, section.id) && !(section.type in TYPE_POSITION) && section.type !== "hint") continue;
-         expect(section.type === "hint" || allowedIn(category).includes(section.type), `${section.id} (${section.type})`).toBe(true);
+         expect(section.type === "hint" || allowedIn(category).includes(section.type) || section.type in REFERENCE_TYPE_POSITION, `${section.id} (${section.type})`).toBe(true);
       }
    });
 

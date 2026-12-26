@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { CatalogBody, type ReadingMode } from "@/components/catalog/CatalogBody";
+import { LockedParts } from "@/components/catalog/LockedParts";
 import { LessonInteractiveBody } from "@/components/learning/LessonInteractiveBody";
 import type { CatalogItem } from "@/lib/catalog/types";
 
@@ -39,6 +40,7 @@ export function ItemContent({ item, stayOnDeployment, reading, interactiveBody =
             </section>
          ))}
          {item.sections_withheld ? <WithheldNote /> : null}
+         <LockedParts entries={item.locked_parts ?? []} />
       </>
    );
 }
