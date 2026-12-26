@@ -10,6 +10,7 @@ export const dynamic = "force-dynamic";
 
 const STATIC_ROUTES = [
    { path: "/", priority: 1 },
+   { path: "/learn", priority: 0.9 },
    { path: "/tracks", priority: 0.9 },
    { path: "/knowledge", priority: 0.9 },
    { path: "/practice", priority: 0.8 },

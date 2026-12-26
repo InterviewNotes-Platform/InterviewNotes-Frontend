@@ -26,8 +26,8 @@ export default function LearnPage() {
             <div className="mx-auto max-w-reading">
                <h1 className="text-2xl font-bold tracking-tight text-foreground md:text-3xl">Learn</h1>
                <p className="mt-3 text-base leading-relaxed text-muted-foreground">
-                  Everything you can study here, in two places: Tracks — the ordered curricula that walk you through ML system design
-                  step by step — and Knowledge — the reusable explanations of the concepts behind them.
+                  Everything you can study here, in two places. Tracks are the ordered curricula that walk you through ML, GenAI and system
+                  design step by step. Knowledge holds the reusable explanations of the concepts behind them.
                </p>
                <div className="mt-8 grid gap-4 sm:grid-cols-2">
                   <Link
@@ -36,7 +36,7 @@ export default function LearnPage() {
                   >
                      <h2 className="text-lg font-semibold text-foreground">Tracks</h2>
                      <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-                        Ordered curricula of Problems, Lessons and Modules — start at the beginning and know what comes next.
+                        Ordered curricula of Problems, Lessons and Modules. Start at the beginning and know what comes next.
                      </p>
                   </Link>
                   <Link

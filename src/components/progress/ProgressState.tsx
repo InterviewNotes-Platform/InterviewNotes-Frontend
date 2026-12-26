@@ -3,14 +3,20 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { practiceEnabled } from "@/lib/practice-flag";
 
 /**
- * The Progress page's state island (spec §5.6): the server render carries no learner fact — the page
- * asks who is reading with the reader's own token and shows one honest state. No number is ever
- * invented: until the learner's real reads answer, the page shows the empty state with one next action.
+ * The Progress page's state island (spec §5.6): the server render carries no learner fact, so the page
+ * asks who is reading with the reader's own token and shows one honest state. Every statement comes from
+ * real reads: until the preparation client is connected there is no read that could answer "no data",
+ * so a signed-in reader is told that Progress is not switched on yet and is linked to what exists today.
+ * A failed session check is not signed out; it says so and offers a retry.
  */
+type State = "checking" | "signed-out" | "check-failed" | "not-switched-on";
+
 export function ProgressState() {
-   const [state, setState] = useState<"checking" | "signed-out" | "empty">("checking");
+   const [state, setState] = useState<State>("checking");
+   const [attempt, setAttempt] = useState(0);
 
    useEffect(() => {
       let live = true;
@@ -18,20 +24,36 @@ export function ProgressState() {
          .auth.getSession()
          .then(({ data }) => {
             if (!live) return;
-            // Signed in, and nothing read yet: the empty state is the honest one — every real figure
-            // arrives with the preparation client, never a placeholder.
-            setState(data.session ? "empty" : "signed-out");
+            setState(data.session ? "not-switched-on" : "signed-out");
          })
          .catch(() => {
-            if (live) setState("signed-out");
+            if (live) setState("check-failed");
          });
       return () => {
          live = false;
       };
-   }, []);
+   }, [attempt]);
 
    if (state === "checking") {
       return <p className="mt-6 text-sm text-muted-foreground">Checking your sign-in…</p>;
+   }
+
+   if (state === "check-failed") {
+      return (
+         <div className="mt-6">
+            <p className="text-base leading-relaxed text-muted-foreground">The sign-in check failed just now. Nothing about your progress was read or lost.</p>
+            <button
+               type="button"
+               onClick={() => {
+                  setState("checking");
+                  setAttempt((value) => value + 1);
+               }}
+               className="mt-5 inline-flex min-h-11 items-center rounded-lg border border-border px-5 py-2 text-sm font-semibold text-foreground transition-colors hover:border-[var(--gold)]/60"
+            >
+               Try again
+            </button>
+         </div>
+      );
    }
 
    if (state === "signed-out") {
@@ -43,7 +65,7 @@ export function ProgressState() {
             </p>
             <p className="mt-4 text-base leading-relaxed text-muted-foreground">Sign in to see yours.</p>
             <Link
-               href="/login?next=/progress"
+               href="/login?redirect=%2Fprogress"
                className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-[var(--gold)] px-5 py-2 text-sm font-semibold text-[var(--gold-foreground)] transition-opacity hover:opacity-90"
             >
                Sign in
@@ -52,19 +74,31 @@ export function ProgressState() {
       );
    }
 
+   // not-switched-on: signed in, and no preparation read exists yet that could answer "no data" —
+   // so the honest statement is that Progress is not switched on yet, with links to what exists today.
    return (
       <div className="mt-6">
          <p className="text-base leading-relaxed text-muted-foreground">
-            Nothing here yet. Progress fills in as you read, practise and revise — your goals, recently viewed items,
-            attempts and revision schedule appear here once they exist.
+            Progress is not switched on yet. When it is, it will hold your goals, recently viewed items,
+            practice attempts and revision schedule in one place, all read from your real activity.
          </p>
-         <p className="mt-4 text-base leading-relaxed text-muted-foreground">One good first step:</p>
-         <Link
-            href="/tracks"
-            className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-[var(--gold)] px-5 py-2 text-sm font-semibold text-[var(--gold-foreground)] transition-opacity hover:opacity-90"
-         >
-            Browse Tracks and start reading
-         </Link>
+         <p className="mt-4 text-base leading-relaxed text-muted-foreground">What exists today:</p>
+         <div className="mt-5 flex flex-wrap gap-3">
+            {practiceEnabled() ? (
+               <Link
+                  href="/practice/history"
+                  className="inline-flex min-h-11 items-center rounded-lg bg-[var(--gold)] px-5 py-2 text-sm font-semibold text-[var(--gold-foreground)] transition-opacity hover:opacity-90"
+               >
+                  Your practice history
+               </Link>
+            ) : null}
+            <Link
+               href="/tracks"
+               className="inline-flex min-h-11 items-center rounded-lg border border-border px-5 py-2 text-sm font-semibold text-foreground transition-colors hover:border-[var(--gold)]/60"
+            >
+               Browse Tracks
+            </Link>
+         </div>
       </div>
    );
 }
