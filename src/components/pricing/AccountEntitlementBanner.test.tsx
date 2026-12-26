@@ -32,6 +32,7 @@ function ok(overrides: Partial<BillingStatus>): StatusResult {
          dispute: null,
          cancellation_pending: false,
          purchase_enabled: true,
+      lifetime_purchase_enabled: false,
          ...overrides,
       },
    };

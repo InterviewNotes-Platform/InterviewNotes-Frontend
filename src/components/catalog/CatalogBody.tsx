@@ -174,12 +174,14 @@ const KNOWLEDGE_REF_STYLE =
 const PENDING_STYLE = "has-[[data-nav-pending]]:opacity-60 has-[[data-nav-pending]]:decoration-2"; // no transition: it leaves `transition-micro` alone and is static for reduced motion
 
 /** Intercepted at `pre`: <Mermaid /> emits a <div>, which is invalid inside <pre>. */
-/** `exhibitPath`, set only in the Lesson reader, is the block's place in the body: diagrams become exhibits anchored there. */
-function codeBlock(adaptive: boolean, exhibitPath: string | null = null): Components["pre"] {
+/** `exhibitPath`, set only in the Lesson reader, is the block's place in the body: diagrams become exhibits anchored there.
+    Every catalog diagram renders adaptive (R-05): the readable figure frame with its 11 px label floor, zoom and pan is the
+    design system's one answer at any width — the plain box scaled a wide figure below readability at 375 px. */
+function codeBlock(exhibitPath: string | null = null): Components["pre"] {
    return function Pre({ node, children, ...props }) {
       const fence = fenceOf(node);
       if (fence?.language === "mermaid" && fence.source.trim()) {
-         const diagram = <Mermaid chart={fence.source} adaptive={adaptive} figure={{ caption: fence.caption, alt: fence.alt, diagramName: fence.diagramName }} />;
+         const diagram = <Mermaid chart={fence.source} adaptive figure={{ caption: fence.caption, alt: fence.alt, diagramName: fence.diagramName }} />;
          return exhibitPath !== null ? (
             <Exhibit kind="Diagram" anchor={exhibitAnchor(exhibitPath, node?.position?.start.offset)} label={diagramName(fence)}>
                {diagram}
@@ -314,7 +316,7 @@ function Blocks({ blocks, stayOnDeployment, reading, ids, knowledge, headingOffs
                ...components,
                ...headingComponents(ids?.get(block), headingOffset, prepare),
                ...(exhibits ? { table: exhibitTable(at) } : {}),
-               pre: codeBlock(reading, exhibits ? at : null),
+               pre: codeBlock(exhibits ? at : null),
                a: anchor(stayOnDeployment, reading, aboutIn(block, knowledge)),
             }}
             urlTransform={safeUrl}

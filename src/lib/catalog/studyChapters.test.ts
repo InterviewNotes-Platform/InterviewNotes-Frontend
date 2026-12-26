@@ -22,6 +22,47 @@ const sectionIds = (input: Parameters<typeof composeStudyChapters>[0], chapterId
       ?.groups.flatMap(({ sections }) => sections.map(({ id }) => id));
 
 describe("composeStudyChapters", () => {
+   it("R-03: the walkthrough, evidence references and design quiz leave the open path and read as closed blocks in their spine place", () => {
+      const result = composeStudyChapters({
+         spine: spineOf("design", "reference_solution"),
+         sections: [
+            section("hld", "high_level_design", "design"),
+            section("walk", "interaction_walkthrough", "design"),
+            section("sources", "evidence_references", "reference_solution"),
+            section("quiz", "design_quiz", "reference_solution"),
+            section("ref", "reference_design", "reference_solution"),
+         ],
+      });
+      const highLevel = result.find(({ id }) => id === "study-high-level-design")!;
+      // The open groups carry no closed type…
+      for (const group of highLevel.groups.filter(({ presentation }) => presentation === "sections")) {
+         expect(group.sections.map(({ type }) => type)).not.toContain("interaction_walkthrough");
+      }
+      // …and the walkthrough sits in a disclosures group inside the same position's chapters.
+      const walkGroup = result
+         .filter((chapter) => chapter.position === "design")
+         .flatMap((chapter) => chapter.groups)
+         .find((group) => group.sections.some(({ id }) => id === "walk"));
+      expect(walkGroup?.presentation).toBe("disclosures");
+      const reference = result.find(({ position }) => position === "reference_solution")!;
+      const closedGroup = reference.groups.find((group) => group.sections.some(({ id }) => id === "sources" || id === "quiz"));
+      expect(closedGroup?.presentation).toBe("disclosures");
+      expect(closedGroup?.sections.map(({ id }) => id)).toEqual(["sources", "quiz"]);
+      // Spine order is untouched: positions still compose in the backend's order.
+      expect(result.map(({ position }) => position)).toEqual(["design", "design", "reference_solution"]);
+   });
+
+   it("R-03: a group the extraction empties out disappears instead of rendering a bare heading", () => {
+      const result = composeStudyChapters({
+         spine: spineOf("frame"),
+         sections: [section("prompt", "prompt", "frame"), section("quiz", "design_quiz", "frame")],
+      });
+      const frame = result.find(({ id }) => id === "study-problem")!;
+      expect(frame.groups.every((group) => group.sections.length > 0)).toBe(true);
+      const closed = frame.groups.find((group) => group.presentation === "disclosures");
+      expect(closed?.sections.map(({ id }) => id)).toEqual(["quiz"]);
+   });
+
    it("keeps the backend spine order between positions", () => {
       expect(
          chapterIds({

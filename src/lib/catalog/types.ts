@@ -138,6 +138,18 @@ export interface CatalogSection {
 }
 
 /**
+ * One X-3 locked-part disclosure entry (reading-depth amendment §2.2): presence, titles and an approximate size of
+ * the sections withheld from this caller at one spine position — never their text, type or exact count of words.
+ * `section_titles` elements are the authored titles exactly as written, or null where a section has none.
+ */
+export interface CatalogLockedParts {
+   spine_position: string | null;
+   section_count: number;
+   approx_words: number;
+   section_titles: (string | null)[];
+}
+
+/**
  * One entry of a Problem's spine, in the order the backend sent it. `withheld` is a boolean for an
  * interview stage and null for a review surface.
  */
@@ -154,6 +166,9 @@ export interface CatalogItem extends CatalogMeta {
    sections: CatalogSection[];
    /** True when premium sections were left out for this caller. */
    sections_withheld: boolean;
+   /** The X-3 disclosure of what was withheld, grouped by spine position. Absent from an older backend: treat as an
+       empty array — the plain withheld note renders exactly as before. */
+   locked_parts?: CatalogLockedParts[];
    /** A Problem's spine. Null for a Lesson or Knowledge item; absent from an older backend: treat as no spine. */
    spine?: CatalogSpineEntry[] | null;
    /** Present only in the bundled reader-page response of a newer backend; absent from the ordinary item endpoint. */

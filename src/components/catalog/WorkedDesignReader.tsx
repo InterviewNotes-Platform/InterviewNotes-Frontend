@@ -17,6 +17,7 @@ import { RelationGroup } from "@/components/catalog/LessonRelated";
 import { HintSequence } from "@/components/catalog/HintSequence";
 import { StudyDisclosure } from "@/components/problem/StudyDisclosure";
 import { RevealProvider } from "@/components/problem/RevealProvider";
+import { LockedParts } from "@/components/catalog/LockedParts";
 import { ProblemHeader } from "@/components/catalog/ProblemHeader";
 import { ProblemPreparation } from "@/components/catalog/ProblemPreparation";
 import { AlternateTracks } from "@/components/catalog/TrackContext";
@@ -35,8 +36,8 @@ import { parseScopeGroups, type ScopeGroups } from "@/lib/catalog/scopeGroups";
 import { catalogHref, firstPartyPath } from "@/lib/catalog/routes";
 import { inlineMathSource, protectInlineMath } from "@/lib/perf/markdownTree";
 import { InlineMath } from "@/components/mdx/InlineMath";
-import { composeStudyChapters, type StudyChapter, type StudyGroup } from "@/lib/catalog/studyChapters";
-import type { CatalogItem, CatalogSection } from "@/lib/catalog/types";
+import { CANONICAL_POSITIONS, composeStudyChapters, type StudyChapter, type StudyGroup } from "@/lib/catalog/studyChapters";
+import type { CatalogItem, CatalogLockedParts, CatalogSection } from "@/lib/catalog/types";
 import { practiceEnabled } from "@/lib/practice-flag";
 import { prepApiUrl, prepEnabled } from "@/lib/prep-flag";
 import { cn } from "@/lib/utils";
@@ -341,7 +342,7 @@ const SNAPSHOT_CHAPTERS: Readonly<Record<string, readonly string[]>> = {
    trade_offs: ["study-trade-offs", "study-depth"],
 };
 
-function Chapter({ chapter, index, stayOnDeployment, released, interactionView = null }: { chapter: StudyChapter; index: number; stayOnDeployment: boolean; released: readonly CatalogSection[]; interactionView?: ArchitectureInteractionView | null }) {
+function Chapter({ chapter, index, stayOnDeployment, released, interactionView = null, lockedParts = [] }: { chapter: StudyChapter; index: number; stayOnDeployment: boolean; released: readonly CatalogSection[]; interactionView?: ArchitectureInteractionView | null; lockedParts?: readonly CatalogLockedParts[] }) {
    const snapshots =
       interactionView?.capabilities.static_diagram && interactionView.scene && interactionView.section_focus
          ? Object.entries(interactionView.section_focus).filter(([key]) => SNAPSHOT_CHAPTERS[key]?.includes(chapter.id))
@@ -359,7 +360,7 @@ function Chapter({ chapter, index, stayOnDeployment, released, interactionView =
          {interactionView?.scene
             ? snapshots.map(([key, focus]) => <SectionSnapshot key={key} scene={interactionView.scene!} focus={focus} walkthroughHref={`#${cardHtmlId(interactionView)}`} />)
             : null}
-         {chapter.withheld ? (
+         {lockedParts.length > 0 ? <LockedParts entries={lockedParts} /> : chapter.withheld ? (
             <p role="note" className="mt-4 mb-0 rounded-lg bg-surface p-4 text-supporting text-muted-foreground">
                {PART_WITHHELD}
             </p>
@@ -449,6 +450,15 @@ function RelatedRead({ children }: { children: ReactNode }) {
 export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { item: CatalogItem; navigation: ItemNavigationCore | null; stayOnDeployment: boolean }) {
    const chapters = composeStudyChapters(item);
    const related = navigation ? problemRelations(navigation.relations, item.id) : null;
+   // X-3 locked-part disclosure (R-04): entries sit at the chapter of their spine position; an entry whose position
+   // composes no chapter — a fully locked review surface — renders at the top, named by its position.
+   // Entries at positions this reader does not yet know — the four Low-Level Design positions backend#295 adds —
+   // are dropped for now rather than disclosed at a place the reader cannot understand; they arrive with the
+   // Low-Level Design reader (integrator, 8087467208). A Problem entry always carries its position (contract §2.2:
+   // null belongs to Knowledge, which has no spine), so no null check belongs here.
+   const lockedParts = (item.locked_parts ?? []).filter((entry) => (CANONICAL_POSITIONS as readonly unknown[]).includes(entry.spine_position));
+   const chapterPositions = new Set(chapters.map((studyChapter) => studyChapter.position));
+   const unplacedLocked = lockedParts.filter((entry) => entry.spine_position === null || !chapterPositions.has(entry.spine_position));
    // The served interaction payload, defensively narrowed: anything unrecognized renders exactly as Level 0.
    // The transport is an array (contract v0 §15); a Problem carries at most one element.
    const view = architectureViews(item.educational_interactions)[0] ?? null;
@@ -471,11 +481,15 @@ export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { ite
             </aside>
             <ReadingColumn className="lg:col-start-1 lg:row-start-2">
             <PracticeHandoff />
-            {item.sections_withheld ? (
+            {/* The plain note only carries the page when no locked-part block renders — otherwise it repeats what
+                the disclosure says better, directly above it (design lane, 8088651075); it stays for a backend that
+                predates the field, and unchanged on Problems without entries. */}
+            {item.sections_withheld && lockedParts.length === 0 ? (
                <p role="note" className="mt-8 mb-0 rounded-lg bg-surface p-4 text-supporting text-muted-foreground">
                   {WITHHELD_NOTE}
                </p>
             ) : null}
+            {unplacedLocked.length > 0 ? <LockedParts entries={unplacedLocked} withPositionNames /> : null}
             {related ? <ProblemPreparation groups={related.preparation} /> : null}
             <SectionLinks chapters={chapters} />
             <div className="mt-14">
@@ -487,9 +501,14 @@ export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { ite
                      <CatalogBody body={item.body} stayOnDeployment={stayOnDeployment} />
                   </section>
                ) : null}
-               {chapters.map((chapter, index) => (
-                  <Chapter key={chapter.id} chapter={chapter} index={index + 1} stayOnDeployment={stayOnDeployment} released={item.sections} interactionView={view} />
-               ))}
+               {chapters.map((chapter, index) => {
+                  // One disclosure renders once, at the first chapter of its position: design composes a high-level and
+                  // a low-level chapter sharing one spine position, and the entry must not duplicate across them.
+                  const firstOfPosition = chapters.find((candidate) => candidate.position === chapter.position) === chapter;
+                  return (
+                     <Chapter key={chapter.id} chapter={chapter} index={index + 1} stayOnDeployment={stayOnDeployment} released={item.sections} interactionView={view} lockedParts={firstOfPosition ? lockedParts.filter((entry) => entry.spine_position === chapter.position) : []} />
+                  );
+               })}
             </div>
             {related ? (
                <RelatedRead>

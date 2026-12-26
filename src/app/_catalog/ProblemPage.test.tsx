@@ -474,6 +474,36 @@ describe("withheld material", () => {
       expect(document.body).not.toHaveTextContent("withheld secret material");
    });
 
+   it("R-04: the locked_parts disclosure replaces the plain note with count, size, titles and the plans link", async () => {
+      const locked = {
+         spine_position: "requirements",
+         section_count: 2,
+         approx_words: 700,
+         section_titles: ["Non-functional requirements", null],
+      };
+      getCatalogItem.mockResolvedValue({ status: "ok", data: { ...withheld, locked_parts: [locked] } });
+      await show();
+      const requirements = chapter("study-requirements");
+      // The rich disclosure replaces the plain position note…
+      expect(within(requirements).queryByText("Some material in this part is included with full access.")).not.toBeInTheDocument();
+      expect(within(requirements).getByText("2 parts · about 700 words")).toBeInTheDocument();
+      // …the authored title is listed, the null one never becomes a type label…
+      const items = within(requirements).getAllByRole("listitem");
+      expect(items.map((item) => item.textContent)).toEqual(["Non-functional requirements"]);
+      // …and the one link points at the plans.
+      expect(within(requirements).getByRole("link", { name: "See Premium plans" })).toHaveAttribute("href", "/pricing");
+      // The positions without entries keep the plain note.
+      expect(within(chapter("study-evaluation-scale")).getByRole("note")).toHaveTextContent("Some material in this part is included with full access.");
+   });
+
+   it("R-04: an entry whose position composes no chapter is never dropped", async () => {
+      const locked = { spine_position: "ml_reasoning", section_count: 1, approx_words: 100, section_titles: ["ML objective"] };
+      getCatalogItem.mockResolvedValue({ status: "ok", data: { ...withheld, locked_parts: [locked] } });
+      await show();
+      expect(screen.getByText("1 part · about 100 words")).toBeInTheDocument();
+      expect(screen.getByText("ML objective")).toBeInTheDocument();
+   });
+
    it("keeps a wholly withheld position visible with safe metadata and no invented sections", async () => {
       getCatalogItem.mockResolvedValue({ status: "ok", data: withheld });
       await show();

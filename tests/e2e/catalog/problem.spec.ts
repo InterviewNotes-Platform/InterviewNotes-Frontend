@@ -122,6 +122,24 @@ test.describe("spine order and within-position grouping", () => {
       await expect(chapter(page, "study-ml-reasoning")).toHaveCount(0);
    });
 
+   // R-03: a walkthrough, sources and the design quiz leave the open reading path and open on request — each is a
+   // closed disclosure in its own spine chapter, while clarifications and rubric dimensions already were.
+   test("reference material is closed: walkthrough, sources and the design quiz render as disclosures, not open sections", async ({ page }) => {
+      await page.goto(canonical(SD.id));
+      for (const id of ["walkthrough", "sources", "quiz"]) {
+         await expect(disclosure(page, id), id).toHaveCount(1);
+         await expect(disclosure(page, id), id).not.toHaveAttribute("open", "");
+      }
+      // ...inside their aligned spine chapters (D2/D4 alignment: depth_and_trade_offs carries the walkthrough and
+      // the sources, self_review the quiz).
+      await expect(chapter(page, "study-trade-offs").locator("#walkthrough")).toHaveCount(1);
+      await expect(chapter(page, "study-trade-offs").locator("#sources")).toHaveCount(1);
+      await expect(chapter(page, "study-seniority").locator("#quiz")).toHaveCount(1);
+      // ...and they open on request.
+      await disclosure(page, "quiz").locator("summary").click();
+      await expect(disclosure(page, "quiz")).toHaveAttribute("open", "");
+   });
+
    test("authored out of spine order, positions still read in spine order", async ({ page }) => {
       await page.goto(canonical(ORDER.id));
       await expect(chapterHeadings(page)).toHaveText(["Problem statement", "Requirements", "High-level design", "Trade-offs", "Follow-ups", "Reference solution", "Self-review"]);
@@ -253,10 +271,29 @@ test.describe("withheld material", () => {
 
          test("keeps safe position-level lock notes and never sends withheld premium study secrets", async ({ page, request, traffic }) => {
             await page.goto(stages);
-            await expect(note(page)).toHaveCount(5);
-            await expect(note(page).first()).toHaveText("Some material for this Problem is included with full access.");
-            for (const id of ["study-requirements", "study-high-level-design", "study-evaluation-scale", "study-follow-ups"]) {
-               await expect(chapter(page, id).locator("[role=note]")).toHaveText("Some material in this part is included with full access.");
+            // The general note never stacks on a disclosure: the named notes say the same thing more usefully, so it
+            // renders only when the page has no locked-part block at all (design lane, 8088651075).
+            await expect(main(page).getByText("Some material for this Problem is included with full access.")).toHaveCount(0);
+            // X-3/R-04: each position's plain note is now the locked-part disclosure — the gold chip, the count and
+            // approximate size, the disclosed authored titles and the one link to the plans, never any text.
+            for (const [id, count] of [["study-requirements", "1 part"], ["study-high-level-design", "3 parts"], ["study-evaluation-scale", "1 part"], ["study-follow-ups", "1 part"], ["study-seniority", "1 part"]] as const) {
+               const block = chapter(page, id).locator("[data-locked-parts]");
+               await expect(block).toHaveCount(1);
+               await expect(block).toHaveText(new RegExp(`${count} · about \\d+ words`));
+               await expect(block.getByRole("link", { name: "See Premium plans" })).toHaveAttribute("href", "/pricing");
+            }
+            // The disclosed titles are the authored ones; a section without an authored title names nothing.
+            await expect(chapter(page, "study-requirements").locator("[data-locked-parts]").getByRole("listitem")).toHaveText(["Non-functional requirements"]);
+            // The fully withheld reference surface composes no chapter, and its entry is never dropped:
+            // it renders once, outside any chapter, and never twice in the two design chapters.
+            const blocks = main(page).locator("[data-locked-parts]");
+            await expect(blocks).toHaveCount(6);
+            // An entry outside its chapter names its public position, so it never reads as an unnamed count
+            // and two such entries never look the same; an entry inside its chapter needs no name (integrator, 8087467208).
+            const unplaced = main(page).locator("[data-locked-parts]", { hasText: "Reference solution" });
+            await expect(unplaced).toHaveCount(1);
+            for (const id of ["study-requirements", "study-high-level-design", "study-evaluation-scale", "study-follow-ups", "study-seniority"]) {
+               await expect(chapter(page, id).locator("[data-locked-parts]")).not.toContainText("Reference solution");
             }
             for (const id of ["entities", "interfaces", "high-level-design"]) await expect(page.locator(`#${id}`)).toHaveCount(0);
             await expect(chapter(page, "study-problem").getByText(firstLine(STAGES.id, "prompt"), { exact: false })).toBeVisible();
@@ -268,6 +305,18 @@ test.describe("withheld material", () => {
             }
             expect(html).not.toContain("follow-up-secret");
             await expectNoCanary(page, traffic, stages, identity);
+         });
+
+         test("the disclosure's one action is a 44 px tap target at 375 px without changing how it reads", async ({ page }) => {
+            await page.setViewportSize({ width: 375, height: 812 });
+            await page.goto(stages);
+            const link = main(page).locator("[data-locked-parts]").first().getByRole("link", { name: "See Premium plans" });
+            await expect(link).toBeVisible();
+            const box = await link.boundingBox();
+            expect(box, "the link renders").not.toBeNull();
+            // The hit area is vertical padding grown to 44 px with an equal negative margin: the measured box is
+            // tall enough, and the text itself did not move (design lane, 8088651075).
+            expect(box!.height).toBeGreaterThanOrEqual(44);
          });
       });
    }

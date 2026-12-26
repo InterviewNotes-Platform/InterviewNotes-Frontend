@@ -24,6 +24,7 @@ const base: BillingStatus = {
    dispute: null,
    cancellation_pending: false,
    purchase_enabled: true,
+      lifetime_purchase_enabled: false,
 };
 
 function setup(result: BillingResult<BillingStatus>, portalResult: BillingResult<{ portalUrl: string }> = { status: "unavailable", cause: "upstream" }) {
@@ -61,7 +62,8 @@ describe("BillingStatusPanel", () => {
    });
 
    it("shows a support route rather than portal claims when billing management is stopped", async () => {
-      setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true, purchase_enabled: false }));
+      setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true, purchase_enabled: false,
+      lifetime_purchase_enabled: false }));
       await waitFor(() => expect(screen.getByText(/Billing management is temporarily stopped/)).toBeInTheDocument());
       expect(screen.getByRole("link", { name: "Contact billing support" })).toHaveAttribute("href", "mailto:support@interviewnotes.io");
       expect(screen.queryByRole("button", { name: "Manage billing" })).toBeNull();
@@ -115,7 +117,7 @@ describe("BillingStatusPanel", () => {
 
    it("offers explicit full-price upgrades from active Annual and sends the upgrade intent", async () => {
       vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
-      const { startCheckout, navigate } = setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true }));
+      const { startCheckout, navigate } = setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true, lifetime_purchase_enabled: true }));
       await waitFor(() => expect(screen.getByRole("heading", { name: "Upgrade or renew" })).toBeInTheDocument());
       expect(screen.getByText(/separate full-price payments/)).toBeInTheDocument();
       expect(screen.getByText(/No proration, credit or plan switch/)).toBeInTheDocument();
@@ -124,6 +126,15 @@ describe("BillingStatusPanel", () => {
       fireEvent.click(screen.getByRole("button", { name: "Upgrade to Lifetime" }));
       await waitFor(() => expect(navigate).toHaveBeenCalledWith("https://checkout.stripe.com/c/pay/cs_test_upgrade"));
       expect(startCheckout).toHaveBeenCalledExactlyOnceWith("lifetime", "upgrade");
+   });
+
+   it("keeps the Lifetime upgrade out when the server field closes it, even with the legal gate open", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
+      // The legal gate is open here (the suite default), so only the server's lifetime_purchase_enabled can be
+      // what hides the upgrade: the same double gate as the Pricing button, a missing field closed (Devin Review).
+      setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true, lifetime_purchase_enabled: false }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Upgrade to 3-year" })).toBeInTheDocument());
+      expect(screen.queryByRole("button", { name: "Upgrade to Lifetime" })).not.toBeInTheDocument();
    });
 
    it("keeps the Lifetime upgrade out while its allowance terms are unreadable, leaving the other transitions", async () => {
@@ -168,7 +179,7 @@ describe("BillingStatusPanel", () => {
 
    it("reports a refused transition without claiming checkout started", async () => {
       vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
-      const { startCheckout, navigate } = setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true }));
+      const { startCheckout, navigate } = setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true, lifetime_purchase_enabled: true }));
       await waitFor(() => expect(screen.getByRole("button", { name: "Upgrade to Lifetime" })).toBeInTheDocument());
       startCheckout.mockResolvedValueOnce({ status: "refused", code: "transition_not_available", required: "purchase" });
       fireEvent.click(screen.getByRole("button", { name: "Upgrade to Lifetime" }));
@@ -260,7 +271,8 @@ describe("BillingStatusPanel", () => {
    });
 
    it("does not invite repurchase while purchases are stopped after a refund", async () => {
-      setup(ok({ state: "refunded", source: "stripe", plan: "three_year", purchase_enabled: false }));
+      setup(ok({ state: "refunded", source: "stripe", plan: "three_year", purchase_enabled: false,
+      lifetime_purchase_enabled: false }));
       await waitFor(() => expect(screen.getByText(/processed refund ended this billing grant/)).toBeInTheDocument());
       expect(document.body.textContent).not.toMatch(/choose a plan again/i);
       expect(document.body.textContent).toContain("support@interviewnotes.io");
@@ -269,7 +281,8 @@ describe("BillingStatusPanel", () => {
    });
 
    it("hides the purchase action when the backend says purchase is off", async () => {
-      setup(ok({ purchase_enabled: false }));
+      setup(ok({ purchase_enabled: false,
+      lifetime_purchase_enabled: false }));
       await waitFor(() => expect(screen.getByText(/Nothing is for sale/)).toBeInTheDocument());
       expect(screen.queryByRole("link", { name: "See plans" })).toBeNull();
    });
@@ -330,7 +343,7 @@ describe("BillingStatusPanel", () => {
 
    it("reports a payment dispute checkout refusal with a support route", async () => {
       vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
-      const { startCheckout, navigate } = setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true }));
+      const { startCheckout, navigate } = setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true, lifetime_purchase_enabled: true }));
       await waitFor(() => expect(screen.getByRole("button", { name: "Upgrade to Lifetime" })).toBeInTheDocument());
       startCheckout.mockResolvedValueOnce({ status: "refused", code: "payment_disputed" });
       fireEvent.click(screen.getByRole("button", { name: "Upgrade to Lifetime" }));
@@ -447,6 +460,7 @@ describe("BillingStatusPanel", () => {
             active_until: "2027-01-05T00:00:00Z",
             grace_until: "2027-01-12T00:00:00Z",
             purchase_enabled: false,
+      lifetime_purchase_enabled: false,
          }),
       );
       await waitFor(() => expect(screen.getByRole("heading", { name: "Failed-payment recovery" })).toBeInTheDocument());
@@ -519,7 +533,7 @@ describe("BillingStatusPanel", () => {
 
    it("paid Annual access without a live subscription shows the access end and no renewal claim", async () => {
       vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
-      setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", active_until: "2027-11-10T09:30:00Z", renews: false }));
+      setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", active_until: "2027-11-10T09:30:00Z", renews: false, lifetime_purchase_enabled: true }));
       await waitFor(() => expect(heading()).toHaveTextContent("Billing"));
       const accessLine = screen.getAllByText(/paid Annual access runs until/)[0];
       expect(accessLine).toHaveTextContent("November 10, 2027");

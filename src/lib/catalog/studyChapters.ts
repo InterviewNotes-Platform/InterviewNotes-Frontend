@@ -30,7 +30,7 @@ export interface StudyChapter {
    groups: StudyGroup[];
 }
 
-const CANONICAL_POSITIONS = ["frame", "requirements", "design", "ml_reasoning", "evaluate_and_scale", "depth_and_trade_offs", "follow_ups", "reference_solution", "self_review"] as const;
+export const CANONICAL_POSITIONS = ["frame", "requirements", "design", "ml_reasoning", "evaluate_and_scale", "depth_and_trade_offs", "follow_ups", "reference_solution", "self_review"] as const;
 
 /* Legacy fallback only, when an older backend sends no spine at all. With a spine, the spine and section positions win. */
 const TYPE_POSITION = new Map<string, string>([
@@ -261,6 +261,27 @@ function chaptersFor(entry: CatalogSpineEntry, sections: readonly CatalogSection
    }
 }
 
+/** R-03: transcripts, source notes and the design quiz leave the main reading path and open on request — each is a
+    closed block in its own spine place, never reordered across positions (RD-1 §2, owner decision 25 Dec). Clarifying
+    questions and rubric dimensions already read closed in this reader; the walkthrough, the evidence references and
+    the design quiz join them here. */
+const REFERENCE_CLOSED_TYPES = new Set(["interaction_walkthrough", "evidence_references", "design_quiz"]);
+
+/** Moves the R-03 types out of open groups into closed disclosure blocks, same chapter, spine order untouched. */
+function closeReferenceBlocks(chapters: StudyChapter[]): void {
+   for (const studyChapter of chapters) {
+      for (const studyGroup of studyChapter.groups) {
+         if (studyGroup.presentation !== "sections") continue;
+         const closed = studyGroup.sections.filter((section) => REFERENCE_CLOSED_TYPES.has(section.type));
+         if (closed.length === 0) continue;
+         studyGroup.sections = studyGroup.sections.filter((section) => !REFERENCE_CLOSED_TYPES.has(section.type));
+         studyChapter.groups.push({ key: `reference-closed-${studyGroup.key}`, title: null, sections: closed, presentation: "disclosures" });
+      }
+      // A group the extraction emptied out renders nothing and misleads no one, so it is dropped.
+      studyChapter.groups = studyChapter.groups.filter((studyGroup) => studyGroup.sections.length > 0);
+   }
+}
+
 /**
  * Composes the Level-0 worked-design Study reader. Position order is the backend spine's; inside a position only
  * type-determined groups are reordered, with authored order inside every group. Because the availability-aware Practice
@@ -297,6 +318,8 @@ export function composeStudyChapters(item: Pick<CatalogItem, "sections" | "spine
    }
    const additional = chapter("study-additional-material", "Additional material", "additional", false, groups(group("additional", null, loose)));
    if (additional) chapters.push(additional);
+
+   closeReferenceBlocks(chapters);
 
    let explained = false;
    const unitsInOrder = (studyGroup: StudyGroup) => studyGroup.sections.flatMap((section) => [section, ...(studyGroup.branches?.get(section.id) ?? [])]);
