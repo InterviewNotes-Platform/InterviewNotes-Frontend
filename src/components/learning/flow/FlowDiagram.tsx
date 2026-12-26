@@ -244,8 +244,17 @@ export function FlowDiagram({
    // and the orientation lock is met. The lock is attempted on the document element rather than the
    // dialog: requestFullscreen() on a <dialog> element is refused, and the dialog must stay on top of
    // the browser-full-screen element either way (integrator technical points of 8088625802).
+   const openToken = useRef(0);
+   const enteredFullscreen = useRef(false);
+
+   // Both permission calls are asynchronous and the dialog can be gone — closed at once, or unmounted
+   // by client navigation — before either resolves. Every opening carries a token; a resolution whose
+   // token is stale undoes what it just did instead of leaving browser full screen and the lock on
+   // behind a dialog that no longer exists (integrator P2-1 of 8090386031).
    const openFullscreen = () => {
       setFullscreen(true);
+      const token = ++openToken.current;
+      const live = () => openToken.current === token;
       const coarse = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
       const shortSide = Math.min(window.screen?.width ?? 1024, window.screen?.height ?? 1024);
       if (!coarse || shortSide >= 640) return;
@@ -256,20 +265,33 @@ export function FlowDiagram({
       }
       doc.requestFullscreen().then(
          () => {
+            if (!live()) {
+               // The dialog closed or unmounted while the permission was in flight: undo at once.
+               if (document.fullscreenElement) document.exitFullscreen?.().catch?.(() => {});
+               return;
+            }
+            enteredFullscreen.current = true;
             const orientation = window.screen?.orientation as { lock?: (value: string) => Promise<void> } | undefined;
             if (!orientation || typeof orientation.lock !== "function") {
                setRotateMode("sideways");
                return;
             }
             orientation.lock("landscape").then(
-               () => setRotateMode("real"),
-               () => setRotateMode("sideways"),
+               () => {
+                  if (!live()) {
+                     try { (window.screen?.orientation as { unlock?: () => void } | undefined)?.unlock?.(); } catch { /* nothing to release */ }
+                     return;
+                  }
+                  setRotateMode("real");
+               },
+               () => { if (live()) setRotateMode("sideways"); },
             );
          },
-         () => setRotateMode("sideways"),
+         () => { if (live()) setRotateMode("sideways"); },
       );
    };
    const closeFullscreen = () => {
+      openToken.current += 1; // every pending open resolution is now stale and must undo itself
       setFullscreen(false);
       setRotateMode("none");
       const orientation = window.screen?.orientation as { unlock?: () => void } | undefined;
@@ -278,7 +300,10 @@ export function FlowDiagram({
       } catch {
          /* unlock is best-effort: a refused or missing lock has nothing to release */
       }
-      if (document.fullscreenElement) document.exitFullscreen?.().catch?.(() => {});
+      // Browser full screen is left only when this dialog entered it — a fullscreen the reader or the
+      // page itself opened for another reason is not ours to close (integrator P2-1 of 8090386031).
+      if (enteredFullscreen.current && document.fullscreenElement) document.exitFullscreen?.().catch?.(() => {});
+      enteredFullscreen.current = false;
    };
 
    // The reader can leave browser full screen with the system gesture, outside any control of ours.
@@ -291,6 +316,37 @@ export function FlowDiagram({
       };
       document.addEventListener("fullscreenchange", onChange);
       return () => document.removeEventListener("fullscreenchange", onChange);
+   }, [fullscreen]);
+
+   // Unmounting with the dialog open — client navigation away — runs the same ending as Close:
+   // the lock releases and browser full screen is left if this dialog entered it (integrator P2-1).
+   useEffect(() => {
+      return () => {
+         openToken.current += 1;
+         try { (window.screen?.orientation as { unlock?: () => void } | undefined)?.unlock?.(); } catch { /* nothing to release */ }
+         if (enteredFullscreen.current && document.fullscreenElement) document.exitFullscreen?.().catch?.(() => {});
+      };
+   }, []);
+
+   // Back closes the dialog, never the page (design text 8088591667: "Escape or back closes"). Opening
+   // pushes one history entry; Back pops it and the popstate closes the dialog. Close and Escape remove
+   // the entry themselves, so no dead entry is left behind either way.
+   useEffect(() => {
+      if (!fullscreen) return;
+      try {
+         window.history.pushState({ flowFullscreen: true }, "");
+      } catch {
+         return; // a browser that refuses pushState gets no Back handling, nothing else changes
+      }
+      const onPopstate = () => closeFullscreen();
+      window.addEventListener("popstate", onPopstate);
+      return () => {
+         window.removeEventListener("popstate", onPopstate);
+         // Closing through Close or Escape while our entry is still on top removes it: the dialog and
+         // the entry end together. The popstate this fires arrives after the listener is gone or finds
+         // the dialog already closed — either way a no-op.
+         if (window.history.state?.flowFullscreen === true) window.history.back();
+      };
    }, [fullscreen]);
 
    // Focus starts on Close when the dialog opens; Escape closes it and returns focus to Full screen.

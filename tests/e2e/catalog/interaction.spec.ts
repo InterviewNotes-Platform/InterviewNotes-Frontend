@@ -288,7 +288,92 @@ test.describe("full screen on a touch phone", () => {
       await expect(dialog).toHaveCount(0);
    });
 
+   test("closing before the permission resolves leaves no full screen and no lock behind", async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      // requestFullscreen that resolves only when the test lets it — the race the integrator pinned:
+      // open and close at once, then the promise resolves behind the closed dialog.
+      await page.addInitScript(() => {
+         const w = window as never as Record<string, unknown>;
+         w.__fsResolve = null;
+         w.__lockCalls = 0;
+         Element.prototype.requestFullscreen = function () {
+            return new Promise((resolve) => { w.__fsResolve = resolve; });
+         };
+         const realLock = (screen.orientation as never as Record<string, (o: string) => Promise<void>>).lock.bind(screen.orientation);
+         Object.defineProperty(screen.orientation, "lock", {
+            value: (o: string) => { w.__lockCalls = (w.__lockCalls as number) + 1; return realLock(o); },
+         });
+      });
+      await page.goto(route);
+      await page.getByRole("button", { name: "Full screen" }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole("button", { name: "Close" }).click();
+      await expect(dialog).toHaveCount(0);
+      await page.evaluate(() => {
+         const resolve = (window as never as Record<string, unknown>).__fsResolve as (() => void) | null;
+         resolve?.();
+      });
+      await page.waitForTimeout(300);
+      const state = await page.evaluate(() => {
+         const w = window as never as Record<string, unknown>;
+         return { fullscreen: document.fullscreenElement !== null, lockCalls: w.__lockCalls as number };
+      });
+      expect(state.fullscreen, "no browser full screen left behind the closed dialog").toBe(false);
+      // The late resolution must not start the lock for a dialog that is already gone.
+      expect(state.lockCalls, "the late permission never sets the rotation lock").toBe(0);
+   });
+
+   test("leaving the page before the permission resolves leaves no full screen and no lock behind", async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.addInitScript(() => {
+         (window as never as Record<string, unknown>).__fsResolve = null;
+         Element.prototype.requestFullscreen = function () {
+            return new Promise((resolve) => { (window as never as Record<string, unknown>).__fsResolve = resolve; });
+         };
+      });
+      await page.goto(route);
+      await page.getByRole("button", { name: "Full screen" }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      // Client navigation unmounts the island with the dialog open and the permission in flight.
+      await page.goto("/practice");
+      await page.waitForLoadState("networkidle");
+      await page.evaluate(() => {
+         const resolve = (window as never as Record<string, unknown>).__fsResolve as (() => void) | null;
+         resolve?.();
+      }).catch(() => {});
+      await page.waitForTimeout(300);
+      const clean = await page.evaluate(() => document.fullscreenElement === null);
+      expect(clean, "no browser full screen left behind after leaving the page").toBe(true);
+   });
+
+   test("a phone that rotates to landscape while the dialog is open drops the sideways layout at once", async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.addInitScript(() => {
+         Object.defineProperty(screen.orientation, "lock", { value: () => Promise.reject(new DOMException("lock not allowed", "NotAllowedError")) });
+      });
+      await page.goto(route);
+      await page.getByRole("button", { name: "Full screen" }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(async () => {
+         expect(await dialog.getAttribute("data-flow-sideways"), "sideways while upright").not.toBeNull();
+      }).toPass({ timeout: 5000 });
+      // The reader turns the phone themselves: the portrait media query stops matching, so no transform
+      // survives even though the sideways mode is still on — the drawing is never left cropped.
+      // (The harness can resize the window only once browser full screen is left; on a device the turn
+      // is the system's own, not a window resize.)
+      await page.evaluate(() => document.exitFullscreen?.().catch?.(() => {}));
+      await page.setViewportSize({ width: 844, height: 390 });
+      const transform = await dialog.evaluate((el) => getComputedStyle(el).transform);
+      expect(transform, "the rotation drops out in real landscape").toBe("none");
+      const box = await dialog.boundingBox();
+      expect(Math.abs(box!.width - 844)).toBeLessThanOrEqual(2);
+      expect(Math.abs(box!.height - 390)).toBeLessThanOrEqual(2);
+      await page.getByRole("button", { name: "Close" }).click();
+      await expect(dialog).toHaveCount(0);
+   });
 });
+
 
 for (const colorScheme of ["light", "dark"] as const) {
    for (const width of [390, 768, 1440]) {
