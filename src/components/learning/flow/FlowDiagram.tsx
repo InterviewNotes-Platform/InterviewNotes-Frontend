@@ -12,10 +12,11 @@ import { chevronPath, cylinderPath, endDirection, orthogonalPath, pillPath, rect
  * diagram (or the core view on a revision-sheet arrival) exactly, and hydration only adds interaction.
  * elkjs never enters this bundle — the layout was computed on the server.
  *
- * Scaling needs no measurement: the frame width is a pure viewport expression (`min(1440px, 100vw − 64px)`),
- * so the scale clamp from item 7 is written as one CSS `clamp()` in the SVG's inline style and the first
- * paint is already correct. Below 640 px of frame width a container query swaps the SVG for the ordered
- * lit-parts list — again with no JavaScript.
+ * Scaling needs no measurement: the frame width is a pure container expression (`min(1440px, 100cqi −
+ * 64px − reserve)`, where the reserve is whatever sits beside the reading flow), so the scale clamp from
+ * item 7 is written as one CSS `clamp()` in the SVG's inline style and the first paint is already correct.
+ * Below 640 px of frame width a container query swaps the SVG for the ordered lit-parts list — again with
+ * no JavaScript.
  */
 
 type View =
@@ -117,6 +118,10 @@ export function FlowDiagram({
    );
    const [playing, setPlaying] = useState(false);
    const [fullscreen, setFullscreen] = useState(false);
+   // Full screen on a touch phone held upright (design text 8088591667): "real" once the browser is
+   // full screen and the orientation lock holds, "sideways" when either is refused — the content box
+   // rotates inside the upright window instead. On anything larger the mode stays "none" throughout.
+   const [rotateMode, setRotateMode] = useState<"none" | "real" | "sideways">("none");
    const [zoom, setZoom] = useState<number | "fit">(1);
    // §6c: the extras switch. "how" is the default with the first normal-flow scenario; the selection is
    // kept per Problem in session storage — tab-local UI state, never sent to a server (contract §1.9).
@@ -235,6 +240,59 @@ export function FlowDiagram({
       };
    }, []);
 
+   // Opening is a click handler, so the browser's user-activation requirement for requestFullscreen()
+   // and the orientation lock is met. The lock is attempted on the document element rather than the
+   // dialog: requestFullscreen() on a <dialog> element is refused, and the dialog must stay on top of
+   // the browser-full-screen element either way (integrator technical points of 8088625802).
+   const openFullscreen = () => {
+      setFullscreen(true);
+      const coarse = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+      const shortSide = Math.min(window.screen?.width ?? 1024, window.screen?.height ?? 1024);
+      if (!coarse || shortSide >= 640) return;
+      const doc = document.documentElement as HTMLElement & { requestFullscreen?: () => Promise<void> };
+      if (typeof doc.requestFullscreen !== "function") {
+         setRotateMode("sideways");
+         return;
+      }
+      doc.requestFullscreen().then(
+         () => {
+            const orientation = window.screen?.orientation as { lock?: (value: string) => Promise<void> } | undefined;
+            if (!orientation || typeof orientation.lock !== "function") {
+               setRotateMode("sideways");
+               return;
+            }
+            orientation.lock("landscape").then(
+               () => setRotateMode("real"),
+               () => setRotateMode("sideways"),
+            );
+         },
+         () => setRotateMode("sideways"),
+      );
+   };
+   const closeFullscreen = () => {
+      setFullscreen(false);
+      setRotateMode("none");
+      const orientation = window.screen?.orientation as { unlock?: () => void } | undefined;
+      try {
+         orientation?.unlock?.();
+      } catch {
+         /* unlock is best-effort: a refused or missing lock has nothing to release */
+      }
+      if (document.fullscreenElement) document.exitFullscreen?.().catch?.(() => {});
+   };
+
+   // The reader can leave browser full screen with the system gesture, outside any control of ours.
+   // The lock dies with it; the dialog must end in a clean state — it stays open in the sideways
+   // layout, which needs neither, so nothing is left locked or half-rotated behind it.
+   useEffect(() => {
+      if (!fullscreen) return;
+      const onChange = () => {
+         if (!document.fullscreenElement) setRotateMode((mode) => (mode === "real" ? "sideways" : mode));
+      };
+      document.addEventListener("fullscreenchange", onChange);
+      return () => document.removeEventListener("fullscreenchange", onChange);
+   }, [fullscreen]);
+
    // Focus starts on Close when the dialog opens; Escape closes it and returns focus to Full screen.
    // The effect must not fire on mount: an unconditional run would steal the reader's focus to the
    // Full screen button the moment the island hydrates.
@@ -271,7 +329,9 @@ export function FlowDiagram({
       const margin = 24;
       let delta = 0;
       if (maxX - minX > frameRect.width - margin * 2) {
-         if (minX < frameRect.left + margin) delta = minX - frameRect.left - margin;
+         // Wider than the frame: the bounding box can never be fully in view, so the left edge aligns
+         // — unconditionally, not only when it already sits left of the margin (8088591667 section 2).
+         delta = minX - frameRect.left - margin;
       } else if (minX < frameRect.left + margin) {
          delta = minX - frameRect.left - margin;
       } else if (maxX > frameRect.right - margin) {
@@ -367,7 +427,8 @@ export function FlowDiagram({
    const tagByNode = new Map(stateTags.map((tag) => [tag.nodeId, tag]));
 
    // Item 7: scale = clamp(0.8, (frame width − 22) / (layout width + 24), 1), written as pure CSS —
-   // the frame width is `min(1440px, 100vw − 64px)`, a viewport expression, so the first paint needs no measurement.
+   // the frame width is `min(1440px, 100cqi − 64px − reserve)` in the reading cell, a container expression,
+   // so the first paint needs no measurement.
    const inner = model.width + 24;
    // scale = clamp(0.8, (frame − 22) / (layout width + 24), 1) — but CSS clamp() cannot mix unitless
    // numbers with lengths, and multiplying a length by a clamp of them is invalid and dropped wholesale
@@ -810,7 +871,7 @@ export function FlowDiagram({
             <button type="button" aria-pressed={view.kind === "all"} className="h-11 rounded-md px-3 text-body-sm font-medium hover:bg-muted" onClick={toggleAll}>
                Show all parts
             </button>
-            <button ref={fullscreenButtonRef} type="button" className="h-11 rounded-md px-3 text-body-sm font-medium hover:bg-muted" onClick={() => setFullscreen(true)}>
+            <button ref={fullscreenButtonRef} type="button" className="h-11 rounded-md px-3 text-body-sm font-medium hover:bg-muted" onClick={openFullscreen}>
                Full screen
             </button>
          </div>
@@ -913,11 +974,12 @@ export function FlowDiagram({
                role="dialog"
                aria-modal="true"
                aria-label={header.title}
+               data-flow-sideways={rotateMode === "sideways" ? "" : undefined}
                className="fixed inset-0 z-50 flex flex-col bg-background"
                onKeyDown={(event) => {
                   if (event.key === "Escape") {
                      event.stopPropagation();
-                     setFullscreen(false);
+                     closeFullscreen();
                   }
                }}
             >
@@ -954,7 +1016,7 @@ export function FlowDiagram({
                      <button type="button" aria-pressed={zoom === "fit"} className="h-11 rounded-md px-3 text-body-sm hover:bg-muted" onClick={() => setZoom("fit")}>
                         Fit
                      </button>
-                     <button ref={closeButtonRef} type="button" className="h-11 rounded-md px-3 text-body-sm font-medium hover:bg-muted" onClick={() => setFullscreen(false)}>
+                     <button ref={closeButtonRef} type="button" className="h-11 rounded-md px-3 text-body-sm font-medium hover:bg-muted" onClick={closeFullscreen}>
                         Close
                      </button>
                   </div>

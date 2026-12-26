@@ -211,6 +211,85 @@ test("the frame scrolls itself — never the page — so a step's lit parts beco
    }
 });
 
+test.describe("full screen on a touch phone", () => {
+   test.use({ hasTouch: true, isMobile: true });
+
+   test("on a touch phone held upright the rotated dialog fills the window, Close stays inside it and a swipe pans the drawing", async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      // Headless Chromium accepts the orientation lock, so the refusal the sideways layout exists for
+      // is simulated exactly: a phone whose browser refuses screen.orientation.lock. The sideways path
+      // is the design subject of this pin; the accepted-lock path ends in real rotation on a device.
+      await page.addInitScript(() => {
+         Object.defineProperty(screen.orientation, "lock", { value: () => Promise.reject(new DOMException("lock not allowed", "NotAllowedError")) });
+      });
+      await page.goto(route);
+      await page.getByRole("button", { name: "Full screen" }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      await expect(async () => {
+         const sideways = await dialog.getAttribute("data-flow-sideways");
+         expect(sideways, "the sideways layout is active while the phone is upright").not.toBeNull();
+      }).toPass({ timeout: 5000 });
+      const box = await dialog.boundingBox();
+      expect(box, "dialog measurable").not.toBeNull();
+      expect(Math.abs(box!.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(box!.y)).toBeLessThanOrEqual(1);
+      expect(Math.abs(box!.width - 390)).toBeLessThanOrEqual(2);
+      expect(Math.abs(box!.height - 844)).toBeLessThanOrEqual(2);
+      // Close is visible inside the rotated box.
+      const close = dialog.getByRole("button", { name: "Close" });
+      await expect(close).toBeVisible();
+      const closeBox = await close.boundingBox();
+      expect(closeBox, "close measurable").not.toBeNull();
+      expect(closeBox!.x).toBeGreaterThanOrEqual(-1);
+      expect(closeBox!.y).toBeGreaterThanOrEqual(-1);
+      expect(closeBox!.x + closeBox!.width).toBeLessThanOrEqual(391);
+      expect(closeBox!.y + closeBox!.height).toBeLessThanOrEqual(845);
+      // A swipe pans the drawing: zoomed in so the drawing really overflows the small rotated box,
+      // the scroll container inside the dialog moves under a touch drag.
+      await dialog.getByRole("button", { name: "Zoom in" }).click();
+      await dialog.getByRole("button", { name: "Zoom in" }).click();
+      const scrollable = dialog.locator("div.overflow-auto").first();
+      await expect(scrollable).toBeVisible();
+      const overflow = await scrollable.evaluate((el) => Math.max(el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight));
+      expect(overflow, "the drawing overflows the rotated box once zoomed").toBeGreaterThan(0);
+      const cdp = await page.context().newCDPSession(page);
+      const before = await scrollable.evaluate((el) => el.scrollLeft + el.scrollTop);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 195, y: 500, id: 1 }] });
+      for (let step = 1; step <= 5; step++) {
+         await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 195, y: 500 - step * 40, id: 1 }] });
+      }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      const after = await scrollable.evaluate((el) => el.scrollLeft + el.scrollTop);
+      expect(after === before ? "moved not at all" : "moved", "a swipe pans the drawing").toBe("moved");
+      // Closing leaves no orientation lock and no browser full screen behind, and focus returns.
+      await close.click();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Full screen" }).first()).toBeFocused();
+      const cleanBehind = await page.evaluate(() => document.fullscreenElement === null);
+      expect(cleanBehind, "no browser full screen left behind").toBe(true);
+   });
+
+   test("on a touch phone held sideways there is no rotation", async ({ page }) => {
+      await page.setViewportSize({ width: 844, height: 390 });
+      await page.goto(route);
+      await page.getByRole("button", { name: "Full screen" }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      // Real landscape: the sideways layout never applies even if the mode was requested — the
+      // portrait media query drops it. The box equals the window with no transform.
+      const box = await dialog.boundingBox();
+      expect(box, "dialog measurable").not.toBeNull();
+      expect(Math.abs(box!.width - 844)).toBeLessThanOrEqual(2);
+      expect(Math.abs(box!.height - 390)).toBeLessThanOrEqual(2);
+      const transform = await dialog.evaluate((el) => getComputedStyle(el).transform);
+      expect(transform, "no rotation in real landscape").toBe("none");
+      await page.getByRole("button", { name: "Close" }).click();
+      await expect(dialog).toHaveCount(0);
+   });
+
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
    for (const width of [390, 768, 1440]) {
       test.describe(`visual evidence ${colorScheme} at ${width}px`, () => {

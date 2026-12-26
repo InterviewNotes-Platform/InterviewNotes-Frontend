@@ -1198,3 +1198,20 @@ main {
    margin-left: 50%;
    transform: translateX(-50%);
 }
+
+/* Full screen on a touch phone whose rotation was refused (design text 8088591667): the dialog's content
+   box takes the window's height as its width and the width as its height, rotated a quarter turn clockwise
+   around the centre — the drawing reads sideways while the phone stays upright. The rotation drops out in
+   real landscape, where the box is already wide, and nothing animates: the layout is a static state, not
+   a motion. */
+@media (orientation: portrait) {
+   [data-flow-sideways] {
+      top: 50%;
+      left: 50%;
+      right: auto;
+      bottom: auto;
+      width: 100dvh;
+      height: 100dvw;
+      transform: translate(-50%, -50%) rotate(90deg);
+   }
+}
