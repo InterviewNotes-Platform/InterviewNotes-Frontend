@@ -603,6 +603,24 @@ html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-stat
 html[data-reader-sidebar-override="closed"] [data-reader][data-reader-sidebar-state="auto"] { --reader-rail-width: 76px; }
 html[data-reader-sidebar-override="closed"] [data-reader][data-reader-sidebar-state="auto"] .reader-sidebar { display: none; }
 
+/* Flow diagram ink (RD-1 §6b items 2-3, owner amendment 2026-12-26): boxes and lines darken in light mode
+   only. Every value is a mix of the foreground, the mechanism the reader already uses — no new colours.
+   Lit parts keep the track mark/tint in both themes. */
+:root {
+  --flow-box-outline: color-mix(in srgb, var(--foreground) 46%, transparent);
+  --flow-box-outline-off: color-mix(in srgb, var(--foreground) 30%, transparent);
+  --flow-box-text-off: color-mix(in srgb, var(--foreground) 70%, transparent);
+  --flow-line: color-mix(in srgb, var(--foreground) 58%, transparent);
+  --flow-line-inactive: color-mix(in srgb, var(--foreground) 30%, transparent);
+}
+.dark {
+  --flow-box-outline: color-mix(in srgb, var(--foreground) 30%, transparent);
+  --flow-box-outline-off: var(--border);
+  --flow-box-text-off: var(--muted-foreground);
+  --flow-line: color-mix(in srgb, var(--foreground) 42%, transparent);
+  --flow-line-inactive: color-mix(in srgb, var(--foreground) 16%, transparent);
+}
+
 /* The flow diagram (RD-1 §6b): below 640 px of frame width the SVG is hidden and the ordered lit-parts
    list shows instead; the pulse overlay is a slow dotted drift, off under reduced motion. Both are pure
    CSS so they hold identically before and after hydration. */
@@ -616,9 +634,6 @@ html[data-reader-sidebar-override="closed"] [data-reader][data-reader-sidebar-st
   to { stroke-dashoffset: -23; }
 }
 [data-flow-pulse] { animation: flow-pulse-drift 1.6s linear infinite; }
-@media (prefers-reduced-motion: reduce) {
-  [data-flow-pulse] { animation: none; display: none; }
-}
 [data-flow-box]:focus-visible > path {
   outline: none;
   stroke-width: 3;
@@ -1053,6 +1068,9 @@ html:has([data-reveal]) {
       transition-delay: 0s !important;
       scroll-behavior: auto !important;
     }
+    /* The flow walkthrough's pulse is motion by definition (RD-1 §6b item 4): under reduced motion it is
+       removed, not slowed, so the active line reads as an ordinary solid line. */
+    [data-flow-pulse] { display: none !important; }
   }
 }
 

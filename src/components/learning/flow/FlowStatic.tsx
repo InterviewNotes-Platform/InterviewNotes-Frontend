@@ -26,7 +26,7 @@ export function FlowStatic({ model, lit, width }: { model: FlowDiagramModel; lit
          {model.edges.map((edge) => {
             if (!edge.onMainPath) return null;
             const strong = litSet.has(edge.source) && litSet.has(edge.target);
-            const stroke = strong ? "var(--track-mark, var(--muted-foreground))" : "color-mix(in srgb, currentColor 16%, transparent)";
+            const stroke = strong ? "var(--track-mark, var(--muted-foreground))" : "var(--flow-line-inactive)";
             return (
                <g key={edge.edgeId} aria-hidden="true">
                   <path
@@ -52,7 +52,7 @@ export function FlowStatic({ model, lit, width }: { model: FlowDiagramModel; lit
                      d={shapePath}
                      style={{
                         fill: on ? "var(--track-tint, var(--surface))" : "var(--surface)",
-                        stroke: on ? "var(--track-mark, var(--muted-foreground))" : "var(--border)",
+                        stroke: on ? "var(--track-mark, var(--muted-foreground))" : "var(--flow-box-outline-off)",
                         strokeWidth: on ? 2 : 1.25,
                         strokeDasharray: box.kind === "actor" || box.kind === "outside" ? "5 4" : undefined,
                      }}
@@ -61,7 +61,7 @@ export function FlowStatic({ model, lit, width }: { model: FlowDiagramModel; lit
                      x={box.x + box.width / 2}
                      y={box.y + box.height / 2 - ((box.labelLines.length - 1) * 17) / 2 + 13.5 / 2 - 2}
                      textAnchor="middle"
-                     style={{ fontSize: 13.5, fontWeight: on ? 600 : 500, fill: on ? "var(--track-ink, var(--foreground))" : "var(--muted-foreground)", fontFamily: "inherit" }}
+                     style={{ fontSize: 13.5, fontWeight: on ? 600 : 500, fill: on ? "var(--track-ink, var(--foreground))" : "var(--flow-box-text-off)", fontFamily: "inherit" }}
                   >
                      {box.labelLines.map((line, index) => (
                         <tspan key={index} x={box.x + box.width / 2} dy={index === 0 ? 0 : 17}>

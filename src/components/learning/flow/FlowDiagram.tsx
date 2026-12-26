@@ -216,7 +216,7 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
                if (!edge.onMainPath && !active) return null;
                const d = edgePathD(edge);
                const arrowed = active || view.kind === "all";
-               const stroke = active ? "var(--track-mark, var(--muted-foreground))" : "color-mix(in srgb, currentColor 16%, transparent)";
+               const stroke = active ? "var(--track-mark, var(--muted-foreground))" : view.kind === "all" ? "var(--flow-line)" : "var(--flow-line-inactive)";
                return (
                   <g key={edge.edgeId} aria-hidden="true">
                      <path
@@ -267,7 +267,7 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
                         d={shapePath}
                         style={{
                            fill: on ? "var(--track-tint, var(--surface))" : "var(--surface)",
-                           stroke: on || near ? "var(--track-mark, var(--muted-foreground))" : "var(--border)",
+                           stroke: on || near ? "var(--track-mark, var(--muted-foreground))" : view.kind === "all" ? "var(--flow-box-outline)" : "var(--flow-box-outline-off)",
                            strokeWidth: on ? 2 : near ? 1.5 : 1.25,
                            strokeDasharray: box.kind === "actor" || box.kind === "outside" ? "5 4" : undefined,
                         }}
@@ -279,7 +279,7 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
                         style={{
                            fontSize: BOX_TEXT_SIZE,
                            fontWeight: on ? 600 : 500,
-                           fill: on ? "var(--track-ink, var(--foreground))" : "var(--muted-foreground)",
+                           fill: on || view.kind === "all" ? "var(--track-ink, var(--foreground))" : "var(--flow-box-text-off)",
                            fontFamily: "inherit",
                         }}
                      >
@@ -428,31 +428,31 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
             <div className="flex flex-wrap items-center gap-4">
                <span className="inline-flex items-center gap-1.5">
                   <svg width="28" height="8" aria-hidden="true">
-                     <line x1="0" y1="4" x2="28" y2="4" stroke="currentColor" strokeWidth="1.5" />
+                     <line x1="0" y1="4" x2="28" y2="4" style={{ stroke: "var(--flow-line)", strokeWidth: 1.5 }} />
                   </svg>
                   request or data
                </span>
                <span className="inline-flex items-center gap-1.5">
                   <svg width="28" height="8" aria-hidden="true">
-                     <line x1="0" y1="4" x2="28" y2="4" stroke="currentColor" strokeWidth="1.5" strokeDasharray="5 4" />
+                     <line x1="0" y1="4" x2="28" y2="4" style={{ stroke: "var(--flow-line)", strokeWidth: 1.5, strokeDasharray: "5 4" }} />
                   </svg>
                   control or signal
                </span>
                <span className="inline-flex items-center gap-1.5">
                   <svg width="18" height="12" aria-hidden="true">
-                     <rect x="1" y="1" width="16" height="10" rx="2" fill="none" stroke="currentColor" strokeWidth="1.25" />
+                     <rect x="1" y="1" width="16" height="10" rx="2" fill="none" style={{ stroke: "var(--flow-box-outline)", strokeWidth: 1.25 }} />
                   </svg>
                   service
                </span>
                <span className="inline-flex items-center gap-1.5">
                   <svg width="18" height="12" aria-hidden="true">
-                     <path d={cylinderPath(1, 1, 16, 10)} fill="none" stroke="currentColor" strokeWidth="1" />
+                     <path d={cylinderPath(1, 1, 16, 10)} fill="none" style={{ stroke: "var(--flow-box-outline)", strokeWidth: 1 }} />
                   </svg>
                   data store
                </span>
                <span className="inline-flex items-center gap-1.5">
                   <svg width="18" height="12" aria-hidden="true">
-                     <path d={pillPath(1, 1, 16, 10)} fill="none" stroke="currentColor" strokeWidth="1" strokeDasharray="3 2" />
+                     <path d={pillPath(1, 1, 16, 10)} fill="none" style={{ stroke: "var(--flow-box-outline)", strokeWidth: 1, strokeDasharray: "3 2" }} />
                   </svg>
                   person or outside system
                </span>

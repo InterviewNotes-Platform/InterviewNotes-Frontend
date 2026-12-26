@@ -89,11 +89,38 @@ function astar(grid: Grid, start: LayoutPoint, startDir: Direction, end: LayoutP
    const cost = new Float64Array(stateCount).fill(Infinity);
    const parent = new Int32Array(stateCount).fill(-1);
    const heuristic = (cell: number) => Math.abs((cell % cols) - ex) + Math.abs(Math.floor(cell / cols) - ey);
-   // A small binary-heap-free priority queue: buckets of cost integers are enough at this scale.
-   const open: [number, number][] = [];
+   // A binary min-heap: the grid runs to hundreds of thousands of states on a real scene, and a
+   // re-sorting array queue costs quadratic time there — measurable as tens of seconds per scene.
+   const heap: [number, number][] = [];
    const push = (priority: number, state: number) => {
-      open.push([priority, state]);
-      open.sort((a, b) => a[0] - b[0]);
+      heap.push([priority, state]);
+      let index = heap.length - 1;
+      while (index > 0) {
+         const up = (index - 1) >> 1;
+         if (heap[up][0] <= heap[index][0]) break;
+         [heap[up], heap[index]] = [heap[index], heap[up]];
+         index = up;
+      }
+   };
+   const pop = (): [number, number] | undefined => {
+      if (heap.length === 0) return undefined;
+      const top = heap[0];
+      const last = heap.pop()!;
+      if (heap.length > 0) {
+         heap[0] = last;
+         let index = 0;
+         for (;;) {
+            const left = index * 2 + 1;
+            const right = left + 1;
+            let smallest = index;
+            if (left < heap.length && heap[left][0] < heap[smallest][0]) smallest = left;
+            if (right < heap.length && heap[right][0] < heap[smallest][0]) smallest = right;
+            if (smallest === index) break;
+            [heap[smallest], heap[index]] = [heap[index], heap[smallest]];
+            index = smallest;
+         }
+      }
+      return top;
    };
    const stateOf = (cell: number, dir: number) => cell * 4 + dir;
    const startDirIndex = DIRECTIONS.indexOf(startDir);
@@ -101,8 +128,10 @@ function astar(grid: Grid, start: LayoutPoint, startDir: Direction, end: LayoutP
    push(heuristic(startCell), stateOf(startCell, startDirIndex));
    let found = -1;
    let guard = stateCount * 2;
-   while (open.length > 0 && guard-- > 0) {
-      const [, state] = open.shift()!;
+   while (heap.length > 0 && guard-- > 0) {
+      const popped = pop();
+      if (!popped) break;
+      const [, state] = popped;
       const cell = Math.floor(state / 4);
       const dirIndex = state % 4;
       if (cell === endCell) {
