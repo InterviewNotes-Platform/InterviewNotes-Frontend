@@ -155,8 +155,8 @@
       "difficulty": null,
       "level": "foundational",
       "access": "free",
-      "home": "",
-      "body": "Authored links marker.\n\n[production problem](https://interviewnotes.io/problems/catalog-e2e-related), [beta track](https://dev.interviewnotes.io/tracks/catalog-e2e-home#top), [legacy index](https://www.interviewnotes.io/learn), [elsewhere](https://example.com/lessons/catalog-e2e-free).\n",
+      "home": "catalog-e2e-home",
+      "body": "Authored links marker.\n\n[production problem](https://interviewnotes.io/problems/catalog-e2e-related), [beta track](https://dev.interviewnotes.io/tracks/catalog-e2e-home#top), [legacy index](https://www.interviewnotes.io/learn), [elsewhere](https://example.com/lessons/catalog-e2e-free).\n\n[https://example.com/reference/this-is-a-very-long-bare-address-that-keeps-going-and-going-without-any-dashes-or-breaks-in-it-at-all](https://example.com/reference/this-is-a-very-long-bare-address-that-keeps-going-and-going-without-any-dashes-or-breaks-in-it-at-all) for reference.\n\n| Part | Reference | Note |\n| --- | --- | --- |\n| Alpha | [https://example.com/table-reference/another-very-long-unbroken-address-for-the-table-column-pin-that-also-keeps-going-without-breaks](https://example.com/table-reference/another-very-long-unbroken-address-for-the-table-column-pin-that-also-keeps-going-without-breaks) | tail |\n",
       "headings": [],
       "relations": {}
     },
@@ -1777,6 +1777,7 @@
         {"id": "high-level-design", "type": "high_level_design", "title": "High-level design", "access": "free", "text": "P4 sd design marker. API, queue, workers.", "spine_position": "design"},
         {"id": "hint-design-1", "type": "hint", "title": null, "access": "free", "text": "P4 sd design hint one marker. Where does ordering matter?", "link": "high-level-design", "spine_position": "design"},
         {"id": "hint-design-2", "type": "hint", "title": null, "access": "free", "text": "P4 sd design hint two marker. What retries?", "link": "high-level-design", "spine_position": "design"},
+        {"id": "walkthrough", "type": "interaction_walkthrough", "title": "Walkthrough of a request", "access": "free", "text": "P4 sd walkthrough marker. A synthetic request enters at the edge, is queued and then stored.", "spine_position": "depth_and_trade_offs"},
         {"id": "evaluation", "type": "evaluation", "title": "Evaluation", "access": "free", "text": "P4 sd evaluation marker. Delivery success rate.", "spine_position": "evaluate_and_scale"},
         {"id": "integration", "type": "integration", "title": "Integration", "access": "free", "text": "P4 sd integration marker. Provider adapters.", "spine_position": "evaluate_and_scale"},
         {"id": "scaling", "type": "production_scaling", "title": "Production scaling", "access": "free", "text": "P4 sd scaling marker. Partition by user.", "spine_position": "evaluate_and_scale"},
@@ -1791,6 +1792,8 @@
         {"id": "follow-up-plain", "type": "follow_ups", "title": "How would you test this?", "access": "free", "text": "P4 sd follow-up plain marker.", "spine_position": "follow_ups"},
         {"id": "hint-follow-up", "type": "hint", "title": null, "access": "free", "text": "P4 sd follow-up hint marker. What state survives a restart?", "link": "follow-up-lag-branch", "spine_position": "follow_ups"},
         {"id": "reference-design", "type": "reference_design", "title": "Reference design", "access": "free", "text": "P4 sd reference marker. A queue with idempotent workers.", "spine_position": "reference_solution"},
+        {"id": "sources", "type": "evidence_references", "title": "Sources and evidence", "access": "free", "text": "P4 sd sources marker. Synthetic capacity notes and benchmark references.", "spine_position": "depth_and_trade_offs"},
+        {"id": "quiz", "type": "design_quiz", "title": "Check the design", "access": "free", "text": "P4 sd quiz marker. Synthetic self-check questions on the design.", "spine_position": "self_review"},
         {"id": "alt-direct", "type": "alternative", "title": "Direct send", "access": "free", "text": "P4 sd alternative decision marker.", "link": "decision-queue", "spine_position": "reference_solution"},
         {"id": "alt-whole", "type": "alternative", "title": "Event log", "access": "free", "text": "P4 sd alternative reference marker.", "link": "reference-design", "spine_position": "reference_solution"},
         {"id": "level-expectations", "type": "level_expectations", "title": "Expectations by seniority", "access": "free", "text": "::: part name=bar seniority=senior\nP4 sd senior bar marker.\n:::\n\n::: part name=bar seniority=staff\nP4 sd staff bar marker.\n:::", "spine_position": "self_review"},
@@ -2595,7 +2598,8 @@
               "stops": [
                 {
                   "stop_id": "small",
-                  "label": "Small"
+                  "label": "Small",
+                  "question": "What if the synthetic traffic volume were small?"
                 },
                 {
                   "stop_id": "normal",
@@ -2603,7 +2607,923 @@
                 },
                 {
                   "stop_id": "large",
-                  "label": "Large"
+                  "label": "Large",
+                  "question": "What if the synthetic traffic volume were large?"
+                }
+              ]
+            }
+          ],
+          "parameter_outcomes": [
+            {
+              "combination": {
+                "synthetic-traffic-class": "small"
+              },
+              "outcome": "Synthetic pressure falls.",
+              "deltas": [
+                {
+                  "label": "Synthetic queue depth",
+                  "direction": "decreases",
+                  "magnitude": "small"
+                }
+              ]
+            },
+            {
+              "combination": {
+                "synthetic-traffic-class": "normal"
+              },
+              "outcome": "Synthetic baseline.",
+              "deltas": [
+                {
+                  "label": "Synthetic queue depth",
+                  "direction": "stays_flat"
+                }
+              ]
+            },
+            {
+              "combination": {
+                "synthetic-traffic-class": "large"
+              },
+              "outcome": "Synthetic pressure rises.",
+              "deltas": [
+                {
+                  "label": "Synthetic queue depth",
+                  "direction": "increases",
+                  "magnitude": "large"
+                }
+              ]
+            }
+          ],
+          "component_inspector": [
+            {
+              "node_id": "alpha",
+              "responsibility": "Sends synthetic requests at the synthetic cadence and records nothing.",
+              "interfaces": [
+                "Sends synthetic requests to beta."
+              ],
+              "failure_modes": [
+                "Synthetic retry storms."
+              ],
+              "linked_decision_ids": [
+                "synthetic-decision-admission"
+              ]
+            },
+            {
+              "node_id": "beta",
+              "responsibility": "Admits only synthetic work the gamma store can durably keep.",
+              "interfaces": [
+                "Receives synthetic requests.",
+                "Returns synthetic admit or degrade decisions."
+              ],
+              "failure_modes": [
+                "Synthetic over-admission."
+              ],
+              "linked_decision_ids": [
+                "synthetic-decision-admission"
+              ]
+            },
+            {
+              "node_id": "gamma",
+              "responsibility": "Keeps synthetic outcomes durable across synthetic restarts.",
+              "interfaces": [
+                "Accepts synthetic writes from beta."
+              ],
+              "failure_modes": [
+                "Synthetic unavailability drops writes."
+              ],
+              "linked_decision_ids": [
+                "synthetic-decision-admission"
+              ]
+            }
+          ],
+          "decisions": [
+            {
+              "decision_id": "synthetic-decision-admission",
+              "title": "Synthetic admission control",
+              "component_ids": [
+                "beta"
+              ],
+              "section_key": "high_level_design"
+            }
+          ],
+          "comparisons": [
+            {
+              "comparison_id": "synthetic-compare-admission",
+              "decision_id": "synthetic-decision-admission",
+              "chosen": "Admit only feasible synthetic work.",
+              "alternative": "Queue every synthetic request.",
+              "serves": "Protects synthetic latency.",
+              "costs": "Some synthetic requests are declined.",
+              "better_when": "Queueing is better only when every synthetic request must complete."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "problem.catalog-e2e-flowscale",
+      "type": "problem",
+      "slug": "catalog-e2e-flowscale",
+      "title": "Flow Scale Fixture Problem",
+      "summary": "Synthetic Problem carrying the interaction payload, end to end.",
+      "tags": [
+        "e2e"
+      ],
+      "difficulty": "medium",
+      "level": "intermediate",
+      "access": "free",
+      "home": "",
+      "category": "system_design",
+      "relations": {},
+      "sections": [
+        {
+          "id": "problem-statement",
+          "type": "prompt",
+          "title": "Problem",
+          "access": "free",
+          "text": "Synthetic interaction fixture prompt."
+        },
+        {
+          "id": "functional-requirements",
+          "type": "functional_requirements",
+          "title": "Functional requirements",
+          "access": "free",
+          "text": "- **FR-1: Ingests requests.** The synthetic alpha client sends synthetic requests.\n- **FR-2: Stores outcomes.** The synthetic gamma store keeps synthetic outcomes."
+        },
+        {
+          "id": "non-functional-requirements",
+          "type": "non_functional_requirements",
+          "title": "Non-functional requirements",
+          "access": "free",
+          "text": "- **NFR-1: Fast.** Synthetic responses stay fast."
+        },
+        {
+          "id": "high-level-design",
+          "type": "high_level_design",
+          "title": "High-level design",
+          "access": "free",
+          "text": "Synthetic design prose before the figure.\n\n```mermaid\ngraph LR\n  alpha --> beta\n  beta --> gamma\n```\n\nSynthetic design prose after the figure."
+        },
+        {
+          "id": "section-interfaces-e2e",
+          "type": "interfaces",
+          "title": null,
+          "access": "free",
+          "text": "Alpha admission exposes a submission interface. Beta admission exposes a review interface. The store exposes a durable write interface."
+        },
+        {
+          "id": "trade-offs",
+          "type": "trade_offs",
+          "title": "Trade-offs",
+          "access": "free",
+          "text": "Synthetic trade-off prose."
+        }
+      ],
+      "architecture_interaction": {
+        "schema": "educational-interaction@1",
+        "kind": "architecture_flow",
+        "kind_version": 1,
+        "owner": {
+          "owner_type": "problem",
+          "owner_id": "problem.catalog-e2e-interaction"
+        },
+        "access": {
+          "static_diagram": "free",
+          "requirement_highlighting": "free",
+          "walkthrough": "free",
+          "what_if": "free",
+          "decision_pins": "free",
+          "component_inspector": "free",
+          "comparisons": "free",
+          "keep_in_view": "free",
+          "depth_notes": "free"
+        },
+        "payload": {
+          "title": "Synthetic interaction architecture",
+          "summary": "A synthetic three-node fixture architecture for end-to-end evidence only.",
+          "scene": {
+            "lanes": [
+              {
+                "lane_id": "client",
+                "label": "Client",
+                "order": 1
+              },
+              {
+                "lane_id": "serving",
+                "label": "Serving",
+                "order": 2
+              }
+            ],
+            "nodes": [
+              {
+                "node_id": "alpha",
+                "label": "Alpha client",
+                "lane_id": "client",
+                "kind": "actor",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "beta",
+                "label": "Beta admission",
+                "lane_id": "serving",
+                "kind": "component",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "gamma",
+                "label": "Gamma store",
+                "lane_id": "client",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part4",
+                "label": "Scale part part4",
+                "lane_id": "serving",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part5",
+                "label": "Scale part part5",
+                "lane_id": "client",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part6",
+                "label": "Scale part part6",
+                "lane_id": "serving",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part7",
+                "label": "Scale part part7",
+                "lane_id": "client",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part8",
+                "label": "Scale part part8",
+                "lane_id": "serving",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part9",
+                "label": "Scale part part9",
+                "lane_id": "client",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part10",
+                "label": "Scale part part10",
+                "lane_id": "serving",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part11",
+                "label": "Scale part part11",
+                "lane_id": "client",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part12",
+                "label": "Scale part part12",
+                "lane_id": "serving",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part13",
+                "label": "Scale part part13",
+                "lane_id": "client",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part14",
+                "label": "Scale part part14",
+                "lane_id": "serving",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part15",
+                "label": "Scale part part15",
+                "lane_id": "client",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part16",
+                "label": "Scale part part16",
+                "lane_id": "serving",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part17",
+                "label": "Scale part part17",
+                "lane_id": "client",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part18",
+                "label": "Scale part part18",
+                "lane_id": "serving",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part19",
+                "label": "Scale part part19",
+                "lane_id": "client",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part20",
+                "label": "Scale part part20",
+                "lane_id": "serving",
+                "kind": "data_store",
+                "initial_state": "normal"
+              }
+            ],
+            "edges": [
+              {
+                "edge_id": "se-0",
+                "source": "alpha",
+                "target": "beta",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 0"
+              },
+              {
+                "edge_id": "se-1",
+                "source": "beta",
+                "target": "gamma",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 1"
+              },
+              {
+                "edge_id": "se-2",
+                "source": "gamma",
+                "target": "part4",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 2"
+              },
+              {
+                "edge_id": "se-3",
+                "source": "part4",
+                "target": "part5",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 3"
+              },
+              {
+                "edge_id": "se-4",
+                "source": "part5",
+                "target": "part6",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 4"
+              },
+              {
+                "edge_id": "se-5",
+                "source": "part6",
+                "target": "part7",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 5"
+              },
+              {
+                "edge_id": "se-6",
+                "source": "part7",
+                "target": "part8",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 6"
+              },
+              {
+                "edge_id": "se-7",
+                "source": "part8",
+                "target": "part9",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 7"
+              },
+              {
+                "edge_id": "se-8",
+                "source": "part9",
+                "target": "part10",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 8"
+              },
+              {
+                "edge_id": "se-9",
+                "source": "part10",
+                "target": "part11",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 9"
+              },
+              {
+                "edge_id": "se-10",
+                "source": "part11",
+                "target": "part12",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 10"
+              },
+              {
+                "edge_id": "se-11",
+                "source": "part12",
+                "target": "part13",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 11"
+              },
+              {
+                "edge_id": "se-12",
+                "source": "part13",
+                "target": "part14",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 12"
+              },
+              {
+                "edge_id": "se-13",
+                "source": "part14",
+                "target": "part15",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 13"
+              },
+              {
+                "edge_id": "se-14",
+                "source": "part15",
+                "target": "part16",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 14"
+              },
+              {
+                "edge_id": "se-15",
+                "source": "part16",
+                "target": "part17",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 15"
+              },
+              {
+                "edge_id": "se-16",
+                "source": "part17",
+                "target": "part18",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 16"
+              },
+              {
+                "edge_id": "se-17",
+                "source": "part18",
+                "target": "part19",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 17"
+              },
+              {
+                "edge_id": "se-18",
+                "source": "part19",
+                "target": "part20",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 18"
+              },
+              {
+                "edge_id": "se-19",
+                "source": "alpha",
+                "target": "beta",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 19"
+              },
+              {
+                "edge_id": "se-20",
+                "source": "beta",
+                "target": "gamma",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 20"
+              },
+              {
+                "edge_id": "se-21",
+                "source": "gamma",
+                "target": "part4",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 21"
+              },
+              {
+                "edge_id": "se-22",
+                "source": "part4",
+                "target": "part5",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 22"
+              },
+              {
+                "edge_id": "se-23",
+                "source": "part5",
+                "target": "part6",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 23"
+              },
+              {
+                "edge_id": "se-24",
+                "source": "part6",
+                "target": "part7",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 24"
+              },
+              {
+                "edge_id": "se-25",
+                "source": "part7",
+                "target": "part8",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 25"
+              },
+              {
+                "edge_id": "se-26",
+                "source": "part8",
+                "target": "part9",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 26"
+              },
+              {
+                "edge_id": "se-27",
+                "source": "part9",
+                "target": "part10",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 27"
+              },
+              {
+                "edge_id": "se-28",
+                "source": "part10",
+                "target": "part11",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 28"
+              },
+              {
+                "edge_id": "se-29",
+                "source": "part11",
+                "target": "part12",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 29"
+              },
+              {
+                "edge_id": "se-30",
+                "source": "part12",
+                "target": "part13",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 30"
+              },
+              {
+                "edge_id": "se-31",
+                "source": "part13",
+                "target": "part14",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 31"
+              },
+              {
+                "edge_id": "se-32",
+                "source": "part14",
+                "target": "part15",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 32"
+              },
+              {
+                "edge_id": "se-33",
+                "source": "part15",
+                "target": "part16",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 33"
+              },
+              {
+                "edge_id": "se-34",
+                "source": "part16",
+                "target": "part17",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 34"
+              },
+              {
+                "edge_id": "se-35",
+                "source": "part17",
+                "target": "part18",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 35"
+              },
+              {
+                "edge_id": "se-36",
+                "source": "part18",
+                "target": "part19",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 36"
+              },
+              {
+                "edge_id": "se-37",
+                "source": "part19",
+                "target": "part20",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 37"
+              },
+              {
+                "edge_id": "se-38",
+                "source": "alpha",
+                "target": "beta",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 38"
+              },
+              {
+                "edge_id": "se-39",
+                "source": "beta",
+                "target": "gamma",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 39"
+              },
+              {
+                "edge_id": "se-40",
+                "source": "gamma",
+                "target": "part4",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 40"
+              },
+              {
+                "edge_id": "se-41",
+                "source": "part4",
+                "target": "part5",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 41"
+              },
+              {
+                "edge_id": "se-42",
+                "source": "part5",
+                "target": "part6",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 42"
+              },
+              {
+                "edge_id": "se-43",
+                "source": "part6",
+                "target": "part7",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 43"
+              },
+              {
+                "edge_id": "se-44",
+                "source": "part7",
+                "target": "part8",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 44"
+              },
+              {
+                "edge_id": "se-45",
+                "source": "part8",
+                "target": "part9",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 45"
+              },
+              {
+                "edge_id": "se-46",
+                "source": "part9",
+                "target": "part10",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 46"
+              },
+              {
+                "edge_id": "se-47",
+                "source": "part10",
+                "target": "part11",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 47"
+              },
+              {
+                "edge_id": "se-48",
+                "source": "part11",
+                "target": "part12",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 48"
+              }
+            ]
+          },
+          "requirement_map": [
+            {
+              "requirement_id": "FR-1",
+              "component_ids": [
+                "alpha",
+                "beta"
+              ],
+              "trace_note": "Synthetic trace for FR-1."
+            },
+            {
+              "requirement_id": "FR-2",
+              "component_ids": [
+                "gamma"
+              ],
+              "trace_note": "Synthetic trace for FR-2."
+            }
+          ],
+          "section_focus": {
+            "requirements": {
+              "component_ids": [
+                "beta"
+              ],
+              "caption": "Beta admission is central to the synthetic requirements."
+            },
+            "low_level_design": {
+              "component_ids": [
+                "gamma"
+              ],
+              "caption": "Gamma store carries the synthetic depth section."
+            },
+            "trade_offs": {
+              "component_ids": [
+                "beta",
+                "gamma"
+              ],
+              "caption": "The synthetic trade-off involves beta and gamma."
+            }
+          },
+          "scenarios": [
+            {
+              "scenario_id": "synthetic-normal-flow",
+              "kind": "normal_flow",
+              "title": "Synthetic request path",
+              "purpose": "Show synthetic admission and storage.",
+              "steps": [
+                {
+                  "step_id": "synthetic-step-1",
+                  "title": "Synthetic request admitted",
+                  "explanation": "The synthetic alpha client sends a request the beta admission accepts.",
+                  "active_node_ids": [
+                    "alpha",
+                    "beta"
+                  ],
+                  "active_edge_ids": [
+                    "alpha-beta"
+                  ],
+                  "node_states": {
+                    "beta": "taking_traffic"
+                  },
+                  "focus_node_ids": [
+                    "beta"
+                  ]
+                },
+                {
+                  "step_id": "synthetic-step-2",
+                  "title": "Synthetic outcome stored",
+                  "explanation": "The beta admission writes the synthetic outcome to the gamma store.",
+                  "active_node_ids": [
+                    "beta",
+                    "gamma"
+                  ],
+                  "active_edge_ids": [
+                    "beta-gamma"
+                  ],
+                  "focus_node_ids": [
+                    "gamma"
+                  ]
+                }
+              ]
+            },
+            {
+              "scenario_id": "synthetic-failure-drill",
+              "kind": "failure_drill",
+              "title": "Gamma store is unavailable",
+              "purpose": "Show synthetic degradation.",
+              "failure_or_recovery": "The synthetic drill makes the gamma store unavailable and then recovers it.",
+              "steps": [
+                {
+                  "step_id": "synthetic-drill-step-1",
+                  "title": "Synthetic store unavailable",
+                  "explanation": "The gamma store stops accepting synthetic writes.",
+                  "active_node_ids": [
+                    "gamma"
+                  ],
+                  "active_edge_ids": [
+                    "beta-gamma"
+                  ],
+                  "node_states": {
+                    "gamma": "unavailable"
+                  },
+                  "focus_node_ids": [
+                    "gamma"
+                  ]
+                },
+                {
+                  "step_id": "synthetic-drill-step-2",
+                  "title": "Synthetic recovery",
+                  "explanation": "The gamma store recovers and synthetic writes resume.",
+                  "active_node_ids": [
+                    "gamma",
+                    "beta"
+                  ],
+                  "active_edge_ids": [
+                    "beta-gamma"
+                  ],
+                  "node_states": {
+                    "gamma": "recovering"
+                  },
+                  "focus_node_ids": [
+                    "gamma"
+                  ]
+                }
+              ]
+            }
+          ],
+          "text_equivalent": [
+            {
+              "scenario_id": "synthetic-normal-flow",
+              "step_id": "synthetic-step-1",
+              "title": "Synthetic request admitted",
+              "body": "The synthetic alpha client sends a request the beta admission accepts."
+            },
+            {
+              "scenario_id": "synthetic-normal-flow",
+              "step_id": "synthetic-step-2",
+              "title": "Synthetic outcome stored",
+              "body": "The beta admission writes the synthetic outcome to the gamma store."
+            },
+            {
+              "scenario_id": "synthetic-failure-drill",
+              "step_id": "synthetic-drill-step-1",
+              "title": "Synthetic store unavailable",
+              "body": "The gamma store stops accepting synthetic writes."
+            },
+            {
+              "scenario_id": "synthetic-failure-drill",
+              "step_id": "synthetic-drill-step-2",
+              "title": "Synthetic recovery",
+              "body": "The gamma store recovers and synthetic writes resume."
+            }
+          ],
+          "parameters": [
+            {
+              "parameter_id": "synthetic-traffic-class",
+              "label": "Synthetic traffic class",
+              "description": "Bounded synthetic traffic volume.",
+              "default_stop_id": "normal",
+              "badge_node_ids": [
+                "beta"
+              ],
+              "stops": [
+                {
+                  "stop_id": "small",
+                  "label": "Small",
+                  "question": "What if the synthetic traffic volume were small?"
+                },
+                {
+                  "stop_id": "normal",
+                  "label": "Normal"
+                },
+                {
+                  "stop_id": "large",
+                  "label": "Large",
+                  "question": "What if the synthetic traffic volume were large?"
                 }
               ]
             }
@@ -2911,8 +3831,10 @@
       "title": "E2E Home Track",
       "summary": "Home Track marker.",
       "modules": [
-        { "key": "orientation", "title": "Orientation", "items": ["lesson.catalog-e2e-free", "lesson.catalog-e2e-second"] },
-        { "key": "applied-practice", "title": "Applied Practice", "items": ["problem.catalog-e2e-related", "lesson.catalog-e2e-premium"] }
+        { "key": "orientation", "title": "Orientation", "items": ["lesson.catalog-e2e-free", "lesson.catalog-e2e-second",
+          "problem.catalog-e2e-interaction",
+          "problem.catalog-e2e-flowscale"] },
+        { "key": "applied-practice", "title": "Applied Practice", "items": ["lesson.catalog-e2e-links", "problem.catalog-e2e-related", "lesson.catalog-e2e-premium"] }
       ]
     },
     {

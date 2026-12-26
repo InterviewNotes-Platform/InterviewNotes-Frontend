@@ -17,6 +17,8 @@ import { DEFAULT_READER_PREFS, initialReaderPrefs, readLiveReaderPrefs, writeRea
 import { readerOrientation, type ReaderAccess, type ReaderMode, type ReaderSurface } from "@/lib/reader/shellPolicy";
 import { cn } from "@/lib/utils";
 import { ReaderModeProvider, ToolsSheetProvider, useMediaQuery } from "./readerState";
+import { PracticeCardsProvider } from "@/components/practice/CardPracticeEntry";
+import { prepApiUrl } from "@/lib/prep-flag";
 import { ReadingMenu } from "./ReadingMenu";
 import { ChapterBar, OnThisPage } from "./ReadingPosition";
 
@@ -242,9 +244,14 @@ function Shell({ access, surface, outline, tools, modeControl = true, columns = 
       remember({ mode: live ? live.mode : mode, chosenSize: next, sidebar: live ? live.sidebar : prefs.sidebar });
    }
 
-   const sidebarState = focus.active ? "closed" : chosen === null ? (study ? "auto" : "closed") : chosen ? "open" : "closed";
+   // No Track means no sidebar and nothing to fold: the state is closed even in study with a stored open fold,
+   // so no rule keyed on the open state can act on a page the fold never visually concerned.
+   const sidebarState = !track || focus.active ? "closed" : chosen === null ? (study ? "auto" : "closed") : chosen ? "open" : "closed";
 
-   return (
+   // The sidebar's Problem rows share the one batched practice read for the whole outline (N3); with no Problem row
+   // in it there is nothing to offer and nothing is read.
+   const withPractice = track?.groups.some((group) => group.entries.some((entry) => entry.type === "problem")) === true;
+   const tree = (
       <ReaderModeProvider mode={mode} chosenSize={chosenSize} headerSlot={headerSlot}>
          <div
             data-reader
@@ -323,7 +330,10 @@ function Shell({ access, surface, outline, tools, modeControl = true, columns = 
                      !focus.active && (hasTools ? "xl:grid-cols-[minmax(0,1fr)_17rem]" : headings && "xl:grid-cols-[minmax(0,1fr)_12.5rem]")
                   )}
                >
-                  <div className="min-w-0">{children}</div>
+                  {/* The flow diagram's frame measures this cell (100cqi): exactly the area right of the
+                      Track sidebar — and clear of the practice rail at xl while the card sits beside the
+                      reading flow — in pure CSS, correct in the first paint. */}
+                  <div className="min-w-0" style={{ containerType: "inline-size" }}>{children}</div>
                   {onThisPage ? (
                      <div className="hidden self-start py-12 xl:sticky xl:top-32 xl:block xl:max-h-[calc(100vh-8rem)] xl:overflow-y-auto">
                         {onThisPage}
@@ -339,5 +349,10 @@ function Shell({ access, surface, outline, tools, modeControl = true, columns = 
             </div>
          </div>
       </ReaderModeProvider>
+   );
+   return withPractice ? (
+      <PracticeCardsProvider apiUrl={prepApiUrl()}>{tree}</PracticeCardsProvider>
+   ) : (
+      tree
    );
 }

@@ -102,6 +102,8 @@ export interface TextEquivalentRow {
 export interface ParameterStop {
    stop_id: string;
    label: string;
+   /** The authored learner-facing question for this stop (RD-1 §6c); absent stops fall back to the label. */
+   question?: string;
 }
 
 export interface Parameter {

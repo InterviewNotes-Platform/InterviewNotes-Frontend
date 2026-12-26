@@ -1,13 +1,14 @@
 import { Children, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import Link from "next/link";
 import ReactMarkdown, { type ExtraProps } from "react-markdown";
-import { ArchitectureCard } from "@/components/learning/ArchitectureCard";
+import { FlowDiagramServer } from "@/components/learning/flow/FlowDiagramServer";
+import { FlowDockServer } from "@/components/learning/flow/FlowDockServer";
 import { cardHtmlId } from "@/components/learning/sceneTypes";
 import { architectureViews } from "@/components/learning/architectureView";
 import { InteractionProvider } from "@/components/learning/InteractionProvider";
 import { RequirementHighlightTarget } from "@/components/learning/RequirementHighlightTarget";
 import type { ArchitectureInteractionView } from "@/components/learning/sceneTypes";
-import { SectionSnapshot } from "@/components/learning/SectionSnapshot";
+import { FlowSnapshotServer } from "@/components/learning/flow/FlowSnapshotServer";
 import { withoutFirstMermaid } from "@/components/learning/withoutFirstMermaid";
 import remarkGfm from "remark-gfm";
 import { CatalogBody, safeUrl } from "@/components/catalog/CatalogBody";
@@ -17,11 +18,13 @@ import { RelationGroup } from "@/components/catalog/LessonRelated";
 import { HintSequence } from "@/components/catalog/HintSequence";
 import { StudyDisclosure } from "@/components/problem/StudyDisclosure";
 import { RevealProvider } from "@/components/problem/RevealProvider";
+import { LockedParts } from "@/components/catalog/LockedParts";
 import { ProblemHeader } from "@/components/catalog/ProblemHeader";
 import { ProblemPreparation } from "@/components/catalog/ProblemPreparation";
 import { AlternateTracks } from "@/components/catalog/TrackContext";
 import { PageContainer, ReadingColumn } from "@/components/layout/PageContainer";
-import { PracticeEntry } from "@/components/practice-workspace/PracticeEntry";
+import { ProblemPracticeCard } from "@/components/practice/ProblemPracticeCard";
+import { PracticeRailScroll } from "@/components/practice/PracticeRailScroll";
 import { ReaderControls } from "@/components/prepare/reader/ReaderControls";
 import { PremiumMark } from "@/components/catalog/EntryRow";
 import type { ItemNavigationCore } from "@/lib/catalog/navigation";
@@ -34,8 +37,8 @@ import { parseScopeGroups, type ScopeGroups } from "@/lib/catalog/scopeGroups";
 import { catalogHref, firstPartyPath } from "@/lib/catalog/routes";
 import { inlineMathSource, protectInlineMath } from "@/lib/perf/markdownTree";
 import { InlineMath } from "@/components/mdx/InlineMath";
-import { composeStudyChapters, type StudyChapter, type StudyGroup } from "@/lib/catalog/studyChapters";
-import type { CatalogItem, CatalogSection } from "@/lib/catalog/types";
+import { CANONICAL_POSITIONS, composeStudyChapters, type StudyChapter, type StudyGroup } from "@/lib/catalog/studyChapters";
+import type { CatalogItem, CatalogLockedParts, CatalogSection } from "@/lib/catalog/types";
 import { practiceEnabled } from "@/lib/practice-flag";
 import { prepApiUrl, prepEnabled } from "@/lib/prep-flag";
 import { cn } from "@/lib/utils";
@@ -288,10 +291,11 @@ function OpenGroup({ chapter, group, stayOnDeployment, released, spaced = true, 
                   <UnitHints group={group} section={section} stayOnDeployment={stayOnDeployment} />
                   <SectionBody section={enhancedSection} stayOnDeployment={stayOnDeployment} headingOffset={bodyOffset} interactionView={interactionView} />
                   {enhances ? (
-                     // The approved design order in High-level design: prose, then the architecture card (FE-3R §3
-                     // item 4). The first Mermaid fence — the static fallback — is suppressed exactly here because the
-                     // enhancement carries the same figure; without a valid payload nothing changes at all.
-                     <ArchitectureCard view={interactionView!} />
+                     // The approved design order in High-level design: prose, then the flow diagram (RD-1 §6b —
+                     // the owner-approved replacement of the lane-canvas card). The first Mermaid fence — the static
+                     // fallback — is suppressed exactly here because the enhancement carries the same figure;
+                     // without a valid payload nothing changes at all.
+                     <FlowDiagramServer view={interactionView!} />
                   ) : null}
                </div>
             );
@@ -340,7 +344,7 @@ const SNAPSHOT_CHAPTERS: Readonly<Record<string, readonly string[]>> = {
    trade_offs: ["study-trade-offs", "study-depth"],
 };
 
-function Chapter({ chapter, index, stayOnDeployment, released, interactionView = null }: { chapter: StudyChapter; index: number; stayOnDeployment: boolean; released: readonly CatalogSection[]; interactionView?: ArchitectureInteractionView | null }) {
+function Chapter({ chapter, index, stayOnDeployment, released, interactionView = null, lockedParts = [] }: { chapter: StudyChapter; index: number; stayOnDeployment: boolean; released: readonly CatalogSection[]; interactionView?: ArchitectureInteractionView | null; lockedParts?: readonly CatalogLockedParts[] }) {
    const snapshots =
       interactionView?.capabilities.static_diagram && interactionView.scene && interactionView.section_focus
          ? Object.entries(interactionView.section_focus).filter(([key]) => SNAPSHOT_CHAPTERS[key]?.includes(chapter.id))
@@ -356,9 +360,9 @@ function Chapter({ chapter, index, stayOnDeployment, released, interactionView =
             {chapter.title}
          </h2>
          {interactionView?.scene
-            ? snapshots.map(([key, focus]) => <SectionSnapshot key={key} scene={interactionView.scene!} focus={focus} walkthroughHref={`#${cardHtmlId(interactionView)}`} />)
+            ? snapshots.map(([key, focus]) => <FlowSnapshotServer key={key} view={interactionView} focus={focus} walkthroughHref={`#${cardHtmlId(interactionView)}`} />)
             : null}
-         {chapter.withheld ? (
+         {lockedParts.length > 0 ? <LockedParts entries={lockedParts} /> : chapter.withheld ? (
             <p role="note" className="mt-4 mb-0 rounded-lg bg-surface p-4 text-supporting text-muted-foreground">
                {PART_WITHHELD}
             </p>
@@ -422,17 +426,15 @@ function SectionLinks({ chapters }: { chapters: readonly StudyChapter[] }) {
    );
 }
 
-function PracticeHandoff({ item }: { item: CatalogItem }) {
+function PracticeHandoff() {
    const practice = practiceEnabled();
    return (
       <section aria-label="Study and practice" className="mt-8 rounded-lg border border-border bg-surface p-4 md:p-5">
          <p className={EYEBROW}>Study design</p>
          <p className="mt-2 mb-0 max-w-reading text-body text-pretty text-muted-foreground">
             Read the worked design here.
-            {practice ? " Practice interview starts in the separate interview workspace; its prompt stays free of hints and review material until you ask or submit." : ""}
+            {practice ? " Practice starts from the card beside the title, in the separate interview workspace; its prompt stays free of hints and review material until you ask or submit." : ""}
          </p>
-         {/* Mounted whatever the frontend flag says: when practice is off on this site, the entry itself says so in place (§6). */}
-         <PracticeEntry key={`practice-${item.id}`} contentId={item.id} apiUrl={prepApiUrl()} seniorities={targetedSeniorities(item)} />
       </section>
    );
 }
@@ -450,6 +452,15 @@ function RelatedRead({ children }: { children: ReactNode }) {
 export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { item: CatalogItem; navigation: ItemNavigationCore | null; stayOnDeployment: boolean }) {
    const chapters = composeStudyChapters(item);
    const related = navigation ? problemRelations(navigation.relations, item.id) : null;
+   // X-3 locked-part disclosure (R-04): entries sit at the chapter of their spine position; an entry whose position
+   // composes no chapter — a fully locked review surface — renders at the top, named by its position.
+   // Entries at positions this reader does not yet know — the four Low-Level Design positions backend#295 adds —
+   // are dropped for now rather than disclosed at a place the reader cannot understand; they arrive with the
+   // Low-Level Design reader (integrator, 8087467208). A Problem entry always carries its position (contract §2.2:
+   // null belongs to Knowledge, which has no spine), so no null check belongs here.
+   const lockedParts = (item.locked_parts ?? []).filter((entry) => (CANONICAL_POSITIONS as readonly unknown[]).includes(entry.spine_position));
+   const chapterPositions = new Set(chapters.map((studyChapter) => studyChapter.position));
+   const unplacedLocked = lockedParts.filter((entry) => entry.spine_position === null || !chapterPositions.has(entry.spine_position));
    // The served interaction payload, defensively narrowed: anything unrecognized renders exactly as Level 0.
    // The transport is an array (contract v0 §15); a Problem carries at most one element.
    const view = architectureViews(item.educational_interactions)[0] ?? null;
@@ -458,15 +469,29 @@ export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { ite
       <RevealProvider>
 
          <PageContainer as="main" className="py-10 md:py-14">
-            <ReadingColumn>
+            {/* The practice entry is the sticky card at the top of the right column from 1024 px, and sits under the
+                title below it (N4): one grid, the rail spanning the header and body rows, so the same card serves both. */}
+            <div data-practice-grid="" className="lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:grid-rows-[auto_1fr] lg:gap-x-10">
+            <ReadingColumn className="lg:col-start-1 lg:row-start-1">
             <ProblemHeader meta={item} placement={navigation?.home} />
             {prepEnabled() ? <ReaderControls key={item.id} contentId={item.id} apiUrl={prepApiUrl()} /> : null}
-            <PracticeHandoff item={item} />
-            {item.sections_withheld ? (
+            </ReadingColumn>
+            <aside aria-label="Practice" data-practice-rail="" className="mt-8 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:mt-0">
+               <PracticeRailScroll>
+                  <ProblemPracticeCard key={`practice-${item.id}`} contentId={item.id} apiUrl={prepApiUrl()} seniorities={targetedSeniorities(item)} access={item.access} />
+               </PracticeRailScroll>
+            </aside>
+            <ReadingColumn className="lg:col-start-1 lg:row-start-2">
+            <PracticeHandoff />
+            {/* The plain note only carries the page when no locked-part block renders — otherwise it repeats what
+                the disclosure says better, directly above it (design lane, 8088651075); it stays for a backend that
+                predates the field, and unchanged on Problems without entries. */}
+            {item.sections_withheld && lockedParts.length === 0 ? (
                <p role="note" className="mt-8 mb-0 rounded-lg bg-surface p-4 text-supporting text-muted-foreground">
                   {WITHHELD_NOTE}
                </p>
             ) : null}
+            {unplacedLocked.length > 0 ? <LockedParts entries={unplacedLocked} withPositionNames /> : null}
             {related ? <ProblemPreparation groups={related.preparation} /> : null}
             <SectionLinks chapters={chapters} />
             <div className="mt-14">
@@ -478,9 +503,14 @@ export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { ite
                      <CatalogBody body={item.body} stayOnDeployment={stayOnDeployment} />
                   </section>
                ) : null}
-               {chapters.map((chapter, index) => (
-                  <Chapter key={chapter.id} chapter={chapter} index={index + 1} stayOnDeployment={stayOnDeployment} released={item.sections} interactionView={view} />
-               ))}
+               {chapters.map((chapter, index) => {
+                  // One disclosure renders once, at the first chapter of its position: design composes a high-level and
+                  // a low-level chapter sharing one spine position, and the entry must not duplicate across them.
+                  const firstOfPosition = chapters.find((candidate) => candidate.position === chapter.position) === chapter;
+                  return (
+                     <Chapter key={chapter.id} chapter={chapter} index={index + 1} stayOnDeployment={stayOnDeployment} released={item.sections} interactionView={view} lockedParts={firstOfPosition ? lockedParts.filter((entry) => entry.spine_position === chapter.position) : []} />
+                  );
+               })}
             </div>
             {related ? (
                <RelatedRead>
@@ -496,9 +526,17 @@ export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { ite
                </div>
             ) : null}
             </ReadingColumn>
+            </div>
          </PageContainer>
       </RevealProvider>
    );
 
-   return view ? <InteractionProvider view={view}>{tree}</InteractionProvider> : tree;
+   return view ? (
+      <InteractionProvider view={view}>
+         {tree}
+         <FlowDockServer view={view} />
+      </InteractionProvider>
+   ) : (
+      tree
+   );
 }

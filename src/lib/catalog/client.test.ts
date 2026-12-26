@@ -80,6 +80,29 @@ describe("getCatalogItem success", () => {
 describe("getCatalogItem bundled reader-page read", () => {
    const RELATED = { id: META.id, relations: {}, placements: [], tracks: [] };
 
+   it("accepts the X-3 locked_parts field, treats its absence as empty and refuses a wrong shape", async () => {
+      const locked = { spine_position: "reference_solution", section_count: 2, approx_words: 700, section_titles: ["Reference design", null] };
+      // A well-formed field survives exactly.
+      fetchMock.mockResolvedValueOnce(reply(200, { ...LESSON, sections_withheld: true, locked_parts: [locked] }));
+      const first = await getCatalogItem("lesson", "dynamic-batching");
+      expect(first).toMatchObject({ status: "ok", data: { locked_parts: [locked] } });
+      // Absence is an older backend: the item parses and the field stays undefined.
+      fetchMock.mockResolvedValueOnce(reply(200, LESSON));
+      const second = await getCatalogItem("lesson", "dynamic-batching");
+      expect(second.status).toBe("ok");
+      expect(second.status === "ok" && "locked_parts" in second.data).toBe(false);
+      // A titles array shorter than the count, a small approx_words or a body-carrying extra field shape refuse the item.
+      for (const bad of [
+         { ...locked, section_titles: ["Reference design"] },
+         { ...locked, approx_words: 40 },
+         { ...locked, section_titles: [42] },
+      ]) {
+         fetchMock.mockResolvedValueOnce(reply(200, { ...LESSON, sections_withheld: true, locked_parts: [bad] }));
+         const result = await getCatalogItem("lesson", "dynamic-batching");
+         expect(result.status).toBe("unavailable");
+      }
+   });
+
    it("uses `/page` once when the backend returns the authorized item and related payload", async () => {
       const bundled = { ...LESSON, related: RELATED };
       fetchMock.mockResolvedValue(reply(200, bundled));

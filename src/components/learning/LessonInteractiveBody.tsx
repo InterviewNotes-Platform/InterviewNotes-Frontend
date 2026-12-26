@@ -4,7 +4,7 @@ import { headingLines, markdownBlocks, parseBlocks } from "@/components/catalog/
 import type { CatalogItem } from "@/lib/catalog/types";
 import { chapterSegments, spliceFigures, type Anchor } from "./anchoredFigures";
 import { architectureViews } from "./architectureView";
-import { ArchitectureCard } from "./ArchitectureCard";
+import { FlowDiagramServer } from "@/components/learning/flow/FlowDiagramServer";
 import { InteractionProvider } from "./InteractionProvider";
 import type { ArchitectureInteractionView } from "./sceneTypes";
 
@@ -116,7 +116,9 @@ export function LessonInteractiveBody({ item, stayOnDeployment, reading }: { ite
 }
 
 function FigureCard({ view }: { view: ArchitectureInteractionView }) {
-   return <ArchitectureCard view={view} />;
+   // concept_flow takes the same flow layout and views (8076956664 item 2); the decision and core views
+   // absent from its data simply never render.
+   return <FlowDiagramServer view={view} />;
 }
 
 const REFERENCE_DEFINITION = /^ {0,3}\[[^\]]+\]:\s+\S/;

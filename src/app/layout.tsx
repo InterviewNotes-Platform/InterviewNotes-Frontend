@@ -3,7 +3,7 @@ import "./globals.css";
 import { AppShell } from "@/components/layout/AppShell";
 import { VercelInsights } from "@/components/layout/VercelInsights";
 import { HISTORY_PATCH } from "@/lib/history-patch";
-import { READER_SIDEBAR_SCRIPT } from "@/lib/reader/readerPrefs";
+import { FLOW_PREHIDE_SCRIPT, READER_SIDEBAR_SCRIPT } from "@/lib/reader/readerPrefs";
 import { withPreviewRobots } from "./_catalog/PreviewMarker";
 import { HOME_METADATA } from "./home-copy";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -35,6 +35,13 @@ export default function RootLayout({
         <script
           dangerouslySetInnerHTML={{
             __html: READER_SIDEBAR_SCRIPT,
+          }}
+        />
+        {/* The practice-card pre-paint hide, before the first paint: only a hash arrival, a reload or a
+            back/forward restoration can open at a broad diagram — plain loads open at the page top. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: FLOW_PREHIDE_SCRIPT,
           }}
         />
         <ThemeProvider

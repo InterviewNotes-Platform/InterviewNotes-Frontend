@@ -15,6 +15,7 @@ const FREE_STATUS: BillingStatus = {
    dispute: null,
    cancellation_pending: false,
    purchase_enabled: true,
+      lifetime_purchase_enabled: false,
 };
 
 const PREMIUM_ANNUAL: BillingStatus = {
@@ -28,6 +29,7 @@ const PREMIUM_ANNUAL: BillingStatus = {
    dispute: null,
    cancellation_pending: false,
    purchase_enabled: true,
+      lifetime_purchase_enabled: false,
 };
 
 function mockClient(statusReply: BillingResult<BillingStatus>) {

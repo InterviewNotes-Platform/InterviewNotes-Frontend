@@ -116,9 +116,10 @@ test.describe("preview deployment", () => {
          // Knowledge index and a category group (a topic's breadcrumb); `/practice` is the Practice index (a Problem's breadcrumb);
          // `#id` is a heading anchor on this page; `/tracks/<slug>#<module-key>` is a Lesson's Module location (S-MOD-4).
          // `/tracks/<slug>/modules/<module-key>` is a Module's own page (FE-3 §6.4).
+         // `/pricing` is the X-3 disclosure's one action (integrator 8088657852).
          for (const href of await hrefs(page, "main a[href]")) {
             expect(href, `${route}: ${href} is not a canonical catalog route`).toMatch(
-               /^(\/tracks|\/practice|\/knowledge(\?group=[a-z-]+)?|#[a-z0-9_-]+|\/(lessons|problems|knowledge|tracks)\/[a-z0-9-]+|\/tracks\/[a-z0-9-]+#[a-z0-9-]+|\/tracks\/[a-z0-9-]+\/modules\/[a-z0-9-]+|\/login\?redirect=%2F(lessons|problems|knowledge|tracks)%2F[a-z0-9-]+)$/
+               /^(\/pricing|\/tracks|\/practice|\/knowledge(\?group=[a-z-]+)?|#[a-z0-9_-]+|\/(lessons|problems|knowledge|tracks)\/[a-z0-9-]+|\/tracks\/[a-z0-9-]+#[a-z0-9-]+|\/tracks\/[a-z0-9-]+\/modules\/[a-z0-9-]+|\/login\?redirect=%2F(lessons|problems|knowledge|tracks)%2F[a-z0-9-]+)$/
             );
          }
       }

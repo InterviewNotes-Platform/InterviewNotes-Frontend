@@ -2,6 +2,7 @@ import { CatalogBody } from "@/components/catalog/CatalogBody";
 import { KnowledgeBands } from "@/components/catalog/KnowledgeBands";
 import { KnowledgeBreadcrumb } from "@/components/catalog/KnowledgeHeader";
 import { RelationGroup } from "@/components/catalog/LessonRelated";
+import { LockedParts } from "@/components/catalog/LockedParts";
 import { KnowledgeOpening } from "@/components/knowledge/KnowledgeOpening";
 import { KnowledgeReader, type Depth, type DepthBand } from "@/components/knowledge/KnowledgeReader";
 import "@/components/knowledge/knowledge-reader.css";
@@ -36,6 +37,9 @@ export function knowledgeTools(item: CatalogItem) {
  * (which never reaches this page) loads no body, no outline and no relations.
  */
 export function KnowledgePage({ item, navigation, stayOnDeployment }: { item: CatalogItem; navigation: ItemNavigationCore | null; stayOnDeployment: boolean }) {
+   // Knowledge entries sit at the null position by contract §2.2; anything else — a position of the Problem spine
+   // this page cannot place — is dropped, exactly as in the Problem reader.
+   const lockedParts = (item.locked_parts ?? []).filter((entry) => entry.spine_position === null);
    const all = readingBands(item.sections);
    const bands = all.filter(({ sections }) => sections.length > 0);
    const related = navigation ? knowledgeRelations(navigation.relations, item.id) : null;
@@ -60,7 +64,9 @@ export function KnowledgePage({ item, navigation, stayOnDeployment }: { item: Ca
                   <KnowledgeOpening item={item} />
                </div>
                {depthBands ? <KnowledgeReader bands={depthBands}>{body}</KnowledgeReader> : body}
-               {item.sections_withheld ? <WithheldNote /> : null}
+               {/* X-3 (R-04): Knowledge has no spine, so its locked parts sit at the null position and disclose in
+                   place of the plain note; the plain note stays for a backend that predates the field (integrator, 8087467208). */}
+               {lockedParts.length > 0 ? <LockedParts entries={lockedParts} /> : item.sections_withheld ? <WithheldNote /> : null}
                {related ? (
                   <div className="mt-16 space-y-12 border-t border-border pt-10 empty:hidden">
                      <RelationGroup id="knowledge_related_lessons" label="Related Lessons" rows={related.lessons} withSummary />

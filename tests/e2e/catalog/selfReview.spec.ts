@@ -74,11 +74,17 @@ test.describe("withheld seniority expectations", () => {
             await page.goto(route);
             await expect(page.locator("section#study-seniority")).toHaveCount(1);
             await expect(main(page).getByRole("heading", { level: 2, name: "Self-review" })).toBeVisible();
-            await expect(main(page).getByText(/Expectations by seniority/)).toHaveCount(0);
+            // X-3: the withheld section's authored title is deliberately disclosed — inside the locked-part note and
+            // nowhere else. The section itself, its body and everything else about it stay absent exactly as before.
+            const disclosure = page.locator("section#study-seniority [data-locked-parts]");
+            await expect(disclosure).toHaveCount(1);
+            await expect(disclosure).toContainText("Expectations by seniority");
+            const inMain = await main(page).getByText(/Expectations by seniority/).count();
+            expect(inMain).toBeGreaterThan(0);
+            expect(inMain, "the title reads only inside the disclosure").toBe(await disclosure.getByText(/Expectations by seniority/).count());
             await expect(page.locator("#level-expectations")).toHaveCount(0);
             await expect(page.locator("#common-mistakes > details")).not.toHaveAttribute("open");
             const html = await (await request.get(route)).text();
-            expect(html).not.toContain("Expectations by seniority");
             expect(html).not.toContain(textOf("problem.p4-premium-stages", "level-expectations"));
          });
       });

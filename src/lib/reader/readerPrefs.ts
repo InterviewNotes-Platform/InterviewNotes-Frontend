@@ -31,6 +31,14 @@ const ONE_YEAR = 60 * 60 * 24 * 365;
  * never depend on it — their server render is already exact — and the shell adopts the value once hydrated.
  */
 export const READER_SIDEBAR_SCRIPT = `(function(){try{var m=document.cookie.match(/(?:^|;\\s*)${READER_PREFS_COOKIE}=([^;]*)/);if(m){var p=/^v1\\.(?:study|read)\\.(?:auto|17\\.5|19\\.5|21\\.5)\\.(open|closed|auto)$/.exec(m[1]);if(p&&(p[1]==="open"||p[1]==="closed"))document.documentElement.dataset.readerSidebarOverride=p[1];}}catch(e){}})();`;
+/** The practice card steps aside for a broad diagram only through JavaScript, so its first-paint state is
+ * a guess the pre-paint script can make well: a plain load opens at the page top, where the diagram never
+ * is — the card stays visible — while a hash arrival, a reload or a back/forward restoration can open
+ * straight at the diagram, where the card must already be hidden before the observer exists (integrator
+ * order, practice-card round). The attribute lives on <html> because hydration re-creates the grid; the
+ * observer effect removes it when it takes over. */
+export const FLOW_PREHIDE_SCRIPT = `(function(){try{var t="navigate";try{var n=performance.getEntriesByType("navigation");if(n&&n[0]&&n[0].type)t=n[0].type;}catch(x){}if(location.hash||t==="reload"||t==="back_forward")document.documentElement.dataset.flowPrehide="";}catch(e){}})();`;
+
 const VALUE = /^v1\.(study|read)\.(auto|17\.5|19\.5|21\.5)(?:\.(auto|open|closed))?$/;
 
 /** Anything but an exact value is ignored as a whole; a three-part value from before the fold was stored reads as never chosen. */

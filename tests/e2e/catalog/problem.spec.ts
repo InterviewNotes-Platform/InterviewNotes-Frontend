@@ -73,7 +73,9 @@ test.describe("the Level-0 Study reader initial view", () => {
             await expect(statement, "the bold lead syntax never shows literally").not.toContainText("**In scope**");
             for (const id of ["clarify-freshness", "deep-dive-labels"]) await expect(disclosure(page, id), id).not.toHaveAttribute("open");
             expect(await overflows(page)).toBe(false);
-            const measure = await main(page).locator(":scope > div").evaluate((element) => element.getBoundingClientRect().width);
+            // The reading column, not the grid that carries it: since the practice card joined the layout the page's
+            // first div is the two-column grid, and the invariant lives on the reading column inside it.
+            const measure = await main(page).locator(":scope > div > div.max-w-reading").first().evaluate((element) => element.getBoundingClientRect().width);
             expect(measure).toBeLessThanOrEqual(760);
          });
       });
@@ -118,6 +120,24 @@ test.describe("spine order and within-position grouping", () => {
       await page.goto(canonical(SD.id));
       await expect(chapterHeadings(page)).toHaveText(SD_CHAPTERS);
       await expect(chapter(page, "study-ml-reasoning")).toHaveCount(0);
+   });
+
+   // R-03: a walkthrough, sources and the design quiz leave the open reading path and open on request — each is a
+   // closed disclosure in its own spine chapter, while clarifications and rubric dimensions already were.
+   test("reference material is closed: walkthrough, sources and the design quiz render as disclosures, not open sections", async ({ page }) => {
+      await page.goto(canonical(SD.id));
+      for (const id of ["walkthrough", "sources", "quiz"]) {
+         await expect(disclosure(page, id), id).toHaveCount(1);
+         await expect(disclosure(page, id), id).not.toHaveAttribute("open", "");
+      }
+      // ...inside their aligned spine chapters (D2/D4 alignment: depth_and_trade_offs carries the walkthrough and
+      // the sources, self_review the quiz).
+      await expect(chapter(page, "study-trade-offs").locator("#walkthrough")).toHaveCount(1);
+      await expect(chapter(page, "study-trade-offs").locator("#sources")).toHaveCount(1);
+      await expect(chapter(page, "study-seniority").locator("#quiz")).toHaveCount(1);
+      // ...and they open on request.
+      await disclosure(page, "quiz").locator("summary").click();
+      await expect(disclosure(page, "quiz")).toHaveAttribute("open", "");
    });
 
    test("authored out of spine order, positions still read in spine order", async ({ page }) => {
@@ -251,10 +271,29 @@ test.describe("withheld material", () => {
 
          test("keeps safe position-level lock notes and never sends withheld premium study secrets", async ({ page, request, traffic }) => {
             await page.goto(stages);
-            await expect(note(page)).toHaveCount(5);
-            await expect(note(page).first()).toHaveText("Some material for this Problem is included with full access.");
-            for (const id of ["study-requirements", "study-high-level-design", "study-evaluation-scale", "study-follow-ups"]) {
-               await expect(chapter(page, id).locator("[role=note]")).toHaveText("Some material in this part is included with full access.");
+            // The general note never stacks on a disclosure: the named notes say the same thing more usefully, so it
+            // renders only when the page has no locked-part block at all (design lane, 8088651075).
+            await expect(main(page).getByText("Some material for this Problem is included with full access.")).toHaveCount(0);
+            // X-3/R-04: each position's plain note is now the locked-part disclosure — the gold chip, the count and
+            // approximate size, the disclosed authored titles and the one link to the plans, never any text.
+            for (const [id, count] of [["study-requirements", "1 part"], ["study-high-level-design", "3 parts"], ["study-evaluation-scale", "1 part"], ["study-follow-ups", "1 part"], ["study-seniority", "1 part"]] as const) {
+               const block = chapter(page, id).locator("[data-locked-parts]");
+               await expect(block).toHaveCount(1);
+               await expect(block).toHaveText(new RegExp(`${count} · about \\d+ words`));
+               await expect(block.getByRole("link", { name: "See Premium plans" })).toHaveAttribute("href", "/pricing");
+            }
+            // The disclosed titles are the authored ones; a section without an authored title names nothing.
+            await expect(chapter(page, "study-requirements").locator("[data-locked-parts]").getByRole("listitem")).toHaveText(["Non-functional requirements"]);
+            // The fully withheld reference surface composes no chapter, and its entry is never dropped:
+            // it renders once, outside any chapter, and never twice in the two design chapters.
+            const blocks = main(page).locator("[data-locked-parts]");
+            await expect(blocks).toHaveCount(6);
+            // An entry outside its chapter names its public position, so it never reads as an unnamed count
+            // and two such entries never look the same; an entry inside its chapter needs no name (integrator, 8087467208).
+            const unplaced = main(page).locator("[data-locked-parts]", { hasText: "Reference solution" });
+            await expect(unplaced).toHaveCount(1);
+            for (const id of ["study-requirements", "study-high-level-design", "study-evaluation-scale", "study-follow-ups", "study-seniority"]) {
+               await expect(chapter(page, id).locator("[data-locked-parts]")).not.toContainText("Reference solution");
             }
             for (const id of ["entities", "interfaces", "high-level-design"]) await expect(page.locator(`#${id}`)).toHaveCount(0);
             await expect(chapter(page, "study-problem").getByText(firstLine(STAGES.id, "prompt"), { exact: false })).toBeVisible();
@@ -266,6 +305,18 @@ test.describe("withheld material", () => {
             }
             expect(html).not.toContain("follow-up-secret");
             await expectNoCanary(page, traffic, stages, identity);
+         });
+
+         test("the disclosure's one action is a 44 px tap target at 375 px without changing how it reads", async ({ page }) => {
+            await page.setViewportSize({ width: 375, height: 812 });
+            await page.goto(stages);
+            const link = main(page).locator("[data-locked-parts]").first().getByRole("link", { name: "See Premium plans" });
+            await expect(link).toBeVisible();
+            const box = await link.boundingBox();
+            expect(box, "the link renders").not.toBeNull();
+            // The hit area is vertical padding grown to 44 px with an equal negative margin: the measured box is
+            // tall enough, and the text itself did not move (design lane, 8088651075).
+            expect(box!.height).toBeGreaterThanOrEqual(44);
          });
       });
    }
@@ -589,5 +640,63 @@ test.describe("nothing is remembered", () => {
       await sectionLinks(page).getByRole("link", { name: "4. Low-level design" }).click();
       await expect(page).toHaveURL(/#study-low-level-design$/);
       expect(await page.evaluate(() => [localStorage.length, sessionStorage.length, document.cookie, window.location.search])).toEqual([0, 0, "", ""]);
+   });
+});
+
+test.describe("the practice rail while the Track sidebar is open below 1280 px", () => {
+   // Design review nit on #243: while the sidebar is open from 1024 to 1279 px the reading column is too
+   // narrow for the card beside it, so the rail sits under the title exactly as it does below 1024 px.
+   // The fold is the stored one-state-everywhere cookie (N2); 1100 px is inside the band.
+   test.use({ viewport: { width: 1100, height: 900 } });
+
+   const railBox = async (page: Page) => {
+      const rail = page.locator("[data-practice-rail]");
+      await expect(rail).toBeVisible();
+      return rail.boundingBox();
+   };
+   const titleBox = async (page: Page) => {
+      const title = main(page).getByRole("heading", { level: 1 });
+      await expect(title).toBeVisible();
+      return title.boundingBox();
+   };
+   const prefs = (page: Page, fold: string) =>
+      page.context().addCookies([{ name: "in_reader_prefs", value: `v1.study.auto.${fold}`, url: new URL("/", test.info().project.use.baseURL!).href }]);
+
+   test("with the sidebar open the rail sits under the title, beside it when the sidebar is closed", async ({ page }) => {
+      // A Problem placed in a Track, so the sidebar is on the page: the collapse answers its presence.
+      const tracked = canonical(item("problem.p2-t4-practice").id);
+      await prefs(page, "open");
+      await page.goto(tracked);
+      await expect(page.getByRole("complementary", { name: "Track navigation" })).toBeVisible();
+      const [title, rail] = [await titleBox(page), await railBox(page)];
+      // One flow: the rail starts below the title's bottom, beside nothing.
+      expect(rail!.y).toBeGreaterThanOrEqual(title!.y + title!.height - 4);
+      expect(await overflows(page)).toBe(false);
+
+      await page.context().clearCookies();
+      await prefs(page, "closed");
+      await page.goto(tracked);
+      const [titleClosed, railClosed] = [await titleBox(page), await railBox(page)];
+      // Two columns: the rail stands beside the header, clearly to the reading column's right.
+      expect(railClosed!.x - titleClosed!.x).toBeGreaterThan(400);
+      expect(railClosed!.y).toBeLessThanOrEqual(titleClosed!.y + titleClosed!.height);
+      expect(await overflows(page)).toBe(false);
+   });
+
+   test("a Problem without a Track keeps the rail beside the title even with the fold stored open", async ({ page }) => {
+      // The collapse exists because the open sidebar narrows the reading column; a Problem placed in no
+      // Track renders no sidebar, so nothing may collapse there (design lane measurement on #244).
+      await prefs(page, "open");
+      await page.goto(canonical(item("problem.p4-ml-complete").id));
+      const title = main(page).getByRole("heading", { level: 1 });
+      await expect(title).toBeVisible();
+      const rail = page.locator("[data-practice-rail]");
+      await expect(rail).toBeVisible();
+      // No sidebar on the page at all.
+      await expect(page.getByRole("complementary", { name: "Track navigation" })).toHaveCount(0);
+      const [titleBox, railBox] = [await title.boundingBox(), await rail.boundingBox()];
+      expect(railBox!.x - titleBox!.x).toBeGreaterThan(400);
+      expect(railBox!.y).toBeLessThanOrEqual(titleBox!.y + titleBox!.height);
+      expect(await overflows(page)).toBe(false);
    });
 });
