@@ -155,14 +155,17 @@ describe("focus and reduced-motion foundation", () => {
    });
 
    it("collapses animation and transition time under reduced motion", () => {
-      const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+      // The universal rule is not the first reduce block in the file — the flow diagram's small pulse
+      // rule precedes it — so locate the reduce block that actually carries the universal selector.
+      const reduced = css.slice(css.lastIndexOf("@media (prefers-reduced-motion: reduce)", css.indexOf("*:not([data-diagram-scratch]")));
       expect(reduced).toMatch(/animation-duration:\s*0\.01ms !important/);
       expect(reduced).toMatch(/transition-duration:\s*0\.01ms !important/);
       expect(reduced).toMatch(/scroll-behavior:\s*auto !important/);
    });
 
    it("leaves Mermaid's scratch box out of that rule, because a transition makes it measure labels wrongly", () => {
-      const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+      // Same extraction as above: the general block is the one carrying the universal selector.
+      const reduced = css.slice(css.lastIndexOf("@media (prefers-reduced-motion: reduce)", css.indexOf("*:not([data-diagram-scratch]")));
       const selector = reduced.slice(0, reduced.indexOf("{", reduced.indexOf("{") + 1));
       for (const pseudo of ["", "::before", "::after"]) {
          expect(selector).toContain(`*:not([data-diagram-scratch], [data-diagram-scratch] *)${pseudo}`);

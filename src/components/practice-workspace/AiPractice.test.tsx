@@ -96,7 +96,12 @@ describe("starting an AI-guided attempt", () => {
       fireEvent.click(screen.getByRole("button", { name: "Start practice" }));
       await settle();
       await settle();
-      expect(store.calls("create_attempt")[0].body).toMatchObject({ mode: "ai" });
+      // The click chain is several asynchronous reads deep; under suite parallelism two ticks are not
+      // always enough. Await the invariant itself rather than a fixed number of ticks — the assertion
+      // itself is unchanged.
+      await vi.waitFor(() => {
+         expect(store.calls("create_attempt")[0]?.body).toMatchObject({ mode: "ai" });
+      });
       expect(push).toHaveBeenCalledWith(expect.stringMatching(/^\/practice\/attempts\//));
    });
 
@@ -118,8 +123,10 @@ describe("starting an AI-guided attempt", () => {
       fireEvent.click(screen.getByRole("button", { name: "Accept and start" }));
       await settle();
       await settle();
-      expect(store.calls("post_consent")[0].body).toEqual({ document_id: "practice-ai", document_version: PRACTICE_AI_TERMS_VERSION });
-      expect(store.calls("create_attempt")[0].body).toMatchObject({ mode: "ai" });
+      await vi.waitFor(() => {
+         expect(store.calls("post_consent")[0]?.body).toEqual({ document_id: "practice-ai", document_version: PRACTICE_AI_TERMS_VERSION });
+         expect(store.calls("create_attempt")[0]?.body).toMatchObject({ mode: "ai" });
+      });
    });
 
    it.each([null, "draft-1"] as const)("fails closed when the server requires %s for practice-ai", async (requiredVersion) => {
