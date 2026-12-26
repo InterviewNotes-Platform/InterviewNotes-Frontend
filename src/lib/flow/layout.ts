@@ -121,22 +121,80 @@ async function lay(scene: Scene, pathIds: Set<string>, layerSpacing: number, wra
    });
 }
 
-function rowsIn(boxes: FlowNodeBox[]): number {
-   // A wrap row is a horizontal band of boxes: group centerlines nearer than half a box height,
-   // so rows created by edge wrapping count even when their centerlines drift off the pitch.
-   const centers = boxes.map((box) => box.y + box.height / 2).sort((a, b) => a - b);
-   let rows = 0;
-   let last = -Infinity;
-   for (const center of centers) {
-      if (center - last >= BOX_HEIGHT / 2) {
-         rows += 1;
-         last = center;
+/** The vertical room a row break gets: the connector that continues the flow routes through it. */
+const ROW_GAP = 96;
+
+/**
+ * Split a too-wide plain layout into rows of roughly equal width (item 1): ELK's own wrapping either
+ * does not wrap or wraps at its quantised edge positions, never at the balanced split the design
+ * measured, so the rows are cut here — each row keeps its slice of the layered geometry rigidly, the
+ * rows stack with a connector gap, and only the edges crossing a row boundary fall to the orthogonal
+ * router. Split points snap into the gaps between boxes so no box is ever cut.
+ */
+function splitRows(result: Awaited<ReturnType<typeof lay>>, scene: Scene, rowCount: number): { width: number; height: number; children: { id: string; x: number; y: number }[]; edges: { id: string; sections?: ElkSection[]; crossRow?: boolean }[] } {
+   const totalWidth = result.width;
+   const ideal = totalWidth / rowCount;
+   const heightOf = (id: string): number => {
+      const node = scene.nodes.find((candidate) => candidate.node_id === id)!;
+      return boxHeightFor(flowNodeKind(node), wrapLabel(node.label).lines.length);
+   };
+   // Split positions snapped into horizontal gaps: valid when no box spans them.
+   const splits: number[] = [];
+   for (let index = 1; index < rowCount; index += 1) {
+      const target = ideal * index;
+      let best = target;
+      for (let delta = 0; delta <= 200; delta += 2) {
+         const plus = target + delta;
+         const minus = target - delta;
+         if (!result.children.some((box) => box.x < plus && plus < box.x + BOX_WIDTH)) { best = plus; break; }
+         if (!result.children.some((box) => box.x < minus && minus < box.x + BOX_WIDTH)) { best = minus; break; }
       }
+      splits.push(best);
    }
-   return rows;
+   const boundaries = [0, ...splits, totalWidth + BOX_WIDTH];
+   const rowOf = (x: number): number => {
+      for (let index = 0; index < rowCount; index += 1) {
+         if (x < boundaries[index + 1]) return index;
+      }
+      return rowCount - 1;
+   };
+   const rowAssignments = result.children.map((child) => rowOf(child.x + BOX_WIDTH / 2));
+   const rowHeights: number[] = Array.from({ length: rowCount }, () => 0);
+   result.children.forEach((child, index) => {
+      rowHeights[rowAssignments[index]] = Math.max(rowHeights[rowAssignments[index]], child.y + heightOf(child.id));
+   });
+   const rowOffsets: number[] = [];
+   let cursor = 0;
+   for (let index = 0; index < rowCount; index += 1) {
+      rowOffsets.push(cursor);
+      cursor += rowHeights[index] + ROW_GAP;
+   }
+   const children = result.children.map((child, index) => {
+      const row = rowAssignments[index];
+      return { id: child.id, x: child.x - boundaries[row], y: child.y + rowOffsets[row] };
+   });
+   const width = Math.max(...children.map((child) => child.x + BOX_WIDTH));
+   const height = cursor - ROW_GAP;
+   const childRow = new Map(result.children.map((child, index) => [child.id, rowAssignments[index]]));
+   const edges = result.edges.map((edge) => {
+      const section = edge.sections?.[0];
+      if (!section) return { id: edge.id, sections: edge.sections };
+      const sceneEdge = scene.edges.find((candidate) => candidate.edge_id === edge.id);
+      const sourceRow = sceneEdge ? childRow.get(sceneEdge.source) ?? 0 : 0;
+      const targetRow = sceneEdge ? childRow.get(sceneEdge.target) ?? 0 : 0;
+      if (sourceRow !== targetRow) return { id: edge.id, crossRow: true };
+      const xShift = boundaries[sourceRow];
+      const yShift = rowOffsets[sourceRow];
+      const translate = (point: LayoutPoint) => ({ x: point.x - xShift, y: point.y + yShift });
+      return {
+         id: edge.id,
+         sections: [{ startPoint: translate(section.startPoint), endPoint: translate(section.endPoint), bendPoints: (section.bendPoints ?? []).map(translate) }],
+      };
+   });
+   return { width, height, children, edges };
 }
 
-function assemble(result: Awaited<ReturnType<typeof lay>>, scene: Scene, wrapped: boolean): FlowLayout {
+function assemble(result: Awaited<ReturnType<typeof lay>>, scene: Scene, wrapped: boolean, rowCount = 1): FlowLayout {
    const boxes: FlowNodeBox[] = result.children.map((child) => {
       const node = scene.nodes.find((candidate) => candidate.node_id === child.id)!;
       return { nodeId: child.id, x: child.x, y: child.y, width: BOX_WIDTH, height: boxHeightFor(flowNodeKind(node), wrapLabel(node.label).lines.length) };
@@ -148,7 +206,7 @@ function assemble(result: Awaited<ReturnType<typeof lay>>, scene: Scene, wrapped
       const points = sectionPoints(section);
       return { edgeId: edge.edge_id, points, needsOrthogonal: crossesRow(points) || points.length > 13 };
    });
-   return { width: result.width, height: result.height, rows: rowsIn(boxes), wrapped, boxes, routes };
+   return { width: result.width, height: result.height, rows: rowCount, wrapped, boxes, routes };
 }
 
 /**
@@ -156,12 +214,11 @@ function assemble(result: Awaited<ReturnType<typeof lay>>, scene: Scene, wrapped
  */
 export async function computeFlowLayout(scene: Scene & { main_path?: string[] }): Promise<FlowLayout> {
    const pathIds = mainPathEdgeIds(scene);
-   const plain = assemble(await lay(scene, pathIds, 96, false), scene, false);
-   if (plain.width <= FRAME_WIDTH) return plain;
-   for (const spacing of [96, 80, 64]) {
-      const wrapped = assemble(await lay(scene, pathIds, spacing, true), scene, true);
-      if (wrapped.rows <= 2) return wrapped;
-   }
-   // Nothing wrapped into two rows: the unwrapped layout draws and the frame scale absorbs the width (§6b item 7).
-   return plain;
+   const plainResult = await lay(scene, pathIds, 96, false);
+   if (plainResult.width <= FRAME_WIDTH) return assemble(plainResult, scene, false);
+   // Too wide for the frame: split into as many balanced rows as the width needs. The split keeps every
+   // same-row edge's spline exactly and re-routes only the few row-crossing connectors, where ELK's own
+   // wrapping quantised to either no wrap or far too many rows and never hit the measured widths.
+   const rowCount = Math.ceil(plainResult.width / FRAME_WIDTH);
+   return assemble(splitRows(plainResult, scene, rowCount) as Awaited<ReturnType<typeof lay>>, scene, true, rowCount);
 }

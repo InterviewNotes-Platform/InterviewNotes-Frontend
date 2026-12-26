@@ -191,6 +191,38 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, []);
 
+   // When the step or view changes the frame itself scrolls — never the page — so the lit parts are
+   // visible (integrator review of 265df460, item 4): a wide scene can light boxes beyond the frame's
+   // right edge. Smooth motion, instant under reduced motion.
+   useEffect(() => {
+      const frame = frameScrollRef.current;
+      if (!frame) return;
+      const litBoxes = frame.querySelectorAll("[data-flow-box][data-lit]");
+      if (litBoxes.length === 0) return;
+      const frameRect = frame.getBoundingClientRect();
+      let minX = Infinity;
+      let maxX = -Infinity;
+      litBoxes.forEach((el) => {
+         const rect = el.getBoundingClientRect();
+         minX = Math.min(minX, rect.left);
+         maxX = Math.max(maxX, rect.right);
+      });
+      const margin = 24;
+      let delta = 0;
+      if (maxX - minX > frameRect.width - margin * 2) {
+         if (minX < frameRect.left + margin) delta = minX - frameRect.left - margin;
+      } else if (minX < frameRect.left + margin) {
+         delta = minX - frameRect.left - margin;
+      } else if (maxX > frameRect.right - margin) {
+         delta = maxX - frameRect.right + margin;
+      }
+      if (delta !== 0) {
+         const reduced = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)").matches : false;
+         if (typeof frame.scrollTo === "function") frame.scrollTo({ left: frame.scrollLeft + delta, behavior: reduced ? "instant" : "smooth" });
+         else frame.scrollLeft += delta;
+      }
+   }, [view]);
+
    // The step the learner was last on: leaving the walkthrough for a part, a decision or the whole
    // design and closing that view returns here, never to step 1 (§6b item 4).
    const lastStepIndex = useRef(0);
@@ -321,6 +353,7 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
                      aria-pressed={pressed}
                      aria-label={box.label}
                      data-flow-box=""
+                     {...(on ? { "data-lit": "" } : {})}
                      onClick={() => selectPart(box.nodeId)}
                      onKeyDown={(event) => {
                         if (event.key === "Enter" || event.key === " ") {

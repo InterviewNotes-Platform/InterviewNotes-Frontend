@@ -1172,6 +1172,16 @@ main {
 @media (min-width: 1024px) {
    [data-practice-grid] [data-flow-root] { --flow-reserve: 20.5rem; }
 }
+
+/* From 1024 to 1279 px with the sidebar open the practice card sits under the title (the rule below), so
+   nothing is beside the diagram and no reserve is owed — without this the frame shrinks to 360 px at 1024
+   while the space beside it lies empty. The conditions mirror the collapse rule exactly. */
+@media (min-width: 1024px) and (max-width: 1279.98px) {
+   [data-reader][data-reader-sidebar-state="open"] [data-practice-grid] [data-flow-root],
+   html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] [data-practice-grid] [data-flow-root] {
+      --flow-reserve: 0px;
+   }
+}
 @media (min-width: 1280px) {
    [data-reader][data-reader-toc]:not([data-reader-mode="focus"]) [data-flow-root] { --flow-reserve: 21rem; }
 }

@@ -40,21 +40,30 @@ describe("computeFlowLayout", () => {
       for (const route of layout.routes) expect(route.points, route.edgeId).not.toBeNull();
    });
 
-   it("wraps into at most two rows when the unwrapped layout outgrows the frame and wrapping can hold it", async () => {
-      // Six parts in a chain measure about 1,500 px unwrapped — over the 1,360 px frame — but wrap
-      // cleanly into two rows; the engine keeps that first acceptable wrapped result (§6b item 1).
+   it("wraps into rows when the unwrapped layout outgrows the frame, keeping the width inside it", async () => {
+      // Six parts in a chain measure about 1,500 px unwrapped — over the 1,360 px frame — so the rows
+      // split at a balanced point: the flow starts again at the left instead of scaling to unreadability
+      // (integrator review of 265df460, item 1).
       const layout = await computeFlowLayout(sceneOf(6, chain(6)));
       expect(layout.wrapped).toBe(true);
-      expect(layout.rows).toBeLessThanOrEqual(2);
+      expect(layout.rows).toBe(2);
       expect(layout.width).toBeLessThan(1360);
+      // Every row starts again at the left edge: some box sits near x 0 at each row's height.
+      const minX = Math.min(...layout.boxes.map((box) => box.x));
+      expect(minX).toBeLessThan(30);
    });
 
-   it("draws a chain too long for two wrapped rows unwrapped, for the frame scale to absorb", async () => {
-      // Twenty parts in a chain cannot wrap into two rows at any layer spacing: the spec's fallback
-      // is the unwrapped layout, scaled by the frame (§6b items 1 and 7) — never a broken diagram.
+   it("wraps a long chain into as many rows as the width needs, never falling back to an unwrapped drawing", async () => {
+      // Twenty parts in a chain measure several times the frame width unwrapped; the split rows stay
+      // inside it and only the row-crossing connectors lose their splines for the orthogonal router.
       const layout = await computeFlowLayout(sceneOf(20, chain(20)));
-      expect(layout.wrapped).toBe(false);
-      expect(layout.rows).toBe(1);
+      expect(layout.wrapped).toBe(true);
+      expect(layout.rows).toBeGreaterThanOrEqual(2);
+      expect(layout.width).toBeLessThan(1500);
+      const rowCrossing = layout.routes.filter((route) => route.needsOrthogonal);
+      expect(rowCrossing.length).toBeGreaterThanOrEqual(1);
+      const sameRow = layout.routes.filter((route) => !route.needsOrthogonal);
+      expect(sameRow.length).toBeGreaterThan(0);
    });
 
    it("gives non-main-path edges no spline points, so they route orthogonally when drawn", async () => {

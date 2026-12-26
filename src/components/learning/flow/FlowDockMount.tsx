@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import type { ArchitectureInteractionView } from "@/components/learning/sceneTypes";
 import { useInteraction } from "@/components/learning/interactionContext";
 import type { FlowDiagramModel } from "@/lib/flow/model";
@@ -14,6 +16,23 @@ import { FlowDock } from "./FlowDock";
  */
 export function FlowDockMount({ view, model }: { view: ArchitectureInteractionView; model: FlowDiagramModel }) {
    const interaction = useInteraction();
-   if (!interaction?.keepInView || !view.capabilities.keep_in_view) return null;
-   return <FlowDock view={view} model={model} pointed={interaction.lastPointed} onHide={() => interaction.setKeepInView(false)} />;
+   // The dock is position:fixed, and the reading cell is a container-type root for the diagram frame's
+   // measurement — in older browsers fixed children of a container resolve against that cell instead of
+   // the window (P3, integrator review of 265df460). The dock therefore mounts in a portal to <body>,
+   // exactly like the full-screen dialog.
+   const [portalHost] = useState(() => {
+      if (typeof document === "undefined") return null;
+      const host = document.createElement("div");
+      host.setAttribute("data-flow-dock-portal", "");
+      return host;
+   });
+   useEffect(() => {
+      if (!portalHost) return;
+      document.body.appendChild(portalHost);
+      return () => {
+         portalHost.remove();
+      };
+   }, [portalHost]);
+   if (!interaction?.keepInView || !view.capabilities.keep_in_view || !portalHost) return null;
+   return createPortal(<FlowDock view={view} model={model} pointed={interaction.lastPointed} onHide={() => interaction.setKeepInView(false)} />, portalHost);
 }

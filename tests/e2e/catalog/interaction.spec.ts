@@ -183,6 +183,34 @@ for (const width of [1440, 1280, 1024, 390] as const) {
 }
 }
 
+test("the frame scrolls itself — never the page — so a step's lit parts become visible", async ({ page }) => {
+   await page.setViewportSize({ width: 1440, height: 900 });
+   await page.goto("/problems/catalog-e2e-flowscale");
+   const frame = page.locator("[data-flow-frame]");
+   await frame.scrollIntoViewIfNeeded();
+   // In the all-parts view nothing is lit; open a part that sits beyond the frame's right edge. Its view
+   // lights the part and its neighbours, and the frame itself must scroll — the page never does — until
+   // the lit boxes sit inside the frame's window.
+   await page.getByRole("button", { name: "Show all parts" }).click();
+   const farBox = frame.getByRole("button", { name: /Scale part part1[5-9]/ }).first();
+   await expect(farBox).toHaveCount(1);
+   const frameRectBefore = await frame.boundingBox();
+   const boxRectBefore = await farBox.boundingBox();
+   expect(boxRectBefore!.x + boxRectBefore!.width, "the chosen part starts outside the frame").toBeGreaterThan(frameRectBefore!.x + frameRectBefore!.width);
+   await farBox.click({ force: true });
+   await expect(page.getByText(/It connects to/)).toBeVisible();
+   await page.waitForTimeout(800);
+   const scrollLeft = await frame.evaluate((el) => el.scrollLeft);
+   expect(scrollLeft, "the frame scrolled inside itself").toBeGreaterThan(0);
+   const pageX = await page.evaluate(() => window.scrollX);
+   expect(pageX, "the page never scrolls sideways").toBe(0);
+   const litRects = await frame.locator("[data-flow-box][data-lit]").evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right }; }));
+   const frameRect = await frame.boundingBox();
+   for (const rect of litRects) {
+      expect(rect.right, "lit boxes end inside the frame window").toBeLessThanOrEqual(frameRect!.x + frameRect!.width + 24);
+   }
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
    for (const width of [390, 768, 1440]) {
       test.describe(`visual evidence ${colorScheme} at ${width}px`, () => {
