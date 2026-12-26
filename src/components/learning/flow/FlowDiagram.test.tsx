@@ -22,6 +22,7 @@ function makeModel(): FlowDiagramModel {
       height: 200,
       rows: 1,
       unroutedEdgeIds: [],
+   mainPathNodes: [],
    nodeCount: 3,
       stepCount: 2,
       boxes: [
