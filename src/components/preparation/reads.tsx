@@ -53,6 +53,7 @@ export function useSignin(): Signin {
    const [signin, setSignin] = useState<Signin>("checking");
    useEffect(() => {
       let live = true;
+      let unsubscribe: (() => void) | undefined;
       Promise.resolve()
          .then(() => createClient().auth.getSession())
          .then(({ data, error }) => {
@@ -64,8 +65,30 @@ export function useSignin(): Signin {
          .catch(() => {
             if (live) setSignin("check-failed");
          });
+      // A learner's private rows must not survive sign-out (Devin Review SEC finding): follow the same
+      // auth changes the header follows. In an unconfigured build the construction throws and the chain
+      // quietly does nothing — the getSession chain above already reads as check-failed there.
+      Promise.resolve()
+         .then(() =>
+            createClient().auth.onAuthStateChange((event) => {
+               if (!live) return;
+               if (event === "SIGNED_OUT") setSignin("signed-out");
+               else if (event === "SIGNED_IN") setSignin("signed-in");
+            })
+         )
+         .then((result) => {
+            if (!result) return;
+            const subscription = result.data.subscription;
+            if (!live) {
+               subscription.unsubscribe();
+               return;
+            }
+            unsubscribe = () => subscription.unsubscribe();
+         })
+         .catch(() => {});
       return () => {
          live = false;
+         unsubscribe?.();
       };
    }, []);
    return signin;
@@ -164,9 +187,10 @@ export function usePaginatedRead<TList extends { items: unknown[]; total: number
                if (!current || current.attempt !== base.attempt || current.state.kind !== "ready") return current;
                return { ...current, state: { ...current.state, items: [...current.state.items, ...(list.items as ItemOf<TList>[])], total: list.total, more: "idle" } };
             }),
-         () =>
+         (error) =>
             setSettled((current) => {
                if (!current || current.attempt !== base.attempt || current.state.kind !== "ready") return current;
+               if (error instanceof PreparationReadError && error.unauthenticated) return { ...current, state: { kind: "unauthenticated" } };
                return { ...current, state: { ...current.state, more: "failed" } };
             })
       );
