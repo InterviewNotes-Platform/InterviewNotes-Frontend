@@ -343,18 +343,36 @@ test.describe("Track navigation", () => {
    }
 
    test("previous and next lessons follow the API order across module boundaries, skipping Problems", async ({ page }) => {
-      expect(sequence[1].module, "the walk must cross a module boundary").not.toBe(sequence[3].module);
-      expect(sequence[2].entry.type, "a Problem must sit between the two Lessons").toBe("problem");
+      // Never assume positions: the fixture track grows as lanes link their items into it. Find the
+      // structure the pin needs in the served sequence — a lesson whose next lesson (skipping Problems)
+      // sits in a different module, with a Problem between them — and walk exactly that pair. The pin's
+      // strength is unchanged: the same placements, the same links, the same boundary crossing.
+      let first = -1;
+      let second = -1;
+      let between = -1;
+      for (let index = 0; index < sequence.length; index += 1) {
+         if (sequence[index].entry.type !== "lesson") continue;
+         const nextIndex = sequence.findIndex((candidate, at) => at > index && candidate.entry.type === "lesson");
+         if (nextIndex === -1) break;
+         const problemBetween = sequence.findIndex((candidate, at) => at > index && at < nextIndex && candidate.entry.type === "problem");
+         if (sequence[index].module !== sequence[nextIndex].module && problemBetween !== -1) {
+            first = index;
+            second = nextIndex;
+            between = problemBetween;
+            break;
+         }
+      }
+      expect(first, "the walk needs a lesson whose next lesson crosses a module boundary").not.toBe(-1);
 
-      await page.goto(canonical(sequence[0].entry.id));
-      await expectPlacement(page, 0);
+      await page.goto(canonical(sequence[first].entry.id));
+      await expectPlacement(page, first);
       await neighbours(page, "lesson", "Next lesson").getByRole("link", { name: /^Next lesson/ }).click();
-      await expectPlacement(page, 1);
+      await expectPlacement(page, second);
 
-      await page.goto(canonical(sequence[2].entry.id));
-      await expectPlacement(page, 2);
+      await page.goto(canonical(sequence[between].entry.id));
+      await expectPlacement(page, between);
       await steps(page).getByRole("link", { name: /^Previous lesson/ }).click();
-      await expectPlacement(page, 1);
+      await expectPlacement(page, first);
    });
 
    test("alternate Track placements link to canonical Track routes", async ({ page }) => {
