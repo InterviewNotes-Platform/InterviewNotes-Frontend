@@ -6,6 +6,7 @@ import { PreviewMarker, withPreviewRobots } from "@/app/_catalog/PreviewMarker";
 import { DiscoveryCard } from "@/components/catalog/DiscoveryCard";
 import { PremiumMark } from "@/components/catalog/EntryRow";
 import { CardTopics, KnowledgeCategories, TopicPager, TopicTags } from "@/components/catalog/KnowledgeBrowse";
+import { Footer } from "@/components/layout/Footer";
 import { LearnSwitch } from "@/components/layout/LearnSwitch";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { categoryLabel, explorerHref, parseExplorerQuery, topicsOf } from "@/lib/catalog/knowledge";
@@ -116,6 +117,8 @@ export default async function KnowledgeExplorerPage({ searchParams }: PageProps)
                {result.status === "ok" ? <TopicPager query={query} next={result.data.next_cursor} /> : null}
             </section>
          </PageContainer>
+         {/* §5.6 keeps Pricing and FAQ in the footer — the page must carry one for them to stay reachable. */}
+         <Footer />
       </>
    );
 }

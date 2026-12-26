@@ -74,7 +74,8 @@ describe("/knowledge populated", () => {
 
    it("keeps the heading outline whole: h1, one h2, then h3 only", async () => {
       await view();
-      expect([...document.querySelectorAll("h1,h2,h3")].map((h) => h.tagName)).toEqual(["H1", "H2", "H3", ...TOPICS.map(() => "H3")]);
+      // The outline is the main content's: the footer the page now carries (§5.6) has its own chrome headings.
+      expect([...screen.getByRole("main").querySelectorAll("h1,h2,h3")].map((h) => h.tagName)).toEqual(["H1", "H2", "H3", ...TOPICS.map(() => "H3")]);
    });
 
    it("offers the four editorial entry points, in order, as links to their group", async () => {
