@@ -15,7 +15,7 @@ export interface BillingClientConfig {
 const SOURCES = ["none", "manual", "stripe"];
 const PLAN_VALUES = ["manual", "annual", "three_year", "lifetime"];
 const STATES = ["none", "pending", "failed", "active", "canceling", "past_due", "expired", "refunded", "manual"];
-const REFUSALS = ["billing_disabled", "already_entitled", "subscription_active", "subscription_not_resumable", "transition_not_available", "validation_error", "billing_unavailable", "manual_grant_exists", "payment_pending", "payment_disputed", "billing_rate_limited"];
+const REFUSALS = ["billing_disabled", "already_entitled", "subscription_active", "subscription_not_resumable", "transition_not_available", "validation_error", "billing_unavailable", "manual_grant_exists", "payment_pending", "payment_disputed", "billing_rate_limited", "lifetime_purchase_closed"];
 const SESSION_ID = /^cs_(test|live)_[A-Za-z0-9]+$/;
 const PAID_PLANS = ["annual", "three_year", "lifetime"];
 const PURCHASE_STATUSES = ["creating", "open", "expired", "processing", "failed", "fulfilled"];
@@ -42,7 +42,10 @@ export function isBillingStatus(body: unknown): body is BillingStatus {
       typeof body.renews === "boolean" &&
       (body.dispute === null || STATUS_DISPUTES.includes(body.dispute as string)) &&
       typeof body.cancellation_pending === "boolean" &&
-      typeof body.purchase_enabled === "boolean"
+      typeof body.purchase_enabled === "boolean" &&
+      // Additive on the server (payment-spec §9.1): absent is tolerated and normalized to `false` by the reader;
+      // present but not a boolean is a malformed answer, exactly like any other wrong-typed field.
+      (!("lifetime_purchase_enabled" in body) || typeof body.lifetime_purchase_enabled === "boolean")
    );
 }
 
@@ -145,7 +148,7 @@ export function createBillingClient(config: BillingClientConfig) {
       return data === null ? { status: "unavailable", cause: "malformed" } : { status: "ok", data };
    }
 
-   const status = (json: unknown) => (isBillingStatus(json) ? json : null);
+   const status = (json: unknown): BillingStatus | null => (isBillingStatus(json) ? { ...json, lifetime_purchase_enabled: json.lifetime_purchase_enabled ?? false } : null);
 
    return {
       /** Asks the backend to create the hosted session for a plan key. Resolves only a URL that passed `safeCheckoutUrl`. */

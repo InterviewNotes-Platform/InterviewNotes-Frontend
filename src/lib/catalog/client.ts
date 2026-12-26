@@ -5,6 +5,7 @@ import { timeRead } from "@/lib/perf/hotpath";
 import { createClient } from "@/lib/supabase/server";
 import { previewDelivery } from "./preview";
 import type {
+   CatalogLockedParts,
    CatalogBody,
    CatalogHeading,
    CatalogItem,
@@ -290,6 +291,23 @@ function isRelated(value: unknown): value is CatalogRelated {
    );
 }
 
+/** X-3 entries carry only the four approved fields; a wrong shape anywhere refuses the item rather than guessing. */
+function isLockedParts(value: unknown): value is CatalogLockedParts {
+   return (
+      isRecord(value) &&
+      (typeof value.spine_position === "string" || value.spine_position === null) &&
+      typeof value.section_count === "number" &&
+      Number.isInteger(value.section_count) &&
+      value.section_count >= 1 &&
+      typeof value.approx_words === "number" &&
+      Number.isInteger(value.approx_words) &&
+      value.approx_words >= 100 &&
+      Array.isArray(value.section_titles) &&
+      value.section_titles.length === value.section_count &&
+      value.section_titles.every((title) => typeof title === "string" || title === null)
+   );
+}
+
 function isItem(value: unknown): value is CatalogItem {
    if (!isMeta(value)) return false;
    const item = value as unknown as Record<string, unknown>;
@@ -301,7 +319,8 @@ function isItem(value: unknown): value is CatalogItem {
       item.sections.every(isSection) &&
       typeof item.sections_withheld === "boolean" &&
       (item.spine === undefined || item.spine === null || (Array.isArray(item.spine) && item.spine.every(isSpineEntry))) &&
-      (item.related === undefined || isRelated(item.related))
+      (item.related === undefined || isRelated(item.related)) &&
+      (item.locked_parts === undefined || (Array.isArray(item.locked_parts) && item.locked_parts.every(isLockedParts)))
    );
 }
 
