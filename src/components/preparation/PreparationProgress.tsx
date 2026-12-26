@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import type { PreparationRepository } from "@/lib/preparation/repository";
+import { preparationRepository } from "@/lib/preparation/client";
+import { PreparationUnavailable } from "./PreparationUnavailable";
 import type { EvidenceSummary, PrepProgress } from "@/lib/preparation/types";
 import { EVIDENCE_STATE_TEXT } from "./copy";
 
@@ -42,11 +44,15 @@ function EvidenceLine({ evidence }: { evidence: EvidenceSummary }) {
    );
 }
 
-export function PreparationProgress({ repository }: { repository: PreparationRepository }) {
+export function PreparationProgress({ repository: injected }: { repository?: PreparationRepository }) {
+   // The seam is read here, never passed through a server page — an object with methods does not
+   // serialize across the server-to-client boundary. A test injects its fixture-backed repository.
+   const repository = injected ?? preparationRepository();
    const [state, setState] = useState<State>({ kind: "loading" });
    const [attempt, setAttempt] = useState(0);
 
    useEffect(() => {
+      if (!repository) return;
       let current = true;
       repository.readProgress().then(
          (progress) => current && setState({ kind: "ready", progress }),
@@ -56,6 +62,8 @@ export function PreparationProgress({ repository }: { repository: PreparationRep
          current = false;
       };
    }, [repository, attempt]);
+
+   if (!repository) return <PreparationUnavailable />;
 
    return (
       <div data-reader data-reader-surface="desk">

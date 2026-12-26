@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { preparationResourceHref } from "@/lib/preparation/href";
 import type { PreparationRepository } from "@/lib/preparation/repository";
+import { preparationRepository } from "@/lib/preparation/client";
+import { PreparationUnavailable } from "./PreparationUnavailable";
 import type { MistakeList, PrepMistake, RevisionScheduleList } from "@/lib/preparation/types";
 
 /**
@@ -73,11 +75,15 @@ function MistakeSection({ title, list, emptyText }: { title: string; list: Mista
    );
 }
 
-export function MistakeNotebook({ repository }: { repository: PreparationRepository }) {
+export function MistakeNotebook({ repository: injected }: { repository?: PreparationRepository }) {
+   // The seam is read here, never passed through a server page — an object with methods does not
+   // serialize across the server-to-client boundary. A test injects its fixture-backed repository.
+   const repository = injected ?? preparationRepository();
    const [state, setState] = useState<State>({ kind: "loading" });
    const [attempt, setAttempt] = useState(0);
 
    useEffect(() => {
+      if (!repository) return;
       let current = true;
       Promise.all([repository.listMistakes({ status: "active" }), repository.listMistakes({ status: "resolved" }), repository.readRevisionSchedule()]).then(
          ([active, resolved, schedule]) => current && setState({ kind: "ready", reads: { active, resolved, schedule } }),
@@ -87,6 +93,8 @@ export function MistakeNotebook({ repository }: { repository: PreparationReposit
          current = false;
       };
    }, [repository, attempt]);
+
+   if (!repository) return <PreparationUnavailable />;
 
    return (
       <div data-reader data-reader-surface="desk">

@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { Footer } from "@/components/layout/Footer";
 import { PageContainer } from "@/components/layout/PageContainer";
 import type { PreparationRepository } from "@/lib/preparation/repository";
+import { preparationRepository } from "@/lib/preparation/client";
+import { PreparationUnavailable } from "./PreparationUnavailable";
 import type { GoalProgress, NextProblems, PreparationPlan, PreparationProfile, RecentResourceList } from "@/lib/preparation/types";
 import { preparationResourceHref } from "@/lib/preparation/href";
 import { ACTION_TEXT, REASON_TEXT } from "./copy";
@@ -59,11 +61,15 @@ function minutes(value: number): string {
    return `${value} min`;
 }
 
-export function PreparationHome({ repository }: { repository: PreparationRepository }) {
+export function PreparationHome({ repository: injected }: { repository?: PreparationRepository }) {
+   // The seam is read here, never passed through a server page — an object with methods does not
+   // serialize across the server-to-client boundary. A test injects its fixture-backed repository.
+   const repository = injected ?? preparationRepository();
    const [state, setState] = useState<State>({ kind: "loading" });
    const [attempt, setAttempt] = useState(0);
 
    useEffect(() => {
+      if (!repository) return;
       let current = true;
       readAll(repository).then(
          (reads) => current && setState({ kind: "ready", reads }),
@@ -73,6 +79,8 @@ export function PreparationHome({ repository }: { repository: PreparationReposit
          current = false;
       };
    }, [repository, attempt]);
+
+   if (!repository) return <PreparationUnavailable />;
 
    return (
       <>

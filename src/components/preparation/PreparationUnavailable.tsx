@@ -1,8 +1,8 @@
 import { PageContainer } from "@/components/layout/PageContainer";
 
 /**
- * What every preparation page says until the real client exists: the space is not available right now.
- * Nothing here pretends otherwise — no empty dashboard, no synthetic numbers.
+ * What every preparation page says when the build carries no API URL and so no client exists: the space
+ * is not available right now. Nothing here pretends otherwise — no empty dashboard, no synthetic numbers.
  */
 export function PreparationUnavailable() {
    return (

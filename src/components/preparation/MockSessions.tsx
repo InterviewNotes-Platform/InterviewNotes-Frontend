@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import type { PreparationRepository } from "@/lib/preparation/repository";
+import { preparationRepository } from "@/lib/preparation/client";
+import { PreparationUnavailable } from "./PreparationUnavailable";
 import type { MockSession, MockSessionList } from "@/lib/preparation/types";
 
 /**
@@ -49,11 +51,15 @@ function MockRow({ mock, activatable }: { mock: MockSession; activatable: boolea
    );
 }
 
-export function MockSessions({ repository }: { repository: PreparationRepository }) {
+export function MockSessions({ repository: injected }: { repository?: PreparationRepository }) {
+   // The seam is read here, never passed through a server page — an object with methods does not
+   // serialize across the server-to-client boundary. A test injects its fixture-backed repository.
+   const repository = injected ?? preparationRepository();
    const [state, setState] = useState<State>({ kind: "loading" });
    const [attempt, setAttempt] = useState(0);
 
    useEffect(() => {
+      if (!repository) return;
       let current = true;
       repository.listMockSessions().then(
          (list) => current && setState({ kind: "ready", list }),
@@ -63,6 +69,8 @@ export function MockSessions({ repository }: { repository: PreparationRepository
          current = false;
       };
    }, [repository, attempt]);
+
+   if (!repository) return <PreparationUnavailable />;
 
    return (
       <div data-reader data-reader-surface="desk">
