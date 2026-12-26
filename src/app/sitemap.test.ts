@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-const { getCatalogTrack, listCatalogItems, listCatalogTracks } = vi.hoisted(() => ({ getCatalogTrack: vi.fn(), listCatalogItems: vi.fn(), listCatalogTracks: vi.fn() }));
+const { getCatalogTrack, listCatalogItems, listCatalogTracks, publishedLegalDocuments } = vi.hoisted(() => ({ getCatalogTrack: vi.fn(), listCatalogItems: vi.fn(), listCatalogTracks: vi.fn(), publishedLegalDocuments: vi.fn(() => [] as { id: string }[]) }));
+vi.mock("@/lib/legal/legalDocuments", () => ({ publishedLegalDocuments }));
 vi.mock("@/lib/catalog/client", () => ({ getCatalogTrack, listCatalogItems, listCatalogTracks }));
 
 const trackDetail = (slug: string, modules: string[] = []) => ({
@@ -104,5 +105,14 @@ describe("the sitemap route", () => {
       } finally {
          delete process.env.CATALOG_PREVIEW_TOKEN;
       }
+   });
+
+   it("lists a published legal document and no other", async () => {
+      publishedLegalDocuments.mockReturnValueOnce([{ id: "terms" }]);
+      listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [] } });
+      listCatalogItems.mockResolvedValueOnce(page([]));
+
+      const urls = urlsOf(await (await GET()).text());
+      expect(urls.filter((url) => url.includes("/legal/"))).toEqual(["https://interviewnotes.io/legal/terms"]);
    });
 });
