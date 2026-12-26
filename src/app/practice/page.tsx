@@ -16,7 +16,7 @@ import { CardPracticeEntry, PracticeCardsProvider } from "@/components/practice/
 import { prepApiUrl } from "@/lib/prep-flag";
 import { Footer } from "@/components/layout/Footer";
 import { linkableEntries } from "@/lib/catalog/routes";
-import { PRIMARY_NAV, TRACKS_INDEX_HREF } from "@/lib/primary-navigation";
+import { KNOWLEDGE_HREF, TRACKS_INDEX_HREF } from "@/lib/primary-navigation";
 import { publicPageMetadata } from "@/lib/seo";
 
 // The Problem list comes from the catalog at request time and is never built or cached statically.
@@ -39,7 +39,6 @@ interface PageProps {
 }
 
 const LINK = "text-[var(--primary-text)] underline underline-offset-4";
-const KNOWLEDGE_HREF = PRIMARY_NAV.find((item) => item.area === "knowledge")!.href;
 
 const NO_FILTERS = {
    tag: null,

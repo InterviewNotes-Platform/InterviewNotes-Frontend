@@ -190,7 +190,7 @@ describe("mobile menu", () => {
         expect(page).not.toHaveAttribute("inert");
 
         open();
-        const link = within(menu()).getByRole("link", { name: "FAQ" });
+        const link = within(menu()).getByRole("link", { name: "Learn" });
         link.addEventListener("click", (event) => event.preventDefault());
         fireEvent.click(link);
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

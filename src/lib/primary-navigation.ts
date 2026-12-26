@@ -19,6 +19,10 @@ export const LEARN_HREF = "/learn";
 /** Progress is a real page for everybody (spec §5.6): never a 404, never invented numbers. */
 export const PROGRESS_HREF = "/progress";
 
+/** Knowledge keeps its page and URL one step inside Learn (spec §5.6 rule 2) — it simply no longer
+ *  sits in the primary navigation, so nothing may look it up there. */
+export const KNOWLEDGE_HREF = "/knowledge";
+
 /** The definitive primary navigation (owner decision 2026-12-26, spec §5.6): Home, Learn, Practice,
  *  Progress in that order, in the header, the mobile menu and the footer. Pricing and FAQ leave the
  *  main menu and stay in the footer (FOOTER_ONLY_NAV). */
