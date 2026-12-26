@@ -128,6 +128,13 @@ export function endDirection(points: LayoutPoint[]): LayoutPoint {
    return { x: 1, y: 0 };
 }
 
+/** The direction a RETURN arrow at the line's start must point: back into the source, opposite the
+    direction of travel (Devin Review on e7572ed — same-facing chevrons hid two-way links under the box). */
+export function returnDirection(points: LayoutPoint[]): LayoutPoint {
+   const d = startDirection(points);
+   return { x: -d.x, y: -d.y };
+}
+
 export function startDirection(points: LayoutPoint[]): LayoutPoint {
    for (let i = 0; i < points.length - 1; i++) {
       const dx = points[i + 1].x - points[i].x;

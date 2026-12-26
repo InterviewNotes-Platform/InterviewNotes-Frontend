@@ -1190,9 +1190,12 @@ main {
       --flow-reserve: 0px;
    }
 }
-@media (min-width: 1280px) {
-   [data-reader][data-reader-toc]:not([data-reader-mode="focus"]) [data-flow-root] { --flow-reserve: 21rem; }
-}
+/* No reserve for the contents column: the frame's measuring cell is the inner grid column, which already
+   excludes the contents column — subtracting 21 rem here counted the same space twice (Devin Review on
+   e7572ed). The arithmetic is decisive at 1440 with the sidebar open: the cell measures about 736 px, so
+   the double count pushed the frame to 336 px — below the narrow-list floor — on a desktop Lesson whose
+   drawing had 672 px of room. Problems are unaffected: the rail's 20.5 rem reserve above already covers
+   the only real overlap, on toc and tocless pages alike. */
 [data-flow-root] {
    width: var(--flow-frame);
    margin-left: 50%;

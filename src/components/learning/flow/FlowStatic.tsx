@@ -1,5 +1,5 @@
 import type { FlowDiagramModel } from "@/lib/flow/model";
-import { chevronPath, cylinderPath, endDirection, orthogonalPath, pillPath, rectPath, splinePath, startDirection } from "@/lib/flow/shapes";
+import { chevronPath, cylinderPath, endDirection, orthogonalPath, pillPath, rectPath, splinePath, returnDirection } from "@/lib/flow/shapes";
 
 /**
  * The chrome-less flow geometry for the diagram dock and the per-section snapshots (design answers on
@@ -34,7 +34,13 @@ export function FlowStatic({ model, lit, width }: { model: FlowDiagramModel; lit
                      style={{ fill: "none", stroke, strokeWidth: strong ? 2.25 : 1.25, strokeDasharray: edge.control ? "5 4" : undefined, strokeLinecap: "round" }}
                   />
                   {strong ? <path d={chevronPath(edge.points[edge.points.length - 1], endDirection(edge.points))} style={{ fill: "none", stroke, strokeWidth: 2.25, strokeLinecap: "round" }} /> : null}
-                  {strong && edge.twoWay ? <path d={chevronPath(edge.points[0], startDirection(edge.points))} style={{ fill: "none", stroke, strokeWidth: 2.25, strokeLinecap: "round" }} /> : null}
+                  {strong && edge.twoWay ? (
+                     // Same reversal as the interactive diagram: the return arrow points back into the source.
+                     <path
+                        d={chevronPath(edge.points[0], returnDirection(edge.points))}
+                        style={{ fill: "none", stroke, strokeWidth: 2.25, strokeLinecap: "round" }}
+                     />
+                  ) : null}
                </g>
             );
          })}
