@@ -33,17 +33,11 @@ export function ProgressState({ switchedOn = false }: { switchedOn?: boolean }) 
 
    useEffect(() => {
       let live = true;
-      let client;
-      try {
-         client = createClient();
-      } catch {
-         // A build without auth configuration cannot check the sign-in at all — the same failure class as a
-         // failed check: the one optional link stays out, exactly as use-auth degrades on every other page.
-         setSignin("check-failed");
-         return undefined;
-      }
-      client
-         .auth.getSession()
+      // The construction joins the promise chain: a build without auth configuration throws in createClient(),
+      // which the catch below reads as the same failure class as a failed check — the one optional link stays
+      // out, exactly as use-auth degrades on every other page. Nothing reaches the effect body synchronously.
+      Promise.resolve()
+         .then(() => createClient().auth.getSession())
          .then(({ data, error }) => {
             if (!live) return;
             // getSession does not throw when a token refresh fails on the network — it resolves with an
