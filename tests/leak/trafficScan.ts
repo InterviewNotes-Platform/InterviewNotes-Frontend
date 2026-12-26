@@ -20,6 +20,12 @@ export interface IncompleteAcknowledgement {
    matches(entry: UnfinishedResponse): boolean;
 }
 
+export interface ConsoleErrorAcknowledgement {
+   /** Why this console error is expected, such as the browser logging the intentionally failed read the test scripted. */
+   reason: string;
+   matches(error: string): boolean;
+}
+
 export interface TrafficScanInput {
    serverOnlyOrigins: readonly string[];
    previewTokens: readonly string[];
@@ -28,6 +34,7 @@ export interface TrafficScanInput {
    received: readonly TrafficResponse[];
    unfinished: readonly UnfinishedResponse[];
    incompleteAcknowledgements?: readonly IncompleteAcknowledgement[];
+   consoleErrorAcknowledgements?: readonly ConsoleErrorAcknowledgement[];
    consoleErrors: readonly string[];
 }
 
@@ -41,6 +48,7 @@ export interface TrafficScanResult {
    acknowledgedSecurityBodies: string[];
    incompleteIncidental: string[];
    consoleErrors: string[];
+   acknowledgedConsoleErrors: string[];
 }
 
 const sensitive = (kind: TrafficKind) => kind !== "other";
@@ -82,6 +90,7 @@ export function scanTraffic(input: TrafficScanInput): TrafficScanResult {
       incompleteSecurityBodies,
       acknowledgedSecurityBodies,
       incompleteIncidental,
-      consoleErrors: [...input.consoleErrors],
+      consoleErrors: input.consoleErrors.filter((error) => !input.consoleErrorAcknowledgements?.some((candidate) => candidate.matches(error))),
+      acknowledgedConsoleErrors: input.consoleErrors.filter((error) => input.consoleErrorAcknowledgements?.some((candidate) => candidate.matches(error))),
    };
 }

@@ -1,7 +1,7 @@
 import { test as base, expect, type APIRequestContext, type BrowserContext, type Page, type Request, type Response, type Route } from "@playwright/test";
 import { CATALOG_CANARY } from "../../leak/canaries";
 import { inlinedRsc } from "../../leak/scanner";
-import { isPrefetchHeaders, scanTraffic, type IncompleteAcknowledgement, type TrafficKind, type TrafficResponse, type UnfinishedResponse } from "../../leak/trafficScan";
+import { isPrefetchHeaders, scanTraffic, type ConsoleErrorAcknowledgement, type IncompleteAcknowledgement, type TrafficKind, type TrafficResponse, type UnfinishedResponse } from "../../leak/trafficScan";
 import fixture from "./fixture.json";
 
 export const FAKE_API_PORT = 3101;
@@ -233,6 +233,8 @@ export interface Traffic {
    responses(): Promise<Received[]>;
    /** Narrowly document an HTML/RSC response a test intentionally abandons before completion. */
    acknowledgeIncomplete(acknowledgement: IncompleteAcknowledgement): void;
+   /** Narrowly document a browser console error a test intentionally causes, such as the scripted failure of a browser-side read. */
+   acknowledgeConsoleError(acknowledgement: ConsoleErrorAcknowledgement): void;
 }
 
 export interface InstrumentedTraffic {
@@ -277,6 +279,7 @@ export async function instrumentTraffic(page: Page, baseURL: string): Promise<In
    };
    const consoleErrors: string[] = [];
    const incompleteAcknowledgements: IncompleteAcknowledgement[] = [];
+   const consoleErrorAcknowledgements: ConsoleErrorAcknowledgement[] = [];
 
    // Next cancels RSC prefetch streams once it has what it needs, and the browser then drops the body.
    // App fetches (RSC) therefore pass through here, recording the full body the server sent.
@@ -302,6 +305,7 @@ export async function instrumentTraffic(page: Page, baseURL: string): Promise<In
       requests,
       responses: () => Promise.all(reads.map((tracked) => tracked.promise)),
       acknowledgeIncomplete: (acknowledgement: IncompleteAcknowledgement) => void incompleteAcknowledgements.push(acknowledgement),
+      acknowledgeConsoleError: (acknowledgement: ConsoleErrorAcknowledgement) => void consoleErrorAcknowledgements.push(acknowledgement),
    };
    const finish = async () => {
       // A test can finish while Next is still draining a prefetch it no longer needs. Explicit traffic readers
@@ -318,7 +322,7 @@ export async function instrumentTraffic(page: Page, baseURL: string): Promise<In
       }
       const received = reads.filter((tracked) => tracked.settled).map((tracked) => tracked.value!);
       const unfinished = reads.filter((tracked) => !tracked.settled).map(({ url, kind, prefetch }) => ({ url, kind, prefetch }));
-      const scan = scanTraffic({ serverOnlyOrigins: SERVER_ONLY_ORIGINS, previewTokens: PREVIEW_TOKENS, requests, requestHeaders, received, unfinished, incompleteAcknowledgements, consoleErrors });
+      const scan = scanTraffic({ serverOnlyOrigins: SERVER_ONLY_ORIGINS, previewTokens: PREVIEW_TOKENS, requests, requestHeaders, received, unfinished, incompleteAcknowledgements, consoleErrorAcknowledgements, consoleErrors });
       expect(scan.apiCalls, "the browser called the server-only content API").toEqual([]);
       expect(scan.apiMentions, "a response revealed the server-only API_URL").toEqual([]);
       expect(scan.tokenRequests, "a preview token reached a URL the browser requested").toEqual([]);

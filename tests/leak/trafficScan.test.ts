@@ -98,6 +98,28 @@ describe("scanTraffic", () => {
    });
 });
 
+   it("removes exactly the acknowledged console errors and keeps the rest", () => {
+      const result = scanTraffic(
+         input({
+            consoleErrors: ["Failed to load resource: the server responded with a status of 503 (Service Unavailable)", "a real application error"],
+            consoleErrorAcknowledgements: [
+               {
+                  reason: "the intentionally failed read the test scripted",
+                  matches: (error: string) => error.includes("status of 503"),
+               },
+            ],
+         }),
+      );
+      expect(result.consoleErrors).toEqual(["a real application error"]);
+      expect(result.acknowledgedConsoleErrors).toHaveLength(1);
+   });
+
+   it("passes every console error through when nothing is acknowledged", () => {
+      const result = scanTraffic(input({ consoleErrors: ["a real application error"] }));
+      expect(result.consoleErrors).toEqual(["a real application error"]);
+      expect(result.acknowledgedConsoleErrors).toEqual([]);
+   });
+
 describe("isPrefetchHeaders", () => {
    it("recognizes Next router prefetch headers case-insensitively", () => {
       expect(isPrefetchHeaders({ "Next-Router-Prefetch": "1" })).toBe(true);
