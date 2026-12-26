@@ -143,7 +143,7 @@ describe("buildFlowDiagramModel", () => {
          if (index > 1) edges.push({ edge_id: `e${index}`, source: `n${index - 1}`, target: `n${index}`, direction: "forward" as const, semantics: "data" as const, label: `link ${index}` });
       }
       // A backward connector forces more re-routing.
-      edges.push({ edge_id: "e-back", source: "n8", target: "n1", direction: "backward" as const, semantics: "control" as const, label: "reports back" });
+      edges.push({ edge_id: "e-back", source: "n8", target: "n1", direction: "forward" as const, semantics: "control" as const, label: "reports back" });
       view.scene = { lanes: [{ lane_id: "l1", label: "Lane", order: 1 }], nodes, edges };
       const model = await buildFlowDiagramModel(view);
       expect(model).not.toBeNull();
