@@ -225,12 +225,22 @@ export interface PlanRecommendation {
 }
 
 export function recommendPlan(timeline: LearnerTimeline, focus: LearnerFocus): PlanRecommendation {
-   if ((timeline === "career_long" || focus === "reference") && lifetimeOpen) {
+   if (timeline === "career_long" || focus === "reference") {
+      if (lifetimeOpen) {
+         return {
+            plan: "lifetime",
+            headline: "Lifetime ($150 USD, one payment)",
+            rationale: "Fits long-term technical and interview reference across multiple career stages without tracking renewal dates.",
+            durationNote: "One-time payment. Permanent access. Does not renew.",
+         };
+      }
+      // While the Lifetime purchase path is closed the longest available duration takes its place —
+      // never an unavailable plan, and never a fall-through to Annual for a career-long fit.
       return {
-         plan: "lifetime",
-         headline: "Lifetime ($150 USD, one payment)",
-         rationale: "Fits long-term technical and interview reference across multiple career stages without tracking renewal dates.",
-         durationNote: "One-time payment. Permanent access. Does not renew.",
+         plan: "three_year",
+         headline: "3-year ($100 USD, one payment)",
+         rationale: "The longest available duration for long-term technical and interview reference, extendable by 36 months in Account Billing.",
+         durationNote: "One-time payment for 36 months. Can be extended by 36 months in Account Billing.",
       };
    }
    if (timeline === "multi_season") {
