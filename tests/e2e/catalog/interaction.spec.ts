@@ -393,9 +393,14 @@ test.describe("full screen on a touch phone", () => {
          link.click();
       });
       await page.waitForURL((url) => !url.pathname.startsWith("/problems/"), { timeout: 10000 });
-      await page.waitForTimeout(300);
-      const clean = await page.evaluate(() => document.fullscreenElement === null);
-      expect(clean, "no browser full screen left after client navigation").toBe(true);
+      // The ending is genuinely asynchronous — React commits the unmount when the concurrent
+      // navigation settles, and exitFullscreen resolves after it — so a fixed wait is load noise,
+      // not a measurement. The invariant is unchanged: browser full screen must end, and this polls
+      // until it provably has (or fails against the same truth).
+      await expect(async () => {
+         const clean = await page.evaluate(() => document.fullscreenElement === null);
+         expect(clean, "no browser full screen left after client navigation").toBe(true);
+      }).toPass({ timeout: 10000, intervals: [200, 400, 800] });
    });
 
    test("leaving browser full screen with the system gesture ends the rotation cleanly", async ({ page }) => {
@@ -1089,6 +1094,34 @@ test.describe("review fixes of the e7572ed round", () => {
       expect(colours.stroke, "the focus stroke carries the ring colour").toBe(colours.ring);
    });
 
+   test("the view tabs' focus ring draws whole inside the scroller, at 1440 and 390", async ({ page }) => {
+      // Design re-check of a7514bb: the outward ring clipped against the scroll container in both themes.
+      // The inset ring must read -2 px computed, and the button's box — the ring's outer edge exactly —
+      // must lie inside the scroller's visible area.
+      for (const width of [1440, 390] as const) {
+         await page.setViewportSize({ width, height: 900 });
+         await page.goto(route);
+         // The first tab: at rest it sits exactly at the scroller's edge, where the outward ring lost
+         // its outer half — the exact clip the design lane measured.
+         const tab = page.getByRole("button", { name: "How it works" }).first();
+         await tab.focus();
+         expect(await tab.evaluate((el) => el === document.activeElement), "the tab really holds focus").toBe(true);
+         const report = await tab.evaluate((el) => {
+            const scroller = el.closest("[role='group']");
+            if (!scroller) return { error: "no scroller" } as const;
+            const button = el.getBoundingClientRect();
+            const port = scroller.getBoundingClientRect();
+            return {
+               offset: getComputedStyle(el).outlineOffset,
+               inside: button.left >= port.left - 0.5 && button.right <= port.right + 0.5 && button.top >= port.top - 0.5 && button.bottom <= port.bottom + 0.5,
+            } as const;
+         });
+         if ("error" in report) throw new Error(report.error);
+         expect(report.offset, `the ring is inset at ${width}`).toBe("-2px");
+         expect(report.inside, `the whole ring lies inside the visible area at ${width}`).toBe(true);
+      }
+   });
+
    test("opening the sidebar at 1152 with the frame in view returns a clickable card, never a visible inert one", async ({ page }) => {
       await page.setViewportSize({ width: 1152, height: 900 });
       // Start with the sidebar folded: at 1024-1279 the card then sits beside the column and the broad
@@ -1163,6 +1196,70 @@ test.describe("full screen scrolls to the lit parts", () => {
          expect(Math.abs(report.scrollLeft) + Math.abs(report.scrollTop), `a correction really happened at this step (scroll ${report.scrollLeft},${report.scrollTop})`).toBeGreaterThan(0);
          const ok = report.insideCount === report.total || report.firstInside;
          expect(ok, `lit visible after the correction: ${report.insideCount} of ${report.total}, first ${report.firstInside}`).toBe(true);
+      }).toPass({ timeout: 5000 });
+   });
+   const litReport = () => {
+      const container = document.querySelector("[data-flow-dialog] .overflow-auto");
+      if (!container) return { error: "no container" } as const;
+      const area = container.getBoundingClientRect();
+      const lit = Array.from(container.querySelectorAll("[data-flow-box][data-lit]")).map((el) => el.getBoundingClientRect());
+      if (lit.length === 0) return { error: "no lit parts" } as const;
+      const inside = (r: DOMRect) => r.left >= area.left - 2 && r.right <= area.right + 2 && r.top >= area.top - 2 && r.bottom <= area.bottom + 2;
+      return {
+         total: lit.length,
+         insideCount: lit.filter(inside).length,
+         firstInside: inside(lit[0]),
+         scrollLeft: container.scrollLeft,
+         scrollTop: container.scrollTop,
+      } as const;
+   };
+
+   test("a rotation to landscape while the dialog is open re-scrolls to the lit parts", async ({ page }) => {
+      // Integrator order on a7514bb: the correction must run again when the box changes — after a real
+      // rotation the sideways transform drops out and the old sideways scroll offsets point at nothing.
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.addInitScript(() => {
+         Object.defineProperty(screen.orientation, "lock", { value: () => Promise.reject(new DOMException("lock not allowed", "NotAllowedError")) });
+      });
+      await page.goto("/problems/catalog-e2e-flowscale");
+      await page.getByRole("button", { name: "Next" }).click();
+      await expect(page.getByText("Step 2 of 2", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Full screen" }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      await expect(async () => {
+         expect(await dialog.getAttribute("data-flow-sideways"), "sideways active while upright").not.toBeNull();
+      }).toPass({ timeout: 5000 });
+      // The reader turns the phone: the portrait media query stops matching. The sideways attribute stays
+      // set, so a correction that trusted the attribute alone would swap the axes in a natural box.
+      await page.evaluate(() => document.exitFullscreen?.().catch?.(() => {}));
+      await page.setViewportSize({ width: 844, height: 390 });
+      await expect(async () => {
+         const report = await page.evaluate(litReport);
+         if ("error" in report) throw new Error(report.error);
+         const ok = report.insideCount === report.total || report.firstInside;
+         expect(ok, `lit visible after the rotation: ${report.insideCount} of ${report.total}, first ${report.firstInside} (scroll ${report.scrollLeft},${report.scrollTop})`).toBe(true);
+      }).toPass({ timeout: 5000 });
+   });
+
+   test("full screen opened directly in landscape scrolls to the lit parts", async ({ page }) => {
+      // The same integrator order, second half: the phone is already landscape when the dialog opens —
+      // the sideways state never applies, the correction must still land on the lit parts.
+      await page.setViewportSize({ width: 844, height: 390 });
+      await page.addInitScript(() => {
+         Object.defineProperty(screen.orientation, "lock", { value: () => Promise.reject(new DOMException("lock not allowed", "NotAllowedError")) });
+      });
+      await page.goto("/problems/catalog-e2e-flowscale");
+      await page.getByRole("button", { name: "Next" }).click();
+      await expect(page.getByText("Step 2 of 2", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Full screen" }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      await expect(async () => {
+         const report = await page.evaluate(litReport);
+         if ("error" in report) throw new Error(report.error);
+         const ok = report.insideCount === report.total || report.firstInside;
+         expect(ok, `lit visible in direct landscape: ${report.insideCount} of ${report.total}, first ${report.firstInside} (scroll ${report.scrollLeft},${report.scrollTop})`).toBe(true);
       }).toPass({ timeout: 5000 });
    });
 });

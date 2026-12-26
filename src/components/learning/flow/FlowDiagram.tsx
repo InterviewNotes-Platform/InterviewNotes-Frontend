@@ -127,6 +127,8 @@ export function FlowDiagram({
    // full screen and the orientation lock holds, "sideways" when either is refused — the content box
    // rotates inside the upright window instead. On anything larger the mode stays "none" throughout.
    const [rotateMode, setRotateMode] = useState<"none" | "real" | "sideways">("none");
+   // Bumped when the phone physically rotates with the dialog open — the scroll correction keys on it.
+   const [orientationTurn, setOrientationTurn] = useState(0);
    const [zoom, setZoom] = useState<number | "fit">(1);
    // §6c: the extras switch. "how" is the default with the first normal-flow scenario; the selection is
    // kept per Problem in session storage — tab-local UI state, never sent to a server (contract §1.9).
@@ -739,7 +741,10 @@ export function FlowDiagram({
       const top = Math.min(...boxes.map((box) => box.rect.top));
       const bottom = Math.max(...boxes.map((box) => box.rect.bottom));
       const fits = right - left <= area.width && bottom - top <= area.height;
-      const sideways = container.closest("[data-flow-sideways]") !== null;
+      // The axes swap only where the rotation genuinely paints: the sideways attribute alone is not the
+      // rotation — in real landscape the media query drops it out even while the attribute is set, so
+      // swapping there unscrolls correct positions (Devin Review on a7514bb).
+      const sideways = rotateMode === "sideways" && window.matchMedia("(orientation: portrait)").matches;
       let dvx: number;
       let dvy: number;
       if (fits) {
@@ -778,7 +783,20 @@ export function FlowDiagram({
          container.scrollLeft += dvx;
          container.scrollTop += dvy;
       }
-   }, [fullscreen, view, zoom, mode, model.mainPathNodes]);
+   }, [fullscreen, view, zoom, mode, model.mainPathNodes, rotateMode, orientationTurn]);
+
+   // The correction re-runs when the box changes size — a rotation, the sideways layout landing after
+   // the asynchronous lock answer, a window resize — through a ResizeObserver on the scroll container
+   // (integrator order of 8097930198). Scrolling never resizes the container, so a reader scrolling by
+   // hand is never corrected back.
+   useEffect(() => {
+      if (!fullscreen) return;
+      const container = dialogScrollRef.current;
+      if (!container || typeof ResizeObserver !== "function") return;
+      const reshaper = new ResizeObserver(() => setOrientationTurn((turn) => turn + 1));
+      reshaper.observe(container);
+      return () => reshaper.disconnect();
+   }, [fullscreen]);
 
    // The practice card steps aside while a broad frame is on screen. The frame is "broad" when its
    // full-size width + 46 px does not fit the 46 rem reading column — known here, server-computed, so the

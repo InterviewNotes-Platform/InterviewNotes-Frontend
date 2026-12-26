@@ -1050,6 +1050,13 @@ main[data-home] a.home-btn.bg-foreground,
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
+  /* Inside the diagram views scroller the outward ring clips against the scrollport — the container
+     hides overflow in both directions, so the 2 px offset loses the ring's outer half at 1440 and 390
+     alike. The inset ring draws inside the button's own box, which always lies inside the scroller
+     (design re-check of a7514bb). */
+  [data-flow-extras] [role="group"] button:focus-visible {
+    outline-offset: -2px;
+  }
 }
 
 /*
