@@ -1207,11 +1207,25 @@ main {
    the title (the collapse band) nothing hides. Without JavaScript the reserve is kept instead, so the
    card and the diagram never overlap (integrator points 2 and 3 of 8088644959). */
 @media (min-width: 1024px) and (scripting: enabled) {
-   [data-practice-grid] [data-flow-root][data-flow-broad] { --flow-reserve: 0px; }
+   [data-practice-grid] [data-flow-root][data-flow-broad] {
+      --flow-frame: min(1440px, calc(100cqi - 64px));
+      /* The block is centred on the reading column, and that column is centred in the area minus the
+         reserve — so a full-area block would sit half the reserve too far left, under the sidebar.
+         The correction derives from the same variable, so it follows every layout the reserve does
+         (integrator P1: 10.25 rem where the reserve is 20.5 rem). Nowhere where the card sits under
+         the title — the collapse band and below 1024 carry no reserve, so the correction is zero
+         there by construction — and never on Lessons, which are outside the practice grid. */
+      margin-left: calc(50% + var(--flow-reserve) / 2);
+   }
    [data-practice-grid] > [data-practice-rail] {
       transition: opacity 150ms ease;
    }
-   [data-practice-grid]:has([data-flow-broad]):not([data-flow-card-visible]) > [data-practice-rail]:not(:focus-within) {
+   /* Two hiding channels, one look: before JavaScript the pre-paint script's <html> attribute hides the
+      card only where a broad frame exists (hash, reload and back/forward arrivals can open at the
+      diagram; a plain load keeps the card visible); after mount the observer effect drives
+      data-flow-card-hidden on the grid directly. Focus inside always wins. */
+   html[data-flow-prehide] [data-practice-grid]:has([data-flow-broad]):not([data-flow-card-visible]) > [data-practice-rail]:not(:focus-within),
+   [data-practice-grid][data-flow-card-hidden] > [data-practice-rail]:not(:focus-within) {
       opacity: 0;
       visibility: hidden;
       transition: opacity 150ms ease, visibility 0s linear 150ms;
@@ -1219,7 +1233,8 @@ main {
 }
 @media (min-width: 1024px) and (scripting: enabled) and (prefers-reduced-motion: reduce) {
    [data-practice-grid] > [data-practice-rail],
-   [data-practice-grid]:has([data-flow-broad]):not([data-flow-card-visible]) > [data-practice-rail]:not(:focus-within) {
+   html[data-flow-prehide] [data-practice-grid]:has([data-flow-broad]):not([data-flow-card-visible]) > [data-practice-rail]:not(:focus-within),
+   [data-practice-grid][data-flow-card-hidden] > [data-practice-rail]:not(:focus-within) {
       transition: none;
    }
 }
@@ -1227,8 +1242,8 @@ main {
    title — nothing is beside the diagram, so nothing hides (case 3 of the design answer). The conditions
    mirror the collapse rule exactly. */
 @media (min-width: 1024px) and (max-width: 1279.98px) and (scripting: enabled) {
-   [data-reader][data-reader-sidebar-state="open"] [data-practice-grid]:has([data-flow-broad]):not([data-flow-card-visible]) > [data-practice-rail],
-   html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] [data-practice-grid]:has([data-flow-broad]):not([data-flow-card-visible]) > [data-practice-rail] {
+   [data-reader][data-reader-sidebar-state="open"] [data-practice-grid] > [data-practice-rail],
+   html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] [data-practice-grid] > [data-practice-rail] {
       opacity: 1;
       visibility: visible;
    }
@@ -1239,6 +1254,21 @@ main {
    around the centre — the drawing reads sideways while the phone stays upright. The rotation drops out in
    real landscape, where the box is already wide, and nothing animates: the layout is a static state, not
    a motion. */
+/* The full-screen dialog measures itself for the header wrap: below 480 px of dialog width the toolbar
+   would push Close outside the window (integrator P3 — measured x 331–397 at 320), so it wraps under
+   the title instead. The dialog is a portal under <body>, so it carries its own container. */
+[data-flow-dialog] { container-type: inline-size; }
+@container (max-width: 479.98px) {
+   [data-flow-dialog] > div:first-child {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0;
+   }
+   [data-flow-dialog] > div:first-child > div {
+      justify-content: flex-end;
+   }
+}
+
 @media (orientation: portrait) {
    [data-flow-sideways] {
       top: 50%;

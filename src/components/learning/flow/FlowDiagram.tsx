@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useInteraction } from "@/components/learning/interactionContext";
 import type { FlowDiagramModel, FlowEdgeModel } from "@/lib/flow/model";
@@ -702,6 +702,22 @@ export function FlowDiagram({
    // overlap before this observer runs, point 3), and this effect only ever reveals it — when every broad
    // frame has left the viewport, while full screen is open, or while focus is inside the card.
    const broad = model.width + 46 > 736;
+   useLayoutEffect(() => {
+      if (!broad) return;
+      const root = rootRef.current;
+      const grid = root?.closest("[data-practice-grid]");
+      if (!root || !grid) return;
+      const rect = root.getBoundingClientRect();
+      const onScreen = rect.bottom > 0 && rect.top < window.innerHeight && rect.right > 0 && rect.left < window.innerWidth;
+      if (onScreen) {
+         grid.removeAttribute("data-flow-card-visible");
+         grid.setAttribute("data-flow-card-hidden", "");
+      } else {
+         grid.setAttribute("data-flow-card-visible", "");
+         grid.removeAttribute("data-flow-card-hidden");
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, []);
    useEffect(() => {
       if (!broad) return;
       const root = rootRef.current;
@@ -718,19 +734,27 @@ export function FlowDiagram({
          window.clearTimeout(inertTimer);
          if (show) {
             grid.setAttribute("data-flow-card-visible", "");
+            grid.removeAttribute("data-flow-card-hidden");
             rail.inert = false;
          } else {
             grid.removeAttribute("data-flow-card-visible");
-            // Inert follows the fade (150 ms, instant under reduced motion): focus can still enter while
-            // the card fades, and then the card comes back at once instead of hiding (integrator point 4).
-            const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-            inertTimer = window.setTimeout(() => {
-               if (!rail.contains(document.activeElement)) rail.inert = true;
-            }, reduce ? 0 : 150) as never as number;
+            grid.setAttribute("data-flow-card-hidden", "");
          }
+         // Inert follows the card's computed visibility once the fade settles — never the width-agnostic
+         // state here: below 1024 px and in the collapse band the stylesheet keeps the card visible while
+         // it steps aside nowhere, so inert must not land there either (integrator P2 of the practice-card
+         // review). Checking the computed style also repairs a resize across the boundary while hidden.
+         const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+         inertTimer = window.setTimeout(() => {
+            rail.inert = window.getComputedStyle(rail).visibility === "hidden";
+         }, reduce ? 0 : 200) as never as number;
       };
+      const onResize = () => update();
+      window.addEventListener("resize", onResize);
       const observer = new IntersectionObserver((entries) => {
          for (const entry of entries) broadOnScreen.set(entry.target, entry.isIntersecting);
+         // The observer has taken over: the pre-paint guess is stale from here on.
+         delete document.documentElement.dataset.flowPrehide;
          update();
       });
       observer.observe(root);
@@ -754,8 +778,10 @@ export function FlowDiagram({
          document.removeEventListener("fullscreenchange", onFs);
          rail.removeEventListener("focusin", onFocusIn);
          rail.removeEventListener("focusout", onFocusOut);
+         window.removeEventListener("resize", onResize);
          window.clearTimeout(inertTimer);
          broadOnScreen.delete(root);
+         delete document.documentElement.dataset.flowPrehide;
          // Recompute rather than force-show: another broad frame may still be on screen. And when the
          // reader changes the page the whole grid unmounts with this effect, so nothing survives (point 4).
          if (grid.isConnected) update();
@@ -1103,6 +1129,7 @@ export function FlowDiagram({
                role="dialog"
                aria-modal="true"
                aria-label={header.title}
+               data-flow-dialog=""
                data-flow-sideways={rotateMode === "sideways" ? "" : undefined}
                className="fixed inset-0 z-50 flex flex-col bg-background"
                onKeyDown={(event) => {

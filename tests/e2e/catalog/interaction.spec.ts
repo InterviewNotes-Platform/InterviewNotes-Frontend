@@ -420,6 +420,24 @@ test.describe("full screen on a touch phone", () => {
       await expect(dialog).toHaveCount(0);
    });
 
+   test("at 320 the dialog header wraps and Close stays inside the window", async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 700 });
+      await page.addInitScript(() => {
+         Object.defineProperty(screen.orientation, "lock", { value: () => Promise.reject(new DOMException("lock not allowed", "NotAllowedError")) });
+      });
+      await page.goto(route);
+      await page.getByRole("button", { name: "Full screen" }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      const close = dialog.getByRole("button", { name: "Close" });
+      await expect(close).toBeVisible();
+      const box = await close.boundingBox();
+      expect(box!.x + box!.width, "Close ends inside the window").toBeLessThanOrEqual(320);
+      expect(box!.x, "Close starts inside the window").toBeGreaterThanOrEqual(0);
+      await close.click();
+      await expect(dialog).toHaveCount(0);
+   });
+
    test("a phone that rotates to landscape while the dialog is open drops the sideways layout at once", async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.addInitScript(() => {
@@ -769,9 +787,15 @@ test("the §6c extras hold under reduced motion", async ({ page }) => {
    await expect(extras.getByRole("button", { name: "What if…" })).toBeVisible();
    await extras.getByRole("button", { name: "What if…" }).click();
    await expect(page.getByText(/posture|traffic class/i).first()).toBeVisible();
-   // The pulse never renders under reduced motion even mid-transport.
+   // The pulse never renders under reduced motion even mid-transport — every pulse path, not only the
+   // first (integrator P3): assert the computed style so a zero-size pass cannot hide a drawn line.
    await extras.getByRole("button", { name: "How it works" }).click();
-   await expect(page.locator("[data-flow-pulse]").first()).toBeHidden();
+   const pulses = await page.locator("[data-flow-pulse]").all();
+   expect(pulses.length, "the pin really sees pulse paths").toBeGreaterThan(0);
+   for (const pulse of pulses) {
+      const display = await pulse.evaluate((el) => getComputedStyle(el).display);
+      expect(display, "every pulse path is display:none under reduced motion").toBe("none");
+   }
 });
 });
 
@@ -809,6 +833,54 @@ test.describe("the practice card steps aside for a broad diagram", () => {
       });
    }
 
+   test("below 1024 the card stays visible and never becomes inert while the frame is on screen", async ({ page }) => {
+      // The integrator's P2: inert must follow the card's computed visibility — where the stylesheet
+      // keeps the card visible (every width under 1024, and the collapse band) it must never go inert.
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(broadRoute);
+      const card = page.locator("[data-practice-card]").first();
+      const frame = page.locator("[data-flow-frame]").first();
+      await frame.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(500);
+      await expect(card, "the card stays visible below 1024").toBeVisible();
+      const inert = await card.evaluate((el) => (el as HTMLElement).inert || el.closest("[inert]") !== null);
+      expect(inert, "the card never becomes inert where it stays visible").toBe(false);
+      // The same in the collapse band: 1024 with the sidebar open.
+      await page.setViewportSize({ width: 1024, height: 900 });
+      const expander = page.getByRole("button", { name: /Expand Track sidebar/ });
+      if (await expander.count()) await expander.first().click();
+      await frame.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(500);
+      await expect(card, "the card stays visible in the collapse band").toBeVisible();
+      const inertBand = await card.evaluate((el) => (el as HTMLElement).inert || el.closest("[inert]") !== null);
+      expect(inertBand, "no inert in the collapse band either").toBe(false);
+      // One sidebar change while the diagram is on screen: folding the sidebar moves the card beside the
+      // column — only then may it hide and go inert; opening it again must bring the card back, never inert.
+      const folder = page.getByRole("button", { name: /Fold Track sidebar|Collapse Track sidebar/ });
+      if (await folder.count()) {
+         await folder.first().click();
+         await page.waitForTimeout(500);
+         const afterFold = await card.evaluate((el) => ({
+            visible: (el as HTMLElement).getBoundingClientRect().width > 0 && getComputedStyle(el as HTMLElement).visibility !== "hidden",
+            inert: (el as HTMLElement).inert || el.closest("[inert]") !== null,
+         }));
+         expect(afterFold.inert === afterFold.visible, "inert exactly matches hidden after the fold").toBe(true);
+         const expander2 = page.getByRole("button", { name: /Expand Track sidebar/ });
+         if (await expander2.count()) await expander2.first().click();
+         await page.waitForTimeout(500);
+         await expect(card, "the card returns when the sidebar opens again").toBeVisible();
+         const inertReopen = await card.evaluate((el) => (el as HTMLElement).inert || el.closest("[inert]") !== null);
+         expect(inertReopen, "never inert with the sidebar open").toBe(false);
+      }
+      // And the positive control: at 1440 with the frame on screen the card IS hidden and inert.
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await frame.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(500);
+      await expect(card, "the control: hidden at 1440").toBeHidden();
+      const inertHidden = await card.evaluate((el) => (el as HTMLElement).inert || el.closest("[inert]") !== null);
+      expect(inertHidden, "inert exactly where hidden").toBe(true);
+   });
+
    test("at 1024 with the sidebar open the card sits under the title and nothing hides it", async ({ page }) => {
       await page.setViewportSize({ width: 1024, height: 900 });
       await page.goto(broadRoute);
@@ -841,6 +913,102 @@ test.describe("the practice card steps aside for a broad diagram", () => {
       await expect(card, "focus inside keeps the card visible").toBeVisible();
    });
 
+   for (const width of [1440, 1280, 1024] as const) {
+      for (const sidebar of ["open", "closed"] as const) {
+         if (width === 1024 && sidebar === "open") continue; // the collapse band: no correction applies there
+         test(`at ${width} with the sidebar ${sidebar} the broad block clears the sidebar and the window`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await page.goto(broadRoute);
+            if (sidebar === "open") {
+               const expander = page.getByRole("button", { name: /Expand Track sidebar/ });
+               if (await expander.count()) await expander.first().click();
+            }
+            const frame = page.locator("[data-flow-frame]").first();
+            await frame.scrollIntoViewIfNeeded();
+            await page.waitForTimeout(450);
+            const measure = await page.evaluate(() => {
+               const block = document.querySelector("[data-flow-root][data-flow-broad]");
+               const aside = document.querySelector("aside[aria-label=\"Track navigation\"]") ?? document.querySelector("[data-reader] aside");
+               if (!block) return null;
+               const b = block.getBoundingClientRect();
+               const a = aside ? aside.getBoundingClientRect() : null;
+               const inside = (el: Element | null) => {
+                  if (!el) return true;
+                  const r = el.getBoundingClientRect();
+                  return r.left >= -1 && r.right <= window.innerWidth + 1;
+               };
+               return {
+                  left: b.left, right: b.right, width: window.innerWidth,
+                  asideRight: a ? a.right : 0,
+                  legend: inside(document.querySelector("[data-flow-root] [data-flow-legend], [data-flow-root] figure figcaption")),
+                  whatMoves: inside(Array.from(document.querySelectorAll("[data-flow-root] h3, [data-flow-root] summary, [data-flow-root] button")).find((el) => /What moves/i.test(el.textContent ?? "")) ?? null),
+                  decisions: inside(Array.from(document.querySelectorAll("[data-flow-root] h3, [data-flow-root] summary, [data-flow-root] button")).find((el) => /Key decisions/i.test(el.textContent ?? "")) ?? null),
+               };
+            });
+            expect(measure, "the broad block exists").not.toBeNull();
+            expect(measure!.left, "the block clears the sidebar or rail by 32").toBeGreaterThanOrEqual(measure!.asideRight + 32 - 1);
+            expect(measure!.right, "the block ends 32 inside the window").toBeLessThanOrEqual(measure!.width - 32 + 1);
+            expect(measure!.legend, "the legend lies inside the window").toBe(true);
+            expect(measure!.whatMoves, "'What moves in this step' lies inside").toBe(true);
+            expect(measure!.decisions, "'Key decisions' lies inside").toBe(true);
+         });
+      }
+   }
+
+   test("a plain load shows the card in the first paint", async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(broadRoute);
+      // No hash, a plain navigation: the pre-paint script must not hide the card at all.
+      const prehide = await page.evaluate(() => "flowPrehide" in document.documentElement.dataset);
+      expect(prehide, "no pre-paint hiding on a plain load").toBe(false);
+      await expect(page.locator("[data-practice-card]").first(), "the card shows on a plain load").toBeVisible();
+   });
+
+   test("a hash arrival at the diagram never overlaps the card, before or after the observer", async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`${broadRoute}#high-level-design`);
+      // As early as the harness can measure: the card must already be hidden or hiding — never overlapping.
+      const early = await page.evaluate(() => {
+         const card = document.querySelector("[data-practice-card]");
+         if (!card) return { overlap: 0, opacity: "1" };
+         const frame = document.querySelector("[data-flow-frame]");
+         const opacity = getComputedStyle(card).opacity;
+         if (!frame) return { overlap: 0, opacity };
+         const f = frame.getBoundingClientRect();
+         const c = card.getBoundingClientRect();
+         const x = Math.min(f.right, c.right) - Math.max(f.left, c.left);
+         const y = Math.min(f.bottom, c.bottom) - Math.max(f.top, c.top);
+         return { overlap: Number(opacity) > 0.95 ? Math.max(0, x) * Math.max(0, y) : 0, opacity };
+      });
+      expect(early.overlap, "no overlap on a hash arrival even before the observer runs").toBeLessThanOrEqual(1);
+      // And once the observer owns the state the pre-paint attribute is gone.
+      await page.waitForTimeout(600);
+      const prehide = await page.evaluate(() => "flowPrehide" in document.documentElement.dataset);
+      expect(prehide, "the observer removes the pre-paint attribute when it takes over").toBe(false);
+   });
+
+   test("a reload at the diagram never overlaps the card", async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`${broadRoute}#high-level-design`);
+      await page.waitForTimeout(400);
+      await page.reload();
+      await page.waitForTimeout(150);
+      const state = await page.evaluate(() => {
+         const frame = document.querySelector("[data-flow-frame]");
+         const card = document.querySelector("[data-practice-card]");
+         if (!frame || !card) return { inView: false, overlap: 0 };
+         const f = frame.getBoundingClientRect();
+         const c = card.getBoundingClientRect();
+         const inView = f.bottom > 0 && f.top < window.innerHeight;
+         const visible = c.width > 0 && Number(getComputedStyle(card).opacity) > 0.95 && getComputedStyle(card).visibility !== "hidden";
+         const x = Math.min(f.right, c.right) - Math.max(f.left, c.left);
+         const y = Math.min(f.bottom, c.bottom) - Math.max(f.top, c.top);
+         return { inView, overlap: visible ? Math.max(0, x) * Math.max(0, y) : 0 };
+      });
+      expect(state.inView, "the reload really restores the scroll at the diagram").toBe(true);
+      expect(state.overlap, "no overlap after the reload").toBeLessThanOrEqual(1);
+   });
+
    test("a small scene that fits leaves the card visible throughout", async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(smallRoute);
@@ -856,6 +1024,14 @@ test.describe("the practice card steps aside for a broad diagram", () => {
       // runs, the card must not sit over the frame. The CSS makes the hidden state the default.
       await page.goto(`${broadRoute}#high-level-design`);
       await page.waitForTimeout(100);
+      // The pin is vacuous if the anchor never put the diagram on screen (integrator P3): assert it first.
+      const inViewport = await page.evaluate(() => {
+         const frame = document.querySelector("[data-flow-frame]");
+         if (!frame) return false;
+         const r = frame.getBoundingClientRect();
+         return r.bottom > 0 && r.top < window.innerHeight;
+      });
+      expect(inViewport, "the direct link really opens with the frame in the viewport").toBe(true);
       const overlap = await page.evaluate(() => {
          const frame = document.querySelector("[data-flow-frame]");
          const card = document.querySelector("[data-practice-card]");
