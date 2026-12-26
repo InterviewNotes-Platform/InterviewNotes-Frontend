@@ -191,9 +191,14 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
    // Item 7: scale = clamp(0.8, (frame width − 22) / (layout width + 24), 1), written as pure CSS —
    // the frame width is `min(1440px, 100vw − 64px)`, a viewport expression, so the first paint needs no measurement.
    const inner = model.width + 24;
-   const scaleCss = `clamp(0.8, (min(1440px, 100vw - 64px) - 22px) / ${inner}, 1)`;
-   const svgWidth = `calc(${model.width}px * ${scaleCss})`;
-   const svgHeight = `calc(${model.height}px * ${scaleCss})`;
+   // scale = clamp(0.8, (frame − 22) / (layout width + 24), 1) — but CSS clamp() cannot mix unitless
+   // numbers with lengths, and multiplying a length by a clamp of them is invalid and dropped wholesale
+   // (the SVG then falls back to 100 % width and upscales past the frame). The same formula, distributed
+   // over the positive layout width so every term is a length: width = clamp(0.8·W, f·(frame − 22), W)
+   // with f = W / (W + 24) a plain constant. Height follows proportionally through the viewBox.
+   const factor = model.width / inner;
+   const svgWidth = `clamp(${0.8 * model.width}px, ${factor.toFixed(6)} * (min(1440px, 100vw - 64px) - 22px), ${model.width}px)`;
+   const svgHeight = "auto";
 
    const svgLabel = `${model.nodeCount} parts, drawn as a flow from left to right.${litState.lit.size ? ` Lit: ${[...litState.lit].map((id) => model.parts[id]?.name ?? id).join(", ")}.` : ""}`;
 

@@ -97,6 +97,14 @@ for (const colorScheme of ["light", "dark"] as const) {
                await expect(card.getByText(/of 3 parts in this step/)).toBeVisible();
             } else {
                await expect(card.getByRole("button", { name: "Beta admission" })).toBeVisible();
+               // Every box renders whole inside the viewport: an invalid scale declaration once dropped the
+               // SVG back to 100 % width and cut the leftmost box in half while every other pin here passed.
+               for (const name of ["Alpha client", "Gamma store"]) {
+                  const box = await card.getByRole("button", { name }).boundingBox();
+                  expect(box, `${name} measurable`).not.toBeNull();
+                  expect(box!.x, `${name} inside the viewport on the left`).toBeGreaterThanOrEqual(-1);
+                  expect(box!.x + box!.width, `${name} inside the viewport on the right`).toBeLessThanOrEqual(width + 1);
+               }
             }
             await expect(page.getByRole("button", { name: /Highlight in the diagram/ }).first()).toBeVisible();
             await page.screenshot({ path: testInfo.outputPath(`interaction-${width}-${colorScheme}.png`), fullPage: false });
