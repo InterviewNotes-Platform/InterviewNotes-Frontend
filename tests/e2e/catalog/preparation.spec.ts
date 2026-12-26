@@ -1,11 +1,13 @@
 import { expect, ITEM_API_ORIGIN, READER_ORIGIN, test } from "./harness";
 
 /**
- * The six preparation screens against the harness double of `/me/prep/preparation/*` — the same contract
- * shapes the real backend serves, verified member-by-member against backend dev. The owner's rule governs
- * every pin: real reads render real rows, the empty truth is zeroes and nulls, and a failed read shows the
- * honest state — never invented numbers. The double's mode is process-global, but only this file ever
- * scripts it and tests in one file run serially, so no other spec can observe a scripted mode.
+ * The preparation surfaces against the harness double of `/me/prep/preparation/*` — the same contract
+ * shapes the real backend serves, verified member-by-member against backend dev — at their design-ruled
+ * places (comment 8104874391): the merged `/progress` home, `/progress/mistakes`, `/practice/mocks` and
+ * `/practice/coding`. The owner's rule governs every pin: real reads render real rows, the empty truth is
+ * zeroes and nulls, and a failed read shows the honest state — never invented numbers. The double's mode
+ * is process-global, but only this file ever scripts it and tests in one file run serially, so no other
+ * spec can observe a scripted mode.
  */
 
 test.use({ baseURL: READER_ORIGIN });
@@ -22,55 +24,58 @@ test.describe("signed in", () => {
       await mode(page, "ok");
    });
 
-   test("the home renders the real reads: today's goal, the plan, next Problems and recent work", async ({ page }) => {
-      await page.goto("/prep");
+   test("the progress home renders the real reads: today's goal, the plan, evidence, next Problems and recent work", async ({ page }) => {
+      await page.goto("/progress");
+      await expect(page.getByRole("heading", { level: 1 })).toContainText("Progress");
+      const main = page.getByRole("main");
       // Real harness rows, never fixture text: the plan's one entry and the next-Problems row both come
       // from the double's contract-shaped answers.
-      await expect(page.getByRole("heading", { level: 1 })).toContainText("preparation", { ignoreCase: true });
-      const main = page.getByRole("main");
       await expect(main.getByText("Harness problem: interaction fixture").first()).toBeVisible();
       await expect(main.getByText(/45 min/).first()).toBeVisible();
       // The goal read renders its real counts: 1 of 3 today.
       await expect(main.getByText(/1 of 3/).first()).toBeVisible();
-   });
-
-   test("the progress screen renders the real activity and category rows", async ({ page }) => {
-      await page.goto("/prep/progress");
-      const main = page.getByRole("main");
-      await expect(main).toBeVisible();
-      // The window's real activity: three catalog completions and one practice attempt.
+      // Progress as evidence is a section of the same page, not another address.
       await expect(main.getByText(/system design/i).first()).toBeVisible();
+      // The way into the mistake notebook is here.
+      await expect(main.getByRole("link", { name: "Mistake notebook" })).toHaveAttribute("href", "/progress/mistakes");
    });
 
    test("the mistake notebook renders the real active mistake with its revision due", async ({ page }) => {
-      await page.goto("/prep/mistakes");
+      await page.goto("/progress/mistakes");
       const main = page.getByRole("main");
       await expect(main.getByText("Harness mistake: capacity units confused").first()).toBeVisible();
    });
 
    test("the mock screen renders the real configured session and the honest availability of the categories", async ({ page }) => {
-      await page.goto("/prep/mocks");
+      await page.goto("/practice/mocks");
       const main = page.getByRole("main");
       await expect(main.getByText(/system design/i).first()).toBeVisible();
    });
 
-   test("the external tracker renders the real learner-added problem", async ({ page }) => {
-      await page.goto("/prep/external");
+   test("the practice-done-elsewhere tracker renders the real learner-added problem", async ({ page }) => {
+      await page.goto("/practice/coding");
       const main = page.getByRole("main");
       await expect(main.getByText("Harness external problem").first()).toBeVisible();
    });
 
+   test("the practice index carries the way in: mocks and practice done elsewhere", async ({ page }) => {
+      await page.goto("/practice");
+      const main = page.getByRole("main");
+      await expect(main.getByRole("link", { name: "Mock interviews" })).toHaveAttribute("href", "/practice/mocks");
+      await expect(main.getByRole("link", { name: "Practice done elsewhere" })).toHaveAttribute("href", "/practice/coding");
+   });
+
    test("the empty truth renders zeroes and nulls, never invented numbers or rows", async ({ page }) => {
       await mode(page, "empty");
-      await page.goto("/prep/mistakes");
+      await page.goto("/progress/mistakes");
       const main = page.getByRole("main");
       await expect(main).toBeVisible();
       // No mistake rows exist; the harness mistake must not appear, and no number invents progress.
       await expect(main.getByText("Harness mistake: capacity units confused")).toHaveCount(0);
-      await expect(main.getByText(/No active mistakes/).first()).toBeVisible();
+      await expect(main.getByText(/No mistakes recorded/).first()).toBeVisible();
    });
 
-   test("a failed read shows the honest unavailable state, not fabricated data", async ({ page, traffic }) => {
+   test("a failed read shows the honest unavailable state in its own section, not fabricated data", async ({ page, traffic }) => {
       // The reads are browser-side, so the browser itself logs each intentionally failed response; the test
       // scripts exactly those failures and acknowledges exactly that log line — every other error still fails.
       traffic.acknowledgeConsoleError({
@@ -78,26 +83,33 @@ test.describe("signed in", () => {
          matches: (error) => error.includes("Failed to load resource: the server responded with a status of 503"),
       });
       await mode(page, "unavailable");
-      await page.goto("/prep/mistakes");
+      await page.goto("/progress/mistakes");
       const main = page.getByRole("main");
       await expect(main).toBeVisible();
       await expect(main.getByText("Harness mistake: capacity units confused")).toHaveCount(0);
-      // The screen says honestly that the read failed or the space is unavailable.
+      // The sections say honestly that the read failed.
       await expect(main.getByText(/could not be read/i).first()).toBeVisible();
    });
 
-   test("the screens carry no indexing: the preparation pages are private", async ({ page }) => {
-      await page.goto("/prep");
-      await expect(page.locator("html meta[name='robots']")).toHaveAttribute("content", /noindex/);
+   test("the screens carry no indexing: the preparation surfaces are private", async ({ page }) => {
+      for (const path of ["/progress", "/progress/mistakes", "/practice/mocks", "/practice/coding"]) {
+         await page.goto(path);
+         await expect(page.locator("html meta[name='robots']")).toHaveAttribute("content", /noindex/);
+      }
    });
 });
 
 test.describe("signed out", () => {
-   test("the home says the space needs sign-in or is unavailable, never fabricated rows", async ({ page }) => {
+   test("the screens show the sign-in state with a redirect back, never fabricated rows (integrator review point 3)", async ({ page }) => {
       await mode(page, "ok");
-      await page.goto("/prep");
-      const main = page.getByRole("main");
-      await expect(main).toBeVisible();
-      await expect(main.getByText("Harness problem: interaction fixture")).toHaveCount(0);
+      for (const path of ["/progress", "/progress/mistakes", "/practice/mocks", "/practice/coding"]) {
+         await page.goto(path);
+         const main = page.getByRole("main");
+         await expect(main).toBeVisible();
+         // No harness row is ever fabricated for a signed-out reader…
+         await expect(main.getByText("Harness problem: interaction fixture")).toHaveCount(0);
+         // …and the answer is sign-in with a redirect back to exactly this path — not a retry that cannot help.
+         await expect(main.getByRole("link", { name: "Sign in" }).first()).toHaveAttribute("href", `/login?redirect=${encodeURIComponent(path)}`);
+      }
    });
 });

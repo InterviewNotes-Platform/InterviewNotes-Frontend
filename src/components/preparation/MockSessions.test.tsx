@@ -1,5 +1,9 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+const session = vi.hoisted(() => ({ signedIn: true }));
+vi.mock("@/lib/supabase/client", () => ({
+   createClient: () => ({ auth: { getSession: () => Promise.resolve({ data: { session: session.signedIn ? { user: { id: "tester" } } : null }, error: null }) } }),
+}));
 import { EMPTY_MOCK_LIST, fixturePreparationRepository } from "@/lib/preparation/fixture";
 import { MockSessions } from "./MockSessions";
 

@@ -1,5 +1,9 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+const session = vi.hoisted(() => ({ signedIn: true }));
+vi.mock("@/lib/supabase/client", () => ({
+   createClient: () => ({ auth: { getSession: () => Promise.resolve({ data: { session: session.signedIn ? { user: { id: "tester" } } : null }, error: null }) } }),
+}));
 import { EMPTY_EXTERNAL_LIST, fixturePreparationRepository } from "@/lib/preparation/fixture";
 import { ExternalTracker } from "./ExternalTracker";
 
@@ -22,15 +26,39 @@ describe("the external-practice tracker", () => {
       expect(screen.getByText("Untitled problem")).toBeTruthy();
    });
 
-   it("states what InterviewNotes did: reviewed, never executed", async () => {
+   it("states the truth exactly: the owner's own record, never opened, never run — and nobody reviews it (integrator review 8104847773 point 6)", async () => {
       render(<ExternalTracker repository={fixturePreparationRepository()} />);
-      await waitFor(() => expect(screen.getByText(/does not execute your solutions/)).toBeTruthy());
+      await waitFor(() => expect(screen.getByText(/Results are your own record/)).toBeTruthy());
+      expect(screen.getByText(/does not open the link or run your code/)).toBeTruthy();
+      expect(screen.queryByText(/reviews the record/i)).toBeNull();
       expect(screen.queryByText(/mastery|score|rank/i)).toBeNull();
    });
 
    it("an empty tracker says so honestly", async () => {
       render(<ExternalTracker repository={{ ...fixturePreparationRepository(), listExternalProblems: async () => EMPTY_EXTERNAL_LIST }} />);
-      await waitFor(() => expect(screen.getByText(/Nothing recorded yet/)).toBeTruthy());
+      await waitFor(() => expect(screen.getByText(/No problems recorded/)).toBeTruthy());
+   });
+
+   it("a list longer than one page says so honestly and offers Show more at the right offset (integrator review 8104847773 point 5)", async () => {
+      const fixture = fixturePreparationRepository();
+      // Build 25+5 rows from the fixture row shape without inventing fields: clone the one fixture row with distinct ids.
+      const base = (await fixture.listExternalProblems()).items[0];
+      const rows = Array.from({ length: 30 }, (_, index) => ({ ...base, id: `row-${index}`, title: `Row ${index}` }));
+      const repository = fixturePreparationRepository();
+      const offsets: number[] = [];
+      repository.listExternalProblems = async (options) => {
+         const offset = options?.offset ?? 0;
+         offsets.push(offset);
+         return { items: rows.slice(offset, offset + 25), total: 30 };
+      };
+      render(<ExternalTracker repository={repository} />);
+      await waitFor(() => expect(screen.getByText(/Showing 25 of 30/)).toBeTruthy());
+      const { fireEvent } = await import("@testing-library/react");
+      fireEvent.click(screen.getByRole("button", { name: /Show more/ }));
+      await waitFor(() => expect(screen.getByText("Row 29")).toBeTruthy());
+      expect(offsets).toEqual([0, 25]);
+      // All rows shown: the count line and the button leave.
+      expect(screen.queryByText(/Showing 25 of 30/)).toBeNull();
    });
 
    it("a failed read offers a retry instead of spinning forever", async () => {

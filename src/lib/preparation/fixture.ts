@@ -189,6 +189,17 @@ export const FIXTURE_NEXT_PROBLEMS: NextProblems = {
          reasons: [{ code: "interview_date_proximity" }],
          evidence_inputs: [],
       },
+      {
+         rank: 4,
+         resource: ref("catalog_item", "problem.synthetic-lru-cache"),
+         title: "Synthetic fixture problem: LRU cache",
+         // The backend's own low-level-design flag lets next-problems return this category (integrator review 8104847773).
+         category: "low_level_design",
+         difficulty: "medium",
+         access: "free",
+         reasons: [{ code: "unattempted_in_current_track" }],
+         evidence_inputs: [],
+      },
    ],
 };
 

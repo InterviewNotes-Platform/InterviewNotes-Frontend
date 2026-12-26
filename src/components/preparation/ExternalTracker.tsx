@@ -1,27 +1,31 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import type { PreparationRepository } from "@/lib/preparation/repository";
 import { preparationRepository } from "@/lib/preparation/client";
 import { PreparationUnavailable } from "./PreparationUnavailable";
-import type { ExternalCodingProblem, ExternalProblemList } from "@/lib/preparation/types";
+import type { ExternalCodingProblem } from "@/lib/preparation/types";
+import { usePaginatedRead, useSignin, ListFooter, SectionFailed, SignInState } from "./reads";
 
 /**
- * The external coding-practice tracker (specs#494 §11): problems the owner practised elsewhere, recorded
- * by hand. Everything here is self-reported — InterviewNotes never crawls the link, never runs the code,
- * never validates the outcome. Assisted work is counted separately from independent work, because only
- * independent execution is evidence of what the owner can do alone. Read-only in this slice.
+ * The tracker of practice done elsewhere, at `/practice/coding` (design ruling 8104874391): problems the
+ * owner practised on other platforms, recorded by hand. Everything here is self-reported — InterviewNotes
+ * never crawls the link, never runs the code, never validates the outcome, and nobody reviews the record
+ * (integrator review 8104847773 point 6). Read-only in this slice.
  */
-
-type State = { kind: "loading" } | { kind: "failed" } | { kind: "ready"; list: ExternalProblemList };
 
 const STATUS_TEXT: Record<ExternalCodingProblem["status"], string> = {
    active: "In progress",
    solved: "Solved",
    abandoned: "Abandoned",
 };
+
+function useRetry(): [number, () => void] {
+   const [attempt, setAttempt] = useState(0);
+   return [attempt, () => setAttempt((value) => value + 1)];
+}
 
 function ProblemRow({ problem }: { problem: ExternalCodingProblem }) {
    return (
@@ -39,74 +43,80 @@ function ProblemRow({ problem }: { problem: ExternalCodingProblem }) {
    );
 }
 
-export function ExternalTracker({ repository: injected }: { repository?: PreparationRepository }) {
-   // The seam is read here, never passed through a server page — an object with methods does not
-   // serialize across the server-to-client boundary. A test injects its fixture-backed repository.
-   const repository = injected ?? preparationRepository();
-   const [state, setState] = useState<State>({ kind: "loading" });
-   const [attempt, setAttempt] = useState(0);
-
-   useEffect(() => {
-      if (!repository) return;
-      let current = true;
-      repository.listExternalProblems().then(
-         (list) => current && setState({ kind: "ready", list }),
-         () => current && setState({ kind: "failed" })
-      );
-      return () => {
-         current = false;
-      };
-   }, [repository, attempt]);
-
-   if (!repository) return <PreparationUnavailable />;
-
+function Shell({ children }: { children: React.ReactNode }) {
    return (
       <div data-reader data-reader-surface="desk">
          <PageContainer as="main" className="py-10 md:py-14">
             <div className="mx-auto max-w-3xl">
                <header className="mb-8 md:mb-10">
                   <p className="m-0 text-supporting font-semibold tracking-[0.12em] text-muted-foreground uppercase">
-                     <Link href="/prep" prefetch={false} className="underline-offset-4 hover:underline">
-                        Preparation
+                     <Link href="/practice" prefetch={false} className="underline-offset-4 hover:underline">
+                        Practice
                      </Link>
                   </p>
-                  <h1 className="m-0 mt-2.5 text-title text-balance">External practice.</h1>
+                  <h1 className="m-0 mt-2.5 text-title text-balance">Practice done elsewhere.</h1>
                   <p className="mt-3 mb-0 text-body text-pretty text-muted-foreground">
-                     Problems you practised on other platforms, recorded by you. Results are self-reported — InterviewNotes reviews the record,
-                     it does not execute your solutions — and work you did with hints or solutions counts separately from work you did alone.
+                     Problems you practised on other platforms, recorded by you. Results are your own record. InterviewNotes does not open the link or run your code.
                   </p>
                </header>
-               {state.kind === "loading" ? (
-                  <p role="status" className="text-body text-muted-foreground">
-                     Reading your external practice…
-                  </p>
-               ) : null}
-               {state.kind === "failed" ? (
-                  <div role="status" className="text-body text-muted-foreground">
-                     <p>Your external practice could not be read just now.</p>
-                     <button type="button" onClick={() => {
-                           setState({ kind: "loading" });
-                           setAttempt((n) => n + 1);
-                        }} className="mt-2 underline underline-offset-4 hover:text-foreground">
-                        Try again
-                     </button>
-                  </div>
-               ) : null}
-               {state.kind === "ready" ? (
-                  state.list.items.length === 0 ? (
-                     <p className="text-body text-muted-foreground">
-                        Nothing recorded yet. When you record a problem you practised elsewhere, it appears here with your self-reported results.
-                     </p>
-                  ) : (
-                     <ul className="list-none p-0">
-                        {state.list.items.map((problem) => (
-                           <ProblemRow key={problem.id} problem={problem} />
-                        ))}
-                     </ul>
-                  )
-               ) : null}
+               {children}
             </div>
          </PageContainer>
       </div>
+   );
+}
+
+export function ExternalTracker({ repository: injected }: { repository?: PreparationRepository }) {
+   // The seam is read here, never passed through a server page — an object with methods does not
+   // serialize across the server-to-client boundary. A test injects its fixture-backed repository.
+   const repository = injected ?? preparationRepository();
+   const signin = useSignin();
+   const [attempt, retry] = useRetry();
+   // Reads wait for the session: a signed-out reader never fires one — the hook reads a null repository as never-read.
+   const [state, showMore] = usePaginatedRead(signin === "signed-in" ? repository : null, (repo, offset) => repo.listExternalProblems({ offset }), attempt);
+
+   if (!repository) return <PreparationUnavailable />;
+   if (signin === "checking") {
+      return (
+         <Shell>
+            <p role="status" className="text-sm text-muted-foreground">
+               Checking your sign-in…
+            </p>
+         </Shell>
+      );
+   }
+   if (signin !== "signed-in") {
+      return (
+         <Shell>
+            <SignInState path="/practice/coding" holds="This list holds the problems you practised on other platforms, recorded by you." />
+         </Shell>
+      );
+   }
+
+   return (
+      <Shell>
+         {state.kind === "loading" ? (
+            <p role="status" className="text-body text-muted-foreground">
+               Reading your external practice…
+            </p>
+         ) : null}
+         {state.kind === "failed" ? <SectionFailed label="Your external practice" onRetry={retry} /> : null}
+         {state.kind === "unauthenticated" ? <SignInState path="/practice/coding" holds="This list holds the problems you practised on other platforms, recorded by you." /> : null}
+         {state.kind === "ready" ? (
+            <>
+               {state.items.length === 0 ? (
+                  // Until the write slice exists there is no way to record one here: the empty state says what is (integrator review 8104847773 point 7).
+                  <p className="text-body text-muted-foreground">No problems recorded.</p>
+               ) : (
+                  <ul className="list-none p-0">
+                     {state.items.map((problem) => (
+                        <ProblemRow key={problem.id} problem={problem} />
+                     ))}
+                  </ul>
+               )}
+               <ListFooter shown={state.items.length} total={state.total} more={state.more} onShowMore={showMore} />
+            </>
+         ) : null}
+      </Shell>
    );
 }

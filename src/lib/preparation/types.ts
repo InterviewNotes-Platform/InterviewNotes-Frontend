@@ -27,7 +27,8 @@ export type PreparationProfile = {
    weekly_goal_items: number | null;
    /** A planning budget only — never a measured goal. */
    available_minutes_per_day: number | null;
-   preferred_categories: PrepCategory[];
+   /** The backend types these as strings with a format rule, not a closed list: unknown values must not fail the read. The screens show only the ones they know. */
+   preferred_categories: string[];
    version: number;
 };
 
@@ -173,7 +174,7 @@ export type NextProblemItem = {
    rank: number;
    resource: PrepResourceRef;
    title: string;
-   category: "system_design" | "ml_system_design";
+   category: "system_design" | "ml_system_design" | "low_level_design";
    difficulty: string | null;
    access: string;
    reasons: RecommendationReason[];

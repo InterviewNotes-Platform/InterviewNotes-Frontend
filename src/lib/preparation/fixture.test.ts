@@ -72,7 +72,10 @@ describe("the wire guards", () => {
       expect(isPrepProgress({ ...FIXTURE_PROGRESS, categories: FIXTURE_PROGRESS.categories.slice(1) })).toBe(true);
       expect(isPreparationPlan(null)).toBe(false);
       expect(isNextProblems({ ...FIXTURE_NEXT_PROBLEMS, evidence_state: "strong" })).toBe(false);
-      expect(isPreparationProfile({ ...FIXTURE_PROFILE, preferred_categories: ["algorithms"] })).toBe(false);
+      // The backend types preferred_categories as strings with a format rule, not a closed list: an unknown
+      // value must not fail the profile and with it the home (integrator review 8104847773) — the screens show only known ones.
+      expect(isPreparationProfile({ ...FIXTURE_PROFILE, preferred_categories: ["algorithms"] })).toBe(true);
+      expect(isPreparationProfile({ ...FIXTURE_PROFILE, preferred_categories: [42] })).toBe(false);
       expect(isPreparationProfile({ ...FIXTURE_PROFILE, version: "4" })).toBe(false);
    });
 

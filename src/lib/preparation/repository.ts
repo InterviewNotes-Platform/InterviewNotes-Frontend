@@ -12,7 +12,7 @@ export type PreparationRepository = {
    readProfile(): Promise<PreparationProfile>;
    readGoalProgress(date?: string): Promise<GoalProgress>;
    readProgress(date?: string): Promise<PrepProgress>;
-   readNextProblems(options?: { limit?: number; category?: "system_design" | "ml_system_design"; date?: string }): Promise<NextProblems>;
+   readNextProblems(options?: { limit?: number; category?: "system_design" | "ml_system_design" | "low_level_design"; date?: string }): Promise<NextProblems>;
    readPlan(options?: { startDate?: string; days?: number }): Promise<PreparationPlan>;
    readRecentResources(): Promise<RecentResourceList>;
    listMistakes(options?: { status?: "active" | "resolved"; limit?: number; offset?: number }): Promise<MistakeList>;

@@ -58,7 +58,7 @@ export function isPreparationProfile(value: unknown): value is PreparationProfil
       (value.weekly_goal_items === null || isNum(value.weekly_goal_items)) &&
       (value.available_minutes_per_day === null || isNum(value.available_minutes_per_day)) &&
       Array.isArray(value.preferred_categories) &&
-      value.preferred_categories.every((category) => PREP_CATEGORIES.includes(category as never)) &&
+      value.preferred_categories.every((category) => typeof category === "string") &&
       isNum(value.version)
    );
 }
@@ -169,7 +169,7 @@ export function isNextProblems(value: unknown): value is NextProblems {
          isNum(item.rank) &&
          isPrepResourceRef(item.resource) &&
          isStr(item.title) &&
-         (item.category === "system_design" || item.category === "ml_system_design") &&
+         (item.category === "system_design" || item.category === "ml_system_design" || item.category === "low_level_design") &&
          isNullableStr(item.difficulty) &&
          isStr(item.access) &&
          Array.isArray(item.reasons) &&

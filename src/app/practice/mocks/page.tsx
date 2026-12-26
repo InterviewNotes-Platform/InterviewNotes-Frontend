@@ -12,8 +12,8 @@ export const metadata: Metadata = {
    robots: { index: false, follow: false },
 };
 
-/** The mock-interview list. The expanded experience is behind its flag (default off); off is indistinguishable from absent. */
-export default function PrepMocksPage() {
+/** The mock-interview list, under Practice (design ruling 8104874391). Behind the preparation flag; off is indistinguishable from absent. */
+export default function PracticeMocksPage() {
    if (!preparationExperienceEnabled()) notFound();
    return <MockSessions />;
 }

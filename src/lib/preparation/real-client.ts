@@ -29,7 +29,16 @@ export interface PreparationClientConfig {
 }
 
 /** One read failed: the response was not JSON, not the contract shape, not ok, or the request itself failed. */
-export class PreparationReadError extends Error {}
+export class PreparationReadError extends Error {
+   /** True only when the read never had a chance because there is no signed-in session — no token, or the
+       server answered 401. The screens show their sign-in state for this and their unavailable state for
+       every other failure, because trying again cannot help a reader who is not signed in. */
+   readonly unauthenticated: boolean;
+   constructor(message: string, options?: { unauthenticated?: boolean }) {
+      super(message);
+      this.unauthenticated = options?.unauthenticated === true;
+   }
+}
 
 export function createPreparationClient(config: PreparationClientConfig): PreparationRepository {
    const fetcher = config.fetch ?? fetch;
@@ -38,7 +47,7 @@ export function createPreparationClient(config: PreparationClientConfig): Prepar
 
    async function read<T>(path: string, validate: (body: unknown) => body is T, query?: Record<string, string | number | undefined>): Promise<T> {
       const token = await config.getAccessToken();
-      if (!token) throw new PreparationReadError("not signed in");
+      if (!token) throw new PreparationReadError("not signed in", { unauthenticated: true });
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(query ?? {})) {
          if (value !== undefined) params.set(key, String(value));
@@ -51,7 +60,7 @@ export function createPreparationClient(config: PreparationClientConfig): Prepar
             headers: { authorization: `Bearer ${token}`, accept: "application/json" },
             signal: controller.signal,
          });
-         if (!response.ok) throw new PreparationReadError(`read failed: ${response.status}`);
+         if (!response.ok) throw new PreparationReadError(`read failed: ${response.status}`, { unauthenticated: response.status === 401 });
          const body: unknown = await response.json();
          if (!validate(body)) throw new PreparationReadError("malformed answer");
          return body;

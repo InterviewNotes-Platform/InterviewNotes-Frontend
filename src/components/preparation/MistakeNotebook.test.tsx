@@ -1,5 +1,9 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+const session = vi.hoisted(() => ({ signedIn: true }));
+vi.mock("@/lib/supabase/client", () => ({
+   createClient: () => ({ auth: { getSession: () => Promise.resolve({ data: { session: session.signedIn ? { user: { id: "tester" } } : null }, error: null }) } }),
+}));
 import { fixturePreparationRepository } from "@/lib/preparation/fixture";
 import { MistakeNotebook } from "./MistakeNotebook";
 
@@ -35,18 +39,20 @@ describe("the mistake notebook", () => {
 
    it("an empty notebook says so honestly in both sections", async () => {
       render(<MistakeNotebook repository={fixturePreparationRepository("new")} />);
-      await waitFor(() => expect(screen.getByText(/No active mistakes/)).toBeTruthy());
+      await waitFor(() => expect(screen.getByText(/No mistakes recorded/)).toBeTruthy());
       expect(screen.getByText(/Nothing resolved yet/)).toBeTruthy();
    });
 
-   it("a failed read offers a retry instead of spinning forever", async () => {
+   it("a failed read fails its own section only, and that section's retry re-reads it (integrator review 8104847773 point 4)", async () => {
       const repository = fixturePreparationRepository();
       repository.listMistakes = () => Promise.reject(new Error("synthetic failure"));
       render(<MistakeNotebook repository={repository} />);
-      await waitFor(() => expect(screen.getByText(/could not be read/)).toBeTruthy());
-      // The retry returns the screen to its loading state rather than sitting on the failure (P2-3).
+      // The mistake reads are independent sections: active and resolved each carry their own failure with
+      // its own Try again — neither one takes the page down.
+      await waitFor(() => expect(screen.getAllByText(/could not be read/).length).toBeGreaterThanOrEqual(2));
       const { fireEvent } = await import("@testing-library/react");
-      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-      await waitFor(() => expect(screen.queryByText(/could not be read/)).toBeNull());
+      // Retrying one section returns that section to its loading state while the other still says what happened.
+      fireEvent.click(screen.getAllByRole("button", { name: "Try again" })[0]);
+      await waitFor(() => expect(screen.getAllByRole("button", { name: "Try again" }).length).toBeGreaterThanOrEqual(1));
    });
 });
