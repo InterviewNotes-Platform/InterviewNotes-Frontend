@@ -13,10 +13,11 @@ import { loadProblemIndex, loadProblems } from "@/lib/catalog/problems";
 import { problemTopics } from "@/lib/catalog/practice";
 import { PracticeSearch } from "@/components/practice/PracticeSearch";
 import { CardPracticeEntry, PracticeCardsProvider } from "@/components/practice/CardPracticeEntry";
-import { prepApiUrl } from "@/lib/prep-flag";
+import { prepApiUrl, prepEnabled } from "@/lib/prep-flag";
+import { preparationExperienceEnabled } from "@/lib/preparation/flag";
 import { Footer } from "@/components/layout/Footer";
 import { linkableEntries } from "@/lib/catalog/routes";
-import { KNOWLEDGE_HREF, TRACKS_INDEX_HREF } from "@/lib/primary-navigation";
+import { KNOWLEDGE_HREF, PREPARE_HREF, TRACKS_INDEX_HREF } from "@/lib/primary-navigation";
 import { publicPageMetadata } from "@/lib/seo";
 
 // The Problem list comes from the catalog at request time and is never built or cached statically.
@@ -99,6 +100,27 @@ export default async function PracticePage({ searchParams }: PageProps) {
                      </Link>
                      . Problems point back to both.
                   </p>
+                  {prepEnabled() ? (
+                     <p className="mt-4 mb-0 text-supporting text-pretty text-muted-foreground">
+                        Preparing for a specific interview? Your{" "}
+                        <Link href={PREPARE_HREF} prefetch={false} className={LINK}>
+                           Prepare workspace
+                        </Link>{" "}
+                        keeps your written answers and stories in one place.
+                     </p>
+                  ) : null}
+                  {preparationExperienceEnabled() ? (
+                     <p className="mt-4 mb-0 text-supporting text-pretty text-muted-foreground">
+                        Also in Practice:{" "}
+                        <Link href="/practice/mocks" prefetch={false} className={LINK}>
+                           Mock interviews
+                        </Link>
+                        {" · "}
+                        <Link href="/practice/coding" prefetch={false} className={LINK}>
+                           Practice done elsewhere
+                        </Link>
+                     </p>
+                  ) : null}
                </header>
                <section aria-labelledby="problems-heading" className="mt-12 md:mt-16">
                   <h2 id="problems-heading" className="m-0 mb-6 text-section">

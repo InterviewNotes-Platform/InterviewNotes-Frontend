@@ -133,24 +133,14 @@ describe("desktop shell", () => {
 describe("Prepare entry", () => {
     afterEach(() => vi.unstubAllEnvs());
 
-    it("is absent while the flag is off", () => {
-        render(<Header />);
-        expect(screen.queryByRole("link", { name: "Prepare" })).toBeNull();
-    });
-
-    it("is listed after Practice when the flag is on, and is the current page on /prepare", () => {
+    it("is never a header item even with the flag on: it is reached from inside Practice (integrator correction, design check 2026-12-27)", () => {
         vi.stubEnv("NEXT_PUBLIC_PREP_ENABLED", "true");
         mocks.pathname = "/prepare";
         render(<Header />);
+        expect(screen.queryByRole("link", { name: "Prepare" })).toBeNull();
+        // On the workspace itself nothing in the header reads as the current page: it is not a primary area.
         const links = within(primary()).getAllByRole("link");
-        expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-            ["Home", "/"],
-            ["Learn", "/tracks"],
-            ["Practice", "/practice"],
-            ["Prepare", "/prepare"],
-            ["Progress", "/progress"],
-        ]);
-        expect(links.filter((a) => a.hasAttribute("aria-current")).map((a) => a.textContent)).toEqual(["Prepare"]);
+        expect(links.filter((a) => a.hasAttribute("aria-current"))).toEqual([]);
     });
 });
 

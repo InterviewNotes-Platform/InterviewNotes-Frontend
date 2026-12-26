@@ -1,0 +1,394 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { preparationRepository } from "@/lib/preparation/client";
+import type { PreparationRepository } from "@/lib/preparation/repository";
+import type { GoalProgress, NextProblems, PreparationPlan, PreparationProfile, PrepProgress, RecentResourceList } from "@/lib/preparation/types";
+import { preparationResourceHref } from "@/lib/preparation/href";
+import { usePreparationRead, useSignin, SignInState, SectionFailed } from "@/components/preparation/reads";
+import { ACTION_TEXT, REASON_TEXT, EVIDENCE_STATE_TEXT } from "@/components/preparation/copy";
+import { PreparationUnavailable } from "@/components/preparation/PreparationUnavailable";
+
+/**
+ * The signed-in preparation content of `/progress` (design ruling 8104874391: "see where you stand in
+ * Progress"). One page: today's plan and goals, then progress as evidence, next Problems, recently viewed.
+ * Every section reads independently — one failed read never takes the rest down (integrator review
+ * 8104847773 point 4); the section that failed says so with its own Try again. Signed out, the page shows
+ * its existing sign-in state; the reads are never fired without a session.
+ */
+
+function useRetry(): [number, () => void] {
+   const [attempt, setAttempt] = useState(0);
+   return [attempt, () => setAttempt((value) => value + 1)];
+}
+
+/** A title that links to its resource when the resource has a route, plain text when it does not. */
+function ResourceTitle({ resource, title, className }: { resource: import("@/lib/preparation/types").PrepResourceRef | null; title: string; className: string }) {
+   const href = resource ? preparationResourceHref(resource) : null;
+   if (!href) return <p className={className}>{title}</p>;
+   return (
+      <p className={className}>
+         <Link href={href} prefetch={false} className="text-foreground underline-offset-4 hover:underline">
+            {title}
+         </Link>
+      </p>
+   );
+}
+
+/** A resource reference rendered honestly: the owner's label when there is one, the identifier's readable tail else. */
+function referenceLabel(id: string): string {
+   const tail = id.includes(".") ? id.slice(id.indexOf(".") + 1) : id;
+   return tail.replace(/[-_]/g, " ");
+}
+
+const CATEGORY_TEXT: Record<string, string> = {
+   system_design: "System design",
+   ml_system_design: "ML system design",
+   low_level_design: "Low-level design",
+   coding: "Coding",
+   behavioral: "Behavioral",
+};
+
+const MISSING_INPUT_TEXT: Record<string, string> = {
+   profile_target_role: "your target role",
+   profile_interview_date: "your interview date",
+   profile_available_minutes: "your daily minutes budget",
+   technical_seniority_preference: "your seniority preference",
+   behavioral_target_level_preference: "your target level",
+};
+
+/** A count phrase with honest singular agreement — never "1 practice attempts". */
+function countPhrase(count: number, singular: string, plural?: string): string {
+   return `${count} ${count === 1 ? singular : (plural ?? `${singular}s`)}`;
+}
+
+export function ProgressPreparation({ repository: injected }: { repository?: PreparationRepository }) {
+   // The seam is read here, never passed through a server page — an object with methods does not
+   // serialize across the server-to-client boundary. A test injects its fixture-backed repository.
+   const repository = injected ?? preparationRepository();
+   const signin = useSignin();
+
+   if (!repository) return <PreparationUnavailable />;
+   if (signin === "checking") {
+      return (
+         <p role="status" className="mt-6 text-sm text-muted-foreground">
+            Checking your sign-in…
+         </p>
+      );
+   }
+   if (signin !== "signed-in") {
+      // Signed out — or the check itself failed, in which case the page must not pretend otherwise either:
+      // the same sign-in state serves both, since a failed check resolves on the way through sign-in.
+      return (
+         <SignInState
+            path="/progress"
+            holds="Progress holds your preparation in one place: today's plan and goals, what your recent evidence shows, the Problems to take next and what you have been reading."
+         />
+      );
+   }
+   return <Sections repository={repository} />;
+}
+
+function Sections({ repository }: { repository: PreparationRepository }) {
+   const [profileAttempt, retryProfile] = useRetry();
+   const profile = usePreparationRead(repository, (repo) => repo.readProfile(), profileAttempt);
+   return (
+      <>
+         <ProfileLine state={profile} onRetry={retryProfile} />
+         <div className="mt-8 flex flex-col gap-10">
+            <nav aria-label="Progress sections">
+               <ul className="m-0 flex list-none flex-wrap gap-x-6 gap-y-2 p-0">
+                  <li>
+                     <Link href="/progress/mistakes" prefetch={false} className="inline-flex min-h-11 items-center text-[15px] font-medium text-[var(--primary-text)] underline-offset-4 hover:underline">
+                        Mistake notebook
+                     </Link>
+                  </li>
+               </ul>
+            </nav>
+            <TodaySection repository={repository} />
+            <PlanSection repository={repository} />
+            <EvidenceSection repository={repository} />
+            <NextSection repository={repository} />
+            <RecentSection repository={repository} />
+         </div>
+      </>
+   );
+}
+
+/** The header's one supplementary line. The profile read is independent like every other (point 4); its
+    failure shows in place, small, because the line is the whole of the profile's presence on this page. */
+function ProfileLine({ state, onRetry }: { state: ReturnType<typeof usePreparationRead<PreparationProfile>>; onRetry: () => void }) {
+   if (state.kind === "ready" && (state.value.target_role || state.value.interview_on)) {
+      return (
+         <p className="mt-3 mb-0 text-body text-pretty text-muted-foreground">
+            {[state.value.target_role ? `Preparing for ${state.value.target_role}` : null, state.value.interview_on ? `interview on ${state.value.interview_on}` : null].filter(Boolean).join(" · ")}.
+         </p>
+      );
+   }
+   if (state.kind === "failed") {
+      return (
+         <p className="mt-3 mb-0 text-supporting text-muted-foreground">
+            Your profile could not be read right now.{" "}
+            <button type="button" onClick={onRetry} className="cursor-pointer underline underline-offset-4 hover:text-foreground">
+               Try again
+            </button>
+         </p>
+      );
+   }
+   return null;
+}
+
+function TodaySection({ repository }: { repository: PreparationRepository }) {
+   const [attempt, retry] = useRetry();
+   const state = usePreparationRead(repository, (repo) => repo.readGoalProgress(), attempt);
+   return (
+      <section aria-labelledby="progress-today-heading">
+         <h2 id="progress-today-heading" className="m-0 text-lg font-semibold">
+            Today
+         </h2>
+         {state.kind === "loading" ? (
+            <p role="status" className="mt-4 text-body text-muted-foreground">
+               Reading your goals…
+            </p>
+         ) : null}
+         {state.kind === "failed" ? <SectionFailed label="Your goals" onRetry={retry} /> : null}
+         {state.kind === "unauthenticated" ? <SignInState path="/progress" holds="Your goals are part of your preparation." /> : null}
+         {state.kind === "ready" ? <GoalCards goals={state.value} /> : null}
+      </section>
+   );
+}
+
+function GoalCards({ goals }: { goals: GoalProgress }) {
+   const { day, week } = goals;
+   return (
+      <div className="mt-4 grid gap-5 sm:grid-cols-2">
+         <div className="rounded-2xl border border-border/60 bg-background p-6">
+            <p className="m-0 text-supporting text-muted-foreground">Items completed today</p>
+            <p className="m-0 mt-2 text-2xl font-semibold text-foreground">
+               {day.completed_items}
+               {day.goal_items !== null ? <span className="text-base font-normal text-muted-foreground"> of {day.goal_items}</span> : null}
+            </p>
+            {/* Until the write slice exists there is no way to set one here, so the empty state says what is — never an action the screen does not have (integrator review 8104847773 point 7). */}
+            {day.goal_items === null ? <p className="m-0 mt-1 text-supporting text-muted-foreground">No daily goal set.</p> : null}
+         </div>
+         <div className="rounded-2xl border border-border/60 bg-background p-6">
+            <p className="m-0 text-supporting text-muted-foreground">Items completed this week</p>
+            <p className="m-0 mt-2 text-2xl font-semibold text-foreground">
+               {week.completed_items}
+               {week.goal_items !== null ? <span className="text-base font-normal text-muted-foreground"> of {week.goal_items}</span> : null}
+            </p>
+         </div>
+      </div>
+   );
+}
+
+function PlanSection({ repository }: { repository: PreparationRepository }) {
+   const [attempt, retry] = useRetry();
+   const state = usePreparationRead(repository, (repo) => repo.readPlan({ days: 1 }), attempt);
+   return (
+      <section aria-labelledby="progress-plan-heading">
+         <h2 id="progress-plan-heading" className="m-0 text-lg font-semibold">
+            Today&apos;s plan
+         </h2>
+         {state.kind === "loading" ? (
+            <p role="status" className="mt-4 text-body text-muted-foreground">
+               Reading today&apos;s plan…
+            </p>
+         ) : null}
+         {state.kind === "failed" ? <SectionFailed label="Today's plan" onRetry={retry} /> : null}
+         {state.kind === "unauthenticated" ? <SignInState path="/progress" holds="Your plan is part of your preparation." /> : null}
+         {state.kind === "ready" ? <PlanEntries plan={state.value} /> : null}
+      </section>
+   );
+}
+
+function PlanEntries({ plan }: { plan: PreparationPlan }) {
+   const today = plan.days_out[0];
+   if (!today || today.entries.length === 0) {
+      return <p className="mt-4 text-body text-muted-foreground">Nothing is planned for today. When there is evidence, the plan says why each item is here.</p>;
+   }
+   return (
+      <ul className="m-0 mt-4 flex list-none flex-col gap-3 p-0">
+         {today.entries.map((entry, index) => (
+            <li key={index} className="rounded-2xl border border-border/60 bg-background p-5">
+               <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <ResourceTitle resource={entry.resource} title={entry.title ?? ACTION_TEXT[entry.action]} className="m-0 text-body font-medium text-foreground" />
+                  <p className="m-0 text-supporting text-muted-foreground">
+                     {entry.planned_minutes} min
+                     {entry.continues ? " · continues tomorrow" : ""}
+                  </p>
+               </div>
+               <p className="m-0 mt-1.5 text-supporting text-muted-foreground">
+                  {ACTION_TEXT[entry.action]}
+                  {entry.reasons.length > 0 ? ` — ${entry.reasons.map((reason) => REASON_TEXT[reason.code]).join("; ")}` : ""}
+               </p>
+            </li>
+         ))}
+      </ul>
+   );
+}
+
+function EvidenceSection({ repository }: { repository: PreparationRepository }) {
+   const [attempt, retry] = useRetry();
+   const state = usePreparationRead(repository, (repo) => repo.readProgress(), attempt);
+   return (
+      <section aria-labelledby="progress-evidence-heading">
+         <h2 id="progress-evidence-heading" className="m-0 text-lg font-semibold">
+            Progress, as evidence
+         </h2>
+         <p className="mt-1 mb-0 text-supporting text-muted-foreground">What your last 90 days of work shows, counted plainly. Missing evidence means unknown — never that you are doing well or badly.</p>
+         {state.kind === "loading" ? (
+            <p role="status" className="mt-4 text-body text-muted-foreground">
+               Reading your progress…
+            </p>
+         ) : null}
+         {state.kind === "failed" ? <SectionFailed label="Your progress" onRetry={retry} /> : null}
+         {state.kind === "unauthenticated" ? <SignInState path="/progress" holds="Your progress is part of your preparation." /> : null}
+         {state.kind === "ready" ? <EvidenceBody progress={state.value} /> : null}
+      </section>
+   );
+}
+
+function EvidenceLine({ evidence }: { evidence: import("@/lib/preparation/types").EvidenceSummary }) {
+   return (
+      <span className="text-supporting text-muted-foreground">
+         {EVIDENCE_STATE_TEXT[evidence.state]}
+         {evidence.observation_count > 0 ? ` · ${countPhrase(evidence.observation_count, "observation")}` : ""}
+         {evidence.inputs.some((input) => input.self_reported) ? " · includes self-reported" : ""}
+      </span>
+   );
+}
+
+function EvidenceBody({ progress }: { progress: PrepProgress }) {
+   return (
+      <>
+         {progress.missing_inputs.length > 0 ? (
+            <div className="mt-4 rounded-lg border border-border bg-card p-5">
+               <h3 className="m-0 text-base font-semibold text-foreground">What would sharpen this picture</h3>
+               <p className="mt-2 mb-0 text-sm text-muted-foreground">Progress reads do not yet know {progress.missing_inputs.map((input) => MISSING_INPUT_TEXT[input] ?? input).join(", ")}.</p>
+            </div>
+         ) : null}
+         <ul className="mt-4 list-none p-0">
+            {progress.categories.map((row) => (
+               <li key={row.category} className="border-t border-border py-4 first:border-t-0 first:pt-0">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                     <p className="m-0 text-body font-medium text-foreground">{CATEGORY_TEXT[row.category] ?? row.category}</p>
+                     <EvidenceLine evidence={row.evidence} />
+                  </div>
+                  <p className="mt-1.5 mb-0 text-supporting text-muted-foreground">
+                     {[
+                        row.activity.catalog_item_completions > 0 ? countPhrase(row.activity.catalog_item_completions, "item completed", "items completed") : null,
+                        row.activity.submitted_practice_attempts > 0 ? countPhrase(row.activity.submitted_practice_attempts, "practice attempt") : null,
+                        row.activity.completed_behavioral_sessions > 0 ? countPhrase(row.activity.completed_behavioral_sessions, "behavioral session") : null,
+                        row.activity.external_submissions > 0 ? countPhrase(row.activity.external_submissions, "external submission") : null,
+                        row.mock_sessions.completed > 0 ? countPhrase(row.mock_sessions.completed, "mock interview completed", "mock interviews completed") : null,
+                     ]
+                        .filter(Boolean)
+                        .join(" · ") || "No activity in this window yet"}
+                  </p>
+               </li>
+            ))}
+         </ul>
+         {progress.skill_labels.length > 0 ? (
+            <div className="mt-6">
+               <h3 className="m-0 text-base font-semibold text-foreground">By evaluation skill</h3>
+               <ul className="mt-3 list-none space-y-3 p-0">
+                  {progress.skill_labels.map((row) => (
+                     <li key={row.label} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                        <span className="text-body text-foreground">{row.label.replace(/_/g, " ")}</span>
+                        <EvidenceLine evidence={row} />
+                     </li>
+                  ))}
+               </ul>
+            </div>
+         ) : null}
+         {progress.topic_keys.length > 0 ? (
+            <div className="mt-6">
+               <h3 className="m-0 text-base font-semibold text-foreground">By your own topic notes</h3>
+               <p className="mt-1 mb-0 text-supporting text-muted-foreground">Topics you entered yourself — separate from evaluation skills, never merged.</p>
+               <ul className="mt-3 list-none space-y-3 p-0">
+                  {progress.topic_keys.map((row) => (
+                     <li key={row.topic_key} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                        <span className="text-body text-foreground">{row.topic_key}</span>
+                        <EvidenceLine evidence={row} />
+                     </li>
+                  ))}
+               </ul>
+            </div>
+         ) : null}
+      </>
+   );
+}
+
+function NextSection({ repository }: { repository: PreparationRepository }) {
+   const [attempt, retry] = useRetry();
+   const state = usePreparationRead(repository, (repo) => repo.readNextProblems({ limit: 3 }), attempt);
+   return (
+      <section aria-labelledby="progress-next-heading">
+         <h2 id="progress-next-heading" className="m-0 text-lg font-semibold">
+            Next Problems
+         </h2>
+         {state.kind === "loading" ? (
+            <p role="status" className="mt-4 text-body text-muted-foreground">
+               Reading your next Problems…
+            </p>
+         ) : null}
+         {state.kind === "failed" ? <SectionFailed label="Your next Problems" onRetry={retry} /> : null}
+         {state.kind === "unauthenticated" ? <SignInState path="/progress" holds="Your next Problems are part of your preparation." /> : null}
+         {state.kind === "ready" ? <NextItems next={state.value} /> : null}
+      </section>
+   );
+}
+
+function NextItems({ next }: { next: NextProblems }) {
+   if (next.items.length === 0) {
+      return <p className="mt-4 text-body text-muted-foreground">No Problem to suggest yet. {next.evidence_state === "not_enough_evidence" ? "There is not enough evidence yet to say more." : ""}</p>;
+   }
+   return (
+      <ul className="m-0 mt-4 flex list-none flex-col gap-3 p-0">
+         {next.items.map((item) => (
+            <li key={item.rank} className="rounded-2xl border border-border/60 bg-background p-5">
+               <ResourceTitle resource={item.resource} title={item.title} className="m-0 text-body font-medium text-foreground" />
+               <p className="m-0 mt-1.5 text-supporting text-muted-foreground">{item.reasons.map((reason) => REASON_TEXT[reason.code] + (reason.label ? ` (${reason.label})` : "")).join("; ")}</p>
+            </li>
+         ))}
+      </ul>
+   );
+}
+
+function RecentSection({ repository }: { repository: PreparationRepository }) {
+   const [attempt, retry] = useRetry();
+   const state = usePreparationRead(repository, (repo) => repo.readRecentResources(), attempt);
+   return (
+      <section aria-labelledby="progress-recent-heading">
+         <h2 id="progress-recent-heading" className="m-0 text-lg font-semibold">
+            Recently viewed
+         </h2>
+         {state.kind === "loading" ? (
+            <p role="status" className="mt-4 text-body text-muted-foreground">
+               Reading your recently viewed…
+            </p>
+         ) : null}
+         {state.kind === "failed" ? <SectionFailed label="Your recently viewed" onRetry={retry} /> : null}
+         {state.kind === "unauthenticated" ? <SignInState path="/progress" holds="Your recently viewed items are part of your preparation." /> : null}
+         {state.kind === "ready" ? <RecentItems recent={state.value} /> : null}
+      </section>
+   );
+}
+
+function RecentItems({ recent }: { recent: RecentResourceList }) {
+   if (recent.items.length === 0) {
+      return <p className="mt-4 text-body text-muted-foreground">Nothing viewed yet. Lessons, Problems and Knowledge you open appear here.</p>;
+   }
+   return (
+      <ul className="m-0 mt-4 flex list-none flex-col gap-3 p-0">
+         {recent.items.map((row, index) => (
+            <li key={index} className="rounded-2xl border border-border/60 bg-background p-5">
+               <ResourceTitle resource={row.resource} title={row.display_label ?? referenceLabel(row.resource.id)} className="m-0 text-body font-medium text-foreground" />
+               <p className="m-0 mt-1.5 text-supporting text-muted-foreground">{row.resource.kind.replace(/_/g, " ")}</p>
+            </li>
+         ))}
+      </ul>
+   );
+}
