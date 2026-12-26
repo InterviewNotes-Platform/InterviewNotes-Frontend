@@ -619,7 +619,7 @@ export function FlowDiagram({
                     }));
             return (
                <div className="mx-auto mb-3 max-w-reading" data-flow-extras="">
-                  <div role="group" aria-label="Diagram views" className="inline-flex overflow-hidden rounded-md border border-border">
+                  <div role="group" aria-label="Diagram views" className="inline-flex max-w-full overflow-x-auto overflow-y-hidden rounded-md border border-border">
                      {choices.map((choice) => (
                         <button
                            key={choice.key}
@@ -659,6 +659,9 @@ export function FlowDiagram({
          <div aria-live="polite" className="mx-auto max-w-reading">
             <p className="text-label text-muted-foreground">{header.kicker}</p>
             <h4 className="mt-1 text-heading font-semibold text-pretty">{header.title}</h4>
+            {mode === "whatif" && question?.description ? (
+               <p className="mt-1 text-body-sm text-muted-foreground" data-flow-whatif-description="">{question.description}</p>
+            ) : null}
             <p className="mt-2 text-body text-muted-foreground">{header.body}</p>
          </div>
 

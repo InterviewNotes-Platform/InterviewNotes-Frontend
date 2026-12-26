@@ -68,6 +68,9 @@ export interface FlowWhatIfQuestion {
    parameterLabel: string;
    stopId: string;
    question: string;
+   /** The parameter's own description (§6c, the 8079472619 ruling): plain text under the question,
+       always visible, nothing when absent. */
+   description: string | null;
    badgeNodeIds: string[];
    worse: { label: string; magnitude: string | null }[];
    better: { label: string; magnitude: string | null }[];
@@ -242,6 +245,7 @@ function whatIfQuestionsFor(view: ArchitectureInteractionView): FlowWhatIfQuesti
             parameterLabel: parameter.label.replace(/\s*posture\s*$/i, ""),
             stopId: stop.stop_id,
             question: authored ?? stop.label,
+            description: parameter.description?.trim() ? parameter.description.trim() : null,
             badgeNodeIds: parameter.badge_node_ids ?? [],
             // The groups follow `direction` only — never the words of the label (integrator, 8078435537).
             worse: (row.deltas ?? []).filter((delta) => delta.direction === "increases").map((delta) => ({ label: delta.label, magnitude: delta.magnitude ?? null })),
