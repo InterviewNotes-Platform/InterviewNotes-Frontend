@@ -3,7 +3,13 @@ import { describe, expect, it, vi } from "vitest";
 import { ProgressState } from "./ProgressState";
 
 const getSession = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ auth: { getSession } }) }));
+const clientThrows = vi.hoisted(() => ({ value: false }));
+vi.mock("@/lib/supabase/client", () => ({
+   createClient: () => {
+      if (clientThrows.value) throw new Error("Missing Supabase env vars");
+      return { auth: { getSession } };
+   },
+}));
 
 const session = (present: boolean) => ({ data: { session: present ? { access_token: "t" } : null }, error: null });
 
@@ -51,6 +57,19 @@ describe("the Progress page's state island while it is not switched on (design c
       render(<ProgressState />);
       await screen.findByText(/not switched on yet/);
       expect(screen.queryByText(/Nothing here yet/)).toBeNull();
+   });
+
+   it("a build whose client cannot even be constructed degrades to the same truth, never a crash", async () => {
+      clientThrows.value = true;
+      try {
+         render(<ProgressState />);
+         // The page renders its ordinary state — no error screen — and the optional link simply stays out.
+         await screen.findByText(/Available now:/);
+         expect(screen.queryByRole("link", { name: "Your practice history" })).toBeNull();
+         expect(screen.getByRole("link", { name: "Browse Tracks" })).toBeInTheDocument();
+      } finally {
+         clientThrows.value = false;
+      }
    });
 });
 

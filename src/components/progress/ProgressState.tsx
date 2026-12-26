@@ -33,7 +33,16 @@ export function ProgressState({ switchedOn = false }: { switchedOn?: boolean }) 
 
    useEffect(() => {
       let live = true;
-      createClient()
+      let client;
+      try {
+         client = createClient();
+      } catch {
+         // A build without auth configuration cannot check the sign-in at all — the same failure class as a
+         // failed check: the one optional link stays out, exactly as use-auth degrades on every other page.
+         setSignin("check-failed");
+         return undefined;
+      }
+      client
          .auth.getSession()
          .then(({ data, error }) => {
             if (!live) return;
