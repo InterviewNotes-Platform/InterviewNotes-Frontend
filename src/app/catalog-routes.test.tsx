@@ -254,17 +254,20 @@ describe("catalog route security boundary", () => {
    });
 });
 
-describe("retired /learn; /tracks is a page (P8-NAV-01)", () => {
-   it("serves no page or route handler under /learn, and exactly the Track, module and curriculum-map pages", () => {
+describe("the resurrected /learn and the retired chapter routes (spec §5.6 over P8-NAV-01)", () => {
+   it("serves exactly the one Learn page and the Track, module and curriculum-map pages — no legacy chapter route returns", () => {
+      // P8-NAV-01 retired every page under /learn; the owner decision of 2026-12-26 (spec §5.6) resurrects
+      // exactly one of them — the Learn landing — while the legacy course and story-bank chapter routes stay
+      // retired. The pin lists everything served, so a resurrected chapter page fails it either way.
       const served = [...files(join(APP, "learn")), ...files(join(APP, "tracks"))]
          .map((f) => relative(APP, f))
          .filter((f) => /(^|\/)(page|route)\.tsx?$/.test(f));
-      expect(served.sort()).toEqual(["tracks/[slug]/map/page.tsx", "tracks/[slug]/modules/[moduleKey]/page.tsx", "tracks/[slug]/page.tsx", "tracks/page.tsx"]);
+      expect(served.sort()).toEqual(["learn/page.tsx", "tracks/[slug]/map/page.tsx", "tracks/[slug]/modules/[moduleKey]/page.tsx", "tracks/[slug]/page.tsx", "tracks/page.tsx"]);
    });
 
    it("keeps the legacy components and data, which are retired from serving but not deleted", () => {
       const learn = files(join(APP, "learn")).map((f) => relative(join(APP, "learn"), f)).sort();
-      expect(learn).toEqual(["[course]/CourseDetail.tsx", "[course]/story-bank/StoryBankContent.tsx"]);
+      expect(learn).toEqual(["[course]/CourseDetail.tsx", "[course]/story-bank/StoryBankContent.tsx", "page.tsx"]);
    });
 });
 
