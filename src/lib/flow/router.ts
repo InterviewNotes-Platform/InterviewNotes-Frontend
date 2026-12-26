@@ -14,6 +14,12 @@ const INFLATE = 8;
 const MARGIN = 48;
 const TURN_COST = 5;
 const ALONG_PENALTY = 3;
+// The lane rule of 8095571141: two lines either share one track (the exact same cells, read as one line)
+// or stay at least 8 px apart over any run longer than 24 px. Adjacent cells are exactly 6 px apart —
+// inside the forbidden band — so a cell NEXT to a routed line must cost far more than sharing the line's
+// own track. Twenty per cell makes a parallel run 1 cell over cost more than almost any detour while a
+// perpendicular crossing pays it only twice.
+const NEAR_PENALTY = 20;
 const CORNER_RADIUS = 18;
 
 type Direction = "right" | "down" | "left" | "up";
@@ -52,7 +58,25 @@ function buildGrid(boxes: FlowNodeBox[], width: number, height: number, routedLi
       for (let i = 0; i < line.length - 1; i++) {
          const [a, b] = [line[i], line[i + 1]];
          const steps = Math.max(1, Math.ceil((Math.abs(b.x - a.x) + Math.abs(b.y - a.y)) / (CELL / 2)));
-         for (let step = 0; step <= steps; step++) mark(a.x + ((b.x - a.x) * step) / steps, a.y + ((b.y - a.y) * step) / steps, along);
+         for (let step = 0; step <= steps; step++) {
+            const x = a.x + ((b.x - a.x) * step) / steps;
+            const y = a.y + ((b.y - a.y) * step) / steps;
+            // The line's own cells are 2; the ring around them is 1 — unless already the exact track of a
+            // line routed earlier, which the cheaper sharing cost must keep. Marking per sample keeps the
+            // ring under diagonal segments honest instead of per-endpoint.
+            const cx = Math.floor((x - ox) / CELL);
+            const cy = Math.floor((y - oy) / CELL);
+            for (let dx = -1; dx <= 1; dx++)
+               for (let dy = -1; dy <= 1; dy++) {
+                  const nx = cx + dx;
+                  const ny = cy + dy;
+                  if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+                  const cell = ny * cols + nx;
+                  const exact = dx === 0 && dy === 0;
+                  if (exact) along[cell] = 2;
+                  else if (along[cell] === 0) along[cell] = 1;
+               }
+         }
       }
    }
    return { cols, rows, blocked, along, ox, oy };
@@ -150,7 +174,7 @@ function astar(grid: Grid, start: LayoutPoint, startDir: Direction, end: LayoutP
          // begins and ends there — but no other inflated cell ever is: no line may pass through a box.
          if (blocked[nCell] && nCell !== endCell && nCell !== startCell) continue;
          const turn = next === dirIndex ? 0 : TURN_COST;
-         const penalty = along[nCell] ? ALONG_PENALTY : 0;
+         const penalty = along[nCell] === 2 ? ALONG_PENALTY : along[nCell] === 1 ? NEAR_PENALTY : 0;
          const nextCost = cost[state] + 1 + turn + penalty;
          const nState = stateOf(nCell, next);
          if (nextCost < cost[nState]) {

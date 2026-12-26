@@ -155,7 +155,25 @@ function resolveRoutes(scene: Scene, layout: FlowLayout, mainPath: Set<string>):
          routedLines.push(routed.points);
       }
    }
-   return out;
+   // A reciprocal pair — the two directions of one logical link, authored as two edges — shares ONE track
+   // exactly (the lane rule of 8095571141: lines either share a track at most 1 px apart or stay 8 px apart;
+   // elk draws the pair 4-7 px apart, inside the forbidden band). The reverse edge takes the forward edge's
+   // points backwards, so its travel direction, ports and return chevron stay truthful and each edge keeps
+   // its own identity, label, chips and step lighting on the shared line.
+   const forwardKey = (edge: SceneEdge) => `${edge.source}${edge.target}`;
+   const byKey = new Map(out.entries().map(([id, value]) => [id, value]));
+   for (const edge of scene.edges) {
+      if (!byKey.has(edge.edge_id)) continue;
+      const reciprocal = scene.edges.find((candidate) => candidate.edge_id !== edge.edge_id && candidate.source === edge.target && candidate.target === edge.source);
+      if (!reciprocal || !byKey.has(reciprocal.edge_id)) continue;
+      // Exactly one direction of the pair re-maps: the lexicographically smaller forward key keeps its
+      // own route, the other takes that route reversed. The comparison order is arbitrary but
+      // deterministic — the scene order decides nothing here, so re-runs never flip.
+      if (forwardKey(edge) < forwardKey(reciprocal)) continue;
+      const base = byKey.get(reciprocal.edge_id)!;
+      byKey.set(edge.edge_id, { points: [...base.points].reverse(), cornerRadius: base.cornerRadius });
+   }
+   return new Map(byKey);
 }
 
 /** One chip request per active edge that carries a short label (spec item 6); identical labels show once. */
