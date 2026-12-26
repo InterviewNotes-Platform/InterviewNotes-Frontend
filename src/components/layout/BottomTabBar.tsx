@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, ChartLine, House, Target, UserRound } from "lucide-react";
+import { BookOpen, ChartNoAxesColumn, House, Target, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -86,7 +86,7 @@ export function BottomTabBar() {
             Practice
          </Link>
          <Link href={PROGRESS_HREF} prefetch={false} aria-current={current("progress")} className={TAB}>
-            <ChartLine aria-hidden="true" className="size-5" />
+            <ChartNoAxesColumn aria-hidden="true" className="size-5" />
             Progress
          </Link>
          {user ? (
