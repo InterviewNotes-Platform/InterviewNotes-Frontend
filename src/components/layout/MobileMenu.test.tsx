@@ -29,7 +29,7 @@ describe("mobile menu", () => {
     it("moves focus into the menu, onto the first destination", () => {
         setup().open();
         expect(menu().contains(document.activeElement)).toBe(true);
-        expect(document.activeElement).toBe(within(menu()).getByRole("link", { name: "Tracks" }));
+        expect(document.activeElement).toBe(within(menu()).getByRole("link", { name: "Home" }));
     });
 
     it("leads with the marked-avatar billing row for a premium member, with no active wording or upsell", () => {
@@ -59,15 +59,14 @@ describe("mobile menu", () => {
         expect(within(menu()).queryByRole("link", { name: /Premium membership/ })).toBeNull();
     });
 
-    it("offers Tracks, Practice, Knowledge, Pricing and FAQ, the Premium link, account and theme control", () => {
+    it("offers Home, Learn, Practice and Progress, the Premium link, account and theme control", () => {
         setup().open();
         const nav = within(menu()).getByRole("navigation", { name: "Primary" });
         expect(within(nav).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-            ["Tracks", "/tracks"],
+            ["Home", "/"],
+            ["Learn", "/learn"],
             ["Practice", "/practice"],
-            ["Knowledge", "/knowledge"],
-            ["Pricing", "/pricing"],
-            ["FAQ", "/#faq"],
+            ["Progress", "/progress"],
         ]);
         expect(within(menu()).getByRole("link", { name: "Premium" })).toHaveAttribute("href", "/pricing");
         expect(within(menu()).getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
@@ -83,12 +82,12 @@ describe("mobile menu", () => {
             expect(within(menu()).queryByRole("link", { name: "Prepare" })).toBeNull();
         });
 
-        it("is listed after Knowledge when the flag is on", () => {
+        it("is listed after Practice when the flag is on", () => {
             vi.stubEnv("NEXT_PUBLIC_PREP_ENABLED", "true");
             setup({ active: "prepare" }).open();
             const nav = within(menu()).getByRole("navigation", { name: "Primary" });
             const links = within(nav).getAllByRole("link");
-            expect(links.map((a) => a.textContent)).toEqual(["Tracks", "Practice", "Knowledge", "Prepare", "Pricing", "FAQ"]);
+            expect(links.map((a) => a.textContent)).toEqual(["Home", "Learn", "Practice", "Prepare", "Progress"]);
             expect(within(nav).getByRole("link", { name: "Prepare" })).toHaveAttribute("href", "/prepare");
             expect(links.filter((a) => a.hasAttribute("aria-current")).map((a) => a.textContent)).toEqual(["Prepare"]);
         });
@@ -97,7 +96,7 @@ describe("mobile menu", () => {
     it("marks the active area as the current page", () => {
         setup({ active: "learn" }).open();
         const current = within(menu()).getAllByRole("link").filter((a) => a.hasAttribute("aria-current"));
-        expect(current.map((a) => a.textContent)).toEqual(["Tracks"]);
+        expect(current.map((a) => a.textContent)).toEqual(["Learn"]);
     });
 
     it("signed in: shows the email, one Tracks, Practice history and Log out instead of Sign in", () => {
@@ -106,10 +105,10 @@ describe("mobile menu", () => {
         open();
         expect(within(menu()).queryByRole("link", { name: "Sign in" })).toBeNull();
         expect(within(menu()).getByText("grace@example.com")).toBeInTheDocument();
-        // Tracks is the primary navigation's own; the account block's second Tracks is Practice history instead
-        // (the design review's correction), shown only while practice is available.
-        const tracks = within(menu()).getAllByRole("link", { name: "Tracks" });
-        expect(tracks.map((a) => a.getAttribute("href"))).toEqual(["/tracks"]);
+        // The account block's second Tracks is Practice history instead (the design review's correction),
+        // shown only while practice is available. Since the owner decision of 2026-12-26 the primary
+        // navigation carries no Tracks entry at all — Tracks is one step inside Learn.
+        expect(within(menu()).queryByRole("link", { name: "Tracks" })).toBeNull();
         expect(within(menu()).getByRole("link", { name: "Practice history" })).toHaveAttribute("href", "/practice/history");
         expect(within(menu()).queryByRole("link", { name: "Courses" })).toBeNull();
         expect(within(menu()).getByRole("link", { name: "Account" })).toHaveAttribute("href", "/account");
@@ -129,7 +128,7 @@ describe("mobile menu", () => {
     it("shows no account control while auth resolves", () => {
         setup({ loading: true }).open();
         expect(within(menu()).queryByRole("link", { name: /sign in|courses/i })).toBeNull();
-        expect(within(menu()).getAllByRole("link", { name: "Tracks" })).toHaveLength(1);
+        expect(within(menu()).queryByRole("link", { name: "Tracks" })).toBeNull();
         expect(within(menu()).queryByRole("button", { name: "Log out" })).toBeNull();
         expect(within(menu()).getByRole("button", { name: "Toggle theme" })).toBeInTheDocument();
     });
@@ -211,7 +210,7 @@ describe("mobile menu", () => {
         page.remove();
     });
 
-    it.each(["Tracks", "Practice", "Knowledge", "Pricing", "FAQ", "Premium", "Sign in"])("closes after choosing %s", async (name) => {
+    it.each(["Home", "Learn", "Practice", "Progress", "Premium", "Sign in"])("closes after choosing %s", async (name) => {
         setup().open();
         const link = within(menu()).getByRole("link", { name });
         link.addEventListener("click", (event) => event.preventDefault()); // jsdom cannot navigate

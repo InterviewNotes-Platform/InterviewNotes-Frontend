@@ -2,18 +2,22 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { activeArea, PREPARE_HREF, primaryNav, PRIMARY_NAV } from "./primary-navigation";
 
 describe("primary navigation", () => {
-   it("lists Tracks, Practice, Knowledge, Pricing and FAQ with their exact destinations", () => {
+   it("lists Home, Learn, Practice and Progress in that order with their exact destinations (owner decision 2026-12-26, spec §5.6)", () => {
       expect(PRIMARY_NAV.map(({ label, href }) => [label, href])).toEqual([
-         ["Tracks", "/tracks"],
+         ["Home", "/"],
+         ["Learn", "/learn"],
          ["Practice", "/practice"],
-         ["Knowledge", "/knowledge"],
-         ["Pricing", "/pricing"],
-         ["FAQ", "/#faq"],
+         ["Progress", "/progress"],
       ]);
    });
 
-   it("gives only the route entries an area; the section links never read as the current page", () => {
-      expect(PRIMARY_NAV.filter(({ area }) => area).map(({ label }) => label)).toEqual(["Tracks", "Practice", "Knowledge"]);
+   it("keeps Pricing and FAQ out of the main menu — they stay in the footer", () => {
+      expect(PRIMARY_NAV.map(({ label }) => label)).not.toContain("Pricing");
+      expect(PRIMARY_NAV.map(({ label }) => label)).not.toContain("FAQ");
+   });
+
+   it("gives all four entries an area, since every one is a route now", () => {
+      expect(PRIMARY_NAV.filter(({ area }) => area).map(({ label }) => label)).toEqual(["Home", "Learn", "Practice", "Progress"]);
    });
 });
 
@@ -28,15 +32,14 @@ describe("primaryNav", () => {
       }
    });
 
-   it("adds Prepare after Knowledge, and nowhere else, when the flag is on", () => {
+   it("adds Prepare after Practice, and nowhere else, when the flag is on", () => {
       vi.stubEnv("NEXT_PUBLIC_PREP_ENABLED", "true");
       expect(primaryNav().map(({ label, href }) => [label, href])).toEqual([
-         ["Tracks", "/tracks"],
+         ["Home", "/"],
+         ["Learn", "/learn"],
          ["Practice", "/practice"],
-         ["Knowledge", "/knowledge"],
          ["Prepare", PREPARE_HREF],
-         ["Pricing", "/pricing"],
-         ["FAQ", "/#faq"],
+         ["Progress", "/progress"],
       ]);
       expect(PREPARE_HREF).toBe("/prepare");
    });
@@ -56,14 +59,20 @@ describe("activeArea", () => {
       ["/practice", "practice"],
       ["/practice/example", "practice"],
       ["/problems/example", "learn"],
-      ["/knowledge", "knowledge"],
-      ["/knowledge/example", "knowledge"],
+      ["/knowledge", "learn"],
+      ["/knowledge/example", "learn"],
+      ["/learn", "learn"],
+      ["/progress", "progress"],
       ["/prepare", "prepare"],
    ])("%s belongs to %s", (pathname, area) => {
       expect(activeArea(pathname)).toBe(area);
    });
 
-   it.each(["/", "/login", "/signup", "/demo", "/auth/callback", "/unknown/tracks", "/not-a-route", "/learn", "/learn/example", "/learn/example/chapter"])(
+   it("marks the homepage Home, exactly", () => {
+      expect(activeArea("/")).toBe("home");
+   });
+
+   it.each(["/login", "/signup", "/demo", "/auth/callback", "/unknown/tracks", "/not-a-route", "/pricing"])(
       "%s belongs to no area",
       (pathname) => {
          expect(activeArea(pathname)).toBeNull();
@@ -79,13 +88,14 @@ describe("activeArea", () => {
    it("ignores a trailing slash and a query or hash on a normalized pathname", () => {
       expect(activeArea("/tracks/")).toBe("learn");
       expect(activeArea("/problems/example?track=x")).toBe("learn");
-      expect(activeArea("/knowledge#section")).toBe("knowledge");
+      expect(activeArea("/knowledge#section")).toBe("learn");
    });
 
    it("never infers an area from a query value or a nested segment", () => {
       expect(activeArea("/login?redirect=/tracks")).toBeNull();
       expect(activeArea("/login?next=/learn/ml-system-design")).toBeNull();
       expect(activeArea("/auth/knowledge")).toBeNull();
+      expect(activeArea("/progressfoo")).toBeNull();
    });
 
    it("has no area without a pathname or a leading slash", () => {

@@ -6,8 +6,8 @@ describe("compatibilityRedirects", () => {
       expect(LEGACY_REDIRECTS).toEqual({});
    });
 
-   it("sends every /learn path to the /tracks page with a temporary (307) redirect and leaves /tracks itself alone (P8 spec §5)", () => {
-      expect(compatibilityRedirects()).toEqual([{ source: "/learn/:path*", destination: "/tracks", permanent: false }]);
+   it("sends every /learn deep link to the /tracks page with a temporary (307) redirect, while the root /learn is the Learn page itself (spec §5.6)", () => {
+      expect(compatibilityRedirects()).toEqual([{ source: "/learn/:path+", destination: "/tracks", permanent: false }]);
    });
 
    it("lists an approved entry before the fallback, most specific first, and keeps it temporary", () => {
@@ -15,7 +15,7 @@ describe("compatibilityRedirects", () => {
       expect(rules.map((r) => r.source)).toEqual([
          "/learn/a-course/ch/:path*",
          "/learn/a-course/:path*",
-         "/learn/:path*",
+         "/learn/:path+",
       ]);
       expect(rules.every((r) => r.permanent === false)).toBe(true);
       expect(rules[0].destination).toBe("/lessons/b");
