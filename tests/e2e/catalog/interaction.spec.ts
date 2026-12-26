@@ -393,9 +393,14 @@ test.describe("full screen on a touch phone", () => {
          link.click();
       });
       await page.waitForURL((url) => !url.pathname.startsWith("/problems/"), { timeout: 10000 });
-      await page.waitForTimeout(300);
-      const clean = await page.evaluate(() => document.fullscreenElement === null);
-      expect(clean, "no browser full screen left after client navigation").toBe(true);
+      // The ending is genuinely asynchronous — React commits the unmount when the concurrent
+      // navigation settles, and exitFullscreen resolves after it — so a fixed wait is load noise,
+      // not a measurement. The invariant is unchanged: browser full screen must end, and this polls
+      // until it provably has (or fails against the same truth).
+      await expect(async () => {
+         const clean = await page.evaluate(() => document.fullscreenElement === null);
+         expect(clean, "no browser full screen left after client navigation").toBe(true);
+      }).toPass({ timeout: 10000, intervals: [200, 400, 800] });
    });
 
    test("leaving browser full screen with the system gesture ends the rotation cleanly", async ({ page }) => {
@@ -859,12 +864,13 @@ test.describe("the practice card steps aside for a broad diagram", () => {
       const folder = page.getByRole("button", { name: /Fold Track sidebar|Collapse Track sidebar/ });
       if (await folder.count()) {
          await folder.first().click();
-         await page.waitForTimeout(500);
-         const afterFold = await card.evaluate((el) => ({
-            visible: (el as HTMLElement).getBoundingClientRect().width > 0 && getComputedStyle(el as HTMLElement).visibility !== "hidden",
-            inert: (el as HTMLElement).inert || el.closest("[inert]") !== null,
-         }));
-         expect(afterFold.inert === afterFold.visible, "inert exactly matches hidden after the fold").toBe(true);
+         await expect(async () => {
+            const afterFold = await card.evaluate((el) => ({
+               visible: (el as HTMLElement).getBoundingClientRect().width > 0 && getComputedStyle(el as HTMLElement).visibility !== "hidden",
+               inert: (el as HTMLElement).inert || el.closest("[inert]") !== null,
+            }));
+            expect(afterFold.inert === !afterFold.visible, "inert exactly matches hidden after the fold").toBe(true);
+         }).toPass({ timeout: 3000 });
          const expander2 = page.getByRole("button", { name: /Expand Track sidebar/ });
          if (await expander2.count()) await expander2.first().click();
          await page.waitForTimeout(500);
@@ -1046,4 +1052,230 @@ test.describe("the practice card steps aside for a broad diagram", () => {
       });
       expect(overlap, "no overlap even before the observer runs").toBeLessThanOrEqual(1);
    });
+});
+
+test.describe("review fixes of the e7572ed round", () => {
+   test("keyboard focus on a diagram part shows the focus stroke (computed style)", async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(route);
+      // A presentation attribute, never inline: the focus-visible stroke-width 3 rule must win. The pin
+      // reads the COMPUTED width both ways — before focus it is the resting width, after keyboard focus
+      // it is 3 — the first version of this pin could pass vacuously against the inline style.
+      const box = page.locator("[data-flow-box]").first();
+      const path = box.locator("path").first();
+      const resting = await path.evaluate((el) => getComputedStyle(el).strokeWidth);
+      expect(Number.parseFloat(resting), "a resting stroke width is drawn").toBeLessThan(3);
+      await box.focus();
+      const isFocusVisible = await box.evaluate((el) => el.matches(":focus-visible"));
+      if (!isFocusVisible) {
+         // Programmatic focus does not always match :focus-visible in a headless run; tabbing from the
+         // page body does. Walk forward until the first box holds focus.
+         await page.locator("body").click({ position: { x: 2, y: 2 } });
+         for (let press = 0; press < 60; press += 1) {
+            await page.keyboard.press("Tab");
+            if (await box.evaluate((el) => el.matches(":focus-visible"))) break;
+         }
+      }
+      expect(await box.evaluate((el) => el.matches(":focus-visible")), "the first part really holds keyboard focus").toBe(true);
+      const focused = await path.evaluate((el) => getComputedStyle(el).strokeWidth);
+      expect(Number.parseFloat(focused), "the focus stroke is visible at width 3").toBe(3);
+      // Integrator review of 0d06b24: 2 to 3 px in the same colour does not distinguish focus from "lit" —
+      // the ring colour must come with the width. The colour reads through --flow-focus-stroke because a
+      // stylesheet rule cannot beat an inline stroke; the pin resolves var(--ring) on a probe and compares
+      // computed rgb both ways.
+      const colours = await path.evaluate((el) => {
+         const probe = document.createElement("span");
+         probe.style.color = "var(--ring)";
+         document.body.appendChild(probe);
+         const ring = getComputedStyle(probe).color;
+         probe.remove();
+         return { stroke: getComputedStyle(el).stroke, ring };
+      });
+      expect(colours.stroke, "the focus stroke carries the ring colour").toBe(colours.ring);
+   });
+
+   test("the view tabs' focus ring draws whole inside the scroller, at 1440 and 390", async ({ page }) => {
+      // Design re-check of a7514bb: the outward ring clipped against the scroll container in both themes.
+      // The inset ring must read -2 px computed, and the button's box — the ring's outer edge exactly —
+      // must lie inside the scroller's visible area.
+      for (const width of [1440, 390] as const) {
+         await page.setViewportSize({ width, height: 900 });
+         await page.goto(route);
+         // The first tab: at rest it sits exactly at the scroller's edge, where the outward ring lost
+         // its outer half — the exact clip the design lane measured.
+         const tab = page.getByRole("button", { name: "How it works" }).first();
+         await tab.focus();
+         expect(await tab.evaluate((el) => el === document.activeElement), "the tab really holds focus").toBe(true);
+         const report = await tab.evaluate((el) => {
+            const scroller = el.closest("[role='group']");
+            if (!scroller) return { error: "no scroller" } as const;
+            const button = el.getBoundingClientRect();
+            const port = scroller.getBoundingClientRect();
+            return {
+               offset: getComputedStyle(el).outlineOffset,
+               inside: button.left >= port.left - 0.5 && button.right <= port.right + 0.5 && button.top >= port.top - 0.5 && button.bottom <= port.bottom + 0.5,
+            } as const;
+         });
+         if ("error" in report) throw new Error(report.error);
+         expect(report.offset, `the ring is inset at ${width}`).toBe("-2px");
+         expect(report.inside, `the whole ring lies inside the visible area at ${width}`).toBe(true);
+      }
+   });
+
+   test("opening the sidebar at 1152 with the frame in view returns a clickable card, never a visible inert one", async ({ page }) => {
+      await page.setViewportSize({ width: 1152, height: 900 });
+      // Start with the sidebar folded: at 1024-1279 the card then sits beside the column and the broad
+      // frame hides it. Opening the sidebar collapses the card under the title — visible again — and the
+      // inert must be recomputed even though neither resize nor intersection fires (Devin Review P2).
+      await page.addInitScript(() => window.localStorage.setItem("in:reader-sidebar", "closed"));
+      await page.goto("/problems/catalog-e2e-flowscale");
+      const frame = page.locator("[data-flow-frame]").first();
+      await frame.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(500);
+      const card = page.locator("[data-practice-card]").first();
+      await expect(async () => {
+         expect(await card.evaluate((el) => (el as HTMLElement).inert || el.closest("[inert]") !== null), "the hidden card starts inert").toBe(true);
+      }).toPass({ timeout: 3000 });
+      const expander = page.getByRole("button", { name: /Expand Track sidebar/ });
+      await expander.first().click();
+      await expect(card, "the card is visible again with the sidebar open").toBeVisible();
+      await expect(async () => {
+         expect(await card.evaluate((el) => (el as HTMLElement).inert || el.closest("[inert]") !== null), "a visible card is never inert").toBe(false);
+      }).toPass({ timeout: 3000 });
+   });
+});
+
+test.describe("full screen scrolls to the lit parts", () => {
+   test.use({ hasTouch: true, isMobile: true });
+
+   test("on a sideways phone the scroll correction reaches a deep step's far-right lit parts", async ({ page }) => {
+      // Integrator review of 0d06b24: the first-step pin passed even with the inverted rotation mapping,
+      // because step one's lit parts cluster near the start. This pin opens at 100 % (the default zoom),
+      // advances Next twice into the drawing, and demands both evidence that a correction happened (the
+      // scroll moved off zero) and the corrected result (a lit part inside the visible area). With the
+      // inverted mapping the part moves further out — measured (-680, 1100) in a turned 380 x 800 box —
+      // so the inside assertion fails on the wrong sign.
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.addInitScript(() => {
+         Object.defineProperty(screen.orientation, "lock", { value: () => Promise.reject(new DOMException("lock not allowed", "NotAllowedError")) });
+      });
+      await page.goto("/problems/catalog-e2e-flowscale");
+      // The broad flowscale drawing overflows the turned visible area at 100 %, so a correction is
+      // genuinely needed — the small interaction figure fits whole and could never exercise the mapping.
+      // The step controls live in the page's walkthrough row, not inside the dialog, so Next walks the
+      // page before full screen opens — the dialog then opens AT the deep step, which is the state under
+      // test: lit parts far right and low in the wide drawing, at the default 100 % zoom.
+      // The exact-name buttons of the walkthrough figure — the same selectors the other walkthrough pins
+      // use; the page's smaller embedded figures carry different accessible names.
+      const nextOnPage = page.getByRole("button", { name: "Next" });
+      await nextOnPage.click();
+      await expect(page.getByText("Step 2 of 2", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Full screen" }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      await expect(async () => {
+         expect(await dialog.getAttribute("data-flow-sideways"), "sideways active").not.toBeNull();
+      }).toPass({ timeout: 5000 });
+      await expect(async () => {
+         const report = await page.evaluate(() => {
+            const container = document.querySelector("[data-flow-dialog] .overflow-auto");
+            if (!container) return { error: "no container" } as const;
+            const area = container.getBoundingClientRect();
+            const lit = Array.from(container.querySelectorAll("[data-flow-box][data-lit]")).map((el) => el.getBoundingClientRect());
+            if (lit.length === 0) return { error: "no lit parts" } as const;
+            const inside = (r: DOMRect) => r.left >= area.left - 2 && r.right <= area.right + 2 && r.top >= area.top - 2 && r.bottom <= area.bottom + 2;
+            return {
+               total: lit.length,
+               insideCount: lit.filter(inside).length,
+               firstInside: inside(lit[0]),
+               scrollLeft: container.scrollLeft,
+               scrollTop: container.scrollTop,
+            } as const;
+         });
+         if ("error" in report) throw new Error(report.error);
+         expect(Math.abs(report.scrollLeft) + Math.abs(report.scrollTop), `a correction really happened at this step (scroll ${report.scrollLeft},${report.scrollTop})`).toBeGreaterThan(0);
+         const ok = report.insideCount === report.total || report.firstInside;
+         expect(ok, `lit visible after the correction: ${report.insideCount} of ${report.total}, first ${report.firstInside}`).toBe(true);
+      }).toPass({ timeout: 5000 });
+   });
+   const litReport = () => {
+      const container = document.querySelector("[data-flow-dialog] .overflow-auto");
+      if (!container) return { error: "no container" } as const;
+      const area = container.getBoundingClientRect();
+      const lit = Array.from(container.querySelectorAll("[data-flow-box][data-lit]")).map((el) => el.getBoundingClientRect());
+      if (lit.length === 0) return { error: "no lit parts" } as const;
+      const inside = (r: DOMRect) => r.left >= area.left - 2 && r.right <= area.right + 2 && r.top >= area.top - 2 && r.bottom <= area.bottom + 2;
+      return {
+         total: lit.length,
+         insideCount: lit.filter(inside).length,
+         firstInside: inside(lit[0]),
+         scrollLeft: container.scrollLeft,
+         scrollTop: container.scrollTop,
+      } as const;
+   };
+
+   test("a rotation to landscape while the dialog is open re-scrolls to the lit parts", async ({ page }) => {
+      // Integrator order on a7514bb: the correction must run again when the box changes — after a real
+      // rotation the sideways transform drops out and the old sideways scroll offsets point at nothing.
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.addInitScript(() => {
+         Object.defineProperty(screen.orientation, "lock", { value: () => Promise.reject(new DOMException("lock not allowed", "NotAllowedError")) });
+      });
+      await page.goto("/problems/catalog-e2e-flowscale");
+      await page.getByRole("button", { name: "Next" }).click();
+      await expect(page.getByText("Step 2 of 2", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Full screen" }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      await expect(async () => {
+         expect(await dialog.getAttribute("data-flow-sideways"), "sideways active while upright").not.toBeNull();
+      }).toPass({ timeout: 5000 });
+      // The reader turns the phone: the portrait media query stops matching. The sideways attribute stays
+      // set, so a correction that trusted the attribute alone would swap the axes in a natural box.
+      await page.evaluate(() => document.exitFullscreen?.().catch?.(() => {}));
+      await page.setViewportSize({ width: 844, height: 390 });
+      await expect(async () => {
+         const report = await page.evaluate(litReport);
+         if ("error" in report) throw new Error(report.error);
+         const ok = report.insideCount === report.total || report.firstInside;
+         expect(ok, `lit visible after the rotation: ${report.insideCount} of ${report.total}, first ${report.firstInside} (scroll ${report.scrollLeft},${report.scrollTop})`).toBe(true);
+      }).toPass({ timeout: 5000 });
+   });
+
+   test("full screen opened directly in landscape scrolls to the lit parts", async ({ page }) => {
+      // The same integrator order, second half: the phone is already landscape when the dialog opens —
+      // the sideways state never applies, the correction must still land on the lit parts.
+      await page.setViewportSize({ width: 844, height: 390 });
+      await page.addInitScript(() => {
+         Object.defineProperty(screen.orientation, "lock", { value: () => Promise.reject(new DOMException("lock not allowed", "NotAllowedError")) });
+      });
+      await page.goto("/problems/catalog-e2e-flowscale");
+      await page.getByRole("button", { name: "Next" }).click();
+      await expect(page.getByText("Step 2 of 2", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Full screen" }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      await expect(async () => {
+         const report = await page.evaluate(litReport);
+         if ("error" in report) throw new Error(report.error);
+         const ok = report.insideCount === report.total || report.firstInside;
+         expect(ok, `lit visible in direct landscape: ${report.insideCount} of ${report.total}, first ${report.firstInside} (scroll ${report.scrollLeft},${report.scrollTop})`).toBe(true);
+      }).toPass({ timeout: 5000 });
+   });
+});
+
+test("the diagram's selected view never bleeds into the next Problem on client navigation", async ({ page }) => {
+   // Devin Review on e7572ed: React can keep a component instance alive across a dynamic-route navigation,
+   // so a selection made on one Problem could survive onto the next. Both fixture Problems sit in the
+   // Track sidebar, giving a real client navigation between them.
+   await page.setViewportSize({ width: 1440, height: 900 });
+   await page.goto(route);
+   const box = page.locator("[data-flow-box]").first();
+   await box.click();
+   await expect(box, "the click really selects the part").toHaveAttribute("aria-pressed", "true");
+   await page.getByRole("link", { name: /Flow Scale Fixture Problem/ }).first().click();
+   await page.waitForURL("**/problems/catalog-e2e-flowscale");
+   await expect(page.locator("[data-flow-root]").first(), "the second problem's diagram renders").toBeVisible();
+   const pressed = await page.locator("[data-flow-box][aria-pressed='true']").count();
+   expect(pressed, "no part stays selected on the second problem").toBe(0);
 });

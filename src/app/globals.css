@@ -645,6 +645,7 @@ html[data-reader-sidebar-override="closed"] [data-reader][data-reader-sidebar-st
 [data-flow-box]:focus-visible > path {
   outline: none;
   stroke-width: 3;
+  --flow-focus-stroke: var(--ring);
 }
 
 /* While the Track sidebar is open from 1024 to 1279 px the reading column is too narrow for the practice
@@ -1049,6 +1050,13 @@ main[data-home] a.home-btn.bg-foreground,
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
+  /* Inside the diagram views scroller the outward ring clips against the scrollport — the container
+     hides overflow in both directions, so the 2 px offset loses the ring's outer half at 1440 and 390
+     alike. The inset ring draws inside the button's own box, which always lies inside the scroller
+     (design re-check of a7514bb). */
+  [data-flow-extras] [role="group"] button:focus-visible {
+    outline-offset: -2px;
+  }
 }
 
 /*
@@ -1190,9 +1198,12 @@ main {
       --flow-reserve: 0px;
    }
 }
-@media (min-width: 1280px) {
-   [data-reader][data-reader-toc]:not([data-reader-mode="focus"]) [data-flow-root] { --flow-reserve: 21rem; }
-}
+/* No reserve for the contents column: the frame's measuring cell is the inner grid column, which already
+   excludes the contents column — subtracting 21 rem here counted the same space twice (Devin Review on
+   e7572ed). The arithmetic is decisive at 1440 with the sidebar open: the cell measures about 736 px, so
+   the double count pushed the frame to 336 px — below the narrow-list floor — on a desktop Lesson whose
+   drawing had 672 px of room. Problems are unaffected: the rail's 20.5 rem reserve above already covers
+   the only real overlap, on toc and tocless pages alike. */
 [data-flow-root] {
    width: var(--flow-frame);
    margin-left: 50%;

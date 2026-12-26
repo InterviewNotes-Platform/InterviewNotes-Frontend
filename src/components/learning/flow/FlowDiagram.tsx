@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { createPortal } from "react-dom";
 import { useInteraction } from "@/components/learning/interactionContext";
 import type { FlowDiagramModel, FlowEdgeModel } from "@/lib/flow/model";
-import { chevronPath, cylinderPath, endDirection, orthogonalPath, pillPath, rectPath, splinePath, startDirection } from "@/lib/flow/shapes";
+import { chevronPath, cylinderPath, endDirection, orthogonalPath, pillPath, rectPath, splinePath, returnDirection } from "@/lib/flow/shapes";
 
 /**
  * The flow diagram (RD-1 §6b). One client island, server-rendered for the first paint: every byte of
@@ -127,6 +127,8 @@ export function FlowDiagram({
    // full screen and the orientation lock holds, "sideways" when either is refused — the content box
    // rotates inside the upright window instead. On anything larger the mode stays "none" throughout.
    const [rotateMode, setRotateMode] = useState<"none" | "real" | "sideways">("none");
+   // Bumped when the phone physically rotates with the dialog open — the scroll correction keys on it.
+   const [orientationTurn, setOrientationTurn] = useState(0);
    const [zoom, setZoom] = useState<number | "fit">(1);
    // §6c: the extras switch. "how" is the default with the first normal-flow scenario; the selection is
    // kept per Problem in session storage — tab-local UI state, never sent to a server (contract §1.9).
@@ -136,6 +138,7 @@ export function FlowDiagram({
    const svgId = useId();
    const rootRef = useRef<HTMLDivElement>(null);
    const frameScrollRef = useRef<HTMLDivElement>(null);
+   const dialogScrollRef = useRef<HTMLDivElement>(null);
    const [moreRight, setMoreRight] = useState(false);
    const fullscreenButtonRef = useRef<HTMLButtonElement>(null);
    const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -407,6 +410,7 @@ export function FlowDiagram({
 
    // The step the learner was last on: leaving the walkthrough for a part, a decision or the whole
    // design and closing that view returns here, never to step 1 (§6b item 4).
+   const interaction = useInteraction();
    const lastStepIndex = useRef(0);
    useEffect(() => {
       if (view.kind === "step") lastStepIndex.current = view.index;
@@ -416,15 +420,26 @@ export function FlowDiagram({
    const selectPart = useCallback(
       (nodeId: string) => {
          setPlaying(false);
-         setView((current) => (current.kind === "part" && current.nodeId === nodeId ? backToStep() : { kind: "part", nodeId }));
+         // Computed outside the updater and applied with setView and pointAt side by side: an updater must
+         // be pure — React may run it during render or twice, and a side effect inside it updates another
+         // component mid-render (integrator review of 0d06b24). The dock lights whatever the reader last
+         // pointed at (FE-3R §7.4): selecting a part is pointing at it.
+         const next: View = view.kind === "part" && view.nodeId === nodeId ? backToStep() : { kind: "part", nodeId };
+         setView(next);
+         if (next.kind === "part") interaction?.pointAt({ ids: [nodeId], label: model.parts[nodeId]?.name ?? nodeId });
       },
-      [],
+      [interaction, model, view],
    );
 
    const selectDecision = useCallback((decisionId: string) => {
       setPlaying(false);
-      setView((current) => (current.kind === "decision" && current.decisionId === decisionId ? backToStep() : { kind: "decision", decisionId }));
-   }, []);
+      const next: View = view.kind === "decision" && view.decisionId === decisionId ? backToStep() : { kind: "decision", decisionId };
+      setView(next);
+      if (next.kind === "decision") {
+         const decision = model.decisions.find((candidate) => candidate.decisionId === decisionId);
+         if (decision) interaction?.pointAt({ ids: decision.litNodes, label: decision.title });
+      }
+   }, [interaction, model, view]);
 
    const toggleAll = useCallback(() => {
       setPlaying(false);
@@ -464,7 +479,6 @@ export function FlowDiagram({
    // Requirement highlighting (the requirement rows in the prose survive the card replacement): while a
    // requirement is highlighted its components take over the lit set and everything else fades, exactly the
    // overlay the lane canvas carried. Tab-local state only; null interaction context means no overlay.
-   const interaction = useInteraction();
    const activeRequirement = interaction?.activeRequirement ?? null;
    const requirementRow = activeRequirement ? interaction?.view.requirement_map?.find((row) => row.requirement_id === activeRequirement) : undefined;
    // A requirement the reader selects in the prose wins in every mode, What if included — it is the
@@ -504,7 +518,10 @@ export function FlowDiagram({
 
    const diagramSvg = (zoomScale: number | "fit", inDialog: boolean) => {
       const width = inDialog ? (zoomScale === "fit" ? "100%" : `${model.width * zoomScale}px`) : svgWidth;
-      const height = inDialog ? (zoomScale === "fit" ? "auto" : `${model.height * zoomScale}px`) : svgHeight;
+      // Fit means the whole drawing visible, in both directions: height 100% with the viewBox's default
+      // xMidYMid-meet scaling letterboxes instead of distorting, so tall multi-row drawings fit a short
+      // landscape screen instead of overflowing it (Devin Review on e7572ed).
+      const height = inDialog ? (zoomScale === "fit" ? "100%" : `${model.height * zoomScale}px`) : svgHeight;
       return (
          <svg
             key={svgId}
@@ -529,7 +546,15 @@ export function FlowDiagram({
                         style={{ fill: "none", stroke, strokeWidth: active ? 2.25 : 1.25, strokeDasharray: edge.control ? "5 4" : undefined, strokeLinecap: "round" }}
                      />
                      {arrowed ? <path d={chevronPath(edge.points[edge.points.length - 1], endDirection(edge.points))} style={{ fill: "none", stroke, strokeWidth: active ? 2.25 : 1.25, strokeLinecap: "round" }} /> : null}
-                     {arrowed && edge.twoWay ? <path d={chevronPath(edge.points[0], startDirection(edge.points))} style={{ fill: "none", stroke, strokeWidth: active ? 2.25 : 1.25, strokeLinecap: "round" }} /> : null}
+                     {arrowed && edge.twoWay ? (
+                        // The return arrow's tip sits at the line's start and must point BACK into the source —
+                        // the reverse of the direction of travel (Devin Review on e7572ed: both arrowheads faced
+                        // the same way, and the source box can cover a same-facing chevron, hiding the return).
+                        <path
+                           d={chevronPath(edge.points[0], returnDirection(edge.points))}
+                           style={{ fill: "none", stroke, strokeWidth: active ? 2.25 : 1.25, strokeLinecap: "round" }}
+                        />
+                     ) : null}
                      {active && !isCore ? (
                         <path
                            d={d}
@@ -558,6 +583,7 @@ export function FlowDiagram({
                      aria-pressed={pressed}
                      aria-label={tagByNode.has(box.nodeId) ? `${box.label}, ${tagByNode.get(box.nodeId)!.text}` : box.label}
                      data-flow-box=""
+                     data-flow-node={box.nodeId}
                      {...(on ? { "data-lit": "" } : {})}
                      onClick={() => selectPart(box.nodeId)}
                      onKeyDown={(event) => {
@@ -575,15 +601,22 @@ export function FlowDiagram({
                            fill: tagByNode.get(box.nodeId)?.state === "unavailable" && on ? "color-mix(in srgb, var(--destructive) 12%, var(--surface))" : on ? "var(--track-tint, var(--surface))" : "var(--surface)",
                            stroke:
                               tagByNode.get(box.nodeId)?.state === "unavailable"
-                                 ? "var(--destructive)"
+                                 ? "var(--flow-focus-stroke, var(--destructive))"
                                  : on || near
-                                   ? "var(--track-mark, var(--muted-foreground))"
+                                   ? "var(--flow-focus-stroke, var(--track-mark, var(--muted-foreground)))"
                                    : view.kind === "all"
-                                     ? "var(--flow-box-outline)"
-                                     : "var(--flow-box-outline-off)",
-                           strokeWidth: tagByNode.get(box.nodeId)?.state === "unavailable" ? 2 : on ? 2 : near ? 1.5 : 1.25,
+                                     ? "var(--flow-focus-stroke, var(--flow-box-outline))"
+                                     : "var(--flow-focus-stroke, var(--flow-box-outline-off))",
                            strokeDasharray: tagByNode.get(box.nodeId)?.state === "unavailable" ? "5 4" : box.kind === "actor" || box.kind === "outside" ? "5 4" : undefined,
                         }}
+                        // stroke-width as a presentation attribute, never inline: inline beats the
+                        // [data-flow-box]:focus-visible stroke-width 3 rule and keyboard focus stayed invisible
+                        // (Devin Review on e7572ed). A presentation attribute loses to that rule exactly when
+                        // focus lands. The colour reads through --flow-focus-stroke for the same reason —
+                        // attributes cannot resolve var(), but a var() consumed in inline style resolves
+                        // from the element's computed custom properties, which the focus rule overrides
+                        // with the ring colour so focus differs from "lit" (integrator review of 0d06b24).
+                        strokeWidth={tagByNode.get(box.nodeId)?.state === "unavailable" ? 2 : on ? 2 : near ? 1.5 : 1.25}
                      />
                      {tagByNode.has(box.nodeId) ? (
                         <g aria-hidden="true">
@@ -695,6 +728,76 @@ export function FlowDiagram({
       }
       return { sentence: `${litState.lit.size} of ${model.nodeCount} parts in this step`, ids: [...litState.lit] };
    })();
+   useLayoutEffect(() => {
+      if (!fullscreen) return;
+      const container = dialogScrollRef.current;
+      if (!container) return;
+      const lit = Array.from(container.querySelectorAll("[data-flow-box][data-lit]")) as HTMLElement[];
+      if (lit.length === 0) return;
+      const area = container.getBoundingClientRect();
+      const boxes = lit.map((el) => ({ rect: el.getBoundingClientRect(), nodeId: el.getAttribute("data-flow-node") ?? "" }));
+      const left = Math.min(...boxes.map((box) => box.rect.left));
+      const right = Math.max(...boxes.map((box) => box.rect.right));
+      const top = Math.min(...boxes.map((box) => box.rect.top));
+      const bottom = Math.max(...boxes.map((box) => box.rect.bottom));
+      const fits = right - left <= area.width && bottom - top <= area.height;
+      // The axes swap only where the rotation genuinely paints: the sideways attribute alone is not the
+      // rotation — in real landscape the media query drops it out even while the attribute is set, so
+      // swapping there unscrolls correct positions (Devin Review on a7514bb).
+      const sideways = rotateMode === "sideways" && window.matchMedia("(orientation: portrait)").matches;
+      let dvx: number;
+      let dvy: number;
+      if (fits) {
+         dvx = (left + right) / 2 - (area.left + area.right) / 2;
+         dvy = (top + bottom) / 2 - (area.top + area.bottom) / 2;
+      } else {
+         // The first lit part on the main path, in flow order — never merely the leftmost lit box (the
+         // design pin of 8095571141). Main-path order comes from the model's chain walk; a lit part off
+         // the chain never leads the scroll while a main-path part is lit.
+         const orderIndex = new Map(model.mainPathNodes.map((nodeId, index) => [nodeId, index]));
+         const mainLit = boxes.filter((box) => orderIndex.has(box.nodeId));
+         const first = (mainLit.length > 0 ? mainLit : boxes).sort((a, b) => {
+            const ao = orderIndex.get(a.nodeId);
+            const bo = orderIndex.get(b.nodeId);
+            if (ao !== undefined && bo !== undefined) return ao - bo;
+            return a.rect.left - b.rect.left || a.rect.top - b.rect.top;
+         })[0].rect;
+         if (sideways) {
+            // In the quarter-turned view the reader's top left is the visual top RIGHT — the box's right
+            // edge goes to the area's right edge, its top to the area's top (integrator review of 0d06b24).
+            dvx = first.right - (area.right - 8);
+            dvy = first.top - area.top - 8;
+         } else {
+            dvx = first.left - area.left - 8;
+            dvy = first.top - area.top - 8;
+         }
+      }
+      // rotate(90deg) clockwise maps a content shift (x, y) to the visual shift (-y, x): scrolling left
+      // by +s moves content up visually, scrolling top by +s moves it right. The correction inverts the
+      // measured visual delta through that map (integrator review of 0d06b24 — measured both directions
+      // in a turned 380 x 800 box).
+      if (sideways) {
+         container.scrollLeft += dvy;
+         container.scrollTop += -dvx;
+      } else {
+         container.scrollLeft += dvx;
+         container.scrollTop += dvy;
+      }
+   }, [fullscreen, view, zoom, mode, model.mainPathNodes, rotateMode, orientationTurn]);
+
+   // The correction re-runs when the box changes size — a rotation, the sideways layout landing after
+   // the asynchronous lock answer, a window resize — through a ResizeObserver on the scroll container
+   // (integrator order of 8097930198). Scrolling never resizes the container, so a reader scrolling by
+   // hand is never corrected back.
+   useEffect(() => {
+      if (!fullscreen) return;
+      const container = dialogScrollRef.current;
+      if (!container || typeof ResizeObserver !== "function") return;
+      const reshaper = new ResizeObserver(() => setOrientationTurn((turn) => turn + 1));
+      reshaper.observe(container);
+      return () => reshaper.disconnect();
+   }, [fullscreen]);
+
    // The practice card steps aside while a broad frame is on screen. The frame is "broad" when its
    // full-size width + 46 px does not fit the 46 rem reading column — known here, server-computed, so the
    // first paint already carries the attribute and nothing changes size after loading (integrator point 1
@@ -707,7 +810,10 @@ export function FlowDiagram({
       const root = rootRef.current;
       const grid = root?.closest("[data-practice-grid]");
       if (!root || !grid) return;
-      const rect = root.getBoundingClientRect();
+      // The overlap geometry belongs to the drawing frame alone: everything else in the block (headers,
+      // step text, decisions) renders centered at the reading measure, clear of the rail (Devin Review on
+      // e7572ed — tracking the whole root kept the card hidden past the drawing).
+      const rect = (frameScrollRef.current ?? root).getBoundingClientRect();
       const onScreen = rect.bottom > 0 && rect.top < window.innerHeight && rect.right > 0 && rect.left < window.innerWidth;
       if (onScreen) {
          grid.removeAttribute("data-flow-card-visible");
@@ -726,12 +832,10 @@ export function FlowDiagram({
       if (!root || !grid || !rail) return;
       let fsActive = false;
       let focusInside = false;
-      let inertTimer = 0;
       const anyBroadOnScreen = () =>
-         Array.from(grid.querySelectorAll("[data-flow-broad]")).some((el) => broadOnScreen.get(el) === true);
+         Array.from(grid.querySelectorAll("[data-flow-broad] [data-flow-frame]")).some((el) => broadOnScreen.get(el) === true);
       const update = () => {
          const show = !anyBroadOnScreen() || fsActive || focusInside;
-         window.clearTimeout(inertTimer);
          if (show) {
             grid.setAttribute("data-flow-card-visible", "");
             grid.removeAttribute("data-flow-card-hidden");
@@ -740,24 +844,45 @@ export function FlowDiagram({
             grid.removeAttribute("data-flow-card-visible");
             grid.setAttribute("data-flow-card-hidden", "");
          }
-         // Inert follows the card's computed visibility once the fade settles — never the width-agnostic
-         // state here: below 1024 px and in the collapse band the stylesheet keeps the card visible while
-         // it steps aside nowhere, so inert must not land there either (integrator P2 of the practice-card
-         // review). Checking the computed style also repairs a resize across the boundary while hidden.
-         const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-         inertTimer = window.setTimeout(() => {
-            rail.inert = window.getComputedStyle(rail).visibility === "hidden";
-         }, reduce ? 0 : 200) as never as number;
+         // Inert is decided deterministically on the stylesheet's own conditions — never on the hidden
+         // state alone, which is width-agnostic: the hide rule lives inside (min-width: 1024px), and the
+         // collapse band (1024–1279 with the sidebar open) keeps the card visible by exception, so inert
+         // must not land in either place (integrator P2 of the practice-card review). Reading the same
+         // inputs the media rules read also repairs a resize or a sidebar fold while the frame is up, and
+         // never races the visibility transition the way a computed-style read did.
+         const sheetHides = () => {
+            if (!window.matchMedia("(min-width: 1024px)").matches) return false;
+            if (window.matchMedia("(max-width: 1279.98px)").matches) {
+               const reader = grid.closest("[data-reader]");
+               const state = reader?.getAttribute("data-reader-sidebar-state");
+               if (state === "open") return false;
+               if (state === "auto" && document.documentElement.getAttribute("data-reader-sidebar-override") === "open") return false;
+            }
+            return true;
+         };
+         rail.inert = !show && sheetHides();
       };
       const onResize = () => update();
       window.addEventListener("resize", onResize);
+      const gridReshape = new ResizeObserver(() => update());
+      gridReshape.observe(grid);
+      const readerEl = grid.closest("[data-reader]");
+      const sidebarWatch = readerEl
+         ? new MutationObserver((records) => {
+              if (records.some((record) => record.attributeName === "data-reader-sidebar-state")) update();
+           })
+         : null;
+      if (readerEl) sidebarWatch?.observe(readerEl, { attributes: true, attributeFilter: ["data-reader-sidebar-state"] });
       const observer = new IntersectionObserver((entries) => {
          for (const entry of entries) broadOnScreen.set(entry.target, entry.isIntersecting);
          // The observer has taken over: the pre-paint guess is stale from here on.
          delete document.documentElement.dataset.flowPrehide;
          update();
       });
-      observer.observe(root);
+      // The frame, not the root: the text sections never overlap the rail, so they must not keep the card
+      // hidden once the drawing itself has left the viewport.
+      const frame = frameScrollRef.current ?? root;
+      observer.observe(frame);
       const onFs = () => {
          fsActive = Boolean(document.fullscreenElement);
          update();
@@ -775,12 +900,13 @@ export function FlowDiagram({
       rail.addEventListener("focusout", onFocusOut);
       return () => {
          observer.disconnect();
+         gridReshape.disconnect();
+         sidebarWatch?.disconnect();
          document.removeEventListener("fullscreenchange", onFs);
          rail.removeEventListener("focusin", onFocusIn);
          rail.removeEventListener("focusout", onFocusOut);
          window.removeEventListener("resize", onResize);
-         window.clearTimeout(inertTimer);
-         broadOnScreen.delete(root);
+         broadOnScreen.delete(frame);
          delete document.documentElement.dataset.flowPrehide;
          // Recompute rather than force-show: another broad frame may still be on screen. And when the
          // reader changes the page the whole grid unmounts with this effect, so nothing survives (point 4).
@@ -1177,7 +1303,7 @@ export function FlowDiagram({
                      </button>
                   </div>
                </div>
-               <div className="flex-1 overflow-auto p-4">{diagramSvg(zoom, true)}</div>
+               <div ref={dialogScrollRef} className="flex-1 overflow-auto p-4">{diagramSvg(zoom, true)}</div>
             </div>,
             portalHost,
          ) : null}

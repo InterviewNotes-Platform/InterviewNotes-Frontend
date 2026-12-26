@@ -110,6 +110,9 @@ export interface FlowDiagramModel {
    /** Edges of the scene the orthogonal router could not place: they draw no line but still appear in
        What moves. Surfaced for the audit table (integrator review, item 7). */
    unroutedEdgeIds: string[];
+   /** Nodes on the main path in flow order, walked along the chain — the order the fullscreen scroll
+       uses for "the first lit part on the main path" (design pin of 8095571141). */
+   mainPathNodes: string[];
    /** §6c: the scenarios behind "How it works", in authored order. The first is the default, and its
        steps are also the model's `steps` for the initial render. */
    howItWorks: FlowScenarioModel[];
@@ -155,7 +158,25 @@ function resolveRoutes(scene: Scene, layout: FlowLayout, mainPath: Set<string>):
          routedLines.push(routed.points);
       }
    }
-   return out;
+   // A reciprocal pair — the two directions of one logical link, authored as two edges — shares ONE track
+   // exactly (the lane rule of 8095571141: lines either share a track at most 1 px apart or stay 8 px apart;
+   // elk draws the pair 4-7 px apart, inside the forbidden band). The reverse edge takes the forward edge's
+   // points backwards, so its travel direction, ports and return chevron stay truthful and each edge keeps
+   // its own identity, label, chips and step lighting on the shared line.
+   const forwardKey = (edge: SceneEdge) => `${edge.source}${edge.target}`;
+   const byKey = new Map(out.entries().map(([id, value]) => [id, value]));
+   for (const edge of scene.edges) {
+      if (!byKey.has(edge.edge_id)) continue;
+      const reciprocal = scene.edges.find((candidate) => candidate.edge_id !== edge.edge_id && candidate.source === edge.target && candidate.target === edge.source);
+      if (!reciprocal || !byKey.has(reciprocal.edge_id)) continue;
+      // Exactly one direction of the pair re-maps: the lexicographically smaller forward key keeps its
+      // own route, the other takes that route reversed. The comparison order is arbitrary but
+      // deterministic — the scene order decides nothing here, so re-runs never flip.
+      if (forwardKey(edge) < forwardKey(reciprocal)) continue;
+      const base = byKey.get(reciprocal.edge_id)!;
+      byKey.set(edge.edge_id, { points: [...base.points].reverse(), cornerRadius: base.cornerRadius });
+   }
+   return new Map(byKey);
 }
 
 /** One chip request per active edge that carries a short label (spec item 6); identical labels show once. */
@@ -306,6 +327,31 @@ export async function buildFlowDiagramModel(view: ArchitectureInteractionView): 
    // whether a line could be drawn. The count of unrouted edges rides the model for the audit.
    const sceneEdgesById = new Map(scene.edges.map((edge) => [edge.edge_id, edge]));
    const unroutedEdgeIds = scene.edges.filter((edge) => !edgeModels.has(edge.edge_id)).map((edge) => edge.edge_id);
+   // Main-path node order: walk the chain from a head — a node no main-path edge enters — following each
+   // main edge to its target. Branching or a cycle falls back to the scene order for what the walk never
+   // reached, so every main-path node is present exactly once.
+   const mainPathNodes = (() => {
+      const mainEdges = scene.edges.filter((edge) => mainPath.has(edge.edge_id));
+      if (mainEdges.length === 0) return [];
+      const entered = new Set(mainEdges.map((edge) => edge.target));
+      const outgoing = new Map<string, string[]>();
+      for (const edge of mainEdges) outgoing.set(edge.source, [...(outgoing.get(edge.source) ?? []), edge.target]);
+      const heads = mainEdges.map((edge) => edge.source).filter((source) => !entered.has(source));
+      const order: string[] = [];
+      const seen = new Set<string>();
+      const walk = (node: string) => {
+         if (seen.has(node)) return;
+         seen.add(node);
+         order.push(node);
+         for (const next of outgoing.get(node) ?? []) walk(next);
+      };
+      for (const head of heads.length > 0 ? heads : [mainEdges[0].source]) walk(head);
+      for (const edge of mainEdges) {
+         if (!seen.has(edge.source)) walk(edge.source);
+         if (!seen.has(edge.target)) walk(edge.target);
+      }
+      return order;
+   })();
    // §6c: every normal-flow scenario becomes a How-it-works item, every drill and recovery a breaks item,
    // in authored order; the default render rides the first normal-flow scenario exactly as before.
    const howItWorks: FlowScenarioModel[] = (view.scenarios ?? [])
@@ -410,6 +456,7 @@ export async function buildFlowDiagramModel(view: ArchitectureInteractionView): 
       boxes,
       edges: [...edgeModels.values()],
       unroutedEdgeIds,
+      mainPathNodes,
       steps,
       parts,
       decisions,
