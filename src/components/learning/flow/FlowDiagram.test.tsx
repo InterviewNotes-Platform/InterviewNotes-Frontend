@@ -287,6 +287,7 @@ describe("FlowDiagram — the §6c extras", () => {
                parameterLabel: "Consistency",
                stopId: "stop-strong",
                question: "What if reads were strongly consistent?",
+               description: "How strongly the store orders reads.",
                badgeNodeIds: ["b", "c"],
                worse: [{ label: "Write latency", magnitude: "moderate" }],
                better: [{ label: "Stale reads", magnitude: "large" }],
@@ -335,6 +336,18 @@ describe("FlowDiagram — the §6c extras", () => {
       expect(screen.getByText(/Stale reads \(large\)/)).toBeInTheDocument();
       expect(screen.getByText("No change for the other 1")).toBeInTheDocument();
       expect(screen.getByText("The parts it touches are lit in the diagram.")).toBeInTheDocument();
+      // The parameter's description sits plainly under the question (8079472619); absent when the
+      // parameter carries none.
+      expect(screen.getByText("How strongly the store orders reads.")).toBeInTheDocument();
+   });
+
+   it("renders no description line when the parameter carries none", () => {
+      const model = modelWithExtras();
+      model.whatIf!.questions[0]!.description = null;
+      render(<FlowDiagram model={model} />);
+      fireEvent.click(screen.getByRole("button", { name: "What if…" }));
+      expect(screen.getByRole("heading", { name: "What if reads were strongly consistent?" })).toBeInTheDocument();
+      expect(screen.queryByText("How strongly the store orders reads.")).not.toBeInTheDocument();
    });
 
    it("How it works restores step 1 after What if", () => {

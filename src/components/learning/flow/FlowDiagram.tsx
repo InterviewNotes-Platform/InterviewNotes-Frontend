@@ -562,6 +562,10 @@ export function FlowDiagram({
          return { sentence: `The ${count} ${count === 1 ? "part" : "parts"} this decision touches`, ids: [...litState.lit] };
       }
       if (isCore) return { sentence: `${litState.lit.size} of ${model.nodeCount} parts on your revision sheet`, ids: [...litState.lit] };
+      if (mode === "whatif" && question) {
+         const count = litState.lit.size;
+         return { sentence: count > 0 ? `The ${count} ${count === 1 ? "part" : "parts"} this question touches` : "No part in particular — the question moves the whole design", ids: [...litState.lit] };
+      }
       return { sentence: `${litState.lit.size} of ${model.nodeCount} parts in this step`, ids: [...litState.lit] };
    })();
    const litPartsList = (
@@ -845,7 +849,7 @@ export function FlowDiagram({
          {/* What moves in this step (item 8): closed by default, one row per distinct source → target pair. */}
          {step && step.whatMoves.length > 0 ? (
             <details className="mt-4" data-flow-what-moves="">
-               <summary className="cursor-pointer text-body-sm font-medium">What moves in this step ({step.whatMoves.length})</summary>
+               <summary className="min-h-11 cursor-pointer text-body-sm font-medium">What moves in this step ({step.whatMoves.length})</summary>
                <ul className="mt-2 space-y-2">
                   {step.whatMoves.map((move, index) => (
                      <li key={index} className="pl-3" style={{ borderLeft: "3px solid var(--track-mark, var(--muted-foreground))" }}>

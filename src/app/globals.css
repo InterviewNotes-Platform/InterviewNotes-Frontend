@@ -639,6 +639,9 @@ html[data-reader-sidebar-override="closed"] [data-reader][data-reader-sidebar-st
   to { stroke-dashoffset: -23; }
 }
 [data-flow-pulse] { animation: flow-pulse-drift 1.6s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  [data-flow-pulse] { display: none; }
+}
 [data-flow-box]:focus-visible > path {
   outline: none;
   stroke-width: 3;

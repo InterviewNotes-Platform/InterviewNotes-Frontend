@@ -442,6 +442,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 
 test.describe("the §6c extras in the reader", () => {
    test("the switch renders in the fixed order and the drill rides the same transport with its state tags", async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(route);
       const group = page.getByRole("group", { name: "Diagram views" });
       await expect(group.getByRole("button", { name: "How it works" })).toBeVisible();
@@ -466,6 +467,8 @@ test.describe("the §6c extras in the reader", () => {
       expect(await page.getByRole("button", { name: "Normal", exact: true }).count()).toBe(0);
       // The answer is the authored row, direction deciding the groups.
       await expect(page.getByText(/Synthetic queue depth/).first()).toBeVisible();
+      // The selected question carries the parameter's description plainly under it (8079472619).
+      await expect(page.locator("[data-flow-whatif-description]")).toHaveText("Bounded synthetic traffic volume.");
       // Choosing How it works again restores step 1 and the transport.
       await page.getByRole("group", { name: "Diagram views" }).getByRole("button", { name: "How it works" }).click();
       await expect(page.getByText("Step 1 of 2", { exact: true })).toBeVisible();
@@ -482,4 +485,51 @@ test.describe("the §6c extras in the reader", () => {
       await expect(details).toHaveAttribute("open", "");
       await expect(details.getByText("When the other option wins")).toBeVisible();
    });
+
+for (const colorScheme of ["light", "dark"] as const) {
+   for (const width of [1440, 1024, 390, 320] as const) {
+      test(`the §6c acceptance matrix at ${width} ${colorScheme}: 44 px targets, no sideways scroll`, async ({ page }) => {
+         await page.emulateMedia({ colorScheme });
+         await page.setViewportSize({ width, height: 900 });
+         await page.goto(route);
+         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+         expect(overflow, "no sideways scroll").toBeLessThanOrEqual(0);
+         const extras = page.locator("[data-flow-extras]");
+         await expect(extras).toBeVisible();
+         // The switch choices are 44 px.
+         for (const choice of await extras.getByRole("button").all()) {
+            const box = await choice.boundingBox();
+            if (!box) continue;
+            expect(box.height, `${await choice.textContent()} at least 44 px`).toBeGreaterThanOrEqual(44);
+         }
+         // The compare summary is a 44 px target.
+         const compare = page.locator("[data-flow-compare] summary").first();
+         const compareBox = await compare.boundingBox();
+         expect(compareBox, "compare summary measurable").not.toBeNull();
+         expect(compareBox!.height, "compare summary at least 44 px").toBeGreaterThanOrEqual(44);
+         // The answer summaries in What if… are 44 px targets.
+         await extras.getByRole("button", { name: "What if…" }).click();
+         for (const summary of await page.locator("[data-flow-whatif-answer] summary").all()) {
+            const box = await summary.boundingBox();
+            expect(box, "answer summary measurable").not.toBeNull();
+            expect(box!.height, `${await summary.textContent()} at least 44 px`).toBeGreaterThanOrEqual(44);
+         }
+         const overflowAfter = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+         expect(overflowAfter, "no sideways scroll in What if").toBeLessThanOrEqual(0);
+      });
+   }
+}
+
+test("the §6c extras hold under reduced motion", async ({ page }) => {
+   await page.emulateMedia({ reducedMotion: "reduce" });
+   await page.setViewportSize({ width: 1440, height: 900 });
+   await page.goto(route);
+   const extras = page.locator("[data-flow-extras]");
+   await expect(extras.getByRole("button", { name: "What if…" })).toBeVisible();
+   await extras.getByRole("button", { name: "What if…" }).click();
+   await expect(page.getByText(/posture|traffic class/i).first()).toBeVisible();
+   // The pulse never renders under reduced motion even mid-transport.
+   await extras.getByRole("button", { name: "How it works" }).click();
+   await expect(page.locator("[data-flow-pulse]").first()).toBeHidden();
+});
 });
