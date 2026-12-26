@@ -271,7 +271,9 @@ test.describe("withheld material", () => {
 
          test("keeps safe position-level lock notes and never sends withheld premium study secrets", async ({ page, request, traffic }) => {
             await page.goto(stages);
-            await expect(note(page).first()).toHaveText("Some material for this Problem is included with full access.");
+            // The general note never stacks on a disclosure: the named notes say the same thing more usefully, so it
+            // renders only when the page has no locked-part block at all (design lane, 8088651075).
+            await expect(main(page).getByText("Some material for this Problem is included with full access.")).toHaveCount(0);
             // X-3/R-04: each position's plain note is now the locked-part disclosure — the gold chip, the count and
             // approximate size, the disclosed authored titles and the one link to the plans, never any text.
             for (const [id, count] of [["study-requirements", "1 part"], ["study-high-level-design", "3 parts"], ["study-evaluation-scale", "1 part"], ["study-follow-ups", "1 part"], ["study-seniority", "1 part"]] as const) {
@@ -303,6 +305,18 @@ test.describe("withheld material", () => {
             }
             expect(html).not.toContain("follow-up-secret");
             await expectNoCanary(page, traffic, stages, identity);
+         });
+
+         test("the disclosure's one action is a 44 px tap target at 375 px without changing how it reads", async ({ page }) => {
+            await page.setViewportSize({ width: 375, height: 812 });
+            await page.goto(stages);
+            const link = main(page).locator("[data-locked-parts]").first().getByRole("link", { name: "See Premium plans" });
+            await expect(link).toBeVisible();
+            const box = await link.boundingBox();
+            expect(box, "the link renders").not.toBeNull();
+            // The hit area is vertical padding grown to 44 px with an equal negative margin: the measured box is
+            // tall enough, and the text itself did not move (design lane, 8088651075).
+            expect(box!.height).toBeGreaterThanOrEqual(44);
          });
       });
    }

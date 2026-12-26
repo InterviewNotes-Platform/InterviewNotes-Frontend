@@ -481,7 +481,10 @@ export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { ite
             </aside>
             <ReadingColumn className="lg:col-start-1 lg:row-start-2">
             <PracticeHandoff />
-            {item.sections_withheld ? (
+            {/* The plain note only carries the page when no locked-part block renders — otherwise it repeats what
+                the disclosure says better, directly above it (design lane, 8088651075); it stays for a backend that
+                predates the field, and unchanged on Problems without entries. */}
+            {item.sections_withheld && lockedParts.length === 0 ? (
                <p role="note" className="mt-8 mb-0 rounded-lg bg-surface p-4 text-supporting text-muted-foreground">
                   {WITHHELD_NOTE}
                </p>

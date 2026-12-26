@@ -45,7 +45,9 @@ export function LockedPartsNote({ entry, positionName = null }: { entry: Catalog
             </ol>
          ) : null}
          <p className="m-0 mt-3 text-supporting">
-            <Link href="/pricing" prefetch={false} className="font-medium text-foreground underline underline-offset-4">
+            {/* The block's one action is a 44 px tap target: vertical padding with an equal negative margin grows
+                the hit area without moving a pixel of how it reads (design lane, 8088651075). */}
+            <Link href="/pricing" prefetch={false} className="inline-block py-3 -my-3 font-medium text-foreground underline underline-offset-4">
                See Premium plans
             </Link>
          </p>

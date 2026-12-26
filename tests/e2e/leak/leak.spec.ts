@@ -228,8 +228,13 @@ for (const { name, baseURL } of [
                      for (const canary of ZERO_TOLERANCE_CANARIES) {
                         expect(found[canary], `${route} as ${identity}: ${canary}`).toEqual([]);
                      }
-                     // X-3: a withheld title may render — but every occurrence of every withheld title must sit inside a locked-part disclosure.
-                     const outsideDisclosure = await page.evaluate((titles) => {
+                     // X-3 placement, two checks that join (integrator, 8088544161):
+                     // — the title canaries, as substrings, on every route: the canary strings are unique, so a
+                     //   substring match cannot be a coincidence, and one embedded in a longer sentence or rendering
+                     //   on a page that is not the owning Problem is still found;
+                     // — every withheld title of the owning Problem, as whole text nodes exactly: ordinary titles
+                     //   are substrings of public chrome and prose, where only an exact node is a structural leak.
+                     const outsideDisclosure = await page.evaluate(({ canaries, titles }) => {
                         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
                         const bad: string[] = [];
                         let node: Node | null;
@@ -237,13 +242,17 @@ for (const { name, baseURL } of [
                            // Inlined RSC scripts serialize the disclosure too; placement is a visible-DOM invariant.
                            const parent = (node as Text).parentElement;
                            if (parent?.closest("script")) continue;
+                           if (parent?.closest("[data-locked-parts]")) continue;
+                           for (const canary of canaries) {
+                              if (node.nodeValue?.includes(canary)) bad.push(canary);
+                           }
                            for (const title of titles) {
-                              if (node.nodeValue?.trim() === title && !parent?.closest("[data-locked-parts]")) bad.push(title);
+                              if (node.nodeValue?.trim() === title) bad.push(title);
                            }
                         }
                         return [...new Set(bad)];
-                     }, P4_TITLES_BY_ROUTE.get(route) ?? []);
-                     expect(outsideDisclosure, `${route} as ${identity}: withheld title outside a locked-part disclosure`).toEqual([]);
+                     }, { canaries: TITLE_DISCLOSED_CANARIES, titles: P4_TITLES_BY_ROUTE.get(route) ?? [] });
+                     expect(outsideDisclosure, `${route} as ${identity}: withheld title or title canary outside a locked-part disclosure`).toEqual([]);
                   }
                });
             });
