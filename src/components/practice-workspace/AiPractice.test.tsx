@@ -97,11 +97,15 @@ describe("starting an AI-guided attempt", () => {
       await settle();
       await settle();
       // The click chain is several asynchronous reads deep; under suite parallelism two ticks are not
-      // always enough. Await the invariant itself rather than a fixed number of ticks — the assertion
-      // itself is unchanged.
-      await vi.waitFor(() => {
-         expect(store.calls("create_attempt")[0]?.body).toMatchObject({ mode: "ai" });
-      });
+      // always enough, and under full validation parallelism even one second is not always enough (the
+      // chain measured 1.25 s in the 48f93bf validation round). Await the invariant itself with a timeout
+      // sized for the loaded machine rather than a fixed number of ticks — the assertion itself is unchanged.
+      await vi.waitFor(
+         () => {
+            expect(store.calls("create_attempt")[0]?.body).toMatchObject({ mode: "ai" });
+         },
+         { timeout: 5000 },
+      );
       expect(push).toHaveBeenCalledWith(expect.stringMatching(/^\/practice\/attempts\//));
    });
 
