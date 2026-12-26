@@ -603,6 +603,51 @@ html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-stat
 html[data-reader-sidebar-override="closed"] [data-reader][data-reader-sidebar-state="auto"] { --reader-rail-width: 76px; }
 html[data-reader-sidebar-override="closed"] [data-reader][data-reader-sidebar-state="auto"] .reader-sidebar { display: none; }
 
+/* Flow diagram ink (RD-1 §6b items 2-3, owner amendment 2026-12-26): boxes and lines darken in light mode
+   only. Every value is a mix of the foreground, the mechanism the reader already uses — no new colours.
+   Lit parts keep the track mark/tint in both themes. */
+:root {
+  --flow-box-outline: color-mix(in srgb, var(--foreground) 46%, transparent);
+  --flow-box-outline-off: color-mix(in srgb, var(--foreground) 30%, transparent);
+  --flow-box-text-off: color-mix(in srgb, var(--foreground) 70%, transparent);
+  --flow-line: color-mix(in srgb, var(--foreground) 58%, transparent);
+  --flow-line-inactive: color-mix(in srgb, var(--foreground) 30%, transparent);
+  /* Drill state tags (RD-1 §6c item 2): down rides --destructive; these two are the spec's ambers and emeralds. */
+  --flow-tag-overloaded: #d97706;
+  --flow-tag-recovering: #059669;
+}
+.dark {
+  --flow-box-outline: color-mix(in srgb, var(--foreground) 30%, transparent);
+  --flow-box-outline-off: var(--border);
+  --flow-box-text-off: var(--muted-foreground);
+  --flow-line: color-mix(in srgb, var(--foreground) 42%, transparent);
+  --flow-line-inactive: color-mix(in srgb, var(--foreground) 16%, transparent);
+  --flow-tag-overloaded: #fbbf24;
+  --flow-tag-recovering: #34d399;
+}
+
+/* The flow diagram (RD-1 §6b): below 640 px of frame width the SVG is hidden and the ordered lit-parts
+   list shows instead; the pulse overlay is a slow dotted drift, off under reduced motion. Both are pure
+   CSS so they hold identically before and after hydration. */
+[data-flow-narrow] { display: none; }
+@container (max-width: 639.98px) {
+  [data-flow-wide] { display: none; }
+  [data-flow-narrow] { display: block; }
+}
+@keyframes flow-pulse-drift {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -23; }
+}
+[data-flow-pulse] { animation: flow-pulse-drift 1.6s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  [data-flow-pulse] { display: none; }
+}
+[data-flow-box]:focus-visible > path {
+  outline: none;
+  stroke-width: 3;
+  --flow-focus-stroke: var(--ring);
+}
+
 /* While the Track sidebar is open from 1024 to 1279 px the reading column is too narrow for the practice
    card rail beside it (design review, #243): the card then sits under the title exactly as it does below
    1024 px — the grid collapses to one flow and the rail loses its sticky scroll shell. Both the adopted
@@ -1005,6 +1050,13 @@ main[data-home] a.home-btn.bg-foreground,
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
+  /* Inside the diagram views scroller the outward ring clips against the scrollport — the container
+     hides overflow in both directions, so the 2 px offset loses the ring's outer half at 1440 and 390
+     alike. The inset ring draws inside the button's own box, which always lies inside the scroller
+     (design re-check of a7514bb). */
+  [data-flow-extras] [role="group"] button:focus-visible {
+    outline-offset: -2px;
+  }
 }
 
 /*
@@ -1032,6 +1084,9 @@ html:has([data-reveal]) {
       transition-delay: 0s !important;
       scroll-behavior: auto !important;
     }
+    /* The flow walkthrough's pulse is motion by definition (RD-1 §6b item 4): under reduced motion it is
+       removed, not slowed, so the active line reads as an ordinary solid line. */
+    [data-flow-pulse] { display: none !important; }
   }
 }
 
@@ -1118,4 +1173,121 @@ main {
     background: ButtonText;
     forced-color-adjust: none;
   }
+}
+
+/* The flow diagram's frame area (RD-1 §6b, design answer (a) of 8081359859): the reading cell is the
+   measuring container — 100cqi is exactly the area right of the Track sidebar — and the rail reserve
+   subtracts whatever sits beside the reading flow, so the frame never overlaps the practice card on a
+   Problem (20.5 rem from 1024 px) or the contents/tools column on a Lesson (21 rem from 1280 px, only
+   when that column exists and focus mode is off). The margin correction recentres the frame in the
+   remaining area. */
+[data-flow-root] {
+   --flow-reserve: 0px;
+   --flow-frame: min(1440px, calc(100cqi - 64px - var(--flow-reserve)));
+}
+@media (min-width: 1024px) {
+   [data-practice-grid] [data-flow-root] { --flow-reserve: 20.5rem; }
+}
+
+/* From 1024 to 1279 px with the sidebar open the practice card sits under the title (the rule below), so
+   nothing is beside the diagram and no reserve is owed — without this the frame shrinks to 360 px at 1024
+   while the space beside it lies empty. The conditions mirror the collapse rule exactly. */
+@media (min-width: 1024px) and (max-width: 1279.98px) {
+   [data-reader][data-reader-sidebar-state="open"] [data-practice-grid] [data-flow-root],
+   html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] [data-practice-grid] [data-flow-root] {
+      --flow-reserve: 0px;
+   }
+}
+/* No reserve for the contents column: the frame's measuring cell is the inner grid column, which already
+   excludes the contents column — subtracting 21 rem here counted the same space twice (Devin Review on
+   e7572ed). The arithmetic is decisive at 1440 with the sidebar open: the cell measures about 736 px, so
+   the double count pushed the frame to 336 px — below the narrow-list floor — on a desktop Lesson whose
+   drawing had 672 px of room. Problems are unaffected: the rail's 20.5 rem reserve above already covers
+   the only real overlap, on toc and tocless pages alike. */
+[data-flow-root] {
+   width: var(--flow-frame);
+   margin-left: 50%;
+   transform: translateX(-50%);
+}
+
+/* The practice card steps aside for a broad diagram (owner answer 8088605922, "Card steps aside"): while
+   the frame is on screen the card fades out over 150 ms and leaves the tree; it returns the moment the
+   frame leaves the viewport, while focus is inside it, or while full screen is open. The hidden state is
+   the default whenever a broad frame exists — a direct link that opens at the diagram never overlaps the
+   card before the observer runs — and JavaScript only ever reveals it. Where the card already sits under
+   the title (the collapse band) nothing hides. Without JavaScript the reserve is kept instead, so the
+   card and the diagram never overlap (integrator points 2 and 3 of 8088644959). */
+@media (min-width: 1024px) and (scripting: enabled) {
+   [data-practice-grid] [data-flow-root][data-flow-broad] {
+      --flow-frame: min(1440px, calc(100cqi - 64px));
+      /* The block is centred on the reading column, and that column is centred in the area minus the
+         reserve — so a full-area block would sit half the reserve too far left, under the sidebar.
+         The correction derives from the same variable, so it follows every layout the reserve does
+         (integrator P1: 10.25 rem where the reserve is 20.5 rem). Nowhere where the card sits under
+         the title — the collapse band and below 1024 carry no reserve, so the correction is zero
+         there by construction — and never on Lessons, which are outside the practice grid. */
+      margin-left: calc(50% + var(--flow-reserve) / 2);
+   }
+   [data-practice-grid] > [data-practice-rail] {
+      transition: opacity 150ms ease;
+   }
+   /* Two hiding channels, one look: before JavaScript the pre-paint script's <html> attribute hides the
+      card only where a broad frame exists (hash, reload and back/forward arrivals can open at the
+      diagram; a plain load keeps the card visible); after mount the observer effect drives
+      data-flow-card-hidden on the grid directly. Focus inside always wins. */
+   html[data-flow-prehide] [data-practice-grid]:has([data-flow-broad]):not([data-flow-card-visible]) > [data-practice-rail]:not(:focus-within),
+   [data-practice-grid][data-flow-card-hidden] > [data-practice-rail]:not(:focus-within) {
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 150ms ease, visibility 0s linear 150ms;
+   }
+}
+@media (min-width: 1024px) and (scripting: enabled) and (prefers-reduced-motion: reduce) {
+   [data-practice-grid] > [data-practice-rail],
+   html[data-flow-prehide] [data-practice-grid]:has([data-flow-broad]):not([data-flow-card-visible]) > [data-practice-rail]:not(:focus-within),
+   [data-practice-grid][data-flow-card-hidden] > [data-practice-rail]:not(:focus-within) {
+      transition: none;
+   }
+}
+/* The collapse band exception: from 1024 to 1279 px with the sidebar open the card already sits under the
+   title — nothing is beside the diagram, so nothing hides (case 3 of the design answer). The conditions
+   mirror the collapse rule exactly. */
+@media (min-width: 1024px) and (max-width: 1279.98px) and (scripting: enabled) {
+   [data-reader][data-reader-sidebar-state="open"] [data-practice-grid] > [data-practice-rail],
+   html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] [data-practice-grid] > [data-practice-rail] {
+      opacity: 1;
+      visibility: visible;
+   }
+}
+
+/* Full screen on a touch phone whose rotation was refused (design text 8088591667): the dialog's content
+   box takes the window's height as its width and the width as its height, rotated a quarter turn clockwise
+   around the centre — the drawing reads sideways while the phone stays upright. The rotation drops out in
+   real landscape, where the box is already wide, and nothing animates: the layout is a static state, not
+   a motion. */
+/* The full-screen dialog measures itself for the header wrap: below 480 px of dialog width the toolbar
+   would push Close outside the window (integrator P3 — measured x 331–397 at 320), so it wraps under
+   the title instead. The dialog is a portal under <body>, so it carries its own container. */
+[data-flow-dialog] { container-type: inline-size; }
+@container (max-width: 479.98px) {
+   [data-flow-dialog] > div:first-child {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0;
+   }
+   [data-flow-dialog] > div:first-child > div {
+      justify-content: flex-end;
+   }
+}
+
+@media (orientation: portrait) {
+   [data-flow-sideways] {
+      top: 50%;
+      left: 50%;
+      right: auto;
+      bottom: auto;
+      width: 100dvh;
+      height: 100dvw;
+      transform: translate(-50%, -50%) rotate(90deg);
+   }
 }

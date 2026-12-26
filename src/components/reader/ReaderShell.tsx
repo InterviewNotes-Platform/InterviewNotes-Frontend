@@ -330,7 +330,10 @@ function Shell({ access, surface, outline, tools, modeControl = true, columns = 
                      !focus.active && (hasTools ? "xl:grid-cols-[minmax(0,1fr)_17rem]" : headings && "xl:grid-cols-[minmax(0,1fr)_12.5rem]")
                   )}
                >
-                  <div className="min-w-0">{children}</div>
+                  {/* The flow diagram's frame measures this cell (100cqi): exactly the area right of the
+                      Track sidebar — and clear of the practice rail at xl while the card sits beside the
+                      reading flow — in pure CSS, correct in the first paint. */}
+                  <div className="min-w-0" style={{ containerType: "inline-size" }}>{children}</div>
                   {onThisPage ? (
                      <div className="hidden self-start py-12 xl:sticky xl:top-32 xl:block xl:max-h-[calc(100vh-8rem)] xl:overflow-y-auto">
                         {onThisPage}
