@@ -40,8 +40,7 @@ export default async function TracksPage() {
                <div className="mx-auto max-w-5xl">
                   <LearnSwitch current="tracks" />
                   <header className="mb-8 max-w-2xl md:mb-10">
-                     <p className="m-0 text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">Tracks</p>
-                     <h1 className="m-0 mt-2.5 text-title text-balance">Learn in order, one Track at a time.</h1>
+                     <h1 className="m-0 text-title text-balance">Learn in order, one Track at a time.</h1>
                      <p className="mt-3 mb-0 text-body text-pretty text-muted-foreground">
                         Choose a Track to open its modules, Lessons, and practice problems.
                      </p>

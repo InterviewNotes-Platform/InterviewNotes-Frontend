@@ -19,15 +19,17 @@ describe("LearnSwitch", () => {
       expect(knowledge.className).not.toContain("underline");
    });
 
-   it("marks Knowledge on the Knowledge page and carries its one sentence", () => {
+   it("marks Knowledge on the Knowledge page", () => {
       render(<LearnSwitch current="knowledge" />);
       expect(within(switchNav()).getByRole("link", { name: "Knowledge" })).toHaveAttribute("aria-current", "page");
       expect(within(switchNav()).getByRole("link", { name: "Tracks" })).not.toHaveAttribute("aria-current");
-      expect(screen.getByText("Short reference entries you can read in any order")).toBeInTheDocument();
    });
 
-   it("carries the Tracks sentence on the Tracks page", () => {
-      render(<LearnSwitch current="tracks" />);
-      expect(screen.getByText("Ordered paths of Lessons and Problems")).toBeInTheDocument();
+   it("carries no caption: both pages already carry a heading and a description there (design check 2026-12-27, final list)", () => {
+      for (const current of ["tracks", "knowledge"] as const) {
+         const { unmount, container } = render(<LearnSwitch current={current} />);
+         expect(container.querySelectorAll("p")).toHaveLength(0);
+         unmount();
+      }
    });
 });

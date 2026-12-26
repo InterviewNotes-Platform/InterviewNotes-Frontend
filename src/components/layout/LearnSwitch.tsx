@@ -4,7 +4,7 @@ import Link from "next/link";
  * The Tracks | Knowledge switch (spec §5.6, design check 2026-12-27): both pages start with it, so
  * each is one step away from the other and from the Learn entry. Two real links of at least 44 px, the
  * current one carrying `aria-current="page"`, weight 650 and the 2 px underline; one plain line under it —
- * the border — and the page's one sentence under that. Not sticky.
+ * the border — and no caption: both pages already carry a heading and a description there. Not sticky.
  */
 export function LearnSwitch({ current }: { current: "tracks" | "knowledge" }) {
    const item = (active: boolean) =>
@@ -23,7 +23,6 @@ export function LearnSwitch({ current }: { current: "tracks" | "knowledge" }) {
                Knowledge
             </Link>
          </nav>
-         <p className="mt-2 text-xs text-muted-foreground">{current === "tracks" ? "Ordered paths of Lessons and Problems" : "Short reference entries you can read in any order"}</p>
       </div>
    );
 }
