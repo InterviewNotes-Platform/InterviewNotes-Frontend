@@ -75,6 +75,9 @@ export interface FlowDiagramModel {
    decisions: FlowDecisionModel[];
    /** The revision-sheet core view (§6a): present when the scene's problem_statement focus exists. */
    core: { litNodes: string[]; activeEdges: string[] } | null;
+   /** Edges of the scene the orthogonal router could not place: they draw no line but still appear in
+       What moves. Surfaced for the audit table (integrator review, item 7). */
+   unroutedEdgeIds: string[];
    nodeCount: number;
    stepCount: number;
 }
@@ -193,19 +196,26 @@ export async function buildFlowDiagramModel(view: ArchitectureInteractionView): 
       neighboursOf.get(edge.source)!.add(edge.target);
       neighboursOf.get(edge.target)!.add(edge.source);
    }
+   // An edge the router could not place carries no line — but it is still part of the design, so it
+   // still appears in What moves (item 8): the text answer to "what moves here" never depends on
+   // whether a line could be drawn. The count of unrouted edges rides the model for the audit.
+   const sceneEdgesById = new Map(scene.edges.map((edge) => [edge.edge_id, edge]));
+   const unroutedEdgeIds = scene.edges.filter((edge) => !edgeModels.has(edge.edge_id)).map((edge) => edge.edge_id);
    const scenario = view.scenarios?.find((candidate) => candidate.kind === "normal_flow") ?? view.scenarios?.[0];
    const steps: FlowStepModel[] = (scenario?.steps ?? []).map((step) => {
       const active = step.active_edge_ids.filter((edgeId) => edgeModels.has(edgeId));
       const chips = placeChips(chipRequestsFor(active, edgeModels), layout.boxes);
-      // One row per distinct source → target pair, in step order (spec item 8).
+      // One row per distinct source → target pair, in step order, over every active edge in the scene —
+      // including any the router dropped.
       const seenPairs = new Set<string>();
       const whatMoves: FlowStepModel["whatMoves"] = [];
-      for (const edgeId of active) {
-         const model = edgeModels.get(edgeId)!;
-         const pair = `${model.source}→${model.target}`;
+      for (const edgeId of step.active_edge_ids) {
+         const sceneEdge = sceneEdgesById.get(edgeId);
+         if (!sceneEdge) continue;
+         const pair = `${sceneEdge.source}→${sceneEdge.target}`;
          if (seenPairs.has(pair)) continue;
          seenPairs.add(pair);
-         whatMoves.push({ source: model.source, target: model.target, label: model.label });
+         whatMoves.push({ source: sceneEdge.source, target: sceneEdge.target, label: sceneEdge.label ?? null });
       }
       return {
          stepId: step.step_id,
@@ -258,6 +268,7 @@ export async function buildFlowDiagramModel(view: ArchitectureInteractionView): 
       rows: layout.rows,
       boxes,
       edges: [...edgeModels.values()],
+      unroutedEdgeIds,
       steps,
       parts,
       decisions,

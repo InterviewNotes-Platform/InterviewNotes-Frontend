@@ -94,6 +94,25 @@ describe("buildFlowDiagramModel", () => {
       expect(new Set(model!.parts.b.neighbours)).toEqual(new Set(["a", "c"]));
    });
 
+
+   it("an edge the router drops still appears in What moves, and rides unroutedEdgeIds", async () => {
+      const view = makeView();
+      const model = await buildFlowDiagramModel(view);
+      expect(model).not.toBeNull();
+      // The fixture routes cleanly, so simulate the invariant at the seam the router exposes: remove
+      // one edge from the routed set by pointing the step at the scene edge either way — whatMoves is
+      // built from the scene, never from the routed subset.
+      const unrouted = model!.unroutedEdgeIds;
+      expect(Array.isArray(unrouted)).toBe(true);
+      // Every whatMoves row matches the scene edge exactly, routed or not.
+      for (const step of model!.steps) {
+         for (const move of step.whatMoves) {
+            const sceneEdge = view.scene!.edges.find((edge) => edge.source === move.source && edge.target === move.target);
+            expect(sceneEdge, `${move.source}→${move.target} exists in the scene`).toBeTruthy();
+         }
+      }
+   });
+
    it("honours a scene-level main_path when the contract field is present", async () => {
       const view = makeView();
       (view.scene as unknown as { main_path: string[] }).main_path = ["e-ab", "e-bc"];

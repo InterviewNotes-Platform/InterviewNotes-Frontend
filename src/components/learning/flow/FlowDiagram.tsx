@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useInteraction } from "@/components/learning/interactionContext";
 import type { FlowDiagramModel, FlowEdgeModel } from "@/lib/flow/model";
 import { chevronPath, cylinderPath, endDirection, orthogonalPath, pillPath, rectPath, splinePath, startDirection } from "@/lib/flow/shapes";
@@ -69,7 +70,7 @@ function headerFor(view: View, model: FlowDiagramModel): { kicker: string; title
       return {
          kicker: "Part",
          title: part?.name ?? "",
-         body: `${part?.responsibility ?? ""} It connects to ${connections} other parts, outlined in the diagram.`.trim(),
+         body: `${part?.responsibility ?? ""} It connects to ${connections === 0 ? "no" : connections} other ${connections === 1 ? "part" : "parts"}, outlined in the diagram.`.trim(),
       };
    }
    if (view.kind === "decision") {
@@ -114,7 +115,8 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
       if (!playing) return;
       const timer = setInterval(() => {
          setView((current) => {
-            const index = current.kind === "step" ? current.index : 0;
+            // −1 when the walker is not on a step: the first tick lands on step 1, never skips it.
+            const index = current.kind === "step" ? current.index : -1;
             if (index >= stepCount - 1) {
                setPlaying(false);
                return current;
@@ -124,6 +126,36 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
       }, 4500);
       return () => clearInterval(timer);
    }, [playing, stepCount]);
+
+   // Full screen lives in a portal directly under <body>: `position: fixed` inside the diagram block
+   // is worthless because the block carries a transform (centring), which makes it the containing
+   // block for fixed descendants — the dialog would sit relative to the diagram, not the window.
+   // The host element is created once per island instance (client-only; null during server rendering)
+   // and attached by an effect — never setState inside an effect.
+   const [portalHost] = useState<HTMLElement | null>(() => {
+      if (typeof document === "undefined") return null;
+      const host = document.createElement("div");
+      host.setAttribute("data-flow-fullscreen-portal", "");
+      return host;
+   });
+   useEffect(() => {
+      if (!portalHost) return;
+      document.body.appendChild(portalHost);
+      return () => {
+         portalHost.remove();
+      };
+   }, [portalHost]);
+
+   // While the dialog is open the page behind it is inert: every other top-level element is marked,
+   // so keyboard and pointer interaction reach only the dialog.
+   useEffect(() => {
+      if (!fullscreen || !portalHost) return;
+      const others = Array.from(document.body.children).filter((el) => el !== portalHost && el instanceof HTMLElement);
+      for (const el of others) el.setAttribute("inert", "");
+      return () => {
+         for (const el of others) el.removeAttribute("inert");
+      };
+   }, [fullscreen, portalHost]);
 
    // Focus starts on Close when the dialog opens; Escape closes it and returns focus to Full screen.
    // The effect must not fire on mount: an unconditional run would steal the reader's focus to the
@@ -142,22 +174,30 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, []);
 
+   // The step the learner was last on: leaving the walkthrough for a part, a decision or the whole
+   // design and closing that view returns here, never to step 1 (§6b item 4).
+   const lastStepIndex = useRef(0);
+   useEffect(() => {
+      if (view.kind === "step") lastStepIndex.current = view.index;
+   }, [view]);
+   const backToStep = () => ({ kind: "step", index: lastStepIndex.current }) as View;
+
    const selectPart = useCallback(
       (nodeId: string) => {
          setPlaying(false);
-         setView((current) => (current.kind === "part" && current.nodeId === nodeId ? { kind: "step", index: 0 } : { kind: "part", nodeId }));
+         setView((current) => (current.kind === "part" && current.nodeId === nodeId ? backToStep() : { kind: "part", nodeId }));
       },
       [],
    );
 
    const selectDecision = useCallback((decisionId: string) => {
       setPlaying(false);
-      setView((current) => (current.kind === "decision" && current.decisionId === decisionId ? { kind: "step", index: 0 } : { kind: "decision", decisionId }));
+      setView((current) => (current.kind === "decision" && current.decisionId === decisionId ? backToStep() : { kind: "decision", decisionId }));
    }, []);
 
    const toggleAll = useCallback(() => {
       setPlaying(false);
-      setView((current) => (current.kind === "all" ? { kind: "step", index: 0 } : { kind: "all" }));
+      setView((current) => (current.kind === "all" ? backToStep() : { kind: "all" }));
    }, []);
 
    // Arrow keys change step while focus is anywhere inside the diagram block.
@@ -166,6 +206,12 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
          const index = view.kind === "step" ? view.index : 0;
          event.preventDefault();
+         // From a part, a decision, the core or the whole design, either arrow starts the walkthrough
+         // at step 1 — there is nothing to step backwards or forwards from (§6a).
+         if (view.kind !== "step") {
+            goStep(0);
+            return;
+         }
          goStep(index + (event.key === "ArrowRight" ? 1 : -1));
       },
       [view, goStep],
@@ -329,15 +375,31 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
 
    // The ordered lit-parts list below 640 px of frame width (item 7): the container query in globals.css
    // swaps the SVG for this list with no JavaScript involved.
+   // The narrow list mirrors what the wide diagram shows in every view: the step's lit parts, every
+   // part for the whole design, the selected part with the parts it connects to, the decision's parts,
+   // or the revision sheet's — each with its own sentence, never a bare count of the wrong view.
+   const narrowEntries = (() => {
+      if (view.kind === "all") return { sentence: `All ${model.nodeCount} parts`, ids: Object.keys(model.parts) };
+      if (view.kind === "part") {
+         const part = model.parts[view.nodeId];
+         const connections = part?.neighbours.length ?? 0;
+         return {
+            sentence: `The selected part and the ${connections === 0 ? "no" : connections} ${connections === 1 ? "part" : "parts"} it connects to`,
+            ids: [view.nodeId, ...(part?.neighbours ?? [])],
+         };
+      }
+      if (view.kind === "decision") {
+         const count = litState.lit.size;
+         return { sentence: `The ${count} ${count === 1 ? "part" : "parts"} this decision touches`, ids: [...litState.lit] };
+      }
+      if (isCore) return { sentence: `${litState.lit.size} of ${model.nodeCount} parts on your revision sheet`, ids: [...litState.lit] };
+      return { sentence: `${litState.lit.size} of ${model.nodeCount} parts in this step`, ids: [...litState.lit] };
+   })();
    const litPartsList = (
       <div data-flow-narrow="">
-         <p className="text-body-sm text-muted-foreground">
-            {isCore
-               ? `${litState.lit.size} of ${model.nodeCount} parts on your revision sheet`
-               : `${litState.lit.size} of ${model.nodeCount} parts in this step`}
-         </p>
+         <p className="text-body-sm text-muted-foreground">{narrowEntries.sentence}</p>
          <ol className="mt-2 list-decimal space-y-1 pl-5">
-            {[...litState.lit].map((nodeId) => (
+            {narrowEntries.ids.map((nodeId) => (
                <li key={nodeId} className="text-body-sm font-medium" style={{ color: "var(--track-ink, var(--foreground))" }}>
                   {model.parts[nodeId]?.name ?? nodeId}
                </li>
@@ -358,7 +420,7 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
          {/* Header: kicker, title and body in a polite live region (item 4). */}
          <div aria-live="polite" className="mx-auto max-w-reading">
             <p className="text-label text-muted-foreground">{header.kicker}</p>
-            <h2 className="mt-1 text-heading font-semibold text-pretty">{header.title}</h2>
+            <h4 className="mt-1 text-heading font-semibold text-pretty">{header.title}</h4>
             <p className="mt-2 text-body text-muted-foreground">{header.body}</p>
          </div>
 
@@ -408,14 +470,30 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
             <button
                type="button"
                className="h-11 rounded-md px-3 text-body-sm font-medium hover:bg-muted aria-disabled:opacity-50"
-               aria-disabled={currentIndex >= stepCount - 1 || undefined}
+               aria-disabled={view.kind === "step" && currentIndex >= stepCount - 1 || undefined}
                onClick={() => {
-                  if (currentIndex < stepCount - 1) goStep(currentIndex + 1);
+                  if (view.kind !== "step") {
+                     // Next starts the walkthrough at step 1 from any other view (§6a).
+                     goStep(0);
+                  } else if (currentIndex < stepCount - 1) goStep(currentIndex + 1);
                }}
             >
                Next
             </button>
-            <button type="button" className="h-11 rounded-md px-3 text-body-sm font-medium hover:bg-muted" onClick={() => setPlaying((current) => !current)}>
+            <button
+               type="button"
+               className="h-11 rounded-md px-3 text-body-sm font-medium hover:bg-muted"
+               onClick={() => {
+                  if (playing) {
+                     setPlaying(false);
+                     return;
+                  }
+                  // From any non-step view the walkthrough starts at step 1; pressed on the last step it
+                  // starts over — never a 4.5 s wait that does nothing.
+                  if (view.kind !== "step" || view.index >= stepCount - 1) setView({ kind: "step", index: 0 });
+                  setPlaying(true);
+               }}
+            >
                {playing ? "Pause" : "Play"}
             </button>
             </>
@@ -485,7 +563,7 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
          {/* Key decisions (item 8): a list of buttons in two columns at 900 px and wider. */}
          {model.decisions.length > 0 ? (
             <div className="mt-6" data-flow-decisions="">
-               <h3 className="text-body-sm font-semibold">Key decisions</h3>
+               <h4 className="text-body-sm font-semibold">Key decisions</h4>
                <div className="mt-2 grid gap-2 min-[900px]:grid-cols-2">
                   {model.decisions.map((decision) => (
                      <button
@@ -503,7 +581,7 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
          ) : null}
 
          {/* Full screen (item 5): zoom from 50 % to 200 % in 25 % steps plus Fit; focus starts on Close. */}
-         {fullscreen ? (
+         {fullscreen && portalHost ? createPortal(
             <div
                role="dialog"
                aria-modal="true"
@@ -555,7 +633,8 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
                   </div>
                </div>
                <div className="flex-1 overflow-auto p-4">{diagramSvg(zoom, true)}</div>
-            </div>
+            </div>,
+            portalHost,
          ) : null}
       </div>
    );

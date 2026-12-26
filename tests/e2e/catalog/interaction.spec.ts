@@ -82,6 +82,58 @@ test.describe("flow diagram in the reader", () => {
    });
 });
 
+
+   test("the full-screen dialog equals the window and the page behind is inert", async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(route);
+      await page.getByRole("button", { name: "Full screen" }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      const box = await dialog.boundingBox();
+      expect(box, "dialog measurable").not.toBeNull();
+      // The dialog covers the window exactly — not offset by the diagram block's centring transform.
+      expect(Math.abs(box!.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(box!.y)).toBeLessThanOrEqual(1);
+      expect(Math.abs(box!.width - 1440)).toBeLessThanOrEqual(2);
+      expect(Math.abs(box!.height - 900)).toBeLessThanOrEqual(2);
+      // The page behind is inert: the walkthrough controls cannot be reached by keyboard or click.
+      const behindInert = await page.evaluate(() => {
+         const root = document.querySelector("[data-flow-root]");
+         let el: Element | null = root;
+         while (el && el !== document.body) {
+            if (el.hasAttribute("inert")) return true;
+            el = el.parentElement;
+         }
+         return false;
+      });
+      expect(behindInert, "the page behind the dialog is inert").toBe(true);
+      await page.getByRole("button", { name: "Close" }).click();
+      await expect(dialog).toHaveCount(0);
+   });
+
+   test("Next starts at step 1 from the all, part and decision views; closing returns to the step the learner was on", async ({ page }) => {
+      await page.goto(route);
+      // Go to step 2, open a part, close it — step 2 returns.
+      await page.getByRole("button", { name: "Next" }).click();
+      await expect(page.getByText("Step 2 of 2", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Beta admission" }).click();
+      await expect(page.getByText(/It connects to/)).toBeVisible();
+      await page.getByRole("button", { name: "Beta admission" }).click();
+      await expect(page.getByText("Step 2 of 2", { exact: true })).toBeVisible();
+      // From all parts, Next starts at step 1.
+      await page.getByRole("button", { name: "Show all parts" }).click();
+      await page.getByRole("button", { name: "Next" }).click();
+      await expect(page.getByText("Step 1 of 2", { exact: true })).toBeVisible();
+      // From a part view, Next starts at step 1.
+      await page.getByRole("button", { name: "Beta admission" }).click();
+      await page.getByRole("button", { name: "Next" }).click();
+      await expect(page.getByText("Step 1 of 2", { exact: true })).toBeVisible();
+      // From a decision view, Next starts at step 1.
+      await page.getByRole("button", { name: "Synthetic admission control" }).click();
+      await page.getByRole("button", { name: "Next" }).click();
+      await expect(page.getByText("Step 1 of 2", { exact: true })).toBeVisible();
+   });
+
 for (const colorScheme of ["light", "dark"] as const) {
    for (const width of [390, 768, 1440]) {
       test.describe(`visual evidence ${colorScheme} at ${width}px`, () => {
