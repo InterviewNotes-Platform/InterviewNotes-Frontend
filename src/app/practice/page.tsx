@@ -101,11 +101,11 @@ export default async function PracticePage({ searchParams }: PageProps) {
                   </p>
                   {prepEnabled() ? (
                      <p className="mt-4 mb-0 text-supporting text-pretty text-muted-foreground">
-                        Rehearsing in earnest? Your{" "}
+                        Preparing for a specific interview? Your{" "}
                         <Link href={PREPARE_HREF} prefetch={false} className={LINK}>
                            Prepare workspace
                         </Link>{" "}
-                        holds your answers, stories and practice data in one place.
+                        keeps your written answers and stories in one place.
                      </p>
                   ) : null}
                </header>
