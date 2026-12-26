@@ -612,6 +612,9 @@ html[data-reader-sidebar-override="closed"] [data-reader][data-reader-sidebar-st
   --flow-box-text-off: color-mix(in srgb, var(--foreground) 70%, transparent);
   --flow-line: color-mix(in srgb, var(--foreground) 58%, transparent);
   --flow-line-inactive: color-mix(in srgb, var(--foreground) 30%, transparent);
+  /* Drill state tags (RD-1 §6c item 2): down rides --destructive; these two are the spec's ambers and emeralds. */
+  --flow-tag-overloaded: #d97706;
+  --flow-tag-recovering: #059669;
 }
 .dark {
   --flow-box-outline: color-mix(in srgb, var(--foreground) 30%, transparent);
@@ -619,6 +622,8 @@ html[data-reader-sidebar-override="closed"] [data-reader][data-reader-sidebar-st
   --flow-box-text-off: var(--muted-foreground);
   --flow-line: color-mix(in srgb, var(--foreground) 42%, transparent);
   --flow-line-inactive: color-mix(in srgb, var(--foreground) 16%, transparent);
+  --flow-tag-overloaded: #fbbf24;
+  --flow-tag-recovering: #34d399;
 }
 
 /* The flow diagram (RD-1 §6b): below 640 px of frame width the SVG is hidden and the ordered lit-parts

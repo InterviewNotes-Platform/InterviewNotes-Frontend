@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { FlowDiagram } from "./FlowDiagram";
 import type { FlowDiagramModel } from "@/lib/flow/model";
@@ -48,6 +48,7 @@ function makeModel(): FlowDiagramModel {
             activeEdges: ["e-ab"],
             chips: [],
             whatMoves: [{ source: "a", target: "b", label: "sends requests" }],
+            stateTags: [],
          },
          {
             stepId: "st2",
@@ -57,6 +58,7 @@ function makeModel(): FlowDiagramModel {
             activeEdges: [],
             chips: [],
             whatMoves: [],
+            stateTags: [],
          },
       ],
       parts: {
@@ -64,8 +66,11 @@ function makeModel(): FlowDiagramModel {
          b: { nodeId: "b", name: "Service", responsibility: "Serves the API.", neighbours: ["a", "c"], touchingEdges: ["e-ab"], chips: [] },
          c: { nodeId: "c", name: "Store", responsibility: null, neighbours: ["b"], touchingEdges: [], chips: [] },
       },
-      decisions: [{ decisionId: "d1", title: "Why queues", summary: "A queue absorbs bursts.", litNodes: ["b"] }],
+      decisions: [{ decisionId: "d1", title: "Why queues", summary: "A queue absorbs bursts.", litNodes: ["b"], comparison: null }],
       core: null,
+      howItWorks: [],
+      breaks: [],
+      whatIf: null,
    };
 }
 
@@ -232,6 +237,138 @@ describe("FlowDiagram interaction", () => {
       const store = screen.getByRole("button", { name: "Store" });
       fireEvent.keyDown(store, { key: "Enter" });
       expect(screen.getByText(/It connects to 1 other part,/)).toBeInTheDocument();
+   });
+
+});
+
+describe("FlowDiagram — the §6c extras", () => {
+   function modelWithExtras(): ReturnType<typeof makeModel> {
+      const base = makeModel();
+      base.howItWorks = [
+         {
+            scenarioId: "s-normal",
+            title: "Normal flow",
+            kind: "normal_flow",
+            steps: base.steps,
+         },
+         {
+            scenarioId: "s-second",
+            title: "A second normal flow",
+            kind: "normal_flow",
+            steps: base.steps,
+         },
+      ];
+      base.breaks = [
+         {
+            scenarioId: "s-drill",
+            title: "The store is lost",
+            kind: "failure_drill",
+            steps: [
+               {
+                  stepId: "d1",
+                  title: "The store falls over",
+                  explanation: "It is gone.",
+                  litNodes: ["b", "c"],
+                  activeEdges: [],
+                  chips: [],
+                  whatMoves: [],
+                  stateTags: [
+                     { nodeId: "c", state: "unavailable", text: "down" },
+                     { nodeId: "b", state: "overloaded", text: "overloaded" },
+                  ],
+               },
+            ],
+         },
+      ];
+      base.whatIf = {
+         questions: [
+            {
+               parameterId: "p1",
+               parameterLabel: "Consistency",
+               stopId: "stop-strong",
+               question: "What if reads were strongly consistent?",
+               badgeNodeIds: ["b", "c"],
+               worse: [{ label: "Write latency", magnitude: "moderate" }],
+               better: [{ label: "Stale reads", magnitude: "large" }],
+               flatLabels: ["Read throughput"],
+               outcome: "Reads never stale.",
+            },
+         ],
+      };
+      return base;
+   }
+
+   it("renders the switch in the fixed order with How it works selected by default", () => {
+      render(<FlowDiagram model={modelWithExtras()} />);
+      const group = screen.getByRole("group", { name: "Diagram views" });
+      const labels = within(group).getAllByRole("button").map((button) => button.textContent);
+      expect(labels).toEqual(["How it works", "When something breaks", "What if…"]);
+      expect(within(group).getByRole("button", { name: "How it works" })).toHaveAttribute("aria-pressed", "true");
+   });
+
+   it("renders no switch when only How it works has content", () => {
+      const model = makeModel();
+      model.howItWorks = [{ scenarioId: "s", title: "Normal", kind: "normal_flow", steps: model.steps }];
+      render(<FlowDiagram model={model} />);
+      expect(screen.queryByRole("group", { name: "Diagram views" })).not.toBeInTheDocument();
+   });
+
+   it("the drill walkthrough rides the same steps and shows the state tags on its boxes", () => {
+      render(<FlowDiagram model={modelWithExtras()} />);
+      fireEvent.click(screen.getByRole("button", { name: "When something breaks" }));
+      expect(screen.getByText("The store falls over")).toBeInTheDocument();
+      expect(screen.getByText("down")).toBeInTheDocument();
+      expect(screen.getByText("overloaded")).toBeInTheDocument();
+      // The drill steps drive the transport: one step, so both walk buttons sit at their ends.
+      expect(screen.getByRole("button", { name: "Next" })).toHaveAttribute("aria-disabled", "true");
+   });
+
+   it("What if hides the step controls, keeps Show all parts, and shows the authored single-stop answer", () => {
+      render(<FlowDiagram model={modelWithExtras()} />);
+      fireEvent.click(screen.getByRole("button", { name: "What if…" }));
+      expect(screen.queryByRole("button", { name: "Next" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Play" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Show all parts" })).toBeInTheDocument();
+      expect(screen.getByText("Consistency")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "What if reads were strongly consistent?" })).toBeInTheDocument();
+      expect(screen.getByText(/Write latency \(moderate\)/)).toBeInTheDocument();
+      expect(screen.getByText(/Stale reads \(large\)/)).toBeInTheDocument();
+      expect(screen.getByText("No change for the other 1")).toBeInTheDocument();
+      expect(screen.getByText("The parts it touches are lit in the diagram.")).toBeInTheDocument();
+   });
+
+   it("How it works restores step 1 after What if", () => {
+      render(<FlowDiagram model={modelWithExtras()} />);
+      fireEvent.click(screen.getByRole("button", { name: "What if…" }));
+      fireEvent.click(screen.getByRole("button", { name: "How it works" }));
+      expect(screen.getByText("Step 1 of 2")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
+   });
+
+   it("the compare details sit under their decision, closed by default, with the five rows", () => {
+      const model = modelWithExtras();
+      model.decisions[0].comparison = {
+         chosen: "A queue absorbs bursts.",
+         alternative: "Direct calls.",
+         serves: "Spikes.",
+         costs: "A moving part.",
+         betterWhen: "Even load.",
+      };
+      render(<FlowDiagram model={model} />);
+      const summary = screen.getByText("Compare with the other option");
+      expect(summary.closest("details")).not.toHaveAttribute("open");
+      expect(screen.getByText("When the other option wins")).toBeInTheDocument();
+      expect(screen.getByText("Even load.")).toBeInTheDocument();
+   });
+   it("a withheld capability hides the choice completely — nothing of it enters the rendered page data", () => {
+      // The Free-reader shape (integrator 8078435537): the server computed no what-if model at all, so the
+      // island — server-rendered into the first paint — carries no trace of the choice in the document.
+      const model = modelWithExtras();
+      model.whatIf = null;
+      const { container } = render(<FlowDiagram model={model} />);
+      expect(screen.queryByRole("button", { name: "What if…" })).not.toBeInTheDocument();
+      expect(container.textContent).not.toContain("What if");
+      expect(container.querySelector("[data-flow-whatif-answer]")).toBeNull();
    });
 
 });

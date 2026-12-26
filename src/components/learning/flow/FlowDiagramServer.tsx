@@ -52,5 +52,5 @@ export async function FlowDiagramServer({ view, initialView, focusOnArrival }: {
       );
       return chrome(fallback);
    }
-   return chrome(<FlowDiagram model={model} initialView={initialView} focusOnArrival={focusOnArrival} />);
+   return chrome(<FlowDiagram model={model} initialView={initialView} focusOnArrival={focusOnArrival} storageId={view.interaction_id ?? view.title} />);
 }

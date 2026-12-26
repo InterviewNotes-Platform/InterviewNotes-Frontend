@@ -204,3 +204,156 @@ describe("buildFlowDiagramModel", () => {
       expect(model!.steps).toHaveLength(2);
    });
 });
+
+describe("buildFlowDiagramModel — the §6c extras", () => {
+   function viewWithDrill(): ArchitectureInteractionView {
+      return makeView({
+         scenarios: [
+            {
+               scenario_id: "s-normal",
+               kind: "normal_flow",
+               title: "Normal flow",
+               purpose: "flow",
+               steps: [
+                  {
+                     step_id: "n1",
+                     title: "Request arrives",
+                     explanation: "The client asks.",
+                     active_node_ids: ["a", "b"],
+                     active_edge_ids: ["e-ab"],
+                     focus_node_ids: ["a"],
+                  },
+               ],
+            },
+            {
+               scenario_id: "s-drill",
+               kind: "failure_drill",
+               title: "The store is lost",
+               purpose: "drill",
+               steps: [
+                  {
+                     step_id: "d1",
+                     title: "The store falls over",
+                     explanation: "It is gone.",
+                     active_node_ids: ["b", "c"],
+                     active_edge_ids: ["e-bc"],
+                     node_states: { c: "unavailable", b: "overloaded" },
+                     state_labels: { b: "saturated" },
+                     focus_node_ids: ["c"],
+                  },
+               ],
+            },
+         ],
+      });
+   }
+
+   it("splits scenarios into how-it-works and breaks in authored order, keeping the first normal flow as the default steps", async () => {
+      const model = await buildFlowDiagramModel(viewWithDrill());
+      expect(model!.howItWorks.map((scenario) => scenario.scenarioId)).toEqual(["s-normal"]);
+      expect(model!.breaks.map((scenario) => scenario.scenarioId)).toEqual(["s-drill"]);
+      expect(model!.breaks[0].kind).toBe("failure_drill");
+      expect(model!.steps[0].stepId).toBe("n1");
+   });
+
+   it("carries drill state tags with the authored label winning and the fixed vocabulary otherwise, normal excluded", async () => {
+      const model = await buildFlowDiagramModel(viewWithDrill());
+      const tags = model!.breaks[0].steps[0].stateTags;
+      expect(tags).toHaveLength(2);
+      expect(tags.find((tag) => tag.nodeId === "c")).toEqual({ nodeId: "c", state: "unavailable", text: "down" });
+      expect(tags.find((tag) => tag.nodeId === "b")).toEqual({ nodeId: "b", state: "overloaded", text: "saturated" });
+      // The how-it-works steps carry no tags.
+      expect(model!.steps[0].stateTags).toEqual([]);
+   });
+
+   function viewWithParameters(): ArchitectureInteractionView {
+      return makeView({
+         capabilities: {
+            static_diagram: true,
+            requirement_highlighting: false,
+            walkthrough: true,
+            what_if: true,
+            decision_pins: false,
+            component_inspector: true,
+            comparisons: false,
+            keep_in_view: false,
+            depth_notes: false,
+         },
+         parameters: [
+            {
+               parameter_id: "p-consistency",
+               label: "Consistency posture",
+               description: "How consistent reads are.",
+               default_stop_id: "stop-default",
+               badge_node_ids: ["b", "c"],
+               stops: [
+                  { stop_id: "stop-default", label: "Eventual" },
+                  { stop_id: "stop-strong", label: "Strong everywhere", question: "What if reads were strongly consistent?" } as never,
+               ],
+            },
+         ],
+         parameter_outcomes: [
+            {
+               combination: { "p-consistency": "stop-strong" },
+               outcome: "Reads never stale, writes pay latency.",
+               deltas: [
+                  { label: "Write latency", direction: "increases", magnitude: "moderate" },
+                  { label: "Stale reads", direction: "decreases", magnitude: "large" },
+                  { label: "Read throughput", direction: "stays_flat" },
+               ],
+            },
+         ] as never,
+      });
+   }
+
+   it("builds one question per non-default stop with the exact-combination row, direction deciding the groups", async () => {
+      const model = await buildFlowDiagramModel(viewWithParameters());
+      expect(model!.whatIf).not.toBeNull();
+      expect(model!.whatIf!.questions).toHaveLength(1);
+      const question = model!.whatIf!.questions[0];
+      expect(question.question).toBe("What if reads were strongly consistent?");
+      expect(question.parameterLabel).toBe("Consistency");
+      expect(question.badgeNodeIds).toEqual(["b", "c"]);
+      expect(question.worse).toEqual([{ label: "Write latency", magnitude: "moderate" }]);
+      expect(question.better).toEqual([{ label: "Stale reads", magnitude: "large" }]);
+      expect(question.flatLabels).toEqual(["Read throughput"]);
+      expect(question.outcome).toBe("Reads never stale, writes pay latency.");
+   });
+
+   it("falls back to the stop label when the contract question field is absent", async () => {
+      const view = viewWithParameters();
+      delete (view.parameters![0].stops[1] as { question?: string }).question;
+      const model = await buildFlowDiagramModel(view);
+      expect(model!.whatIf!.questions[0].question).toBe("Strong everywhere");
+   });
+
+   it("offers no question whose exact row is absent — nothing is ever computed", async () => {
+      const view = viewWithParameters();
+      view.parameter_outcomes = [];
+      const model = await buildFlowDiagramModel(view);
+      expect(model!.whatIf).toBeNull();
+   });
+
+   it("is null entirely when the capability is withheld — the choice never enters the page data", async () => {
+      const view = viewWithParameters();
+      view.capabilities = { ...view.capabilities, what_if: false };
+      const model = await buildFlowDiagramModel(view);
+      expect(model!.whatIf).toBeNull();
+   });
+
+   it("carries the comparison row on decisions that have one", async () => {
+      const view = makeView({
+         decisions: [{ decision_id: "d1", title: "Why queues", component_ids: ["b"], section_key: "hld" }],
+         comparisons: [
+            { comparison_id: "c1", decision_id: "d1", chosen: "A queue absorbs bursts.", alternative: "Direct calls.", serves: "Spikes.", costs: "A moving part.", better_when: "Even load." },
+         ],
+      });
+      const model = await buildFlowDiagramModel(view);
+      expect(model!.decisions[0].comparison).toEqual({
+         chosen: "A queue absorbs bursts.",
+         alternative: "Direct calls.",
+         serves: "Spikes.",
+         costs: "A moving part.",
+         betterWhen: "Even load.",
+      });
+   });
+});

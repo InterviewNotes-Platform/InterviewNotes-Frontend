@@ -396,7 +396,7 @@ test.describe("flow part and decision views", () => {
       await expect(decision).toHaveAttribute("aria-pressed", "true");
       await expect(page.getByText("Key decision", { exact: true })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Synthetic admission control" })).toBeVisible();
-      await expect(page.getByText("Admit only feasible synthetic work.")).toBeVisible();
+      await expect(page.getByRole("paragraph").filter({ hasText: "Admit only feasible synthetic work." })).toBeVisible();
    });
 
    test("show all parts toggles the all view with aria-pressed", async ({ page }) => {
@@ -434,8 +434,52 @@ for (const colorScheme of ["light", "dark"] as const) {
          await expect(page.getByRole("heading", { name: "Beta admission" })).toBeVisible();
          await page.screenshot({ path: testInfo.outputPath(`interaction-part-1440-${colorScheme}.png`) });
          await page.getByRole("button", { name: "Synthetic admission control" }).click();
-         await expect(page.getByText("Admit only feasible synthetic work.")).toBeVisible();
+         await expect(page.getByRole("paragraph").filter({ hasText: "Admit only feasible synthetic work." })).toBeVisible();
          await page.screenshot({ path: testInfo.outputPath(`interaction-decision-1440-${colorScheme}.png`) });
       });
    });
 }
+
+test.describe("the §6c extras in the reader", () => {
+   test("the switch renders in the fixed order and the drill rides the same transport with its state tags", async ({ page }) => {
+      await page.goto(route);
+      const group = page.getByRole("group", { name: "Diagram views" });
+      await expect(group.getByRole("button", { name: "How it works" })).toBeVisible();
+      await expect(group.getByRole("button", { name: "When something breaks" })).toBeVisible();
+      await expect(group.getByRole("button", { name: "What if…" })).toBeVisible();
+      await expect(group.getByRole("button", { name: "How it works" })).toHaveAttribute("aria-pressed", "true");
+      // The drill: same dots and transport, the down tag on the failed store.
+      await group.getByRole("button", { name: "When something breaks" }).click();
+      await expect(page.getByText("down").first()).toBeVisible();
+      await expect(page.getByRole("button", { name: "Next" })).toBeVisible();
+   });
+
+   test("What if hides the step controls and shows the authored single-stop answer", async ({ page }) => {
+      await page.goto(route);
+      await page.getByRole("group", { name: "Diagram views" }).getByRole("button", { name: "What if…" }).click();
+      await expect(page.getByRole("button", { name: "Next" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Play" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Show all parts" })).toBeVisible();
+      // One question per non-default stop: small and large, never the default normal.
+      await expect(page.getByRole("button", { name: "Small" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Large" })).toBeVisible();
+      expect(await page.getByRole("button", { name: "Normal", exact: true }).count()).toBe(0);
+      // The answer is the authored row, direction deciding the groups.
+      await expect(page.getByText(/Synthetic queue depth/).first()).toBeVisible();
+      // Choosing How it works again restores step 1 and the transport.
+      await page.getByRole("group", { name: "Diagram views" }).getByRole("button", { name: "How it works" }).click();
+      await expect(page.getByText("Step 1 of 2", { exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Next" })).toBeVisible();
+   });
+
+   test("the compare details sit closed under the key decision with the five rows", async ({ page }) => {
+      await page.goto(route);
+      const details = page.locator("[data-flow-compare]").first();
+      await expect(details).toBeVisible();
+      await expect(details).not.toHaveAttribute("open", "");
+      await expect(details.getByText("When the other option wins")).toBeHidden();
+      await details.locator("summary").first().click();
+      await expect(details).toHaveAttribute("open", "");
+      await expect(details.getByText("When the other option wins")).toBeVisible();
+   });
+});

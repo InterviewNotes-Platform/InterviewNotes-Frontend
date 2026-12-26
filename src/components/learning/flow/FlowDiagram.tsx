@@ -38,7 +38,7 @@ interface LitState {
    activeEdges: Set<string>;
 }
 
-function litStateFor(view: View, model: FlowDiagramModel): LitState {
+function litStateFor(view: View, model: FlowDiagramModel, steps: FlowDiagramModel["steps"] = model.steps): LitState {
    if (view.kind === "all") return { lit: new Set(), near: new Set(), activeEdges: new Set() };
    if (view.kind === "part") {
       const part = model.parts[view.nodeId];
@@ -52,11 +52,11 @@ function litStateFor(view: View, model: FlowDiagramModel): LitState {
    if (view.kind === "core") {
       return { lit: new Set(model.core?.litNodes ?? []), near: new Set(), activeEdges: new Set(model.core?.activeEdges ?? []) };
    }
-   const step = model.steps[view.index];
+   const step = steps[view.index];
    return { lit: new Set(step?.litNodes ?? []), near: new Set(), activeEdges: new Set(step?.activeEdges ?? []) };
 }
 
-function headerFor(view: View, model: FlowDiagramModel): { kicker: string; title: string; body: string } {
+function headerFor(view: View, model: FlowDiagramModel, steps: FlowDiagramModel["steps"] = model.steps, stepCount: number = model.stepCount): { kicker: string; title: string; body: string } {
    if (view.kind === "all") {
       return {
          kicker: "The whole design",
@@ -85,24 +85,84 @@ function headerFor(view: View, model: FlowDiagramModel): { kicker: string; title
          body: `The parts on your revision sheet are lit, with the lines between them. The other ${model.nodeCount - k} parts are faded. Show all parts turns the highlight off, and Next walks through the design one step at a time.`,
       };
    }
-   const step = model.steps[view.index];
-   return { kicker: `Step ${view.index + 1} of ${model.stepCount}`, title: step?.title ?? "", body: step?.explanation ?? "" };
+   const step = steps[view.index];
+   return { kicker: `Step ${view.index + 1} of ${stepCount}`, title: step?.title ?? "", body: step?.explanation ?? "" };
 }
 
-export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArrival = false }: { model: FlowDiagramModel; anchorId?: string; initialView?: "step" | "core"; focusOnArrival?: boolean }) {
+/** The drill tag colour for one state (§6c item 2): down is destructive, the middles are the spec's
+    amber and emerald, taking-traffic rides the track mark. */
+function tagColorFor(state: string): string {
+   if (state === "unavailable") return "var(--destructive)";
+   if (state === "overloaded") return "var(--flow-tag-overloaded)";
+   if (state === "recovering") return "var(--flow-tag-recovering)";
+   return "var(--track-mark, var(--muted-foreground))";
+}
+
+export function FlowDiagram({
+   model,
+   anchorId,
+   initialView = "step",
+   focusOnArrival = false,
+   storageId,
+}: {
+   model: FlowDiagramModel;
+   anchorId?: string;
+   initialView?: "step" | "core";
+   focusOnArrival?: boolean;
+   /** The interaction or owning-content identity the kept switch selection is per-Problem scoped to (§6c item 1). */
+   storageId?: string;
+}) {
    const [view, setView] = useState<View>(() =>
       initialView === "core" && model.core ? { kind: "core" } : model.stepCount > 0 ? { kind: "step", index: 0 } : { kind: "all" },
    );
    const [playing, setPlaying] = useState(false);
    const [fullscreen, setFullscreen] = useState(false);
    const [zoom, setZoom] = useState<number | "fit">(1);
+   // §6c: the extras switch. "how" is the default with the first normal-flow scenario; the selection is
+   // kept per Problem in session storage — tab-local UI state, never sent to a server (contract §1.9).
+   const [mode, setMode] = useState<"how" | "breaks" | "whatif">("how");
+   const [scenarioId, setScenarioId] = useState<string | null>(null);
+   const [questionIndex, setQuestionIndex] = useState(0);
    const svgId = useId();
    const rootRef = useRef<HTMLDivElement>(null);
    const frameScrollRef = useRef<HTMLDivElement>(null);
    const [moreRight, setMoreRight] = useState(false);
    const fullscreenButtonRef = useRef<HTMLButtonElement>(null);
    const closeButtonRef = useRef<HTMLButtonElement>(null);
-   const stepCount = model.stepCount;
+
+   const storageKey = `flow-extras:${storageId ?? anchorId ?? "figure"}`;
+   // Restore the kept selection once, after hydration — the server-rendered first paint is always the
+   // spec'd default (How it works, first normal-flow scenario, step 1).
+   const restored = useRef(false);
+   useEffect(() => {
+      if (restored.current) return;
+      restored.current = true;
+      try {
+         const kept = window.sessionStorage.getItem(storageKey);
+         if (!kept) return;
+         const parsed = JSON.parse(kept) as { mode?: "how" | "breaks" | "whatif"; scenarioId?: string | null; questionIndex?: number };
+         if (parsed.mode === "breaks" && model.breaks.length > 0) setMode("breaks");
+         else if (parsed.mode === "whatif" && model.whatIf) setMode("whatif");
+         if (parsed.scenarioId) setScenarioId(parsed.scenarioId);
+         if (typeof parsed.questionIndex === "number") setQuestionIndex(parsed.questionIndex);
+      } catch {
+         // A corrupt or unreadable store means the default, exactly as if nothing was kept.
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, []);
+   useEffect(() => {
+      try {
+         window.sessionStorage.setItem(storageKey, JSON.stringify({ mode, scenarioId, questionIndex }));
+      } catch {
+         // Storage can be unavailable; the selection then simply does not survive a reload.
+      }
+   }, [mode, scenarioId, questionIndex, storageKey]);
+
+   const scenarioPool = mode === "breaks" ? model.breaks : model.howItWorks;
+   const activeScenario = (scenarioId ? scenarioPool.find((candidate) => candidate.scenarioId === scenarioId) : undefined) ?? scenarioPool[0];
+   const activeSteps = activeScenario?.steps ?? model.steps;
+   const stepCount = activeSteps.length;
+   const question = mode === "whatif" ? (model.whatIf?.questions[Math.min(questionIndex, (model.whatIf?.questions.length ?? 1) - 1)] ?? null) : null;
 
    const goStep = useCallback(
       (index: number) => {
@@ -266,22 +326,40 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
       [view, goStep],
    );
 
-   const header = headerFor(view, model);
-   const baseLitState = litStateFor(view, model);
+   const baseHeader = headerFor(view, model, activeSteps, stepCount);
+   const baseLitState = litStateFor(view, model, activeSteps);
+   // The what-if view (§6c item 3): the parameter label is the small label (a trailing "posture" already
+   // removed server-side), the question is the title, the sub-line names the lighting only when the
+   // badges are non-empty, and the diagram lights exactly the badge nodes with no active edges.
+   const header =
+      mode === "whatif" && question
+         ? {
+              kicker: question.parameterLabel,
+              title: question.question,
+              body: question.badgeNodeIds.length > 0 ? "The parts it touches are lit in the diagram." : "",
+           }
+         : baseHeader;
    // Requirement highlighting (the requirement rows in the prose survive the card replacement): while a
    // requirement is highlighted its components take over the lit set and everything else fades, exactly the
    // overlay the lane canvas carried. Tab-local state only; null interaction context means no overlay.
    const interaction = useInteraction();
    const activeRequirement = interaction?.activeRequirement ?? null;
    const requirementRow = activeRequirement ? interaction?.view.requirement_map?.find((row) => row.requirement_id === activeRequirement) : undefined;
-   const litState: LitState = requirementRow
-      ? { lit: new Set(requirementRow.component_ids), near: new Set(), activeEdges: baseLitState.activeEdges }
-      : baseLitState;
+   const litState: LitState =
+      mode === "whatif" && question && view.kind !== "all"
+         ? { lit: new Set(question.badgeNodeIds), near: new Set(), activeEdges: new Set<string>() }
+         : requirementRow
+           ? { lit: new Set(requirementRow.component_ids), near: new Set(), activeEdges: baseLitState.activeEdges }
+           : baseLitState;
    const isCore = view.kind === "core";
    const showChips = view.kind === "step" || view.kind === "part";
-   const chips = view.kind === "step" ? (model.steps[view.index]?.chips ?? []) : view.kind === "part" ? (model.parts[view.nodeId]?.chips ?? []) : [];
-   const step = view.kind === "step" ? model.steps[view.index] : null;
+   const chips = mode === "whatif" ? [] : view.kind === "step" ? (activeSteps[view.index]?.chips ?? []) : view.kind === "part" ? (model.parts[view.nodeId]?.chips ?? []) : [];
+   const step = view.kind === "step" ? activeSteps[view.index] : null;
    const currentIndex = view.kind === "step" ? view.index : 0;
+   // Drill tags (§6c item 2): the current step's non-normal node states, shown only in the step view of
+   // a drill or recovery walkthrough.
+   const stateTags = view.kind === "step" ? (step?.stateTags ?? []) : [];
+   const tagByNode = new Map(stateTags.map((tag) => [tag.nodeId, tag]));
 
    // Item 7: scale = clamp(0.8, (frame width − 22) / (layout width + 24), 1), written as pure CSS —
    // the frame width is `min(1440px, 100vw − 64px)`, a viewport expression, so the first paint needs no measurement.
@@ -367,12 +445,49 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
                      <path
                         d={shapePath}
                         style={{
-                           fill: on ? "var(--track-tint, var(--surface))" : "var(--surface)",
-                           stroke: on || near ? "var(--track-mark, var(--muted-foreground))" : view.kind === "all" ? "var(--flow-box-outline)" : "var(--flow-box-outline-off)",
-                           strokeWidth: on ? 2 : near ? 1.5 : 1.25,
-                           strokeDasharray: box.kind === "actor" || box.kind === "outside" ? "5 4" : undefined,
+                           fill: tagByNode.get(box.nodeId)?.state === "unavailable" && on ? "color-mix(in srgb, var(--destructive) 12%, var(--surface))" : on ? "var(--track-tint, var(--surface))" : "var(--surface)",
+                           stroke:
+                              tagByNode.get(box.nodeId)?.state === "unavailable"
+                                 ? "var(--destructive)"
+                                 : on || near
+                                   ? "var(--track-mark, var(--muted-foreground))"
+                                   : view.kind === "all"
+                                     ? "var(--flow-box-outline)"
+                                     : "var(--flow-box-outline-off)",
+                           strokeWidth: tagByNode.get(box.nodeId)?.state === "unavailable" ? 2 : on ? 2 : near ? 1.5 : 1.25,
+                           strokeDasharray: tagByNode.get(box.nodeId)?.state === "unavailable" ? "5 4" : box.kind === "actor" || box.kind === "outside" ? "5 4" : undefined,
                         }}
                      />
+                     {tagByNode.has(box.nodeId) ? (
+                        <g aria-hidden="true">
+                           {(() => {
+                              const tag = tagByNode.get(box.nodeId)!;
+                              const tagWidth = Math.max(44, tag.text.length * 7 + 16);
+                              const cx = box.x + box.width / 2;
+                              const color = tagColorFor(tag.state);
+                              return (
+                                 <>
+                                    <rect
+                                       x={cx - tagWidth / 2}
+                                       y={box.y - 10}
+                                       width={tagWidth}
+                                       height={20}
+                                       rx={10}
+                                       style={{ fill: "var(--surface)", stroke: color, strokeWidth: 1.5 }}
+                                    />
+                                    <text
+                                       x={cx}
+                                       y={box.y + 4}
+                                       textAnchor="middle"
+                                       style={{ fontSize: 11.5, fontWeight: 700, fill: color, fontFamily: "inherit" }}
+                                    >
+                                       {tag.text}
+                                    </text>
+                                 </>
+                              );
+                           })()}
+                        </g>
+                     ) : null}
                      <text
                         x={box.x + box.width / 2}
                         y={
@@ -456,6 +571,7 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
             {narrowEntries.ids.map((nodeId) => (
                <li key={nodeId} className="text-body-sm font-medium" style={{ color: "var(--track-ink, var(--foreground))" }}>
                   {model.parts[nodeId]?.name ?? nodeId}
+                  {tagByNode.has(nodeId) ? <span style={{ color: tagColorFor(tagByNode.get(nodeId)!.state) }}> — {tagByNode.get(nodeId)!.text}</span> : null}
                </li>
             ))}
          </ol>
@@ -471,12 +587,130 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
          onKeyDown={onKeyDown}
          style={{ outline: "none" }}
       >
+         {/* The extras switch (§6c item 1): one connected segmented control above the step header, in the
+             fixed order, each choice present only when something is behind it. With one or zero choices
+             there is nothing to switch and the control does not render. */}
+         {(() => {
+            const choices: { key: "how" | "breaks" | "whatif"; label: string }[] = [];
+            if (model.howItWorks.length > 0) choices.push({ key: "how", label: "How it works" });
+            if (model.breaks.length > 0) choices.push({ key: "breaks", label: "When something breaks" });
+            if (model.whatIf) choices.push({ key: "whatif", label: "What if…" });
+            if (choices.length < 2) return null;
+            const items: { key: string; label: string; active: boolean; select: () => void }[] =
+               mode === "whatif"
+                  ? (model.whatIf?.questions ?? []).map((candidate, index) => ({
+                       key: `${candidate.parameterId}:${candidate.stopId}`,
+                       label: candidate.question,
+                       active: index === questionIndex,
+                       select: () => {
+                          setPlaying(false);
+                          setQuestionIndex(index);
+                       },
+                    }))
+                  : scenarioPool.map((candidate) => ({
+                       key: candidate.scenarioId,
+                       label: candidate.title,
+                       active: activeScenario?.scenarioId === candidate.scenarioId,
+                       select: () => {
+                          setPlaying(false);
+                          setScenarioId(candidate.scenarioId);
+                          setView({ kind: "step", index: 0 });
+                       },
+                    }));
+            return (
+               <div className="mx-auto mb-3 max-w-reading" data-flow-extras="">
+                  <div role="group" aria-label="Diagram views" className="inline-flex overflow-hidden rounded-md border border-border">
+                     {choices.map((choice) => (
+                        <button
+                           key={choice.key}
+                           type="button"
+                           aria-pressed={mode === choice.key}
+                           onClick={() => {
+                              setPlaying(false);
+                              setMode(choice.key);
+                              if (choice.key === "how" || choice.key === "breaks") setView({ kind: "step", index: 0 });
+                           }}
+                           className={`h-11 px-4 text-body-sm font-medium ${mode === choice.key ? "bg-accent shadow-sm" : "hover:bg-muted"}`}
+                        >
+                           {choice.label}
+                        </button>
+                     ))}
+                  </div>
+                  {items.length > 1 || mode === "whatif" ? (
+                     <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={mode === "whatif" ? "Questions" : "Scenarios"}>
+                        {items.map((item) => (
+                           <button
+                              key={item.key}
+                              type="button"
+                              aria-pressed={item.active}
+                              onClick={item.select}
+                              className={`min-h-11 rounded-md border border-border px-3 py-2 text-left text-body-sm font-medium ${item.active ? "bg-accent" : "hover:bg-muted"}`}
+                           >
+                              {item.label}
+                           </button>
+                        ))}
+                     </div>
+                  ) : null}
+               </div>
+            );
+         })()}
+
          {/* Header: kicker, title and body in a polite live region (item 4). */}
          <div aria-live="polite" className="mx-auto max-w-reading">
             <p className="text-label text-muted-foreground">{header.kicker}</p>
             <h4 className="mt-1 text-heading font-semibold text-pretty">{header.title}</h4>
             <p className="mt-2 text-body text-muted-foreground">{header.body}</p>
          </div>
+
+         {/* The what-if answer (§6c item 3), directly under the header with no reserved gap: the increases
+             deltas in the worse group and the decreases in the better one — direction decides, never the
+             words — then the two closed details. The arrows are decorative. */}
+         {mode === "whatif" && question ? (
+            <div className="mx-auto mt-3 max-w-reading" data-flow-whatif-answer="">
+               {question.worse.length > 0 ? (
+                  <div className="mt-1">
+                     <p className="text-label text-muted-foreground">Gets worse</p>
+                     <ul className="mt-1 space-y-1">
+                        {question.worse.map((delta, index) => (
+                           <li key={index} className="text-body-sm">
+                              <span aria-hidden="true" style={{ color: "var(--destructive)" }}>↑ </span>
+                              {delta.label}
+                              {delta.magnitude ? ` (${delta.magnitude})` : ""}
+                           </li>
+                        ))}
+                     </ul>
+                  </div>
+               ) : null}
+               {question.better.length > 0 ? (
+                  <div className="mt-2">
+                     <p className="text-label text-muted-foreground">Gets better</p>
+                     <ul className="mt-1 space-y-1">
+                        {question.better.map((delta, index) => (
+                           <li key={index} className="text-body-sm">
+                              <span aria-hidden="true" style={{ color: "var(--flow-tag-recovering)" }}>↓ </span>
+                              {delta.label}
+                              {delta.magnitude ? ` (${delta.magnitude})` : ""}
+                           </li>
+                        ))}
+                     </ul>
+                  </div>
+               ) : null}
+               {question.flatLabels.length > 0 ? (
+                  <details className="mt-2">
+                     <summary className="min-h-11 cursor-pointer text-body-sm font-medium">No change for the other {question.flatLabels.length}</summary>
+                     <ul className="mt-1 space-y-1">
+                        {question.flatLabels.map((label, index) => (
+                           <li key={index} className="text-body-sm text-muted-foreground">{label}</li>
+                        ))}
+                     </ul>
+                  </details>
+               ) : null}
+               <details className="mt-2" open={question.worse.length === 0 && question.better.length === 0 && question.flatLabels.length === 0 ? true : undefined}>
+                  <summary className="min-h-11 cursor-pointer text-body-sm font-medium">Read the full answer</summary>
+                  <p className="mt-1 text-body-sm text-muted-foreground">{question.outcome}</p>
+               </details>
+            </div>
+         ) : null}
 
          {/* When the minimum scale still does not fit, the frame scrolls sideways inside itself — the
              page never does — and the right-edge fade shows while more of the drawing sits to the right
@@ -493,10 +727,10 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
 
          {/* Controls (item 5): every control at least 44 px. */}
          <div className="mt-4 flex flex-wrap items-center justify-center gap-2" role="group" aria-label="Walkthrough controls">
-            {stepCount > 0 ? (
+            {stepCount > 0 && mode !== "whatif" ? (
             <>
             <div className="flex items-center gap-1" role="group" aria-label="Steps">
-               {model.steps.map((stepEntry, index) => (
+               {activeSteps.map((stepEntry, index) => (
                   <button
                      key={stepEntry.stepId}
                      type="button"
@@ -628,15 +862,33 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
                <h4 className="text-body-sm font-semibold">Key decisions</h4>
                <div className="mt-2 grid gap-2 min-[900px]:grid-cols-2">
                   {model.decisions.map((decision) => (
-                     <button
-                        key={decision.decisionId}
-                        type="button"
-                        aria-pressed={view.kind === "decision" && view.decisionId === decision.decisionId}
-                        onClick={() => selectDecision(decision.decisionId)}
-                        className="min-h-11 rounded-md border border-border px-3 py-2 text-left text-body-sm font-medium hover:bg-muted"
-                     >
-                        {decision.title}
-                     </button>
+                     <div key={decision.decisionId}>
+                        <button
+                           type="button"
+                           aria-pressed={view.kind === "decision" && view.decisionId === decision.decisionId}
+                           onClick={() => selectDecision(decision.decisionId)}
+                           className="min-h-11 w-full rounded-md border border-border px-3 py-2 text-left text-body-sm font-medium hover:bg-muted"
+                        >
+                           {decision.title}
+                        </button>
+                        {decision.comparison ? (
+                           <details className="mt-1" data-flow-compare="">
+                              <summary className="min-h-11 cursor-pointer text-body-sm font-medium">Compare with the other option</summary>
+                              <dl className="mt-2 grid gap-x-4 gap-y-2 text-body-sm min-[640px]:grid-cols-[max-content_1fr]">
+                                 <dt className="font-semibold">Chosen</dt>
+                                 <dd className="text-muted-foreground">{decision.comparison.chosen}</dd>
+                                 <dt className="font-semibold">The other option</dt>
+                                 <dd className="text-muted-foreground">{decision.comparison.alternative}</dd>
+                                 <dt className="font-semibold">What the choice gives</dt>
+                                 <dd className="text-muted-foreground">{decision.comparison.serves}</dd>
+                                 <dt className="font-semibold">What it costs</dt>
+                                 <dd className="text-muted-foreground">{decision.comparison.costs}</dd>
+                                 <dt className="font-semibold">When the other option wins</dt>
+                                 <dd className="text-muted-foreground">{decision.comparison.betterWhen}</dd>
+                              </dl>
+                           </details>
+                        ) : null}
+                     </div>
                   ))}
                </div>
             </div>
