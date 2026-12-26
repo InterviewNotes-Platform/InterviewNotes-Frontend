@@ -77,6 +77,19 @@ describe("the merged progress home (design ruling 8104874391)", () => {
       expect(screen.queryByText(/Your goals could not be read/)).toBeNull();
    });
 
+   it("the recently viewed second line is the item type from the id prefix — Problem, Lesson, Knowledge — and no line for anything else (design check 8106558494)", async () => {
+      const { recentKindLabel } = await import("./ProgressPreparation");
+      expect(recentKindLabel("problem.design-a-feed")).toBe("Problem");
+      expect(recentKindLabel("lesson.intro-to-caching")).toBe("Lesson");
+      expect(recentKindLabel("knowledge.backpressure")).toBe("Knowledge");
+      expect(recentKindLabel("mistake.123")).toBeNull();
+      expect(recentKindLabel("note.abc")).toBeNull();
+      // The rows render the word, never the raw wire kind.
+      render(<ProgressPreparation repository={fixturePreparationRepository()} />);
+      await waitFor(() => expect(screen.getByText("Recently viewed")).toBeTruthy());
+      expect(screen.queryByText(/catalog item/)).toBeNull();
+   });
+
    it("a failed read retries its own section", async () => {
       const repository = fixturePreparationRepository();
       let calls = 0;

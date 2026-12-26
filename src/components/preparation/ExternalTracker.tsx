@@ -50,7 +50,7 @@ function Shell({ children }: { children: React.ReactNode }) {
             <div className="mx-auto max-w-3xl">
                <header className="mb-8 md:mb-10">
                   <p className="m-0 text-supporting font-semibold tracking-[0.12em] text-muted-foreground uppercase">
-                     <Link href="/practice" prefetch={false} className="underline-offset-4 hover:underline">
+                     <Link href="/practice" prefetch={false} className="inline-flex min-h-11 items-center -my-3 underline-offset-4 hover:underline">
                         Practice
                      </Link>
                   </p>

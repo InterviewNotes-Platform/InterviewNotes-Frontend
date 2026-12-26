@@ -29,7 +29,8 @@ function ResourceTitle({ resource, title, className }: { resource: import("@/lib
    if (!href) return <p className={className}>{title}</p>;
    return (
       <p className={className}>
-         <Link href={href} prefetch={false} className="text-foreground underline-offset-4 hover:underline">
+         {/* The tap target is the link, not the text: 44 px tall, the negative margin keeping the visible spacing exactly as it was (design check 8106558494). */}
+         <Link href={href} prefetch={false} className="inline-flex min-h-11 items-center -my-3 text-foreground underline-offset-4 hover:underline">
             {title}
          </Link>
       </p>
@@ -374,6 +375,15 @@ function RecentSection({ repository }: { repository: PreparationRepository }) {
    );
 }
 
+/** The second line of a recently viewed row: the item type from the id prefix, or no line at all for
+    anything else — never the raw wire kind (design check 8106558494). */
+export function recentKindLabel(id: string): string | null {
+   if (id.startsWith("problem.")) return "Problem";
+   if (id.startsWith("lesson.")) return "Lesson";
+   if (id.startsWith("knowledge.")) return "Knowledge";
+   return null;
+}
+
 function RecentItems({ recent }: { recent: RecentResourceList }) {
    if (recent.items.length === 0) {
       return <p className="mt-4 text-body text-muted-foreground">Nothing viewed yet.</p>;
@@ -383,7 +393,7 @@ function RecentItems({ recent }: { recent: RecentResourceList }) {
          {recent.items.map((row, index) => (
             <li key={index} className="rounded-2xl border border-border/60 bg-background p-5">
                <ResourceTitle resource={row.resource} title={row.display_label ?? referenceLabel(row.resource.id)} className="m-0 text-body font-medium text-foreground" />
-               <p className="m-0 mt-1.5 text-supporting text-muted-foreground">{row.resource.kind.replace(/_/g, " ")}</p>
+               {recentKindLabel(row.resource.id) ? <p className="m-0 mt-1.5 text-supporting text-muted-foreground">{recentKindLabel(row.resource.id)}</p> : null}
             </li>
          ))}
       </ul>
