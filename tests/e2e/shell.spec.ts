@@ -5,8 +5,8 @@ import { BILLING_API_ORIGIN, canonical, expect, FAKE_API_ORIGIN, FAKE_AUTH_ORIGI
 // P2-T2 application shell: structure, active area, skip link, account states, mobile menu and legacy reachability.
 const [freeChapter] = legacyCourse.chapters;
 const LESSON = canonical("lesson.catalog-e2e-free");
-const NAMES = ["Tracks", "Practice", "Knowledge", "Pricing", "FAQ"];
-const HREFS = ["/tracks", "/practice", "/knowledge", "/pricing", "/#faq"];
+const NAMES = ["Home", "Learn", "Practice", "Progress"];
+const HREFS = ["/", "/tracks", "/practice", "/progress"];
 
 const banner = (page: Page) => page.getByRole("banner");
 
@@ -83,7 +83,7 @@ const focusedName = (page: Page) =>
    });
 
 test.describe("desktop shell", () => {
-   test("shows the logo, Tracks / Practice / Knowledge / Pricing / FAQ, Premium, Sign in and the theme control", async ({ page }) => {
+   test("shows the logo, Home / Learn / Practice / Progress, Premium, Sign in and the theme control", async ({ page }) => {
       await page.goto("/login");
       await expect(banner(page).getByRole("link", { name: "InterviewNotes" })).toHaveAttribute("href", "/");
 
@@ -97,13 +97,13 @@ test.describe("desktop shell", () => {
       await expect(banner(page).getByRole("button", { name: "Menu", exact: true })).toBeHidden();
    });
 
-   test("Tracks opens the /tracks page from another page, the same place as the Browse Tracks actions", async ({ page }) => {
+   test("Learn opens the Tracks page from another page, and Knowledge stays one step away through the switch", async ({ page }) => {
       await page.goto("/login");
-      await primary(page).getByRole("link", { name: "Tracks" }).click();
+      await primary(page).getByRole("link", { name: "Learn" }).click();
       await expect(page).toHaveURL("/tracks");
-      await page.goto("/");
-      await page.getByRole("main").getByRole("link", { name: "Browse Tracks" }).first().click();
-      await expect(page).toHaveURL("/tracks");
+      // The design check of 2026-12-27: Learn opens /tracks directly; the Tracks | Knowledge switch tops both pages.
+      await page.getByRole("main").getByRole("navigation", { name: "Learn" }).getByRole("link", { name: "Knowledge" }).click();
+      await expect(page).toHaveURL("/knowledge");
    });
 
    test("has no Subscribe, Upgrade or Sign up affordance in the header", async ({ page }) => {
@@ -124,11 +124,12 @@ test.describe("desktop shell", () => {
 
 test.describe("active area", () => {
    const routes: [string, string | null][] = [
-      [`/tracks/${track("catalog-e2e-home").slug}`, "Tracks"],
-      [LESSON, "Tracks"],
-      [canonical("problem.catalog-e2e-related"), "Tracks"],
-      [canonical("knowledge.catalog-e2e-sections"), "Knowledge"],
+      [`/tracks/${track("catalog-e2e-home").slug}`, "Learn"],
+      [LESSON, "Learn"],
+      [canonical("problem.catalog-e2e-related"), "Learn"],
+      [canonical("knowledge.catalog-e2e-sections"), "Learn"],
       ["/practice", "Practice"],
+      ["/progress", "Progress"],
       ["/login", null],
    ];
 
@@ -162,7 +163,7 @@ test.describe("keyboard", () => {
       await expect(banner(page).getByRole("link", { name: "Sign in" })).toBeVisible();
 
       const order: (string | undefined)[] = [];
-      for (let stop = 0; stop < 11; stop++) {
+      for (let stop = 0; stop < 10; stop++) {
          await page.keyboard.press("Tab");
          order.push(await focusedName(page));
       }
@@ -292,8 +293,9 @@ test.describe("retired /learn", () => {
       await expect(primary(page).getByRole("link")).toHaveText(NAMES);
    });
 
-   // P8-T30 (P8 spec §5): /tracks is a page, and /learn/* redirects to it.
-   test("/learn and a legacy chapter end on the /tracks page, which is a page of its own", async ({ page }) => {
+   // The design check of 2026-12-27 restored the retirement: /learn itself redirects to /tracks, exactly as
+   // on dev, and the legacy chapter deep links keep their conservation redirect with it.
+   test("/learn and a legacy chapter end on /tracks, and /tracks is a page of its own", async ({ page }) => {
       for (const route of ["/learn", `/learn/${legacyCourse.slug}/${freeChapter.slug}`, "/tracks"]) {
          await page.goto(route);
          await expect(page, route).toHaveURL("/tracks");
@@ -301,12 +303,12 @@ test.describe("retired /learn", () => {
       }
    });
 
-   test("the footer's Tracks link opens the /tracks page, and no footer link enters /learn", async ({ page }) => {
+   test("the footer carries the four destinations and Pricing and FAQ, and its Learn link opens /tracks", async ({ page }) => {
       await page.goto("/");
       const footer = page.locator("footer");
       const hrefs = await footer.getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href")));
-      expect(hrefs.filter((href) => href?.startsWith("/learn"))).toEqual([]);
-      await footer.getByRole("link", { name: "Tracks" }).click();
+      for (const href of ["/", "/tracks", "/practice", "/progress", "/pricing", "/#faq"]) expect(hrefs).toContain(href);
+      await footer.getByRole("link", { name: "Learn" }).click();
       await expect(page).toHaveURL("/tracks");
    });
 });
@@ -314,10 +316,10 @@ test.describe("retired /learn", () => {
 test.describe("mobile menu at 390px", () => {
    test.use({ viewport: { width: 390, height: 844 } });
 
-   test("Tracks opens the same page as the desktop navigation", async ({ page }) => {
+   test("Learn opens the same page as the desktop navigation", async ({ page }) => {
       await page.goto("/login");
       await page.getByRole("button", { name: "Menu", exact: true }).click();
-      await page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Tracks" }).click();
+      await page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Learn" }).click();
       await expect(page).toHaveURL("/tracks");
    });
 
@@ -338,9 +340,9 @@ test.describe("mobile menu at 390px", () => {
 
       await trigger.click();
       const menu = page.getByRole("dialog", { name: "Menu" });
-      await expect(menu.getByRole("link", { name: "Tracks" })).toBeFocused();
+      await expect(menu.getByRole("link", { name: "Home" })).toBeFocused();
       await expect(menu.getByRole("navigation", { name: "Primary" }).getByRole("link")).toHaveText(NAMES);
-      await expect(menu.getByRole("link", { name: "Tracks" })).toHaveAttribute("aria-current", "page");
+      await expect(menu.getByRole("link", { name: "Learn" })).toHaveAttribute("aria-current", "page");
       await expect(menu.getByRole("link", { name: "Premium" })).toHaveAttribute("href", "/pricing");
       await expect(menu.getByRole("link", { name: "Sign in" })).toBeVisible();
       await expect(menu.getByRole("button", { name: "Toggle theme" })).toBeVisible();

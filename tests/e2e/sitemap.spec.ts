@@ -23,6 +23,8 @@ test("sitemap lists the public catalog without private workspaces or duplicate U
    expect(xml).not.toContain("/prepare");
    expect(xml).not.toContain("/account");
    expect(xml).not.toContain("/demo");
+   // /progress is private owner state: §5.6 keeps it out of the sitemap although it is a real page.
+   expect(urls).not.toContain("https://interviewnotes.io/progress");
 });
 
 test("robots.txt names the sitemap, and public pages carry a canonical while private ones are noindex", async ({ request }) => {

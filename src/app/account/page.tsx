@@ -29,7 +29,7 @@ export default function AccountPage() {
             </ReadingColumn>
          </PageContainer>
          <Footer />
-         <BottomTabBar current="account" />
+         <BottomTabBar />
       </>
    );
 }

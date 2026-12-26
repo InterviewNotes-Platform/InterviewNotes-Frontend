@@ -14,6 +14,7 @@ vi.mock("next/navigation", () => ({
    notFound: () => {
       throw new Error("NEXT_NOT_FOUND");
    },
+   usePathname: () => "/tracks",
 }));
 vi.mock("next/link", async () => {
    const { createElement } = await import("react");
@@ -73,7 +74,8 @@ describe("/knowledge populated", () => {
 
    it("keeps the heading outline whole: h1, one h2, then h3 only", async () => {
       await view();
-      expect([...document.querySelectorAll("h1,h2,h3")].map((h) => h.tagName)).toEqual(["H1", "H2", "H3", ...TOPICS.map(() => "H3")]);
+      // The outline is the main content's: the footer the page now carries (§5.6) has its own chrome headings.
+      expect([...screen.getByRole("main").querySelectorAll("h1,h2,h3")].map((h) => h.tagName)).toEqual(["H1", "H2", "H3", ...TOPICS.map(() => "H3")]);
    });
 
    it("offers the four editorial entry points, in order, as links to their group", async () => {
@@ -367,7 +369,12 @@ describe("/knowledge in a preview deployment", () => {
       await view({ group: "patterns" });
       expect(screen.getByRole("complementary", { name: "Preview" })).toBeInTheDocument();
       expect(await explorerModule.generateMetadata({ searchParams: Promise.resolve({}) })).toMatchObject({ robots: { index: false, follow: false } });
-      for (const link of screen.getByRole("main").querySelectorAll("a")) expect(link.getAttribute("href")).toMatch(/^\/knowledge/);
+      // Every explorer link stays in /knowledge on this deployment; the one exception is the design
+      // check's Tracks | Knowledge switch (2026-12-27), whose two links top the page by decision.
+      const links = [...screen.getByRole("main").querySelectorAll("a")];
+      for (const link of links) expect(link.getAttribute("href")).toMatch(/^\//);
+      const switchLinks = [...screen.getByRole("navigation", { name: "Learn" }).querySelectorAll("a")];
+      for (const link of links.filter((l) => !switchLinks.includes(l))) expect(link.getAttribute("href")).toMatch(/^\/knowledge/);
    });
 });
 

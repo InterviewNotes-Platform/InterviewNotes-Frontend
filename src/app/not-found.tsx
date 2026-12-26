@@ -54,7 +54,7 @@ export default function NotFound() {
             </ReadingColumn>
          </PageContainer>
          <Footer />
-         <BottomTabBar current={null} />
+         <BottomTabBar />
       </>
    );
 }

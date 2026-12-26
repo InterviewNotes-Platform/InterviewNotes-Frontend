@@ -15,6 +15,7 @@ vi.mock("next/navigation", () => ({
    notFound: () => {
       throw new Error("NEXT_NOT_FOUND");
    },
+   usePathname: () => "/tracks",
 }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 vi.mock("@/components/mdx/Mermaid", () => ({ Mermaid: () => null }));
@@ -254,8 +255,11 @@ describe("catalog route security boundary", () => {
    });
 });
 
-describe("retired /learn; /tracks is a page (P8-NAV-01)", () => {
-   it("serves no page or route handler under /learn, and exactly the Track, module and curriculum-map pages", () => {
+describe("the retired /learn routes (P8-NAV-01, restored by the design check of 2026-12-27)", () => {
+   it("serves exactly the Track, module and curriculum-map pages — no /learn page or legacy chapter route returns", () => {
+      // The design check of 2026-12-27 removed the one-day /learn landing and restored its redirect to
+      // /tracks: nothing under /learn serves at all. The pin lists everything served, so a resurrected
+      // landing or chapter page fails it either way.
       const served = [...files(join(APP, "learn")), ...files(join(APP, "tracks"))]
          .map((f) => relative(APP, f))
          .filter((f) => /(^|\/)(page|route)\.tsx?$/.test(f));

@@ -75,8 +75,10 @@ describe("preview credential boundary", () => {
       expect(client).toMatch(/fetch\(`\$\{base\}\$\{path\}`/);
    });
 
-   it("keeps /learn and the rest of the site free of preview behavior", () => {
-      for (const path of sources.filter((p) => /src\/(app\/learn|lib\/(content|courses)|components\/layout|proxy)/.test(p))) {
+   it("keeps the retired /learn course subtree and the rest of the site free of preview behavior", () => {
+      // Since §5.6 the /learn root is a public landing page and carries the same preview contract as
+      // every public page; what stays free of preview behavior is the retired course subtree beneath it.
+      for (const path of sources.filter((p) => /src\/(app\/learn\/\[course\]|lib\/(content|courses)|components\/layout|proxy)/.test(p))) {
          expect(read(path), path).not.toMatch(/preview|PreviewMarker/i);
       }
    });
