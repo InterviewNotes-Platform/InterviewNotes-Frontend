@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Footer } from "@/components/layout/Footer";
 import { PageContainer } from "@/components/layout/PageContainer";
+import { PreviewMarker, withPreviewRobots } from "@/app/_catalog/PreviewMarker";
 import { publicPageMetadata } from "@/lib/seo";
 
 /**
@@ -9,15 +10,18 @@ import { publicPageMetadata } from "@/lib/seo";
  * Knowledge, each one step away. Both keep their own pages and URLs; nothing moves. The design lane
  * confirms this page's presentation on specs#479 before the look merges — this is the honest structure.
  */
-export const metadata: Metadata = publicPageMetadata({
-   title: "Learn | InterviewNotes",
-   description: "Tracks and Knowledge: the ordered curricula and the reusable concept explanations behind ML engineering interviews.",
-   path: "/learn",
-});
+export const metadata: Metadata = withPreviewRobots(
+   publicPageMetadata({
+      title: "Learn | InterviewNotes",
+      description: "Tracks and Knowledge: the ordered curricula and the reusable concept explanations behind ML engineering interviews.",
+      path: "/learn",
+   })
+);
 
 export default function LearnPage() {
    return (
       <>
+         <PreviewMarker />
          <PageContainer as="main" className="py-10 md:py-14">
             <div className="mx-auto max-w-reading">
                <h1 className="text-2xl font-bold tracking-tight text-foreground md:text-3xl">Learn</h1>
