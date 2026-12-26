@@ -145,7 +145,7 @@ export function FlowDiagram({
          if (parsed.mode === "breaks" && model.breaks.length > 0) setMode("breaks");
          else if (parsed.mode === "whatif" && model.whatIf) setMode("whatif");
          if (parsed.scenarioId) setScenarioId(parsed.scenarioId);
-         if (typeof parsed.questionIndex === "number") setQuestionIndex(parsed.questionIndex);
+         if (typeof parsed.questionIndex === "number") setQuestionIndex(Math.max(0, Math.min((model.whatIf?.questions.length ?? 1) - 1, parsed.questionIndex)));
       } catch {
          // A corrupt or unreadable store means the default, exactly as if nothing was kept.
       }
@@ -346,12 +346,13 @@ export function FlowDiagram({
    const interaction = useInteraction();
    const activeRequirement = interaction?.activeRequirement ?? null;
    const requirementRow = activeRequirement ? interaction?.view.requirement_map?.find((row) => row.requirement_id === activeRequirement) : undefined;
-   const litState: LitState =
-      mode === "whatif" && question && view.kind === "step"
-         ? { lit: new Set(question.badgeNodeIds), near: new Set(), activeEdges: new Set<string>() }
-         : requirementRow
-           ? { lit: new Set(requirementRow.component_ids), near: new Set(), activeEdges: baseLitState.activeEdges }
-           : baseLitState;
+   // A requirement the reader selects in the prose wins in every mode, What if included — it is the
+   // learner's own explicit act, never overridden by a view (integrator, 8084557640).
+   const litState: LitState = requirementRow
+      ? { lit: new Set(requirementRow.component_ids), near: new Set(), activeEdges: baseLitState.activeEdges }
+      : mode === "whatif" && question && view.kind === "step"
+        ? { lit: new Set(question.badgeNodeIds), near: new Set(), activeEdges: new Set<string>() }
+        : baseLitState;
    const isCore = view.kind === "core";
    const showChips = view.kind === "step" || view.kind === "part";
    const chips = view.kind === "part" ? (model.parts[view.nodeId]?.chips ?? []) : view.kind === "step" && mode !== "whatif" ? (activeSteps[view.index]?.chips ?? []) : [];
@@ -665,7 +666,7 @@ export function FlowDiagram({
          <div aria-live="polite" className="mx-auto max-w-reading">
             <p className="text-label text-muted-foreground">{header.kicker}</p>
             <h4 className="mt-1 text-heading font-semibold text-pretty">{header.title}</h4>
-            {mode === "whatif" && question?.description ? (
+            {mode === "whatif" && question && view.kind === "step" && question.description ? (
                <p className="mt-1 text-supporting text-muted-foreground" data-flow-whatif-description="">{question.description}</p>
             ) : null}
             <p className="mt-2 text-body text-muted-foreground">{header.body}</p>
@@ -674,7 +675,7 @@ export function FlowDiagram({
          {/* The what-if answer (§6c item 3), directly under the header with no reserved gap: the increases
              deltas in the worse group and the decreases in the better one — direction decides, never the
              words — then the two closed details. The arrows are decorative. */}
-         {mode === "whatif" && question ? (
+         {mode === "whatif" && question && view.kind === "step" ? (
             <div className="mx-auto mt-3 max-w-reading" data-flow-whatif-answer="">
                {question.worse.length > 0 ? (
                   <div className="mt-1">

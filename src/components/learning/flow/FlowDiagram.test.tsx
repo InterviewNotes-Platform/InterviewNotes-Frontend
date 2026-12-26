@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { InteractionContext } from "@/components/learning/interactionContext";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // jsdom keeps sessionStorage across tests in one file, and the diagram restores its mode and scenario
@@ -419,6 +420,64 @@ describe("FlowDiagram — the §6c extras", () => {
       render(<FlowDiagram model={model} />);
       fireEvent.click(screen.getByRole("button", { name: "When something breaks" }));
       expect(screen.getByRole("button", { name: "The store is lost" })).toBeInTheDocument();
+   });
+
+   it("the description and the answer show only while the question itself is shown — part, decision and all cases", () => {
+      render(<FlowDiagram model={modelWithExtras()} />);
+      fireEvent.click(screen.getByRole("button", { name: "What if…" }));
+      expect(screen.getByText(/Write latency \(moderate\)/)).toBeInTheDocument();
+      // Part case.
+      fireEvent.click(screen.getAllByRole("button", { name: "Service" })[0]!);
+      expect(screen.queryByText(/Write latency \(moderate\)/)).not.toBeInTheDocument();
+      expect(screen.queryByText("How strongly the store orders reads.")).not.toBeInTheDocument();
+      fireEvent.click(screen.getAllByRole("button", { name: "Service" })[0]!);
+      expect(screen.getByText(/Write latency \(moderate\)/)).toBeInTheDocument();
+      // Decision case.
+      fireEvent.click(screen.getByRole("button", { name: "Why queues" }));
+      expect(screen.queryByText(/Write latency \(moderate\)/)).not.toBeInTheDocument();
+      expect(screen.queryByText("How strongly the store orders reads.")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Why queues" }));
+      expect(screen.getByText(/Write latency \(moderate\)/)).toBeInTheDocument();
+      // All case.
+      fireEvent.click(screen.getByRole("button", { name: "Show all parts" }));
+      expect(screen.queryByText(/Write latency \(moderate\)/)).not.toBeInTheDocument();
+      expect(screen.queryByText("How strongly the store orders reads.")).not.toBeInTheDocument();
+   });
+
+   it("a requirement the reader selects in the prose wins in What if too", () => {
+      const model = modelWithExtras();
+      const interaction = {
+         view: {
+            requirement_map: [{ requirement_id: "r1", component_ids: ["a"] }],
+         } as never,
+         activeRequirement: "r1",
+         toggleRequirement: () => {},
+         lastPointed: null,
+         pointAt: () => {},
+         keepInView: false,
+         setKeepInView: () => {},
+      };
+      render(
+         <InteractionContext.Provider value={interaction}>
+            <FlowDiagram model={model} />
+         </InteractionContext.Provider>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "What if…" }));
+      // The question's badges are b and c; the requirement's a wins instead.
+      const boxA = document.querySelector('[data-flow-box][aria-label="Client"]')!;
+      const boxB = document.querySelector('[data-flow-box][aria-label="Service"]')!;
+      expect(boxA.hasAttribute("data-lit")).toBe(true);
+      expect(boxB.hasAttribute("data-lit")).toBe(false);
+   });
+
+   it("a kept question index that is too high is clamped, so the pressed button matches the question", () => {
+      const model = modelWithExtras();
+      window.sessionStorage.setItem("flow-extras:figure", JSON.stringify({ mode: "whatif", questionIndex: 99 }));
+      render(<FlowDiagram model={model} storageId="figure" />);
+      // One question only in the fixture: the clamp lands on index 0, its button pressed, its title shown.
+      expect(screen.getByRole("heading", { name: "What if reads were strongly consistent?" })).toBeInTheDocument();
+      const buttons = screen.getAllByRole("button", { name: "What if reads were strongly consistent?" });
+      expect(buttons.some((button) => button.getAttribute("aria-pressed") === "true")).toBe(true);
    });
 
    it("How it works restores step 1 after What if", () => {
