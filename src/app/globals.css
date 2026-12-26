@@ -1158,3 +1158,25 @@ main {
     forced-color-adjust: none;
   }
 }
+
+/* The flow diagram's frame area (RD-1 §6b, design answer (a) of 8081359859): the reading cell is the
+   measuring container — 100cqi is exactly the area right of the Track sidebar — and the rail reserve
+   subtracts whatever sits beside the reading flow, so the frame never overlaps the practice card on a
+   Problem (20.5 rem from 1024 px) or the contents/tools column on a Lesson (21 rem from 1280 px, only
+   when that column exists and focus mode is off). The margin correction recentres the frame in the
+   remaining area. */
+[data-flow-root] {
+   --flow-reserve: 0px;
+   --flow-frame: min(1440px, calc(100cqi - 64px - var(--flow-reserve)));
+}
+@media (min-width: 1024px) {
+   [data-practice-grid] [data-flow-root] { --flow-reserve: 20.5rem; }
+}
+@media (min-width: 1280px) {
+   [data-reader][data-reader-toc]:not([data-reader-mode="focus"]) [data-flow-root] { --flow-reserve: 21rem; }
+}
+[data-flow-root] {
+   width: var(--flow-frame);
+   margin-left: 50%;
+   transform: translateX(-50%);
+}

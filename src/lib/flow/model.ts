@@ -2,6 +2,8 @@ import "server-only";
 import type { ArchitectureInteractionView, Scene, SceneEdge } from "@/components/learning/sceneTypes";
 import { placeChips, type ChipPlacement, type ChipRequest } from "./chips";
 import { computeFlowLayout, mainPathEdgeIds, type FlowEdgeRoute, type FlowLayout, type LayoutPoint } from "./layout";
+import { flowNodeKind, wrapLabel } from "./labels";
+export { wrapLabel } from "./labels";
 import { routeOrthogonal } from "./router";
 
 /**
@@ -87,21 +89,6 @@ export function stripFocusedSentence(text: string): string {
    return text.replace(/\s*The focused scene elements are[^.]*\.\s*$/, "").trim();
 }
 
-/** Item 2: the label wraps at 20 characters, in up to 3 lines, never inside a word when a space allows. */
-export function wrapLabel(label: string): string[] {
-   const lines: string[] = [];
-   let rest = label.trim();
-   while (rest.length > 20 && lines.length < 2) {
-      const window = rest.slice(0, 21);
-      const breakAt = window.lastIndexOf(" ");
-      if (breakAt <= 0) break;
-      lines.push(rest.slice(0, breakAt).trim());
-      rest = rest.slice(breakAt + 1).trim();
-   }
-   if (rest) lines.push(rest);
-   return lines.slice(0, 3);
-}
-
 /** Assemble every display route: ELK splines for the main path, orthogonal re-routes where flagged. */
 function resolveRoutes(scene: Scene, layout: FlowLayout, mainPath: Set<string>): Map<string, { points: LayoutPoint[]; cornerRadius: number }> {
    const out = new Map<string, { points: LayoutPoint[]; cornerRadius: number }>();
@@ -185,9 +172,8 @@ export async function buildFlowDiagramModel(view: ArchitectureInteractionView): 
    }
    const boxes: FlowBoxModel[] = layout.boxes.map((box) => {
       const node = scene.nodes.find((candidate) => candidate.node_id === box.nodeId)!;
-      const kind: FlowBoxModel["kind"] =
-         node.kind === "data_store" ? "data_store" : node.kind === "actor" ? "actor" : node.kind === "external_service" ? "outside" : "component";
-      return { nodeId: box.nodeId, label: node.label, labelLines: wrapLabel(node.label), kind, x: box.x, y: box.y, width: box.width, height: box.height };
+      const kind = flowNodeKind(node);
+      return { nodeId: box.nodeId, label: node.label, labelLines: wrapLabel(node.label).lines, kind, x: box.x, y: box.y, width: box.width, height: box.height };
    });
    const neighboursOf = new Map<string, Set<string>>();
    for (const edge of scene.edges) {

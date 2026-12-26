@@ -18,6 +18,12 @@ const PLAIN = item("problem.p4-sd-complete");
 const route = canonical(INTERACTION.id);
 
 test.describe("flow diagram in the reader", () => {
+   test.beforeEach(async ({ page }) => {
+      // The wide diagram needs a frame of at least 640 px; with the Track sidebar auto-expanded the
+      // default viewport falls under that and the design's narrow list correctly replaces it.
+      await page.setViewportSize({ width: 1440, height: 900 });
+   });
+
    test("the flow diagram replaces the first Mermaid figure in High-level design and carries the labelled parts", async ({ page }) => {
       await page.goto(route);
       const card = page.locator("#architecture-card");
@@ -112,6 +118,7 @@ test.describe("flow diagram in the reader", () => {
    });
 
    test("Next starts at step 1 from the all, part and decision views; closing returns to the step the learner was on", async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(route);
       // Go to step 2, open a part, close it — step 2 returns.
       await page.getByRole("button", { name: "Next" }).click();
@@ -134,6 +141,48 @@ test.describe("flow diagram in the reader", () => {
       await expect(page.getByText("Step 1 of 2", { exact: true })).toBeVisible();
    });
 
+
+for (const scaleRoute of [route, "/problems/catalog-e2e-flowscale"] as const) {
+for (const width of [1440, 1280, 1024, 390] as const) {
+   test(`the diagram block respects the sidebar and the practice card at ${width} (${scaleRoute.includes("flowscale") ? "20-part scene without main_path" : "small scene"})`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(scaleRoute);
+      const frame = page.locator("[data-flow-frame]");
+      await frame.scrollIntoViewIfNeeded();
+      // Never any sideways page scroll, with the sidebar closed (the default fold).
+      const overflowClosed = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflowClosed, "no sideways page scroll with the sidebar closed").toBeLessThanOrEqual(0);
+      if (width >= 768) {
+         // Open the Track sidebar and measure again.
+         const expander = page.getByRole("button", { name: /Expand Track sidebar/ });
+         if (await expander.count()) {
+            await expander.first().click();
+            const overflowOpen = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+            expect(overflowOpen, "no sideways page scroll with the sidebar open").toBeLessThanOrEqual(0);
+            const sidebarBox = await page.locator("aside[aria-label=\"Track navigation\"]").boundingBox();
+            const frameBox = await frame.boundingBox();
+            if (sidebarBox && frameBox) {
+               expect(frameBox.x, "the frame never sits under the sidebar").toBeGreaterThanOrEqual(sidebarBox.x + sidebarBox.width - 1);
+            }
+         }
+      }
+      // The practice card never overlaps the diagram — two-dimensional intersection, since the card
+      // legitimately stacks above or below the frame at narrower widths.
+      const card = page.locator("[data-practice-card]");
+      if (await card.count()) {
+         const cardBox = await card.first().boundingBox();
+         const frameBox = await frame.boundingBox();
+         if (cardBox && frameBox) {
+            const xOverlap = Math.min(frameBox.x + frameBox.width, cardBox.x + cardBox.width) - Math.max(frameBox.x, cardBox.x);
+            const yOverlap = Math.min(frameBox.y + frameBox.height, cardBox.y + cardBox.height) - Math.max(frameBox.y, cardBox.y);
+            const overlap = Math.max(0, xOverlap) * Math.max(0, yOverlap);
+            expect(overlap, "no overlap with the practice card").toBeLessThanOrEqual(1);
+         }
+      }
+   });
+}
+}
+
 for (const colorScheme of ["light", "dark"] as const) {
    for (const width of [390, 768, 1440]) {
       test.describe(`visual evidence ${colorScheme} at ${width}px`, () => {
@@ -145,7 +194,10 @@ for (const colorScheme of ["light", "dark"] as const) {
             const card = page.locator("#architecture-card");
             await card.scrollIntoViewIfNeeded();
             await expect(card).toBeVisible();
-            if (width < 704) {
+            // Narrow or wide is decided by the frame width (below 640 px the lit-parts list replaces the
+            // diagram, item 7), not the viewport: the sidebar and the practice reserve both narrow the frame.
+            const frameBox = await page.locator("[data-flow-frame]").boundingBox();
+            if ((frameBox?.width ?? 0) < 640) {
                await expect(card.getByText(/of 3 parts in this step/)).toBeVisible();
             } else {
                await expect(card.getByRole("button", { name: "Beta admission" })).toBeVisible();
@@ -207,6 +259,12 @@ for (const colorScheme of ["light", "dark"] as const) {
 }
 
 test.describe("flow walkthrough transport", () => {
+   test.beforeEach(async ({ page }) => {
+      // The wide diagram needs a frame of at least 640 px; with the Track sidebar auto-expanded the
+      // default viewport falls under that and the design's narrow list correctly replaces it.
+      await page.setViewportSize({ width: 1440, height: 900 });
+   });
+
    test("next and previous step the walkthrough, naming the step, aria-disabled at the ends", async ({ page }) => {
       await page.goto(route);
       const group = page.getByRole("group", { name: "Walkthrough controls" });
@@ -273,6 +331,12 @@ test.describe("flow walkthrough transport", () => {
 });
 
 test.describe("flow part and decision views", () => {
+   test.beforeEach(async ({ page }) => {
+      // The wide diagram needs a frame of at least 640 px; with the Track sidebar auto-expanded the
+      // default viewport falls under that and the design's narrow list correctly replaces it.
+      await page.setViewportSize({ width: 1440, height: 900 });
+   });
+
    test("selecting a part opens its view with the inspector responsibility, and reselecting returns to the step", async ({ page }) => {
       await page.goto(route);
       const beta = page.locator("#architecture-card").getByRole("button", { name: "Beta admission" });

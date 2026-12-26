@@ -18,6 +18,12 @@ const route = canonical(LESSON.id);
 const CARD = "#architecture-card-interaction-lesson-catalog-e2e-conceptflow-figure-a";
 
 test.describe("lesson concept_flow surface", () => {
+   test.beforeEach(async ({ page }) => {
+      // The wide diagram needs a frame of at least 640 px; with the Track sidebar auto-expanded the
+      // default viewport falls under that and the design's narrow list correctly replaces it.
+      await page.setViewportSize({ width: 1440, height: 900 });
+   });
+
    test("the flow diagram replaces exactly the anchored mermaid fence inside its owning chapter", async ({ page }) => {
       await page.goto(route);
       const card = page.locator(CARD);
@@ -96,7 +102,9 @@ for (const colorScheme of ["light", "dark"] as const) {
             const card = page.locator(CARD);
             await card.scrollIntoViewIfNeeded();
             await expect(card).toBeVisible();
-            if (width < 704) {
+            // Narrow or wide follows the frame width (item 7), not the viewport.
+            const frameBox = await page.locator("[data-flow-frame]").boundingBox();
+            if ((frameBox?.width ?? 0) < 640) {
                // Below 640 px of frame width the diagram swaps to the ordered lit-parts list (item 7).
                await expect(card.getByText(/of 2 parts in this step/)).toBeVisible();
                await expect(card.getByRole("listitem").first()).toBeVisible();

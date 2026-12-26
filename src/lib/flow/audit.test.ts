@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { architectureViews } from "@/components/learning/architectureView";
-import { lineCrossings, chipOverlaps } from "./audit";
+import { lineCrossings, chipOverlaps, labelOverflows } from "./audit";
 import { buildFlowDiagramModel } from "./model";
 
 /**
@@ -45,6 +45,8 @@ describe("the all-scenes layout audit", () => {
             // which the caller renders — but for these scenes the computation must succeed.
             expect(model).not.toBeNull();
             expect(lineCrossings(model!)).toEqual([]);
+            // The label rule pin: every line of every label at least 4 px inside its shape's outline.
+            expect(labelOverflows(model!), labelOverflows(model!).map((p) => `${p.nodeId}: ${p.reason}`).join("; ")).toEqual([]);
             expect(chipOverlaps(model!)).toEqual([]);
             // The text version stays complete: every step keeps its title and a non-empty explanation.
             for (const step of model!.steps) {

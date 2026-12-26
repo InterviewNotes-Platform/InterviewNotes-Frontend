@@ -21,7 +21,7 @@ export function FlowStatic({ model, lit, width }: { model: FlowDiagramModel; lit
          viewBox={`0 0 ${model.width} ${model.height}`}
          width={model.width * scale}
          height={model.height * scale}
-         style={{ display: "block", margin: "0 auto" }}
+         style={{ display: "block", margin: "0 auto", maxWidth: "100%", height: "auto" }}
       >
          {model.edges.map((edge) => {
             if (!edge.onMainPath) return null;

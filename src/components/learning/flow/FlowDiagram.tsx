@@ -98,6 +98,8 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
    const [zoom, setZoom] = useState<number | "fit">(1);
    const svgId = useId();
    const rootRef = useRef<HTMLDivElement>(null);
+   const frameScrollRef = useRef<HTMLDivElement>(null);
+   const [moreRight, setMoreRight] = useState(false);
    const fullscreenButtonRef = useRef<HTMLButtonElement>(null);
    const closeButtonRef = useRef<HTMLButtonElement>(null);
    const stepCount = model.stepCount;
@@ -156,6 +158,21 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
          for (const el of others) el.removeAttribute("inert");
       };
    }, [fullscreen, portalHost]);
+
+   // The fade follows the frame's own scroll: present while anything sits to the right, gone at the end.
+   useEffect(() => {
+      const element = frameScrollRef.current;
+      if (!element) return;
+      const update = () => setMoreRight(element.scrollWidth - element.clientWidth - element.scrollLeft > 4);
+      update();
+      element.addEventListener("scroll", update, { passive: true });
+      const observer = new ResizeObserver(update);
+      observer.observe(element);
+      return () => {
+         element.removeEventListener("scroll", update);
+         observer.disconnect();
+      };
+   }, []);
 
    // Focus starts on Close when the dialog opens; Escape closes it and returns focus to Full screen.
    // The effect must not fire on mount: an unconditional run would steal the reader's focus to the
@@ -243,7 +260,7 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
    // over the positive layout width so every term is a length: width = clamp(0.8·W, f·(frame − 22), W)
    // with f = W / (W + 24) a plain constant. Height follows proportionally through the viewBox.
    const factor = model.width / inner;
-   const svgWidth = `clamp(${0.8 * model.width}px, ${factor.toFixed(6)} * (min(1440px, 100vw - 64px) - 22px), ${model.width}px)`;
+   const svgWidth = `clamp(${0.8 * model.width}px, ${factor.toFixed(6)} * (var(--flow-frame) - 22px), ${model.width}px)`;
    const svgHeight = "auto";
 
    const svgLabel = `${model.nodeCount} parts, drawn as a flow from left to right.${litState.lit.size ? ` Lit: ${[...litState.lit].map((id) => model.parts[id]?.name ?? id).join(", ")}.` : ""}`;
@@ -325,7 +342,11 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
                      />
                      <text
                         x={box.x + box.width / 2}
-                        y={box.y + box.height / 2 - ((box.labelLines.length - 1) * 17) / 2 + BOX_TEXT_SIZE / 2 - 2}
+                        y={
+                           // data-store text sits in the body: below the cap's front edge plus 4 px,
+                           // above the base curve minus 4 px — never on the cap line.
+                           (box.kind === "data_store" ? box.y + 24 + (box.height - 38) / 2 : box.y + box.height / 2) - ((box.labelLines.length - 1) * 17) / 2 + BOX_TEXT_SIZE / 2 - 2
+                        }
                         textAnchor="middle"
                         style={{
                            fontSize: BOX_TEXT_SIZE,
@@ -415,7 +436,7 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
          tabIndex={-1}
          data-flow-root=""
          onKeyDown={onKeyDown}
-         style={{ outline: "none", width: "min(1440px, calc(100vw - 64px))", marginLeft: "50%", transform: "translateX(-50%)" }}
+         style={{ outline: "none" }}
       >
          {/* Header: kicker, title and body in a polite live region (item 4). */}
          <div aria-live="polite" className="mx-auto max-w-reading">
@@ -424,9 +445,17 @@ export function FlowDiagram({ model, anchorId, initialView = "step", focusOnArri
             <p className="mt-2 text-body text-muted-foreground">{header.body}</p>
          </div>
 
-         <div data-flow-frame="" className="mt-4" style={{ containerType: "inline-size" }}>
-            <div data-flow-wide="">{diagramSvg(1, false)}</div>
-            {litPartsList}
+         {/* When the minimum scale still does not fit, the frame scrolls sideways inside itself — the
+             page never does — and the right-edge fade shows while more of the drawing sits to the right
+             (design answer (a); the same cue as the practice rail, state not animation). */}
+         <div className="relative mt-4">
+            <div ref={frameScrollRef} data-flow-frame="" className="overflow-x-auto" style={{ containerType: "inline-size" }}>
+               <div data-flow-wide="">{diagramSvg(1, false)}</div>
+               {litPartsList}
+            </div>
+            {moreRight ? (
+               <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-background to-transparent" />
+            ) : null}
          </div>
 
          {/* Controls (item 5): every control at least 44 px. */}

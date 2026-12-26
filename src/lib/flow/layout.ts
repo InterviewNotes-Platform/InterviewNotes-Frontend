@@ -1,5 +1,6 @@
 import "server-only";
 import ELK from "elkjs/lib/elk.bundled.js";
+import { boxHeightFor, flowNodeKind, wrapLabel } from "./labels";
 import type { Scene, SceneEdge } from "@/components/learning/sceneTypes";
 
 /**
@@ -102,7 +103,12 @@ async function lay(scene: Scene, pathIds: Set<string>, layerSpacing: number, wra
    const graph = {
       id: "flow",
       layoutOptions: { ...baseOptions(layerSpacing), ...(wrap ? wrapOptions : {}) },
-      children: scene.nodes.map((node) => ({ id: node.node_id, width: BOX_WIDTH, height: BOX_HEIGHT })),
+      children: scene.nodes.map((node) => {
+         // ELK lays out each box's real height (design answer (b)): the label's line count decides it,
+         // so rows stay aligned and no line ever lands on a cylinder cap.
+         const lines = wrapLabel(node.label).lines.length;
+         return { id: node.node_id, width: BOX_WIDTH, height: boxHeightFor(flowNodeKind(node), lines) };
+      }),
       edges: scene.edges
          .filter((edge) => pathIds.has(edge.edge_id))
          .map((edge) => ({ id: edge.edge_id, sources: [edge.source], targets: [edge.target] })),
@@ -131,7 +137,10 @@ function rowsIn(boxes: FlowNodeBox[]): number {
 }
 
 function assemble(result: Awaited<ReturnType<typeof lay>>, scene: Scene, wrapped: boolean): FlowLayout {
-   const boxes: FlowNodeBox[] = result.children.map((child) => ({ nodeId: child.id, x: child.x, y: child.y, width: BOX_WIDTH, height: BOX_HEIGHT }));
+   const boxes: FlowNodeBox[] = result.children.map((child) => {
+      const node = scene.nodes.find((candidate) => candidate.node_id === child.id)!;
+      return { nodeId: child.id, x: child.x, y: child.y, width: BOX_WIDTH, height: boxHeightFor(flowNodeKind(node), wrapLabel(node.label).lines.length) };
+   });
    const routes: FlowEdgeRoute[] = scene.edges.map((edge: SceneEdge) => {
       const laid = result.edges.find((candidate) => candidate.id === edge.edge_id);
       const section = laid?.sections?.[0];
