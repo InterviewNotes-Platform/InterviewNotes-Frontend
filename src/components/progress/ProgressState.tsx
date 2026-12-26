@@ -22,9 +22,14 @@ export function ProgressState() {
       let live = true;
       createClient()
          .auth.getSession()
-         .then(({ data }) => {
+         .then(({ data, error }) => {
             if (!live) return;
-            setState(data.session ? "not-switched-on" : "signed-out");
+            // getSession does not throw when a token refresh fails on the network — it resolves with an
+            // error and no session. That is a failed check, not a signed-out reader. An ended session
+            // resolves cleanly with no error and no session: that is signed out.
+            if (data.session) setState("not-switched-on");
+            else if (error) setState("check-failed");
+            else setState("signed-out");
          })
          .catch(() => {
             if (live) setState("check-failed");

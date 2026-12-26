@@ -48,6 +48,20 @@ describe("the Progress page's state island (spec §5.6)", () => {
       await waitFor(() => expect(screen.getByText(/not switched on yet/)).toBeInTheDocument());
    });
 
+   it("a session check that resolves with an error and no session is the failed check, not signed out", async () => {
+      // The usual network-failure shape: getSession resolves rather than rejects.
+      getSession.mockResolvedValue({ data: { session: null }, error: { message: "network", status: 0 } });
+      render(<ProgressState />);
+      await screen.findByText(/sign-in check failed/);
+      expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
+   });
+
+   it("an ended session resolving cleanly with no error is signed out", async () => {
+      getSession.mockResolvedValue({ data: { session: null }, error: null });
+      render(<ProgressState />);
+      await screen.findByRole("link", { name: "Sign in" });
+   });
+
    it("no learner figure and no invented state renders before the check answers", () => {
       getSession.mockReturnValue(new Promise(() => {}));
       render(<ProgressState />);
