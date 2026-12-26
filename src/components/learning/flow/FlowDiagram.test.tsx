@@ -468,6 +468,31 @@ describe("FlowDiagram — the §6c extras", () => {
       const boxB = document.querySelector('[data-flow-box][aria-label="Service"]')!;
       expect(boxA.hasAttribute("data-lit")).toBe(true);
       expect(boxB.hasAttribute("data-lit")).toBe(false);
+      // ...but no line of the hidden walkthrough step is drawn active while the question is shown (integrator, 8085333603):
+      // step 1 activates e-ab, which the learner cannot see behind the question, so the pulse never renders.
+      expect(document.querySelector("[data-flow-pulse]")).toBeNull();
+   });
+
+   it("a requirement in the visible walkthrough keeps the step's active lines", () => {
+      const model = modelWithExtras();
+      const interaction = {
+         view: {
+            requirement_map: [{ requirement_id: "r1", component_ids: ["a"] }],
+         } as never,
+         activeRequirement: "r1",
+         toggleRequirement: () => {},
+         lastPointed: null,
+         pointAt: () => {},
+         keepInView: false,
+         setKeepInView: () => {},
+      };
+      render(
+         <InteractionContext.Provider value={interaction}>
+            <FlowDiagram model={model} />
+         </InteractionContext.Provider>,
+      );
+      // In the walkthrough the step is what the learner sees: its active line stays drawn for the requirement too.
+      expect(document.querySelector("[data-flow-pulse]")).not.toBeNull();
    });
 
    it("a kept question index that is too high is clamped, so the pressed button matches the question", () => {

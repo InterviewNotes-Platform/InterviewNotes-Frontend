@@ -348,9 +348,12 @@ export function FlowDiagram({
    const requirementRow = activeRequirement ? interaction?.view.requirement_map?.find((row) => row.requirement_id === activeRequirement) : undefined;
    // A requirement the reader selects in the prose wins in every mode, What if included — it is the
    // learner's own explicit act, never overridden by a view (integrator, 8084557640).
+   const whatifQuestion = mode === "whatif" && question && view.kind === "step";
    const litState: LitState = requirementRow
-      ? { lit: new Set(requirementRow.component_ids), near: new Set(), activeEdges: baseLitState.activeEdges }
-      : mode === "whatif" && question && view.kind === "step"
+      ? // While the What-if question is shown the walkthrough's step is invisible, so its lines are never drawn active
+        // even for a requirement the reader selected (integrator, 8085333603); elsewhere the requirement inherits them.
+        { lit: new Set(requirementRow.component_ids), near: new Set(), activeEdges: whatifQuestion ? new Set<string>() : baseLitState.activeEdges }
+      : whatifQuestion
         ? { lit: new Set(question.badgeNodeIds), near: new Set(), activeEdges: new Set<string>() }
         : baseLitState;
    const isCore = view.kind === "core";
