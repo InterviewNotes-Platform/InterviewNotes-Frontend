@@ -224,7 +224,74 @@ function splitRows(result: Awaited<ReturnType<typeof lay>>, scene: Scene, rowCou
          sections: [{ startPoint: translate(section.startPoint), endPoint: translate(section.endPoint), bendPoints: (section.bendPoints ?? []).map(translate) }],
       };
    });
-   return { width, height, children, edges };
+
+   // Vertical compression (the owner's pilot finding, specs#479 8092073494): no horizontal band of the
+   // drawing may be taller than the row gap unless it holds a box or a sideways segment of a kept line.
+   // The occupied ranges are collected over the whole drawing — not per row — so a row's empty edge and
+   // the row gap count as one band. Every empty band above the gap is mapped down to it with one
+   // increasing mapping of y, applied to the boxes and to every point of the kept lines: lines passing
+   // straight through get shorter, order and connections stay, box heights never change. A drawing
+   // without such a band keeps exactly its present geometry by construction.
+   const occupied: { top: number; bottom: number }[] = children.map((child) => ({
+      top: child.y,
+      bottom: child.y + heightOf(child.id),
+   }));
+   for (const edge of edges) {
+      const section = edge.sections?.[0];
+      if (!section) continue;
+      const points = [section.startPoint, ...(section.bendPoints ?? []), section.endPoint];
+      for (let index = 0; index + 1 < points.length; index += 1) {
+         const a = points[index];
+         const b = points[index + 1];
+         if (Math.abs(a.y - b.y) < 1) {
+            occupied.push({ top: a.y, bottom: a.y });
+         }
+      }
+   }
+   occupied.sort((one, two) => one.top - two.top);
+   const bands: { top: number; bottom: number }[] = [];
+   for (const range of occupied) {
+      const last = bands[bands.length - 1];
+      if (last && range.top <= last.bottom) last.bottom = Math.max(last.bottom, range.bottom);
+      else bands.push({ top: range.top, bottom: range.bottom });
+   }
+   const gaps: { from: number; to: number }[] = [];
+   for (let index = 0; index + 1 < bands.length; index += 1) {
+      const from = bands[index].bottom;
+      const to = bands[index + 1].top;
+      if (to - from > ROW_GAP) gaps.push({ from, to });
+   }
+   if (gaps.length === 0) return { width, height, children, edges };
+   // One increasing piecewise mapping of y: identity above the first band, compressing every tall empty
+   // band to exactly the row gap. Continuity keeps every relative order; nothing ever moves down.
+   const mapY = (y: number): number => {
+      let lift = 0;
+      for (const gap of gaps) {
+         const compress = gap.to - gap.from - ROW_GAP;
+         if (y >= gap.to) lift += compress;
+         else if (y > gap.from + ROW_GAP) lift += Math.min(y - gap.from - ROW_GAP, compress);
+      }
+      return y - lift;
+   };
+   const mappedChildren = children.map((child) => ({ ...child, y: mapY(child.y) }));
+   const mappedEdges = edges.map((edge) => {
+      const section = edge.sections?.[0];
+      if (!section) return edge;
+      const translate = (point: LayoutPoint) => ({ x: point.x, y: mapY(point.y) });
+      return {
+         id: edge.id,
+         crossRow: edge.crossRow,
+         sections: [{ startPoint: translate(section.startPoint), endPoint: translate(section.endPoint), bendPoints: (section.bendPoints ?? []).map(translate) }],
+      };
+   });
+   let bottom = 0;
+   for (const child of mappedChildren) bottom = Math.max(bottom, child.y + heightOf(child.id));
+   for (const edge of mappedEdges) {
+      const section = edge.sections?.[0];
+      if (!section) continue;
+      for (const point of [section.startPoint, ...(section.bendPoints ?? []), section.endPoint]) bottom = Math.max(bottom, point.y);
+   }
+   return { width, height: Math.max(bottom, mapY(height)), children: mappedChildren, edges: mappedEdges };
 }
 
 function assemble(result: Awaited<ReturnType<typeof lay>>, scene: Scene, wrapped: boolean, rowCount = 1): FlowLayout {

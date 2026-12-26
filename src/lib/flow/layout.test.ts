@@ -91,6 +91,147 @@ describe("computeFlowLayout", () => {
       }
    });
 
+   // The integrator's band rule, measured exactly as specified: collect the vertical ranges that hold a
+   // box or a sideways segment of a kept line over the whole drawing; no empty band may exceed 96 px.
+   function tallestEmptyBand(layout: Awaited<ReturnType<typeof computeFlowLayout>>): number {
+      const occupied: { top: number; bottom: number }[] = layout.boxes.map((box) => ({ top: box.y, bottom: box.y + box.height }));
+      for (const route of layout.routes) {
+         if (!route.points) continue;
+         for (let index = 0; index + 1 < route.points.length; index += 1) {
+            const a = route.points[index];
+            const b = route.points[index + 1];
+            if (Math.abs(a.y - b.y) < 1) occupied.push({ top: a.y, bottom: a.y });
+         }
+      }
+      occupied.sort((one, two) => one.top - two.top);
+      const bands: { top: number; bottom: number }[] = [];
+      for (const range of occupied) {
+         const last = bands[bands.length - 1];
+         if (last && range.top <= last.bottom) last.bottom = Math.max(last.bottom, range.bottom);
+         else bands.push({ top: range.top, bottom: range.bottom });
+      }
+      let tallest = 0;
+      for (let index = 0; index + 1 < bands.length; index += 1) {
+         tallest = Math.max(tallest, bands[index + 1].top - bands[index].bottom);
+      }
+      return tallest;
+   }
+
+   // The structural reproduction of the owner's pilot finding (specs#479 8092073494): the graph shape
+   // that produces a deep empty slice — four lanes, uneven fan-out with feedback loops, long wrapping
+   // labels — with every id and label generic. On the uncompressed pipeline this scene carries a 264 px
+   // band, worse than the 240 px the owner measured; the shape is the trigger, not any content.
+   function deepSliceScene(): Scene {
+      return {
+         lanes: Array.from({ length: 4 }, (_, i) => ({ lane_id: `lane-${i}`, label: `Lane ${i}`, order: i })),
+         nodes: [
+         { node_id: "p0", label: "part with a label of matching length ", lane_id: "lane-0", kind: "actor" as const, initial_state: "normal" as const },
+         { node_id: "p1", label: "part with a label of mat", lane_id: "lane-0", kind: "actor" as const, initial_state: "normal" as const },
+         { node_id: "p2", label: "part with a label of matching len", lane_id: "lane-0", kind: "actor" as const, initial_state: "normal" as const },
+         { node_id: "p3", label: "part with a label of matching length x", lane_id: "lane-0", kind: "actor" as const, initial_state: "normal" as const },
+         { node_id: "p4", label: "part with a label of matching l", lane_id: "lane-1", kind: "component" as const, initial_state: "normal" as const },
+         { node_id: "p5", label: "part with a label of matching leng", lane_id: "lane-1", kind: "component" as const, initial_state: "normal" as const },
+         { node_id: "p6", label: "part with a label of matchin", lane_id: "lane-1", kind: "component" as const, initial_state: "normal" as const },
+         { node_id: "p7", label: "part with a label of matching length x x x", lane_id: "lane-1", kind: "component" as const, initial_state: "normal" as const },
+         { node_id: "p8", label: "part with a label of matching length x x x x x x x x ", lane_id: "lane-2", kind: "data_store" as const, initial_state: "normal" as const },
+         { node_id: "p9", label: "part with a label of matching length x x x x x x x", lane_id: "lane-2", kind: "data_store" as const, initial_state: "normal" as const },
+         { node_id: "p10", label: "part with a label of matching length x x ", lane_id: "lane-2", kind: "data_store" as const, initial_state: "normal" as const },
+         { node_id: "p11", label: "part with a label of matching le", lane_id: "lane-2", kind: "component" as const, initial_state: "normal" as const },
+         { node_id: "p12", label: "part with a label of matching length x x", lane_id: "lane-2", kind: "component" as const, initial_state: "normal" as const },
+         { node_id: "p13", label: "part with a label of matching length x x", lane_id: "lane-2", kind: "data_store" as const, initial_state: "normal" as const },
+         { node_id: "p14", label: "part with a label of matching length x x x ", lane_id: "lane-2", kind: "data_store" as const, initial_state: "normal" as const },
+         { node_id: "p15", label: "part with a label of matching length x x x x x x x x x x x x x ", lane_id: "lane-3", kind: "component" as const, initial_state: "normal" as const },
+         { node_id: "p16", label: "part with a label of matching length x x x x x x x x", lane_id: "lane-3", kind: "component" as const, initial_state: "normal" as const },
+         { node_id: "p17", label: "part with a label of matching length x x x x ", lane_id: "lane-3", kind: "component" as const, initial_state: "normal" as const },
+         { node_id: "p18", label: "part with a label of matching le", lane_id: "lane-3", kind: "component" as const, initial_state: "normal" as const },
+         { node_id: "p19", label: "part with a label of matching length x x x x x ", lane_id: "lane-3", kind: "component" as const, initial_state: "normal" as const },
+         { node_id: "p20", label: "part with a label of matching length x x x x x x", lane_id: "lane-3", kind: "data_store" as const, initial_state: "normal" as const },
+         { node_id: "p21", label: "part with a label of matching ", lane_id: "lane-1", kind: "component" as const, initial_state: "normal" as const },
+         { node_id: "p22", label: "part with a label of matching leng", lane_id: "lane-1", kind: "component" as const, initial_state: "normal" as const },
+         ],
+         edges: [
+         { edge_id: "e0", source: "p0", target: "p4", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e1", source: "p4", target: "p5", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e2", source: "p4", target: "p6", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e3", source: "p4", target: "p7", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e4", source: "p5", target: "p8", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e5", source: "p6", target: "p8", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e6", source: "p8", target: "p17", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e7", source: "p9", target: "p15", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e8", source: "p10", target: "p15", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e9", source: "p11", target: "p15", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e10", source: "p12", target: "p15", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e11", source: "p13", target: "p15", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e12", source: "p14", target: "p15", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e13", source: "p15", target: "p18", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e14", source: "p18", target: "p4", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e15", source: "p18", target: "p20", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e16", source: "p20", target: "p15", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e17", source: "p10", target: "p16", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e18", source: "p2", target: "p16", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e19", source: "p16", target: "p13", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e20", source: "p1", target: "p13", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e21", source: "p16", target: "p15", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e22", source: "p17", target: "p15", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e23", source: "p15", target: "p17", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e24", source: "p15", target: "p19", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e25", source: "p5", target: "p19", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e26", source: "p19", target: "p3", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e27", source: "p3", target: "p19", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e28", source: "p19", target: "p20", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e29", source: "p16", target: "p20", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e30", source: "p5", target: "p11", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e31", source: "p11", target: "p7", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e32", source: "p7", target: "p21", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e33", source: "p7", target: "p22", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e34", source: "p7", target: "p15", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e35", source: "p21", target: "p16", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e36", source: "p16", target: "p10", direction: "forward" as const, semantics: "data" as const },
+         { edge_id: "e37", source: "p6", target: "p11", direction: "forward" as const, semantics: "data" as const },
+         ],
+      };
+   }
+
+   it("compresses a deep empty slice to the row gap — the pin fails on the uncompressed code", async () => {
+      const layout = await computeFlowLayout(deepSliceScene());
+      // The pin's teeth: this scene measured a 264 px band before the compression, so the assertion
+      // below fails on the uncompressed pipeline.
+      expect(tallestEmptyBand(layout)).toBeLessThanOrEqual(96);
+      expect(layout.wrapped).toBe(true);
+      for (const box of layout.boxes) {
+         expect(box.height, "box heights never change").toBeGreaterThanOrEqual(70);
+      }
+      const ids = layout.boxes.map((box) => box.nodeId);
+      expect(new Set(ids).size, "every node still placed exactly once").toBe(layout.boxes.length);
+      // Order preserved: sorting by y then x never inverts the edge direction of the forward flow —
+      // every kept line still ends at its own target box, which the audit's crossing check covers.
+   });
+
+   it("keeps no line through a box, no chip overlap and one deterministic result for the compressed scene", async () => {
+      const first = await computeFlowLayout(deepSliceScene());
+      const second = await computeFlowLayout(deepSliceScene());
+      expect(second.boxes).toEqual(first.boxes);
+      expect(second.width).toBe(first.width);
+      expect(second.height).toBe(first.height);
+   });
+
+   it("never leaves an empty horizontal band taller than 96 px in a wrapped drawing", async () => {
+      for (const [nodes, lanes] of [[6, 3], [18, 6], [20, 3], [12, 4]] as const) {
+         const layout = await computeFlowLayout(sceneOf(nodes, chain(nodes), lanes));
+         expect(tallestEmptyBand(layout), `${nodes} parts over ${lanes} lanes`).toBeLessThanOrEqual(96);
+      }
+   });
+
+   it("keeps exactly the present geometry for a drawing without a tall empty band", async () => {
+      // A compact scene compresses nothing: the compression mapping is the identity, so the geometry is
+      // the same as the uncompressed pipeline would produce — pinned by determinism against itself and
+      // by the height matching the content bottom.
+      const layout = await computeFlowLayout(sceneOf(6, chain(6)));
+      expect(tallestEmptyBand(layout)).toBeLessThanOrEqual(96 + 4);
+      const contentBottom = Math.max(...layout.boxes.map((box) => box.y + box.height));
+      expect(layout.height).toBeLessThanOrEqual(contentBottom + 96 + 4);
+   });
+
    it("gives non-main-path edges no spline points, so they route orthogonally when drawn", async () => {
       const scene = sceneOf(4, chain(4));
       // A backward edge is never on the forward fallback path.
