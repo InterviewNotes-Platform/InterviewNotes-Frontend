@@ -162,7 +162,7 @@ test.describe("keyboard", () => {
       await expect(banner(page).getByRole("link", { name: "Sign in" })).toBeVisible();
 
       const order: (string | undefined)[] = [];
-      for (let stop = 0; stop < 11; stop++) {
+      for (let stop = 0; stop < 10; stop++) {
          await page.keyboard.press("Tab");
          order.push(await focusedName(page));
       }

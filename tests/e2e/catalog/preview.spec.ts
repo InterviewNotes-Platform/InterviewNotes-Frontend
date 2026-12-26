@@ -266,7 +266,7 @@ test.describe("a preview the API rejects", () => {
    }
 });
 
-test.describe("/learn is retired", () => {
+test.describe("/learn resurrected, chapters retired (spec §5.6)", () => {
    const [chapter] = legacyCourse.chapters;
 
    for (const [name, baseURL] of [
@@ -276,10 +276,17 @@ test.describe("/learn is retired", () => {
       test.describe(name, () => {
          test.use({ baseURL });
 
-         // The homepage is a catalog page, so it carries the Preview marker and robots directive on the preview deployment only.
-         test("the index and a chapter redirect to /tracks, which has the marker only on the preview", async ({ page }) => {
+         // The owner decision of 2026-12-26 (spec §5.6) resurrected /learn as the learning area's entry page:
+         // the root serves the Learn page — itself a public page with the marker only on the preview — while
+         // the legacy course and chapter deep links keep their conservation redirect to /tracks.
+         test("/learn serves the Learn page, a course and a chapter redirect to /tracks, with the marker only on the preview", async ({ page }) => {
             const expected = name === "preview" ? 1 : 0;
-            for (const path of ["/learn", `/learn/${legacyCourse.slug}`, `/learn/${legacyCourse.slug}/${chapter.slug}`]) {
+            await page.goto("/learn");
+            await expect(page, "the Learn root serves its page").toHaveURL("/learn");
+            await expect(page.getByRole("complementary", { name: "Preview" }), "the Learn page carries the marker exactly on the preview").toHaveCount(expected);
+            await expect(page.getByText(MARKER_TEXT)).toHaveCount(expected);
+            await expect(robots(page)).toHaveCount(expected);
+            for (const path of [`/learn/${legacyCourse.slug}`, `/learn/${legacyCourse.slug}/${chapter.slug}`]) {
                await page.goto(path);
                await expect(page, path).toHaveURL("/tracks");
                await expect(page.getByRole("complementary", { name: "Preview" }), path).toHaveCount(expected);

@@ -70,7 +70,10 @@ test.describe("on a desktop", () => {
 
    test("UJ-7: Knowledge by group and topic, with no curriculum sidebar on the explorer or the entry", async ({ page }) => {
       await page.goto("/");
-      await banner(page).getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Knowledge" }).click();
+      // Since §5.6 the journey runs through Learn: Knowledge keeps its page and URL, one step away.
+      await banner(page).getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Learn" }).click();
+      await expect(page).toHaveURL("/learn");
+      await main(page).getByRole("link", { name: /Knowledge/ }).first().click();
       await expect(page).toHaveURL("/knowledge");
       await page.getByRole("navigation", { name: "Knowledge categories" }).getByRole("link", { name: /^Core Concepts/ }).click();
       await expect(page).toHaveURL("/knowledge?group=core-concepts");
