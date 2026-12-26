@@ -286,6 +286,13 @@ test.describe("withheld material", () => {
             // it renders once, outside any chapter, and never twice in the two design chapters.
             const blocks = main(page).locator("[data-locked-parts]");
             await expect(blocks).toHaveCount(6);
+            // An entry outside its chapter names its public position, so it never reads as an unnamed count
+            // and two such entries never look the same; an entry inside its chapter needs no name (integrator, 8087467208).
+            const unplaced = main(page).locator("[data-locked-parts]", { hasText: "Reference solution" });
+            await expect(unplaced).toHaveCount(1);
+            for (const id of ["study-requirements", "study-high-level-design", "study-evaluation-scale", "study-follow-ups", "study-seniority"]) {
+               await expect(chapter(page, id).locator("[data-locked-parts]")).not.toContainText("Reference solution");
+            }
             for (const id of ["entities", "interfaces", "high-level-design"]) await expect(page.locator(`#${id}`)).toHaveCount(0);
             await expect(chapter(page, "study-problem").getByText(firstLine(STAGES.id, "prompt"), { exact: false })).toBeVisible();
 

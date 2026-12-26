@@ -471,13 +471,21 @@ test.describe("premium Knowledge, access decided by the API alone", () => {
       test.describe(identity, () => {
          test.use({ identity });
 
-         test("a free topic with premium sections shows the free ones, one generic note, and never the premium text", async ({ page, traffic }) => {
+         test("a free topic with premium sections shows the free ones, the locked-part disclosure at the null position, and never the premium text", async ({ page, traffic }) => {
             await page.goto(withheld);
             await page.waitForLoadState("networkidle");
             await expectNoCanary(page, traffic, withheld, identity);
             expect(await main(page).locator("section h3").allTextContents()).toEqual(free.map((section) => section.title));
             for (const section of gated) await expect(page.getByRole("heading", { name: section.title! })).toHaveCount(0);
-            await expect(main(page).getByRole("note")).toHaveText("Some sections of this content are premium and are not included in your access.");
+            // X-3 (R-04): Knowledge has no spine, so its one locked-parts entry sits at the null position and
+            // discloses in place of the generic note — the count and approximate size, the authored titles as an
+            // ordered list, and the one link to the plans, never any text (integrator, 8087467208).
+            const disclosure = main(page).locator("[data-locked-parts]");
+            await expect(disclosure).toHaveCount(1);
+            await expect(disclosure).toHaveText(/2 parts · about \d+ words/);
+            await expect(disclosure.getByRole("listitem")).toHaveText(gated.map((section) => section.title!));
+            await expect(disclosure.getByRole("link", { name: "See Premium plans" })).toHaveAttribute("href", "/pricing");
+            await expect(main(page).getByText("Some sections of this content are premium and are not included in your access.")).toHaveCount(0);
             await expect(bands(page)).toHaveText(["Fast understanding", "Explanation"]);
          });
 

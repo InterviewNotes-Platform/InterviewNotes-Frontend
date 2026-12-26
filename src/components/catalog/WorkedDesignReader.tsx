@@ -451,10 +451,12 @@ export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { ite
    const chapters = composeStudyChapters(item);
    const related = navigation ? problemRelations(navigation.relations, item.id) : null;
    // X-3 locked-part disclosure (R-04): entries sit at the chapter of their spine position; an entry whose position
-   // composes no chapter is never dropped — it renders with the plain withheld note at the top.
-   // Entries outside the canonical spine vocabulary are dropped, exactly as their positions compose no chapters:
-   // X-3 approves the disclosure of titles at the positions the reader understands, never of material it cannot place.
-   const lockedParts = (item.locked_parts ?? []).filter((entry) => entry.spine_position !== null && (CANONICAL_POSITIONS as readonly string[]).includes(entry.spine_position));
+   // composes no chapter — a fully locked review surface — renders at the top, named by its position.
+   // Entries at positions this reader does not yet know — the four Low-Level Design positions backend#295 adds —
+   // are dropped for now rather than disclosed at a place the reader cannot understand; they arrive with the
+   // Low-Level Design reader (integrator, 8087467208). A Problem entry always carries its position (contract §2.2:
+   // null belongs to Knowledge, which has no spine), so no null check belongs here.
+   const lockedParts = (item.locked_parts ?? []).filter((entry) => (CANONICAL_POSITIONS as readonly unknown[]).includes(entry.spine_position));
    const chapterPositions = new Set(chapters.map((studyChapter) => studyChapter.position));
    const unplacedLocked = lockedParts.filter((entry) => entry.spine_position === null || !chapterPositions.has(entry.spine_position));
    // The served interaction payload, defensively narrowed: anything unrecognized renders exactly as Level 0.
@@ -484,7 +486,7 @@ export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { ite
                   {WITHHELD_NOTE}
                </p>
             ) : null}
-            {unplacedLocked.length > 0 ? <LockedParts entries={unplacedLocked} /> : null}
+            {unplacedLocked.length > 0 ? <LockedParts entries={unplacedLocked} withPositionNames /> : null}
             {related ? <ProblemPreparation groups={related.preparation} /> : null}
             <SectionLinks chapters={chapters} />
             <div className="mt-14">

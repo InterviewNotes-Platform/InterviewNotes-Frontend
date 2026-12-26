@@ -39,4 +39,19 @@ describe("LockedParts", () => {
       expect(container).toBeEmptyDOMElement();
    });
 
+   it("names the position of an entry outside its chapter, and stays unnamed inside it", () => {
+      const { unmount } = render(<LockedParts entries={[entry()]} withPositionNames />);
+      expect(screen.getByText("Reference solution")).toBeInTheDocument();
+      expect(screen.getByText("2 parts · about 700 words")).toBeInTheDocument();
+      unmount();
+      render(<LockedParts entries={[entry()]} />);
+      expect(screen.queryByText("Reference solution")).not.toBeInTheDocument();
+   });
+
+   it("names nothing for a null-position entry — Knowledge has no position to name", () => {
+      render(<LockedParts entries={[entry({ spine_position: null })]} withPositionNames />);
+      expect(screen.queryByText("Reference solution")).not.toBeInTheDocument();
+      expect(screen.getByText("2 parts · about 700 words")).toBeInTheDocument();
+   });
+
 });

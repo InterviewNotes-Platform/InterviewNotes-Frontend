@@ -36,6 +36,13 @@ const P4_ROUTES = fixture.items
       const sections = item(id).sections ?? [];
       return { id, route: canonical(id), withheld: sections.filter(({ access }) => access === "premium"), released: sections.find(({ access, type }) => access === "free" && type !== "hint")! };
    });
+// Every withheld title of the P4 fixtures, not only the canary-bearing ones: each is an approved disclosure inside
+// the locked-part note and zero-tolerance everywhere else in the visible DOM (integrator, 8087467208). The check is
+// scoped to the owning Problem's own route, and it matches a whole text node exactly: a title is a substring of
+// ordinary prose and even of public chrome ("Evaluation" inside the chapter "Evaluation and scale"), so a substring
+// test cannot tell a leak from a coincidence even in principle — while every structural leak (a heading, a card, the
+// disclosure's own list item) renders the title as its own text node.
+const P4_TITLES_BY_ROUTE = new Map(P4_ROUTES.map(({ route, withheld }) => [route, withheld.map((section) => section.title).filter((title): title is string => typeof title === "string" && title.trim().length > 0)]));
 // Fixture premium section titles are deliberately distinct from approved fixed chapter names, so a title match means the section title leaked rather than public reader chrome.
 // An element id in HTML (id="x") or a prop in an RSC payload ("id":"x", escaped when inlined).
 const idPattern = (id: string) => new RegExp(`id\\\\?"?[=:]\\\\?"${id}\\\\?"`);
@@ -221,8 +228,8 @@ for (const { name, baseURL } of [
                      for (const canary of ZERO_TOLERANCE_CANARIES) {
                         expect(found[canary], `${route} as ${identity}: ${canary}`).toEqual([]);
                      }
-                     // X-3: a title-embedded canary may render — but every occurrence must sit inside a locked-part disclosure.
-                     const outsideDisclosure = await page.evaluate((canaries) => {
+                     // X-3: a withheld title may render — but every occurrence of every withheld title must sit inside a locked-part disclosure.
+                     const outsideDisclosure = await page.evaluate((titles) => {
                         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
                         const bad: string[] = [];
                         let node: Node | null;
@@ -230,13 +237,13 @@ for (const { name, baseURL } of [
                            // Inlined RSC scripts serialize the disclosure too; placement is a visible-DOM invariant.
                            const parent = (node as Text).parentElement;
                            if (parent?.closest("script")) continue;
-                           for (const canary of canaries) {
-                              if (node.nodeValue?.includes(canary) && !parent?.closest("[data-locked-parts]")) bad.push(canary);
+                           for (const title of titles) {
+                              if (node.nodeValue?.trim() === title && !parent?.closest("[data-locked-parts]")) bad.push(title);
                            }
                         }
                         return [...new Set(bad)];
-                     }, TITLE_DISCLOSED_CANARIES);
-                     expect(outsideDisclosure, `${route} as ${identity}: title canary outside a locked-part disclosure`).toEqual([]);
+                     }, P4_TITLES_BY_ROUTE.get(route) ?? []);
+                     expect(outsideDisclosure, `${route} as ${identity}: withheld title outside a locked-part disclosure`).toEqual([]);
                   }
                });
             });
