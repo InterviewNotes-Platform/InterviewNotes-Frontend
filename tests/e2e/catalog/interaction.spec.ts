@@ -1074,6 +1074,19 @@ test.describe("review fixes of the e7572ed round", () => {
       expect(await box.evaluate((el) => el.matches(":focus-visible")), "the first part really holds keyboard focus").toBe(true);
       const focused = await path.evaluate((el) => getComputedStyle(el).strokeWidth);
       expect(Number.parseFloat(focused), "the focus stroke is visible at width 3").toBe(3);
+      // Integrator review of 0d06b24: 2 to 3 px in the same colour does not distinguish focus from "lit" —
+      // the ring colour must come with the width. The colour reads through --flow-focus-stroke because a
+      // stylesheet rule cannot beat an inline stroke; the pin resolves var(--ring) on a probe and compares
+      // computed rgb both ways.
+      const colours = await path.evaluate((el) => {
+         const probe = document.createElement("span");
+         probe.style.color = "var(--ring)";
+         document.body.appendChild(probe);
+         const ring = getComputedStyle(probe).color;
+         probe.remove();
+         return { stroke: getComputedStyle(el).stroke, ring };
+      });
+      expect(colours.stroke, "the focus stroke carries the ring colour").toBe(colours.ring);
    });
 
    test("opening the sidebar at 1152 with the frame in view returns a clickable card, never a visible inert one", async ({ page }) => {
@@ -1102,20 +1115,34 @@ test.describe("review fixes of the e7572ed round", () => {
 test.describe("full screen scrolls to the lit parts", () => {
    test.use({ hasTouch: true, isMobile: true });
 
-   test("on a sideways phone the first step's lit parts are inside the visible area without manual scrolling", async ({ page }) => {
+   test("on a sideways phone the scroll correction reaches a deep step's far-right lit parts", async ({ page }) => {
+      // Integrator review of 0d06b24: the first-step pin passed even with the inverted rotation mapping,
+      // because step one's lit parts cluster near the start. This pin opens at 100 % (the default zoom),
+      // advances Next twice into the drawing, and demands both evidence that a correction happened (the
+      // scroll moved off zero) and the corrected result (a lit part inside the visible area). With the
+      // inverted mapping the part moves further out — measured (-680, 1100) in a turned 380 x 800 box —
+      // so the inside assertion fails on the wrong sign.
       await page.setViewportSize({ width: 390, height: 844 });
       await page.addInitScript(() => {
          Object.defineProperty(screen.orientation, "lock", { value: () => Promise.reject(new DOMException("lock not allowed", "NotAllowedError")) });
       });
-      await page.goto(route);
+      await page.goto("/problems/catalog-e2e-flowscale");
+      // The broad flowscale drawing overflows the turned visible area at 100 %, so a correction is
+      // genuinely needed — the small interaction figure fits whole and could never exercise the mapping.
+      // The step controls live in the page's walkthrough row, not inside the dialog, so Next walks the
+      // page before full screen opens — the dialog then opens AT the deep step, which is the state under
+      // test: lit parts far right and low in the wide drawing, at the default 100 % zoom.
+      // The exact-name buttons of the walkthrough figure — the same selectors the other walkthrough pins
+      // use; the page's smaller embedded figures carry different accessible names.
+      const nextOnPage = page.getByRole("button", { name: "Next" });
+      await nextOnPage.click();
+      await expect(page.getByText("Step 2 of 2", { exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Full screen" }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
       await expect(async () => {
          expect(await dialog.getAttribute("data-flow-sideways"), "sideways active").not.toBeNull();
       }).toPass({ timeout: 5000 });
-      // The design pin of 8095571141: every lit part's box inside the dialog's visible area, or the first
-      // one when they do not all fit. Measured in visual coordinates after the rotation.
       await expect(async () => {
          const report = await page.evaluate(() => {
             const container = document.querySelector("[data-flow-dialog] .overflow-auto");
@@ -1124,11 +1151,18 @@ test.describe("full screen scrolls to the lit parts", () => {
             const lit = Array.from(container.querySelectorAll("[data-flow-box][data-lit]")).map((el) => el.getBoundingClientRect());
             if (lit.length === 0) return { error: "no lit parts" } as const;
             const inside = (r: DOMRect) => r.left >= area.left - 2 && r.right <= area.right + 2 && r.top >= area.top - 2 && r.bottom <= area.bottom + 2;
-            return { total: lit.length, insideCount: lit.filter(inside).length, firstInside: inside(lit[0]) } as const;
+            return {
+               total: lit.length,
+               insideCount: lit.filter(inside).length,
+               firstInside: inside(lit[0]),
+               scrollLeft: container.scrollLeft,
+               scrollTop: container.scrollTop,
+            } as const;
          });
          if ("error" in report) throw new Error(report.error);
+         expect(Math.abs(report.scrollLeft) + Math.abs(report.scrollTop), `a correction really happened at this step (scroll ${report.scrollLeft},${report.scrollTop})`).toBeGreaterThan(0);
          const ok = report.insideCount === report.total || report.firstInside;
-         expect(ok, `lit visible: ${report.insideCount} of ${report.total}, first ${report.firstInside}`).toBe(true);
+         expect(ok, `lit visible after the correction: ${report.insideCount} of ${report.total}, first ${report.firstInside}`).toBe(true);
       }).toPass({ timeout: 5000 });
    });
 });

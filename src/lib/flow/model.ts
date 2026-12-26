@@ -110,6 +110,9 @@ export interface FlowDiagramModel {
    /** Edges of the scene the orthogonal router could not place: they draw no line but still appear in
        What moves. Surfaced for the audit table (integrator review, item 7). */
    unroutedEdgeIds: string[];
+   /** Nodes on the main path in flow order, walked along the chain — the order the fullscreen scroll
+       uses for "the first lit part on the main path" (design pin of 8095571141). */
+   mainPathNodes: string[];
    /** §6c: the scenarios behind "How it works", in authored order. The first is the default, and its
        steps are also the model's `steps` for the initial render. */
    howItWorks: FlowScenarioModel[];
@@ -324,6 +327,31 @@ export async function buildFlowDiagramModel(view: ArchitectureInteractionView): 
    // whether a line could be drawn. The count of unrouted edges rides the model for the audit.
    const sceneEdgesById = new Map(scene.edges.map((edge) => [edge.edge_id, edge]));
    const unroutedEdgeIds = scene.edges.filter((edge) => !edgeModels.has(edge.edge_id)).map((edge) => edge.edge_id);
+   // Main-path node order: walk the chain from a head — a node no main-path edge enters — following each
+   // main edge to its target. Branching or a cycle falls back to the scene order for what the walk never
+   // reached, so every main-path node is present exactly once.
+   const mainPathNodes = (() => {
+      const mainEdges = scene.edges.filter((edge) => mainPath.has(edge.edge_id));
+      if (mainEdges.length === 0) return [];
+      const entered = new Set(mainEdges.map((edge) => edge.target));
+      const outgoing = new Map<string, string[]>();
+      for (const edge of mainEdges) outgoing.set(edge.source, [...(outgoing.get(edge.source) ?? []), edge.target]);
+      const heads = mainEdges.map((edge) => edge.source).filter((source) => !entered.has(source));
+      const order: string[] = [];
+      const seen = new Set<string>();
+      const walk = (node: string) => {
+         if (seen.has(node)) return;
+         seen.add(node);
+         order.push(node);
+         for (const next of outgoing.get(node) ?? []) walk(next);
+      };
+      for (const head of heads.length > 0 ? heads : [mainEdges[0].source]) walk(head);
+      for (const edge of mainEdges) {
+         if (!seen.has(edge.source)) walk(edge.source);
+         if (!seen.has(edge.target)) walk(edge.target);
+      }
+      return order;
+   })();
    // §6c: every normal-flow scenario becomes a How-it-works item, every drill and recovery a breaks item,
    // in authored order; the default render rides the first normal-flow scenario exactly as before.
    const howItWorks: FlowScenarioModel[] = (view.scenarios ?? [])
@@ -428,6 +456,7 @@ export async function buildFlowDiagramModel(view: ArchitectureInteractionView): 
       boxes,
       edges: [...edgeModels.values()],
       unroutedEdgeIds,
+      mainPathNodes,
       steps,
       parts,
       decisions,

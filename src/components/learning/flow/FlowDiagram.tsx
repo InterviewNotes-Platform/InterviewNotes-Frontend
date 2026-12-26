@@ -418,28 +418,26 @@ export function FlowDiagram({
    const selectPart = useCallback(
       (nodeId: string) => {
          setPlaying(false);
-         setView((current) => {
-            const next: View = current.kind === "part" && current.nodeId === nodeId ? backToStep() : { kind: "part", nodeId };
-            // The dock lights whatever the reader last pointed at (FE-3R §7.4): selecting a part is pointing
-            // at it — without this the dock kept the previous requirement or stayed blank (Devin Review on e7572ed).
-            if (next.kind === "part") interaction?.pointAt({ ids: [nodeId], label: model.parts[nodeId]?.name ?? nodeId });
-            return next;
-         });
+         // Computed outside the updater and applied with setView and pointAt side by side: an updater must
+         // be pure — React may run it during render or twice, and a side effect inside it updates another
+         // component mid-render (integrator review of 0d06b24). The dock lights whatever the reader last
+         // pointed at (FE-3R §7.4): selecting a part is pointing at it.
+         const next: View = view.kind === "part" && view.nodeId === nodeId ? backToStep() : { kind: "part", nodeId };
+         setView(next);
+         if (next.kind === "part") interaction?.pointAt({ ids: [nodeId], label: model.parts[nodeId]?.name ?? nodeId });
       },
-      [interaction, model],
+      [interaction, model, view],
    );
 
    const selectDecision = useCallback((decisionId: string) => {
       setPlaying(false);
-      setView((current) => {
-         const next: View = current.kind === "decision" && current.decisionId === decisionId ? backToStep() : { kind: "decision", decisionId };
-         if (next.kind === "decision") {
-            const decision = model.decisions.find((candidate) => candidate.decisionId === decisionId);
-            if (decision) interaction?.pointAt({ ids: decision.litNodes, label: decision.title });
-         }
-         return next;
-      });
-   }, [interaction, model]);
+      const next: View = view.kind === "decision" && view.decisionId === decisionId ? backToStep() : { kind: "decision", decisionId };
+      setView(next);
+      if (next.kind === "decision") {
+         const decision = model.decisions.find((candidate) => candidate.decisionId === decisionId);
+         if (decision) interaction?.pointAt({ ids: decision.litNodes, label: decision.title });
+      }
+   }, [interaction, model, view]);
 
    const toggleAll = useCallback(() => {
       setPlaying(false);
@@ -583,6 +581,7 @@ export function FlowDiagram({
                      aria-pressed={pressed}
                      aria-label={tagByNode.has(box.nodeId) ? `${box.label}, ${tagByNode.get(box.nodeId)!.text}` : box.label}
                      data-flow-box=""
+                     data-flow-node={box.nodeId}
                      {...(on ? { "data-lit": "" } : {})}
                      onClick={() => selectPart(box.nodeId)}
                      onKeyDown={(event) => {
@@ -600,18 +599,21 @@ export function FlowDiagram({
                            fill: tagByNode.get(box.nodeId)?.state === "unavailable" && on ? "color-mix(in srgb, var(--destructive) 12%, var(--surface))" : on ? "var(--track-tint, var(--surface))" : "var(--surface)",
                            stroke:
                               tagByNode.get(box.nodeId)?.state === "unavailable"
-                                 ? "var(--destructive)"
+                                 ? "var(--flow-focus-stroke, var(--destructive))"
                                  : on || near
-                                   ? "var(--track-mark, var(--muted-foreground))"
+                                   ? "var(--flow-focus-stroke, var(--track-mark, var(--muted-foreground)))"
                                    : view.kind === "all"
-                                     ? "var(--flow-box-outline)"
-                                     : "var(--flow-box-outline-off)",
+                                     ? "var(--flow-focus-stroke, var(--flow-box-outline))"
+                                     : "var(--flow-focus-stroke, var(--flow-box-outline-off))",
                            strokeDasharray: tagByNode.get(box.nodeId)?.state === "unavailable" ? "5 4" : box.kind === "actor" || box.kind === "outside" ? "5 4" : undefined,
                         }}
                         // stroke-width as a presentation attribute, never inline: inline beats the
                         // [data-flow-box]:focus-visible stroke-width 3 rule and keyboard focus stayed invisible
                         // (Devin Review on e7572ed). A presentation attribute loses to that rule exactly when
-                        // focus lands. Colours keep their inline style because attributes cannot resolve var().
+                        // focus lands. The colour reads through --flow-focus-stroke for the same reason —
+                        // attributes cannot resolve var(), but a var() consumed in inline style resolves
+                        // from the element's computed custom properties, which the focus rule overrides
+                        // with the ring colour so focus differs from "lit" (integrator review of 0d06b24).
                         strokeWidth={tagByNode.get(box.nodeId)?.state === "unavailable" ? 2 : on ? 2 : near ? 1.5 : 1.25}
                      />
                      {tagByNode.has(box.nodeId) ? (
@@ -731,35 +733,52 @@ export function FlowDiagram({
       const lit = Array.from(container.querySelectorAll("[data-flow-box][data-lit]")) as HTMLElement[];
       if (lit.length === 0) return;
       const area = container.getBoundingClientRect();
-      const boxes = lit.map((el) => el.getBoundingClientRect());
-      const left = Math.min(...boxes.map((r) => r.left));
-      const right = Math.max(...boxes.map((r) => r.right));
-      const top = Math.min(...boxes.map((r) => r.top));
-      const bottom = Math.max(...boxes.map((r) => r.bottom));
+      const boxes = lit.map((el) => ({ rect: el.getBoundingClientRect(), nodeId: el.getAttribute("data-flow-node") ?? "" }));
+      const left = Math.min(...boxes.map((box) => box.rect.left));
+      const right = Math.max(...boxes.map((box) => box.rect.right));
+      const top = Math.min(...boxes.map((box) => box.rect.top));
+      const bottom = Math.max(...boxes.map((box) => box.rect.bottom));
       const fits = right - left <= area.width && bottom - top <= area.height;
+      const sideways = container.closest("[data-flow-sideways]") !== null;
       let dvx: number;
       let dvy: number;
       if (fits) {
          dvx = (left + right) / 2 - (area.left + area.right) / 2;
          dvy = (top + bottom) / 2 - (area.top + area.bottom) / 2;
       } else {
-         const first = boxes
-            .map((rect, index) => ({ rect, index }))
-            .sort((a, b) => a.rect.left - b.rect.left || a.rect.top - b.rect.top)[0].rect;
-         dvx = first.left - area.left - 8;
-         dvy = first.top - area.top - 8;
+         // The first lit part on the main path, in flow order — never merely the leftmost lit box (the
+         // design pin of 8095571141). Main-path order comes from the model's chain walk; a lit part off
+         // the chain never leads the scroll while a main-path part is lit.
+         const orderIndex = new Map(model.mainPathNodes.map((nodeId, index) => [nodeId, index]));
+         const mainLit = boxes.filter((box) => orderIndex.has(box.nodeId));
+         const first = (mainLit.length > 0 ? mainLit : boxes).sort((a, b) => {
+            const ao = orderIndex.get(a.nodeId);
+            const bo = orderIndex.get(b.nodeId);
+            if (ao !== undefined && bo !== undefined) return ao - bo;
+            return a.rect.left - b.rect.left || a.rect.top - b.rect.top;
+         })[0].rect;
+         if (sideways) {
+            // In the quarter-turned view the reader's top left is the visual top RIGHT — the box's right
+            // edge goes to the area's right edge, its top to the area's top (integrator review of 0d06b24).
+            dvx = first.right - (area.right - 8);
+            dvy = first.top - area.top - 8;
+         } else {
+            dvx = first.left - area.left - 8;
+            dvy = first.top - area.top - 8;
+         }
       }
-      // rotate(90deg) clockwise maps a pre-transform shift (sx, sy) to the visual shift (sy, -sx) — inverted
-      // here so the same visual centring works in the sideways phone layout (design fix 2 of 8095571141).
-      const sideways = container.closest("[data-flow-sideways]") !== null;
+      // rotate(90deg) clockwise maps a content shift (x, y) to the visual shift (-y, x): scrolling left
+      // by +s moves content up visually, scrolling top by +s moves it right. The correction inverts the
+      // measured visual delta through that map (integrator review of 0d06b24 — measured both directions
+      // in a turned 380 x 800 box).
       if (sideways) {
-         container.scrollLeft += -dvy;
-         container.scrollTop += dvx;
+         container.scrollLeft += dvy;
+         container.scrollTop += -dvx;
       } else {
          container.scrollLeft += dvx;
          container.scrollTop += dvy;
       }
-   }, [fullscreen, view, zoom, mode]);
+   }, [fullscreen, view, zoom, mode, model.mainPathNodes]);
 
    // The practice card steps aside while a broad frame is on screen. The frame is "broad" when its
    // full-size width + 46 px does not fit the 46 rem reading column — known here, server-computed, so the

@@ -645,6 +645,7 @@ html[data-reader-sidebar-override="closed"] [data-reader][data-reader-sidebar-st
 [data-flow-box]:focus-visible > path {
   outline: none;
   stroke-width: 3;
+  --flow-focus-stroke: var(--ring);
 }
 
 /* While the Track sidebar is open from 1024 to 1279 px the reading column is too narrow for the practice
