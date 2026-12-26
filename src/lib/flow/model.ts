@@ -306,7 +306,6 @@ export async function buildFlowDiagramModel(view: ArchitectureInteractionView): 
    // whether a line could be drawn. The count of unrouted edges rides the model for the audit.
    const sceneEdgesById = new Map(scene.edges.map((edge) => [edge.edge_id, edge]));
    const unroutedEdgeIds = scene.edges.filter((edge) => !edgeModels.has(edge.edge_id)).map((edge) => edge.edge_id);
-   const scenario = view.scenarios?.find((candidate) => candidate.kind === "normal_flow") ?? view.scenarios?.[0];
    // §6c: every normal-flow scenario becomes a How-it-works item, every drill and recovery a breaks item,
    // in authored order; the default render rides the first normal-flow scenario exactly as before.
    const howItWorks: FlowScenarioModel[] = (view.scenarios ?? [])
@@ -315,7 +314,11 @@ export async function buildFlowDiagramModel(view: ArchitectureInteractionView): 
    const breaks: FlowScenarioModel[] = (view.scenarios ?? [])
       .filter((candidate) => candidate.kind === "failure_drill" || candidate.kind === "recovery")
       .map((candidate) => ({ scenarioId: candidate.scenario_id, title: candidate.title, kind: candidate.kind, steps: stepModelsFor(candidate, edgeModels, layout.boxes, sceneEdgesById) }));
-   const steps: FlowStepModel[] = howItWorks[0]?.steps ?? (scenario ? stepModelsFor(scenario, edgeModels, layout.boxes, sceneEdgesById) : []);
+   // The default render reuses the scenario arrays themselves — never a fresh stepModelsFor copy — so
+   // every chip object in the model is exactly one object: the canvas normalization below measures and
+   // shifts each chip once, and a second scenario's or a drill's chips cannot drift out of the canvas
+   // or move twice (integrator, 8084135351).
+   const steps: FlowStepModel[] = howItWorks[0]?.steps ?? breaks[0]?.steps ?? [];
    const parts: Record<string, FlowPartModel> = {};
    for (const node of scene.nodes) {
       const touching = scene.edges

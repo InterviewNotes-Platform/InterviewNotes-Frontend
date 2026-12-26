@@ -255,6 +255,66 @@ describe("buildFlowDiagramModel — the §6c extras", () => {
       expect(model!.steps[0].stepId).toBe("n1");
    });
 
+   it("keeps the second scenario's and the drill's chips inside the canvas, each shifted exactly once", async () => {
+      // The integrator's carry condition (8084135351): the canvas shift must cover the chips of every
+      // scenario — the default steps are the first scenario's own array, so shifting both would move
+      // its chips twice — and a top-row box keeps enough room above it for a state tag.
+      const view = makeView({
+         scenarios: [
+            {
+               scenario_id: "s-normal",
+               kind: "normal_flow",
+               title: "Normal flow",
+               purpose: "flow",
+               steps: [
+                  { step_id: "n1", title: "First", explanation: "One.", active_node_ids: ["a", "b"], active_edge_ids: ["e-ab"], focus_node_ids: ["a"] },
+               ],
+            },
+            {
+               scenario_id: "s-second",
+               kind: "normal_flow",
+               title: "Second flow",
+               purpose: "flow",
+               steps: [
+                  { step_id: "n2", title: "Second", explanation: "Two.", active_node_ids: ["b", "c"], active_edge_ids: ["e-bc"], focus_node_ids: ["b"] },
+               ],
+            },
+            {
+               scenario_id: "s-drill",
+               kind: "failure_drill",
+               title: "The store is lost",
+               purpose: "drill",
+               steps: [
+                  { step_id: "d1", title: "The store falls over", explanation: "Gone.", active_node_ids: ["b", "c"], active_edge_ids: ["e-cb"], node_states: { c: "unavailable" }, focus_node_ids: ["c"] },
+               ],
+            },
+         ],
+      });
+      for (const edge of view.scene!.edges) (edge as { short_label?: string }).short_label = `chip ${edge.edge_id}`;
+      const model = await buildFlowDiagramModel(view);
+      expect(model).not.toBeNull();
+      // Not vacuous: the second scenario and the drill really placed chips.
+      expect(model!.howItWorks[1]!.steps[0]!.chips.length).toBeGreaterThan(0);
+      expect(model!.breaks[0]!.steps[0]!.chips.length).toBeGreaterThan(0);
+      const chipFits = (chip: { x: number; y: number; width: number; height: number }, where: string) => {
+         expect(chip.x, `${where} left`).toBeGreaterThanOrEqual(0);
+         expect(chip.y, `${where} top`).toBeGreaterThanOrEqual(0);
+         expect(chip.x + chip.width, `${where} right`).toBeLessThanOrEqual(model!.width);
+         expect(chip.y + chip.height, `${where} bottom`).toBeLessThanOrEqual(model!.height);
+      };
+      for (const scenario of [...model!.howItWorks, ...model!.breaks]) {
+         for (const step of scenario.steps) {
+            for (const chip of step.chips) chipFits(chip, `${scenario.scenarioId}/${step.stepId} chip`);
+         }
+      }
+      // And no chip moved twice: the first scenario's array IS the default steps array.
+      expect(model!.steps).toBe(model!.howItWorks[0]!.steps);
+      // A state tag on a top-row box is never cut: every box keeps at least the 14 px padding above it,
+      // more than the 10 px the tag reaches plus its stroke.
+      const topRowY = Math.min(...model!.boxes.map((box) => box.y));
+      expect(topRowY).toBeGreaterThanOrEqual(14);
+   });
+
    it("carries drill state tags with the authored label winning and the fixed vocabulary otherwise, normal excluded", async () => {
       const model = await buildFlowDiagramModel(viewWithDrill());
       const tags = model!.breaks[0].steps[0].stateTags;

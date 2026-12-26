@@ -141,6 +141,7 @@ export function FlowDiagram({
          const kept = window.sessionStorage.getItem(storageKey);
          if (!kept) return;
          const parsed = JSON.parse(kept) as { mode?: "how" | "breaks" | "whatif"; scenarioId?: string | null; questionIndex?: number };
+         // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot synchronization from session storage after hydration; the server first paint must stay the default
          if (parsed.mode === "breaks" && model.breaks.length > 0) setMode("breaks");
          else if (parsed.mode === "whatif" && model.whatIf) setMode("whatif");
          if (parsed.scenarioId) setScenarioId(parsed.scenarioId);
