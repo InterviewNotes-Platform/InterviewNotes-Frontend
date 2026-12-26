@@ -73,7 +73,7 @@ export default function AboutPage() {
             </div>
          </PageContainer>
          <Footer />
-         <BottomTabBar current={null} />
+         <BottomTabBar />
       </>
    );
 }

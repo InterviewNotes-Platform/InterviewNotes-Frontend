@@ -14,6 +14,7 @@ vi.mock("next/navigation", () => ({
    notFound: () => {
       throw new Error("NEXT_NOT_FOUND");
    },
+   usePathname: () => "/tracks",
 }));
 vi.mock("next/link", async () => {
    const { createElement } = await import("react");
@@ -367,7 +368,12 @@ describe("/knowledge in a preview deployment", () => {
       await view({ group: "patterns" });
       expect(screen.getByRole("complementary", { name: "Preview" })).toBeInTheDocument();
       expect(await explorerModule.generateMetadata({ searchParams: Promise.resolve({}) })).toMatchObject({ robots: { index: false, follow: false } });
-      for (const link of screen.getByRole("main").querySelectorAll("a")) expect(link.getAttribute("href")).toMatch(/^\/knowledge/);
+      // Every explorer link stays in /knowledge on this deployment; the one exception is the design
+      // check's Tracks | Knowledge switch (2026-12-27), whose two links top the page by decision.
+      const links = [...screen.getByRole("main").querySelectorAll("a")];
+      for (const link of links) expect(link.getAttribute("href")).toMatch(/^\//);
+      const switchLinks = [...screen.getByRole("navigation", { name: "Learn" }).querySelectorAll("a")];
+      for (const link of links.filter((l) => !switchLinks.includes(l))) expect(link.getAttribute("href")).toMatch(/^\/knowledge/);
    });
 });
 

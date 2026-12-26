@@ -188,13 +188,13 @@ test.describe("Browse Tracks", () => {
       await expect(page).toHaveURL(/\/tracks$/);
    });
 
-   test("the header's Learn link opens the /learn page, and Tracks is one step inside it", async ({ page }) => {
+   test("the header's Learn link opens the /tracks page, and the switch carries Knowledge one step away", async ({ page }) => {
       await page.goto("/knowledge");
       await page.getByRole("banner").getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Learn" }).click();
-      await expect(page).toHaveURL(/\/learn$/);
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      await page.getByRole("main").getByRole("link", { name: /Tracks/ }).first().click();
       await expect(page).toHaveURL(/\/tracks$/);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await page.getByRole("main").getByRole("navigation", { name: "Learn" }).getByRole("link", { name: "Knowledge" }).click();
+      await expect(page).toHaveURL(/\/knowledge$/);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
    });
 
@@ -548,7 +548,7 @@ test.describe("native scrolling", () => {
       await expect(html(page)).toHaveCSS("scroll-behavior", "auto");
       expect(await instances()).toBe(0);
       await header(page).getByRole("link", { name: "Learn", exact: true }).first().click();
-      await expect(page).toHaveURL(/\/learn$/);
+      await expect(page).toHaveURL(/\/tracks$/);
       await expect(html(page)).not.toHaveClass(/lenis/);
       await page.goBack();
       await expect(page).toHaveURL(/\/$/);

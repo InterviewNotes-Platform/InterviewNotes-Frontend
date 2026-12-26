@@ -6,7 +6,7 @@ import { BILLING_API_ORIGIN, canonical, expect, FAKE_API_ORIGIN, FAKE_AUTH_ORIGI
 const [freeChapter] = legacyCourse.chapters;
 const LESSON = canonical("lesson.catalog-e2e-free");
 const NAMES = ["Home", "Learn", "Practice", "Progress"];
-const HREFS = ["/", "/learn", "/practice", "/progress"];
+const HREFS = ["/", "/tracks", "/practice", "/progress"];
 
 const banner = (page: Page) => page.getByRole("banner");
 
@@ -97,12 +97,13 @@ test.describe("desktop shell", () => {
       await expect(banner(page).getByRole("button", { name: "Menu", exact: true })).toBeHidden();
    });
 
-   test("Learn opens the /learn page from another page, and Tracks stays one step away", async ({ page }) => {
+   test("Learn opens the Tracks page from another page, and Knowledge stays one step away through the switch", async ({ page }) => {
       await page.goto("/login");
       await primary(page).getByRole("link", { name: "Learn" }).click();
-      await expect(page).toHaveURL("/learn");
-      await page.getByRole("main").getByRole("link", { name: "Tracks" }).click();
       await expect(page).toHaveURL("/tracks");
+      // The design check of 2026-12-27: Learn opens /tracks directly; the Tracks | Knowledge switch tops both pages.
+      await page.getByRole("main").getByRole("navigation", { name: "Learn" }).getByRole("link", { name: "Knowledge" }).click();
+      await expect(page).toHaveURL("/knowledge");
    });
 
    test("has no Subscribe, Upgrade or Sign up affordance in the header", async ({ page }) => {
@@ -292,26 +293,23 @@ test.describe("retired /learn", () => {
       await expect(primary(page).getByRole("link")).toHaveText(NAMES);
    });
 
-   // The owner decision of 2026-12-26 (spec §5.6) supersedes P8-T30's root redirect: /learn is now the
-   // learning area's entry page. Legacy course chapter deep links keep their conservation redirect.
-   test("/learn is the Learn page, a legacy chapter still ends on /tracks, and /tracks is a page of its own", async ({ page }) => {
-      await page.goto("/learn");
-      await expect(page).toHaveURL("/learn");
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Learn");
-      for (const route of [`/learn/${legacyCourse.slug}/${freeChapter.slug}`, "/tracks"]) {
+   // The design check of 2026-12-27 restored the retirement: /learn itself redirects to /tracks, exactly as
+   // on dev, and the legacy chapter deep links keep their conservation redirect with it.
+   test("/learn and a legacy chapter end on /tracks, and /tracks is a page of its own", async ({ page }) => {
+      for (const route of ["/learn", `/learn/${legacyCourse.slug}/${freeChapter.slug}`, "/tracks"]) {
          await page.goto(route);
          await expect(page, route).toHaveURL("/tracks");
          await expect(page.getByRole("heading", { level: 1 }), route).toHaveText("Learn in order, one Track at a time.");
       }
    });
 
-   test("the footer carries the four destinations and Pricing and FAQ, and its Learn link opens /learn", async ({ page }) => {
+   test("the footer carries the four destinations and Pricing and FAQ, and its Learn link opens /tracks", async ({ page }) => {
       await page.goto("/");
       const footer = page.locator("footer");
       const hrefs = await footer.getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href")));
-      for (const href of ["/", "/learn", "/practice", "/progress", "/pricing", "/#faq"]) expect(hrefs).toContain(href);
+      for (const href of ["/", "/tracks", "/practice", "/progress", "/pricing", "/#faq"]) expect(hrefs).toContain(href);
       await footer.getByRole("link", { name: "Learn" }).click();
-      await expect(page).toHaveURL("/learn");
+      await expect(page).toHaveURL("/tracks");
    });
 });
 
@@ -322,7 +320,7 @@ test.describe("mobile menu at 390px", () => {
       await page.goto("/login");
       await page.getByRole("button", { name: "Menu", exact: true }).click();
       await page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Learn" }).click();
-      await expect(page).toHaveURL("/learn");
+      await expect(page).toHaveURL("/tracks");
    });
 
    test("hides the desktop navigation, keeps the logo stable and overflows nowhere", async ({ page }) => {

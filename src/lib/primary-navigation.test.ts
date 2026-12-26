@@ -5,7 +5,7 @@ describe("primary navigation", () => {
    it("lists Home, Learn, Practice and Progress in that order with their exact destinations (owner decision 2026-12-26, spec §5.6)", () => {
       expect(PRIMARY_NAV.map(({ label, href }) => [label, href])).toEqual([
          ["Home", "/"],
-         ["Learn", "/learn"],
+         ["Learn", "/tracks"],
          ["Practice", "/practice"],
          ["Progress", "/progress"],
       ]);
@@ -36,7 +36,7 @@ describe("primaryNav", () => {
       vi.stubEnv("NEXT_PUBLIC_PREP_ENABLED", "true");
       expect(primaryNav().map(({ label, href }) => [label, href])).toEqual([
          ["Home", "/"],
-         ["Learn", "/learn"],
+         ["Learn", "/tracks"],
          ["Practice", "/practice"],
          ["Prepare", PREPARE_HREF],
          ["Progress", "/progress"],

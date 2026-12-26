@@ -13,8 +13,10 @@ export const PRICING_HREF = "/pricing";
 
 export type NavArea = "home" | "learn" | "knowledge" | "prepare" | "practice" | "progress";
 
-/** Learn is the learning area's one entry (spec §5.6): it leads to Tracks and Knowledge, both one step away. */
-export const LEARN_HREF = "/learn";
+/** Learn is the learning area's one entry (spec §5.6, design check 2026-12-27): it opens the Tracks
+ *  discovery page directly. Knowledge stays one step away through the Tracks | Knowledge switch that
+ *  tops both pages. */
+export const LEARN_HREF = "/tracks";
 
 /** Progress is a real page for everybody (spec §5.6): never a 404, never invented numbers. */
 export const PROGRESS_HREF = "/progress";

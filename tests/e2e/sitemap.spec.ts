@@ -9,7 +9,6 @@ test("sitemap lists the public catalog without private workspaces or duplicate U
 
    for (const path of [
       "/",
-      "/learn",
       "/tracks",
       "/knowledge",
       "/practice",

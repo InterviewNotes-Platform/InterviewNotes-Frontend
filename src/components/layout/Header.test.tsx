@@ -49,7 +49,7 @@ describe("desktop shell", () => {
         expect(within(banner()).getByRole("link", { name: "InterviewNotes" })).toHaveAttribute("href", "/");
         expect(within(primary()).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
             ["Home", "/"],
-            ["Learn", "/learn"],
+            ["Learn", "/tracks"],
             ["Practice", "/practice"],
             ["Progress", "/progress"],
         ]);
@@ -145,7 +145,7 @@ describe("Prepare entry", () => {
         const links = within(primary()).getAllByRole("link");
         expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
             ["Home", "/"],
-            ["Learn", "/learn"],
+            ["Learn", "/tracks"],
             ["Practice", "/practice"],
             ["Prepare", "/prepare"],
             ["Progress", "/progress"],

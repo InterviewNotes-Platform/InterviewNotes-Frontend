@@ -52,7 +52,7 @@ test.describe("native scrolling foundation", () => {
       page.on("pageerror", (error) => errors.push(error.message));
       page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
       await page.goto("/knowledge");
-      for (const [name, url] of [["Learn", /\/learn$/], ["Practice", /\/practice$/], ["Progress", /\/progress$/]] as const) {
+      for (const [name, url] of [["Learn", /\/tracks$/], ["Practice", /\/practice$/], ["Progress", /\/progress$/]] as const) {
          await header(page).getByRole("link", { name, exact: true }).first().click();
          await expect(page).toHaveURL(url);
          expect(await instances(page)).toBe(0);

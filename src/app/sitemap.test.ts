@@ -49,7 +49,6 @@ describe("the sitemap route", () => {
       // A premium item is a locked teaser to a crawler: noindex on the page, and absent here.
       expect(urls).toEqual([
          "https://interviewnotes.io/",
-      "https://interviewnotes.io/learn",
          "https://interviewnotes.io/tracks",
          "https://interviewnotes.io/knowledge",
          "https://interviewnotes.io/practice",

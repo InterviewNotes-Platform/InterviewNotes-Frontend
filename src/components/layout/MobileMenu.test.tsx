@@ -64,7 +64,7 @@ describe("mobile menu", () => {
         const nav = within(menu()).getByRole("navigation", { name: "Primary" });
         expect(within(nav).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
             ["Home", "/"],
-            ["Learn", "/learn"],
+            ["Learn", "/tracks"],
             ["Practice", "/practice"],
             ["Progress", "/progress"],
         ]);

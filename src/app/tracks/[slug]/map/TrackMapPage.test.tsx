@@ -8,6 +8,7 @@ vi.mock("next/navigation", () => ({
    notFound: () => {
       throw new Error("NEXT_NOT_FOUND");
    },
+   usePathname: () => "/tracks",
 }));
 vi.mock("next/link", async () => {
    const { createElement } = await import("react");

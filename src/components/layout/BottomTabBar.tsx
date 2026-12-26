@@ -1,14 +1,14 @@
 "use client";
 
-import { BookOpen, Search, UserRound } from "lucide-react";
+import { BookOpen, ChartLine, House, Target, UserRound } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { openSearch } from "@/components/search/openSearch";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useAuth } from "@/hooks/use-auth";
 import { useSignOut } from "@/hooks/use-sign-out";
 import { inertPage } from "@/lib/inertPage";
-import { TRACKS_INDEX_HREF } from "@/lib/primary-navigation";
+import { activeArea, LEARN_HREF, PRACTICE_HREF, PROGRESS_HREF } from "@/lib/primary-navigation";
 
 const TAB =
    "flex h-16 flex-1 cursor-pointer flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground transition-micro hover:text-foreground aria-[current=page]:font-bold aria-[current=page]:text-foreground";
@@ -40,9 +40,6 @@ function AccountSheet({ email, current }: { email: string | undefined; current?:
                <SheetDescription className="truncate">{email}</SheetDescription>
             </SheetHeader>
             <div className="py-2">
-               <Link href={TRACKS_INDEX_HREF} prefetch={false} onClick={() => change(false)} className={ROW}>
-                  Tracks
-               </Link>
                <Link href="/account" prefetch={false} onClick={() => change(false)} className={ROW}>
                   Account
                </Link>
@@ -65,26 +62,39 @@ function AccountSheet({ email, current }: { email: string | undefined; current?:
    );
 }
 
-/** The phone's section bar on the Track pages only (FE-3 §8.4). The header and its menu stay as they are.
-    Pages outside the Tracks section pass current={null}: no tab is current where nothing is being browsed. */
-export function BottomTabBar({ current = "tracks" }: { current?: "tracks" | "account" | null }) {
+/** The phone's one menu (spec §5.6, design check 2026-12-27): Home, Learn, Practice, Progress and Account,
+    with the same links and area marks as the header's menu — so it derives them from the pathname instead
+    of a per-page prop. Search stays in the phone header. Rendered on the same pages as before. */
+export function BottomTabBar() {
    const { user, loading } = useAuth();
+   const pathname = usePathname();
+   const active = activeArea(pathname);
+   const accountCurrent = (pathname ?? "").split(/[?#]/, 1)[0].startsWith("/account");
+   const current = (area: string) => (active === area ? "page" : undefined);
    return (
       <nav aria-label="Sections" data-bottom-tabs="" className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:hidden">
-         <Link href={TRACKS_INDEX_HREF} prefetch={false} aria-current={current === "tracks" ? "page" : undefined} className={TAB}>
-            <BookOpen aria-hidden="true" className="size-5" />
-            Tracks
+         <Link href="/" prefetch={false} aria-current={current("home")} className={TAB}>
+            <House aria-hidden="true" className="size-5" />
+            Home
          </Link>
-         <button type="button" onClick={openSearch} className={TAB}>
-            <Search aria-hidden="true" className="size-5" />
-            Search
-         </button>
+         <Link href={LEARN_HREF} prefetch={false} aria-current={current("learn")} className={TAB}>
+            <BookOpen aria-hidden="true" className="size-5" />
+            Learn
+         </Link>
+         <Link href={PRACTICE_HREF} prefetch={false} aria-current={current("practice")} className={TAB}>
+            <Target aria-hidden="true" className="size-5" />
+            Practice
+         </Link>
+         <Link href={PROGRESS_HREF} prefetch={false} aria-current={current("progress")} className={TAB}>
+            <ChartLine aria-hidden="true" className="size-5" />
+            Progress
+         </Link>
          {user ? (
-            <AccountSheet email={user.email} current={current === "account"} />
+            <AccountSheet email={user.email} current={accountCurrent} />
          ) : loading ? (
             <span aria-hidden="true" className={TAB} />
          ) : (
-            <Link href="/login" prefetch={false} className={TAB} aria-current={current === "account" ? "page" : undefined}>
+            <Link href="/login" prefetch={false} className={TAB} aria-current={accountCurrent ? "page" : undefined}>
                <UserRound aria-hidden="true" className="size-5" />
                Account
             </Link>

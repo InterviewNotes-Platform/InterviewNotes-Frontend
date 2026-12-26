@@ -15,9 +15,9 @@ describe("public navigation", () => {
     it("header links go to Home, Learn, Practice and Progress, Premium and sign-in only (owner decision 2026-12-26, spec §5.6)", () => {
         render(<Header />);
         const links = hrefs();
-        expect(links).toEqual(expect.arrayContaining(["/", "/learn", "/practice", "/progress"]));
+        expect(links).toEqual(expect.arrayContaining(["/", "/tracks", "/practice", "/progress"]));
         expect(links).not.toEqual(expect.arrayContaining(["/#faq"]));
-        for (const href of links) expect(["/", "/learn", "/practice", "/progress", "/pricing", "/login"]).toContain(href);
+        for (const href of links) expect(["/", "/tracks", "/practice", "/progress", "/pricing", "/login"]).toContain(href);
     });
 
     it("the Learn link opens the same place in the header and the mobile menu, and Tracks stays one step away from the homepage actions", () => {
@@ -25,12 +25,12 @@ describe("public navigation", () => {
         const header = within(screen.getByRole("banner"));
         const desktopLinks = [...header.getByRole("navigation", { name: "Primary" }).querySelectorAll("a[href]")];
         expect(desktopLinks.map((a) => a.textContent)).toContain("Learn");
-        expect(desktopLinks.find((a) => a.textContent === "Learn")).toHaveAttribute("href", "/learn");
+        expect(desktopLinks.find((a) => a.textContent === "Learn")).toHaveAttribute("href", "/tracks");
         const home = within(screen.getByRole("main")); // read before the open menu hides the page from the role tree
         const homeTargets = [...home.getAllByRole("link", { name: /^(Browse Tracks|Start Learning)$/ })];
         fireEvent.click(header.getByRole("button", { name: "Menu" }));
         const mobile = within(screen.getByRole("dialog")).getByRole("link", { name: "Learn" });
-        expect(mobile).toHaveAttribute("href", "/learn");
+        expect(mobile).toHaveAttribute("href", "/tracks");
         expect(new Set(homeTargets.map((a) => a.getAttribute("href")))).toEqual(new Set([TRACKS_ENTRY]));
         expect(TRACKS_ENTRY).toBe("/tracks");
     });
@@ -44,7 +44,7 @@ describe("public navigation", () => {
 
     it("footer links are real routes and expose no dead placeholders", () => {
         render(<Footer />);
-        expect(hrefs()).toEqual(["/", "/", "/learn", "/practice", "/progress", "/pricing", "/#faq", "/help", "/about", "/how-ai-works", "/privacy"]);
+        expect(hrefs()).toEqual(["/", "/", "/tracks", "/practice", "/progress", "/pricing", "/#faq", "/help", "/about", "/how-ai-works", "/privacy"]);
         // The one legal link is the real Privacy & AI Use route (P7-T35); P7 has no Terms of Service page.
         expect(screen.getByRole("link", { name: "Privacy & AI Use" })).toHaveAttribute("href", "/privacy");
         expect(screen.queryByText(/blog|newsletter|about us|terms/i)).toBeNull();
