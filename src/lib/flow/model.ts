@@ -248,9 +248,46 @@ export async function buildFlowDiagramModel(view: ArchitectureInteractionView): 
               .filter((edgeId) => edgeModels.has(edgeId)),
         }
       : null;
+   // The canvas is the extent of everything drawn, never ELK's box extent (integrator P1-1): the
+   // orthogonal router runs tens of pixels above, below and beside it, chips sit beside lines at its
+   // edge, and a state tag on a top-row box sits 10 px above the box. Measure the boxes, every final
+   // line point and every placed chip, shift the whole drawing uniformly so the smallest corner lands
+   // at the padding, and size the viewBox to the extent plus the padding on every side. The padding
+   // covers the stroke, the arrowheads and the tag any box can carry, so nothing is ever clipped.
+   const CANVAS_PAD = 14;
+   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+   const measureRect = (rect: { x: number; y: number; width: number; height: number }) => {
+      minX = Math.min(minX, rect.x);
+      minY = Math.min(minY, rect.y);
+      maxX = Math.max(maxX, rect.x + rect.width);
+      maxY = Math.max(maxY, rect.y + rect.height);
+   };
+   for (const box of boxes) measureRect(box);
+   for (const model of edgeModels.values()) {
+      for (const point of model.points) {
+         minX = Math.min(minX, point.x);
+         minY = Math.min(minY, point.y);
+         maxX = Math.max(maxX, point.x);
+         maxY = Math.max(maxY, point.y);
+      }
+   }
+   for (const step of steps) for (const chip of step.chips) measureRect(chip);
+   for (const part of Object.values(parts)) for (const chip of part.chips) measureRect(chip);
+   const shiftX = CANVAS_PAD - minX;
+   const shiftY = CANVAS_PAD - minY;
+   const shiftRect = (rect: { x: number; y: number }) => {
+      rect.x += shiftX;
+      rect.y += shiftY;
+   };
+   for (const box of boxes) shiftRect(box);
+   for (const model of edgeModels.values()) {
+      model.points = model.points.map((point) => ({ x: point.x + shiftX, y: point.y + shiftY }));
+   }
+   for (const step of steps) for (const chip of step.chips) shiftRect(chip);
+   for (const part of Object.values(parts)) for (const chip of part.chips) shiftRect(chip);
    return {
-      width: layout.width,
-      height: layout.height,
+      width: maxX - minX + 2 * CANVAS_PAD,
+      height: maxY - minY + 2 * CANVAS_PAD,
       rows: layout.rows,
       boxes,
       edges: [...edgeModels.values()],

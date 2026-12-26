@@ -132,6 +132,45 @@ describe("buildFlowDiagramModel", () => {
       expect(model!.core!.activeEdges).toEqual(["e-ab"]);
    });
 
+   it("keeps everything drawn inside the viewBox, on a scene whose orthogonal lines run outside the boxes", async () => {
+      // A wide chain wraps into rows; the row-crossing connectors re-route orthogonally and run above,
+      // below and beside the box extent — exactly the geometry that used to clip at the canvas edge.
+      const view = makeView();
+      const nodes = [];
+      const edges = [];
+      for (let index = 1; index <= 8; index++) {
+         nodes.push({ node_id: `n${index}`, label: `Part number ${index}`, lane_id: "l1", kind: "component" as const, initial_state: "normal" as const });
+         if (index > 1) edges.push({ edge_id: `e${index}`, source: `n${index - 1}`, target: `n${index}`, direction: "forward" as const, semantics: "data" as const, label: `link ${index}` });
+      }
+      // A backward connector forces more re-routing.
+      edges.push({ edge_id: "e-back", source: "n8", target: "n1", direction: "backward" as const, semantics: "control" as const, label: "reports back" });
+      view.scene = { lanes: [{ lane_id: "l1", label: "Lane", order: 1 }], nodes, edges };
+      const model = await buildFlowDiagramModel(view);
+      expect(model).not.toBeNull();
+      expect(model!.rows).toBeGreaterThanOrEqual(2);
+      // Not vacuous: at least one edge really did leave the spline path for the orthogonal router.
+      expect(model!.edges.some((edge) => edge.cornerRadius > 0)).toBe(true);
+      const within = (x: number, y: number, label: string) => {
+         expect(x, `${label} x inside`).toBeGreaterThanOrEqual(0);
+         expect(y, `${label} y inside`).toBeGreaterThanOrEqual(0);
+         expect(x, `${label} x within width`).toBeLessThanOrEqual(model!.width);
+         expect(y, `${label} y within height`).toBeLessThanOrEqual(model!.height);
+      };
+      for (const box of model!.boxes) {
+         within(box.x, box.y, `box ${box.nodeId} top-left`);
+         within(box.x + box.width, box.y + box.height, `box ${box.nodeId} bottom-right`);
+      }
+      for (const edge of model!.edges) {
+         for (const point of edge.points) within(point.x, point.y, `edge ${edge.edgeId} point`);
+      }
+      for (const step of model!.steps) {
+         for (const chip of step.chips) {
+            within(chip.x, chip.y, `chip ${chip.edgeId} top-left`);
+            within(chip.x + chip.width, chip.y + chip.height, `chip ${chip.edgeId} bottom-right`);
+         }
+      }
+   });
+
    it("returns null without a scene, never a broken diagram", async () => {
       expect(await buildFlowDiagramModel(makeView({ scene: undefined }))).toBeNull();
    });
