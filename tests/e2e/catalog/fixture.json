@@ -2595,7 +2595,8 @@
               "stops": [
                 {
                   "stop_id": "small",
-                  "label": "Small"
+                  "label": "Small",
+                  "question": "What if the synthetic traffic volume were small?"
                 },
                 {
                   "stop_id": "normal",
@@ -2603,7 +2604,8 @@
                 },
                 {
                   "stop_id": "large",
-                  "label": "Large"
+                  "label": "Large",
+                  "question": "What if the synthetic traffic volume were large?"
                 }
               ]
             }
@@ -3508,7 +3510,8 @@
               "stops": [
                 {
                   "stop_id": "small",
-                  "label": "Small"
+                  "label": "Small",
+                  "question": "What if the synthetic traffic volume were small?"
                 },
                 {
                   "stop_id": "normal",
@@ -3516,7 +3519,8 @@
                 },
                 {
                   "stop_id": "large",
-                  "label": "Large"
+                  "label": "Large",
+                  "question": "What if the synthetic traffic volume were large?"
                 }
               ]
             }

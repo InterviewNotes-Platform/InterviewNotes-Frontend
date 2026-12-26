@@ -1,5 +1,11 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// jsdom keeps sessionStorage across tests in one file, and the diagram restores its mode and scenario
+// from it — without a reset a later test inherits the view an earlier one chose.
+beforeEach(() => {
+   window.sessionStorage.clear();
+});
 import { FlowDiagram } from "./FlowDiagram";
 import type { FlowDiagramModel } from "@/lib/flow/model";
 
@@ -348,6 +354,71 @@ describe("FlowDiagram — the §6c extras", () => {
       fireEvent.click(screen.getByRole("button", { name: "What if…" }));
       expect(screen.getByRole("heading", { name: "What if reads were strongly consistent?" })).toBeInTheDocument();
       expect(screen.queryByText("How strongly the store orders reads.")).not.toBeInTheDocument();
+   });
+
+   it("hides What moves in the What if view", () => {
+      const model = modelWithExtras();
+      model.steps[0]!.whatMoves = [{ source: "a", target: "b", label: "sends requests" }];
+      render(<FlowDiagram model={model} />);
+      expect(screen.getByText(/What moves in this step/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "What if…" }));
+      expect(screen.queryByText(/What moves in this step/)).not.toBeInTheDocument();
+   });
+
+   it("Show all parts then What if lights the question's parts again", () => {
+      render(<FlowDiagram model={modelWithExtras()} />);
+      fireEvent.click(screen.getByRole("button", { name: "Show all parts" }));
+      fireEvent.click(screen.getByRole("button", { name: "What if…" }));
+      // Back in the question's own view: its title and lit-line are here, not the all view's.
+      expect(screen.getByRole("heading", { name: "What if reads were strongly consistent?" })).toBeInTheDocument();
+      expect(screen.getByText("The parts it touches are lit in the diagram.")).toBeInTheDocument();
+   });
+
+   it("a part view inside What if shows the part as in the other views, and closing returns to the question", () => {
+      render(<FlowDiagram model={modelWithExtras()} />);
+      fireEvent.click(screen.getByRole("button", { name: "What if…" }));
+      const partButton = screen.getAllByRole("button", { name: "Service" })[0]!;
+      fireEvent.click(partButton);
+      // The part view takes over the header — the question no longer does.
+      expect(screen.queryByRole("heading", { name: "What if reads were strongly consistent?" })).not.toBeInTheDocument();
+      // Closing it returns to the question.
+      fireEvent.click(screen.getAllByRole("button", { name: "Service" })[0]!);
+      expect(screen.getByRole("heading", { name: "What if reads were strongly consistent?" })).toBeInTheDocument();
+   });
+
+   it("a decision view inside What if shows the decision as in the other views", () => {
+      render(<FlowDiagram model={modelWithExtras()} />);
+      fireEvent.click(screen.getByRole("button", { name: "What if…" }));
+      const decisionButton = screen.getByRole("button", { name: "Why queues" });
+      fireEvent.click(decisionButton);
+      expect(screen.queryByRole("heading", { name: "What if reads were strongly consistent?" })).not.toBeInTheDocument();
+      expect(screen.getByText("Key decision")).toBeInTheDocument();
+   });
+
+   it("an opened full answer closes again for the next question", () => {
+      const model = modelWithExtras();
+      model.whatIf!.questions.push({ ...model.whatIf!.questions[0]!, stopId: "stop-eventual", question: "What if reads were eventually consistent?" });
+      render(<FlowDiagram model={model} />);
+      fireEvent.click(screen.getByRole("button", { name: "What if…" }));
+      const summary = screen.getByText("Read the full answer");
+      fireEvent.click(summary);
+      expect(summary.closest("details")).toHaveAttribute("open");
+      fireEvent.click(screen.getByRole("button", { name: "What if reads were eventually consistent?" }));
+      expect(screen.getByText("Read the full answer").closest("details")).not.toHaveAttribute("open");
+   });
+
+   it("the box's accessible name carries its state tag", () => {
+      render(<FlowDiagram model={modelWithExtras()} />);
+      fireEvent.click(screen.getByRole("button", { name: "When something breaks" }));
+      expect(screen.getAllByRole("button", { name: "Store, down" }).length).toBeGreaterThan(0);
+   });
+
+   it("a single drill still shows its button so its name is somewhere", () => {
+      const model = modelWithExtras();
+      model.breaks = model.breaks.slice(0, 1);
+      render(<FlowDiagram model={model} />);
+      fireEvent.click(screen.getByRole("button", { name: "When something breaks" }));
+      expect(screen.getByRole("button", { name: "The store is lost" })).toBeInTheDocument();
    });
 
    it("How it works restores step 1 after What if", () => {

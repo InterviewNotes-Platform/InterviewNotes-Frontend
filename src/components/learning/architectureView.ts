@@ -311,7 +311,12 @@ function narrowParameters(value: unknown, nodeIds: ReadonlySet<string>) {
    const rows = value.flatMap((parameter) => {
       if (!isRecord(parameter) || typeof parameter.parameter_id !== "string" || typeof parameter.label !== "string" || typeof parameter.description !== "string" || typeof parameter.default_stop_id !== "string") return [];
       if (!Array.isArray(parameter.stops) || parameter.stops.length < 2) return [];
-      const stops = parameter.stops.flatMap((stop) => (isRecord(stop) && typeof stop.stop_id === "string" && typeof stop.label === "string" ? [{ stop_id: stop.stop_id, label: stop.label }] : []));
+      const stops = parameter.stops.flatMap((stop) => {
+         if (!isRecord(stop) || typeof stop.stop_id !== "string" || typeof stop.label !== "string") return [];
+         // The authored question rides the stop; a missing or empty one falls back to the label downstream.
+         const question = typeof stop.question === "string" && stop.question.trim().length > 0 ? stop.question : undefined;
+         return [{ stop_id: stop.stop_id, label: stop.label, ...(question ? { question } : {}) }];
+      });
       if (stops.length !== parameter.stops.length || !stops.some((stop) => stop.stop_id === parameter.default_stop_id)) return [];
       return [{
          parameter_id: parameter.parameter_id,

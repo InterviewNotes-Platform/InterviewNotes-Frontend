@@ -332,7 +332,7 @@ export function FlowDiagram({
    // removed server-side), the question is the title, the sub-line names the lighting only when the
    // badges are non-empty, and the diagram lights exactly the badge nodes with no active edges.
    const header =
-      mode === "whatif" && question
+      mode === "whatif" && question && view.kind === "step"
          ? {
               kicker: question.parameterLabel,
               title: question.question,
@@ -346,19 +346,19 @@ export function FlowDiagram({
    const activeRequirement = interaction?.activeRequirement ?? null;
    const requirementRow = activeRequirement ? interaction?.view.requirement_map?.find((row) => row.requirement_id === activeRequirement) : undefined;
    const litState: LitState =
-      mode === "whatif" && question && view.kind !== "all"
+      mode === "whatif" && question && view.kind === "step"
          ? { lit: new Set(question.badgeNodeIds), near: new Set(), activeEdges: new Set<string>() }
          : requirementRow
            ? { lit: new Set(requirementRow.component_ids), near: new Set(), activeEdges: baseLitState.activeEdges }
            : baseLitState;
    const isCore = view.kind === "core";
    const showChips = view.kind === "step" || view.kind === "part";
-   const chips = mode === "whatif" ? [] : view.kind === "step" ? (activeSteps[view.index]?.chips ?? []) : view.kind === "part" ? (model.parts[view.nodeId]?.chips ?? []) : [];
+   const chips = view.kind === "part" ? (model.parts[view.nodeId]?.chips ?? []) : view.kind === "step" && mode !== "whatif" ? (activeSteps[view.index]?.chips ?? []) : [];
    const step = view.kind === "step" ? activeSteps[view.index] : null;
    const currentIndex = view.kind === "step" ? view.index : 0;
    // Drill tags (§6c item 2): the current step's non-normal node states, shown only in the step view of
    // a drill or recovery walkthrough.
-   const stateTags = view.kind === "step" ? (step?.stateTags ?? []) : [];
+   const stateTags = view.kind === "step" && mode !== "whatif" ? (step?.stateTags ?? []) : [];
    const tagByNode = new Map(stateTags.map((tag) => [tag.nodeId, tag]));
 
    // Item 7: scale = clamp(0.8, (frame width − 22) / (layout width + 24), 1), written as pure CSS —
@@ -429,7 +429,7 @@ export function FlowDiagram({
                      role="button"
                      tabIndex={0}
                      aria-pressed={pressed}
-                     aria-label={box.label}
+                     aria-label={tagByNode.has(box.nodeId) ? `${box.label}, ${tagByNode.get(box.nodeId)!.text}` : box.label}
                      data-flow-box=""
                      {...(on ? { "data-lit": "" } : {})}
                      onClick={() => selectPart(box.nodeId)}
@@ -562,7 +562,7 @@ export function FlowDiagram({
          return { sentence: `The ${count} ${count === 1 ? "part" : "parts"} this decision touches`, ids: [...litState.lit] };
       }
       if (isCore) return { sentence: `${litState.lit.size} of ${model.nodeCount} parts on your revision sheet`, ids: [...litState.lit] };
-      if (mode === "whatif" && question) {
+      if (mode === "whatif" && question && view.kind === "step") {
          const count = litState.lit.size;
          return { sentence: count > 0 ? `The ${count} ${count === 1 ? "part" : "parts"} this question touches` : "No part in particular — the question moves the whole design", ids: [...litState.lit] };
       }
@@ -609,6 +609,7 @@ export function FlowDiagram({
                        select: () => {
                           setPlaying(false);
                           setQuestionIndex(index);
+                          setView({ kind: "step", index: 0 });
                        },
                     }))
                   : scenarioPool.map((candidate) => ({
@@ -632,7 +633,7 @@ export function FlowDiagram({
                            onClick={() => {
                               setPlaying(false);
                               setMode(choice.key);
-                              if (choice.key === "how" || choice.key === "breaks") setView({ kind: "step", index: 0 });
+                              setView({ kind: "step", index: 0 });
                            }}
                            className={`h-11 px-4 text-body-sm font-medium ${mode === choice.key ? "bg-accent shadow-sm" : "hover:bg-muted"}`}
                         >
@@ -640,7 +641,7 @@ export function FlowDiagram({
                         </button>
                      ))}
                   </div>
-                  {items.length > 1 || mode === "whatif" ? (
+                  {items.length > 0 ? (
                      <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={mode === "whatif" ? "Questions" : "Scenarios"}>
                         {items.map((item) => (
                            <button
@@ -664,7 +665,7 @@ export function FlowDiagram({
             <p className="text-label text-muted-foreground">{header.kicker}</p>
             <h4 className="mt-1 text-heading font-semibold text-pretty">{header.title}</h4>
             {mode === "whatif" && question?.description ? (
-               <p className="mt-1 text-body-sm text-muted-foreground" data-flow-whatif-description="">{question.description}</p>
+               <p className="mt-1 text-supporting text-muted-foreground" data-flow-whatif-description="">{question.description}</p>
             ) : null}
             <p className="mt-2 text-body text-muted-foreground">{header.body}</p>
          </div>
@@ -712,7 +713,7 @@ export function FlowDiagram({
                      </ul>
                   </details>
                ) : null}
-               <details className="mt-2" open={question.worse.length === 0 && question.better.length === 0 && question.flatLabels.length === 0 ? true : undefined}>
+               <details key={`${question.parameterId}:${question.stopId}`} className="mt-2" open={question.worse.length === 0 && question.better.length === 0 && question.flatLabels.length === 0 ? true : undefined}>
                   <summary className="min-h-11 cursor-pointer text-body-sm font-medium">Read the full answer</summary>
                   <p className="mt-1 text-body-sm text-muted-foreground">{question.outcome}</p>
                </details>
@@ -847,7 +848,7 @@ export function FlowDiagram({
          </div>
 
          {/* What moves in this step (item 8): closed by default, one row per distinct source → target pair. */}
-         {step && step.whatMoves.length > 0 ? (
+         {mode !== "whatif" && step && step.whatMoves.length > 0 ? (
             <details className="mt-4" data-flow-what-moves="">
                <summary className="min-h-11 cursor-pointer text-body-sm font-medium">What moves in this step ({step.whatMoves.length})</summary>
                <ul className="mt-2 space-y-2">

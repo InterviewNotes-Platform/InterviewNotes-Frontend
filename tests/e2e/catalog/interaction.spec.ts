@@ -461,10 +461,14 @@ test.describe("the §6c extras in the reader", () => {
       await expect(page.getByRole("button", { name: "Next" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Play" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Show all parts" })).toBeVisible();
-      // One question per non-default stop: small and large, never the default normal.
-      await expect(page.getByRole("button", { name: "Small" })).toBeVisible();
-      await expect(page.getByRole("button", { name: "Large" })).toBeVisible();
+      // One question per non-default stop: small and large, never the default normal. The buttons carry
+      // the authored questions through the real narrowed path — never the bare stop labels.
+      await expect(page.getByRole("button", { name: "What if the synthetic traffic volume were small?" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "What if the synthetic traffic volume were large?" })).toBeVisible();
+      expect(await page.getByRole("button", { name: "Small", exact: true }).count()).toBe(0);
       expect(await page.getByRole("button", { name: "Normal", exact: true }).count()).toBe(0);
+      // …and the selected question is the header title.
+      await expect(page.getByRole("heading", { name: "What if the synthetic traffic volume were small?" })).toBeVisible();
       // The answer is the authored row, direction deciding the groups.
       await expect(page.getByText(/Synthetic queue depth/).first()).toBeVisible();
       // The selected question carries the parameter's description plainly under it (8079472619).
