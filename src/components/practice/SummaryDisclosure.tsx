@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
-import { useProblemEntryState } from "@/components/practice/ProblemEntryState";
+import { useProblemEntryState } from "@/components/practice-workspace/ProblemEntryState";
 import { useKeyedSession } from "@/components/practice-workspace/practiceSession";
 import { practiceEnabled } from "@/lib/practice-flag";
 

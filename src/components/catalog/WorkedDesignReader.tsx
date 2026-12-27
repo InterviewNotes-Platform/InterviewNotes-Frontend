@@ -21,7 +21,7 @@ import { RevealProvider } from "@/components/problem/RevealProvider";
 import { LockedParts } from "@/components/catalog/LockedParts";
 import { SummaryPlace } from "@/components/catalog/SummaryPlace";
 import { PracticeFirstLine } from "@/components/practice/PracticeFirstLine";
-import { ProblemPracticeEntryProvider } from "@/components/practice/ProblemEntryState";
+import { ProblemPracticeEntryProvider } from "@/components/practice-workspace/ProblemEntryState";
 import { ProblemHeader } from "@/components/catalog/ProblemHeader";
 import { ProblemPreparation } from "@/components/catalog/ProblemPreparation";
 import { AlternateTracks } from "@/components/catalog/TrackContext";

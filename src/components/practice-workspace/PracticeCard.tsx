@@ -7,7 +7,7 @@ import type { SessionOwner } from "@/hooks/use-session-owner";
 import { practiceEnabled } from "@/lib/practice-flag";
 import { PRACTICE_AI_NOTICE, PRACTICE_AI_TERMS_HREF, PRACTICE_DATA_NOTICE, PRACTICE_TERMS_HREF } from "@/lib/practice-terms";
 import type { Seniority } from "@/lib/practice-workspace/types";
-import { useProblemEntryState } from "@/components/practice/ProblemEntryState";
+import { useProblemEntryState } from "@/components/practice-workspace/ProblemEntryState";
 import { useBoundPractice, useKeyedSession } from "./practiceSession";
 import { useStartPractice } from "./useStartPractice";
 import { SENIORITY_NAME } from "./HistoryRoute";

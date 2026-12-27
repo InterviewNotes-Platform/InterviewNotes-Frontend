@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { useProblemEntryState } from "@/components/practice/ProblemEntryState";
+import { useProblemEntryState } from "@/components/practice-workspace/ProblemEntryState";
 import { useKeyedSession } from "@/components/practice-workspace/practiceSession";
 import { practiceEnabled } from "@/lib/practice-flag";
 

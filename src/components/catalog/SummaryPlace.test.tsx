@@ -15,7 +15,7 @@ vi.mock("next/link", async () => {
 });
 
 import { PracticeCardsProvider } from "@/components/practice/CardPracticeEntry";
-import { ProblemPracticeEntryProvider } from "@/components/practice/ProblemEntryState";
+import { ProblemPracticeEntryProvider } from "@/components/practice-workspace/ProblemEntryState";
 import { ProblemPracticeCard } from "@/components/practice/ProblemPracticeCard";
 import { PracticeFirstLine } from "@/components/practice/PracticeFirstLine";
 import { SummaryPlace } from "./SummaryPlace";

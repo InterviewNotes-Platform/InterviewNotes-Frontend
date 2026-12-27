@@ -1,5 +1,5 @@
 import { CatalogBody } from "@/components/catalog/CatalogBody";
-import { SummaryDisclosure } from "@/components/catalog/SummaryDisclosure";
+import { SummaryDisclosure } from "@/components/practice/SummaryDisclosure";
 import type { CatalogSection } from "@/lib/catalog/types";
 import { practiceEnabled } from "@/lib/practice-flag";
 

@@ -1942,7 +1942,7 @@
         {"position": "reference_solution", "kind": "review_surface"}
       ],
       "sections": [
-        {"id": "p4ls-summary", "type": "summary", "title": null, "access": "premium", "text": "P4 locked summary marker: one primary index per feed entity.", "spine_position": "reference_solution"},
+        {"id": "p4ls-summary", "type": "summary", "title": null, "access": "premium", "text": "P4_SENTINEL_SUMMARY. P4 locked summary marker: one primary index per feed entity.", "spine_position": "reference_solution"},
         {"id": "prompt", "type": "prompt", "title": "Prompt", "access": "free", "text": "P4 locked summary prompt marker.", "spine_position": "frame"}
       ],
       "relations": {}
