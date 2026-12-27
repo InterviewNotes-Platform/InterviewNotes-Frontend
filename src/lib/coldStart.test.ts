@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { RETRY_AFTER_SECONDS, coldStartGate, isItemRoute, resetApiReadiness } from "./coldStart";
+import { RETRY_AFTER_SECONDS, coldStartGate, isGatedCatalogRoute, resetApiReadiness } from "./coldStart";
 
 const API = "http://api.test";
 const env = { API_URL: API };
@@ -19,8 +19,8 @@ describe("coldStartGate", () => {
    });
 
    it("gates only the item and Track detail pages", () => {
-      for (const path of ["/lessons/a", "/problems/b", "/knowledge/c", "/tracks/d", "/tracks/d/"]) expect(isItemRoute(path)).toBe(true);
-      for (const path of ["/", "/tracks", "/knowledge", "/lessons/a/b", "/prepare", "/practice/x", "/login"]) expect(isItemRoute(path)).toBe(false);
+      for (const path of ["/lessons/a", "/problems/b", "/knowledge/c", "/tracks/d", "/tracks/d/", "/problems", "/problems/", "/knowledge", "/knowledge/"]) expect(isGatedCatalogRoute(path)).toBe(true);
+      for (const path of ["/", "/tracks", "/practice", "/lessons/a/b", "/prepare", "/practice/x", "/login", "/problems/x/y", "/knowledgebase"]) expect(isGatedCatalogRoute(path)).toBe(false);
    });
 
    it("lets the page render when the API answers within the budget", async () => {

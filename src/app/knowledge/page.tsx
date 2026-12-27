@@ -30,6 +30,11 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
       const base = publicPageMetadata({ title, description: DESCRIPTION, path: explorerHref({ group }) });
       return withPreviewRobots({ ...base, robots: { index: false, follow: true } });
    }
+   /* While the API starts, the gate answers 503 before this runs — but when the probe has already answered and
+      the list read itself then fails, the rendered page is the unavailable notice: it must not be indexed and
+      must not canonicalize (S1). The read is the page's own first read, deduplicated inside the render. */
+   const probe = await loadTopics({ group: null, tag: null, cursor: null });
+   if (probe.status !== "ok") return withPreviewRobots({ title, description: DESCRIPTION, robots: { index: false, follow: false } });
    return withPreviewRobots(publicPageMetadata({ title, description: DESCRIPTION, path: explorerHref({ group }) }));
 }
 

@@ -26,11 +26,25 @@ export const dynamic = "force-dynamic";
 
 const DESCRIPTION = "Interview-style Problems for ML and system design, filterable by topic, difficulty, level, Track and access.";
 
+const NO_FILTERS = {
+   tag: null,
+   difficulty: null,
+   level: null,
+   track: null,
+   access: null,
+   cursor: null,
+} as const;
+
 /** A filtered or searched view repeats Problems listed elsewhere, so it is left out of search; a later page is its own page. */
 export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
    const params = Object.entries((await searchParams) ?? {}).filter(([, value]) => value !== undefined && value !== "");
    const title = "Problems | InterviewNotes";
    if (params.some(([name]) => name !== "cursor")) return withPreviewRobots({ title, description: DESCRIPTION, robots: { index: false, follow: true } });
+   /* While the API starts, the gate answers 503 before this runs — but when the probe has already answered and
+      the list read itself then fails, the rendered page is the unavailable notice: it must not be indexed and
+      must not canonicalize (S1). The read is the page's own first read, deduplicated inside the render. */
+   const probe = await loadProblems(NO_FILTERS);
+   if (probe.status !== "ok") return withPreviewRobots({ title, description: DESCRIPTION, robots: { index: false, follow: false } });
    const cursor = params.find(([name]) => name === "cursor")?.[1];
    const path = typeof cursor === "string" ? `/problems?cursor=${encodeURIComponent(cursor)}` : "/problems";
    return withPreviewRobots(publicPageMetadata({ title, description: DESCRIPTION, path }));
@@ -41,15 +55,6 @@ interface PageProps {
 }
 
 const LINK = "text-[var(--primary-text)] underline underline-offset-4";
-
-const NO_FILTERS = {
-   tag: null,
-   difficulty: null,
-   level: null,
-   track: null,
-   access: null,
-   cursor: null,
-} as const;
 
 // The public, indexable Problems list (owner decision 2026-12-27): the practice hub moved here unchanged — filters,
 // search, orientation and all — with the URL query as state exactly as before; Practice reaches it as its See all,
