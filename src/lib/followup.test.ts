@@ -12,7 +12,7 @@ describe("withoutFollowupIds (the follow-up display rule, owner decision 2026-12
       expect(withoutFollowupIds("After follow-up fu-3,\nfu-7: the cache key")).toBe("After a follow-up: the cache key");
    });
    it("keeps exactly one space between the lead-in and the rest", () => {
-      expect(withoutFollowupIds("After a follow-up x".length ? "After follow-up fu-3:  the cache key" : "")).toBe("After a follow-up: the cache key");
+      expect(withoutFollowupIds("After follow-up fu-3:  the cache key")).toBe("After a follow-up: the cache key");
    });
    it("ordinary prose is never touched (integrator 8123769294/1)", () => {
       const cost = "After follow-up questions about cost, revisit the budget: the answer";
