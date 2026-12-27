@@ -1,4 +1,4 @@
-import { PRACTICE_HREF } from "@/lib/primary-navigation";
+import { PROBLEMS_HREF } from "@/lib/primary-navigation";
 import type { CatalogItemListParams, CatalogMeta } from "./types";
 
 type Difficulty = NonNullable<CatalogMeta["difficulty"]>;
@@ -54,7 +54,8 @@ export function activeFilterCount({ tag, difficulty, level, track, access }: Pra
    return [tag, difficulty, level, track, access].filter((value) => value !== null).length;
 }
 
-/** The Practice URL for a query: filters in a fixed order, absent ones omitted, so a link never carries stale state. */
+/** The Problems list URL for a query: filters in a fixed order, absent ones omitted, so a link never carries stale state.
+    The list lives at `/problems` (owner decision 2026-12-27); the function keeps its name so every caller moves in one place. */
 export function practiceHref(query: Partial<PracticeQuery> = {}): string {
    const named: [string, string | null | undefined][] = [
       ["tag", query.tag],
@@ -65,7 +66,21 @@ export function practiceHref(query: Partial<PracticeQuery> = {}): string {
       ["cursor", query.cursor],
    ];
    const pairs = named.flatMap(([name, value]) => (value ? [`${name}=${encodeURIComponent(value)}`] : []));
-   return pairs.length ? `${PRACTICE_HREF}?${pairs.join("&")}` : PRACTICE_HREF;
+   return pairs.length ? `${PROBLEMS_HREF}?${pairs.join("&")}` : PROBLEMS_HREF;
+}
+
+const FILTER_KEYS = ["tag", "difficulty", "level", "track", "access", "cursor"];
+
+/** The redirect target for an old filtered `/practice` link (owner decision 2026-12-27): the same query carried
+    to `/problems`, or null where no filter key is present and the bare area page renders. Untrusted repeated or
+    empty values are carried verbatim — the list page's own parser already drops what it cannot recognise. */
+export function practiceRedirectQuery(raw: Record<string, string | string[] | undefined>): string | null {
+   const pairs = Object.entries(raw ?? {}).flatMap(([name, value]) => {
+      const values = Array.isArray(value) ? value : value ? [value] : [];
+      return values.filter((item) => item !== "").map((item) => [name, item] as const);
+   });
+   if (!pairs.some(([name]) => FILTER_KEYS.includes(name))) return null;
+   return pairs.map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(value)}`).join("&");
 }
 
 /** Exactly the list parameters Practice sends: Problems only, and never a Module or an unchecked value. */

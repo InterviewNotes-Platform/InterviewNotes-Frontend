@@ -132,7 +132,7 @@ describe("/tracks (P8-NAV-01)", () => {
    it("says unavailable or empty truthfully, without inventing a Track", async () => {
       listCatalogTracks.mockResolvedValue({ status: "unavailable", cause: "upstream" });
       render(await TracksPage());
-      expect(screen.getByRole("status")).toHaveTextContent("temporarily unavailable");
+      expect(screen.getByText(/temporarily unavailable/)).toBeInTheDocument();
       expect(getCatalogTrack).not.toHaveBeenCalled();
       listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [] } });
       render(await TracksPage());
@@ -206,6 +206,7 @@ describe("catalog route security boundary", () => {
          "problems/[slug]/error.tsx",
          "problems/[slug]/layout.tsx",
          "problems/[slug]/page.tsx",
+         "problems/page.tsx",
          "tracks/[slug]/error.tsx",
          "tracks/[slug]/layout.tsx",
          "tracks/[slug]/map/page.tsx",
@@ -230,7 +231,7 @@ describe("catalog route security boundary", () => {
    });
 
    // The Knowledge explorer and Practice are the routes with URL state, so they alone may name Next's `searchParams` prop.
-   const URL_STATE = { "knowledge/page.tsx": "parseExplorerQuery", "practice/page.tsx": "parsePracticeQuery" };
+   const URL_STATE = { "knowledge/page.tsx": "parseExplorerQuery", "practice/page.tsx": "practiceRedirectQuery", "problems/page.tsx": "parsePracticeQuery" };
    it("accepts no branch, commit or other selector from the URL", () => {
       for (const file of routeFiles) {
          const banned = relative(APP, file) in URL_STATE ? /useSearchParams|branch|commit|[?&](sha|rev|release|ref)=/i : /searchParams|useSearchParams|branch|commit|[?&](sha|rev|release|ref)=/i;

@@ -13,6 +13,7 @@ const STATIC_ROUTES = [
    { path: "/tracks", priority: 0.9 },
    { path: "/knowledge", priority: 0.9 },
    { path: "/practice", priority: 0.8 },
+   { path: "/problems", priority: 0.8 },
    { path: "/pricing", priority: 0.7 },
    { path: "/privacy", priority: 0.3 },
    { path: "/how-ai-works", priority: 0.4 },
