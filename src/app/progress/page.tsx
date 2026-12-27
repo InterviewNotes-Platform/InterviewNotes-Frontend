@@ -4,6 +4,7 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { ProgressState } from "@/components/progress/ProgressState";
 import { ProgressPreparation } from "@/components/progress/ProgressPreparation";
 import { ProgressNextStep } from "@/components/next-step/AreaNextStep";
+import { ProgressProfileLine } from "@/components/progress/ProgressProfileLine";
 import { PreviewMarker } from "@/app/_catalog/PreviewMarker";
 import { preparationExperienceEnabled } from "@/lib/preparation/flag";
 
@@ -28,18 +29,25 @@ export default function ProgressPage() {
    return (
       <>
          <PreviewMarker />
-         <PageContainer as="main" className="py-10 md:py-14">
-            <div className="mx-auto max-w-3xl">
-               <h1 className="text-2xl font-bold tracking-tight text-foreground md:text-3xl">Progress</h1>
-               {/* The big card and its quiet rows open the page (owner-approved Design A, 2026-12-27);
-                   the preparation evidence they summarize stays below. */}
-               <div className="mt-8 mb-12">
-                  <ProgressNextStep />
+         <div data-reader data-reader-surface="desk">
+            <PageContainer as="main" className="py-10 md:py-14">
+               <div className="mx-auto max-w-3xl">
+                  <h1 className="text-2xl font-bold tracking-tight text-foreground md:text-3xl">Progress</h1>
+                  {/* The interview line's slot always renders one line high, so the card never moves whether the
+                      read answers, fails or never applies; the line itself fades in when it lands. */}
+                  <div className="mt-2 min-h-6">
+                     <ProgressProfileLine />
+                  </div>
+                  {/* The big card and its quiet rows open the page (owner-approved Design A, 2026-12-27);
+                      the preparation evidence they summarize stays below. */}
+                  <div className="mt-5 mb-12">
+                     <ProgressNextStep />
+                  </div>
+                  {preparationExperienceEnabled() ? <ProgressPreparation /> : <ProgressState />}
                </div>
-               {preparationExperienceEnabled() ? <ProgressPreparation /> : <ProgressState />}
-            </div>
-         </PageContainer>
-         <Footer />
+            </PageContainer>
+            <Footer />
+         </div>
       </>
    );
 }

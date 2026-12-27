@@ -16,6 +16,15 @@ export type NextStepModel = {
    detail?: string;
    /** An extra honest line for a degraded state ("Couldn't load your place."); never part of a normal state. */
    note?: string;
+   /** The kicker line above the title — a Lesson card's "{Track} · Lesson n", a plan card's "From today's
+       plan · {Track}" — never present where the card offers no Track. */
+   kicker?: string;
+   /** The slug of the Track the kicker names, so the card can wear the Track colour (its family is keyed by
+       slug, never by title). Absent: no colour, exactly as before. */
+   trackSlug?: string;
+   /** The meter line with its rail: "{read} of {total} read" — the Track's own lesson count, the reader's
+       completed lessons inside it. Signed out the read count is zero, never absent. */
+   meter?: { read: number; total: number };
    primary: CardAction;
    secondary?: CardAction;
    /** A failed read offers its retry beside the fallback actions. */
@@ -128,6 +137,33 @@ export function lessonContext(index: SearchIndex, trackSlug: string, lessonId: s
       }
    }
    return null;
+}
+
+/** The meter of a Track's lessons (F1/L6): "{read} of {total} read" — total is every lesson of the Track in
+    the index (the published outline's own count), read the completed ids among them. Signed out reads zero. */
+export function trackLessonMeter(index: SearchIndex, trackSlug: string, completed: ReadonlySet<string>): { read: number; total: number } | null {
+   const track = index.tracks.find(({ slug }) => slug === trackSlug);
+   if (!track) return null;
+   let total = 0;
+   let read = 0;
+   for (const mod of track.modules) {
+      for (const id of mod.items) {
+         const row = rowById(index, id);
+         if (row?.type !== "lesson") continue;
+         total += 1;
+         if (completed.has(id)) read += 1;
+      }
+   }
+   return total > 0 ? { read, total } : null;
+}
+
+/** The Track-colour fields a Lesson offer carries: the kicker context, the slug for the family, the meter. */
+function lessonCardFields(index: SearchIndex, row: SearchRow, completed: ReadonlySet<string>): { kicker?: string; trackSlug?: string; meter?: { read: number; total: number } } {
+   const trackSlug = (row.placements.find(({ primary }) => primary) ?? row.placements[0])?.track_slug;
+   if (!trackSlug) return {};
+   const kicker = lessonContext(index, trackSlug, row.content_id) ?? undefined;
+   const meter = trackLessonMeter(index, trackSlug, completed) ?? undefined;
+   return { kicker, trackSlug, meter };
 }
 
 /** The next unread lesson of a Track, in module order; null when the Track is finished or nothing is allowed. */
