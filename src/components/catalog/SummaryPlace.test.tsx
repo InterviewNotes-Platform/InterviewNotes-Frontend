@@ -70,7 +70,7 @@ describe("the closed summary place (RD-1 §6)", () => {
    it("carries the approved visible title, warning everyone that the worked answer is inside", () => {
       const { ui } = rig();
       render(ui());
-      expect(screen.getByText("In five lines · contains the worked answer", { exact: false })).toBeInTheDocument();
+      expect(screen.getByText("contains the worked answer", { exact: false })).toBeInTheDocument();
    });
 
    it("opens itself for a signed-out reader", async () => {
@@ -139,7 +139,7 @@ describe("the closed summary place (RD-1 §6)", () => {
       render(ui({ owner: "ada" }));
       await settle();
       expect(place().open).toBe(false);
-      fireEvent.click(screen.getByText("In five lines · contains the worked answer", { exact: false }));
+      fireEvent.click(screen.getByText("contains the worked answer", { exact: false }));
       expect(place().open).toBe(true);
       // Late answers arrive; the open place is never taken back.
       await settle();
@@ -216,6 +216,44 @@ describe("the closed summary place (RD-1 §6)", () => {
       expect(place().open).toBe(false);
    });
 
+   // 8118375574: the toggle flag is bound to the session generation. Reader A closes the box themselves; the
+   // account changes to reader B, who has already submitted — the box must open by itself for B exactly as if A
+   // had never touched it, because A's toggle belongs to A's session, not to the page.
+   it("opens by itself for a second reader who has already submitted, even though the first reader closed the box", async () => {
+      const api = createFakePracticeApi();
+      installFakeAttempts(api, { consent: { requiredVersion: TERMS, accepted: true } });
+      const tokenA = api.signIn("ada");
+      const tokenB = api.signIn("bruno");
+      // The submitted attempt belongs to B alone this time.
+      api.script("list_attempts", (request) => {
+         const rows =
+            request.token === tokenB && request.query.status !== "active"
+               ? [{ id: "att-b-1", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "submitted", stages_done: 6, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", created_at: "2026-12-20T09:00:00.000Z", submitted_at: "2026-12-20T10:00:00.000Z" }]
+               : [];
+         return { status: 200, body: { items: rows.filter((row) => (request.query.status ? row.status === request.query.status : true)), next_cursor: null } };
+      });
+      const tree = (owner: string, token: string) => (
+         <PracticeCardsProvider apiUrl={API} owner={owner} getAccessToken={async () => token} fetch={api.fetch}>
+            <ProblemPracticeEntryProvider owner={owner}>
+               <SummaryPlace section={SUMMARY} stayOnDeployment seniorities={["senior"]} owner={owner} />
+               <ProblemPracticeCard contentId={CONTENT} apiUrl={API} seniorities={["senior"]} owner={owner} getAccessToken={async () => token} fetch={api.fetch} />
+            </ProblemPracticeEntryProvider>
+         </PracticeCardsProvider>
+      );
+      const { rerender } = render(tree("ada", tokenA));
+      await settle();
+      await settle();
+      // A opens the box and closes it again: their toggle is recorded in their own generation.
+      expect(place().open).toBe(false);
+      fireEvent.click(screen.getByText("contains the worked answer", { exact: false }));
+      expect(place().open).toBe(true);
+      fireEvent.click(screen.getByText("contains the worked answer", { exact: false }));
+      expect(place().open).toBe(false);
+      rerender(tree("bruno", tokenB));
+      // B has submitted: the box opens by itself for B even though A closed it — A's toggle died with A's generation.
+      await waitFor(() => expect(place().open).toBe(true));
+   });
+
    it("is served open in the HTML when practice is switched off in the build", () => {
       vi.stubEnv("NEXT_PUBLIC_PRACTICE_ENABLED", "");
       const html = renderToString(<SummaryPlace section={SUMMARY} stayOnDeployment seniorities={["senior"]} />);
@@ -254,6 +292,28 @@ describe("the Practise-first line (RD-1 §6.2)", () => {
       const link = await screen.findByRole("link", { name: "Resume practice" });
       expect(link).toHaveAttribute("href", "/practice/attempts/att-open-1");
       expect(screen.queryByRole("link", { name: "Practise" })).toBeNull();
+   });
+
+   // RD-1 design amendment (8117133369/2): once the learner has a submitted or revealed attempt and none open the
+   // box opens by itself — the line would only repeat it, so it hides. Resume practice stays whenever an attempt is open.
+   it("hides once the reader has a submitted attempt and none open", async () => {
+      const { ui } = rig({
+         terminalRows: [{ id: "att-sub-1", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "submitted", stages_done: 6, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", created_at: "2026-12-20T09:00:00.000Z", submitted_at: "2026-12-20T10:00:00.000Z" }],
+      });
+      render(ui({ owner: "ada" }));
+      await settle();
+      await settle();
+      expect(screen.queryByText(/Want to try it first\?/)).toBeNull();
+   });
+
+   it("stays with Resume practice when a submitted attempt and an open one both exist", async () => {
+      const { ui } = rig({
+         terminalRows: [{ id: "att-sub-1", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "submitted", stages_done: 6, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", created_at: "2026-12-20T09:00:00.000Z", submitted_at: "2026-12-20T10:00:00.000Z" }],
+         activeRows: [{ id: "att-open-1", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "active", stages_done: 1, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", created_at: "2026-12-20T09:00:00.000Z", submitted_at: null }],
+      });
+      render(ui({ owner: "ada" }));
+      const link = await screen.findByRole("link", { name: "Resume practice" });
+      expect(link).toHaveAttribute("href", "/practice/attempts/att-open-1");
    });
 
    it("is absent for a signed-out reader", async () => {

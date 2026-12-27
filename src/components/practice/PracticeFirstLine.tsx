@@ -42,10 +42,20 @@ export function PracticeFirstLine({
    // yet, failed means none at all — never a state the line would have to take back.
    if (entry.report.activeResolved !== true) return null;
    const activeId = entry.report.activeAttemptId;
+   // Once the learner has a submitted or revealed attempt and none open there is nothing left to protect: the box
+   // opens by itself and the line would only repeat it. Resume stays whenever an attempt is open (8117133369/2).
+   if (entry.report.terminalAttempt === true && !activeId) return null;
 
    return (
-      <div data-practice-first-line="" className="mt-8 rounded-lg border border-border bg-surface px-4 py-3">
-         <p className="m-0 text-body text-pretty">
+      <div
+         data-practice-first-line=""
+         className="mt-8 rounded-lg border px-4 py-3"
+         style={{
+            backgroundColor: "color-mix(in srgb, var(--primary) 7%, var(--surface))",
+            borderColor: "color-mix(in srgb, var(--primary) 30%, var(--surface))",
+         }}
+      >
+         <p className="m-0 text-body">
             <strong className="font-semibold">Want to try it first?</strong> Practise before reading on. The summary and everything after the problem statement contain the worked answer.
          </p>
          {activeId ? (

@@ -35,7 +35,7 @@ export function SummaryPlace({
    const serveOpen = !practiceEnabled() || !seniorities.some((value) => KNOWN.includes(value)) || (access != null && access !== "free");
    return (
       <SummaryDisclosure seniorities={seniorities} access={access} serveOpen={serveOpen} owner={owner} id={section.id}>
-         <CatalogBody body={section.body} stayOnDeployment={stayOnDeployment} />
+         <CatalogBody body={section.body} stayOnDeployment={stayOnDeployment} numberedLists />
       </SummaryDisclosure>
    );
 }

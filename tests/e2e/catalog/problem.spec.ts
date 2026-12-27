@@ -61,7 +61,7 @@ test.describe("the Level-0 Study reader initial view", () => {
                const place = main(page).locator("[data-summary-place]");
                await expect(place).toHaveCount(1);
                const control = place.locator("summary");
-               await expect(control).toContainText("In five lines · contains the worked answer");
+               await expect(control).toContainText("In five lines"); await expect(control).toContainText("contains the worked answer");
                // The harness builds with practice off, so the place opens itself once hydrated (RD-1 §6.3) —
                // the worked answer in short is inside either way.
                await expect(place).toContainText("One primary index per feed entity");
@@ -85,7 +85,7 @@ test.describe("the Level-0 Study reader initial view", () => {
                // closed — the unit pins render the server HTML both ways.)
                const tag = html.slice(html.lastIndexOf("<details", marker), html.indexOf(">", marker) + 1);
                expect(tag).toContain("open");
-               expect(html).toContain("In five lines · contains the worked answer");
+               expect(html).toContain("In five lines"); expect(html).toContain("contains the worked answer");
             });
 
             test("toggles natively without any JavaScript semantics, whatever the served state", async ({ page }) => {
@@ -129,6 +129,38 @@ test.describe("the Level-0 Study reader initial view", () => {
                expect(await main(page).getByText("P4 locked summary marker", { exact: false }).count()).toBe(0);
                expect(await page.content()).not.toContain("P4 locked summary marker");
             });
+
+            // RD-1 design amendment (8117133369/4): the title is one line also at 390 — a small muted label, then
+            // the muted rest; the chevron keeps its place. Measured, never assumed: the control's line count.
+            test("the box title stays on one line, also at 390", async ({ page }) => {
+               await page.goto(canonical(SD.id));
+               const control = main(page).locator("[data-summary-place] summary");
+               await expect(control).toBeVisible();
+               const lines = await control.evaluate((element) => {
+                  const range = document.createRange();
+                  range.selectNodeContents(element);
+                  // The chevron is absolutely positioned and never adds a line; count the wrapped text lines only.
+                  return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+               });
+               expect(lines).toBe(1);
+            });
+
+            // RD-1 design amendment (8117133369/5): the authored `-` lines render as a numbered list in the reader
+            // serif, in the authored order, with no extra space after the last line.
+            test("the summary body renders its authored lines as one numbered list", async ({ page }) => {
+               await page.goto(canonical(SD.id));
+               const place = main(page).locator("[data-summary-place]");
+               const list = place.locator("ol");
+               await expect(list).toHaveCount(1);
+               await expect(list.locator("li")).toHaveCount(2);
+               await expect(list.locator("li").first()).toContainText("One primary index per feed entity");
+               await expect(list.locator("li").last()).toContainText("Candidate retrieval and ranking split");
+               const serif = await list.evaluate((element) => getComputedStyle(element).fontFamily);
+               expect(serif).toMatch(/Iowan|Palatino|Book Antiqua|Georgia|serif/);
+               // No extra space after the last line: the list is the body's last element and carries no bottom margin.
+               const margin = await list.evaluate((element) => getComputedStyle(element).marginBottom);
+               expect(parseFloat(margin)).toBe(0);
+            });
          });
 
 test("shows the header, one reading column, the chapter bar and the static worked design", async ({ page }) => {
@@ -167,9 +199,9 @@ test("shows the header, one reading column, the chapter bar and the static worke
       for (const id of ["hint-frame", "hint-model", "follow-up-drift", "reference-design", "common-mistakes"]) expect(html, id).toContain(textOf(ML.id, id));
       expect(html).toContain("Whether the candidate chooses where each value is computed.");
       // RD-1: the closed summary place is served open in this practice-off build — by design, so the page
-      // never moves after loading. The invariant this scan protects is unchanged: every OTHER disclosure
-      // (hints, transitional material, references) is server-rendered closed.
-      for (const tag of [...html.matchAll(/<details[^>]*\sopen[^>]*>/g)].map((match) => match[0])) expect(tag).toContain("data-summary-place");
+         // never moves after loading. The invariant this scan protects is unchanged: every OTHER disclosure
+         // (hints, transitional material, references) is server-rendered closed.
+         for (const tag of [...html.matchAll(/<details[^>]*\sopen[^>]*>/g)].map((match) => match[0])) expect(tag).toContain("data-summary-place");
    });
 
    for (const scheme of ["light", "dark"] as const) {

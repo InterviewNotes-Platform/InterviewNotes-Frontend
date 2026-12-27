@@ -46,24 +46,27 @@ export function SummaryDisclosure({
    const practiceUnavailable = entry?.report?.availability === "service-unavailable" || entry?.report?.availability === "not-ready";
 
    // The reader's own toggle wins over every later opening: once they close the box no state resolution reopens it.
-   const toggledRef = useRef(false);
+   // The flag is bound to the session generation it happened in: the key remounts the box for another account, and
+   // the FIRST reader's toggle must not stop the box opening by itself for the second (8118375574).
+   const toggledRef = useRef<number | null>(null);
 
    useEffect(() => {
       const details = detailsRef.current;
       // One-directional by construction: this effect can only ever open, and a place the reader opened themselves
       // is already open — nothing ever sets it back. And it never undoes what the reader did: the session resolving
       // after they already closed the box must not reopen it (the browser pin toggles both ways to prove it).
-      if (!details || details.open || toggledRef.current) return;
+      if (!details || details.open || toggledRef.current === generation) return;
       if (!practiceEnabled() || owner === null || !practisable || terminal || practiceUnavailable) details.open = true;
-   }, [owner, practisable, terminal, practiceUnavailable]);
+   }, [owner, practisable, terminal, practiceUnavailable, generation]);
 
    return (
       // Another account in the same open page starts again from the served state: the key remounts the disclosure,
       // so reader A's open box — whether it opened itself or A opened it — is closed again for reader B, who can
       // still practise. Nothing else ever closes it: the effect above only ever opens.
-      <details key={generation} ref={detailsRef} open={serveOpen} onToggle={() => { toggledRef.current = true; }} id={id} className="group mt-8 scroll-mt-48 rounded-lg border border-border bg-surface" data-summary-place="">
+      <details key={generation} ref={detailsRef} open={serveOpen} onToggle={() => { toggledRef.current = generation; }} id={id} className="group mt-8 scroll-mt-48 rounded-lg border border-border bg-surface" data-summary-place="">
          <summary className="relative block min-h-11 cursor-pointer list-none rounded-lg px-4 py-3 pr-12 text-left text-body font-semibold transition-micro -outline-offset-2 hover:text-[var(--primary-text)] [&::-webkit-details-marker]:hidden">
-            In five lines · contains the worked answer
+            <span className="text-supporting font-semibold uppercase tracking-wide text-muted-foreground">In five lines</span>{" "}
+<span className="font-normal text-muted-foreground">contains the worked answer</span>
             <span aria-hidden="true" className="absolute top-1/2 right-4 -translate-y-1/2 text-muted-foreground transition-transform duration-200 ease-standard group-open:rotate-180 motion-reduce:transition-none">▾</span>
          </summary>
          <div className="border-t border-border px-4 pt-3 pb-4">{children}</div>

@@ -116,6 +116,11 @@ function heading(Tag: HeadingTag, ids?: Map<number, CatalogHeading>, prepare?: P
    };
 }
 
+// RD-1 design amendment (8117133369/5): the summary's authored `-` lines show as a numbered list in the reader
+// serif — 16 px, 15 on a phone, no trailing space after the last line. The element is a real `ol`: the numbers
+// are the content's order, not a decoration.
+const summaryNumberedList = styled("ol", "mb-5 ml-6 list-decimal space-y-2 font-[family-name:var(--font-reader-serif)] text-[16px] max-sm:text-[15px] marker:text-muted-foreground last:mb-0");
+
 const components: Components = {
    p: styled("p", "mb-5 text-body text-pretty"),
    ul: styled("ul", "mb-5 ml-6 list-disc space-y-2 text-body marker:text-muted-foreground"),
@@ -270,6 +275,8 @@ interface BlocksProps {
    exhibits?: boolean;
    /** This list's place in the body ("" at the top), so every exhibit gets a stable, unique anchor. */
    path?: string;
+   /** RD-1: render every unordered list as the summary's numbered list. */
+   numberedLists?: boolean;
 }
 
 type HeadingTag = keyof typeof HEADING_STYLE;
@@ -304,7 +311,7 @@ function withEvidenceRows(blocks: Block[]): (Block | Block[])[] {
    }, []);
 }
 
-function Blocks({ blocks, stayOnDeployment, reading, ids, knowledge, headingOffset, prepare, exhibits = false, path = "" }: BlocksProps) {
+function Blocks({ blocks, stayOnDeployment, reading, ids, knowledge, headingOffset, prepare, exhibits = false, numberedLists = false, path = "" }: BlocksProps) {
    const view = (block: Block, index: number, base = path) => {
       const at = `${base}${index}`;
       return block.type === "markdown" ? (
@@ -315,6 +322,7 @@ function Blocks({ blocks, stayOnDeployment, reading, ids, knowledge, headingOffs
             components={{
                ...components,
                ...headingComponents(ids?.get(block), headingOffset, prepare),
+               ...(numberedLists ? { ul: summaryNumberedList } : {}),
                ...(exhibits ? { table: exhibitTable(at) } : {}),
                pre: codeBlock(exhibits ? at : null),
                a: anchor(stayOnDeployment, reading, aboutIn(block, knowledge)),
@@ -327,7 +335,7 @@ function Blocks({ blocks, stayOnDeployment, reading, ids, knowledge, headingOffs
       ) : block.type === "part" ? (
          <div key={index} data-part={block.name} className="mt-6 first:mt-0">
             {partLabel(block) ? <p className={EYEBROW}>{partLabel(block)}</p> : null}
-            <Blocks blocks={block.children} stayOnDeployment={stayOnDeployment} reading={reading} ids={ids} knowledge={knowledge} headingOffset={headingOffset} prepare={prepare} exhibits={exhibits} path={`${at}-`} />
+            <Blocks blocks={block.children} stayOnDeployment={stayOnDeployment} reading={reading} ids={ids} knowledge={knowledge} headingOffset={headingOffset} prepare={prepare} exhibits={exhibits} numberedLists={numberedLists} path={`${at}-`} />
          </div>
       ) : (
          <div key={index} role="note" data-callout={block.kind} className="[&_p:last-child]:mb-0">
@@ -341,6 +349,7 @@ function Blocks({ blocks, stayOnDeployment, reading, ids, knowledge, headingOffs
                   headingOffset={headingOffset}
                   prepare={prepare}
                   exhibits={exhibits}
+                  numberedLists={numberedLists}
                   path={`${at}-`}
                />
             </Tip>
@@ -381,13 +390,15 @@ interface CatalogBodyProps {
    reading?: ReadingMode;
    /** Renders every authored heading this many levels lower, for a body that sits under a heading of its own. */
    headingOffset?: number;
+   /** RD-1: render every unordered list as the summary's numbered list (the closed summary place only). */
+   numberedLists?: boolean;
 }
 
 /**
  * The one renderer for catalog bodies: a Lesson body and every Knowledge/Problem section.
  * It renders whatever the API already authorized and holds no access logic of its own.
  */
-export function CatalogBody({ body, stayOnDeployment = false, reading, headingOffset = 0 }: CatalogBodyProps) {
+export function CatalogBody({ body, stayOnDeployment = false, reading, headingOffset = 0, numberedLists = false }: CatalogBodyProps) {
    if (body.format !== "markdown@1") return null;
    const blocks = parseBlocks(body.text);
    const ids = reading ? headingIds(blocks, reading.headings) : null;
@@ -403,6 +414,7 @@ export function CatalogBody({ body, stayOnDeployment = false, reading, headingOf
             headingOffset={headingOffset}
             prepare={ids ? reading?.prepare : undefined}
             exhibits={reading?.exhibits}
+            numberedLists={numberedLists}
             path={reading?.exhibitScope ? `${reading.exhibitScope}-` : undefined}
          />
       </div>
