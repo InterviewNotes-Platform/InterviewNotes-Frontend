@@ -42,7 +42,7 @@ export type LearnerReads = {
        first, and every practiced content id — a submitted or revealed attempt means practiced, a read one does
        not. `complete` is false when the pagination bound was hit. */
    attempts: ReadOutcome<{
-      open: readonly { contentId: string; attemptHref: string; interviewHref?: string }[];
+      open: readonly { contentId: string; attemptHref: string; interviewHref?: string; stagesDone: number; stagesTotal: number; updatedAt: string }[];
       practicedIds: ReadonlySet<string>;
       complete: boolean;
    }>;
@@ -55,7 +55,7 @@ export type LearnerReads = {
    /** Mistakes due now (the revision schedule read, whose rows are mistakes) — answered count, not served, or failed. */
    mistakesDue: ReadOutcome<{ count: number; first: { label: string } | null }>;
    /** The preparation plan's Today entries, first first; null where not answered. */
-   todayItems: ReadOutcome<readonly { label: string; href: string; done: boolean }[]>;
+   todayItems: ReadOutcome<readonly { label: string; action?: string; href: string; done: boolean }[]>;
 };
 
 /** An item the reader may open: free, or Premium for a member. */
@@ -89,6 +89,28 @@ function trackOf(index: SearchIndex, contentId: string) {
    const placement = row?.placements.find(({ primary }) => primary) ?? row?.placements[0];
    if (!placement) return null;
    return index.tracks.find(({ slug }) => slug === placement.track_slug) ?? null;
+}
+
+/** "just now / 3 minutes ago / 2 hours ago / yesterday / 4 days ago" — the relative line the continue card
+    carries (design 8122053097/2). */
+export function relativeSaved(iso: string, now = Date.now()): string {
+   const then = Date.parse(iso);
+   if (!Number.isFinite(then)) return "recently";
+   const minutes = Math.max(0, Math.floor((now - then) / 60000));
+   if (minutes < 1) return "just now";
+   if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+   const hours = Math.floor(minutes / 60);
+   if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+   const days = Math.floor(hours / 24);
+   if (days === 1) return "yesterday";
+   return `${days} days ago`;
+}
+
+/** The item's own context for a Lesson row anywhere in the index: "{Track title} · Lesson N" of its primary
+    Track, undefined where the row has no placement. */
+function lessonContextForRow(index: SearchIndex, row: SearchRow): string | undefined {
+   const trackSlug = (row.placements.find(({ primary }) => primary) ?? row.placements[0])?.track_slug;
+   return (trackSlug && lessonContext(index, trackSlug, row.content_id)) ?? undefined;
 }
 
 /** The lesson's own context line (design review, look 3): "{Track title} · Lesson N", N its ordinal among the
@@ -140,16 +162,18 @@ export function resolveLearn(index: SearchIndex | null, reads: LearnerReads): Ne
       // SIGNED OUT: the first Lesson of the first Track.
       return {
          title: first?.title ?? "Learn in order, one Track at a time.",
-         detail: first ? "The first Lesson of the first Track." : undefined,
+         detail: first ? lessonContextForRow(index, first) : undefined,
          primary: { label: "Start reading", href: first?.href ?? "/tracks" },
          signIn: { label: "Sign in to keep your place", href: "/login?redirect=%2Ftracks" },
       };
    }
 
    if (reads.itemStates.kind === "failed") {
-      // READ FAILED (signed in): the honest line as the title, the fallback action and Try again.
+      // READ FAILED (signed in): the Lesson title stays the title (design re-review 8121976864/3); the honest
+      // line is the note, with Try again.
       return {
-         title: "Couldn't load your place.",
+         title: first?.title ?? "Learn in order, one Track at a time.",
+         note: "Couldn't load your place.",
          primary: { label: "Start reading", href: first?.href ?? "/tracks" },
          retry: true,
       };
@@ -160,7 +184,7 @@ export function resolveLearn(index: SearchIndex | null, reads: LearnerReads): Ne
       // the retry could never help where the deployment does not serve the read.
       return {
          title: first?.title ?? "Learn in order, one Track at a time.",
-         detail: first ? "The first Lesson of the first Track." : undefined,
+         detail: first ? lessonContextForRow(index, first) : undefined,
          primary: { label: "Start reading", href: first?.href ?? "/tracks" },
       };
    }
@@ -172,7 +196,7 @@ export function resolveLearn(index: SearchIndex | null, reads: LearnerReads): Ne
       // NOTHING STARTED: the signed-out card without the sign-in button.
       return {
          title: first?.title ?? "Learn in order, one Track at a time.",
-         detail: first ? "The first Lesson of the first Track." : undefined,
+         detail: first ? lessonContextForRow(index, first) : undefined,
          primary: { label: "Start reading", href: first?.href ?? "/tracks" },
       };
    }
@@ -181,10 +205,9 @@ export function resolveLearn(index: SearchIndex | null, reads: LearnerReads): Ne
    for (const id of recentIds) {
       const row = rowById(index, id);
       if (row?.type === "lesson" && !completedIds.has(id) && allowed(row, reads.premium)) {
-         const trackSlug = (row.placements.find(({ primary }) => primary) ?? row.placements[0])?.track_slug;
          return {
             title: row.title,
-            detail: (trackSlug && lessonContext(index, trackSlug, id)) ?? "The Lesson you are reading.",
+            detail: lessonContextForRow(index, row),
             primary: { label: "Continue reading", href: row.href },
          };
       }
@@ -198,7 +221,7 @@ export function resolveLearn(index: SearchIndex | null, reads: LearnerReads): Ne
       if (next) {
          return {
             title: next.title,
-            detail: lessonContext(index, track.slug, next.content_id) ?? `The next unread Lesson of ${track.title}.`,
+            detail: lessonContext(index, track.slug, next.content_id) ?? undefined,
             primary: { label: "Continue reading", href: next.href },
          };
       }
@@ -254,7 +277,7 @@ export function resolvePractice(index: SearchIndex | null, reads: LearnerReads):
    if (!reads.signedIn) {
       return {
          title: first?.title ?? "Practice, one Problem at a time.",
-         detail: first ? (reads.premium ? "The first Problem open to you." : "The first free Problem.") : undefined,
+         detail: first?.summary || undefined,
          primary: { label: "Read the Problem", href: first?.href ?? "/problems" },
          signIn: { label: "Sign in to practice", href: "/login?redirect=%2Fpractice" },
       };
@@ -277,7 +300,7 @@ export function resolvePractice(index: SearchIndex | null, reads: LearnerReads):
          const row = rowById(index, open.contentId);
          return {
             title: row?.title ?? "Your open attempt",
-            detail: "Your most recently saved attempt.",
+            detail: `Stage ${open.stagesDone} of ${open.stagesTotal} · saved ${relativeSaved(open.updatedAt)}`,
             primary: { label: "Continue", href: open.attemptHref },
             secondary: open.interviewHref ? { label: "Interview mode", href: open.interviewHref } : undefined,
          };
@@ -301,7 +324,7 @@ export function resolvePractice(index: SearchIndex | null, reads: LearnerReads):
             if (row?.type === "problem" && !practiced.has(itemId) && allowed(row, reads.premium)) {
                return {
                   title: row.title,
-                  detail: row.summary || `The next Problem of ${track.title}.`,
+                  detail: row.summary || undefined,
                   primary: { label: "Start practice", href: row.href },
                };
             }
@@ -315,7 +338,7 @@ export function resolvePractice(index: SearchIndex | null, reads: LearnerReads):
    if (notStarted) {
       return {
          title: notStarted.title,
-         detail: notStarted.summary || (reads.premium ? "The first Problem open to you." : "The first free Problem."),
+         detail: notStarted.summary || undefined,
          primary: { label: "Start practice", href: notStarted.href },
       };
    }
@@ -365,23 +388,35 @@ export function resolveProgress(reads: LearnerReads, learnFallback: NextStepMode
       if (unfinished) {
          // NORMAL: the first item of today's plan with its own button — the read carries no completion,
          // so nothing here is called unfinished (integrator review 8120633072, small).
+         const doing = unfinished.action === "practice_problem" || unfinished.action === "external_coding" ? "Start practice" : unfinished.action === "revise_mistake" || unfinished.action === "review_note" ? "Review" : "Open";
          return {
             title: unfinished.label,
-            detail: "The first item of today's plan.",
-            primary: { label: "Do it now", href: unfinished.href },
+            detail: "From today's plan",
+            primary: { label: doing, href: unfinished.href },
          };
       }
    }
 
+   // Practiced means practiced (integrator 8121810794/1): a submitted attempt is a started learner exactly as an
+   // open one is, so the open list never decides this — practicedIds does.
    const anythingStarted =
       (reads.itemStates.kind === "answered" && (reads.itemStates.data.recentIds.length > 0 || reads.itemStates.data.completedIds.size > 0)) ||
-      (reads.attempts.kind === "answered" && reads.attempts.data.open.length > 0);
+      (reads.attempts.kind === "answered" && reads.attempts.data.practicedIds.size > 0);
+   // A failed or incomplete read knows nothing about starting: the nothing-started line would be a claim the
+   // reads cannot make, so the card is Learn's without it.
+   const startingUnknown =
+      reads.itemStates.kind === "failed" ||
+      reads.attempts.kind === "failed" ||
+      (reads.itemStates.kind === "answered" && !reads.itemStates.data.completedComplete) ||
+      (reads.attempts.kind === "answered" && !reads.attempts.data.complete);
    if (!anythingStarted) {
-      // NOTHING STARTED: Learn's card plus the honest line.
-      return {
-         ...learnFallback,
-         note: "Your plan fills in as you read and practice.",
-      };
+      // NOTHING STARTED: Learn's card plus the honest line — only when the reads can honestly say nothing started.
+      return startingUnknown
+         ? { ...learnFallback }
+         : {
+              ...learnFallback,
+              note: "Your plan fills in as you read and practice.",
+           };
    }
 
    // ALL FINISHED for today: the first due mistake, else the done line — but the done line only after BOTH
@@ -391,7 +426,7 @@ export function resolveProgress(reads: LearnerReads, learnFallback: NextStepMode
          return {
             title: reads.mistakesDue.data.first.label,
             detail: "The first thing due.",
-            primary: { label: "Do it now", href: "/progress/mistakes" },
+            primary: { label: "Review", href: "/progress/mistakes" },
          };
       }
       if (reads.todayItems.kind === "answered") {

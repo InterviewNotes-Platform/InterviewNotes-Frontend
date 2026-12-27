@@ -6,7 +6,8 @@ import { expect, sessionCookie, test, track } from "./harness";
  * the server HTML for search engines and without JavaScript.
  */
 
-const SIGNED_IN_CARD = ["Start reading", "Continue reading", "Start practice", "Continue", "Review"];
+// Every primary action a signed-in card may carry — the doing actions, never Sign in.
+const SIGNED_IN_CARD = ["Start reading", "Continue reading", "Start practice", "Read the Problem", "Continue", "Review", "Do it now"];
 
 test.describe("the area cards signed in", () => {
    test.beforeEach(async ({ context }) => {
@@ -23,7 +24,10 @@ test.describe("the area cards signed in", () => {
          // The card resolves some signed-in state: its primary action is a doing action…
          const card = page.locator("[data-next-step-card]").first();
          await expect(card).toBeVisible();
-         await expect(card.getByRole("link").first()).toBeVisible();
+         // The primary action is one of the signed-in doing actions — never a sign-in.
+         const primary = card.getByRole("link").first();
+         await expect(primary).toBeVisible();
+         await expect(primary).toHaveText(new RegExp(SIGNED_IN_CARD.join("|")));
          // …and the signed-out sign-in action never appears for a signed-in reader.
          await expect(card.getByRole("link", { name: "Sign in" })).toHaveCount(0);
       });

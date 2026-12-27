@@ -48,7 +48,7 @@ const INDEX: SearchIndex = {
 };
 
 const noItems = { recentIds: [] as string[], completedIds: new Set<string>(), completedComplete: true };
-const noAttempts = { open: [] as { contentId: string; attemptHref: string; interviewHref?: string }[], practicedIds: new Set<string>(), complete: true };
+const noAttempts = { open: [] as { contentId: string; attemptHref: string; interviewHref?: string; stagesDone: number; stagesTotal: number; updatedAt: string }[], practicedIds: new Set<string>(), complete: true };
 
 const base: LearnerReads = {
    signedIn: false,
@@ -75,9 +75,14 @@ const withItems = (recentIds: string[], completedIds: string[] = [], complete = 
    kind: "answered" as const,
    data: { recentIds, completedIds: new Set(completedIds), completedComplete: complete },
 });
-const withAttempts = (practicedIds: string[] = [], open: { contentId: string; attemptHref: string; interviewHref?: string }[] = [], complete = true) => ({
+type OpenAttempt = { contentId: string; attemptHref: string; interviewHref?: string; stagesDone?: number; stagesTotal?: number; updatedAt?: string };
+const withAttempts = (practicedIds: string[] = [], open: OpenAttempt[] = [], complete = true) => ({
    kind: "answered" as const,
-   data: { open, practicedIds: new Set(practicedIds), complete },
+   data: {
+      open: open.map((attempt) => ({ stagesDone: 1, stagesTotal: 5, updatedAt: new Date(Date.now() - 3 * 60000).toISOString(), ...attempt })),
+      practicedIds: new Set(practicedIds),
+      complete,
+   },
 });
 const mistakes = (count: number, title = "indexing") => ({ kind: "answered" as const, data: { count, first: count ? { label: `Revise: ${title}` } : null } });
 const plan = (items: { label: string; href: string; done: boolean }[]) => ({ kind: "answered" as const, data: items });
@@ -167,9 +172,10 @@ describe("learn, read failed", () => {
       expect(card.note).toBeUndefined();
       expect(card.retry).toBe(true);
    });
-   it("the learner-state read down is the signed-out card plus the honest line", () => {
+   it("the learner-state read down keeps the Lesson title with the honest line as the note (design re-review 8121976864/3)", () => {
       const card = resolveLearn(INDEX, { ...signedIn(), itemStates: { kind: "failed" } });
-      expect(card.title).toBe("Couldn't load your place.");
+      expect(card.title).toBe("Lesson one");
+      expect(card.note).toBe("Couldn't load your place.");
       expect(card.retry).toBe(true);
       expect(card.primary.href).toBe("/lessons/one");
    });
@@ -248,6 +254,29 @@ describe("progress", () => {
       expect(card.primary).toEqual({ label: "Sign in", href: "/login?redirect=%2Fprogress" });
    });
 
+   it("a learner whose attempts are all submitted still started — practicedIds decides, never the open list (integrator 8121810794/1)", () => {
+      const reads = { ...signedIn(), attempts: withAttempts(["problem.first"], []) };
+      const card = resolveProgress(reads, resolveLearn(INDEX, reads));
+      expect(card.note).not.toBe("Your plan fills in as you read and practice.");
+   });
+
+   it("a failed or incomplete read never claims nothing started: Learn's card without the line (integrator 8121810794/1)", () => {
+      for (const reads of [
+         { ...signedIn(), attempts: { kind: "failed" as const } },
+         { ...signedIn(), itemStates: { kind: "failed" as const } },
+         { ...signedIn(), attempts: withAttempts([], [], false) },
+         { ...signedIn(), itemStates: withItems([], [], false) },
+      ]) {
+         const card = resolveProgress(reads, resolveLearn(INDEX, reads));
+         // Never the nothing-started claim — the read knows nothing about starting. (A failed read's own honest
+         // line, "Couldn't load your place.", is a different note and stays.)
+         expect(card.note).not.toBe("Your plan fills in as you read and practice.");
+      }
+      // …while honestly empty reads still carry the nothing-started line.
+      const empty = signedIn();
+      expect(resolveProgress(empty, resolveLearn(INDEX, empty)).note).toBe("Your plan fills in as you read and practice.");
+   });
+
    it("the preparation experience off is Learn's card (integrator review 8120633072/3)", () => {
       const learn = resolveLearn(INDEX, signedIn());
       const card = resolveProgress({ ...signedIn(), preparationOn: false }, learn);
@@ -258,7 +287,7 @@ describe("progress", () => {
    it("normal: the first item of today's plan with its own button", () => {
       const card = resolveProgress(signedIn({ todayItems: plan([{ label: "Practice a Problem", href: "/problems/first", done: false }]) }), resolveLearn(INDEX, signedIn()));
       expect(card.title).toBe("Practice a Problem");
-      expect(card.detail).toBe("The first item of today's plan.");
+      expect(card.detail).toBe("From today's plan");
       expect(card.primary.href).toBe("/problems/first");
    });
 

@@ -89,12 +89,19 @@ function learnRows(index: SearchIndex | null, reads: Parameters<typeof resolveLe
    // Problem, All Tracks — hold their places and the started-Track rows fill what remains.
    const mistakes = reads.preparationOn && reads.mistakesDue.kind === "answered" ? reads.mistakesDue.data.count : 0;
    const trackBudget = Math.max(0, 5 - (mistakes ? 1 : 0) - (moduleProblem ? 1 : 0) - 1);
-   const inProgress = inProgressAll.slice(0, trackBudget);
+   const countOf = (slug: string) => {
+      const track = index?.tracks.find((candidate) => candidate.slug === slug);
+      if (!track) return "Started.";
+      const ids = track.modules.flatMap((module) => module.items);
+      const read = ids.filter((id) => completedIds.has(id)).length;
+      return `${read} of ${ids.length} read`;
+   };
+   const inProgress = inProgressAll.slice(0, trackBudget).map((track) => ({ ...track, readOfTotal: countOf(track.slug) }));
 
    return (
       <>
          {mistakes ? (
-            <QuietGroup label="Keep it">
+            <QuietGroup label="Also today">
                <QuietRow title={`${mistakes} mistake${mistakes === 1 ? "" : "s"} to revise`} detail="Spaced revision keeps what you practiced." action={{ label: "Review", href: "/progress/mistakes" }} />
             </QuietGroup>
          ) : null}
@@ -106,7 +113,7 @@ function learnRows(index: SearchIndex | null, reads: Parameters<typeof resolveLe
          {inProgress.length ? (
             <QuietGroup label="Your Tracks">
                {inProgress.map((track) => (
-                  <QuietRow key={track.slug} title={track.title} detail="Started." action={{ label: "Open", href: `/tracks/${track.slug}` }} />
+                  <QuietRow key={track.slug} title={track.title} detail={track.readOfTotal} action={{ label: "Open", href: `/tracks/${track.slug}` }} />
                ))}
             </QuietGroup>
          ) : null}
@@ -124,7 +131,8 @@ export function PracticeNextStep() {
    const reads = usePremiumReads(state.status === "ready" ? state.reads : EMPTY_READS);
    const card: CardState = state.status === "loading" ? { status: "loading" } : { status: "ready", model: resolvePractice(state.index, reads), onRetry: state.retry };
 
-   const rows = useMemo(() => (state.status === "ready" ? practiceRows(state.index, reads) : null), [state, reads]);
+   // Pure derivation, cheap enough to compute in render — the memo's dependencies would change every render anyway.
+   const rows = state.status === "ready" && card.status === "ready" ? practiceRows(state.index, reads, card.model.primary.href) : null;
    return (
       <>
          <NextStepCard state={card} areaLabel="Your next step in Practice" />
@@ -133,21 +141,25 @@ export function PracticeNextStep() {
    );
 }
 
-function practiceRows(index: SearchIndex | null, reads: Parameters<typeof resolvePractice>[1]) {
+function practiceRows(index: SearchIndex | null, reads: Parameters<typeof resolvePractice>[1], cardHref: string | null) {
    // Up to 3 started Problems, most recently saved first — fewer when the fixed rows would otherwise push the
-   // page past the five-row budget (owner layout rule 2026-12-27).
+   // page past the five-row budget (owner layout rule 2026-12-27). The card's own attempt is never repeated in
+   // the rows (design re-review 8121976864/1); the small line is the Problem's summary, its own context (item 2).
    const fixedRows = 1 + (preparationExperienceEnabled() ? 2 : 0);
    const startedBudget = Math.max(0, Math.min(3, 5 - fixedRows));
-   const started = (reads.attempts.kind === "answered" ? reads.attempts.data.open : []).slice(0, startedBudget).map((attempt) => {
-      const row = index?.items.find((item) => item.content_id === attempt.contentId);
-      return { title: row?.title ?? "A Problem", attemptHref: attempt.attemptHref };
-   });
+   const started = (reads.attempts.kind === "answered" ? reads.attempts.data.open : [])
+      .filter((attempt) => attempt.attemptHref !== cardHref)
+      .slice(0, startedBudget)
+      .map((attempt) => {
+         const row = index?.items.find((item) => item.content_id === attempt.contentId);
+         return { title: row?.title ?? "A Problem", detail: row?.summary || undefined, attemptHref: attempt.attemptHref };
+      });
    return (
       <>
          {started.length ? (
             <QuietGroup label="Started">
                {started.map((row) => (
-                  <QuietRow key={row.attemptHref} title={row.title} detail="An open attempt." action={{ label: "Continue", href: row.attemptHref }} />
+                  <QuietRow key={row.attemptHref} title={row.title} detail={row.detail ?? "An open attempt."} action={{ label: "Continue", href: row.attemptHref }} />
                ))}
             </QuietGroup>
          ) : null}

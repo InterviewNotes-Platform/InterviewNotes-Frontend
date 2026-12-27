@@ -167,7 +167,7 @@ export function useLearnerReads(): ReadsState {
          let practiceOn = practiceEnabled();
          if (practiceOn && practice) {
             try {
-               const open: { contentId: string; attemptHref: string }[] = [];
+               const open: { contentId: string; attemptHref: string; stagesDone: number; stagesTotal: number; updatedAt: string }[] = [];
                const practicedIds = new Set<string>();
                let complete = true;
                let cursor: string | undefined;
@@ -183,7 +183,8 @@ export function useLearnerReads(): ReadsState {
                   if (result.status !== "ok") throw new Error("attempts read failed");
                   for (const item of result.data.items) {
                      practicedIds.add(item.content_id);
-                     if (item.status === "active") open.push({ contentId: item.content_id, attemptHref: `/practice/attempts/${item.id}` });
+                     if (item.status === "active")
+                        open.push({ contentId: item.content_id, attemptHref: `/practice/attempts/${item.id}`, stagesDone: item.stages_done, stagesTotal: item.stages_total, updatedAt: item.updated_at });
                   }
                   cursor = result.data.next_cursor ?? undefined;
                   pages += 1;
@@ -221,6 +222,7 @@ export function useLearnerReads(): ReadsState {
                      kind: "answered",
                      data: (today?.entries ?? []).map((entry) => ({
                         label: entry.title ?? PLAN_ACTION_LABEL[entry.action] ?? "The next preparation step",
+                        action: entry.action,
                         href: planEntryHref(entry.action, entry.resource ? preparationResourceHref(entry.resource) : null),
                         // The plan read carries no per-entry completion in v1: every entry reads unfinished, so the
                         // card offers today's first — the honest positional reading of the read that exists.
