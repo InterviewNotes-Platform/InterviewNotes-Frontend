@@ -74,19 +74,19 @@ describe("activeFilterCount", () => {
 
 describe("practiceHref", () => {
    it("is the bare route with nothing to carry", () => {
-      expect(practiceHref()).toBe("/practice");
-      expect(practiceHref(NONE)).toBe("/practice");
+      expect(practiceHref()).toBe("/problems");
+      expect(practiceHref(NONE)).toBe("/problems");
    });
 
    it("carries each filter and the cursor in a fixed order, encoded", () => {
       expect(practiceHref({ cursor: "problem.p2-t7-12-x", access: "free", track: "ranking", level: "advanced", difficulty: "hard", tag: "latency" })).toBe(
-         "/practice?tag=latency&difficulty=hard&level=advanced&track=ranking&access=free&cursor=problem.p2-t7-12-x"
+         "/problems?tag=latency&difficulty=hard&level=advanced&track=ranking&access=free&cursor=problem.p2-t7-12-x"
       );
-      expect(practiceHref({ cursor: "a b&c" })).toBe("/practice?cursor=a%20b%26c");
+      expect(practiceHref({ cursor: "a b&c" })).toBe("/problems?cursor=a%20b%26c");
    });
 
    it("drops what is overridden to null, so a link cannot carry stale state", () => {
-      expect(practiceHref({ ...NONE, difficulty: "easy", cursor: null })).toBe("/practice?difficulty=easy");
+      expect(practiceHref({ ...NONE, difficulty: "easy", cursor: null })).toBe("/problems?difficulty=easy");
    });
 });
 

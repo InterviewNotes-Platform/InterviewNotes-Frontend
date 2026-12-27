@@ -58,6 +58,11 @@ export function primaryNav(): readonly (typeof PRIMARY_NAV)[number][] {
 /** The Practice discovery home: the problem index the navigation's Practice entry opens (spec §5.4). */
 export const PRACTICE_HREF = "/practice";
 
+/** The public, indexable Problems list (owner decision 2026-12-27): the practice hub's filters and search live
+    here unchanged, in the URL query. Practice links to it as its See-all; it is the Practice area's one page
+    below the area page. */
+export const PROBLEMS_HREF = "/problems";
+
 /** The gold Premium button in the header opens the same `/pricing` page. */
 export const PREMIUM_HREF = PRICING_HREF;
 
@@ -76,9 +81,12 @@ const AREA_BY_ROOT = new Map<string, NavArea>([
 ]);
 
 /** The primary area a pathname belongs to: the homepage marks Home exactly, everything else is decided
-    by its first segment alone; null for every other route. */
+    by its first segment alone; null for every other route. One exception (owner decision 2026-12-27): the
+    Problems LIST `/problems` is the Practice area's See-all page, while a Problem's own page `/problems/slug`
+    stays learning material and marks Learn. */
 export function activeArea(pathname: string | null | undefined): NavArea | null {
    const clean = (pathname ?? "").split(/[?#]/, 1)[0];
    if (clean === "/") return "home";
+   if (clean === "/problems") return "practice";
    return AREA_BY_ROOT.get(clean.split("/")[1]) ?? null;
 }
