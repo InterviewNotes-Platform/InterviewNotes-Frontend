@@ -150,18 +150,22 @@ export function DiagramExpand({ controls, name, caption, captionId, draw, render
    useEffect(() => {
       if (!open) return;
       const onResize = () => {
-         // A reshaped window re-fits only while the reader has not zoomed away from the fit.
-         if (Math.abs(zoomNow.current - fit.current) > 0.005) return;
          if (!diagram.current) return;
          const natural = naturalSize(diagram.current);
          const dialog = region.current?.closest<HTMLElement>("[data-diagram-expand]");
          if (!dialog || !region.current) return;
+         // The zoom follows the re-fit only while the reader has not zoomed away from it — their reading
+         // size wins — but the fit itself is re-measured either way: it is a fact about the window, so
+         // reset and the zoom-out floor never answer with a size the window no longer has.
+         const zoomedAway = Math.abs(zoomNow.current - fit.current) > 0.005;
          const fitted = measuredFit(dialog, region.current, natural, phone.rotateMode);
          // Rounding down can lose a percent per event — a change too small to see is not re-fitted.
          if (Math.abs(fitted - fit.current) < 0.005) return;
          fit.current = fitted;
-         zoomNow.current = fitted;
-         setZoom(fitted);
+         if (!zoomedAway) {
+            zoomNow.current = fitted;
+            setZoom(fitted);
+         }
       };
       window.addEventListener("resize", onResize);
       return () => window.removeEventListener("resize", onResize);
