@@ -3,6 +3,7 @@ import "./globals.css";
 import { AppShell } from "@/components/layout/AppShell";
 import { VercelInsights } from "@/components/layout/VercelInsights";
 import { HISTORY_PATCH } from "@/lib/history-patch";
+import { DEPTH_PREPAIN_SCRIPT } from "@/lib/reader/depth";
 import { FLOW_PREHIDE_SCRIPT, READER_SIDEBAR_SCRIPT } from "@/lib/reader/readerPrefs";
 import { withPreviewRobots } from "./_catalog/PreviewMarker";
 import { HOME_METADATA } from "./home-copy";
@@ -42,6 +43,14 @@ export default function RootLayout({
         <script
           dangerouslySetInnerHTML={{
             __html: FLOW_PREHIDE_SCRIPT,
+          }}
+        />
+        {/* The stored reading depth (RD-1 §1), before the first paint: only when the record exists does the
+            stylesheet hide the deeper bands — without JavaScript, in print and for search engines everything
+            renders. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: DEPTH_PREPAIN_SCRIPT,
           }}
         />
         <ThemeProvider

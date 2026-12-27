@@ -1333,3 +1333,32 @@ main {
 [data-practice-first-line] + [data-summary-place] {
   margin-top: 14px;
 }
+
+/* The reading-depth control (RD-1 §1–3): the pre-paint script sets data-depth on <html> only when a choice is
+   stored, and only then does anything hide — without JavaScript, in print and for search engines every section
+   renders. The rows that name a hidden run are the controller's own; they are never hidden themselves. */
+/* Before the controller mounts, the stylesheet itself hides the deeper bands — exactly the pre-paint window.
+   Once the controller is up (data-depth-js), hiding moves to hidden=until-found so find-in-page still reaches
+   the text; the attribute's own hiding is the browser's. */
+html[data-depth="essentials"]:not([data-depth-js]) [data-depth="depth"],
+html[data-depth="essentials"]:not([data-depth-js]) [data-depth="reference"],
+html[data-depth="depth"]:not([data-depth-js]) [data-depth="reference"] {
+   display: none;
+}
+/* hidden=until-found keeps the element's own box — contents skipped but margins and borders still paint —
+   so a hidden part's own spacing and rules collapse with it; the run's row carries the separation instead. */
+html [data-depth][hidden] {
+   margin-top: 0 !important;
+   margin-bottom: 0 !important;
+   border-width: 0 !important;
+}
+
+/* Print shows every section (RD-1 §3): both the stylesheet's hiding and the attribute's. */
+@media print {
+   html[data-depth] [data-depth] {
+      display: block !important;
+   }
+   html [data-depth][hidden] {
+      display: block !important;
+   }
+}

@@ -41,6 +41,7 @@ import { catalogHref, firstPartyPath } from "@/lib/catalog/routes";
 import { inlineMathSource, protectInlineMath } from "@/lib/perf/markdownTree";
 import { InlineMath } from "@/components/mdx/InlineMath";
 import { CANONICAL_POSITIONS, composeStudyChapters, problemSummary, type StudyChapter, type StudyGroup } from "@/lib/catalog/studyChapters";
+import { depthOfSection } from "@/lib/reader/depth";
 import type { CatalogItem, CatalogLockedParts, CatalogSection } from "@/lib/catalog/types";
 import { practiceEnabled } from "@/lib/practice-flag";
 import { prepApiUrl, prepEnabled } from "@/lib/prep-flag";
@@ -88,8 +89,14 @@ function SectionNote({ section, released }: { section: CatalogSection; released:
 
 function StudyHints({ hints, where, reference, explain = false, stayOnDeployment }: { hints: readonly CatalogSection[]; where: string; reference: boolean; explain?: boolean; stayOnDeployment: boolean }) {
    if (hints.length === 0) return null;
+   // RD-1 §2: the sequence is one closed block per chapter at the deepest depth of its hints — Reference by type
+   // unless the server says otherwise. The part anchor is the first hint, whose own section carries the id inside.
+   const depth = hints.reduce<ReturnType<typeof depthOfSection>>((deepest, hint) => {
+      const here = depthOfSection(hint);
+      return here === "reference" || deepest === "reference" ? "reference" : here === "depth" || deepest === "depth" ? "depth" : "essentials";
+   }, "essentials");
    return (
-      <div className="mt-6">
+      <div className="mt-6" data-depth={depth} data-depth-part={hints[0].id}>
          <HintSequence hints={hints} where={where} reference={reference} explain={explain} body={(hint) => <SectionBody section={hint} stayOnDeployment={stayOnDeployment} headingOffset={3} />} />
       </div>
    );
@@ -288,7 +295,7 @@ function OpenGroup({ chapter, group, stayOnDeployment, released, spaced = true, 
             const enhances = Boolean(interactionView?.capabilities.static_diagram && interactionView.scene && section.type === "high_level_design");
             const enhancedSection = enhances && section.body.format === "markdown@1" ? { ...section, body: { ...section.body, text: withoutFirstMermaid(section.body.text) } } : section;
                         return (
-               <div key={section.id} id={section.id} className="mt-8 scroll-mt-48 first:mt-0">
+               <div key={section.id} id={section.id} className="mt-8 scroll-mt-48 first:mt-0" data-depth={depthOfSection(section)} data-depth-part={section.id}>
                   <SectionHeading text={text} level={level} />
                   <SectionNote section={section} released={released} />
                   <UnitHints group={group} section={section} stayOnDeployment={stayOnDeployment} />
@@ -311,7 +318,7 @@ function DisclosureGroup({ group, stayOnDeployment, released }: { group: StudyGr
    const renderDisclosure = (section: CatalogSection, nested = false) => {
       const branches = nested ? undefined : group.branches?.get(section.id);
       return (
-         <div key={section.id} className={nested ? "mt-4" : undefined}>
+         <div key={section.id} className={nested ? "mt-4" : undefined} data-depth={depthOfSection(section)} data-depth-part={nested ? undefined : section.id}>
             <UnitHints group={group} section={section} stayOnDeployment={stayOnDeployment} />
             <StudyDisclosure id={section.id} title={problemSectionHeading(section) ?? "Additional detail"} before={<SectionNote section={section} released={released} />} level={nested ? 4 : 3}>
                <SectionBody section={section} stayOnDeployment={stayOnDeployment} headingOffset={nested ? 4 : 3} />
