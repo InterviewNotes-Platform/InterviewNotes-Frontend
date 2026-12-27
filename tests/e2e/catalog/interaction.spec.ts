@@ -274,8 +274,11 @@ test.describe("full screen on a touch phone", () => {
       await close.click();
       await expect(dialog).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Full screen" }).first()).toBeFocused();
-      const cleanBehind = await page.evaluate(() => document.fullscreenElement === null);
-      expect(cleanBehind, "no browser full screen left behind").toBe(true);
+      // The hook's cleanup is a render effect plus the browser's asynchronous exit: await the invariant
+      // itself — no browser full screen left behind — rather than racing it with a one-shot read.
+      await expect
+         .poll(async () => page.evaluate(() => document.fullscreenElement === null), { timeout: 5000 })
+         .toBe(true);
    });
 
    test("on a touch phone held sideways there is no rotation", async ({ page }) => {

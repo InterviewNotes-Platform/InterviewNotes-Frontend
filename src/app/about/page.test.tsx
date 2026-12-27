@@ -38,9 +38,8 @@ describe("the About page (design About B)", () => {
       expect(names[3]).toContain("Practise it like the interview");
    });
 
-   it("marks no tab current on the phone tab bar", () => {
+   it("carries no tab bar of its own: the bar is placed once in the shell (owner decision 2026-12-27), and /about marks no tab current there — pinned in BottomTabBar.test.tsx", () => {
       render(<AboutPage />);
-      expect(document.querySelector("[data-bottom-tabs]")).not.toBeNull();
-      expect(document.querySelectorAll('[data-bottom-tabs] [aria-current="page"]')).toHaveLength(0);
+      expect(document.querySelector("[data-bottom-tabs]")).toBeNull();
    });
 });

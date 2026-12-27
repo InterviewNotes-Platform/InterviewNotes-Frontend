@@ -113,8 +113,12 @@ for (const width of [390, 1440]) {
          await page.goto(path("lesson.p3-prac-lesson"));
          const region = practiceRegion(page);
          await expect(region).toBeVisible();
-         const next = (await page.getByRole("navigation", { name: /^Next in / }).boundingBox())!;
-         const knowledge = (await page.getByRole("heading", { level: 2, name: "Related Knowledge" }).boundingBox())!;
+         const nextNav = page.getByRole("navigation", { name: /^Next in / });
+         const knowledgeHeading = page.getByRole("heading", { level: 2, name: "Related Knowledge" });
+         await expect(nextNav).toBeVisible();
+         await expect(knowledgeHeading).toBeVisible();
+         const next = (await nextNav.boundingBox())!;
+         const knowledge = (await knowledgeHeading.boundingBox())!;
          const practice = (await region.boundingBox())!;
          expect(next.y).toBeLessThan(knowledge.y);
          expect(knowledge.y).toBeLessThan(practice.y);

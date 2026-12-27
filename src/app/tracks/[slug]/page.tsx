@@ -8,7 +8,6 @@ import { Footer } from "@/components/layout/Footer";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { CompletionMarksProvider } from "@/components/track/CompletionMarks";
 import { trackTabs } from "@/components/track/tabList";
-import { BottomTabBar } from "@/components/layout/BottomTabBar";
 import { TrackTabsBar } from "@/components/track/TrackTabsBar";
 import { itemImage, pageTitle, publicPageMetadata } from "@/lib/seo";
 import { breadcrumbSchema } from "@/lib/structured-data";
@@ -85,7 +84,6 @@ export default async function TrackPage({ params }: PageProps) {
                {prepEnabled() ? <CompletionMarksProvider apiUrl={prepApiUrl()}>{body}</CompletionMarksProvider> : body}
             </PageContainer>
             <Footer />
-            <BottomTabBar />
          </div>
       </>
    );

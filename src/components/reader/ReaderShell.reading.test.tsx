@@ -54,6 +54,20 @@ afterEach(() => {
    document.cookie = "in_reader_prefs=; Path=/; Max-Age=0";
 });
 
+describe("the tab bar exception (owner decision 2026-12-27)", () => {
+   it("Read suppresses the phone tab bar and Study releases it", async () => {
+      const view = render(shell());
+      expect(document.documentElement.hasAttribute("data-tab-bar-suppressed")).toBe(false);
+      // The radios live behind the Reading preferences control.
+      fireEvent.click(screen.getByRole("button", { name: "Reading preferences" }));
+      fireEvent.click(await screen.findByRole("radio", { name: "Read" }));
+      await vi.waitFor(() => expect(document.documentElement.hasAttribute("data-tab-bar-suppressed")).toBe(true));
+      fireEvent.click(screen.getByRole("radio", { name: "Study" }));
+      await vi.waitFor(() => expect(document.documentElement.hasAttribute("data-tab-bar-suppressed")).toBe(false));
+      view.unmount();
+   });
+});
+
 describe("the reading preference", () => {
    it("writes nothing on view, on opening the menu or on Focus", () => {
       render(shell());

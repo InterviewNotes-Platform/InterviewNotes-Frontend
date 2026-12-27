@@ -15,6 +15,7 @@ import {
     SheetTrigger,
 } from "@/components/ui/sheet";
 import { inertPage } from "@/lib/inertPage";
+import { useTabBarSuppressed } from "@/lib/tabBarSuppression";
 import { practiceEnabled } from "@/lib/practice-flag";
 import { PREFETCH_PRIMARY, PREMIUM_HREF, primaryNav, type NavArea } from "@/lib/primary-navigation";
 import type { PremiumEntitlement } from "@/components/layout/usePremiumEntitlement";
@@ -40,6 +41,10 @@ const accountRow = "flex min-h-11 w-full items-center text-body text-foreground 
 
 export function MobileMenu({ active, user, loading, onSignOut, entitlement }: MobileMenuProps) {
     const [open, setOpen] = useState(false);
+    // Exactly one menu at a time (integrator review, point 6): below 768 px the tab bar carries the menu,
+    // so this button hides — except where the bar itself is suppressed (Read mode, a full-screen drawing,
+    // an attempt). There the header is the only menu and the button shows.
+    const tabBarSuppressed = useTabBarSuppressed();
     const releasePage = useRef<() => void>(undefined);
 
     // Radix's `aria-hidden` spares a page with a live region, so the page is made inert before the sheet's layers mount.
@@ -54,7 +59,7 @@ export function MobileMenu({ active, user, loading, onSignOut, entitlement }: Mo
     return (
         <Sheet open={open} onOpenChange={changeOpen}>
             <SheetTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label="Menu" className="-mr-3 size-11 hover:bg-secondary lg:hidden">
+                <Button variant="ghost" size="icon" aria-label="Menu" className={`-mr-3 size-11 hover:bg-secondary ${tabBarSuppressed ? "" : "max-md:hidden "}lg:hidden`}>
                     <Menu className="size-6" />
                 </Button>
             </SheetTrigger>

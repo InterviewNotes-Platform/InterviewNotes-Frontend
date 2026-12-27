@@ -43,10 +43,12 @@ test.use({ baseURL: LESSON_ORIGIN });
 
 const overflows = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
 const top = (locator: Locator) => locator.evaluate((element) => Math.round(element.getBoundingClientRect().top));
-/** Diagrams draw as they near the viewport (Mermaid loads lazily), so each figure is brought on screen first. */
+/** Diagrams draw as they near the viewport (Mermaid loads lazily), so each figure is brought on screen first.
+    The long-form fixture lesson carries three drawings — the small one that fits and the two wide ones the
+    enlarge work added — and the count pins that every one of them rendered. */
 const diagrams = async (page: Page) => {
    for (const figure of await page.locator("figure").all()) await figure.scrollIntoViewIfNeeded();
-   await expect(page.locator("figure svg")).toHaveCount(2);
+   await expect(page.locator("figure svg")).toHaveCount(3);
    return page.locator("figure");
 };
 
@@ -146,17 +148,39 @@ test.describe("relations", () => {
    test("reads Next, Related Knowledge, the Practice transition, quiet Related Problems, the Curriculum block, then Related Lessons, after the body", async ({ page }) => {
       await page.goto(route);
       const names = ["Related Knowledge", "Practice", "Related Problems", "Related Lessons"];
-      const boxes: ({ y: number } | null)[] = [];
-      for (const name of names) boxes.push(await page.getByRole("heading", { level: 2, name }).boundingBox());
+      for (const name of names) await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
+      // The close streams and hydrates: a node visible at one tick can be replaced at the next, so measuring
+      // in separate round-trips races the re-render. One in-page pass is atomic against it.
+      const measure = await page.evaluate((wanted) => {
+         const boxOf = (text: string, role: string) => {
+            const selector = role === "heading" ? "h2" : "nav";
+            const el = Array.from(document.querySelectorAll(selector)).find((node) => {
+               if (role === "heading") return node.textContent?.trim() === text;
+               return node.getAttribute("aria-label") === text || node.getAttribute("aria-labelledby") && node.textContent?.includes(text);
+            });
+            return el ? el.getBoundingClientRect().y : null;
+         };
+         const byId = document.getElementById("summary");
+         const nextNav = Array.from(document.querySelectorAll("nav")).find((nav) => nav.getAttribute("aria-label")?.startsWith("Next in "));
+         const curriculumNav = Array.from(document.querySelectorAll("nav")).find((nav) => nav.getAttribute("aria-label") === "Curriculum");
+         return {
+            boxes: wanted.map((name) => boxOf(name, "heading")),
+            summary: byId ? byId.getBoundingClientRect().y : null,
+            next: nextNav ? nextNav.getBoundingClientRect().y : null,
+            curriculum: curriculumNav ? curriculumNav.getBoundingClientRect().y : null,
+         };
+      }, names);
+      const boxes = measure.boxes;
       boxes.forEach((box, index) => expect(box, names[index]).not.toBeNull());
-      boxes.slice(1).forEach((box, index) => expect(box!.y).toBeGreaterThan(boxes[index]!.y));
-      expect((await heading(page, "summary").boundingBox())!.y).toBeLessThan(boxes[0]!.y);
+      boxes.slice(1).forEach((box, index) => expect(box!).toBeGreaterThan(boxes[index]!));
+      expect(measure.summary, "the summary box").not.toBeNull();
+      expect(measure.summary!).toBeLessThan(boxes[0]!);
       // P3-T5: Next lesson follows the body and leads the close; the Curriculum block closes its primary groups
-      const next = (await page.getByRole("navigation", { name: `Next in ${READING.title}` }).boundingBox())!.y;
-      const curriculum = (await page.getByRole("navigation", { name: "Curriculum" }).boundingBox())!.y;
-      expect(next).toBeLessThan(boxes[0]!.y);
-      expect(curriculum).toBeGreaterThan(boxes[2]!.y);
-      expect(curriculum).toBeLessThan(boxes[3]!.y);
+      expect(measure.next, "the Next navigation").not.toBeNull();
+      expect(measure.curriculum, "the Curriculum navigation").not.toBeNull();
+      expect(measure.next!).toBeLessThan(boxes[0]!);
+      expect(measure.curriculum!).toBeGreaterThan(boxes[2]!);
+      expect(measure.curriculum!).toBeLessThan(boxes[3]!);
    });
 
    test("the Practice transition holds at most two Problems in the API's order, the premium one marked", async ({ page }) => {
@@ -534,8 +558,10 @@ test.describe("technical content", () => {
          const expand = figure.getByRole("button", { name: "Expand diagram" });
          await tabTo(page, expand);
          await page.keyboard.press("Enter");
-         const dialog = page.getByRole("dialog", { name: "Diagram" });
-         await expect(dialog.getByRole("region", { name: "Diagram" })).toBeFocused();
+         // The dialog takes the drawing's own caption as its accessible name since the fitted enlarge;
+         // what is pinned here is the structure, not one drawing's words.
+         const dialog = page.locator("[data-diagram-expand]");
+         await expect(dialog.getByRole("region")).toBeFocused();
          await expect(dialog.locator("svg")).toHaveCount(1);
 
          await page.keyboard.press("Escape");

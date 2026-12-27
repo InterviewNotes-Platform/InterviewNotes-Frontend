@@ -16,7 +16,14 @@ export function showDiagram(container: HTMLElement, svg: string, { natural, hidd
 
 export const MIN_ZOOM = 0.5;
 export const MAX_ZOOM = 4;
-export const zoomStep = (zoom: number, factor: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(zoom * factor * 100) / 100));
+export const zoomStep = (zoom: number, factor: number, floor: number = MIN_ZOOM) => Math.min(MAX_ZOOM, Math.max(floor, Math.round(zoom * factor * 100) / 100));
+
+/** The zoom that fits a drawing of `natural` size inside `available`: never above 1 — a drawing that already
+    fits opens at its drawn size. The floor of 0.02 keeps the fit finite for very wide drawings. */
+export function fitZoom(naturalWidth: number, naturalHeight: number, availableWidth: number, availableHeight: number): number {
+   if (!(naturalWidth > 0) || !(naturalHeight > 0) || !(availableWidth > 0) || !(availableHeight > 0)) return 1;
+   return Math.max(0.02, Math.min(1, Math.floor(Math.min(availableWidth / naturalWidth, availableHeight / naturalHeight) * 100) / 100));
+}
 
 /** Viewport height kept free at zoom 1 for the site header, the docked Lesson outline, the frame's padding and the zoom controls. */
 export const FIT_HEIGHT_RESERVE = "16rem";

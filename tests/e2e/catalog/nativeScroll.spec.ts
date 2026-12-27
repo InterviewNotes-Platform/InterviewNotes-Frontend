@@ -103,12 +103,14 @@ test.describe("wheel scrolling", () => {
       await page.goto("/");
       await page.evaluate(() => window.scrollTo({ top: 500, behavior: "instant" }));
       await expect.poll(() => scrollY(page)).toBe(500);
-      await header(page).getByRole("button", { name: "Menu" }).click();
-      const dialog = page.getByRole("dialog", { name: "Menu" });
+      // The modal at this width is the Account sheet — the header's menu button is hidden below 768 px
+      // (owner decision 2026-12-27). The bottom-anchored sheet leaves the overlay strip above it to wheel over.
+      await page.getByRole("button", { name: "Account" }).first().click();
+      const dialog = page.getByRole("dialog", { name: "Account" });
       await expect(dialog).toBeVisible();
       const box = (await dialog.boundingBox())!;
-      expect(box.x, "the sheet leaves a strip of the page's overlay to wheel over").toBeGreaterThan(8);
-      await page.mouse.move(box.x / 2, 400);
+      expect(box.y, "the sheet leaves a strip of the page's overlay to wheel over").toBeGreaterThan(8);
+      await page.mouse.move(195, box.y / 2);
       await page.mouse.wheel(0, 600);
       await page.waitForTimeout(900);
       expect(await scrollY(page)).toBe(500);

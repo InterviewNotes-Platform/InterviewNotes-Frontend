@@ -824,3 +824,12 @@ describe("the attempt's one diagram (T14)", () => {
       });
    });
 });
+
+describe("the tab bar exception (owner decision 2026-12-27)", () => {
+   it("the workspace during an attempt suppresses the phone tab bar, released when it unmounts", async () => {
+      const rig = await open();
+      await vi.waitFor(() => expect(document.documentElement.hasAttribute("data-tab-bar-suppressed")).toBe(true));
+      rig.view.unmount();
+      expect(document.documentElement.hasAttribute("data-tab-bar-suppressed")).toBe(false);
+   });
+});

@@ -3,7 +3,6 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { PageContainer, ReadingColumn } from "@/components/layout/PageContainer";
 import { Footer } from "@/components/layout/Footer";
-import { BottomTabBar } from "@/components/layout/BottomTabBar";
 import { NotFoundSearchButton, RequestedPath, SupportMailto } from "@/components/not-found/NotFoundActions";
 import { TRACKS_INDEX_HREF } from "@/lib/primary-navigation";
 
@@ -54,7 +53,6 @@ export default function NotFound() {
             </ReadingColumn>
          </PageContainer>
          <Footer />
-         <BottomTabBar />
       </>
    );
 }

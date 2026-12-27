@@ -215,6 +215,53 @@ export function Mermaid({ chart, adaptive = false, figure }: MermaidProps) {
       return () => observer.disconnect();
    }, [adaptive, measureScale]);
 
+   // The pan cue (owner decision 2026-12-27, point c): while the drawing pans inline, a soft fade marks the edge
+   // that has more — both directions measured, so a drawing scrolled off its start fades on the left too — and one
+   // short line under the drawing names the choice. Both disappear when the drawing fits. The fade is a mask on the
+   // scroll box itself, so it never intercepts the pan.
+   const [pans, setPans] = useState(false);
+   useEffect(() => {
+      if (!adaptive) return;
+      const scroll = containerRef.current?.closest<HTMLElement>('[data-slot="technical-scroll"]');
+      if (!scroll) return;
+      const update = () => {
+         // One threshold for the fade and the line alike (integrator review, point 4): an overflow too small
+         // to reach for shows neither.
+         const moreRight = scroll.scrollWidth - scroll.clientWidth - scroll.scrollLeft > 4;
+         const moreLeft = scroll.scrollLeft > 4;
+         const either = scroll.scrollWidth - scroll.clientWidth > 4;
+         setPans(either);
+         const left = moreLeft ? "transparent, black 28px" : "black, black";
+         const right = moreRight ? "black calc(100% - 28px), transparent" : "black, black";
+         scroll.style.maskImage = moreLeft || moreRight ? `linear-gradient(to right, ${left}, ${right})` : "";
+      };
+      update();
+      scroll.addEventListener("scroll", update, { passive: true });
+      const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+      observer?.observe(scroll);
+      // The drawing arrives after this effect runs and the container is a block box that never grows with the
+      // overflowing svg, so neither a mount-time measurement nor the container's own resize can carry the cue:
+      // the svg's insertion and its own size (zoom changes it) are what re-measure.
+      const watchDrawing = () => {
+         const svg = containerRef.current?.querySelector("svg");
+         if (svg) observer?.observe(svg);
+      };
+      watchDrawing();
+      const mutations = typeof MutationObserver !== "undefined" && containerRef.current
+         ? new MutationObserver(() => {
+              watchDrawing();
+              update();
+           })
+         : null;
+      if (containerRef.current) mutations?.observe(containerRef.current, { childList: true });
+      return () => {
+         scroll.removeEventListener("scroll", update);
+         observer?.disconnect();
+         mutations?.disconnect();
+         scroll.style.maskImage = "";
+      };
+   }, [adaptive, error]);
+
    // Zoom changes are user events, so the label's percentage is set here in the handler: the effect only
    // re-measures against real layout, which is the truth once it exists and the zoom factor before it.
    const applyZoom = (next: number) => {
@@ -319,6 +366,11 @@ export function Mermaid({ chart, adaptive = false, figure }: MermaidProps) {
                >
                   <div ref={containerRef} role="img" aria-label={name} className="[&_svg]:mx-auto [&_svg]:block [&_svg]:h-auto" />
                </TechnicalScroll>
+               {pans ? (
+                  <p data-pan-cue="" className="m-0 mt-2 text-supporting text-muted-foreground">
+                     Scroll sideways, or enlarge to see all of it.
+                  </p>
+               ) : null}
                {/* FE-3L §6.5: a longer caption sentence goes under the figure, never squeezed beside the controls. */}
                {figure?.caption ? (
                   <p id={captionId} className="m-0 mt-3 text-supporting text-pretty text-muted-foreground">

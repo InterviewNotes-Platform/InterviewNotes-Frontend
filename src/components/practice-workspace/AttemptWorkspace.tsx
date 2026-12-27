@@ -7,6 +7,7 @@ import { DiagramEditorLoader } from "@/components/practice-graph/DiagramEditorLo
 import { Button } from "@/components/ui/button";
 import { useLeaveGuard } from "@/components/prepare/editor/useLeaveGuard";
 import { SaveStatus } from "@/components/ui/save-status";
+import { suppressTabBar } from "@/lib/tabBarSuppression";
 import type { MlSubsection } from "@/lib/practice-workspace/stages";
 import { STAGE_COPY, isKnownPosition } from "@/lib/practice-workspace/stages";
 import type { AttemptDetailOut, AttemptStatus, Position, StageStatus } from "@/lib/practice-workspace/types";
@@ -80,6 +81,9 @@ function DiagramArea({ diagram, readOnly, variant, overlay }: { diagram: Diagram
 const NOOP = () => undefined;
 
 export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP, onReload = NOOP }: Props) {
+   // The workspace during an attempt is the tab bar's third exception: the attempt keeps the whole screen.
+   useEffect(() => suppressTabBar("practice-attempt"), []);
+
    // A-02: the attempt detail names the authored ML sub-sections; a caller's list (tests) still wins.
    const mlSubsections = given ?? detail.challenge?.stages.find((stage) => stage.position === "ml_reasoning")?.subsections;
    const workspace = useAttemptWorkspace(detail);

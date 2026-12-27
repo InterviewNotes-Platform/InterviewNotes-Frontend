@@ -572,7 +572,30 @@
   [data-reader][data-reader-toc] [data-lesson-reader] :is(.lesson-contents, .lesson-dock) { display: none; }
 }
 /* The phone reader: the chapter bar and the bottom step bar stand in for the docked section bar (FE-3 §7.6). */
+/* The phone tab bar's composition (owner decision 2026-12-27): scroll-into-view — including the browser's own
+   scroll to a focused field — never lands content beneath the bar, and every bottom-fixed surface sits above the
+   bar while it is present, returning to the edge when a registered exception (Read mode, a full-screen diagram,
+   the practice workspace during an attempt) suppresses it. 4rem + the safe area is the bar's height. */
+html { scroll-padding-bottom: calc(4rem + env(safe-area-inset-bottom)); }
+@media (min-width: 768px) {
+  html { scroll-padding-bottom: 0; }
+}
 @media (max-width: 767px) {
+  html:not([data-tab-bar-suppressed]) [data-step-bar],
+  html:not([data-tab-bar-suppressed]) [data-prepare-dock] { bottom: calc(4rem + env(safe-area-inset-bottom)); }
+  html:not([data-tab-bar-suppressed]) [data-diagram-dock] { bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+
+  /* No double safe area on the stacked bottom bars (design review, item 3): while the tab bar is present it
+     already carries the safe area, so the surfaces above it drop their own. Suppressed, they keep it. */
+  html:not([data-tab-bar-suppressed]) [data-step-bar] { height: 72px; padding-bottom: 0; }
+  html:not([data-tab-bar-suppressed]) [data-reader][data-reader-layout="columns"]:has([data-step-bar]) { padding-bottom: 72px; }
+  html:not([data-tab-bar-suppressed]) [data-prepare-dock] { padding-bottom: 0.75rem; }
+
+  /* No stripe under the footer (design review, item 4): the spacer keeps the bar's bottom space, so the
+     footer ends above the bar, and takes the footer's own closing ground in both themes — the footer's
+     gradient ends at primary over 3%, which the spacer continues flatly. */
+  html:not([data-tab-bar-suppressed]) body:has(footer) [data-bottom-tabs-spacer] { background-color: color-mix(in oklab, var(--primary) 3%, var(--background)); }
+
   [data-reader][data-reader-layout="columns"] [data-lesson-reader] .lesson-dock { display: none; }
   [data-reader][data-reader-layout="columns"]:has([data-step-bar]) { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
   [data-reader][data-reader-layout="columns"] [data-lesson-reader] [data-catalog-body] :is(h2, h3)[id] { scroll-margin-top: 128px; }
@@ -1142,9 +1165,8 @@ html:has([data-reveal]) {
   height: 8px;
 }
 /* The Track pages' phone section bar (FE-3 §8.4) never covers the end of the page. */
-@media (max-width: 767px) {
-  body:has([data-bottom-tabs]) { padding-bottom: calc(65px + env(safe-area-inset-bottom)); } /* 64px tabs and the top border */
-}
+/* The bottom reserve lives in the tab bar's own spacer (or inside the footer where the page has one):
+   the older body padding duplicated it. */
 
 /* Reading diagrams are numbered in page order (FE-3 §8.2): the header reads "Figure 1 · caption", or "Figure 1" alone. */
 main {
@@ -1282,6 +1304,20 @@ main {
 
 @media (orientation: portrait) {
    [data-flow-sideways] {
+      top: 50%;
+      left: 50%;
+      right: auto;
+      bottom: auto;
+      width: 100dvh;
+      height: 100dvw;
+      transform: translate(-50%, -50%) rotate(90deg);
+   }
+}
+
+/* The same quarter turn for an enlarged Mermaid drawing on a phone whose rotation was refused (owner decision
+   2026-12-27): the drawings share the one sideways rule. */
+@media (orientation: portrait) {
+   [data-diagram-expand][data-sideways] {
       top: 50%;
       left: 50%;
       right: auto;

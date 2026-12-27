@@ -314,8 +314,10 @@ test.describe("retired /learn", () => {
    });
 });
 
-test.describe("mobile menu at 390px", () => {
-   test.use({ viewport: { width: 390, height: 844 } });
+test.describe("mobile menu at 768px", () => {
+   // Below 768 px the header's menu button is hidden and the bottom tab bar carries the navigation (owner
+   // decision 2026-12-27); the drawer itself is unchanged where it exists, so its suite runs at 768.
+   test.use({ viewport: { width: 768, height: 844 } });
 
    test("Learn opens the same page as the desktop navigation", async ({ page }) => {
       await page.goto("/login");
@@ -331,7 +333,9 @@ test.describe("mobile menu at 390px", () => {
       expect(logo!.height).toBeLessThan(40);
       expect(await noHorizontalOverflow(page)).toBe(true);
       // The reader's own step bar (FE-3 §7) is the one fixed navigation here.
-      expect(await page.locator("nav:not([data-step-bar])").evaluateAll((navs) => navs.some((nav) => getComputedStyle(nav).position === "fixed"))).toBe(false);
+      // A fixed nav hidden by a media query — the phone tab bar above its width — still computes position:
+      // fixed, so only visible ones count.
+      expect(await page.locator("nav:not([data-step-bar])").evaluateAll((navs) => navs.some((nav) => getComputedStyle(nav).position === "fixed" && nav.getBoundingClientRect().height > 0))).toBe(false);
    });
 
    test("opens onto the first destination and offers destinations, account and theme in 44px targets", async ({ page }) => {
@@ -433,7 +437,9 @@ test.describe("mobile menu at 390px", () => {
          const box = (await menu.boundingBox())!;
          expect(clipped).toBe(true);
          expect((await shown.boundingBox())!.x + (await shown.boundingBox())!.width).toBeLessThanOrEqual(box.x + box.width);
-         expect(box.width).toBeLessThan(300);
+         // The sheet is w-3/4 capped at sm (384 px): at 390 the 3/4 rule made it 292, at 768 the cap governs —
+         // the pin follows the design's own cap; the truncation and no-overflow teeth are unchanged.
+         expect(box.width).toBeLessThanOrEqual(384);
          expect(await noHorizontalOverflow(page)).toBe(true);
       });
    });
@@ -444,7 +450,7 @@ test.describe("reduced motion", () => {
       page.locator(selector).first().evaluate((element, name) => parseFloat(getComputedStyle(element)[name]), property);
 
    test.describe("preferred", () => {
-      test.use({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+      test.use({ viewport: { width: 768, height: 844 }, reducedMotion: "reduce" });
 
       test("makes the sheet and navigation transitions effectively instant", async ({ page }) => {
          await page.goto(LESSON);
@@ -456,7 +462,7 @@ test.describe("reduced motion", () => {
    });
 
    test.describe("not preferred", () => {
-      test.use({ viewport: { width: 390, height: 844 }, reducedMotion: "no-preference" });
+      test.use({ viewport: { width: 768, height: 844 }, reducedMotion: "no-preference" });
 
       test("keeps the quick sheet and link transitions, so the measurement above is meaningful", async ({ page }) => {
          await page.goto(LESSON);

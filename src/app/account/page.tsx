@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { AccountPanel } from "@/components/account/AccountPanel";
-import { BottomTabBar } from "@/components/layout/BottomTabBar";
 import { Footer } from "@/components/layout/Footer";
 import { PageContainer, ReadingColumn } from "@/components/layout/PageContainer";
 
@@ -29,7 +28,6 @@ export default function AccountPage() {
             </ReadingColumn>
          </PageContainer>
          <Footer />
-         <BottomTabBar />
       </>
    );
 }

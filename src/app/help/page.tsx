@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { HelpContactCard } from "@/components/help/HelpContact";
-import { BottomTabBar } from "@/components/layout/BottomTabBar";
 import { Footer } from "@/components/layout/Footer";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { withPreviewRobots } from "@/app/_catalog/PreviewMarker";
@@ -99,7 +98,6 @@ export default function HelpPage() {
             </div>
          </PageContainer>
          <Footer />
-         <BottomTabBar />
       </>
    );
 }

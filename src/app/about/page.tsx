@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BottomTabBar } from "@/components/layout/BottomTabBar";
 import { Footer } from "@/components/layout/Footer";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Button } from "@/components/ui/button";
@@ -73,7 +72,6 @@ export default function AboutPage() {
             </div>
          </PageContainer>
          <Footer />
-         <BottomTabBar />
       </>
    );
 }
