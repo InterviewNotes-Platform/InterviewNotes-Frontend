@@ -13,6 +13,10 @@ export interface PracticeEntryReport {
    availability: "checking" | "ready" | "not-ready" | "service-unavailable" | "check-failed" | "signed-out";
    /** A submitted, evaluating, evaluated, failed-evaluation or revealed attempt exists on this Problem. */
    terminalAttempt: boolean;
+   /** The card's open-attempt read — its own or the outline's batched one, whichever the card itself uses — has answered. */
+   activeResolved: boolean;
+   /** The open attempt on this Problem when the read found one, null when it found none. Meaningless until activeResolved. */
+   activeAttemptId: string | null;
 }
 
 interface ProblemEntryState {
@@ -31,7 +35,7 @@ export function ProblemPracticeEntryProvider({ children, owner: givenOwner }: { 
       (patch: Partial<PracticeEntryReport>) => {
          setState((current) => ({
             generation,
-            report: { availability: "checking", terminalAttempt: false, ...(current?.generation === generation ? current.report : null), ...patch },
+            report: { availability: "checking", terminalAttempt: false, activeResolved: false, activeAttemptId: null, ...(current?.generation === generation ? current.report : null), ...patch },
          }));
       },
       [generation]

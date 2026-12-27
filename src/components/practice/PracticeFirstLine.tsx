@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { usePracticeCardsState } from "@/components/practice/CardPracticeEntry";
 import { useProblemEntryState } from "@/components/practice/ProblemEntryState";
 import { useKeyedSession } from "@/components/practice-workspace/practiceSession";
 import { practiceEnabled } from "@/lib/practice-flag";
@@ -30,7 +29,6 @@ export function PracticeFirstLine({
    owner?: string | null;
 }) {
    const { owner } = useKeyedSession(givenOwner);
-   const cards = usePracticeCardsState();
    const entry = useProblemEntryState();
 
    if (!practiceEnabled()) return null;
@@ -40,19 +38,19 @@ export function PracticeFirstLine({
    // appears only to vanish is worse than none.
    if (owner == null) return null;
    if (entry?.report?.availability !== "ready") return null;
-   // The open-attempt answer comes from the one batched read the page already made — pending means no line yet,
-   // failed means none at all, exactly the states the card itself treats as not-offered.
-   if (cards == null || cards.resume.kind !== "ok") return null;
-   const active = cards.resume.map.get(contentId) ?? null;
+   // The open-attempt answer is the card's own read answer, published beside the capability: pending means no line
+   // yet, failed means none at all — never a state the line would have to take back.
+   if (entry.report.activeResolved !== true) return null;
+   const activeId = entry.report.activeAttemptId;
 
    return (
       <div data-practice-first-line="" className="mt-8 rounded-lg border border-border bg-surface px-4 py-3">
          <p className="m-0 text-body text-pretty">
             <strong className="font-semibold">Want to try it first?</strong> Practise before reading on. The summary and everything after the problem statement contain the worked answer.
          </p>
-         {active ? (
+         {activeId ? (
             <Button asChild className="mt-3 min-h-11 w-full sm:w-auto">
-               <Link href={`/practice/attempts/${encodeURIComponent(active.attemptId)}`} prefetch={false}>
+               <Link href={`/practice/attempts/${encodeURIComponent(activeId)}`} prefetch={false}>
                   Resume practice
                </Link>
             </Button>

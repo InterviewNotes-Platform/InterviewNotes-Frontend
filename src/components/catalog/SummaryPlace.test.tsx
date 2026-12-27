@@ -278,6 +278,28 @@ describe("the Practise-first line (RD-1 §6.2)", () => {
       expect(screen.queryByText(/Want to try it first\?/)).toBeNull();
    });
 
+   it("offers the line on a standalone Problem, where no outline carries the batched read (Devin Review)", async () => {
+      const api = createFakePracticeApi();
+      installFakeAttempts(api, { consent: { requiredVersion: TERMS, accepted: true } });
+      const token = api.signIn("ada");
+      api.script("list_attempts", (request) => {
+         const rows =
+            request.query.status === "active"
+               ? [{ id: "att-solo-1", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "active", stages_done: 2, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", created_at: "2026-12-20T09:00:00.000Z", submitted_at: null }]
+               : [];
+         return { status: 200, body: { items: rows, next_cursor: null } };
+      });
+      // No PracticeCardsProvider: exactly the standalone page — the card's own read is the one read there is.
+      render(
+         <ProblemPracticeEntryProvider owner="ada">
+            <PracticeFirstLine contentId={CONTENT} seniorities={["senior"]} owner="ada" />
+            <ProblemPracticeCard contentId={CONTENT} apiUrl={API} seniorities={["senior"]} owner="ada" getAccessToken={async () => token} fetch={api.fetch} />
+         </ProblemPracticeEntryProvider>
+      );
+      const link = await screen.findByRole("link", { name: "Resume practice" });
+      expect(link).toHaveAttribute("href", "/practice/attempts/att-solo-1");
+   });
+
    it("renders the three elements in the approved order: the line, the summary, the first chapter", async () => {
       const { ui } = rig();
       render(ui({ owner: "ada" }));
