@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import { renderToString } from "react-dom/server";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakePracticeApi } from "@/lib/practice-workspace/fakeApi";
@@ -150,6 +151,88 @@ describe("the closed summary place (RD-1 §6)", () => {
       const { ui } = rig();
       render(ui({ owner: "ada" }));
       expect(place()).toHaveTextContent("One primary index per feed entity");
+   });
+
+   it("opens itself when the server says practice cannot be used here (service-unavailable)", async () => {
+      const api = createFakePracticeApi();
+      installFakeAttempts(api, { consent: { requiredVersion: TERMS, accepted: true } });
+      const token = api.signIn("ada");
+      api.script("capability", { status: 200, body: { practice_available: false, practice_ready: false, ai_available: false, voice_available: false, plan: "free", consent: { practice_data: "accepted", practice_ai: "accepted" }, limits: null, seniorities: [] } });
+      render(
+         <PracticeCardsProvider apiUrl={API} owner="ada" getAccessToken={async () => token} fetch={api.fetch}>
+            <ProblemPracticeEntryProvider owner="ada">
+               <SummaryPlace section={SUMMARY} stayOnDeployment seniorities={["senior"]} owner="ada" />
+               <ProblemPracticeCard contentId={CONTENT} apiUrl={API} seniorities={["senior"]} owner="ada" getAccessToken={async () => token} fetch={api.fetch} />
+            </ProblemPracticeEntryProvider>
+         </PracticeCardsProvider>
+      );
+      await waitFor(() => expect(place().open).toBe(true));
+   });
+
+   it("opens itself when the Problem is not ready for practice (not-ready)", async () => {
+      const api = createFakePracticeApi();
+      installFakeAttempts(api, { consent: { requiredVersion: TERMS, accepted: true } });
+      const token = api.signIn("ada");
+      api.script("capability", { status: 200, body: { practice_available: true, practice_ready: false, ai_available: false, voice_available: false, plan: "free", consent: { practice_data: "accepted", practice_ai: "accepted" }, limits: null, seniorities: ["senior"] } });
+      render(
+         <PracticeCardsProvider apiUrl={API} owner="ada" getAccessToken={async () => token} fetch={api.fetch}>
+            <ProblemPracticeEntryProvider owner="ada">
+               <SummaryPlace section={SUMMARY} stayOnDeployment seniorities={["senior"]} owner="ada" />
+               <ProblemPracticeCard contentId={CONTENT} apiUrl={API} seniorities={["senior"]} owner="ada" getAccessToken={async () => token} fetch={api.fetch} />
+            </ProblemPracticeEntryProvider>
+         </PracticeCardsProvider>
+      );
+      await waitFor(() => expect(place().open).toBe(true));
+   });
+
+   it("a finished attempt of reader A never opens the box for reader B in the same open page", async () => {
+      const api = createFakePracticeApi();
+      installFakeAttempts(api, { consent: { requiredVersion: TERMS, accepted: true } });
+      const tokenA = api.signIn("ada");
+      const tokenB = api.signIn("bruno");
+      // The submitted attempt belongs to A alone: the scripted list answers it only to A's token.
+      api.script("list_attempts", (request) => {
+         const rows =
+            request.token === tokenA && request.query.status !== "active"
+               ? [{ id: "att-a-1", content_id: CONTENT, mode: "self", target_seniority: "senior", status: "submitted", stages_done: 6, stages_total: 6, updated_at: "2026-12-20T10:00:00.000Z", created_at: "2026-12-20T09:00:00.000Z", submitted_at: "2026-12-20T10:00:00.000Z" }]
+               : [];
+         return { status: 200, body: { items: rows.filter((row) => (request.query.status ? row.status === request.query.status : true)), next_cursor: null } };
+      });
+      const tree = (owner: string, token: string) => (
+         <PracticeCardsProvider apiUrl={API} owner={owner} getAccessToken={async () => token} fetch={api.fetch}>
+            <ProblemPracticeEntryProvider owner={owner}>
+               <SummaryPlace section={SUMMARY} stayOnDeployment seniorities={["senior"]} owner={owner} />
+               <ProblemPracticeCard contentId={CONTENT} apiUrl={API} seniorities={["senior"]} owner={owner} getAccessToken={async () => token} fetch={api.fetch} />
+            </ProblemPracticeEntryProvider>
+         </PracticeCardsProvider>
+      );
+      const { rerender } = render(tree("ada", tokenA));
+      await waitFor(() => expect(place().open).toBe(true));
+      rerender(tree("bruno", tokenB));
+      // B can still practise and has nothing submitted: the box starts closed again for B, and stays closed.
+      await waitFor(() => expect(place().open).toBe(false));
+      await settle();
+      await settle();
+      expect(place().open).toBe(false);
+   });
+
+   it("is served open in the HTML when practice is switched off in the build", () => {
+      vi.stubEnv("NEXT_PUBLIC_PRACTICE_ENABLED", "");
+      const html = renderToString(<SummaryPlace section={SUMMARY} stayOnDeployment seniorities={["senior"]} />);
+      const tag = html.slice(html.indexOf("<details"), html.indexOf(">", html.indexOf("<details")) + 1);
+      expect(tag).toContain("open");
+   });
+
+   it("is served open in the HTML on a Problem that cannot be practised", () => {
+      const html = renderToString(<SummaryPlace section={SUMMARY} stayOnDeployment seniorities={[]} />);
+      const tag = html.slice(html.indexOf("<details"), html.indexOf(">", html.indexOf("<details")) + 1);
+      expect(tag).toContain("open");
+   });
+
+   it("is served closed in the HTML when practice is possible, so it never spoils before JavaScript runs", () => {
+      const html = renderToString(<SummaryPlace section={SUMMARY} stayOnDeployment seniorities={["senior"]} />);
+      const tag = html.slice(html.indexOf("<details"), html.indexOf(">", html.indexOf("<details")) + 1);
+      expect(tag).not.toContain("open");
    });
 });
 

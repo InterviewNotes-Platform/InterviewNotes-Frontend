@@ -76,21 +76,22 @@ test.describe("the Level-0 Study reader initial view", () => {
                expect(await main(page).locator('section[id^="study-"]', { hasText: "One primary index per feed entity" }).count()).toBe(0);
             });
 
-            test("is closed in the served HTML whatever the reader, so it never spoils before JavaScript runs", async ({ request }) => {
+            test("is served open in this practice-off build, so the page never moves after loading (RD-1 §6.3)", async ({ request }) => {
                const html = await (await request.get(canonical(SD.id))).text();
                const marker = html.indexOf("data-summary-place");
                expect(marker).toBeGreaterThan(-1);
-               // The details element itself carries no open attribute in the served page.
+               // What the server knows never waits for hydration: practice is switched off in this build, so the
+               // details element carries open in the served HTML. (A build where practice is possible serves it
+               // closed — the unit pins render the server HTML both ways.)
                const tag = html.slice(html.lastIndexOf("<details", marker), html.indexOf(">", marker) + 1);
-               expect(tag).not.toContain("open");
+               expect(tag).toContain("open");
                expect(html).toContain("In five lines · contains the worked answer");
             });
 
-            test("opens itself once hydrated in this build, where practice is off (RD-1 §6.3)", async ({ page }) => {
+            test("toggles natively without any JavaScript semantics, whatever the served state", async ({ page }) => {
                await page.goto(canonical(SD.id));
                const place = main(page).locator("[data-summary-place]");
                await expect(place).toHaveAttribute("open", "");
-               // Native toggling still belongs to the reader: it closes and opens without any JavaScript semantics.
                await place.locator("summary").click();
                await expect(place).not.toHaveAttribute("open", "");
                await place.locator("summary").click();
@@ -117,6 +118,16 @@ test.describe("the Level-0 Study reader initial view", () => {
                await page.goto(canonical(LOCKED.id));
                expect(await main(page).locator("[data-summary-place]").count()).toBe(0);
                expect(await main(page).getByText("In five lines", { exact: false }).count()).toBe(0);
+            });
+
+            test("a Problem whose summary is locked names it in the ordinary locked row — no box, no text of it", async ({ page }) => {
+               await page.goto(canonical(item("problem.p4-locked-summary").id));
+               expect(await main(page).locator("[data-summary-place]").count()).toBe(0);
+               // The ordinary locked row discloses the withheld part: the Premium chip and the count, at its position.
+               await expect(main(page).getByText("Premium").first()).toBeVisible();
+               await expect(main(page).getByText(/1 part · about \d+ words/)).toBeVisible();
+               expect(await main(page).getByText("P4 locked summary marker", { exact: false }).count()).toBe(0);
+               expect(await page.content()).not.toContain("P4 locked summary marker");
             });
          });
 

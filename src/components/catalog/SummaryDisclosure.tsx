@@ -19,31 +19,41 @@ export function SummaryDisclosure({
    children,
    seniorities = [],
    access,
+   serveOpen = false,
    owner: givenOwner,
 }: {
    children: ReactNode;
    seniorities?: readonly string[];
    access?: string;
+   /** What the server already knows: practice switched off in the build, or a Problem without practice levels or
+       with paid access — the box is served open, so the page never moves after loading (integrator, 8116524593). */
+   serveOpen?: boolean;
    /** Test injection only; production follows the session live. */
    owner?: string | null;
 }) {
    const detailsRef = useRef<HTMLDetailsElement | null>(null);
-   const { owner } = useKeyedSession(givenOwner);
+   const { generation, owner } = useKeyedSession(givenOwner);
    const entry = useProblemEntryState();
 
    const practisable = seniorities.some((value) => KNOWN.includes(value)) && (!access || access === "free");
    const terminal = entry?.report?.terminalAttempt === true;
+   // The server's own answers that practice cannot be used here open the box too — it is "a Problem the learner
+   // can't practise" in the approved rule; only a check still running or a failed check keeps it closed.
+   const practiceUnavailable = entry?.report?.availability === "service-unavailable" || entry?.report?.availability === "not-ready";
 
    useEffect(() => {
       const details = detailsRef.current;
       // One-directional by construction: this effect can only ever open, and a place the reader opened themselves
       // is already open — nothing ever sets it back.
       if (!details || details.open) return;
-      if (!practiceEnabled() || owner === null || !practisable || terminal) details.open = true;
-   }, [owner, practisable, terminal]);
+      if (!practiceEnabled() || owner === null || !practisable || terminal || practiceUnavailable) details.open = true;
+   }, [owner, practisable, terminal, practiceUnavailable]);
 
    return (
-      <details ref={detailsRef} className="group mt-8 rounded-lg border border-border bg-surface" data-summary-place="">
+      // Another account in the same open page starts again from the served state: the key remounts the disclosure,
+      // so reader A's open box — whether it opened itself or A opened it — is closed again for reader B, who can
+      // still practise. Nothing else ever closes it: the effect above only ever opens.
+      <details key={generation} ref={detailsRef} open={serveOpen} className="group mt-8 rounded-lg border border-border bg-surface" data-summary-place="">
          <summary className="relative block min-h-11 cursor-pointer list-none rounded-lg px-4 py-3 pr-12 text-left text-body font-semibold transition-micro -outline-offset-2 hover:text-[var(--primary-text)] [&::-webkit-details-marker]:hidden">
             In five lines · contains the worked answer
             <span aria-hidden="true" className="absolute top-1/2 right-4 -translate-y-1/2 text-muted-foreground transition-transform duration-200 ease-standard group-open:rotate-180 motion-reduce:transition-none">▾</span>

@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { useKeyedSession } from "@/components/practice-workspace/practiceSession";
 
 /**
  * The one per-Problem practice-entry state the reader page shares (RD-1 §6): the Practise-first line and the summary
@@ -21,11 +22,21 @@ interface ProblemEntryState {
 
 const ProblemEntryContext = createContext<ProblemEntryState | null>(null);
 
-export function ProblemPracticeEntryProvider({ children }: { children: ReactNode }) {
-   const [report, setReport] = useState<PracticeEntryReport | null>(null);
-   const publish = useCallback((patch: Partial<PracticeEntryReport>) => {
-      setReport((current) => ({ availability: "checking", terminalAttempt: false, ...current, ...patch }));
-   }, []);
+export function ProblemPracticeEntryProvider({ children, owner: givenOwner }: { children: ReactNode; owner?: string | null }) {
+   // The report belongs to the session that made the reads: another account in the same open page starts again
+   // from nothing — a finished attempt of reader A never opens reader B's box, and B's line waits for B's own check.
+   const { generation } = useKeyedSession(givenOwner);
+   const [state, setState] = useState<{ generation: number; report: PracticeEntryReport } | null>(null);
+   const publish = useCallback(
+      (patch: Partial<PracticeEntryReport>) => {
+         setState((current) => ({
+            generation,
+            report: { availability: "checking", terminalAttempt: false, ...(current?.generation === generation ? current.report : null), ...patch },
+         }));
+      },
+      [generation]
+   );
+   const report = state?.generation === generation ? state.report : null;
    const value = useMemo(() => ({ report, publish }), [report, publish]);
    return <ProblemEntryContext.Provider value={value}>{children}</ProblemEntryContext.Provider>;
 }

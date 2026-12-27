@@ -1926,6 +1926,28 @@
       "relations": {}
     },
     {
+      "id": "problem.p4-locked-summary",
+      "type": "problem",
+      "slug": "p4-locked-summary",
+      "title": "P4 Locked Summary",
+      "summary": "Synthetic P4 Problem whose short answer is premium.",
+      "tags": ["e2e", "p4"],
+      "difficulty": "medium",
+      "level": "intermediate",
+      "access": "free",
+      "home": "",
+      "category": "system_design",
+      "spine": [
+        {"position": "frame", "kind": "interview_stage"},
+        {"position": "reference_solution", "kind": "review_surface"}
+      ],
+      "sections": [
+        {"id": "p4ls-summary", "type": "summary", "title": null, "access": "premium", "text": "P4 locked summary marker: one primary index per feed entity.", "spine_position": "reference_solution"},
+        {"id": "prompt", "type": "prompt", "title": "Prompt", "access": "free", "text": "P4 locked summary prompt marker.", "spine_position": "frame"}
+      ],
+      "relations": {}
+    },
+    {
       "id": "problem.p4-premium-stages",
       "type": "problem",
       "slug": "p4-premium-stages",
