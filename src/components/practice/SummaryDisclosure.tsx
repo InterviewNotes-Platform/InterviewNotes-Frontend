@@ -21,6 +21,7 @@ export function SummaryDisclosure({
    access,
    serveOpen = false,
    owner: givenOwner,
+   id,
 }: {
    children: ReactNode;
    seniorities?: readonly string[];
@@ -30,6 +31,9 @@ export function SummaryDisclosure({
    serveOpen?: boolean;
    /** Test injection only; production follows the session live. */
    owner?: string | null;
+   /** The summary section's anchor: the place keeps the deep-link contract every section always had — and the
+       released id reaches the reader in every channel, exactly as when the summary rendered as an ordinary section. */
+   id?: string;
 }) {
    const detailsRef = useRef<HTMLDetailsElement | null>(null);
    const { generation, owner } = useKeyedSession(givenOwner);
@@ -57,7 +61,7 @@ export function SummaryDisclosure({
       // Another account in the same open page starts again from the served state: the key remounts the disclosure,
       // so reader A's open box — whether it opened itself or A opened it — is closed again for reader B, who can
       // still practise. Nothing else ever closes it: the effect above only ever opens.
-      <details key={generation} ref={detailsRef} open={serveOpen} onToggle={() => { toggledRef.current = true; }} className="group mt-8 rounded-lg border border-border bg-surface" data-summary-place="">
+      <details key={generation} ref={detailsRef} open={serveOpen} onToggle={() => { toggledRef.current = true; }} id={id} className="group mt-8 scroll-mt-48 rounded-lg border border-border bg-surface" data-summary-place="">
          <summary className="relative block min-h-11 cursor-pointer list-none rounded-lg px-4 py-3 pr-12 text-left text-body font-semibold transition-micro -outline-offset-2 hover:text-[var(--primary-text)] [&::-webkit-details-marker]:hidden">
             In five lines · contains the worked answer
             <span aria-hidden="true" className="absolute top-1/2 right-4 -translate-y-1/2 text-muted-foreground transition-transform duration-200 ease-standard group-open:rotate-180 motion-reduce:transition-none">▾</span>

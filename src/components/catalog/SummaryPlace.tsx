@@ -34,7 +34,7 @@ export function SummaryPlace({
    // signed-out and finished-attempt readers need the later opening.
    const serveOpen = !practiceEnabled() || !seniorities.some((value) => KNOWN.includes(value)) || (access != null && access !== "free");
    return (
-      <SummaryDisclosure seniorities={seniorities} access={access} serveOpen={serveOpen} owner={owner}>
+      <SummaryDisclosure seniorities={seniorities} access={access} serveOpen={serveOpen} owner={owner} id={section.id}>
          <CatalogBody body={section.body} stayOnDeployment={stayOnDeployment} />
       </SummaryDisclosure>
    );
