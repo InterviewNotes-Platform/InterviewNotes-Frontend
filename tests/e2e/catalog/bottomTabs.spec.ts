@@ -73,6 +73,18 @@ test.describe("at 390, signed out", () => {
       await page.keyboard.press("Escape");
    });
 
+   test("the sign-in return path follows a query that changed without navigating (Devin Review): Knowledge keeps its topic", async ({ page }) => {
+      await page.goto("/knowledge");
+      // A topic click rewrites the query in place — no navigation, no re-render of the bar.
+      await page.getByRole("main").locator("a[href*='group=']").first().click();
+      await expect(page).toHaveURL(/group=/);
+      await bar(page).getByRole("button", { name: "Account" }).click();
+      const sheet = page.getByRole("dialog", { name: "Account" });
+      const href = await sheet.getByRole("link", { name: "Sign in" }).getAttribute("href");
+      expect(href, "the live query is the return path, not the one at first render").toContain("group%3D");
+      await page.keyboard.press("Escape");
+   });
+
    test("the Learn mark follows the area, and the bar is axe-clean", async ({ page }) => {
       await page.goto(canonical(CURRICULUM.id));
       await expect(bar(page).getByRole("button", { name: "Account" })).toBeVisible();

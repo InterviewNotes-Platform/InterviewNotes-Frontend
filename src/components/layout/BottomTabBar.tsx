@@ -103,8 +103,12 @@ function SignedInSheet({ email, entitlement, current }: { email: string | undefi
 
 /** The Account sheet, signed out: the tab opens the sheet rather than /login — Sign in with the return path,
     Premium, Help, light and dark. */
-function SignedOutSheet({ returnPath, current }: { returnPath: string; current?: boolean }) {
+function SignedOutSheet({ path, current }: { path: string; current?: boolean }) {
    const { open, change, close } = useSheetPage();
+   // Read inside the sheet's render: the content mounts only once opened, so this is the live query at open
+   // time — a filter that changed the URL without navigating (Knowledge topics) is never lost to a stale capture.
+   const search = typeof window === "undefined" ? "" : window.location.search;
+   const returnPath = path === "/login" || path === "/signup" ? "/" : path + search;
    return (
       <Sheet open={open} onOpenChange={change}>
          <SheetTrigger asChild>
@@ -151,12 +155,8 @@ export function BottomTabBar() {
    /* The return path keeps the query where the destination is a list the filters live on (integrator review,
       point 8), and the sign-in pages themselves never send one — signing in from /login must not return to it.
       Read at click time from the window because useSearchParams would suspend the whole shell. */
-   // The path comes from the router (consistent server and client); the query survives because every
-   // allowed return path carries it (safeRedirectPath keeps it after validating the destination) — a
-   // filtered list keeps its filters. The sheet's content only exists once opened, after hydration, so
-   // reading the live query here never mismatches.
-   const search = typeof window === "undefined" ? "" : window.location.search;
-   const returnPath = path === "/login" || path === "/signup" ? "/" : path + search;
+   // The path comes from the router (consistent server and client); the query is read where the sheet
+   // opens, so a filtered list keeps its filters.
    const current = (area: string) => (active === area ? "page" : undefined);
    if (suppressed) return null;
    return (
@@ -184,7 +184,7 @@ export function BottomTabBar() {
             ) : loading ? (
                <span aria-hidden="true" className={TAB} />
             ) : (
-               <SignedOutSheet returnPath={returnPath} current={accountCurrent} />
+               <SignedOutSheet path={path} current={accountCurrent} />
             )}
          </nav>
       </>
