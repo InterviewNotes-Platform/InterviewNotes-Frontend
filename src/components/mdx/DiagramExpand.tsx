@@ -35,10 +35,15 @@ function sizeDrawing(container: HTMLElement | null, zoom: number) {
 }
 
 /** The largest outer size the dialog may have, in unrotated layout units: the whole window for the phone
-    full-screen modes — the sideways layout's width IS the window's height, the sides swap deliberately — and
-    the window minus the centering margin (max-w/max-h of 100% − 2rem) for the centered dialog. */
+    full-screen modes — where the sideways rotation paints, in a portrait window, its width IS the window's
+    height and the sides swap — and the window minus the centering margin (max-w/max-h of 100% − 2rem) for
+    the centered dialog. */
 function outerSpace(rotateMode: "none" | "real" | "sideways"): { width: number; height: number } {
-   if (rotateMode === "sideways") return { width: window.innerHeight, height: window.innerWidth };
+   // Swap the sides only where the rotation really paints: the sideways layout turns the content only in a
+   // portrait window (its own media query drops the turn in landscape) — a phone turned while the view is
+   // open re-measures to the window as it is, exactly as FlowDiagram does it. Every other full-screen case
+   // is the window as it is.
+   if (rotateMode === "sideways" && window.matchMedia("(orientation: portrait)").matches) return { width: window.innerHeight, height: window.innerWidth };
    if (rotateMode !== "none") return { width: window.innerWidth, height: window.innerHeight };
    return { width: window.innerWidth - 32, height: window.innerHeight - 32 };
 }

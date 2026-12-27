@@ -151,6 +151,19 @@ test.describe("the inline pan cue", () => {
    });
 });
 
+
+/** The sideways path exactly as an iPhone walks it: browser full screen granted, the orientation lock refused. */
+async function forceSideways(page: Page) {
+   await page.addInitScript(() => {
+      try {
+         Object.defineProperty(ScreenOrientation.prototype, "lock", {
+            configurable: true,
+            value: () => Promise.reject(new DOMException("lock refused", "NotSupportedError")),
+         });
+      } catch { /* the prototype is frozen in some engines: the real-iPhone refusal is the same outcome */ }
+   });
+}
+
 test.describe("the phone enlarge", () => {
    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -178,7 +191,13 @@ test.describe("the phone enlarge", () => {
             const svg = region?.querySelector("svg");
             if (!region || !svg || !svg.style.width) return null;
             return {
-               ratio: parseFloat(svg.style.width) / Math.max(1, region.clientWidth - 32),
+               ratio: (() => {
+                  const widthFill = parseFloat(svg.style.width) / Math.max(1, region.clientWidth - 32);
+                  const box = (svg as SVGSVGElement).viewBox?.baseVal;
+                  const aspect = box && box.width > 0 ? box.height / box.width : 0;
+                  const heightFill = aspect > 0 ? (parseFloat(svg.style.width) * aspect) / Math.max(1, region.clientHeight - 32) : 0;
+                  return Math.max(widthFill, heightFill);
+               })(),
                scrollX: region.scrollWidth - region.clientWidth,
                scrollY: region.scrollHeight - region.clientHeight,
             };
@@ -222,6 +241,129 @@ test.describe("the phone enlarge", () => {
       await page.keyboard.press("Escape");
    });
 
+
+   // The phone can turn while the drawing is open (integrator 8111792999): the sideways rotation paints only in a
+   // portrait window, the fit is always the window as it truly is, and a turn re-measures. Wide (index 2) and tall
+   // (index 3) drawings both, because the wrong-side fit shows on either orientation.
+   for (const [label, index] of [["wide", 2], ["tall", 3]] as const) {
+      test(`the ${label} drawing, opened in landscape: unrotated, fitted to the window as it is`, async ({ page }) => {
+         await forceSideways(page);
+         await page.setViewportSize({ width: 844, height: 390 });
+         await page.goto(canonical(LESSON.id));
+         await openFirstEnlarge(page, index);
+         const measure = await page.evaluate(() => {
+            const dialog = document.querySelector<HTMLElement>("[data-diagram-expand]");
+            const region = dialog?.querySelector<HTMLElement>("[role='region']");
+            const svg = region?.querySelector("svg");
+            if (!dialog || !region || !svg || !svg.style.width) return null;
+            return {
+               transform: getComputedStyle(dialog).transform,
+               ratio: (() => {
+                  const widthFill = parseFloat(svg.style.width) / Math.max(1, region.clientWidth - 32);
+                  const box = (svg as SVGSVGElement).viewBox?.baseVal;
+                  const aspect = box && box.width > 0 ? box.height / box.width : 0;
+                  const heightFill = aspect > 0 ? (parseFloat(svg.style.width) * aspect) / Math.max(1, region.clientHeight - 32) : 0;
+                  return Math.max(widthFill, heightFill);
+               })(),
+               scrollX: region.scrollWidth - region.clientWidth,
+               scrollY: region.scrollHeight - region.clientHeight,
+            };
+         });
+         expect(measure, "the enlarged drawing exists").not.toBeNull();
+         expect(measure!.transform, "no quarter turn inside an already-landscape window").toBe("none");
+         expect(measure!.ratio, "the limiting side fills").toBeGreaterThan(0.9);
+         expect(measure!.ratio).toBeLessThanOrEqual(1.0);
+         expect(measure!.scrollX, "nothing to scroll").toBeLessThanOrEqual(0);
+         expect(measure!.scrollY, "nothing to scroll").toBeLessThanOrEqual(0);
+         await page.keyboard.press("Escape");
+      });
+
+      test(`the ${label} drawing, opened upright then turned: the turn drops and the fit follows the window`, async ({ page }) => {
+         await forceSideways(page);
+         await page.setViewportSize({ width: 390, height: 844 });
+         await page.goto(canonical(LESSON.id));
+         await openFirstEnlarge(page, index);
+         // Upright with the lock refused: the quarter turn paints.
+         const upright = await page.evaluate(() => getComputedStyle(document.querySelector<HTMLElement>("[data-diagram-expand]")!).transform);
+         expect(upright, "the quarter turn paints in portrait").not.toBe("none");
+         // Turn the phone: the rotation must drop and the fit must re-measure to the landscape window.
+         // Browser full screen pins the window size, so it is left first — the sideways layout needs neither
+         // it nor the lock, exactly as when a reader leaves it with the system gesture.
+         await page.evaluate(() => document.exitFullscreen?.());
+         await page.setViewportSize({ width: 844, height: 390 });
+         const pct = page.locator("[data-diagram-expand] [aria-live='polite']").first();
+         await expect.poll(async () => {
+            const a = await pct.textContent();
+            await page.waitForTimeout(200);
+            return a === (await pct.textContent()) ? a : false;
+         }, { timeout: 8000 }).not.toBe(false);
+         const measure = await page.evaluate(() => {
+            const dialog = document.querySelector<HTMLElement>("[data-diagram-expand]");
+            const region = dialog?.querySelector<HTMLElement>("[role='region']");
+            const svg = region?.querySelector("svg");
+            if (!dialog || !region || !svg || !svg.style.width) return null;
+            return {
+               transform: getComputedStyle(dialog).transform,
+               ratio: (() => {
+                  const widthFill = parseFloat(svg.style.width) / Math.max(1, region.clientWidth - 32);
+                  const box = (svg as SVGSVGElement).viewBox?.baseVal;
+                  const aspect = box && box.width > 0 ? box.height / box.width : 0;
+                  const heightFill = aspect > 0 ? (parseFloat(svg.style.width) * aspect) / Math.max(1, region.clientHeight - 32) : 0;
+                  return Math.max(widthFill, heightFill);
+               })(),
+               scrollX: region.scrollWidth - region.clientWidth,
+               scrollY: region.scrollHeight - region.clientHeight,
+            };
+         });
+         expect(measure, "the enlarged drawing exists").not.toBeNull();
+         expect(measure!.transform, "the quarter turn drops in landscape").toBe("none");
+         expect(measure!.ratio, "the fit is the landscape window's, not the stale portrait one").toBeGreaterThan(0.9);
+         expect(measure!.ratio).toBeLessThanOrEqual(1.0);
+         expect(measure!.scrollX, "nothing to scroll after the turn").toBeLessThanOrEqual(0);
+         expect(measure!.scrollY, "nothing to scroll after the turn").toBeLessThanOrEqual(0);
+         await page.keyboard.press("Escape");
+      });
+
+      test(`the ${label} drawing, opened in landscape then turned upright: the quarter turn paints and the fit follows`, async ({ page }) => {
+         await forceSideways(page);
+         await page.setViewportSize({ width: 844, height: 390 });
+         await page.goto(canonical(LESSON.id));
+         await openFirstEnlarge(page, index);
+         await page.evaluate(() => document.exitFullscreen?.());
+         await page.setViewportSize({ width: 390, height: 844 });
+         const pct = page.locator("[data-diagram-expand] [aria-live='polite']").first();
+         await expect.poll(async () => {
+            const a = await pct.textContent();
+            await page.waitForTimeout(200);
+            return a === (await pct.textContent()) ? a : false;
+         }, { timeout: 8000 }).not.toBe(false);
+         const measure = await page.evaluate(() => {
+            const dialog = document.querySelector<HTMLElement>("[data-diagram-expand]");
+            const region = dialog?.querySelector<HTMLElement>("[role='region']");
+            const svg = region?.querySelector("svg");
+            if (!dialog || !region || !svg || !svg.style.width) return null;
+            return {
+               transform: getComputedStyle(dialog).transform,
+               ratio: (() => {
+                  const widthFill = parseFloat(svg.style.width) / Math.max(1, region.clientWidth - 32);
+                  const box = (svg as SVGSVGElement).viewBox?.baseVal;
+                  const aspect = box && box.width > 0 ? box.height / box.width : 0;
+                  const heightFill = aspect > 0 ? (parseFloat(svg.style.width) * aspect) / Math.max(1, region.clientHeight - 32) : 0;
+                  return Math.max(widthFill, heightFill);
+               })(),
+               scrollX: region.scrollWidth - region.clientWidth,
+               scrollY: region.scrollHeight - region.clientHeight,
+            };
+         });
+         expect(measure, "the enlarged drawing exists").not.toBeNull();
+         expect(measure!.transform, "the quarter turn paints once upright").not.toBe("none");
+         expect(measure!.ratio, "the fit is the portrait sideways window's").toBeGreaterThan(0.9);
+         expect(measure!.ratio).toBeLessThanOrEqual(1.0);
+         expect(measure!.scrollX, "nothing to scroll after the turn").toBeLessThanOrEqual(0);
+         expect(measure!.scrollY, "nothing to scroll after the turn").toBeLessThanOrEqual(0);
+         await page.keyboard.press("Escape");
+      });
+   }
 
    test("the drawing area is at least 75% of the short side in the phone full screen, upright and sideways", async ({ page }) => {
       for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {

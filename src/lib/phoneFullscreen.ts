@@ -32,13 +32,9 @@ export function usePhoneFullscreen(open: boolean, onBack?: () => void) {
       const coarse = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
       const shortSide = Math.min(window.screen?.width ?? 1024, window.screen?.height ?? 1024);
       if (!coarse || shortSide >= 640) return;
-      // Already landscape (the reader turned the phone themselves): there is nothing to rotate — the
-      // unrotated full-screen layout fills the window as it is, whether or not the browser grants the lock.
-      const alreadyLandscape = window.innerWidth > window.innerHeight;
-      const fallback: RotateMode = alreadyLandscape ? "real" : "sideways";
       const doc = document.documentElement as HTMLElement & { requestFullscreen?: () => Promise<void> };
       if (typeof doc.requestFullscreen !== "function") {
-         setRotateMode(fallback);
+         setRotateMode("sideways");
          return;
       }
       doc.requestFullscreen().then(
@@ -51,7 +47,7 @@ export function usePhoneFullscreen(open: boolean, onBack?: () => void) {
             enteredFullscreen.current = true;
             const orientation = window.screen?.orientation as { lock?: (value: string) => Promise<void> } | undefined;
             if (!orientation || typeof orientation.lock !== "function") {
-               setRotateMode(fallback);
+               setRotateMode("sideways");
                return;
             }
             orientation.lock("landscape").then(
@@ -62,10 +58,10 @@ export function usePhoneFullscreen(open: boolean, onBack?: () => void) {
                   }
                   setRotateMode("real");
                },
-               () => { if (live()) setRotateMode(fallback); },
+               () => { if (live()) setRotateMode("sideways"); },
             );
          },
-         () => { if (live()) setRotateMode(fallback); },
+         () => { if (live()) setRotateMode("sideways"); },
       );
    };
 
@@ -98,9 +94,7 @@ export function usePhoneFullscreen(open: boolean, onBack?: () => void) {
    useEffect(() => {
       if (!open) return;
       const onChange = () => {
-         // Full screen left outside any control of ours: the lock dies with it. The sideways layout is the
-         // portrait fallback; an already-landscape window needs no rotation at all, so it stays unrotated.
-         if (!document.fullscreenElement) setRotateMode((mode) => (mode === "real" ? (window.innerWidth > window.innerHeight ? mode : "sideways") : mode));
+         if (!document.fullscreenElement) setRotateMode((mode) => (mode === "real" ? "sideways" : mode));
       };
       document.addEventListener("fullscreenchange", onChange);
       return () => document.removeEventListener("fullscreenchange", onChange);
