@@ -98,13 +98,16 @@ describe("starting an AI-guided attempt", () => {
       await settle();
       // The click chain is several asynchronous reads deep; under suite parallelism two ticks are not
       // always enough, and under full validation parallelism even one second is not always enough (the
-      // chain measured 1.25 s in the 48f93bf validation round). Await the invariant itself with a timeout
-      // sized for the loaded machine rather than a fixed number of ticks — the assertion itself is unchanged.
+      // chain measured 1.25 s in the 48f93bf validation round). Since RD-1 the card also reads the attempt
+      // list and the active attempt for the shared entry report: same event loop, more macrotasks, so the
+      // loaded-machine chain now occasionally exceeds five seconds (the 423d1ae round passed where the
+      // byte-identical-but-one bcd3fcb round did not). Await the invariant itself with a timeout sized for
+      // the loaded machine rather than a fixed number of ticks — the assertion itself is unchanged.
       await vi.waitFor(
          () => {
             expect(store.calls("create_attempt")[0]?.body).toMatchObject({ mode: "ai" });
          },
-         { timeout: 5000 },
+         { timeout: 15000 },
       );
       expect(push).toHaveBeenCalledWith(expect.stringMatching(/^\/practice\/attempts\//));
    });
