@@ -11,6 +11,14 @@ test.describe("the Low-Level Design category (amendment §2.6 acceptance)", () =
    test.use({ viewport: { width: 1440, height: 900 } });
 
    test("the Problem page renders the full LLD spine with the new stage labels and section types", async ({ page }) => {
+      // RD-1: the four LLD stages are Depth material by type, so the default Essentials choice hides them —
+      // the full spine this pin accepts is what a reader who chose everything sees, exactly as the depth
+      // control's own premise repairs establish (the stored preference is what the controller adopts).
+      await page.addInitScript(() => {
+         try {
+            window.localStorage.setItem("in-depth", "reference");
+         } catch {}
+      });
       const response = await page.goto(lld);
       expect(response?.status()).toBe(200);
       const main = page.getByRole("main");
