@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from "react";
+import { followupLeadIn } from "@/lib/followup";
 
 type Block = Record<string, unknown>;
 
@@ -20,6 +21,18 @@ function inline(text: string): ReactNode[] {
    return nodes;
 }
 
+/** One list line, the follow-up display rule applied: the lead-in in weight 600, the rest in normal weight. */
+function liText(text: string): ReactNode[] {
+   const found = followupLeadIn(text);
+   if (!found) return inline(text);
+   return [
+      <span key="lead" className="font-semibold">
+         {found.leadIn}
+      </span>,
+      ...inline(found.rest),
+   ];
+}
+
 function paragraphs(text: string, keyBase: string): ReactNode[] {
    return text
       .split(/\n{2,}/)
@@ -32,7 +45,7 @@ function paragraphs(text: string, keyBase: string): ReactNode[] {
             return (
                <ul key={key} className="my-3 list-disc space-y-1 pl-5">
                   {lines.map((line, i) => (
-                     <li key={i}>{inline(line.replace(/^\s*[-*]\s+/, ""))}</li>
+                     <li key={i}>{liText(line.replace(/^\s*[-*]\s+/, ""))}</li>
                   ))}
                </ul>
             );

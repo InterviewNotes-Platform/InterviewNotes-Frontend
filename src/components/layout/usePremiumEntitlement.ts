@@ -8,13 +8,6 @@ import type { BillingClient } from "@/lib/billing/client";
 
 export type PremiumEntitlement = "loading" | "signedOut" | "free" | "premium";
 
-/**
- * Whether the signed-in account is premium-entitled, for display only. This is never an authorization decision: the
- * server enforces access on every payload either way. Visitors whose sign-in is still resolving get the signed-out
- * presentation, so the upsell never disappears from the server HTML or shifts for the signed-out majority; only a
- * known signed-in user with unresolved status sees neither upsell nor badge. Resolved entitlements are remembered in
- * tab memory keyed by account, so returning members never flash and navigation does not repeat the status request.
- */
 /** The one in-flight status request per account (integrator 8122065970): every mounted reader — header, tab
     bar, area card — shares it, and a refreshed `user` object never starts another. Cleared when the request
     ends, after a failure exactly as after a success, so the next need reads again. */
@@ -42,6 +35,13 @@ function sharedStatus(client: BillingClient, account: string): Promise<boolean> 
    return request;
 }
 
+/**
+ * Whether the signed-in account is premium-entitled, for display only. This is never an authorization decision: the
+ * server enforces access on every payload either way. Visitors whose sign-in is still resolving get the signed-out
+ * presentation, so the upsell never disappears from the server HTML or shifts for the signed-out majority; only a
+ * known signed-in user with unresolved status sees neither upsell nor badge. Resolved entitlements are remembered in
+ * tab memory keyed by account, so returning members never flash and navigation does not repeat the status request.
+ */
 export function usePremiumEntitlement(injected?: BillingClient): PremiumEntitlement {
    const { user } = useAuth();
    const client = useBillingClient(process.env.NEXT_PUBLIC_API_URL || null, injected);
