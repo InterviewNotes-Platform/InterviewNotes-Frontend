@@ -1303,3 +1303,17 @@ main {
       transform: translate(-50%, -50%) rotate(90deg);
    }
 }
+
+/* The same quarter turn for an enlarged Mermaid drawing on a phone whose rotation was refused (owner decision
+   2026-12-27): the drawings share the one sideways rule. */
+@media (orientation: portrait) {
+   [data-diagram-expand][data-sideways] {
+      top: 50%;
+      left: 50%;
+      right: auto;
+      bottom: auto;
+      width: 100dvh;
+      height: 100dvw;
+      transform: translate(-50%, -50%) rotate(90deg);
+   }
+}

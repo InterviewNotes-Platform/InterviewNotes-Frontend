@@ -48,3 +48,28 @@ describe("zoomDrawing", () => {
       expect(svg.style.width).toContain("400px");
    });
 });
+
+import { fitZoom, zoomStep } from "./diagram-svg";
+
+describe("the fitted enlarge (owner decision 2026-12-27)", () => {
+   it("fitZoom fits the whole drawing inside the window, never above 1", () => {
+      // A 3,000 px drawing in a 390 px phone window fits far below the inline floor — exactly the case the
+      // lowered minimum exists for.
+      expect(fitZoom(3000, 1000, 350, 500)).toBeCloseTo(0.11, 2);
+      // Height binds when the drawing is tall.
+      expect(fitZoom(1000, 2000, 800, 500)).toBeCloseTo(0.25, 2);
+      // A drawing that already fits opens at its drawn size, never enlarged.
+      expect(fitZoom(400, 300, 800, 600)).toBe(1);
+      // Degenerate measurements keep the drawn size rather than collapsing the drawing.
+      expect(fitZoom(0, 300, 800, 600)).toBe(1);
+      expect(fitZoom(400, 300, 0, 600)).toBe(1);
+   });
+
+   it("the zoom floor follows the fit, so the way back always exists", () => {
+      // Below the inline 0.5 floor, zooming out stops at the fit itself rather than stranding the reader above it.
+      expect(zoomStep(0.2, 0.8, 0.11)).toBe(0.16);
+      expect(zoomStep(0.11, 0.8, 0.11)).toBe(0.11);
+      // The default floor is unchanged for the inline zoom.
+      expect(zoomStep(0.5, 0.8)).toBe(0.5);
+   });
+});
