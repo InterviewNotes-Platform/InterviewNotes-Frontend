@@ -188,6 +188,13 @@ describe("listCatalogItems results", () => {
       expect(result.status === "ok" && result.data.items.map((item) => item.slug)).toEqual(["zeta", "alpha"]);
    });
 
+   it("accepts a problem row carrying the additive low_level_design category — one such row never refuses the list (amendment §2.6)", async () => {
+      const page = { items: [META("lld-problem", { id: "problem.lld", type: "problem", category: "low_level_design" })], next_cursor: null };
+      fetchMock.mockResolvedValue(reply(200, page));
+      const result = await listCatalogItems({ type: "problem" });
+      expect(result).toEqual({ status: "ok", data: page });
+   });
+
    it("returns an empty result as ok", async () => {
       fetchMock.mockResolvedValue(reply(200, { items: [], next_cursor: null }));
       expect(await listCatalogItems({ tag: "none" })).toEqual({ status: "ok", data: { items: [], next_cursor: null } });

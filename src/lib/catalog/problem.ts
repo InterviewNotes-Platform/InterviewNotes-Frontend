@@ -25,6 +25,10 @@ const SECTION_LABEL = new Map<string, string>([
    ["trade_offs", "Trade-offs"],
    ["reference_design", "Reference design"],
    ["common_mistakes", "Common mistakes"],
+   ["object_model", "Object model"],
+   ["interface_contracts", "Interfaces and contracts"],
+   ["behavior_and_state", "Behavior and state"],
+   ["verification", "Verification"],
    ["follow_ups", "Follow-up"],
    ["level_expectations", "Level expectations"],
 ]);
@@ -37,6 +41,7 @@ export function problemSectionHeading(section: Pick<CatalogSection, "type" | "ti
 const CATEGORY_LABEL = new Map<string, string>([
    ["system_design", "System design"],
    ["ml_system_design", "ML system design"],
+   ["low_level_design", "Low-level design"],
 ]);
 
 /** The friendly name of a Problem category; none for null, a Knowledge category or any other value. */

@@ -51,7 +51,19 @@ const isNullable = <T>(check: (value: unknown) => value is T) => (value: unknown
 const oneOf = <T extends string>(values: readonly T[]) => (value: unknown): value is T => typeof value === "string" && (values as readonly string[]).includes(value);
 const arrayOf = <T>(check: (value: unknown) => value is T) => (value: unknown): value is T[] => Array.isArray(value) && value.every(check);
 
-export const POSITIONS = ["frame", "requirements", "design", "ml_reasoning", "evaluate_and_scale", "depth_and_trade_offs", "follow_ups"] as const;
+export const POSITIONS = [
+   "frame",
+   "requirements",
+   "design",
+   "ml_reasoning",
+   "evaluate_and_scale",
+   "depth_and_trade_offs",
+   "follow_ups",
+   "object_model",
+   "interfaces_and_contracts",
+   "behavior_and_state",
+   "verification",
+] as const;
 const STAGE_STATUSES = ["not_started", "in_progress", "done", "skipped"] as const;
 const ATTEMPT_STATUSES = ["active", "submitted", "evaluating", "evaluated", "evaluation_failed", "ended_by_reveal", "abandoned"] as const;
 const SENIORITIES = ["junior", "mid", "senior", "staff", "principal"] as const;
@@ -71,7 +83,7 @@ export function isAttempt(body: unknown): body is AttemptOut {
       isRec(body) &&
       isStr(body.id) &&
       isStr(body.content_id) &&
-      (body.category === "system_design" || body.category === "ml_system_design") &&
+      (body.category === "system_design" || body.category === "ml_system_design" || body.category === "low_level_design") &&
       (body.mode === "self" || body.mode === "ai") &&
       oneOf(SENIORITIES)(body.target_seniority) &&
       oneOf(ATTEMPT_STATUSES)(body.status) &&

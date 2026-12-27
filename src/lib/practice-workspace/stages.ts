@@ -26,6 +26,10 @@ export const STAGE_COPY: Readonly<Record<Position, StageCopy>> = {
    evaluate_and_scale: { label: "Evaluate & Scale", intent: "Evaluation, integration and scaling." },
    depth_and_trade_offs: { label: "Depth & Trade-offs", intent: "Deep dives, and the decisions you made with their costs." },
    follow_ups: { label: "Follow-ups", intent: "Answer the probes you expect, and revise earlier stages." },
+   object_model: { label: "Object Model", intent: "Entities, responsibilities, relationships and state ownership." },
+   interfaces_and_contracts: { label: "Interfaces & Contracts", intent: "Types, public interfaces, contracts and extension points." },
+   behavior_and_state: { label: "Behavior & State", intent: "Workflows, state transitions, concurrency and consistency." },
+   verification: { label: "Verification", intent: "Example walks, edge cases, invariants and failure cases." },
 };
 
 export const isKnownPosition = (value: string): value is Position => Object.hasOwn(STAGE_COPY, value);
@@ -67,6 +71,29 @@ const FIELDS: Readonly<Record<Exclude<Position, "ml_reasoning">, readonly StageF
       { key: "decisions_and_costs", label: "Decisions and their costs" },
    ],
    follow_ups: [{ key: "follow_up_answers", label: "Your answers to the follow-ups", hint: "For each probe you expect: the question, your answer, and what it changes in your design or assumptions." }],
+   object_model: [
+      { key: "entities", label: "Entities and responsibilities" },
+      { key: "relationships", label: "Relationships and cardinality" },
+      { key: "lifecycle_and_state", label: "Lifecycle and state ownership" },
+   ],
+   interfaces_and_contracts: [
+      { key: "types", label: "Types" },
+      { key: "public_interfaces", label: "Public interfaces" },
+      { key: "contracts_and_errors", label: "Contracts, validation and errors" },
+      { key: "extension_points", label: "Extension points" },
+   ],
+   behavior_and_state: [
+      { key: "workflows", label: "Workflows" },
+      { key: "state_transitions", label: "State transitions" },
+      { key: "concurrency_and_consistency", label: "Concurrency and consistency" },
+      { key: "persistence", label: "Persistence and external interactions" },
+   ],
+   verification: [
+      { key: "example_walks", label: "Example walks" },
+      { key: "edge_cases", label: "Edge cases" },
+      { key: "invariant_checks", label: "Invariant checks" },
+      { key: "failure_cases", label: "Failure cases" },
+   ],
 };
 
 /** One authored ML sub-section the workspace may be told about: `key` is the stage-work key, `title` the learner's label. */

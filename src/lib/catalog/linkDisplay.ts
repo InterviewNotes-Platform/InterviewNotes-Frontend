@@ -11,7 +11,7 @@ export const WITHHELD_LINK = {
 } as const;
 
 // The narrative stages (spec §6.5): a follow-up that probes a section there probes the stage.
-const NARRATIVE_STAGES = new Set(["frame", "requirements", "design", "ml_reasoning", "evaluate_and_scale"]);
+const NARRATIVE_STAGES = new Set(["frame", "requirements", "design", "ml_reasoning", "evaluate_and_scale", "object_model", "interfaces_and_contracts", "behavior_and_state", "verification"]);
 const PROBED_UNITS = new Set(["assumption", "deep_dive", "trade_offs"]);
 
 export interface LinkDisplay {

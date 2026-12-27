@@ -6,7 +6,21 @@ import { POSITION_COPY } from "./positionCopy";
 import type { CatalogSection, CatalogSpineEntry } from "./types";
 
 // Transcribed from spec §4.1, §4.5 and §4.6 (S-SPN-16). This is the only place a position list lives besides the backend.
-const POSITION_IDS = ["frame", "requirements", "design", "ml_reasoning", "evaluate_and_scale", "depth_and_trade_offs", "follow_ups", "reference_solution", "self_review"];
+const POSITION_IDS = [
+   "frame",
+   "requirements",
+   "design",
+   "ml_reasoning",
+   "evaluate_and_scale",
+   "depth_and_trade_offs",
+   "follow_ups",
+   "reference_solution",
+   "self_review",
+   "object_model",
+   "interfaces_and_contracts",
+   "behavior_and_state",
+   "verification",
+];
 const ROLE_TABLE: Record<string, string[]> = {
    frame: ["challenge", "hints", "clarifications", "assumptions", "stageReference"],
    requirements: ["hints", "stageReference"],
@@ -15,6 +29,10 @@ const ROLE_TABLE: Record<string, string[]> = {
    evaluate_and_scale: ["hints", "stageReference"],
    depth_and_trade_offs: ["hints", "units"],
    follow_ups: ["hints", "followUps"],
+   object_model: ["hints", "stageReference"],
+   interfaces_and_contracts: ["hints", "stageReference"],
+   behavior_and_state: ["hints", "stageReference"],
+   verification: ["hints", "stageReference"],
    reference_solution: ["reference", "alternatives"],
    self_review: ["expectations", "rubric", "mistakes"],
 };
@@ -23,6 +41,7 @@ const SECTION_TYPES = [
    "core_entities", "interfaces", "high_level_design", "ml_objective", "data", "features", "labels", "model", "training", "inference",
    "evaluation", "integration", "production_scaling", "deep_dive", "trade_offs", "hint", "follow_ups", "reference_design", "alternative",
    "level_expectations", "rubric_dimension", "common_mistakes",
+   "object_model", "interface_contracts", "behavior_and_state", "verification",
 ];
 
 const STAGES = ["frame", "requirements", "design", "ml_reasoning", "evaluate_and_scale", "depth_and_trade_offs", "follow_ups"];

@@ -33,6 +33,17 @@ describe("the response guards", () => {
       expect(assumption.status === "ok" && isAssumption(assumption.data)).toBe(true);
    });
 
+   it("accepts a Low-Level Design attempt: the additive category and the four new spine positions (amendment §2.1)", async () => {
+      const { attempt } = await sample();
+      const lld = {
+         ...attempt,
+         category: "low_level_design",
+         spine: ["frame", "requirements", "object_model", "interfaces_and_contracts", "behavior_and_state", "verification", "depth_and_trade_offs", "follow_ups"],
+         stages: ["frame", "requirements", "object_model", "interfaces_and_contracts", "behavior_and_state", "verification", "depth_and_trade_offs", "follow_ups"].map((position) => ({ position, status: "not_started", version: 1 })),
+      };
+      expect(isAttempt(lld)).toBe(true);
+   });
+
    it("refuse a body that is not an object, or lacks or mistypes a member a screen reads", async () => {
       const { attempt, detail } = await sample();
       for (const bad of [null, undefined, 1, "x", [], {}]) {
