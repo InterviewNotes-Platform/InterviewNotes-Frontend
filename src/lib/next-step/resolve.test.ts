@@ -164,6 +164,26 @@ describe("learn, all finished", () => {
    });
 });
 
+describe("learn, one Track finished, others unread (Devin Review 0002)", () => {
+   const otherLesson = { ...lesson("other"), content_id: "lesson.other", slug: "other", title: "Lesson other", href: "/lessons/other", placements: [{ track_slug: "second", track_title: "Second Track", module_key: "s1", module_title: "Second module", primary: true }] };
+   const twoTracks: SearchIndex = {
+      items: [...INDEX.items, otherLesson],
+      tracks: [...INDEX.tracks, { slug: "second", title: "Second Track", modules: [{ key: "s1", title: "Second module", items: ["lesson.other"] }] }],
+   };
+   const finishedMain = signedIn({ premium: true, itemStates: withItems(["lesson.three"], ["lesson.one", "lesson.two", "lesson.three"]) });
+
+   it("never claims everything is read — the unread Track's first Lesson is the next step", () => {
+      const card = resolveLearn(twoTracks, finishedMain);
+      expect(card.title).toBe("Lesson other");
+      expect(card.primary.href).toBe("/lessons/other");
+   });
+
+   it("claims it only when every Track is read", () => {
+      const card = resolveLearn(twoTracks, signedIn({ premium: true, itemStates: withItems(["lesson.other"], ["lesson.one", "lesson.two", "lesson.three", "lesson.other"]) }));
+      expect(card.primary.label).toBe("Browse Knowledge");
+   });
+});
+
 describe("learn, read failed", () => {
    it("the catalog down reads its own line", () => {
       const card = resolveLearn(null, base);

@@ -227,6 +227,20 @@ export function resolveLearn(index: SearchIndex | null, reads: LearnerReads): Ne
       }
    }
 
+   // A finished Track is not a finished curriculum (Devin Review 0002): the Tracks nobody visited yet are not
+   // in the recent list at all. Before anything may claim everything is read, the remaining Tracks answer in
+   // index order — the first unread allowed Lesson anywhere is the next step.
+   for (const track of index.tracks) {
+      const next = nextUnreadInTrack(index, track.slug, completedIds, reads.premium);
+      if (next) {
+         return {
+            title: next.title,
+            detail: lessonContext(index, track.slug, next.content_id) ?? undefined,
+            primary: { label: "Continue reading", href: next.href },
+         };
+      }
+   }
+
    // ALL FINISHED — but only a complete completed-list may claim it (integrator review 8120633072/7): where the
    // pagination bound was hit, finished Lessons can come back as unread, so the card never claims everything
    // is read and falls back to the library instead.
