@@ -154,14 +154,65 @@ describe("BottomTabBar", () => {
       expect(nav.signOut).toHaveBeenCalled();
    });
 
-   it("signed in as a member, the sheet carries Premium membership instead of the upsell", () => {
+   it("signed in as a member, the sheet carries the shared PremiumBillingRow first with a divider, the MemberAvatar in the header, and no separate Billing row — one way to billing", () => {
       entitlement.value = "premium";
       auth.user = { email: "member@example.test" };
       render(<BottomTabBar />);
-      fireEvent.click(within(bar()).getByRole("button", { name: "Account" }));
+      fireEvent.click(within(bar()).getByRole("button", { name: "Account, Premium member" }));
       const sheet = screen.getByRole("dialog", { name: "Account" });
-      expect(within(sheet).getByRole("link", { name: "Premium membership" })).toHaveAttribute("href", "/account/billing");
+      const billingRow = within(sheet).getByRole("link", { name: /Premium membership/ });
+      expect(billingRow).toHaveAttribute("href", "/account/billing");
+      expect(billingRow).toHaveTextContent("Manage billing");
+      // The member sheet's first row is the billing row; Account follows the divider.
+      const rows = within(sheet).getAllByRole("link").map((a) => a.getAttribute("href"));
+      expect(rows[0]).toBe("/account/billing");
+      expect(rows[1]).toBe("/account");
       expect(within(sheet).queryByRole("link", { name: "Premium" })).not.toBeInTheDocument();
+      // Exactly one way to billing: no separate Billing row survives for a member.
+      expect(within(sheet).queryByRole("link", { name: "Billing" })).not.toBeInTheDocument();
+      expect(within(sheet).getAllByRole("link").filter((a) => a.getAttribute("href") === "/account/billing")).toHaveLength(1);
+      expect(sheet.querySelector('[role="separator"]')).toBeInTheDocument();
+      // The MemberAvatar with its ring sits in the header; the rest of the sheet is unchanged.
+      expect(sheet.querySelector(".border-premium")).toBeInTheDocument();
+      expect(within(sheet).getByRole("link", { name: "Help" })).toBeInTheDocument();
+      expect(within(sheet).getByText("Theme")).toBeInTheDocument();
+   });
+
+   it("marks the member's Account tab with the ring and the seal, and names it exactly 'Account, Premium member'", () => {
+      entitlement.value = "premium";
+      auth.user = { email: "member@example.test" };
+      render(<BottomTabBar />);
+      const tab = within(bar()).getByRole("button", { name: "Account, Premium member" });
+      expect(tab.querySelector(".border-premium")).toBeInTheDocument();
+      expect(tab.querySelector(".bg-premium")).toBeInTheDocument();
+      expect(tab.getAttribute("aria-label")).toBe("Account, Premium member");
+      expect(tab.getAttribute("aria-label")).not.toMatch(/active/i);
+   });
+
+   it.each(["free", "loading"] as const)("keeps the plain icon and the plain name while %s", (state) => {
+      entitlement.value = state;
+      auth.user = { email: "learner@example.test" };
+      render(<BottomTabBar />);
+      const tab = within(bar()).getByRole("button", { name: "Account" });
+      expect(tab).not.toHaveAttribute("aria-label");
+      expect(tab.querySelector(".border-premium")).not.toBeInTheDocument();
+      expect(tab.querySelector(".bg-premium")).not.toBeInTheDocument();
+      // No layout shift when the mark appears: the ring's box is always present, transparent while plain.
+      expect(tab.querySelector(".border-transparent")).toBeInTheDocument();
+   });
+
+   it("binds the mark to the account it belongs to: an account change re-reads the state, never a stale flash", () => {
+      entitlement.value = "premium";
+      auth.user = { email: "first@example.test" };
+      const { rerender } = render(<BottomTabBar />);
+      expect(within(bar()).getByRole("button", { name: "Account, Premium member" }).querySelector(".border-premium")).toBeInTheDocument();
+      // The new account reads as free: the first account's mark is gone with it, nothing lingers.
+      entitlement.value = "free";
+      auth.user = { email: "second@example.test" };
+      rerender(<BottomTabBar />);
+      const tab = within(bar()).getByRole("button", { name: "Account" });
+      expect(tab).not.toHaveAttribute("aria-label");
+      expect(tab.querySelector(".border-premium")).not.toBeInTheDocument();
    });
 
    it("hides Practice history when practice is unavailable", () => {

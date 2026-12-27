@@ -104,6 +104,38 @@ test.describe("at 390, signed out", () => {
    });
 });
 
+test.describe("at 390, signed in as a Premium member", () => {
+   test.use({ identity: "entitled", viewport: { width: 390, height: 844 } });
+
+   test("the Account tab carries the member mark and the sheet the member rows (owner decision 2026-12-27)", async ({ page }) => {
+      await page.goto("/tracks");
+      // The tab resolves to the member look: the accessible name is exact, the ring and the star seal visible.
+      const tab = bar(page).getByRole("button", { name: "Account, Premium member" });
+      await expect(tab).toBeVisible();
+      await tab.click();
+      const sheet = page.getByRole("dialog", { name: "Account" });
+      // The shared billing row first, one way to billing only, then Account — never a separate Billing row.
+      const billing = sheet.getByRole("link", { name: /Premium membership/ });
+      await expect(billing).toBeVisible();
+      expect(await billing.getAttribute("href")).toBe("/account/billing");
+      await expect(billing.getByText("Manage billing")).toBeVisible();
+      await expect(sheet.getByRole("link", { name: "Billing" })).toHaveCount(0);
+      await expect(sheet.getByRole("link", { name: "Account" })).toBeVisible();
+      await page.keyboard.press("Escape");
+   });
+
+   test("the mark never shifts the bar: the tab keeps its box when the ring appears", async ({ page }) => {
+      await page.goto("/tracks");
+      const nav = page.locator("[data-bottom-tabs]");
+      const before = await nav.boundingBox();
+      const tab = bar(page).getByRole("button", { name: /Account/ });
+      await expect(tab).toBeVisible();
+      const after = await nav.boundingBox();
+      expect(after?.height).toBe(before?.height);
+      expect(after?.width).toBe(before?.width);
+   });
+});
+
 test.describe("at 390, signed in", () => {
    test.use({ identity: "unentitled", viewport: { width: 390, height: 844 } });
 
