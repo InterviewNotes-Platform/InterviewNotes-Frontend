@@ -74,12 +74,12 @@ describe("the Progress page's state island while it is not switched on (design c
 });
 
 describe("the per-reader states, kept for the day Progress is switched on", () => {
-   it("signed out, the sign-in link uses the login page's real redirect parameter so the learner comes back to Progress", async () => {
+   it("signed out renders nothing under the card — the card is the page's only sign-in (design review 8120812022/4)", async () => {
       getSession.mockResolvedValue(session(false));
-      render(<ProgressState switchedOn />);
-      const link = await screen.findByRole("link", { name: "Sign in" });
-      // /login reads `redirect` — a `next` parameter would strand the learner away from Progress.
-      expect(link).toHaveAttribute("href", "/login?redirect=%2Fprogress");
+      const { container } = render(<ProgressState switchedOn />);
+      // Wait for the check to resolve, then nothing private and no second sign-in block is present.
+      await waitFor(() => expect(screen.queryByText(/Checking your sign-in/)).toBeNull());
+      expect(container).toBeEmptyDOMElement();
    });
 
    it("a session check resolving with an error and no session is the failed check, not signed out", async () => {
@@ -96,6 +96,8 @@ describe("the per-reader states, kept for the day Progress is switched on", () =
       await screen.findByText(/sign-in check failed/);
       getSession.mockResolvedValue(session(false));
       fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-      await waitFor(() => expect(screen.getByRole("link", { name: "Sign in" })).toBeInTheDocument());
+      // The retry re-runs the check; resolving signed out renders nothing, as designed — the failed state is gone.
+      await waitFor(() => expect(screen.queryByText(/sign-in check failed/)).toBeNull());
+      await waitFor(() => expect(screen.queryByText(/Checking your sign-in/)).toBeNull());
    });
 });

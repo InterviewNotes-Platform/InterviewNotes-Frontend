@@ -79,14 +79,9 @@ export function ProgressPreparation({ repository: injected }: { repository?: Pre
       );
    }
    if (signin !== "signed-in") {
-      // Signed out — or the check itself failed, in which case the page must not pretend otherwise either:
-      // the same sign-in state serves both, since a failed check resolves on the way through sign-in.
-      return (
-         <SignInState
-            path="/progress"
-            holds="Progress holds your preparation in one place: today's plan and goals, what your recent evidence shows, the Problems to take next and what you have been reading."
-         />
-      );
+      // Signed out — or the check itself failed: nothing renders under the card (design review 8120812022/4 —
+      // the card is the only sign-in on the page; the old duplicate block is gone).
+      return null;
    }
    return <Sections repository={repository} />;
 }

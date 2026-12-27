@@ -25,6 +25,7 @@ import LessonPage, * as lessonModule from "./lessons/[slug]/page";
 import ProblemPage, * as problemModule from "./problems/[slug]/page";
 import TrackPage, * as trackModule from "./tracks/[slug]/page";
 import TracksPage, * as tracksModule from "./tracks/page";
+import AllTracksPage from "./tracks/all/page";
 import TrackMapPage from "./tracks/[slug]/map/page";
 import ModulePage from "./tracks/[slug]/modules/[moduleKey]/page";
 import { itemImage } from "@/lib/seo";
@@ -94,7 +95,7 @@ describe("type-based route mapping", () => {
    });
 });
 
-describe("/tracks (P8-NAV-01)", () => {
+describe("/tracks and /tracks/all (P8-NAV-01, split by integrator 8120822891)", () => {
    const summary = (slug: string) => ({ id: `track.${slug}`, slug, title: `Track ${slug}`, summary: `About ${slug}` });
    const outlineEntry = (type: string, slug: string, access = "free") => ({ id: `${type}.${slug}`, type, slug, title: `Item ${slug}`, access, primary: true });
 
@@ -107,7 +108,7 @@ describe("/tracks (P8-NAV-01)", () => {
             modules: [{ key: "m", title: `Module of ${slug}`, position: 1, items: [outlineEntry("lesson", `${slug}-a`), outlineEntry("problem", `${slug}-b`, "premium")] }],
          },
       }));
-      render(await TracksPage());
+      render(await AllTracksPage());
       expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
       expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Track one", "Track two"]);
       expect(screen.getByRole("link", { name: "Open Track one" })).toHaveAttribute("href", "/tracks/one");
@@ -124,18 +125,18 @@ describe("/tracks (P8-NAV-01)", () => {
    it("leaves out a Track that is no longer published and shows no Track the list did not return", async () => {
       listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [summary("gone"), summary("live")] } });
       getCatalogTrack.mockImplementation(async (slug: string) => (slug === "gone" ? { status: "notFound" } : { status: "ok", data: { ...summary(slug), modules: [] } }));
-      render(await TracksPage());
+      render(await AllTracksPage());
       expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Track live"]);
       expect(screen.queryByText(/Track gone/)).not.toBeInTheDocument();
    });
 
    it("says unavailable or empty truthfully, without inventing a Track", async () => {
       listCatalogTracks.mockResolvedValue({ status: "unavailable", cause: "upstream" });
-      render(await TracksPage());
+      render(await AllTracksPage());
       expect(screen.getByText(/temporarily unavailable/)).toBeInTheDocument();
       expect(getCatalogTrack).not.toHaveBeenCalled();
       listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [] } });
-      render(await TracksPage());
+      render(await AllTracksPage());
       expect(screen.getAllByRole("status").at(-1)).toHaveTextContent("No Tracks are published yet.");
    });
 
@@ -213,6 +214,7 @@ describe("catalog route security boundary", () => {
          "tracks/[slug]/modules/[moduleKey]/layout.tsx",
          "tracks/[slug]/modules/[moduleKey]/page.tsx",
          "tracks/[slug]/page.tsx",
+         "tracks/all/page.tsx",
          "tracks/page.tsx",
       ]);
    });
@@ -266,7 +268,7 @@ describe("the retired /learn routes (P8-NAV-01, restored by the design check of 
       const served = [...files(join(APP, "learn")), ...files(join(APP, "tracks"))]
          .map((f) => relative(APP, f))
          .filter((f) => /(^|\/)(page|route)\.tsx?$/.test(f));
-      expect(served.sort()).toEqual(["tracks/[slug]/map/page.tsx", "tracks/[slug]/modules/[moduleKey]/page.tsx", "tracks/[slug]/page.tsx", "tracks/page.tsx"]);
+      expect(served.sort()).toEqual(["tracks/[slug]/map/page.tsx", "tracks/[slug]/modules/[moduleKey]/page.tsx", "tracks/[slug]/page.tsx", "tracks/all/page.tsx", "tracks/page.tsx"]);
    });
 
    it("keeps the legacy components and data, which are retired from serving but not deleted", () => {

@@ -6,6 +6,8 @@ import type { SearchIndex } from "@/lib/search/searchIndex";
  * Every state of the big card (owner-approved Design A, 2026-12-27), tested at the resolution: normal, signed out,
  * nothing started, all finished, loading (the frame's own), read failed and practice switched off. The resolution
  * is positional over reads that already exist — these pins are the fixed match list, so a reordering fails them.
+ * Integrator review 8120633072: three read outcomes (answered, not served, failed), practiced decided by attempts
+ * of every status, completeness honesty, mistakes never cards.
  */
 
 const lesson = (id: string, track = true, access: "free" | "premium" = "free") => ({
@@ -45,30 +47,48 @@ const INDEX: SearchIndex = {
    ],
 };
 
+const noItems = { recentIds: [] as string[], completedIds: new Set<string>(), completedComplete: true };
+const noAttempts = { open: [] as { contentId: string; attemptHref: string; interviewHref?: string }[], practicedIds: new Set<string>(), complete: true };
+
 const base: LearnerReads = {
    signedIn: false,
-   itemStates: null,
-   openAttempts: [],
+   itemStates: { kind: "notServed" },
+   attempts: { kind: "notServed" },
    premium: false,
    practiceOn: true,
-   cardsDue: null,
-   todayItems: [],
-   progressDue: null,
+   preparationOn: true,
+   mistakesDue: { kind: "notServed" },
+   todayItems: { kind: "notServed" },
 };
 
 const signedIn = (over: Partial<LearnerReads> = {}): LearnerReads => ({
    ...base,
    signedIn: true,
-   itemStates: { recentIds: [], completedIds: new Set() },
+   itemStates: { kind: "answered", data: noItems },
+   attempts: { kind: "answered", data: noAttempts },
+   mistakesDue: { kind: "answered", data: { count: 0, first: null } },
+   todayItems: { kind: "answered", data: [] },
    ...over,
 });
 
+const withItems = (recentIds: string[], completedIds: string[] = [], complete = true) => ({
+   kind: "answered" as const,
+   data: { recentIds, completedIds: new Set(completedIds), completedComplete: complete },
+});
+const withAttempts = (practicedIds: string[] = [], open: { contentId: string; attemptHref: string; interviewHref?: string }[] = [], complete = true) => ({
+   kind: "answered" as const,
+   data: { open, practicedIds: new Set(practicedIds), complete },
+});
+const mistakes = (count: number, title = "indexing") => ({ kind: "answered" as const, data: { count, first: count ? { label: `Revise: ${title}` } : null } });
+const plan = (items: { label: string; href: string; done: boolean }[]) => ({ kind: "answered" as const, data: items });
+
 describe("learn, signed out", () => {
-   it("offers the first Lesson of the first Track with the sign-in secondary", () => {
+   it("offers the first Lesson of the first Track with the sign-in secondary keeping the page", () => {
       const card = resolveLearn(INDEX, base);
       expect(card.title).toBe("Lesson one");
       expect(card.primary).toEqual({ label: "Start reading", href: "/lessons/one" });
       expect(card.signIn?.label).toBe("Sign in to keep your place");
+      expect(card.signIn?.href).toBe("/login?redirect=%2Ftracks");
    });
 
    it("never offers a Premium lesson to a visitor", () => {
@@ -85,104 +105,133 @@ describe("learn, nothing started", () => {
       expect(card.primary).toEqual({ label: "Start reading", href: "/lessons/one" });
       expect(card.signIn).toBeUndefined();
    });
+
+   it("not served is the nothing-started card — no error line, no Try again (integrator review 8120633072/2)", () => {
+      const card = resolveLearn(INDEX, { ...signedIn(), itemStates: { kind: "notServed" } });
+      expect(card.primary).toEqual({ label: "Start reading", href: "/lessons/one" });
+      expect(card.note).toBeUndefined();
+      expect(card.retry).toBeUndefined();
+   });
 });
 
 describe("learn, normal", () => {
    it("first match: the Lesson in progress — visited, not completed — is Continue reading", () => {
-      const card = resolveLearn(INDEX, signedIn({ itemStates: { recentIds: ["lesson.two", "problem.first"], completedIds: new Set() } }));
+      const card = resolveLearn(INDEX, signedIn({ itemStates: withItems(["lesson.two", "problem.first"]) }));
       expect(card.title).toBe("Lesson two");
       expect(card.primary).toEqual({ label: "Continue reading", href: "/lessons/two" });
    });
 
    it("a completed lesson is not the lesson in progress", () => {
-      const card = resolveLearn(INDEX, signedIn({ itemStates: { recentIds: ["lesson.one"], completedIds: new Set(["lesson.one"]) } }));
-      // Falls through to the next unread of the most recently read Track: lesson two.
+      const card = resolveLearn(INDEX, signedIn({ itemStates: withItems(["lesson.one"], ["lesson.one"]) }));
       expect(card.title).toBe("Lesson two");
       expect(card.primary.label).toBe("Continue reading");
    });
 
    it("a Premium lesson in progress is skipped for a free reader", () => {
-      const card = resolveLearn(INDEX, signedIn({ itemStates: { recentIds: ["lesson.three", "lesson.two"], completedIds: new Set() } }));
+      const card = resolveLearn(INDEX, signedIn({ itemStates: withItems(["lesson.three", "lesson.two"]) }));
       expect(card.title).toBe("Lesson two");
    });
 
    it("a member may continue a Premium lesson", () => {
-      const card = resolveLearn(INDEX, signedIn({ premium: true, itemStates: { recentIds: ["lesson.three"], completedIds: new Set() } }));
+      const card = resolveLearn(INDEX, signedIn({ premium: true, itemStates: withItems(["lesson.three"]) }));
       expect(card.title).toBe("Lesson three");
    });
 });
 
 describe("learn, all finished", () => {
-   const finished = signedIn({ itemStates: { recentIds: ["lesson.three"], completedIds: new Set(["lesson.one", "lesson.two", "lesson.three"]) }, premium: true });
-   it("reviews the due cards first", () => {
-      const card = resolveLearn(INDEX, { ...finished, cardsDue: 3 });
-      expect(card.title).toBe("Review 3 cards");
+   const finished = signedIn({ itemStates: withItems(["lesson.three"], ["lesson.one", "lesson.two", "lesson.three"]), premium: true });
+   it("names mistakes to revise first — never cards (integrator review 8120633072/5)", () => {
+      const card = resolveLearn(INDEX, { ...finished, mistakesDue: mistakes(3) });
+      expect(card.title).toBe("3 mistakes to revise");
+      expect(card.primary.href).toBe("/progress/mistakes");
    });
-   it("one card agrees singular", () => {
-      expect(resolveLearn(INDEX, { ...finished, cardsDue: 1 }).title).toBe("Review 1 card");
+   it("one mistake agrees singular", () => {
+      expect(resolveLearn(INDEX, { ...finished, mistakesDue: mistakes(1) }).title).toBe("1 mistake to revise");
    });
    it("else browses Knowledge", () => {
       const card = resolveLearn(INDEX, finished);
       expect(card.primary.label).toBe("Browse Knowledge");
+   });
+   it("an incomplete completed-list never claims everything is read (integrator review 8120633072/7)", () => {
+      const card = resolveLearn(INDEX, signedIn({ premium: true, itemStates: withItems(["lesson.three"], ["lesson.one", "lesson.two", "lesson.three"], false) }));
+      expect(card.title).not.toBe("Every Lesson is read.");
+      expect(card.title).not.toMatch(/mistakes to revise/);
    });
 });
 
 describe("learn, read failed", () => {
    it("the catalog down reads its own line", () => {
       const card = resolveLearn(null, base);
-      expect(card.note).toBe("Couldn't load Tracks right now.");
+      // The error line is the title itself (design review, look 4).
+      expect(card.title).toBe("Couldn't load Tracks right now.");
+      expect(card.note).toBeUndefined();
       expect(card.retry).toBe(true);
    });
    it("the learner-state read down is the signed-out card plus the honest line", () => {
-      const card = resolveLearn(INDEX, { ...signedIn(), itemStates: null });
-      expect(card.note).toBe("Couldn't load your place.");
+      const card = resolveLearn(INDEX, { ...signedIn(), itemStates: { kind: "failed" } });
+      expect(card.title).toBe("Couldn't load your place.");
       expect(card.retry).toBe(true);
       expect(card.primary.href).toBe("/lessons/one");
    });
 });
 
 describe("practice, signed out", () => {
-   it("offers the first free Problem to read, with the sign-in secondary", () => {
+   it("offers the first free Problem to read, with the sign-in secondary keeping the page", () => {
       const card = resolvePractice(INDEX, base);
       expect(card.primary).toEqual({ label: "Read the Problem", href: "/problems/first" });
       expect(card.signIn?.label).toBe("Sign in to practice");
+      expect(card.signIn?.href).toBe("/login?redirect=%2Fpractice");
    });
 });
 
 describe("practice, normal", () => {
    it("first match: the most recently saved open attempt, with the Interview-mode secondary when it exists", () => {
-      const card = resolvePractice(INDEX, signedIn({ openAttempts: [{ contentId: "problem.first", attemptHref: "/practice/attempts/abc", interviewHref: "/practice/attempts/abc?mode=interview" }] }));
+      const card = resolvePractice(INDEX, signedIn({ attempts: withAttempts(["problem.first"], [{ contentId: "problem.first", attemptHref: "/practice/attempts/abc", interviewHref: "/practice/attempts/abc?mode=interview" }]) }));
       expect(card.title).toBe("Problem first");
       expect(card.primary).toEqual({ label: "Continue", href: "/practice/attempts/abc" });
       expect(card.secondary).toEqual({ label: "Interview mode", href: "/practice/attempts/abc?mode=interview" });
    });
 
    it("else the next not-started Problem of the most recently read Track", () => {
-      const card = resolvePractice(INDEX, signedIn({ itemStates: { recentIds: ["lesson.one"], completedIds: new Set() } }));
+      const card = resolvePractice(INDEX, signedIn({ itemStates: withItems(["lesson.one"]) }));
       expect(card.title).toBe("Problem first");
       expect(card.primary).toEqual({ label: "Start practice", href: "/problems/first" });
    });
 
-   it("a started-but-free-track problem completed falls to hub order", () => {
-      const card = resolvePractice(INDEX, signedIn({ itemStates: { recentIds: ["lesson.one"], completedIds: new Set(["problem.first"]) } }));
-      // problem.first is completed; problem.second is premium — a free reader has nothing and reaches the all-finished line.
+   it("a Problem only READ is still new — attempts decide, never reading (integrator review 8120633072/6)", () => {
+      const card = resolvePractice(INDEX, signedIn({ itemStates: withItems(["lesson.one"], ["problem.first"]) }));
+      // problem.first counts as read, not practiced: it is offered as new.
+      expect(card.title).toBe("Problem first");
+      expect(card.primary.label).toBe("Start practice");
+   });
+
+   it("a Problem with a submitted attempt is practiced even when never finished reading", () => {
+      const card = resolvePractice(INDEX, signedIn({ premium: true, attempts: withAttempts(["problem.first", "problem.second"]) }));
       expect(card.title).toBe("Every Problem is practiced.");
    });
 });
 
 describe("practice, all finished", () => {
    it("offers Interview mode again", () => {
-      const card = resolvePractice(INDEX, signedIn({ premium: true, itemStates: { recentIds: ["problem.second"], completedIds: new Set(["problem.first", "problem.second"]) } }));
+      const card = resolvePractice(INDEX, signedIn({ premium: true, attempts: withAttempts(["problem.first", "problem.second"]) }));
       expect(card.primary.label).toBe("Practice again in Interview mode");
+   });
+   it("an incomplete attempts list never claims everything is practiced (integrator review 8120633072/6)", () => {
+      const card = resolvePractice(INDEX, signedIn({ premium: true, attempts: withAttempts(["problem.first", "problem.second"], [], false) }));
+      expect(card.title).not.toBe("Every Problem is practiced.");
    });
 });
 
 describe("practice, read failed and switched off", () => {
    it("the attempts read down: browse all plus the honest line and Try again", () => {
-      const card = resolvePractice(INDEX, { ...signedIn(), openAttempts: null });
-      expect(card.note).toBe("Couldn't load your attempts.");
+      const card = resolvePractice(INDEX, { ...signedIn(), attempts: { kind: "failed" } });
+      expect(card.title).toBe("Couldn't load your attempts.");
       expect(card.primary.label).toBe("Browse all Problems");
       expect(card.retry).toBe(true);
+   });
+   it("item state failing never decides whether attempts failed (integrator review 8120633072/2)", () => {
+      const card = resolvePractice(INDEX, { ...signedIn(), itemStates: { kind: "failed" } });
+      expect(card.title).not.toBe("Couldn't load your attempts.");
    });
    it("switched off: read the first free Problem, the honest line, no start button", () => {
       const card = resolvePractice(INDEX, { ...base, practiceOn: false });
@@ -193,25 +242,33 @@ describe("practice, read failed and switched off", () => {
 });
 
 describe("progress", () => {
-   it("signed out: the one line with Sign in and no redirect", () => {
+   it("signed out: the one line with Sign in and the redirect back to Progress (integrator review 8120633072/8)", () => {
       const card = resolveProgress(base, resolveLearn(INDEX, base));
       expect(card.title).toBe("Your plan, what is due and your interview notes, in one place.");
-      expect(card.primary).toEqual({ label: "Sign in", href: "/login" });
+      expect(card.primary).toEqual({ label: "Sign in", href: "/login?redirect=%2Fprogress" });
    });
 
-   it("normal: the first unfinished item of Today with its own button", () => {
-      const card = resolveProgress(signedIn({ todayItems: [{ label: "Practice a Problem", href: "/problems/first", done: false }] }), resolveLearn(INDEX, signedIn()));
+   it("the preparation experience off is Learn's card (integrator review 8120633072/3)", () => {
+      const learn = resolveLearn(INDEX, signedIn());
+      const card = resolveProgress({ ...signedIn(), preparationOn: false }, learn);
+      expect(card.title).toBe(learn.title);
+      expect(card.note).toBeUndefined();
+   });
+
+   it("normal: the first item of today's plan with its own button", () => {
+      const card = resolveProgress(signedIn({ todayItems: plan([{ label: "Practice a Problem", href: "/problems/first", done: false }]) }), resolveLearn(INDEX, signedIn()));
       expect(card.title).toBe("Practice a Problem");
+      expect(card.detail).toBe("The first item of today's plan.");
       expect(card.primary.href).toBe("/problems/first");
    });
 
    it("skips finished items to the first unfinished", () => {
       const card = resolveProgress(
          signedIn({
-            todayItems: [
+            todayItems: plan([
                { label: "Done one", href: "/a", done: true },
                { label: "Open one", href: "/b", done: false },
-            ],
+            ]),
          }),
          resolveLearn(INDEX, signedIn())
       );
@@ -220,25 +277,31 @@ describe("progress", () => {
 
    it("nothing started: Learn's card plus the honest line", () => {
       const learn = resolveLearn(INDEX, signedIn());
-      const card = resolveProgress(signedIn({ todayItems: [] }), learn);
+      const card = resolveProgress(signedIn(), learn);
       expect(card.title).toBe(learn.title);
       expect(card.note).toBe("Your plan fills in as you read and practice.");
    });
 
-   it("today done with nothing due: the done line and See By category", () => {
-      const card = resolveProgress(signedIn({ todayItems: [], itemStates: { recentIds: ["lesson.one"], completedIds: new Set() } }), resolveLearn(INDEX, signedIn()));
+   it("today done with nothing due: the done line, See By category at its anchor (integrator review 8120633072/4)", () => {
+      const card = resolveProgress(signedIn({ itemStates: withItems(["lesson.one"]) }), resolveLearn(INDEX, signedIn()));
       expect(card.title).toBe("Today is done. Nothing is due.");
-      expect(card.primary.label).toBe("See By category");
+      expect(card.primary).toEqual({ label: "See By category", href: "/progress#by-category" });
    });
 
    it("today done with something due: the first due item", () => {
-      const card = resolveProgress(signedIn({ todayItems: [], progressDue: { label: "Revise: indexing", href: "/progress/mistakes" }, itemStates: { recentIds: ["lesson.one"], completedIds: new Set() } }), resolveLearn(INDEX, signedIn()));
+      const card = resolveProgress(signedIn({ mistakesDue: mistakes(2), itemStates: withItems(["lesson.one"]) }), resolveLearn(INDEX, signedIn()));
       expect(card.title).toBe("Revise: indexing");
+      expect(card.primary.href).toBe("/progress/mistakes");
+   });
+
+   it("a failed revision read never becomes 'nothing is due' (integrator review 8120633072/3)", () => {
+      const card = resolveProgress(signedIn({ mistakesDue: { kind: "failed" }, itemStates: withItems(["lesson.one"]) }), resolveLearn(INDEX, signedIn()));
+      expect(card.title).not.toBe("Today is done. Nothing is due.");
    });
 
    it("read failed: the honest line with Try again and the Start reading secondary", () => {
-      const card = resolveProgress({ ...signedIn(), todayItems: null }, resolveLearn(INDEX, signedIn()));
-      expect(card.note).toBe("Couldn't load your plan.");
+      const card = resolveProgress({ ...signedIn(), todayItems: { kind: "failed" } }, resolveLearn(INDEX, signedIn()));
+      expect(card.title).toBe("Couldn't load your plan.");
       expect(card.retry).toBe(true);
       expect(card.secondary?.label).toBe("Start reading");
    });

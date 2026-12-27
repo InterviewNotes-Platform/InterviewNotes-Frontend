@@ -50,7 +50,7 @@ describe("the merged progress home (design ruling 8104874391)", () => {
       expect(screen.queryByText(/1 practice attempts|1 observations|1 items completed/)).toBeNull();
    });
 
-   it("signed out, the page shows its sign-in state with a redirect back and fires no read", async () => {
+   it("signed out, nothing renders under the card — the card is the only sign-in — and no read fires (design review 8120812022/4)", async () => {
       session.signedIn = false;
       try {
          const repository = fixturePreparationRepository();
@@ -59,9 +59,9 @@ describe("the merged progress home (design ruling 8104874391)", () => {
             reads += 1;
             throw new Error("must not be called");
          };
-         render(<ProgressPreparation repository={repository} />);
-         await waitFor(() => expect(screen.getByText("Sign in to see yours.")).toBeTruthy());
-         expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/login?redirect=%2Fprogress");
+         const { container } = render(<ProgressPreparation repository={repository} />);
+         await waitFor(() => expect(screen.queryByText(/Checking your sign-in/)).toBeNull());
+         expect(container).toBeEmptyDOMElement();
          await new Promise((resolve) => setTimeout(resolve, 50));
          expect(reads).toBe(0);
       } finally {

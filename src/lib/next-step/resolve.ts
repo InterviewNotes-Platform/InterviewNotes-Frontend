@@ -24,26 +24,38 @@ export type NextStepModel = {
    signIn?: CardAction;
 };
 
+/** One learner read's three honest outcomes (integrator review 8120633072/2): answered with data, not served on
+    this deployment (never an error, never a retry), or failed. */
+export type ReadOutcome<T> = { kind: "answered"; data: T } | { kind: "notServed" } | { kind: "failed" };
+
 export type LearnerReads = {
    signedIn: boolean;
-   /** Item-state reads are answered: the visited-and-completed picture. Null while loading or where not served. */
-   itemStates: {
+   /** The visited-and-completed picture. `completedComplete` is false when the pagination bound was hit: the
+       completed list may be longer than what was read, so nothing may claim everything is read or practiced. */
+   itemStates: ReadOutcome<{
       /** Recent visits, newest first. */
       recentIds: readonly string[];
       completedIds: ReadonlySet<string>;
-   } | null;
-   /** Practice attempts: the open ones, most recently saved first; null while loading or where not served. */
-   openAttempts: readonly { contentId: string; attemptHref: string; interviewHref?: string }[] | null;
+      completedComplete: boolean;
+   }>;
+   /** Practice attempts of EVERY status (integrator review 8120633072/6): the open ones most recently saved
+       first, and every practiced content id — a submitted or revealed attempt means practiced, a read one does
+       not. `complete` is false when the pagination bound was hit. */
+   attempts: ReadOutcome<{
+      open: readonly { contentId: string; attemptHref: string; interviewHref?: string }[];
+      practicedIds: ReadonlySet<string>;
+      complete: boolean;
+   }>;
    /** Entitlement: a member reads Premium items; everybody reads free ones. */
    premium: boolean;
    /** Practice is switched on for this deployment. */
    practiceOn: boolean;
-   /** Cards due now (the revision schedule read); null where the read does not exist or is not answered. */
-   cardsDue: number | null;
-   /** The preparation plan's Today entries, first unfinished first; null where not answered. */
-   todayItems: readonly { label: string; href: string; done: boolean }[] | null;
-   /** Progress evidence reads for the area; null where not answered. */
-   progressDue: { label: string; href: string } | null;
+   /** The preparation experience is switched on for this deployment. */
+   preparationOn: boolean;
+   /** Mistakes due now (the revision schedule read, whose rows are mistakes) — answered count, not served, or failed. */
+   mistakesDue: ReadOutcome<{ count: number; first: { label: string } | null }>;
+   /** The preparation plan's Today entries, first first; null where not answered. */
+   todayItems: ReadOutcome<readonly { label: string; href: string; done: boolean }[]>;
 };
 
 /** An item the reader may open: free, or Premium for a member. */
@@ -79,6 +91,23 @@ function trackOf(index: SearchIndex, contentId: string) {
    return index.tracks.find(({ slug }) => slug === placement.track_slug) ?? null;
 }
 
+/** The lesson's own context line (design review, look 3): "{Track title} · Lesson N", N its ordinal among the
+    Track's lessons in module order. */
+export function lessonContext(index: SearchIndex, trackSlug: string, lessonId: string): string | null {
+   const track = index.tracks.find(({ slug }) => slug === trackSlug);
+   if (!track) return null;
+   let ordinal = 0;
+   for (const mod of track.modules) {
+      for (const id of mod.items) {
+         const row = rowById(index, id);
+         if (row?.type !== "lesson") continue;
+         ordinal += 1;
+         if (id === lessonId) return `${track.title} · Lesson ${ordinal}`;
+      }
+   }
+   return null;
+}
+
 /** The next unread lesson of a Track, in module order; null when the Track is finished or nothing is allowed. */
 function nextUnreadInTrack(index: SearchIndex, trackSlug: string, completed: ReadonlySet<string>, premium: boolean): SearchRow | null {
    const track = index.tracks.find(({ slug }) => slug === trackSlug);
@@ -98,9 +127,9 @@ export function resolveLearn(index: SearchIndex | null, reads: LearnerReads): Ne
    // READ FAILED: the catalog itself down is its own honest line; the learner-state read failing degrades
    // to the signed-out card plus the retry.
    if (!index) {
+      // The error line is the title itself (design review, look 4): the page heading is not repeated under it.
       return {
-         title: "Learn in order, one Track at a time.",
-         note: "Couldn't load Tracks right now.",
+         title: "Couldn't load Tracks right now.",
          primary: { label: "Try again", href: "" },
          retry: true,
       };
@@ -113,21 +142,30 @@ export function resolveLearn(index: SearchIndex | null, reads: LearnerReads): Ne
          title: first?.title ?? "Learn in order, one Track at a time.",
          detail: first ? "The first Lesson of the first Track." : undefined,
          primary: { label: "Start reading", href: first?.href ?? "/tracks" },
-         signIn: { label: "Sign in to keep your place", href: "/login" },
+         signIn: { label: "Sign in to keep your place", href: "/login?redirect=%2Ftracks" },
       };
    }
 
-   if (!reads.itemStates) {
-      // READ FAILED (signed in): the signed-out card plus the honest line and Try again.
+   if (reads.itemStates.kind === "failed") {
+      // READ FAILED (signed in): the honest line as the title, the fallback action and Try again.
       return {
-         title: first?.title ?? "Learn in order, one Track at a time.",
-         note: "Couldn't load your place.",
+         title: "Couldn't load your place.",
          primary: { label: "Start reading", href: first?.href ?? "/tracks" },
          retry: true,
       };
    }
 
-   const { recentIds, completedIds } = reads.itemStates;
+   if (reads.itemStates.kind === "notServed") {
+      // NOT SERVED (integrator review 8120633072/2): the nothing-started card, no error line, no Try again —
+      // the retry could never help where the deployment does not serve the read.
+      return {
+         title: first?.title ?? "Learn in order, one Track at a time.",
+         detail: first ? "The first Lesson of the first Track." : undefined,
+         primary: { label: "Start reading", href: first?.href ?? "/tracks" },
+      };
+   }
+
+   const { recentIds, completedIds, completedComplete } = reads.itemStates.data;
    const started = recentIds.length > 0 || completedIds.size > 0;
 
    if (!started) {
@@ -143,9 +181,10 @@ export function resolveLearn(index: SearchIndex | null, reads: LearnerReads): Ne
    for (const id of recentIds) {
       const row = rowById(index, id);
       if (row?.type === "lesson" && !completedIds.has(id) && allowed(row, reads.premium)) {
+         const trackSlug = (row.placements.find(({ primary }) => primary) ?? row.placements[0])?.track_slug;
          return {
             title: row.title,
-            detail: "The Lesson you are reading.",
+            detail: (trackSlug && lessonContext(index, trackSlug, id)) ?? "The Lesson you are reading.",
             primary: { label: "Continue reading", href: row.href },
          };
       }
@@ -159,18 +198,28 @@ export function resolveLearn(index: SearchIndex | null, reads: LearnerReads): Ne
       if (next) {
          return {
             title: next.title,
-            detail: `The next unread Lesson of ${track.title}.`,
+            detail: lessonContext(index, track.slug, next.content_id) ?? `The next unread Lesson of ${track.title}.`,
             primary: { label: "Continue reading", href: next.href },
          };
       }
    }
 
-   // ALL FINISHED: review what is due, else the revision sheet, else the library.
-   if (reads.cardsDue && reads.cardsDue > 0) {
+   // ALL FINISHED — but only a complete completed-list may claim it (integrator review 8120633072/7): where the
+   // pagination bound was hit, finished Lessons can come back as unread, so the card never claims everything
+   // is read and falls back to the library instead.
+   if (!completedComplete) {
       return {
-         title: `Review ${reads.cardsDue} card${reads.cardsDue === 1 ? "" : "s"}`,
-         detail: "Everything is read; the cards keep it.",
-         primary: { label: "Review now", href: "/progress" },
+         title: "The library stays for looking things up.",
+         detail: "Your reading keeps its place here.",
+         primary: { label: "Browse Knowledge", href: "/knowledge" },
+      };
+   }
+   const mistakes = reads.mistakesDue.kind === "answered" ? reads.mistakesDue.data.count : 0;
+   if (mistakes > 0) {
+      return {
+         title: `${mistakes} mistake${mistakes === 1 ? "" : "s"} to revise`,
+         detail: "Everything is read; revision keeps it.",
+         primary: { label: "Review now", href: "/progress/mistakes" },
       };
    }
    return {
@@ -196,8 +245,7 @@ export function resolvePractice(index: SearchIndex | null, reads: LearnerReads):
 
    if (!index) {
       return {
-         title: "Practice, one Problem at a time.",
-         note: "Couldn't load Problems right now.",
+         title: "Couldn't load Problems right now.",
          primary: { label: "Try again", href: "" },
          retry: true,
       };
@@ -206,34 +254,42 @@ export function resolvePractice(index: SearchIndex | null, reads: LearnerReads):
    if (!reads.signedIn) {
       return {
          title: first?.title ?? "Practice, one Problem at a time.",
-         detail: first ? "The first free Problem." : undefined,
+         detail: first ? (reads.premium ? "The first Problem open to you." : "The first free Problem.") : undefined,
          primary: { label: "Read the Problem", href: first?.href ?? "/problems" },
-         signIn: { label: "Sign in to practice", href: "/login" },
+         signIn: { label: "Sign in to practice", href: "/login?redirect=%2Fpractice" },
       };
    }
 
-   if (reads.openAttempts === null || reads.itemStates === null) {
+   // Only the attempts read decides whether attempts failed (integrator review 8120633072/2): item state has
+   // nothing to do with it. Not served is never an error: the nothing-started reading of the public catalog.
+   if (reads.attempts.kind === "failed") {
       return {
-         title: "Practice, one Problem at a time.",
-         note: "Couldn't load your attempts.",
+         title: "Couldn't load your attempts.",
          primary: { label: "Browse all Problems", href: "/problems" },
          retry: true,
       };
    }
 
-   // NORMAL, first match: the most recently saved open attempt.
-   const open = reads.openAttempts[0];
-   if (open) {
-      const row = rowById(index, open.contentId);
-      return {
-         title: row?.title ?? "Your open attempt",
-         detail: "Your most recently saved attempt.",
-         primary: { label: "Continue", href: open.attemptHref },
-         secondary: open.interviewHref ? { label: "Interview mode", href: open.interviewHref } : undefined,
-      };
+   if (reads.attempts.kind === "answered") {
+      // NORMAL, first match: the most recently saved open attempt.
+      const open = reads.attempts.data.open[0];
+      if (open) {
+         const row = rowById(index, open.contentId);
+         return {
+            title: row?.title ?? "Your open attempt",
+            detail: "Your most recently saved attempt.",
+            primary: { label: "Continue", href: open.attemptHref },
+            secondary: open.interviewHref ? { label: "Interview mode", href: open.interviewHref } : undefined,
+         };
+      }
    }
 
-   const { recentIds, completedIds } = reads.itemStates ?? { recentIds: [], completedIds: new Set<string>() };
+   // Practiced means practiced (integrator review 8120633072/6): attempts of every status decide, never the
+   // reading state — a Problem somebody only read is new, and one with a submitted attempt is practiced.
+   // Where either read is unserved or incomplete, nothing claims that everything is practiced.
+   const practiced = reads.attempts.kind === "answered" ? reads.attempts.data.practicedIds : new Set<string>();
+   const attemptsComplete = reads.attempts.kind === "answered" && reads.attempts.data.complete;
+   const recentIds = reads.itemStates.kind === "answered" ? reads.itemStates.data.recentIds : [];
 
    // Next: the next not-started Problem of the most recently read Track.
    for (const id of recentIds) {
@@ -242,10 +298,10 @@ export function resolvePractice(index: SearchIndex | null, reads: LearnerReads):
       for (const mod of track.modules) {
          for (const itemId of mod.items) {
             const row = rowById(index, itemId);
-            if (row?.type === "problem" && !completedIds.has(itemId) && allowed(row, reads.premium)) {
+            if (row?.type === "problem" && !practiced.has(itemId) && allowed(row, reads.premium)) {
                return {
                   title: row.title,
-                  detail: `The next Problem of ${track.title}.`,
+                  detail: row.summary || `The next Problem of ${track.title}.`,
                   primary: { label: "Start practice", href: row.href },
                };
             }
@@ -254,18 +310,18 @@ export function resolvePractice(index: SearchIndex | null, reads: LearnerReads):
       break;
    }
 
-   // Next: the first free released not-started Problem in hub order.
-   const notStarted = index.items.find((row) => row.type === "problem" && !completedIds.has(row.content_id) && allowed(row, reads.premium));
+   // Next: the first released not-started Problem in hub order.
+   const notStarted = index.items.find((row) => row.type === "problem" && !practiced.has(row.content_id) && allowed(row, reads.premium));
    if (notStarted) {
       return {
          title: notStarted.title,
-         detail: "The first free Problem.",
+         detail: notStarted.summary || (reads.premium ? "The first Problem open to you." : "The first free Problem."),
          primary: { label: "Start practice", href: notStarted.href },
       };
    }
 
-   // ALL FINISHED.
-   if (first) {
+   // ALL FINISHED — only where the attempts list is certainly complete (integrator review 8120633072/6).
+   if (first && attemptsComplete) {
       return {
          title: "Every Problem is practiced.",
          detail: "Under interview conditions it is new again.",
@@ -282,34 +338,44 @@ export function resolvePractice(index: SearchIndex | null, reads: LearnerReads):
 
 export function resolveProgress(reads: LearnerReads, learnFallback: NextStepModel): NextStepModel {
    if (!reads.signedIn) {
-      // SIGNED OUT: one line, Sign in, deliberately no redirect — there is nothing private to return to yet.
+      // SIGNED OUT: one line and Sign in with the redirect back (integrator review 8120633072/8); /progress
+      // is in the sign-in allowlist.
       return {
          title: "Your plan, what is due and your interview notes, in one place.",
-         primary: { label: "Sign in", href: "/login" },
+         primary: { label: "Sign in", href: "/login?redirect=%2Fprogress" },
       };
    }
 
-   if (reads.todayItems === null) {
+   // The preparation experience off (integrator review 8120633072/3): Learn's card — there is no plan to read.
+   if (!reads.preparationOn) {
+      return learnFallback;
+   }
+
+   if (reads.todayItems.kind === "failed") {
       return {
-         title: "Your preparation",
-         note: "Couldn't load your plan.",
+         title: "Couldn't load your plan.",
          primary: { label: "Try again", href: "" },
          retry: true,
          secondary: { label: "Start reading", href: "/tracks" },
       };
    }
 
-   const unfinished = reads.todayItems.find((item) => !item.done);
-   if (unfinished) {
-      // NORMAL: the first unfinished item of Today with its own button.
-      return {
-         title: unfinished.label,
-         detail: "The first unfinished item of today.",
-         primary: { label: "Do it now", href: unfinished.href },
-      };
+   if (reads.todayItems.kind === "answered") {
+      const unfinished = reads.todayItems.data.find((item) => !item.done);
+      if (unfinished) {
+         // NORMAL: the first item of today's plan with its own button — the read carries no completion,
+         // so nothing here is called unfinished (integrator review 8120633072, small).
+         return {
+            title: unfinished.label,
+            detail: "The first item of today's plan.",
+            primary: { label: "Do it now", href: unfinished.href },
+         };
+      }
    }
 
-   const anythingStarted = (reads.itemStates?.recentIds.length ?? 0) > 0 || (reads.itemStates?.completedIds.size ?? 0) > 0 || (reads.openAttempts?.length ?? 0) > 0;
+   const anythingStarted =
+      (reads.itemStates.kind === "answered" && (reads.itemStates.data.recentIds.length > 0 || reads.itemStates.data.completedIds.size > 0)) ||
+      (reads.attempts.kind === "answered" && reads.attempts.data.open.length > 0);
    if (!anythingStarted) {
       // NOTHING STARTED: Learn's card plus the honest line.
       return {
@@ -318,16 +384,23 @@ export function resolveProgress(reads: LearnerReads, learnFallback: NextStepMode
       };
    }
 
-   // ALL FINISHED for today: the first Due item, else the done line.
-   if (reads.progressDue) {
-      return {
-         title: reads.progressDue.label,
-         detail: "The first thing due.",
-         primary: { label: "Do it now", href: reads.progressDue.href },
-      };
+   // ALL FINISHED for today: the first due mistake, else the done line — but the done line only after BOTH
+   // reads answered (integrator review 8120633072/3): a failed revision read must never become "nothing is due".
+   if (reads.mistakesDue.kind === "answered") {
+      if (reads.mistakesDue.data.first) {
+         return {
+            title: reads.mistakesDue.data.first.label,
+            detail: "The first thing due.",
+            primary: { label: "Do it now", href: "/progress/mistakes" },
+         };
+      }
+      if (reads.todayItems.kind === "answered") {
+         return {
+            title: "Today is done. Nothing is due.",
+            primary: { label: "See By category", href: "/progress#by-category" },
+         };
+      }
    }
-   return {
-      title: "Today is done. Nothing is due.",
-      primary: { label: "See By category", href: "/progress/mistakes" },
-   };
+   // Anything unreadable degrades to Learn rather than claiming a state the reads did not answer.
+   return learnFallback;
 }

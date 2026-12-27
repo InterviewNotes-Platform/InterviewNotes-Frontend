@@ -78,21 +78,8 @@ export function ProgressState({ switchedOn = false }: { switchedOn?: boolean }) 
          );
       }
       if (signin === "signed-out") {
-         return (
-            <div className="mt-6">
-               <p className="text-base leading-relaxed text-muted-foreground">
-                  Progress holds your preparation in one place: the goals you set, the Problems and Lessons you have been reading,
-                  your practice attempts and what the evidence says to revise next.
-               </p>
-               <p className="mt-4 text-base leading-relaxed text-muted-foreground">Sign in to see yours.</p>
-               <Link
-                  href="/login?redirect=%2Fprogress"
-                  className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-[var(--gold)] px-5 py-2 text-sm font-semibold text-[var(--gold-foreground)] transition-opacity hover:opacity-90"
-               >
-                  Sign in
-               </Link>
-            </div>
-         );
+         // Nothing under the card (design review 8120812022/4): the card is the only sign-in on the page.
+         return null;
       }
    }
 

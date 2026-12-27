@@ -3,9 +3,17 @@
 import { useMemo } from "react";
 import { NextStepCard, QuietGroup, QuietRow, type CardState } from "./NextStepCard";
 import { useLearnerReads } from "./useLearnerReads";
-import { resolveLearn, resolvePractice, resolveProgress } from "@/lib/next-step/resolve";
+import { usePremiumEntitlement } from "@/components/layout/usePremiumEntitlement";
+import { resolveLearn, resolvePractice, resolveProgress, type LearnerReads } from "@/lib/next-step/resolve";
 import { preparationExperienceEnabled } from "@/lib/preparation/flag";
 import type { SearchIndex } from "@/lib/search/searchIndex";
+
+/** Premium resolves at render time (integrator review, small): it decides nothing the reads ask for, so it is
+    applied here rather than re-running every read when it lands. */
+function usePremiumReads(reads: LearnerReads): LearnerReads {
+   const premium = usePremiumEntitlement();
+   return useMemo(() => ({ ...reads, premium: premium === "premium" }), [reads, premium]);
+}
 
 /*
  * The area pages' opening composition (owner-approved Design A, 2026-12-27): ONE big card — the single next step —
@@ -13,13 +21,25 @@ import type { SearchIndex } from "@/lib/search/searchIndex";
  * page through a See all row.
  */
 
+const EMPTY_READS: LearnerReads = {
+   signedIn: false,
+   itemStates: { kind: "notServed" },
+   attempts: { kind: "notServed" },
+   premium: false,
+   practiceOn: false,
+   preparationOn: false,
+   mistakesDue: { kind: "notServed" },
+   todayItems: { kind: "notServed" },
+};
+
 /* ————— LEARN ————— */
 
 export function LearnNextStep() {
    const state = useLearnerReads();
-   const card: CardState = state.status === "loading" ? { status: "loading" } : { status: "ready", model: resolveLearn(state.index, state.reads), onRetry: state.retry };
+   const reads = usePremiumReads(state.status === "ready" ? state.reads : EMPTY_READS);
+   const card: CardState = state.status === "loading" ? { status: "loading" } : { status: "ready", model: resolveLearn(state.index, reads), onRetry: state.retry };
 
-   const rows = useMemo(() => (state.status === "ready" ? learnRows(state.index, state.reads) : null), [state]);
+   const rows = useMemo(() => (state.status === "ready" ? learnRows(state.index, reads) : null), [state, reads]);
    return (
       <>
          <NextStepCard state={card} areaLabel="Your next step in Learn" />
@@ -29,15 +49,15 @@ export function LearnNextStep() {
 }
 
 function learnRows(index: SearchIndex | null, reads: Parameters<typeof resolveLearn>[1]) {
-   if (!index || !reads.signedIn || !reads.itemStates) {
+   if (!index || !reads.signedIn || reads.itemStates.kind !== "answered") {
       // Signed out or unread: the one row everybody gets — the discovery page itself.
       return (
          <QuietGroup label="Learn">
-            <QuietRow title="All Tracks" detail="Every published Track, in order." action={{ label: "See all", href: "/tracks#all-tracks" }} />
+            <QuietRow title="All Tracks" detail="Every published Track, in order." action={{ label: "See all", href: "/tracks/all" }} />
          </QuietGroup>
       );
    }
-   const { recentIds, completedIds } = reads.itemStates;
+   const { recentIds, completedIds } = reads.itemStates.data;
    // One row per started Track, most recently read first, at most three so the five-row budget holds with the rest.
    const startedTracks: { slug: string; title: string }[] = [];
    for (const id of recentIds) {
@@ -65,16 +85,17 @@ function learnRows(index: SearchIndex | null, reads: Parameters<typeof resolveLe
       break;
    }
 
-   // The five-row budget is exact (owner layout rule 2026-12-27): the fixed rows — cards due, the Module's
+   // The five-row budget is exact (owner layout rule 2026-12-27): the fixed rows — mistakes due, the Module's
    // Problem, All Tracks — hold their places and the started-Track rows fill what remains.
-   const trackBudget = Math.max(0, 5 - (reads.cardsDue ? 1 : 0) - (moduleProblem ? 1 : 0) - 1);
+   const mistakes = reads.preparationOn && reads.mistakesDue.kind === "answered" ? reads.mistakesDue.data.count : 0;
+   const trackBudget = Math.max(0, 5 - (mistakes ? 1 : 0) - (moduleProblem ? 1 : 0) - 1);
    const inProgress = inProgressAll.slice(0, trackBudget);
 
    return (
       <>
-         {reads.cardsDue ? (
+         {mistakes ? (
             <QuietGroup label="Keep it">
-               <QuietRow title={`${reads.cardsDue} card${reads.cardsDue === 1 ? "" : "s"} due`} detail="The cards keep what you read." action={{ label: "Review", href: "/progress" }} />
+               <QuietRow title={`${mistakes} mistake${mistakes === 1 ? "" : "s"} to revise`} detail="Spaced revision keeps what you practiced." action={{ label: "Review", href: "/progress/mistakes" }} />
             </QuietGroup>
          ) : null}
          {moduleProblem ? (
@@ -90,7 +111,7 @@ function learnRows(index: SearchIndex | null, reads: Parameters<typeof resolveLe
             </QuietGroup>
          ) : null}
          <QuietGroup label="Learn">
-            <QuietRow title="All Tracks" detail="Every published Track, in order." action={{ label: "See all", href: "/tracks#all-tracks" }} />
+            <QuietRow title="All Tracks" detail="Every published Track, in order." action={{ label: "See all", href: "/tracks/all" }} />
          </QuietGroup>
       </>
    );
@@ -100,9 +121,10 @@ function learnRows(index: SearchIndex | null, reads: Parameters<typeof resolveLe
 
 export function PracticeNextStep() {
    const state = useLearnerReads();
-   const card: CardState = state.status === "loading" ? { status: "loading" } : { status: "ready", model: resolvePractice(state.index, state.reads), onRetry: state.retry };
+   const reads = usePremiumReads(state.status === "ready" ? state.reads : EMPTY_READS);
+   const card: CardState = state.status === "loading" ? { status: "loading" } : { status: "ready", model: resolvePractice(state.index, reads), onRetry: state.retry };
 
-   const rows = useMemo(() => (state.status === "ready" ? practiceRows(state.index, state.reads) : null), [state]);
+   const rows = useMemo(() => (state.status === "ready" ? practiceRows(state.index, reads) : null), [state, reads]);
    return (
       <>
          <NextStepCard state={card} areaLabel="Your next step in Practice" />
@@ -116,7 +138,7 @@ function practiceRows(index: SearchIndex | null, reads: Parameters<typeof resolv
    // page past the five-row budget (owner layout rule 2026-12-27).
    const fixedRows = 1 + (preparationExperienceEnabled() ? 2 : 0);
    const startedBudget = Math.max(0, Math.min(3, 5 - fixedRows));
-   const started = (reads.openAttempts ?? []).slice(0, startedBudget).map((attempt) => {
+   const started = (reads.attempts.kind === "answered" ? reads.attempts.data.open : []).slice(0, startedBudget).map((attempt) => {
       const row = index?.items.find((item) => item.content_id === attempt.contentId);
       return { title: row?.title ?? "A Problem", attemptHref: attempt.attemptHref };
    });
@@ -142,12 +164,13 @@ function practiceRows(index: SearchIndex | null, reads: Parameters<typeof resolv
 
 export function ProgressNextStep() {
    const state = useLearnerReads();
+   const reads = usePremiumReads(state.status === "ready" ? state.reads : EMPTY_READS);
    const card: CardState =
       state.status === "loading"
          ? { status: "loading" }
-         : { status: "ready", model: resolveProgress(state.reads, resolveLearn(state.index, state.reads)), onRetry: state.retry };
+         : { status: "ready", model: resolveProgress(reads, resolveLearn(state.index, reads)), onRetry: state.retry };
 
-   const rows = useMemo(() => (state.status === "ready" ? progressRows(state.reads) : null), [state]);
+   const rows = useMemo(() => (state.status === "ready" ? progressRows(reads) : null), [state, reads]);
    return (
       <>
          <NextStepCard state={card} areaLabel="Your next step in Progress" />
@@ -158,15 +181,16 @@ export function ProgressNextStep() {
 
 function progressRows(reads: Parameters<typeof resolveProgress>[0]) {
    if (!reads.signedIn) return null;
-   // Rows lead only to pages that exist (owner rule): the interview journal and the category page have no
-   // surface yet, so their rows are left out until they do.
-   const dueCount = reads.cardsDue ?? 0;
+   // Rows lead only to pages that exist (integrator review 8120633072/4): /progress/mistakes and the by-category
+   // anchor exist only in the preparation content, so both rows are left out while the experience is off.
+   if (!reads.preparationOn) return null;
+   const mistakes = reads.mistakesDue.kind === "answered" ? reads.mistakesDue.data.count : 0;
    return (
       <>
-         {dueCount > 0 || reads.progressDue ? (
+         {mistakes > 0 ? (
             <QuietGroup label="Due">
                <QuietRow
-                  title={dueCount > 0 ? `${dueCount} card${dueCount === 1 ? "" : "s"} and mistakes due` : "Mistakes due"}
+                  title={`${mistakes} mistake${mistakes === 1 ? "" : "s"} to revise`}
                   detail="Spaced revision keeps what you practiced."
                   action={{ label: "Review", href: "/progress/mistakes" }}
                />

@@ -66,7 +66,7 @@ export function SummaryDisclosure({
       <details key={generation} ref={detailsRef} open={serveOpen} onToggle={() => { toggledRef.current = generation; }} id={id} className="group mt-8 scroll-mt-48 rounded-lg border border-border bg-surface" data-summary-place="">
          <summary className="relative block min-h-11 cursor-pointer list-none rounded-lg px-4 py-3 pr-12 text-left text-body font-semibold transition-micro -outline-offset-2 hover:text-[var(--primary-text)] [&::-webkit-details-marker]:hidden">
             <span className="text-supporting font-semibold uppercase tracking-wide text-muted-foreground">In five lines</span>{" "}
-<span className="font-normal text-muted-foreground">contains the worked answer</span>
+<span className="text-supporting font-normal text-muted-foreground">contains the worked answer</span>
             <span aria-hidden="true" className="absolute top-1/2 right-4 -translate-y-1/2 text-muted-foreground transition-transform duration-200 ease-standard group-open:rotate-180 motion-reduce:transition-none">▾</span>
          </summary>
          <div className="border-t border-border px-4 pt-3 pb-4">{children}</div>

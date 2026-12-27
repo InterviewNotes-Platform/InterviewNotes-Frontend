@@ -16,8 +16,9 @@ export type CardState =
    | { status: "loading" }
    | { status: "ready"; model: NextStepModel; onRetry?: () => void };
 
-/** Reserved for the longest state at 390 px with large text: one measure, every state. */
-const CARD_HEIGHT = "h-[22rem]";
+/** Reserved for the longest state: 22 rem below 768 px, where large text wraps the most; above that the longest
+    state measures about 15 rem (design review, look 1). */
+const CARD_HEIGHT = "h-[22rem] md:h-[15rem]";
 
 function Action({ action, primary }: { action: { label: string; href: string }; primary: boolean }) {
    return (
@@ -32,6 +33,14 @@ function Action({ action, primary }: { action: { label: string; href: string }; 
 export function NextStepCard({ state, areaLabel }: { state: CardState; areaLabel: string }) {
    // The slow-read line appears only after 3 whole seconds, and only while still loading.
    const [slow, setSlow] = useState(false);
+   // Entering loading starts the three seconds anew (integrator review, small): a Try again that returns the
+   // card to loading never keeps the old line. State is adjusted during render — the same pattern
+   // useKeyedSession follows — so the effect never sets state synchronously.
+   const [wasLoading, setWasLoading] = useState(state.status === "loading");
+   if (state.status === "loading" !== wasLoading) {
+      setWasLoading(state.status === "loading");
+      if (state.status === "loading") setSlow(false);
+   }
    useEffect(() => {
       if (state.status !== "loading") return;
       const timer = setTimeout(() => setSlow(true), 3000);
@@ -78,7 +87,7 @@ export function NextStepCard({ state, areaLabel }: { state: CardState; areaLabel
 /** One quiet row (Design A): one line, one small line, one button. */
 export function QuietRow({ title, detail, action }: { title: string; detail: string; action: { label: string; href: string } }) {
    return (
-      <li className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
+      <li data-quiet-row="" className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
          <div className="min-w-0 flex-1">
             <p className="m-0 truncate text-body text-foreground">{title}</p>
             <p className="m-0 text-supporting text-muted-foreground">{detail}</p>

@@ -51,8 +51,9 @@ export function PracticeFirstLine({
          data-practice-first-line=""
          className="mt-8 rounded-lg border px-4 py-3"
          style={{
-            backgroundColor: "color-mix(in srgb, var(--primary) 7%, var(--surface))",
-            borderColor: "color-mix(in srgb, var(--primary) 30%, var(--surface))",
+            // The stronger tint of the design review (look 6): about 11 % of --primary over --background.
+            backgroundColor: "color-mix(in srgb, var(--primary) 11%, var(--background))",
+            borderColor: "color-mix(in srgb, var(--primary) 30%, var(--background))",
          }}
       >
          <p className="m-0 text-body">

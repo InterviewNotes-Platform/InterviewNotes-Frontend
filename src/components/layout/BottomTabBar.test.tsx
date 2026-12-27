@@ -183,7 +183,7 @@ describe("BottomTabBar", () => {
       auth.user = { email: "member@example.test" };
       render(<BottomTabBar />);
       const tab = within(bar()).getByRole("button", { name: "Account, Premium member" });
-      expect(tab.querySelector(".border-premium")).toBeInTheDocument();
+      expect(tab.querySelector(".outline-premium")).toBeInTheDocument();
       expect(tab.querySelector(".bg-premium")).toBeInTheDocument();
       expect(tab.getAttribute("aria-label")).toBe("Account, Premium member");
       expect(tab.getAttribute("aria-label")).not.toMatch(/active/i);
@@ -195,24 +195,23 @@ describe("BottomTabBar", () => {
       render(<BottomTabBar />);
       const tab = within(bar()).getByRole("button", { name: "Account" });
       expect(tab).not.toHaveAttribute("aria-label");
-      expect(tab.querySelector(".border-premium")).not.toBeInTheDocument();
+      expect(tab.querySelector(".outline-premium")).not.toBeInTheDocument();
       expect(tab.querySelector(".bg-premium")).not.toBeInTheDocument();
-      // No layout shift when the mark appears: the ring's box is always present, transparent while plain.
-      expect(tab.querySelector(".border-transparent")).toBeInTheDocument();
+      // No layout shift when the mark appears: the ring is an outline and takes no space at all.
    });
 
    it("binds the mark to the account it belongs to: an account change re-reads the state, never a stale flash", () => {
       entitlement.value = "premium";
       auth.user = { email: "first@example.test" };
       const { rerender } = render(<BottomTabBar />);
-      expect(within(bar()).getByRole("button", { name: "Account, Premium member" }).querySelector(".border-premium")).toBeInTheDocument();
+      expect(within(bar()).getByRole("button", { name: "Account, Premium member" }).querySelector(".outline-premium")).toBeInTheDocument();
       // The new account reads as free: the first account's mark is gone with it, nothing lingers.
       entitlement.value = "free";
       auth.user = { email: "second@example.test" };
       rerender(<BottomTabBar />);
       const tab = within(bar()).getByRole("button", { name: "Account" });
       expect(tab).not.toHaveAttribute("aria-label");
-      expect(tab.querySelector(".border-premium")).not.toBeInTheDocument();
+      expect(tab.querySelector(".outline-premium")).not.toBeInTheDocument();
    });
 
    it("hides Practice history when practice is unavailable", () => {

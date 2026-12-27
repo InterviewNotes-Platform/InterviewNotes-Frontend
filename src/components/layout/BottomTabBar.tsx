@@ -10,7 +10,6 @@ import { useAuth } from "@/hooks/use-auth";
 import { useSignOut } from "@/hooks/use-sign-out";
 import { usePremiumEntitlement } from "@/components/layout/usePremiumEntitlement";
 import { MemberAvatar, PremiumBillingRow, PremiumSeal } from "@/components/layout/AccountMenu";
-import { cn } from "@/lib/utils";
 import type { AuthDisplayUser } from "@/hooks/use-auth";
 import { inertPage } from "@/lib/inertPage";
 import { practiceEnabled } from "@/lib/practice-flag";
@@ -47,11 +46,11 @@ function ThemeRow() {
     the one star seal drawing shared from AccountMenu. The transparent border box is always present, so the ring
     appearing never shifts anything; the seal is absolutely positioned and takes no space at all. */
 function AccountTabIcon({ premium }: { premium: boolean }) {
+   // The ring is an outline, never a border: it takes no space, so the icon keeps exactly the other four
+   // tabs’ size and the label sits on the same baseline for members and everybody else (design review, look 7).
    return (
       <span className="relative inline-flex">
-         <span className={cn("grid place-items-center rounded-full border-2", premium ? "border-premium" : "border-transparent")}>
-            <UserRound aria-hidden="true" className="size-5" />
-         </span>
+         <UserRound aria-hidden="true" className={premium ? "size-5 rounded-full outline-2 outline-offset-2 outline-premium" : "size-5"} />
          {premium ? <PremiumSeal /> : null}
       </span>
    );
@@ -78,17 +77,21 @@ function SignedInSheet({ user, entitlement, current }: { user: AuthDisplayUser; 
          </SheetTrigger>
          <SheetContent side="bottom" className="max-h-[85dvh] gap-0 overflow-y-auto pb-[env(safe-area-inset-bottom)] motion-reduce:animate-none">
             <SheetHeader className="border-b px-6 py-4 pr-16">
-               <SheetTitle className="text-body">
-                  {premium ? (
-                     <span className="flex items-center gap-3">
-                        <MemberAvatar user={user} premium aria-hidden="true" />
-                        Account
+               {premium ? (
+                  // Two lines beside the avatar for a member (design review, look 8): Account over the email.
+                  <div className="flex items-center gap-3">
+                     <MemberAvatar user={user} premium aria-hidden="true" />
+                     <span className="flex min-w-0 flex-col">
+                        <SheetTitle className="text-body">Account</SheetTitle>
+                        <SheetDescription className="truncate">{email}</SheetDescription>
                      </span>
-                  ) : (
-                     "Account"
-                  )}
-               </SheetTitle>
-               <SheetDescription className="truncate">{email}</SheetDescription>
+                  </div>
+               ) : (
+                  <>
+                     <SheetTitle className="text-body">Account</SheetTitle>
+                     <SheetDescription className="truncate">{email}</SheetDescription>
+                  </>
+               )}
             </SheetHeader>
             <div className="py-2">
                {premium ? (
