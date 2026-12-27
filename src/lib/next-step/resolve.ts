@@ -376,10 +376,14 @@ export function resolvePractice(index: SearchIndex | null, reads: LearnerReads):
 
    // ALL FINISHED — only where the attempts list is certainly complete (integrator review 8120633072/6).
    if (first && attemptsComplete) {
+      // The interview mode belongs to a Problem practice actually opens (integrator 8122945153): the first
+      // practice-ready one, never a Problem without the tag — every tagged one is practiced, but readiness is
+      // about the mode, not the learner.
+      const firstReady = index.items.find((row) => row.type === "problem" && row.access === "free" && row.tags.includes("practice-ready"));
       return {
          title: "You practiced every Problem that is open for practice.",
          detail: "Under interview conditions it is new again.",
-         primary: { label: "Practice again in Interview mode", href: first.href },
+         primary: { label: "Practice again in Interview mode", href: (firstReady ?? first).href },
       };
    }
    return {
