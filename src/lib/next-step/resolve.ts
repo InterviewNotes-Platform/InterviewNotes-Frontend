@@ -63,8 +63,9 @@ export type LearnerReads = {
    preparationOn: boolean;
    /** Mistakes due now (the revision schedule read, whose rows are mistakes) — answered count, not served, or failed. */
    mistakesDue: ReadOutcome<{ count: number; first: { label: string } | null }>;
-   /** The preparation plan's Today entries, first first; null where not answered. */
-   todayItems: ReadOutcome<readonly { label: string; action?: string; href: string; done: boolean }[]>;
+   /** The preparation plan's Today entries, first first; null where not answered. `minutes` is the entry's own
+       planned minutes from the plan read; `contentId` is set exactly where the entry is a catalog item. */
+   todayItems: ReadOutcome<readonly { label: string; action?: string; href: string; done: boolean; minutes: number; contentId?: string }[]>;
 };
 
 /** An item the reader may open: free, or Premium for a member. */
@@ -113,13 +114,6 @@ export function relativeSaved(iso: string, now = Date.now()): string {
    const days = Math.floor(hours / 24);
    if (days === 1) return "yesterday";
    return `${days} days ago`;
-}
-
-/** The item's own context for a Lesson row anywhere in the index: "{Track title} · Lesson N" of its primary
-    Track, undefined where the row has no placement. */
-function lessonContextForRow(index: SearchIndex, row: SearchRow): string | undefined {
-   const trackSlug = (row.placements.find(({ primary }) => primary) ?? row.placements[0])?.track_slug;
-   return (trackSlug && lessonContext(index, trackSlug, row.content_id)) ?? undefined;
 }
 
 /** The lesson's own context line (design review, look 3): "{Track title} · Lesson N", N its ordinal among the
@@ -195,10 +189,10 @@ export function resolveLearn(index: SearchIndex | null, reads: LearnerReads): Ne
    const first = firstLessonOfFirstTrack(index, reads.premium);
 
    if (!reads.signedIn) {
-      // SIGNED OUT: the first Lesson of the first Track.
+      // SIGNED OUT: the first Lesson of the first Track — the meter reads zero, honestly: nothing is read.
       return {
          title: first?.title ?? "Learn in order, one Track at a time.",
-         detail: first ? lessonContextForRow(index, first) : undefined,
+         ...(first ? lessonCardFields(index, first, new Set<string>()) : {}),
          primary: { label: "Start reading", href: first?.href ?? "/tracks" },
          signIn: { label: "Sign in to keep your place", href: "/login?redirect=%2Ftracks" },
       };
@@ -217,10 +211,13 @@ export function resolveLearn(index: SearchIndex | null, reads: LearnerReads): Ne
 
    if (reads.itemStates.kind === "notServed") {
       // NOT SERVED (integrator review 8120633072/2): the nothing-started card, no error line, no Try again —
-      // the retry could never help where the deployment does not serve the read.
+      // the retry could never help where the deployment does not serve the read. The kicker is the item's own;
+      // the meter stays out, because nothing honest can answer the read count.
+      const fields = first ? lessonCardFields(index, first, new Set<string>()) : {};
       return {
          title: first?.title ?? "Learn in order, one Track at a time.",
-         detail: first ? lessonContextForRow(index, first) : undefined,
+         kicker: fields.kicker,
+         trackSlug: fields.trackSlug,
          primary: { label: "Start reading", href: first?.href ?? "/tracks" },
       };
    }
@@ -229,10 +226,10 @@ export function resolveLearn(index: SearchIndex | null, reads: LearnerReads): Ne
    const started = recentIds.length > 0 || completedIds.size > 0;
 
    if (!started) {
-      // NOTHING STARTED: the signed-out card without the sign-in button.
+      // NOTHING STARTED: the signed-out card without the sign-in button — the meter reads zero, honestly.
       return {
          title: first?.title ?? "Learn in order, one Track at a time.",
-         detail: first ? lessonContextForRow(index, first) : undefined,
+         ...(first ? lessonCardFields(index, first, completedIds) : {}),
          primary: { label: "Start reading", href: first?.href ?? "/tracks" },
       };
    }
@@ -243,7 +240,7 @@ export function resolveLearn(index: SearchIndex | null, reads: LearnerReads): Ne
       if (row?.type === "lesson" && !completedIds.has(id) && allowed(row, reads.premium)) {
          return {
             title: row.title,
-            detail: lessonContextForRow(index, row),
+            ...lessonCardFields(index, row, completedIds),
             primary: { label: "Continue reading", href: row.href },
          };
       }
@@ -257,7 +254,7 @@ export function resolveLearn(index: SearchIndex | null, reads: LearnerReads): Ne
       if (next) {
          return {
             title: next.title,
-            detail: lessonContext(index, track.slug, next.content_id) ?? undefined,
+            ...lessonCardFields(index, next, completedIds),
             primary: { label: "Continue reading", href: next.href },
          };
       }
@@ -271,7 +268,7 @@ export function resolveLearn(index: SearchIndex | null, reads: LearnerReads): Ne
       if (next) {
          return {
             title: next.title,
-            detail: lessonContext(index, track.slug, next.content_id) ?? undefined,
+            ...lessonCardFields(index, next, completedIds),
             primary: { label: "Continue reading", href: next.href },
          };
       }
@@ -430,7 +427,7 @@ export function resolvePractice(index: SearchIndex | null, reads: LearnerReads):
 
 /* ————— PROGRESS ————— */
 
-export function resolveProgress(reads: LearnerReads, learnFallback: NextStepModel): NextStepModel {
+export function resolveProgress(reads: LearnerReads, learnFallback: NextStepModel, index?: SearchIndex | null): NextStepModel {
    if (!reads.signedIn) {
       // SIGNED OUT: one line and Sign in with the redirect back (integrator review 8120633072/8); /progress
       // is in the sign-in allowlist.
@@ -458,12 +455,20 @@ export function resolveProgress(reads: LearnerReads, learnFallback: NextStepMode
       const unfinished = reads.todayItems.data.find((item) => !item.done);
       if (unfinished) {
          // NORMAL: the first item of today's plan with its own button — the read carries no completion,
-         // so nothing here is called unfinished (integrator review 8120633072, small).
+         // so nothing here is called unfinished (integrator review 8120633072, small). The kicker is the plan's
+         // own, with the Track where the entry is a catalog item that sits in one; the colour — and with it the
+         // meter — belongs to a Lesson entry alone, never a Problem (the launch-layout decision).
          const wantsPractice = unfinished.action === "practice_problem" || unfinished.action === "external_coding";
          const doing = wantsPractice && reads.practiceOn ? "Start practice" : unfinished.action === "revise_mistake" || unfinished.action === "review_note" ? "Review" : "Open";
+         const row = unfinished.contentId && index ? rowById(index, unfinished.contentId) : undefined;
+         const lesson = row?.type === "lesson" ? row : undefined;
+         const trackSlug = ((row?.placements.find(({ primary }) => primary) ?? row?.placements[0])?.track_slug) || undefined;
+         const trackTitle = trackSlug && index ? index.tracks.find(({ slug }) => slug === trackSlug)?.title : undefined;
          return {
             title: unfinished.label,
-            detail: "From today's plan",
+            kicker: trackTitle ? `From today's plan · ${trackTitle}` : "From today's plan",
+            trackSlug: lesson ? trackSlug : undefined,
+            detail: `About ${unfinished.minutes} minutes`,
             primary: { label: doing, href: unfinished.href },
          };
       }

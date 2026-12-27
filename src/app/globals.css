@@ -1377,3 +1377,20 @@ html[data-depth="depth"] [data-depth-row="reference"] {
 @media (prefers-reduced-motion: no-preference) {
   [data-progress-profile] { animation: progress-profile-in 200ms ease-out; }
 }
+
+/* The next-step card's Track colour (the launch-layout decision): the 4 px mark border on top, the family's
+   tint fading out over the top half — never on a Practice or Problem card, and the primary button untouched. */
+[data-track-card] {
+  border-top-width: 4px;
+  border-top-color: var(--track-mark);
+}
+[data-track-card]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 48% 0;
+  background: linear-gradient(180deg, var(--track-tint), transparent);
+  pointer-events: none;
+}
+[data-track-card] > * {
+  position: relative;
+}

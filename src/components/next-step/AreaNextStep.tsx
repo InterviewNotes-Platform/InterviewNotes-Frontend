@@ -124,7 +124,7 @@ function learnRows(index: SearchIndex | null, reads: Parameters<typeof resolveLe
          {inProgress.length ? (
             <QuietGroup label="Your Tracks">
                {inProgress.map((track) => (
-                  <QuietRow key={track.slug} title={track.title} detail={track.readOfTotal} action={{ label: "Open", href: `/tracks/${track.slug}` }} />
+                  <QuietRow key={track.slug} title={track.title} detail={track.readOfTotal} action={{ label: "Open", href: `/tracks/${track.slug}` }} trackSlug={track.slug} />
                ))}
             </QuietGroup>
          ) : null}
@@ -194,7 +194,7 @@ export function ProgressNextStep() {
    const card: CardState =
       state.status === "loading"
          ? { status: "loading" }
-         : { status: "ready", model: resolveProgress(reads, resolveLearn(state.index, reads)), onRetry: state.retry };
+         : { status: "ready", model: resolveProgress(reads, resolveLearn(state.index, reads), state.index), onRetry: state.retry };
 
    const rows = useMemo(() => (state.status === "ready" ? progressRows(reads) : null), [state, reads]);
    return (

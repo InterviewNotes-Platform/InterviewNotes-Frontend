@@ -227,6 +227,8 @@ export function useLearnerReads(): ReadsState {
                         // The plan read carries no per-entry completion in v1: every entry reads unfinished, so the
                         // card offers today's first — the honest positional reading of the read that exists.
                         done: false,
+                        minutes: entry.planned_minutes,
+                        contentId: entry.resource?.kind === "catalog_item" ? entry.resource.id : undefined,
                      })),
                   };
                } else {
