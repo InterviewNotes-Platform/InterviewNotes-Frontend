@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { NextStepCard, QuietGroup, QuietRow, type CardState } from "./NextStepCard";
 import { useLearnerReads } from "./useLearnerReads";
 import { usePremiumEntitlement } from "@/components/layout/usePremiumEntitlement";
-import { resolveLearn, resolvePractice, resolveProgress, type LearnerReads } from "@/lib/next-step/resolve";
+import { relativeSaved, resolveLearn, resolvePractice, resolveProgress, type LearnerReads } from "@/lib/next-step/resolve";
 import { preparationExperienceEnabled } from "@/lib/preparation/flag";
 import type { SearchIndex } from "@/lib/search/searchIndex";
 
@@ -95,7 +95,7 @@ function learnRows(index: SearchIndex | null, reads: Parameters<typeof resolveLe
       if (!track) return "Started.";
       const ids = track.modules.flatMap((module) => module.items);
       const read = ids.filter((id) => completedIds.has(id)).length;
-      return `${read} of ${ids.length} read`;
+      return `Started · ${read} of ${ids.length} read`;
    };
    const inProgress = inProgressAll.slice(0, trackBudget).map((track) => ({ ...track, readOfTotal: countOf(track.slug) }));
 
@@ -145,7 +145,7 @@ export function PracticeNextStep() {
 function practiceRows(index: SearchIndex | null, reads: Parameters<typeof resolvePractice>[1], cardHref: string | null) {
    // Up to 3 started Problems, most recently saved first — fewer when the fixed rows would otherwise push the
    // page past the five-row budget (owner layout rule 2026-12-27). The card's own attempt is never repeated in
-   // the rows (design re-review 8121976864/1); the small line is the Problem's summary, its own context (item 2).
+   // the rows (design re-review 8121976864/1); the small line is the card's stage line (integrator 8122440719).
    const fixedRows = 1 + (preparationExperienceEnabled() ? 2 : 0);
    const startedBudget = Math.max(0, Math.min(3, 5 - fixedRows));
    const started = (reads.attempts.kind === "answered" ? reads.attempts.data.open : [])
@@ -153,7 +153,8 @@ function practiceRows(index: SearchIndex | null, reads: Parameters<typeof resolv
       .slice(0, startedBudget)
       .map((attempt) => {
          const row = index?.items.find((item) => item.content_id === attempt.contentId);
-         return { title: row?.title ?? "A Problem", detail: row?.summary || undefined, attemptHref: attempt.attemptHref };
+         // The same stage line as the card (integrator 8122440719), never the summary: one line, one fact.
+         return { title: row?.title ?? "A Problem", detail: `Stage ${attempt.stagesDone} of ${attempt.stagesTotal} · saved ${relativeSaved(attempt.updatedAt)}`, attemptHref: attempt.attemptHref };
       });
    return (
       <>
