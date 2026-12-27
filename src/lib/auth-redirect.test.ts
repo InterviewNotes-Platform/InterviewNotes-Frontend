@@ -8,6 +8,9 @@ describe("safeRedirectPath", () => {
 
     it.each([
         "/tracks/ml-system-design",
+        "/tracks/ml-system-design/modules/ingestion",
+        "/about",
+        "/help",
         "/lessons/anatomy-of-a-model-request",
         "/problems/design-a-feed",
         "/knowledge",
