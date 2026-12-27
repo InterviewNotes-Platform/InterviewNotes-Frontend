@@ -14,7 +14,7 @@ import type { NextStepModel } from "@/lib/next-step/resolve";
 
 export type CardState =
    | { status: "loading" }
-   | { status: "ready"; model: NextStepModel; onRetry?: () => void };
+   | { status: "ready"; model: NextStepModel; onRetry?: () => void; autoRetryLine?: string | null };
 
 /** Reserved for the longest state: 22 rem below 768 px, where large text wraps the most; above that the longest
     state measures about 15 rem (design review, look 1). */
@@ -78,6 +78,11 @@ export function NextStepCard({ state, areaLabel }: { state: CardState; areaLabel
                      </Button>
                   ) : null}
                </div>
+               {state.model.retry && state.autoRetryLine ? (
+                  <p role="status" className="m-0 mt-3 text-supporting text-muted-foreground">
+                     {state.autoRetryLine}
+                  </p>
+               ) : null}
             </div>
          )}
       </section>

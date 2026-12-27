@@ -5,6 +5,7 @@ import { NextStepCard, QuietGroup, QuietRow, type CardState } from "./NextStepCa
 import { useLearnerReads } from "./useLearnerReads";
 import { usePremiumEntitlement } from "@/components/layout/usePremiumEntitlement";
 import { relativeSaved, resolveLearn, resolvePractice, resolveProgress, type LearnerReads } from "@/lib/next-step/resolve";
+import { useAutoRetry } from "./useAutoRetry";
 import { preparationExperienceEnabled } from "@/lib/preparation/flag";
 import type { SearchIndex } from "@/lib/search/searchIndex";
 
@@ -34,10 +35,17 @@ const EMPTY_READS: LearnerReads = {
 
 /* ————— LEARN ————— */
 
+function autoPhase(card: CardState): "failed" | "ok" | "other" {
+   if (card.status === "loading") return "other";
+   return card.model.retry ? "failed" : "ok";
+}
+
 export function LearnNextStep() {
    const state = useLearnerReads();
    const reads = usePremiumReads(state.status === "ready" ? state.reads : EMPTY_READS);
-   const card: CardState = state.status === "loading" ? { status: "loading" } : { status: "ready", model: resolveLearn(state.index, reads), onRetry: state.retry };
+   const base: CardState = state.status === "loading" ? { status: "loading" } : { status: "ready", model: resolveLearn(state.index, reads), onRetry: state.retry };
+   const autoLine = useAutoRetry(autoPhase(base), base.status === "ready" ? base.onRetry : undefined);
+   const card: CardState = base.status === "ready" ? { ...base, autoRetryLine: autoLine } : base;
 
    const rows = useMemo(() => learnRows(state.status === "ready" ? state.index : null, state.status === "ready" ? reads : null), [state, reads]);
    return (
@@ -130,7 +138,9 @@ function learnRows(index: SearchIndex | null, reads: Parameters<typeof resolveLe
 export function PracticeNextStep() {
    const state = useLearnerReads();
    const reads = usePremiumReads(state.status === "ready" ? state.reads : EMPTY_READS);
-   const card: CardState = state.status === "loading" ? { status: "loading" } : { status: "ready", model: resolvePractice(state.index, reads), onRetry: state.retry };
+   const base: CardState = state.status === "loading" ? { status: "loading" } : { status: "ready", model: resolvePractice(state.index, reads), onRetry: state.retry };
+   const autoLine = useAutoRetry(autoPhase(base), base.status === "ready" ? base.onRetry : undefined);
+   const card: CardState = base.status === "ready" ? { ...base, autoRetryLine: autoLine } : base;
 
    // Pure derivation, cheap enough to compute in render — the memo's dependencies would change every render anyway.
    const rows = practiceRows(state.status === "ready" ? state.index : null, state.status === "ready" ? reads : null, card.status === "ready" ? card.model.primary.href : null);
