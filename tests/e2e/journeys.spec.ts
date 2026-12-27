@@ -53,6 +53,10 @@ test.describe("on a desktop", () => {
       await hero(page).getByRole("link", { name: "Browse Tracks" }).click();
       await expect(page).toHaveURL("/tracks");
 
+      // Design A (owner decision 2026-12-27): /tracks is the Learn area page; the Track grid is one row away
+      // at /tracks/all.
+      await main(page).getByRole("link", { name: "See all" }).first().click();
+      await expect(page).toHaveURL("/tracks/all");
       await page.getByRole("link", { name: `Open ${SEQUENCE.title}` }).click();
       await expect(page).toHaveURL(canonical(SEQUENCE.id));
       await main(page).getByRole("link", { name: "Start the Track" }).click();
@@ -189,6 +193,9 @@ test.describe("signing in with a stubbed provider", () => {
 test("UJ-5: an old /learn chapter link arrives at /tracks, one click from a Track", async ({ page }) => {
    await page.goto(`/learn/${legacyCourse.slug}/${legacyCourse.chapters[0].slug}`);
    await expect(page).toHaveURL("/tracks");
+   // The grid moved to /tracks/all with Design A; the area page carries the row to it.
+   await main(page).getByRole("link", { name: "See all" }).first().click();
+   await expect(page).toHaveURL("/tracks/all");
    await page.getByRole("link", { name: `Open ${SEQUENCE.title}` }).click();
    await expect(page).toHaveURL(canonical(SEQUENCE.id));
    await expect(h1(page)).toHaveText(SEQUENCE.title);
@@ -200,6 +207,12 @@ test.describe("practice discovery (spec §5.4)", () => {
       await banner(page).getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Practice" }).click();
       await expect(page).toHaveURL("/practice");
       // The Practice area, not Tracks, reads as the current page.
+      await expect(banner(page).getByRole("navigation", { name: "Primary" }).locator('[aria-current="page"]')).toHaveText("Practice");
+
+      // The problem index lives at /problems (owner decision 2026-12-27): the area page's See all row leads there.
+      await main(page).getByRole("link", { name: "See all" }).first().click();
+      await expect(page).toHaveURL("/problems");
+      // Practice stays the current area on the index (owner rule: the menu marks Practice on /problems).
       await expect(banner(page).getByRole("navigation", { name: "Primary" }).locator('[aria-current="page"]')).toHaveText("Practice");
 
       // The first Problem card on the index, whatever the fixture ordering, opens its Problem page.

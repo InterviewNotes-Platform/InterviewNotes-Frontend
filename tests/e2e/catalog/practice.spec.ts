@@ -20,12 +20,15 @@ test.describe("the Practice area page", () => {
       await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toHaveText("Practice");
       const card = page.getByRole("main").locator("[data-next-step-card]");
       await expect(card).toBeVisible();
-      // The signed-out state: the first free Problem to read, with the sign-in secondary — never a start button.
-      // Exactly the first free Problem in the search index's own order — the read the card resolves from.
+      // The harness builds with practice switched off — the production truth today — so the bare visit pins the
+      // mandated practice-off state: the first free Problem to read with the honest line, never a start button.
+      // Exactly the first free Problem in the search index's own order — the read the card resolves from. The
+      // practice-on signed-out shape (Read the Problem plus the Sign-in-to-practice secondary) is pinned at the
+      // resolution in src/lib/next-step/resolve.test.ts.
       const index = await page.evaluate(async () => (await (await fetch("/api/search-index")).json()) as { items: { type: string; access: string; href: string }[] });
       const firstFree = index.items.find((candidate) => candidate.type === "problem" && candidate.access === "free")!;
       await expect(card.getByRole("link", { name: "Read the Problem" })).toHaveAttribute("href", firstFree.href);
-      await expect(card.getByRole("link", { name: "Sign in to practice" })).toBeVisible();
+      await expect(card.getByText("Practice isn't open yet. You can still read Problems.")).toBeVisible();
       await expect(card.getByRole("link", { name: "Start practice" })).toHaveCount(0);
    });
 
