@@ -23,6 +23,9 @@ import { reportRender } from "@/lib/perf/hotpath";
 import { itemImage, pageTitle, publicPageMetadata } from "@/lib/seo";
 import { articleSchema, breadcrumbSchema, itemCrumbs } from "@/lib/structured-data";
 import { prepApiUrl, prepEnabled } from "@/lib/prep-flag";
+import { composeStudyChapters } from "@/lib/catalog/studyChapters";
+import { buildDepthPlan } from "@/lib/reader/depthPlan";
+import type { ContentsEntry } from "@/lib/catalog/lesson";
 import type { ReaderPrefs } from "@/lib/reader/readerPrefs";
 import type { ReaderSurface } from "@/lib/reader/shellPolicy";
 import { CatalogStateNotice } from "./CatalogStateNotice";
@@ -98,6 +101,14 @@ export async function CatalogItemPage({ type, slug, prefs }: { type: CatalogItem
            })
          : null;
       const outline = navigation?.home ? outlineOf(navigation.home.track, navigation.id) : null;
+      // RD-1 §1–3: a Problem's chapters carry the depth control and On this page. The one composition walk serves
+      // both — the same chapters the reader renders.
+      const studyChapters = type === "problem" ? composeStudyChapters(result.data) : [];
+      const depthPlan = type === "problem" ? buildDepthPlan(studyChapters) : undefined;
+      const problemContents: readonly ContentsEntry[] | undefined =
+         type === "problem" && studyChapters.length > 0
+            ? studyChapters.map((chapter, index) => ({ id: chapter.id, level: 2 as const, text: `${index + 1}. ${chapter.title}` }))
+            : undefined;
       // The streamed close is the Suspense boundary's late content; its fallback is the same close already settled
       // without the summary and rows, so the whole page structure is in the first paint either way.
       const closeProps = { item: result.data, navigation: navigation! };
@@ -124,7 +135,8 @@ export async function CatalogItemPage({ type, slug, prefs }: { type: CatalogItem
                outline={outline}
                prefs={prefs}
                columns={type !== "knowledge"}
-               contents={type === "lesson" ? lessonContents(result.data).contents : undefined}
+               contents={type === "lesson" ? lessonContents(result.data).contents : type === "problem" ? problemContents : undefined}
+               depth={type === "problem" ? depthPlan : undefined}
                itemState={prepEnabled() && (type === "lesson" || type === "problem") ? { apiUrl: prepApiUrl() } : undefined} tools={type === "lesson" ? lessonTools(result.data) : type === "knowledge" ? knowledgeTools(result.data) : undefined}>
                {type === "lesson" || Page === null ? (
                   <LessonPage item={result.data} navigation={navigation} belowBody={belowBody} stayOnDeployment={isPreview()} />

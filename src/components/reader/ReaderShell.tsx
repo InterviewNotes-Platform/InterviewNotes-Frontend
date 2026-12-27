@@ -15,11 +15,13 @@ import type { TrackSidebarOutline } from "@/lib/catalog/outline";
 import { trackIdentityOfHref } from "@/lib/catalog/trackFamily";
 import { inertPage } from "@/lib/inertPage";
 import { DEFAULT_READER_PREFS, initialReaderPrefs, readLiveReaderPrefs, writeReaderPrefs, type ReaderPrefs, type ReadSize } from "@/lib/reader/readerPrefs";
+import type { DepthPlan } from "@/lib/reader/depthPlan";
 import { readerOrientation, type ReaderAccess, type ReaderMode, type ReaderSurface } from "@/lib/reader/shellPolicy";
 import { cn } from "@/lib/utils";
 import { ReaderModeProvider, ToolsSheetProvider, useMediaQuery } from "./readerState";
 import { PracticeCardsProvider } from "@/components/practice/CardPracticeEntry";
 import { prepApiUrl } from "@/lib/prep-flag";
+import { DepthControl } from "./DepthControl";
 import { ReadingMenu } from "./ReadingMenu";
 import { ChapterBar, OnThisPage } from "./ReadingPosition";
 
@@ -55,6 +57,8 @@ export interface ReaderShellProps {
    columns?: boolean;
    /** A Lesson's headings: On this page from 1280 px and the phone's chapter bar, in a `columns` layout. */
    contents?: readonly ContentsEntry[];
+   /** A Problem's reading-depth plan (RD-1 §1–3): the control at the left end of the bar, before Reading and Focus. */
+   depth?: DepthPlan;
    /** The device's remembered Study/Read and text size, read on the server (FE-3 §7.3.1). */
    prefs?: ReaderPrefs;
    /** Present when the build offers preparation: the sidebar then marks the entries a signed-in learner completed. */
@@ -173,7 +177,7 @@ export function ReaderShell({ itemState, ...props }: ReaderShellProps) {
    );
 }
 
-function Shell({ access, surface, outline, tools, modeControl = true, columns = false, contents, prefs: served = DEFAULT_READER_PREFS, children }: Omit<ReaderShellProps, "itemState">) {
+function Shell({ access, surface, outline, tools, modeControl = true, columns = false, contents, depth, prefs: served = DEFAULT_READER_PREFS, children }: Omit<ReaderShellProps, "itemState">) {
    const orientation = readerOrientation(outline);
    const track = orientation.outline;
    const [prefs, setPrefs] = useState(() => initialReaderPrefs(served));
@@ -312,6 +316,7 @@ function Shell({ access, surface, outline, tools, modeControl = true, columns = 
                   <div className={cn("reader-topbar sticky top-16 z-40 flex min-h-14 items-center gap-2 border-b border-border px-4 md:px-6", !(modeControl && readable) && (columns ? "lg:hidden" : "md:hidden"))}>
                      {track ? <TrackDrawer outline={track} below={columns ? "lg" : "md"} /> : null}
                      {headings ? <ChapterBar entries={headings} className="md:hidden" /> : null}
+                     {depth && readable ? <DepthControl plan={depth} /> : null}
                      <div className="ml-auto flex shrink-0 items-center gap-1 md:gap-2">
                         {hasTools && margin === false ? <ToolsSheet tools={tools} /> : null}
                         {modeControl && readable ? (

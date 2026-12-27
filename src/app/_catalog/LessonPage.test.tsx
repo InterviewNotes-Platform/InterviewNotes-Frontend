@@ -651,7 +651,11 @@ describe("other item pages keep their own contract", () => {
    };
 
    it("a problem page has its own Design breadcrumb and worked-design chrome, and no Lesson breadcrumb, contents or Practice transition", async () => {
+      // The body section is Depth material by type (RD-1 §2): the reference choice shows it, exactly as a
+      // reader who chose everything sees it — the pre-paint record is what the controller adopts.
+      document.documentElement.dataset.depth = "reference";
       await open("problem", { ...KNOWLEDGE, ...meta("problem.rag"), category: "system_design" });
+      delete document.documentElement.dataset.depth;
 
       expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent("Design");
       expect(screen.getByRole("navigation", { name: "Breadcrumb" })).not.toHaveTextContent("Learn");
