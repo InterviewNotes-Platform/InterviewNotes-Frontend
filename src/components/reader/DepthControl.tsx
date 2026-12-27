@@ -92,6 +92,16 @@ function neededForHash(plan: DepthPlan, target: HTMLElement, choice: DepthChoice
    return null;
 }
 
+/** The hash's id, or empty when it is malformed — decodeURIComponent throws on a lone percent, and a broken
+    fragment must never take the reader down with it (Devin Review on 2f255d1). */
+function hashTargetId(): string {
+   try {
+      return decodeURIComponent(window.location.hash.slice(1));
+   } catch {
+      return "";
+   }
+}
+
 function SheetRows({ plan, choice, choose }: { plan: DepthPlan; choice: DepthChoice; choose: (next: DepthChoice) => void }) {
    const names = depthNames(plan.minutes);
    const descriptions: Record<DepthChoice, string> = {
@@ -251,7 +261,7 @@ export function DepthControl({ plan }: { plan: DepthPlan }) {
       setMounted(true);
       // A hash into a hidden part on a fresh load opens the depth it needs for this visit only (point 2):
       // the same rule as a hashchange, run once because hashchange never fires for the arrival itself.
-      const id = decodeURIComponent(window.location.hash.slice(1));
+      const id = hashTargetId();
       const target = id ? document.getElementById(id) : null;
       if (target instanceof HTMLElement) {
          const needed = neededForHash(plan, target, adopted);
@@ -288,7 +298,7 @@ export function DepthControl({ plan }: { plan: DepthPlan }) {
       };
       // A hash into a hidden part opens the depth it needs for this visit only; the stored preference stays (RD-1 §3).
       const onHash = () => {
-         const id = decodeURIComponent(window.location.hash.slice(1));
+         const id = hashTargetId();
          if (!id) return;
          const target = document.getElementById(id);
          if (!(target instanceof HTMLElement)) return;
