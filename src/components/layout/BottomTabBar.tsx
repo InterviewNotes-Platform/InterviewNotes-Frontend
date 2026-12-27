@@ -42,7 +42,7 @@ function ThemeRow() {
 
 /** The Account sheet, signed in (owner decision 2026-12-27): everything only the menu holds — Account, Billing,
     the membership row, Practice history while practice is available, Help, light and dark, Log out. */
-function SignedInSheet({ email, premium, current }: { email: string | undefined; premium: boolean; current?: boolean }) {
+function SignedInSheet({ email, entitlement, current }: { email: string | undefined; entitlement: "free" | "premium" | "loading" | "signedOut"; current?: boolean }) {
    const signOut = useSignOut();
    const { open, change, close } = useSheetPage();
    return (
@@ -53,7 +53,7 @@ function SignedInSheet({ email, premium, current }: { email: string | undefined;
                Account
             </button>
          </SheetTrigger>
-         <SheetContent side="bottom" className="gap-0 pb-[env(safe-area-inset-bottom)] motion-reduce:animate-none">
+         <SheetContent side="bottom" className="max-h-[85dvh] gap-0 overflow-y-auto pb-[env(safe-area-inset-bottom)] motion-reduce:animate-none">
             <SheetHeader className="border-b px-6 py-4 pr-16">
                <SheetTitle className="text-body">Account</SheetTitle>
                <SheetDescription className="truncate">{email}</SheetDescription>
@@ -65,7 +65,9 @@ function SignedInSheet({ email, premium, current }: { email: string | undefined;
                <Link href="/account/billing" prefetch={false} onClick={close} className={ROW}>
                   Billing
                </Link>
-               {premium ? (
+               {/* Neither row while the membership is still loading (integrator review, point 9):
+                   a member must never briefly see the Premium offer. */}
+               {entitlement === "loading" ? null : entitlement === "premium" ? (
                   <Link href="/account/billing" prefetch={false} onClick={close} className={ROW}>
                      Premium membership
                   </Link>
@@ -111,7 +113,7 @@ function SignedOutSheet({ returnPath, current }: { returnPath: string; current?:
                Account
             </button>
          </SheetTrigger>
-         <SheetContent side="bottom" className="gap-0 pb-[env(safe-area-inset-bottom)] motion-reduce:animate-none">
+         <SheetContent side="bottom" className="max-h-[85dvh] gap-0 overflow-y-auto pb-[env(safe-area-inset-bottom)] motion-reduce:animate-none">
             <SheetHeader className="border-b px-6 py-4 pr-16">
                <SheetTitle className="text-body">Account</SheetTitle>
                <SheetDescription className="sr-only">Sign in, Premium, Help and theme</SheetDescription>
@@ -146,6 +148,15 @@ export function BottomTabBar() {
    const active = activeArea(pathname);
    const path = (pathname ?? "").split(/[?#]/, 1)[0];
    const accountCurrent = path.startsWith("/account");
+   /* The return path keeps the query where the destination is a list the filters live on (integrator review,
+      point 8), and the sign-in pages themselves never send one — signing in from /login must not return to it.
+      Read at click time from the window because useSearchParams would suspend the whole shell. */
+   // The path comes from the router (consistent server and client); the query survives because every
+   // allowed return path carries it (safeRedirectPath keeps it after validating the destination) — a
+   // filtered list keeps its filters. The sheet's content only exists once opened, after hydration, so
+   // reading the live query here never mismatches.
+   const search = typeof window === "undefined" ? "" : window.location.search;
+   const returnPath = path === "/login" || path === "/signup" ? "/" : path + search;
    const current = (area: string) => (active === area ? "page" : undefined);
    if (suppressed) return null;
    return (
@@ -169,11 +180,11 @@ export function BottomTabBar() {
                Progress
             </Link>
             {user ? (
-               <SignedInSheet email={user.email} premium={entitlement === "premium"} current={accountCurrent} />
+               <SignedInSheet email={user.email} entitlement={entitlement} current={accountCurrent} />
             ) : loading ? (
                <span aria-hidden="true" className={TAB} />
             ) : (
-               <SignedOutSheet returnPath={path} current={accountCurrent} />
+               <SignedOutSheet returnPath={returnPath} current={accountCurrent} />
             )}
          </nav>
       </>

@@ -95,6 +95,38 @@ describe("BottomTabBar", () => {
       expect(within(sheet).queryByRole("button", { name: "Log out" })).not.toBeInTheDocument();
    });
 
+   it("sends no return path from the sign-in pages themselves", () => {
+      for (const here of ["/login", "/signup"]) {
+         nav.pathname = here;
+         const { unmount } = render(<BottomTabBar />);
+         fireEvent.click(within(bar()).getByRole("button", { name: "Account" }));
+         const sheet = screen.getByRole("dialog", { name: "Account" });
+         expect(within(sheet).getByRole("link", { name: "Sign in" })).toHaveAttribute("href", `/login?redirect=${encodeURIComponent("/")}`);
+         unmount();
+      }
+   });
+
+   it("shows neither membership row while the membership is still loading", () => {
+      auth.user = { email: "learner@example.test" };
+      entitlement.value = "loading";
+      render(<BottomTabBar />);
+      fireEvent.click(within(bar()).getByRole("button", { name: "Account" }));
+      const sheet = screen.getByRole("dialog", { name: "Account" });
+      expect(within(sheet).queryByRole("link", { name: "Premium" })).not.toBeInTheDocument();
+      expect(within(sheet).queryByRole("link", { name: "Premium membership" })).not.toBeInTheDocument();
+      expect(within(sheet).getByRole("link", { name: "Help" })).toBeInTheDocument();
+   });
+
+   it("the sheet is capped at the window's height and scrolls", () => {
+      auth.user = { email: "learner@example.test" };
+      entitlement.value = "free";
+      render(<BottomTabBar />);
+      fireEvent.click(within(bar()).getByRole("button", { name: "Account" }));
+      const sheet = screen.getByRole("dialog", { name: "Account" });
+      expect(sheet.className).toContain("max-h-[85dvh]");
+      expect(sheet.className).toContain("overflow-y-auto");
+   });
+
    it("offers no Account control while the session is unknown", () => {
       auth.loading = true;
       render(<BottomTabBar />);

@@ -34,6 +34,20 @@ function sizeDrawing(container: HTMLElement | null, zoom: number) {
    svg.style.height = "auto";
 }
 
+/** The layout space the view may take, in unrotated layout units: the window minus the dialog's own chrome
+    (title row, zoom row, gaps, padding). Never the region's own box — the w-max dialog shrinks it to the
+    fitted drawing — and never a rotated bounding box, whose sides the sideways layout swaps. In the sideways
+    layout the element's layout width IS the window's height: the sides swap deliberately. */
+function layoutSpace(rotateMode: "none" | "real" | "sideways"): { width: number; height: number } {
+   if (rotateMode === "sideways") {
+      return { width: window.innerHeight - 24, height: window.innerWidth - 190 };
+   }
+   if (rotateMode === "real") {
+      return { width: window.innerWidth - 24, height: window.innerHeight - 190 };
+   }
+   return { width: window.innerWidth - 64, height: window.innerHeight - 210 };
+}
+
 function naturalSize(container: HTMLElement | null): { width: number; height: number } {
    const svg = container?.querySelector("svg");
    const [, , width, height] = (svg?.getAttribute("viewBox") ?? "").trim().split(/[\s,]+/).map(Number);
@@ -95,11 +109,12 @@ export function DiagramExpand({ controls, name, caption, captionId, draw, render
             if (cancelled || !diagram.current) return;
             showDiagram(diagram.current, svg, { natural: true, hidden: true });
             const measure = () => {
-               if (!diagram.current || !region.current) return;
+               if (!diagram.current) return;
                const natural = naturalSize(diagram.current);
-               const box = region.current.getBoundingClientRect();
-               // The region's own padding is the drawing's margin inside it.
-               const fitted = fitZoom(natural.width, natural.height, box.width - 34, box.height - 34);
+               // The space the view may take (integrator review, points 1 and 2): see layoutSpace. A change of
+               // the rotate mode re-runs this effect, so a late refusal or grant fits again.
+               const space = layoutSpace(phone.rotateMode);
+               const fitted = fitZoom(natural.width, natural.height, space.width, space.height);
                fit.current = fitted;
                zoomNow.current = fitted;
                setZoom(fitted);
@@ -111,24 +126,26 @@ export function DiagramExpand({ controls, name, caption, captionId, draw, render
       return () => {
          cancelled = true;
       };
-   }, [open, draw, expandedId]);
+   }, [open, draw, expandedId, phone.rotateMode]);
 
    useEffect(() => {
       if (!open) return;
       const onResize = () => {
          // A reshaped window re-fits only while the reader has not zoomed away from the fit.
          if (Math.abs(zoomNow.current - fit.current) > 0.005) return;
-         if (!diagram.current || !region.current) return;
+         if (!diagram.current) return;
          const natural = naturalSize(diagram.current);
-         const box = region.current.getBoundingClientRect();
-         const fitted = fitZoom(natural.width, natural.height, box.width - 34, box.height - 34);
+         const space = layoutSpace(phone.rotateMode);
+         const fitted = fitZoom(natural.width, natural.height, space.width, space.height);
+         // Rounding down can lose a percent per event — a change too small to see is not re-fitted.
+         if (Math.abs(fitted - fit.current) < 0.005) return;
          fit.current = fitted;
          zoomNow.current = fitted;
          setZoom(fitted);
       };
       window.addEventListener("resize", onResize);
       return () => window.removeEventListener("resize", onResize);
-   }, [open]);
+   }, [open, phone.rotateMode]);
 
    const sideways = phone.rotateMode === "sideways";
 
@@ -232,6 +249,7 @@ export function DiagramExpand({ controls, name, caption, captionId, draw, render
                   onTouchEnd={(event) => {
                      if (event.touches.length < 2) pinch.current = null;
                   }}
+                  style={{ touchAction: "pan-x pan-y" }}
                   className="min-h-0 min-w-0 flex-1 cursor-grab overflow-auto rounded-md border active:cursor-grabbing">
                   <div ref={diagram} role="img" aria-label={name} className="w-max p-4" />
                </div>

@@ -220,16 +220,16 @@ export function Mermaid({ chart, adaptive = false, figure }: MermaidProps) {
    // short line under the drawing names the choice. Both disappear when the drawing fits. The fade is a mask on the
    // scroll box itself, so it never intercepts the pan.
    const [pans, setPans] = useState(false);
-   const cueScroll = useRef<HTMLElement | null>(null);
    useEffect(() => {
       if (!adaptive) return;
       const scroll = containerRef.current?.closest<HTMLElement>('[data-slot="technical-scroll"]');
       if (!scroll) return;
-      cueScroll.current = scroll;
       const update = () => {
+         // One threshold for the fade and the line alike (integrator review, point 4): an overflow too small
+         // to reach for shows neither.
          const moreRight = scroll.scrollWidth - scroll.clientWidth - scroll.scrollLeft > 4;
          const moreLeft = scroll.scrollLeft > 4;
-         const either = moreRight || moreLeft || scroll.scrollWidth > scroll.clientWidth;
+         const either = scroll.scrollWidth - scroll.clientWidth > 4;
          setPans(either);
          const left = moreLeft ? "transparent, black 28px" : "black, black";
          const right = moreRight ? "black calc(100% - 28px), transparent" : "black, black";

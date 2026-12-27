@@ -46,6 +46,15 @@ test.describe("the fitted enlarge", () => {
       await page.keyboard.press("Escape");
    });
 
+   test("enlarging the window enlarges the fit while the reader has not zoomed", async ({ page }) => {
+      await page.goto(canonical(LESSON.id));
+      await openFirstEnlarge(page, 2);
+      const before = (await enlargedBox(page))!;
+      await page.setViewportSize({ width: 1680, height: 1050 });
+      await expect.poll(async () => (await enlargedBox(page))?.width ?? 0, { timeout: 5000 }).toBeGreaterThan(before.width + 20);
+      await page.keyboard.press("Escape");
+   });
+
    test("a drawing that fits opens at its drawn size", async ({ page }) => {
       await page.goto(canonical(LESSON.id));
       await openFirstEnlarge(page, 0);
@@ -112,6 +121,36 @@ test.describe("the phone enlarge", () => {
       const drawing = (await enlargedBox(page))!;
       expect(drawing.width).toBeLessThanOrEqual(box.width);
       expect(drawing.height).toBeLessThanOrEqual(box.height);
+      await page.keyboard.press("Escape");
+   });
+
+   test("the wide drawing fills the limiting side of the layout it opens in — the fit uses the layout size, not the rotated box", async ({ page }) => {
+      await page.goto(canonical(LESSON.id));
+      await openFirstEnlarge(page, 2);
+      // Measure in layout units inside the page: the region's layout width against the drawing's layout width.
+      // A fit against the unswapped window width would fill barely half of the sideways layout.
+      const ratio = await page.evaluate(() => {
+         // Layout units on both sides: the sideways quarter-turn must not swap the measurement.
+         const region = document.querySelector<HTMLElement>("[data-diagram-expand] [role='region']");
+         const svg = region?.querySelector("svg");
+         if (!region || !svg || !svg.style.width) return 0;
+         return parseFloat(svg.style.width) / (region.clientWidth - 32);
+      });
+      // The fit is floored to whole percents and the region carries padding, so the limiting side fills
+      // at least 90% — a wrong-side fit would sit near 45%.
+      expect(ratio).toBeGreaterThan(0.9);
+      await page.keyboard.press("Escape");
+   });
+
+   test("rotating the phone fits again against the new space while the reader has not zoomed", async ({ page }) => {
+      await page.goto(canonical(LESSON.id));
+      await openFirstEnlarge(page, 2);
+      const before = (await enlargedBox(page))!;
+      // The phone turns: the window's sides swap, a real change of the space the view may take.
+      await page.setViewportSize({ width: 844, height: 390 });
+      await expect.poll(async () => (await enlargedBox(page))?.width ?? 0, { timeout: 5000 }).not.toBeCloseTo(before.width, -1);
+      const after = (await enlargedBox(page))!;
+      expect(after.width).not.toBeCloseTo(before.width, -1);
       await page.keyboard.press("Escape");
    });
 
