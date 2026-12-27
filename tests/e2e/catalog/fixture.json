@@ -3822,7 +3822,147 @@
             }
         }
     }
-  
+  ,
+    {
+      "id": "problem.p4-lld-complete",
+      "type": "problem",
+      "slug": "p4-lld-complete",
+      "title": "Synthetic LLD acceptance fixture",
+      "summary": "A synthetic low-level design problem proving the frontend accepts the category, the new types and the new stages.",
+      "tags": [
+        "lld-acceptance"
+      ],
+      "difficulty": "medium",
+      "level": "intermediate",
+      "access": "free",
+      "home": "",
+      "category": "low_level_design",
+      "relations": {},
+      "spine": [
+        {
+          "position": "frame",
+          "kind": "interview_stage"
+        },
+        {
+          "position": "requirements",
+          "kind": "interview_stage"
+        },
+        {
+          "position": "object_model",
+          "kind": "interview_stage"
+        },
+        {
+          "position": "interfaces_and_contracts",
+          "kind": "interview_stage"
+        },
+        {
+          "position": "behavior_and_state",
+          "kind": "interview_stage"
+        },
+        {
+          "position": "verification",
+          "kind": "interview_stage"
+        },
+        {
+          "position": "depth_and_trade_offs",
+          "kind": "interview_stage"
+        },
+        {
+          "position": "follow_ups",
+          "kind": "interview_stage"
+        },
+        {
+          "position": "reference_solution",
+          "kind": "review_surface"
+        },
+        {
+          "position": "self_review",
+          "kind": "review_surface"
+        }
+      ],
+      "sections": [
+        {
+          "id": "lld-prompt",
+          "type": "prompt",
+          "title": "Prompt",
+          "access": "free",
+          "text": "Synthetic LLD prompt marker. Design a synthetic library circulation system.",
+          "spine_position": "frame"
+        },
+        {
+          "id": "lld-fr",
+          "type": "functional_requirements",
+          "title": "Functional requirements",
+          "access": "free",
+          "text": "Synthetic functional_requirements marker for the low-level design acceptance fixture.",
+          "spine_position": "requirements"
+        },
+        {
+          "id": "lld-om",
+          "type": "object_model",
+          "title": "Object model",
+          "access": "free",
+          "text": "Synthetic object_model marker for the low-level design acceptance fixture.",
+          "spine_position": "object_model"
+        },
+        {
+          "id": "lld-ic",
+          "type": "interface_contracts",
+          "title": "Interfaces and contracts",
+          "access": "free",
+          "text": "Synthetic interface_contracts marker for the low-level design acceptance fixture.",
+          "spine_position": "interfaces_and_contracts"
+        },
+        {
+          "id": "lld-bs",
+          "type": "behavior_and_state",
+          "title": "Behavior and state",
+          "access": "free",
+          "text": "Synthetic behavior_and_state marker for the low-level design acceptance fixture.",
+          "spine_position": "behavior_and_state"
+        },
+        {
+          "id": "lld-vf",
+          "type": "verification",
+          "title": "Verification",
+          "access": "free",
+          "text": "Synthetic verification marker for the low-level design acceptance fixture.",
+          "spine_position": "verification"
+        },
+        {
+          "id": "lld-dd",
+          "type": "deep_dive",
+          "title": "Deep dive",
+          "access": "free",
+          "text": "Synthetic deep_dive marker for the low-level design acceptance fixture.",
+          "spine_position": "depth_and_trade_offs"
+        },
+        {
+          "id": "lld-fu",
+          "type": "follow_ups",
+          "title": "Follow-up",
+          "access": "free",
+          "text": "Synthetic follow_ups marker for the low-level design acceptance fixture.",
+          "spine_position": "follow_ups"
+        },
+        {
+          "id": "lld-rd",
+          "type": "reference_design",
+          "title": "Reference design",
+          "access": "free",
+          "text": "Synthetic reference_design marker for the low-level design acceptance fixture.",
+          "spine_position": "reference_solution"
+        },
+        {
+          "id": "lld-le",
+          "type": "level_expectations",
+          "title": "Level expectations",
+          "access": "free",
+          "text": "Synthetic level_expectations marker for the low-level design acceptance fixture.",
+          "spine_position": "self_review"
+        }
+      ]
+    }
   ],
   "tracks": [
     {

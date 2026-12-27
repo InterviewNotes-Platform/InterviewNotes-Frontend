@@ -138,6 +138,7 @@ const CATEGORIES = [
    "quick_reference",
    "system_design",
    "ml_system_design",
+   "low_level_design",
 ];
 
 function isString(value: unknown): value is string {

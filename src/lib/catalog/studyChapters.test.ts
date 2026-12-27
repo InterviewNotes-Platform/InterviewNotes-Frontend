@@ -72,6 +72,22 @@ describe("composeStudyChapters", () => {
       ).toEqual(["study-requirements", "study-problem"]);
    });
 
+   it("composes the four Low-Level Design positions as single-group chapters in spine order (amendment §2.1)", () => {
+      const result = composeStudyChapters({
+         spine: spineOf("frame", "object_model", "interfaces_and_contracts", "behavior_and_state", "verification"),
+         sections: [
+            section("prompt", "prompt", "frame"),
+            section("om", "object_model", "object_model"),
+            section("ic", "interface_contracts", "interfaces_and_contracts"),
+            section("bs", "behavior_and_state", "behavior_and_state"),
+            section("vf", "verification", "verification"),
+         ],
+      });
+      expect(result.map(({ id }) => id)).toEqual(["study-problem", "study-object-model", "study-interfaces-contracts", "study-behavior-state", "study-verification"]);
+      // No position is dropped: every LLD stage with a released section composes a chapter.
+      expect(result).toHaveLength(5);
+   });
+
    it("groups high-level before low-level material inside design while keeping authored order inside a type", () => {
       const result = composeStudyChapters({
          spine: spineOf("design"),

@@ -5,7 +5,18 @@
  */
 
 export type Seniority = "junior" | "mid" | "senior" | "staff" | "principal";
-export type Position = "frame" | "requirements" | "design" | "ml_reasoning" | "evaluate_and_scale" | "depth_and_trade_offs" | "follow_ups";
+export type Position =
+   | "frame"
+   | "requirements"
+   | "design"
+   | "ml_reasoning"
+   | "evaluate_and_scale"
+   | "depth_and_trade_offs"
+   | "follow_ups"
+   | "object_model"
+   | "interfaces_and_contracts"
+   | "behavior_and_state"
+   | "verification";
 export type StageStatus = "not_started" | "in_progress" | "done" | "skipped";
 export type AttemptStatus = "active" | "submitted" | "evaluating" | "evaluated" | "evaluation_failed" | "ended_by_reveal" | "abandoned";
 export type Mark = "met" | "partly" | "not_yet";
@@ -215,7 +226,7 @@ export interface EvaluationHistoryItemOut {
 export interface AttemptOut {
    id: string;
    content_id: string;
-   category: "system_design" | "ml_system_design";
+   category: "system_design" | "ml_system_design" | "low_level_design";
    mode: "self" | "ai";
    target_seniority: Seniority;
    status: AttemptStatus;
@@ -707,7 +718,7 @@ export interface ExportTrailerData {
 export interface ExportAttemptData {
    id: string;
    content_id: string;
-   category: "system_design" | "ml_system_design";
+   category: "system_design" | "ml_system_design" | "low_level_design";
    mode: "self" | "ai";
    target_seniority: Seniority;
    status: AttemptStatus;

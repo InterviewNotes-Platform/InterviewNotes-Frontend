@@ -30,7 +30,21 @@ export interface StudyChapter {
    groups: StudyGroup[];
 }
 
-export const CANONICAL_POSITIONS = ["frame", "requirements", "design", "ml_reasoning", "evaluate_and_scale", "depth_and_trade_offs", "follow_ups", "reference_solution", "self_review"] as const;
+export const CANONICAL_POSITIONS = [
+   "frame",
+   "requirements",
+   "design",
+   "ml_reasoning",
+   "evaluate_and_scale",
+   "depth_and_trade_offs",
+   "follow_ups",
+   "reference_solution",
+   "self_review",
+   "object_model",
+   "interfaces_and_contracts",
+   "behavior_and_state",
+   "verification",
+] as const;
 
 /* Legacy fallback only, when an older backend sends no spine at all. With a spine, the spine and section positions win. */
 const TYPE_POSITION = new Map<string, string>([
@@ -62,6 +76,10 @@ const TYPE_POSITION = new Map<string, string>([
    ["level_expectations", "self_review"],
    ["rubric_dimension", "self_review"],
    ["common_mistakes", "self_review"],
+   ["object_model", "object_model"],
+   ["interface_contracts", "interfaces_and_contracts"],
+   ["behavior_and_state", "behavior_and_state"],
+   ["verification", "verification"],
 ]);
 
 function group(key: string, title: string | null, sections: readonly CatalogSection[], presentation: StudyPresentation = "sections", extra: Partial<StudyGroup> = {}): StudyGroup | null {
@@ -246,6 +264,14 @@ function chaptersFor(entry: CatalogSpineEntry, sections: readonly CatalogSection
          return designChapters(entry, sections);
       case "ml_reasoning":
          return singleChapter(entry, sections, "study-ml-reasoning", "ML reasoning");
+      case "object_model":
+         return singleChapter(entry, sections, "study-object-model", "Object model");
+      case "interfaces_and_contracts":
+         return singleChapter(entry, sections, "study-interfaces-contracts", "Interfaces and contracts");
+      case "behavior_and_state":
+         return singleChapter(entry, sections, "study-behavior-state", "Behavior and state");
+      case "verification":
+         return singleChapter(entry, sections, "study-verification", "Verification");
       case "evaluate_and_scale":
          return singleChapter(entry, sections, "study-evaluation-scale", "Evaluation and scale");
       case "depth_and_trade_offs":

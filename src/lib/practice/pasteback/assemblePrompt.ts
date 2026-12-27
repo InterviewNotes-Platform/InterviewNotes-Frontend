@@ -23,9 +23,10 @@ export const PROMPT_CLOSE_SENTINEL = "[/INTERVIEWNOTES_SYSTEM_DESIGN_PROMPT_V1]"
 export const PROMPT_CAP_UNITS = 64_000;
 
 /** The canonical 1-based stage list per category (contract §3.5). */
-const CANONICAL_STAGES: Readonly<Record<"system_design" | "ml_system_design", readonly Position[]>> = {
+const CANONICAL_STAGES: Readonly<Record<"system_design" | "ml_system_design" | "low_level_design", readonly Position[]>> = {
    system_design: ["frame", "requirements", "design", "evaluate_and_scale", "depth_and_trade_offs", "follow_ups"],
    ml_system_design: ["frame", "requirements", "design", "ml_reasoning", "evaluate_and_scale", "depth_and_trade_offs", "follow_ups"],
+   low_level_design: ["frame", "requirements", "object_model", "interfaces_and_contracts", "behavior_and_state", "verification", "depth_and_trade_offs", "follow_ups"],
 };
 
 export interface FreeLessonRef {
@@ -71,7 +72,7 @@ export interface AssembleDiagramBoundary {
 
 export interface AssembleInput {
    problemTitle: string;
-   category: "system_design" | "ml_system_design";
+   category: "system_design" | "ml_system_design" | "low_level_design";
    targetSeniority: Seniority;
    /** The learner-visible prompt/givens text in authored order, already flattened to plain text blocks. */
    promptText: readonly string[];
@@ -126,7 +127,7 @@ Rules for the JSON object:
 - In "next_steps", you may include at most one free Lesson code from the list below as a separate whitespace-delimited token when directly useful. Use the code exactly; do not invent a code or include a URL.
 - Do not use markdown, HTML, links, images, numeric scores or additional keys. The exact stage tag and free Lesson code forms above are data tokens, not links or markdown.`;
 
-function stageNumberList(category: "system_design" | "ml_system_design"): string {
+function stageNumberList(category: "system_design" | "ml_system_design" | "low_level_design"): string {
    return CANONICAL_STAGES[category].map((position, index) => `${index + 1} ${position}`).join("\n");
 }
 

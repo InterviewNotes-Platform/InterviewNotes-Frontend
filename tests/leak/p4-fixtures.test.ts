@@ -11,6 +11,10 @@ const POSITION_KIND: Record<string, "interview_stage" | "review_surface"> = {
    evaluate_and_scale: "interview_stage",
    depth_and_trade_offs: "interview_stage",
    follow_ups: "interview_stage",
+   object_model: "interview_stage",
+   interfaces_and_contracts: "interview_stage",
+   behavior_and_state: "interview_stage",
+   verification: "interview_stage",
    reference_solution: "review_surface",
    self_review: "review_surface",
 };
@@ -18,6 +22,7 @@ const POSITION_KIND: Record<string, "interview_stage" | "review_surface"> = {
 const SPINES: Record<string, string[]> = {
    system_design: ["frame", "requirements", "design", "evaluate_and_scale", "depth_and_trade_offs", "follow_ups", "reference_solution", "self_review"],
    ml_system_design: ["frame", "requirements", "design", "ml_reasoning", "evaluate_and_scale", "depth_and_trade_offs", "follow_ups", "reference_solution", "self_review"],
+   low_level_design: ["frame", "requirements", "object_model", "interfaces_and_contracts", "behavior_and_state", "verification", "depth_and_trade_offs", "follow_ups", "reference_solution", "self_review"],
 };
 
 const ML_ONLY = ["ml_objective", "data", "features", "labels", "model", "training", "inference"];
@@ -51,6 +56,10 @@ const TYPE_POSITION: Record<string, string> = {
    level_expectations: "self_review",
    rubric_dimension: "self_review",
    common_mistakes: "self_review",
+   object_model: "object_model",
+   interface_contracts: "interfaces_and_contracts",
+   behavior_and_state: "behavior_and_state",
+   verification: "verification",
 };
 
 /* The reading-depth amendment's reference types (X-3/R-03, owner decision 25 Dec) are category-independent. Positions
@@ -120,7 +129,8 @@ interface Item {
 }
 const items: Item[] = fixture.items as unknown as Item[];
 const p4 = items.filter((item) => item.id.startsWith("problem.p4-"));
-const allowedIn = (category: string) => Object.keys(TYPE_POSITION).filter((type) => category === "ml_system_design" || !ML_ONLY.includes(type));
+const allowedIn = (category: string) =>
+   Object.keys(TYPE_POSITION).filter((type) => (SPINES[category] ?? []).includes(TYPE_POSITION[type]) && (category === "ml_system_design" || !ML_ONLY.includes(type)));
 
 describe("P4 fixtures are present and complete", () => {
    it("carry a spine and use the p4- prefix, and no other Problem carries a P4 field", () => {
