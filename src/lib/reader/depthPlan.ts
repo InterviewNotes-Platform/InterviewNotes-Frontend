@@ -1,7 +1,7 @@
 import { problemSectionHeading } from "@/lib/catalog/problem";
 import type { StudyChapter, StudyGroup } from "@/lib/catalog/studyChapters";
 import type { CatalogSection } from "@/lib/catalog/types";
-import { depthOfSection, minutesFor, visibleAt, wordCount, type DepthChoice } from "./depth";
+import { depthOfSection, minutesFor, wordCount, type DepthChoice } from "./depth";
 
 /*
  * The depth plan of one Problem (RD-1 §1–3): every hideable part in render order, its band, its words and the
@@ -16,17 +16,46 @@ export interface DepthPart {
    depth: DepthChoice;
    words: number;
    chapterId: string;
+   /** A hint sequence: hidden like everything at its band, but never named or counted in a dashed row (RD-1 §2-3). */
+   hint: boolean;
 }
 
 export interface DepthPlanChapter {
    id: string;
    title: string;
    index: number;
+   /** The shallowest band of the chapter's parts: the depth at which anything of the chapter first shows. A chapter
+       with no hideable parts bands essentials, so it always shows. */
+   band: DepthChoice;
+}
+
+/**
+ * One dashed row (RD-1 §3, integrator 8126617936), server-rendered in place: a run of consecutive same-band hidden
+ * parts inside a visible chapter, or a run of consecutive chapters whose every part hides at one band. Rows are
+ * static because hiding never reorders; the stylesheet alone decides which rows a depth shows, so the first paint
+ * already carries them and nothing moves at mount. Hints never form, join or count in a row.
+ */
+export interface DepthRow {
+   id: string;
+   band: "depth" | "reference";
+   scope: "chapter" | "parts";
+   /** The chapter or part titles the row names, joined with a middle dot at render. */
+   titles: string[];
+   count: number;
+   words: number;
+   /** scope "chapter": render the row before this chapter. */
+   beforeChapterId?: string;
+   /** scope "parts": inside this chapter, before this part. */
+   chapterId?: string;
+   beforePartId?: string;
+   /** The first element the Show button reveals — focus moves there so it is never lost with the row. */
+   revealId: string;
 }
 
 export interface DepthPlan {
    chapters: DepthPlanChapter[];
    parts: DepthPart[];
+   rows: DepthRow[];
    /** Cumulative minutes at 200 words a minute: Essentials, Essentials + Depth, everything. */
    minutes: Record<DepthChoice, number>;
    /** The addition each deeper band carries, for the control's "+N" labels. */
@@ -42,6 +71,7 @@ function sectionPart(section: CatalogSection, chapterId: string): DepthPart {
       depth: depthOfSection(section),
       words: section.body.format === "markdown@1" ? wordCount(section.body.text) : 0,
       chapterId,
+      hint: false,
    };
 }
 
@@ -58,6 +88,7 @@ function hintPart(hints: readonly CatalogSection[], where: string, chapterId: st
       }, "essentials"),
       words: hints.reduce((total, hint) => total + (hint.body.format === "markdown@1" ? wordCount(hint.body.text) : 0), 0),
       chapterId,
+      hint: true,
    };
 }
 
@@ -85,14 +116,90 @@ function groupParts(group: StudyGroup, chapter: StudyChapter): DepthPart[] {
    return parts;
 }
 
-/** The plan of the composed chapters, in exactly the reader's render order. */
-export function buildDepthPlan(chapters: readonly StudyChapter[]): DepthPlan {
+const RANK: Record<DepthChoice, number> = { essentials: 1, depth: 2, reference: 3 };
+
+/** The rows of one chapter and of the chapter sequence, by the rules RD-1 §3 and the integrator's correction pin down. */
+export function buildRows(planChapters: readonly DepthPlanChapter[], parts: readonly DepthPart[]): DepthRow[] {
+   const rows: DepthRow[] = [];
+   // Inside each chapter: maximal runs of consecutive same-band hideable parts, hints transparent and never counted.
+   for (const chapter of planChapters) {
+      const own = parts.filter((part) => part.chapterId === chapter.id);
+      let run: DepthPart[] = [];
+      const flush = () => {
+         if (run.length === 0) return;
+         const band = run[0].depth as "depth" | "reference";
+         rows.push({
+            id: `row-parts-${run[0].id}`,
+            band,
+            scope: "parts",
+            titles: run.map((part) => part.title),
+            count: run.length,
+            words: run.reduce((total, part) => total + part.words, 0),
+            chapterId: chapter.id,
+            beforePartId: run[0].id,
+            revealId: run[0].id,
+         });
+         run = [];
+      };
+      for (const part of own) {
+         if (part.hint) continue; // transparent: a hint neither joins nor breaks a run
+         if (part.depth === "essentials") {
+            flush();
+            continue;
+         }
+         if (run.length > 0 && run[0].depth !== part.depth) flush();
+         run.push(part);
+      }
+      flush();
+   }
+   // Across chapters: maximal runs of consecutive chapters that band to the same hidden depth as a whole.
+   let run: DepthPlanChapter[] = [];
+   const flushChapters = () => {
+      if (run.length === 0) return;
+      const band = run[0].band as "depth" | "reference";
+      const ids = new Set(run.map((chapter) => chapter.id));
+      rows.push({
+         id: `row-chapters-${run[0].id}`,
+         band,
+         scope: "chapter",
+         titles: run.map((chapter) => chapter.title),
+         count: run.length,
+         words: parts.filter((part) => ids.has(part.chapterId)).reduce((total, part) => total + part.words, 0),
+         beforeChapterId: run[0].id,
+         revealId: run[0].id,
+      });
+      run = [];
+   };
+   for (const chapter of planChapters) {
+      if (chapter.band === "essentials") {
+         flushChapters();
+         continue;
+      }
+      if (run.length > 0 && run[0].band !== chapter.band) flushChapters();
+      run.push(chapter);
+   }
+   flushChapters();
+   return rows;
+}
+
+/** The plan of the composed chapters, in exactly the reader's render order. `lockedPositions` are the spine
+    positions carrying X-3 locked-part entries: those chapters keep their disclosure visible and never collapse. */
+export function buildDepthPlan(chapters: readonly StudyChapter[], lockedPositions?: ReadonlySet<string>): DepthPlan {
    const parts: DepthPart[] = [];
    const planChapters: DepthPlanChapter[] = [];
+   const withheldIds = new Set<string>();
    chapters.forEach((chapter, index) => {
-      planChapters.push({ id: chapter.id, title: chapter.title, index: index + 1 });
+      planChapters.push({ id: chapter.id, title: chapter.title, index: index + 1, band: "essentials" });
+      if (chapter.withheld || lockedPositions?.has(chapter.position)) withheldIds.add(chapter.id);
       for (const group of chapter.groups) parts.push(...groupParts(group, chapter));
    });
+   for (const planChapter of planChapters) {
+      const own = parts.filter((part) => part.chapterId === planChapter.id);
+      // A chapter with withheld material keeps its locked-parts disclosure or note visible (RD-1 §3: locked parts
+      // stay as they are), so it never collapses as a whole; its released parts still hide inside it.
+      if (own.length > 0 && !withheldIds.has(planChapter.id)) planChapter.band = own.reduce<DepthChoice>((shallowest, part) => (RANK[part.depth] < RANK[shallowest] ? part.depth : shallowest), "reference");
+   }
+   const rows = buildRows(planChapters, parts);
    const totals: Record<DepthChoice, number> = { essentials: 0, depth: 0, reference: 0 };
    for (const part of parts) totals[part.depth] += part.words;
    const minutes = {
@@ -105,12 +212,6 @@ export function buildDepthPlan(chapters: readonly StudyChapter[]): DepthPlan {
       depth: Math.max(0, minutes.depth - minutes.essentials),
       reference: Math.max(0, minutes.reference - minutes.depth),
    };
-   return { chapters: planChapters, parts, minutes, additions };
+   return { chapters: planChapters, parts, rows, minutes, additions };
 }
 
-/** What a chapter needs to show anything at all: the shallowest depth of its parts, null when every part shows everywhere. */
-export function chapterNeeds(plan: DepthPlan, chapterId: string, choice: DepthChoice): DepthChoice | null {
-   const parts = plan.parts.filter((part) => part.chapterId === chapterId);
-   if (parts.length === 0 || parts.some((part) => visibleAt(part.depth, choice))) return null;
-   return parts.reduce<DepthChoice>((shallowest, part) => (part.depth < shallowest ? part.depth : shallowest), "reference");
-}

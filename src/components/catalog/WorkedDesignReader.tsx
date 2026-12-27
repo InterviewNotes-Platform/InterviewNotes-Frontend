@@ -41,6 +41,8 @@ import { catalogHref, firstPartyPath } from "@/lib/catalog/routes";
 import { inlineMathSource, protectInlineMath } from "@/lib/perf/markdownTree";
 import { InlineMath } from "@/components/mdx/InlineMath";
 import { CANONICAL_POSITIONS, composeStudyChapters, problemSummary, type StudyChapter, type StudyGroup } from "@/lib/catalog/studyChapters";
+import { buildDepthPlan, type DepthRow } from "@/lib/reader/depthPlan";
+import { DEPTH_LABELS } from "@/lib/reader/depth";
 import { depthOfSection } from "@/lib/reader/depth";
 import type { CatalogItem, CatalogLockedParts, CatalogSection } from "@/lib/catalog/types";
 import { practiceEnabled } from "@/lib/practice-flag";
@@ -284,7 +286,36 @@ function SectionHeading({ text, level }: { text: string | null; level: 3 | 4 }) 
    );
 }
 
-function OpenGroup({ chapter, group, stayOnDeployment, released, spaced = true, interactionView = null }: { chapter: StudyChapter; group: StudyGroup; stayOnDeployment: boolean; released: readonly CatalogSection[]; spaced?: boolean; interactionView?: ArchitectureInteractionView | null }) {
+/** The band tag a row carries (RD-1 §3): neutral grey, never gold — gold is Premium's. */
+const ROW_TAG: Record<DepthRow["band"], string> = { depth: "+ Depth", reference: "+ Ref" };
+
+/**
+ * One dashed row for a run of hidden parts or chapters (RD-1 §3, integrator 8126617936): server-rendered exactly
+ * where the run stands, static because hiding never reorders. The stylesheet alone decides whether the row shows
+ * at the current depth, so the first paint is exact and nothing moves at mount; the Show button is inert without
+ * the controller, which is exactly the no-JavaScript case where nothing hides and no row is needed.
+ */
+function DepthRowView({ row }: { row: DepthRow }) {
+   return (
+      <div data-depth-row={row.band} className="mt-8 rounded-md border border-dashed border-border px-4 py-3 text-supporting text-muted-foreground">
+         <span className="mr-2 inline-block whitespace-nowrap rounded-sm border border-border px-1.5 py-0.5 text-xs font-semibold text-muted-foreground">{ROW_TAG[row.band]}</span>
+         {row.titles.join(" · ")}
+         <span className="ml-2">
+            {row.count} {row.scope === "chapter" ? (row.count === 1 ? "chapter" : "chapters") : row.count === 1 ? "part" : "parts"} hidden, about {row.words} words
+         </span>
+         <button
+            type="button"
+            data-depth-show={row.band}
+            data-depth-reveal={row.revealId}
+            className="ml-3 inline-flex min-h-11 cursor-pointer items-center rounded-md px-2 font-medium text-foreground underline underline-offset-4 md:min-h-9"
+         >
+            Show {DEPTH_LABELS[row.band]}
+         </button>
+      </div>
+   );
+}
+
+function OpenGroup({ chapter, group, stayOnDeployment, released, spaced = true, interactionView = null, rowsBefore }: { chapter: StudyChapter; group: StudyGroup; stayOnDeployment: boolean; released: readonly CatalogSection[]; spaced?: boolean; interactionView?: ArchitectureInteractionView | null; rowsBefore?: ReadonlyMap<string, DepthRow> }) {
    return (
       <div className={spaced ? "mt-8 first:mt-0" : undefined}>
          {group.title ? <h3 className="m-0 mb-4 text-subsection text-balance">{group.title}</h3> : null}
@@ -295,7 +326,9 @@ function OpenGroup({ chapter, group, stayOnDeployment, released, spaced = true, 
             const enhances = Boolean(interactionView?.capabilities.static_diagram && interactionView.scene && section.type === "high_level_design");
             const enhancedSection = enhances && section.body.format === "markdown@1" ? { ...section, body: { ...section.body, text: withoutFirstMermaid(section.body.text) } } : section;
                         return (
-               <div key={section.id} id={section.id} className="mt-8 scroll-mt-48 first:mt-0" data-depth={depthOfSection(section)} data-depth-part={section.id}>
+               <div key={section.id}>
+                  {rowsBefore?.has(section.id) ? <DepthRowView row={rowsBefore.get(section.id)!} /> : null}
+                  <div id={section.id} className="mt-8 scroll-mt-48 first:mt-0" data-depth={depthOfSection(section)} data-depth-part={section.id}>
                   <SectionHeading text={text} level={level} />
                   <SectionNote section={section} released={released} />
                   <UnitHints group={group} section={section} stayOnDeployment={stayOnDeployment} />
@@ -307,6 +340,7 @@ function OpenGroup({ chapter, group, stayOnDeployment, released, spaced = true, 
                      // without a valid payload nothing changes at all.
                      <FlowDiagramServer view={interactionView!} />
                   ) : null}
+                  </div>
                </div>
             );
          })}
@@ -314,7 +348,7 @@ function OpenGroup({ chapter, group, stayOnDeployment, released, spaced = true, 
    );
 }
 
-function DisclosureGroup({ group, stayOnDeployment, released }: { group: StudyGroup; stayOnDeployment: boolean; released: readonly CatalogSection[] }) {
+function DisclosureGroup({ group, stayOnDeployment, released, rowsBefore }: { group: StudyGroup; stayOnDeployment: boolean; released: readonly CatalogSection[]; rowsBefore?: ReadonlyMap<string, DepthRow> }) {
    const renderDisclosure = (section: CatalogSection, nested = false) => {
       const branches = nested ? undefined : group.branches?.get(section.id);
       return (
@@ -335,7 +369,12 @@ function DisclosureGroup({ group, stayOnDeployment, released }: { group: StudyGr
    return (
       <div className="mt-8 divide-y divide-border border-y border-border first:mt-0">
          {group.title ? <p className={cn(EYEBROW, "py-4")}>{group.title}</p> : null}
-         {group.sections.map((section) => renderDisclosure(section))}
+         {group.sections.map((section) => (
+            <div key={section.id}>
+               {rowsBefore?.has(section.id) ? <DepthRowView row={rowsBefore.get(section.id)!} /> : null}
+               {renderDisclosure(section)}
+            </div>
+         ))}
       </div>
    );
 }
@@ -354,7 +393,7 @@ const SNAPSHOT_CHAPTERS: Readonly<Record<string, readonly string[]>> = {
    trade_offs: ["study-trade-offs", "study-depth"],
 };
 
-function Chapter({ chapter, index, stayOnDeployment, released, interactionView = null, lockedParts = [] }: { chapter: StudyChapter; index: number; stayOnDeployment: boolean; released: readonly CatalogSection[]; interactionView?: ArchitectureInteractionView | null; lockedParts?: readonly CatalogLockedParts[] }) {
+function Chapter({ chapter, index, stayOnDeployment, released, interactionView = null, lockedParts = [], band = "essentials", rowsBefore }: { chapter: StudyChapter; index: number; stayOnDeployment: boolean; released: readonly CatalogSection[]; interactionView?: ArchitectureInteractionView | null; lockedParts?: readonly CatalogLockedParts[]; band?: "essentials" | "depth" | "reference"; rowsBefore?: ReadonlyMap<string, DepthRow> }) {
    const snapshots =
       interactionView?.capabilities.static_diagram && interactionView.scene && interactionView.section_focus
          ? Object.entries(interactionView.section_focus).filter(([key]) => SNAPSHOT_CHAPTERS[key]?.includes(chapter.id))
@@ -364,7 +403,7 @@ function Chapter({ chapter, index, stayOnDeployment, released, interactionView =
    const nonFunctional = chapter.groups.find((group) => group.key === "non-functional" && group.presentation === "sections" && group.sections.length > 0);
    const requirementsPair = functional && nonFunctional ? ([functional, nonFunctional] as const) : null;
    return (
-      <section id={chapter.id} aria-labelledby={heading} className="mt-16 scroll-mt-48 first:mt-0">
+      <section id={chapter.id} aria-labelledby={heading} className="mt-16 scroll-mt-48 first:mt-0" {...(band !== "essentials" ? { "data-depth": band } : {})}>
          <p className={EYEBROW}>Section {index}</p>
          <h2 id={heading} className="m-0 mt-2 text-section text-balance">
             {chapter.title}
@@ -384,9 +423,9 @@ function Chapter({ chapter, index, stayOnDeployment, released, interactionView =
                   // FE-3R §3 item 3: functional and non-functional sit side by side from 1180 px, stacked below it.
                   return [
                      <div key="requirements-columns" className="mt-8 first:mt-0 min-[1180px]:grid min-[1180px]:grid-cols-2 min-[1180px]:gap-x-10">
-                        <OpenGroup chapter={chapter} group={requirementsPair[0]} stayOnDeployment={stayOnDeployment} released={released} spaced={false} interactionView={interactionView} />
+                        <OpenGroup chapter={chapter} group={requirementsPair[0]} stayOnDeployment={stayOnDeployment} released={released} spaced={false} interactionView={interactionView} rowsBefore={rowsBefore} />
                         <div className="mt-8 min-[1180px]:mt-0">
-                           <OpenGroup chapter={chapter} group={requirementsPair[1]} stayOnDeployment={stayOnDeployment} released={released} spaced={false} interactionView={interactionView} />
+                           <OpenGroup chapter={chapter} group={requirementsPair[1]} stayOnDeployment={stayOnDeployment} released={released} spaced={false} interactionView={interactionView} rowsBefore={rowsBefore} />
                         </div>
                      </div>,
                   ];
@@ -403,9 +442,9 @@ function Chapter({ chapter, index, stayOnDeployment, released, interactionView =
                         stayOnDeployment={stayOnDeployment}
                      />
                   ) : group.presentation === "disclosures" ? (
-                     <DisclosureGroup key={group.key} group={group} stayOnDeployment={stayOnDeployment} released={released} />
+                     <DisclosureGroup key={group.key} group={group} stayOnDeployment={stayOnDeployment} released={released} rowsBefore={rowsBefore} />
                   ) : (
-                     <OpenGroup key={group.key} chapter={chapter} group={group} stayOnDeployment={stayOnDeployment} released={released} interactionView={interactionView} />
+                     <OpenGroup key={group.key} chapter={chapter} group={group} stayOnDeployment={stayOnDeployment} released={released} interactionView={interactionView} rowsBefore={rowsBefore} />
                   ),
                ];
             })}
@@ -461,6 +500,11 @@ function RelatedRead({ children }: { children: ReactNode }) {
  */
 export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { item: CatalogItem; navigation: ItemNavigationCore | null; stayOnDeployment: boolean }) {
    const chapters = composeStudyChapters(item);
+   // The depth plan rows render in place (RD-1 §3): the same derivation the bar's control reads, deterministic
+   // from the same chapters, so the server HTML carries every row and the first paint never moves.
+   const depthPlan = buildDepthPlan(chapters, new Set((item.locked_parts ?? []).map((entry) => entry.spine_position).filter((position): position is string => position !== null)));
+   const rowsBeforePart = new Map(depthPlan.rows.filter((row) => row.scope === "parts" && row.beforePartId).map((row) => [row.beforePartId!, row]));
+   const rowsBeforeChapter = new Map(depthPlan.rows.filter((row) => row.scope === "chapter" && row.beforeChapterId).map((row) => [row.beforeChapterId!, row]));
    const summarySection = problemSummary(item.sections);
    const related = navigation ? problemRelations(navigation.relations, item.id) : null;
    // X-3 locked-part disclosure (R-04): entries sit at the chapter of their spine position; an entry whose position
@@ -528,8 +572,12 @@ export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { ite
                   // One disclosure renders once, at the first chapter of its position: design composes a high-level and
                   // a low-level chapter sharing one spine position, and the entry must not duplicate across them.
                   const firstOfPosition = chapters.find((candidate) => candidate.position === chapter.position) === chapter;
+                  const planChapter = depthPlan.chapters.find((candidate) => candidate.id === chapter.id);
                   return (
-                     <Chapter key={chapter.id} chapter={chapter} index={index + 1} stayOnDeployment={stayOnDeployment} released={item.sections} interactionView={view} lockedParts={firstOfPosition ? lockedParts.filter((entry) => entry.spine_position === chapter.position) : []} />
+                     <div key={chapter.id}>
+                        {rowsBeforeChapter.has(chapter.id) ? <DepthRowView row={rowsBeforeChapter.get(chapter.id)!} /> : null}
+                        <Chapter chapter={chapter} index={index + 1} stayOnDeployment={stayOnDeployment} released={item.sections} interactionView={view} lockedParts={firstOfPosition ? lockedParts.filter((entry) => entry.spine_position === chapter.position) : []} band={planChapter?.band ?? "essentials"} rowsBefore={rowsBeforePart} />
+                     </div>
                   );
                })}
             </div>

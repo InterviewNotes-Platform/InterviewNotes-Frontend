@@ -3,18 +3,30 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { DepthPlan } from "@/lib/reader/depthPlan";
 import { DepthControl } from "./DepthControl";
 
-// The controller's page-side DOM work (RD-1 §3): rows for hidden runs, until-found hiding, the announcement,
-// the stored preference and the visit-only reveal. The page structure the annotations produce is rebuilt here
-// exactly as the reader writes it.
+// The controller's page-side work (RD-1 §3, integrator 8126617936): the rows are static server HTML, so the test
+// page carries them exactly as the reader renders them; the controller owns the until-found hiding, the marks,
+// the choices, the hash reveals and the focus.
 const PLAN: DepthPlan = {
    chapters: [
-      { id: "study-a", title: "The problem", index: 1 },
-      { id: "study-b", title: "The design", index: 2 },
+      { id: "study-a", title: "The problem", index: 1, band: "essentials" },
+      { id: "study-b", title: "The design", index: 2, band: "depth" },
    ],
    parts: [
-      { id: "s-prompt", title: "The problem statement", depth: "essentials", words: 100, chapterId: "study-a" },
-      { id: "s-deep", title: "The deep dive", depth: "depth", words: 200, chapterId: "study-b" },
-      { id: "s-hints", title: "Hints for the design (2)", depth: "reference", words: 50, chapterId: "study-b" },
+      { id: "s-prompt", title: "The problem statement", depth: "essentials", words: 100, chapterId: "study-a", hint: false },
+      { id: "s-deep", title: "The deep dive", depth: "depth", words: 200, chapterId: "study-b", hint: false },
+      { id: "s-hints", title: "Hints for the design (2)", depth: "reference", words: 50, chapterId: "study-b", hint: true },
+   ],
+   rows: [
+      {
+         id: "row-chapters-study-b",
+         band: "depth",
+         scope: "chapter",
+         titles: ["The design"],
+         count: 1,
+         words: 250,
+         beforeChapterId: "study-b",
+         revealId: "study-b",
+      },
    ],
    minutes: { essentials: 1, depth: 2, reference: 2 },
    additions: { essentials: 1, depth: 1, reference: 0 },
@@ -24,9 +36,13 @@ function pageDom() {
    document.body.insertAdjacentHTML(
       "beforeend",
       `<div data-reader>
+         <div data-depth-row="depth">
+            <span>The design</span>
+            <button type="button" data-depth-show="depth" data-depth-reveal="study-b">Show + Depth</button>
+         </div>
          <section id="study-a"><div data-depth="essentials" data-depth-part="s-prompt"><p>prompt text</p></div></section>
-         <section id="study-b">
-            <div data-depth="depth" data-depth-part="s-deep"><p>deep text</p></div>
+         <section id="study-b" data-depth="depth">
+            <div id="s-deep" data-depth="depth" data-depth-part="s-deep"><p>deep text</p></div>
             <div data-depth="reference" data-depth-part="s-hints"><p>hint text</p></div>
          </section>
          <nav aria-label="On this page"><a href="#study-a">1. The problem</a><a href="#study-b">2. The design</a></nav>
@@ -42,33 +58,32 @@ describe("the depth controller's page work (RD-1 §1–3)", () => {
       window.localStorage.clear();
       delete document.documentElement.dataset.depth;
       delete document.documentElement.dataset.depthJs;
+      window.location.hash = "";
       pageDom();
    });
    afterEach(() => {
       document.querySelector("[data-reader]")?.remove();
-      document.querySelectorAll("[data-depth-row]").forEach((row) => row.remove());
    });
 
-   it("opens at Essentials: deeper bands carry until-found, a dashed row names the run", async () => {
+   it("opens at Essentials: deeper bands carry until-found, chapters included (point 4)", () => {
       render(<DepthControl plan={PLAN} />);
       expect(document.querySelector("[data-depth-part='s-deep']")?.getAttribute("hidden")).toBe("until-found");
       expect(document.querySelector("[data-depth-part='s-hints']")?.getAttribute("hidden")).toBe("until-found");
       expect(document.querySelector("[data-depth-part='s-prompt']")?.hasAttribute("hidden")).toBe(false);
-      const rows = document.querySelectorAll("[data-depth-row]");
-      expect(rows.length).toBeGreaterThanOrEqual(1);
-      const text = [...rows].map((row) => row.textContent).join(" ");
-      expect(text).toContain("The deep dive");
-      expect(text).toContain("Hints for the design (2)");
-      expect(text).toContain("hidden, about");
+      // the chapter whose sections all hide collapses with them — the container itself hides
+      expect(document.getElementById("study-b")?.getAttribute("hidden")).toBe("until-found");
+      expect(document.getElementById("study-a")?.hasAttribute("hidden")).toBe(false);
    });
 
-   it("a radio choice shows the band, remembers the preference and announces the gain", () => {
+   it("a radio choice shows the band, remembers the preference and announces the gain", async () => {
       render(<DepthControl plan={PLAN} />);
       fireEvent.click(screen.getByRole("radio", { name: /Essentials and Depth/ }));
       expect(window.localStorage.getItem("in-depth")).toBe("depth");
       expect(document.querySelector("[data-depth-part='s-deep']")?.hasAttribute("hidden")).toBe(false);
       expect(document.querySelector("[data-depth-part='s-hints']")?.getAttribute("hidden")).toBe("until-found");
       expect(document.documentElement.dataset.depth).toBe("depth");
+      await new Promise((resolve) => window.requestAnimationFrame(resolve));
+      expect(document.getElementById("depth-live")?.textContent).toContain("more chapter");
    });
 
    it("the accessible names carry the minutes", () => {
@@ -78,12 +93,62 @@ describe("the depth controller's page work (RD-1 §1–3)", () => {
       expect(screen.getByRole("radio", { name: "Everything, including Reference, about 2 minutes" })).toBeTruthy();
    });
 
-   it("On this page mutes the chapter whose parts are all hidden and tags the band it needs", () => {
+   it("On this page mutes the chapter whose parts are all hidden, the tag never breaking across lines (point 11)", () => {
       render(<DepthControl plan={PLAN} />);
       const anchor = document.querySelector('nav[aria-label="On this page"] a[href="#study-b"]');
-      expect(anchor?.classList.contains("opacity-60")).toBe(true);
-      expect(anchor?.textContent).toContain("+ Depth");
+      expect(anchor?.classList.contains("italic")).toBe(true);
+      const tag = anchor?.querySelector("[data-depth-tag]");
+      expect(tag?.textContent).toBe("+ Depth");
+      expect((tag as HTMLElement)?.className).toContain("whitespace-nowrap");
       const shown = document.querySelector('nav[aria-label="On this page"] a[href="#study-a"]');
-      expect(shown?.classList.contains("opacity-60")).toBe(false);
+      expect(shown?.classList.contains("italic")).toBe(false);
+   });
+
+   it("a row's Show button is never dead: after deeper and shallower choices it still reveals (point 1)", () => {
+      render(<DepthControl plan={PLAN} />);
+      fireEvent.click(screen.getByRole("radio", { name: /Everything, including Reference/ }));
+      fireEvent.click(screen.getByRole("radio", { name: /Essentials only/ }));
+      expect(document.querySelector("[data-depth-part='s-deep']")?.getAttribute("hidden")).toBe("until-found");
+      const button = document.querySelector<HTMLButtonElement>("[data-depth-show='depth']")!;
+      fireEvent.click(button);
+      expect(document.querySelector("[data-depth-part='s-deep']")?.hasAttribute("hidden")).toBe(false);
+      expect(window.localStorage.getItem("in-depth")).toBe("depth");
+   });
+
+   it("after a Show button the focus moves to the first part it revealed, never the body (point 8)", () => {
+      render(<DepthControl plan={PLAN} />);
+      const button = document.querySelector<HTMLButtonElement>("[data-depth-show='depth']")!;
+      fireEvent.click(button);
+      expect(document.activeElement).toBe(document.getElementById("study-b"));
+   });
+
+   it("a fresh load with a hash into a hidden part opens its depth for the visit, the preference untouched (points 2, 3)", () => {
+      window.location.hash = "#s-deep";
+      render(<DepthControl plan={PLAN} />);
+      expect(document.querySelector("[data-depth-part='s-deep']")?.hasAttribute("hidden")).toBe(false);
+      expect(window.localStorage.getItem("in-depth")).toBeNull();
+   });
+
+   it("a hash to a chapter opens the shallowest band that shows any of it (point 3)", () => {
+      window.location.hash = "#study-b";
+      render(<DepthControl plan={PLAN} />);
+      expect(document.getElementById("study-b")?.hasAttribute("hidden")).toBe(false);
+      expect(window.localStorage.getItem("in-depth")).toBeNull();
+   });
+
+   it("the mount reads the stored preference, never the record a visit-only reveal inflated (point 9)", () => {
+      // as a visit-only reveal leaves it: the record says reference, nothing is stored
+      document.documentElement.dataset.depth = "reference";
+      render(<DepthControl plan={PLAN} />);
+      // nothing stored → Essentials, and the inflated record is corrected
+      expect(document.documentElement.dataset.depth).toBe("essentials");
+      expect(document.querySelector("[data-depth-part='s-deep']")?.getAttribute("hidden")).toBe("until-found");
+   });
+
+   it("a stored deeper preference is adopted at mount", () => {
+      window.localStorage.setItem("in-depth", "depth");
+      render(<DepthControl plan={PLAN} />);
+      expect(document.querySelector("[data-depth-part='s-deep']")?.hasAttribute("hidden")).toBe(false);
+      expect(document.documentElement.dataset.depth).toBe("depth");
    });
 });

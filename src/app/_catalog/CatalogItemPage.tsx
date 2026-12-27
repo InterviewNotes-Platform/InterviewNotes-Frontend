@@ -104,7 +104,7 @@ export async function CatalogItemPage({ type, slug, prefs }: { type: CatalogItem
       // RD-1 §1–3: a Problem's chapters carry the depth control and On this page. The one composition walk serves
       // both — the same chapters the reader renders.
       const studyChapters = type === "problem" ? composeStudyChapters(result.data) : [];
-      const depthPlan = type === "problem" ? buildDepthPlan(studyChapters) : undefined;
+      const depthPlan = type === "problem" ? buildDepthPlan(studyChapters, new Set((result.data.locked_parts ?? []).map((entry) => entry.spine_position).filter((position): position is string => position !== null))) : undefined;
       const problemContents: readonly ContentsEntry[] | undefined =
          type === "problem" && studyChapters.length > 0
             ? studyChapters.map((chapter, index) => ({ id: chapter.id, level: 2 as const, text: `${index + 1}. ${chapter.title}` }))
@@ -136,6 +136,7 @@ export async function CatalogItemPage({ type, slug, prefs }: { type: CatalogItem
                prefs={prefs}
                columns={type !== "knowledge"}
                contents={type === "lesson" ? lessonContents(result.data).contents : type === "problem" ? problemContents : undefined}
+               contentsNoun={type === "problem" ? "Problem" : type === "knowledge" ? "Knowledge" : "Lesson"}
                depth={type === "problem" ? depthPlan : undefined}
                itemState={prepEnabled() && (type === "lesson" || type === "problem") ? { apiUrl: prepApiUrl() } : undefined} tools={type === "lesson" ? lessonTools(result.data) : type === "knowledge" ? knowledgeTools(result.data) : undefined}>
                {type === "lesson" || Page === null ? (

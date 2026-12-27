@@ -45,5 +45,10 @@ class NoopResizeObserver implements ResizeObserver {
 }
 globalThis.ResizeObserver ??= NoopResizeObserver;
 
+// jsdom implements scrollIntoView on no element: the depth control's hash-reveal scroll is a no-op in unit tests.
+if (typeof Element !== "undefined" && !Element.prototype.scrollIntoView) {
+   Element.prototype.scrollIntoView = () => {};
+}
+
 // jsdom has no canvas: the completion confetti is a no-op spy in unit tests.
 vi.mock("canvas-confetti", () => ({ default: vi.fn(async () => undefined) }));

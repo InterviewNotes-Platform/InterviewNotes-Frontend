@@ -1240,24 +1240,16 @@ main {
    the title (the collapse band) nothing hides. Without JavaScript the reserve is kept instead, so the
    card and the diagram never overlap (integrator points 2 and 3 of 8088644959). */
 @media (min-width: 1024px) and (scripting: enabled) {
-   [data-practice-grid] [data-flow-root][data-flow-broad] {
-      --flow-frame: min(1440px, calc(100cqi - 64px));
-      /* The block is centred on the reading column, and that column is centred in the area minus the
-         reserve — so a full-area block would sit half the reserve too far left, under the sidebar.
-         The correction derives from the same variable, so it follows every layout the reserve does
-         (integrator P1: 10.25 rem where the reserve is 20.5 rem). Nowhere where the card sits under
-         the title — the collapse band and below 1024 carry no reserve, so the correction is zero
-         there by construction — and never on Lessons, which are outside the practice grid. */
-      margin-left: calc(50% + var(--flow-reserve) / 2);
-   }
    [data-practice-grid] > [data-practice-rail] {
       transition: opacity 150ms ease;
    }
-   /* Two hiding channels, one look: before JavaScript the pre-paint script's <html> attribute hides the
-      card only where a broad frame exists (hash, reload and back/forward arrivals can open at the
-      diagram; a plain load keeps the card visible); after mount the observer effect drives
-      data-flow-card-hidden on the grid directly. Focus inside always wins. */
-   html[data-flow-prehide] [data-practice-grid]:has([data-flow-broad]):not([data-flow-card-visible]) > [data-practice-rail]:not(:focus-within),
+   /* Two hiding channels, one look. The first-paint channel is the per-diagram container query the server
+      writes with the drawing: broad is exactly 'the full width + 46 does not fit the space really beside the
+      card' — the same cell that measures 100cqi, the reserve counted (owner rule of 26 December, ruling on
+      frontend#253) — and it hides the card for the arrivals that can open at the diagram, correct before
+      hydration. After mount the observer effect drives data-flow-card-hidden on the grid directly, reading
+      the custom property the same query sets, so channel, frame width and centre correction never disagree.
+      Focus inside always wins. */
    [data-practice-grid][data-flow-card-hidden] > [data-practice-rail]:not(:focus-within) {
       opacity: 0;
       visibility: hidden;
@@ -1266,7 +1258,6 @@ main {
 }
 @media (min-width: 1024px) and (scripting: enabled) and (prefers-reduced-motion: reduce) {
    [data-practice-grid] > [data-practice-rail],
-   html[data-flow-prehide] [data-practice-grid]:has([data-flow-broad]):not([data-flow-card-visible]) > [data-practice-rail]:not(:focus-within),
    [data-practice-grid][data-flow-card-hidden] > [data-practice-rail]:not(:focus-within) {
       transition: none;
    }
@@ -1334,31 +1325,48 @@ main {
   margin-top: 14px;
 }
 
-/* The reading-depth control (RD-1 §1–3): the pre-paint script sets data-depth on <html> only when a choice is
-   stored, and only then does anything hide — without JavaScript, in print and for search engines every section
-   renders. The rows that name a hidden run are the controller's own; they are never hidden themselves. */
-/* Before the controller mounts, the stylesheet itself hides the deeper bands — exactly the pre-paint window.
-   Once the controller is up (data-depth-js), hiding moves to hidden=until-found so find-in-page still reaches
-   the text; the attribute's own hiding is the browser's. */
+/* The reading-depth control (RD-1 §1–3): the pre-paint script always sets data-depth on <html> — the stored
+   choice, Essentials when nothing valid is stored — and only then does anything hide; without JavaScript nothing
+   is set and every section renders, print and search engines included. Before the controller mounts the
+   stylesheet itself hides the deeper bands; once it is up (data-depth-js) hiding moves to hidden=until-found so
+   find-in-page still reaches the text. Chapters carry the same band as their parts, so a chapter whose sections
+   all hide collapses with them — heading included. */
 html[data-depth="essentials"]:not([data-depth-js]) [data-depth="depth"],
 html[data-depth="essentials"]:not([data-depth-js]) [data-depth="reference"],
 html[data-depth="depth"]:not([data-depth-js]) [data-depth="reference"] {
    display: none;
 }
+/* The dashed rows are server-rendered in place and static: hiding never reorders, so the band rule alone decides
+   which rows a depth shows, the first paint already carries them and nothing ever moves at mount. Without the
+   script's record nothing shows a row — the page is whole. */
+[data-depth-row] {
+   display: none;
+}
+html[data-depth="essentials"] [data-depth-row],
+html[data-depth="depth"] [data-depth-row="reference"] {
+   display: block;
+}
 /* hidden=until-found keeps the element's own box — contents skipped but margins and borders still paint —
-   so a hidden part's own spacing and rules collapse with it; the run's row carries the separation instead. */
-html [data-depth][hidden] {
-   margin-top: 0 !important;
-   margin-bottom: 0 !important;
-   border-width: 0 !important;
+   so on screen a hidden part's spacing and rules collapse with it; the run's row carries the separation instead. */
+@media screen {
+   html [data-depth][hidden] {
+      margin-top: 0 !important;
+      margin-bottom: 0 !important;
+      border-width: 0 !important;
+   }
 }
 
-/* Print shows every section (RD-1 §3): both the stylesheet's hiding and the attribute's. */
+/* Print shows every section and no row (RD-1 §3): the stylesheet's hiding, the attribute's content-visibility —
+   which display alone does not undo — and the rows all yield. */
 @media print {
    html[data-depth] [data-depth] {
       display: block !important;
    }
    html [data-depth][hidden] {
       display: block !important;
+      content-visibility: visible !important;
+   }
+   [data-depth-row] {
+      display: none !important;
    }
 }

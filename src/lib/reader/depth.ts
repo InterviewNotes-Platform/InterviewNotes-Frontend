@@ -68,9 +68,10 @@ export function parseDepthChoice(value: string | null | undefined): DepthChoice 
 }
 
 /** The pre-paint read (RD-1 §1): the stored choice lands on `<html>` before the first paint, exactly like theme
-    and sidebar, so the stylesheet hides without a flash. Without JavaScript nothing is set and every section
-    renders — print and search engines included. */
-export const DEPTH_PREPAIN_SCRIPT = `(function(){try{var v=localStorage.getItem("${DEPTH_STORAGE_KEY}");if(v==="essentials"||v==="depth"||v==="reference")document.documentElement.dataset.depth=v;}catch(e){}})();`;
+    and sidebar, so the stylesheet hides without a flash — Essentials when nothing valid is stored or storage
+    throws, because a first visit must never paint whole and then shrink. Without JavaScript nothing is set and
+    every section renders — print and search engines included. */
+export const DEPTH_PREPAIN_SCRIPT = `(function(){var v=null;try{v=localStorage.getItem("${DEPTH_STORAGE_KEY}");}catch(e){}document.documentElement.dataset.depth=v==="depth"||v==="reference"?v:"essentials";})();`;
 
 /** The accessible names of the three radios (RD-1 §1), minutes included. */
 export function depthNames(minutes: { essentials: number; depth: number; reference: number }): Record<DepthChoice, string> {

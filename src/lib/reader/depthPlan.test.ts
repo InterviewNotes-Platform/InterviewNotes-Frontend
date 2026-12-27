@@ -96,3 +96,71 @@ describe("the depth plan (RD-1 §1–3)", () => {
       expect(buildDepthPlan(chapters).parts[0].words).toBe(2);
    });
 });
+
+describe("the depth rows (RD-1 §3, integrator 8126617936)", () => {
+   it("hints never form, join or count in a row, and are transparent inside a run (point 5)", () => {
+      const chapters = [
+         chapter("study-a", [
+            {
+               key: "mixed",
+               title: null,
+               presentation: "sections",
+               sections: [section("d1", "deep_dive", "one two"), section("e1", "prompt", "three")],
+               unitHints: new Map([["d1", [section("h1", "hint", "nine nine")]]]),
+            },
+         ]),
+      ];
+      const plan = buildDepthPlan(chapters);
+      // The hint part exists for hiding but no row names it.
+      expect(plan.parts.some((part) => part.hint)).toBe(true);
+      for (const row of plan.rows) {
+         expect(row.titles.join(" ")).not.toContain("Hints for");
+      }
+   });
+
+   it("a run of consecutive same-band hidden parts inside a chapter makes one parts row (point 5)", () => {
+      const chapters = [
+         chapter("study-a", [
+            {
+               key: "mixed",
+               title: null,
+               presentation: "sections",
+               sections: [section("e", "prompt", "zero"), section("d1", "deep_dive", "one two"), section("d2", "assumptions", "three four"), section("r1", "clarification", "five")],
+            },
+         ]),
+      ];
+      const plan = buildDepthPlan(chapters);
+      const partsRows = plan.rows.filter((row) => row.scope === "parts");
+      // one + Depth row for d1+d2, one + Ref row for r1 — per band, never escalated
+      expect(partsRows).toHaveLength(2);
+      expect(partsRows[0]).toMatchObject({ band: "depth", count: 2, words: 4, beforePartId: "d1" });
+      expect(partsRows[1]).toMatchObject({ band: "reference", count: 1, beforePartId: "r1" });
+   });
+
+   it("a chapter whose parts all hide bands to its shallowest part and joins a chapter row (point 4)", () => {
+      const chapters = [
+         chapter("study-a", [{ key: "x", title: null, presentation: "sections", sections: [section("e", "prompt", "one")] }]),
+         chapter("study-b", [{ key: "y", title: null, presentation: "sections", sections: [section("d", "deep_dive", "two")] }]),
+         chapter("study-c", [{ key: "z", title: null, presentation: "sections", sections: [section("d2", "deep_dive", "three")] }]),
+      ];
+      const plan = buildDepthPlan(chapters);
+      expect(plan.chapters.find((ch) => ch.id === "study-a")?.band).toBe("essentials");
+      expect(plan.chapters.find((ch) => ch.id === "study-b")?.band).toBe("depth");
+      const chapterRows = plan.rows.filter((row) => row.scope === "chapter");
+      expect(chapterRows).toHaveLength(1);
+      expect(chapterRows[0]).toMatchObject({ band: "depth", count: 2, titles: ["Title of study-b", "Title of study-c"], beforeChapterId: "study-b" });
+   });
+
+   it("a visible chapter breaks a chapter run and a row never crosses into it (point 4)", () => {
+      const chapters = [
+         chapter("study-a", [{ key: "x", title: null, presentation: "sections", sections: [section("d", "deep_dive", "one")] }]),
+         chapter("study-b", [{ key: "y", title: null, presentation: "sections", sections: [section("e", "prompt", "two")] }]),
+         chapter("study-c", [{ key: "z", title: null, presentation: "sections", sections: [section("d2", "deep_dive", "three")] }]),
+      ];
+      const plan = buildDepthPlan(chapters);
+      const chapterRows = plan.rows.filter((row) => row.scope === "chapter");
+      expect(chapterRows).toHaveLength(2);
+      expect(chapterRows[0].count).toBe(1);
+      expect(chapterRows[1].count).toBe(1);
+   });
+});

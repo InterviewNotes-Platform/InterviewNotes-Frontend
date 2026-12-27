@@ -17,6 +17,18 @@ const INTERACTION = item("problem.catalog-e2e-interaction");
 const PLAIN = item("problem.p4-sd-complete");
 const route = canonical(INTERACTION.id);
 
+// RD-1: this spec exercises the content itself, written before the depth control existed — Reference keeps every
+// part visible, exactly the world those pins were written for. The control's own spec covers what hides when.
+test.beforeEach(async ({ page }) => {
+   await page.addInitScript(() => {
+      try {
+         window.localStorage.setItem("in-depth", "reference");
+      } catch {
+         // Storage can be refused; the pins then see Essentials instead, which is not what they mean.
+      }
+   });
+});
+
 test.describe("flow diagram in the reader", () => {
    test.beforeEach(async ({ page }) => {
       // The wide diagram needs a frame of at least 640 px; with the Track sidebar auto-expanded the
@@ -812,11 +824,36 @@ test.describe("the practice card steps aside for a broad diagram", () => {
    const broadRoute = "/problems/catalog-e2e-flowscale";
    const smallRoute = route;
 
-   test("the broad scene carries the server-decided attribute and the small one does not", async ({ page }) => {
-      await page.goto(broadRoute);
-      await expect(page.locator("[data-flow-root][data-flow-broad]").first()).toHaveCount(1);
+   test("broad is the container query's own answer: the wide scene steps aside where the small one fits", async ({ page }) => {
+      // The ruling on frontend#253: no server attribute any more — the server writes the breakpoint per
+      // drawing and the query on the reading cell decides. At 1920 the cell is widest: the 688 px scene
+      // fits beside the card (no --flow-broad, the frame keeps the reserve), the 1192 px scene never can.
+      await page.setViewportSize({ width: 1920, height: 900 });
       await page.goto(smallRoute);
-      await expect(page.locator("[data-flow-root][data-flow-broad]")).toHaveCount(0);
+      await expect(page.locator("[data-flow-frame]").first()).toHaveCount(1);
+      const small = await page.evaluate(() => {
+         const root = document.querySelector("[data-flow-root]");
+         const frame = document.querySelector("[data-flow-frame]");
+         const cell = root?.closest("[style*=container-type]");
+         return {
+            broad: root ? getComputedStyle(root as HTMLElement).getPropertyValue("--flow-broad").trim() : "?",
+            frameW: frame ? Math.round(frame.getBoundingClientRect().width) : 0,
+            cellW: cell ? Math.round((cell as HTMLElement).getBoundingClientRect().width) : 0,
+         };
+      });
+      expect(small.broad, "the fitting scene is not broad at 1920").not.toBe("1");
+      expect(Math.abs(small.frameW - Math.min(1440, small.cellW - 64 - 328)), "the frame keeps the reserve").toBeLessThanOrEqual(2);
+      await page.goto(broadRoute);
+      const wide = await page.evaluate(() => {
+         const root = document.querySelector("[data-flow-root]");
+         const frame = document.querySelector("[data-flow-frame]");
+         return {
+            broad: root ? getComputedStyle(root as HTMLElement).getPropertyValue("--flow-broad").trim() : "?",
+            frameW: frame ? Math.round(frame.getBoundingClientRect().width) : 0,
+         };
+      });
+      expect(wide.broad, "the 1192 px scene is broad even at 1920").toBe("1");
+      expect(wide.frameW, "the broad frame uses the full width beside where the card was").toBeGreaterThan(small.frameW);
    });
 
    for (const width of [1440, 1280, 1024] as const) {
@@ -936,7 +973,7 @@ test.describe("the practice card steps aside for a broad diagram", () => {
             await frame.scrollIntoViewIfNeeded();
             await page.waitForTimeout(450);
             const measure = await page.evaluate(() => {
-               const block = document.querySelector("[data-flow-root][data-flow-broad]");
+               const block = document.querySelector("[data-flow-root]");
                const aside = document.querySelector("aside[aria-label=\"Track navigation\"]") ?? document.querySelector("[data-reader] aside");
                if (!block) return null;
                const b = block.getBoundingClientRect();
@@ -1019,13 +1056,76 @@ test.describe("the practice card steps aside for a broad diagram", () => {
    });
 
    test("a small scene that fits leaves the card visible throughout", async ({ page }) => {
-      await page.setViewportSize({ width: 1440, height: 900 });
+      // 1920, not 1440: with the contents column counted (the ruling on frontend#253) the 688 px drawing
+      // only fits beside the card at the widest windows, and the card steps aside everywhere narrower.
+      await page.setViewportSize({ width: 1920, height: 900 });
       await page.goto(smallRoute);
       const frame = page.locator("[data-flow-frame]").first();
       await frame.scrollIntoViewIfNeeded();
       await page.waitForTimeout(400);
       await expect(page.locator("[data-practice-card]").first(), "the card never hides for a fitting scene").toBeVisible();
    });
+
+   // The integrator ruling on frontend#253: the broad decision is the real space beside the card, with the
+   // contents column counted — one source, correct at first paint, no overlap anywhere. At every matrix
+   // width the frame is exactly the reading cell minus its fixed additions — minus the reserve where the
+   // drawing fits and the card stays, minus nothing where it steps aside (measured, never hard-coded).
+   for (const width of [1280, 1366, 1440, 1600, 1920] as const) {
+      test(`the owner width rule holds at ${width}, sidebar open and closed, both drawings`, async ({ page }) => {
+         for (const sceneRoute of [smallRoute, broadRoute] as const) {
+            for (const wantSidebar of ["closed", "open"] as const) {
+               await page.setViewportSize({ width, height: 900 });
+               await page.goto(sceneRoute);
+               await expect(page.locator("[data-flow-frame]").first()).toHaveCount(1);
+               // The fold persists across navigations: reach the wanted state from wherever the last
+               // combination left it.
+               for (let attempt = 0; attempt < 2; attempt += 1) {
+                  const open = await page.locator("aside[aria-label=\"Track navigation\"]").first().isVisible().catch(() => false);
+                  if ((wantSidebar === "open") === open) break;
+                  const toggle = page.getByRole("button", { name: open ? /Fold Track sidebar|Collapse Track sidebar/ : /Expand Track sidebar/ });
+                  if (!(await toggle.count())) break;
+                  await toggle.first().click();
+                  await page.waitForTimeout(350);
+               }
+               const measure = await page.evaluate(() => {
+                  const root = document.querySelector("[data-flow-root]");
+                  const frame = document.querySelector("[data-flow-frame]");
+                  const cell = root?.closest("[style*=container-type]");
+                  return {
+                     broad: root ? getComputedStyle(root as HTMLElement).getPropertyValue("--flow-broad").trim() : "?",
+                     frameW: frame ? Math.round(frame.getBoundingClientRect().width) : 0,
+                     cellW: cell ? Math.round((cell as HTMLElement).getBoundingClientRect().width) : 0,
+                  };
+               });
+               expect(measure.cellW, `the measuring cell exists at ${width}`).toBeGreaterThan(0);
+               const expected = Math.min(1440, measure.cellW - 64 - (measure.broad === "1" ? 0 : 328));
+               expect(Math.abs(measure.frameW - expected), `frame width follows the one decision at ${width} (${sceneRoute}, sidebar ${wantSidebar})`).toBeLessThanOrEqual(2);
+               const frame = page.locator("[data-flow-frame]").first();
+               const card = page.locator("[data-practice-card]").first();
+               await frame.scrollIntoViewIfNeeded();
+               await page.waitForTimeout(450);
+               if (measure.broad === "1") {
+                  await expect(card, `the card steps aside at ${width} (${sceneRoute}, sidebar ${wantSidebar})`).toBeHidden();
+               } else {
+                  await expect(card, `the card stays at ${width} (${sceneRoute}, sidebar ${wantSidebar})`).toBeVisible();
+               }
+               const overlap = await page.evaluate(() => {
+                  const frameEl = document.querySelector("[data-flow-frame]");
+                  const cardEl = document.querySelector("[data-practice-card]");
+                  if (!frameEl || !cardEl) return 0;
+                  const visible = cardEl.getBoundingClientRect().width > 0 && getComputedStyle(cardEl).visibility !== "hidden" && Number(getComputedStyle(cardEl).opacity) > 0.95;
+                  if (!visible) return 0;
+                  const f = frameEl.getBoundingClientRect();
+                  const c = cardEl.getBoundingClientRect();
+                  const x = Math.min(f.right, c.right) - Math.max(f.left, c.left);
+                  const y = Math.min(f.bottom, c.bottom) - Math.max(f.top, c.top);
+                  return Math.max(0, x) * Math.max(0, y);
+               });
+               expect(overlap, `no overlap at ${width} (${sceneRoute}, sidebar ${wantSidebar})`).toBeLessThanOrEqual(1);
+            }
+         }
+      });
+   }
 
    test("a direct link that opens at the diagram never overlaps the card", async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 });

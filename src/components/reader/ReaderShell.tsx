@@ -57,6 +57,8 @@ export interface ReaderShellProps {
    columns?: boolean;
    /** A Lesson's headings: On this page from 1280 px and the phone's chapter bar, in a `columns` layout. */
    contents?: readonly ContentsEntry[];
+   /** What the page is, for the position column's "This …" line — a Problem says "This Problem" (integrator 8126617936 point 10). */
+   contentsNoun?: string;
    /** A Problem's reading-depth plan (RD-1 §1–3): the control at the left end of the bar, before Reading and Focus. */
    depth?: DepthPlan;
    /** The device's remembered Study/Read and text size, read on the server (FE-3 §7.3.1). */
@@ -177,7 +179,7 @@ export function ReaderShell({ itemState, ...props }: ReaderShellProps) {
    );
 }
 
-function Shell({ access, surface, outline, tools, modeControl = true, columns = false, contents, depth, prefs: served = DEFAULT_READER_PREFS, children }: Omit<ReaderShellProps, "itemState">) {
+function Shell({ access, surface, outline, tools, modeControl = true, columns = false, contents, contentsNoun, depth, prefs: served = DEFAULT_READER_PREFS, children }: Omit<ReaderShellProps, "itemState">) {
    const orientation = readerOrientation(outline);
    const track = orientation.outline;
    const [prefs, setPrefs] = useState(() => initialReaderPrefs(served));
@@ -230,7 +232,7 @@ function Shell({ access, surface, outline, tools, modeControl = true, columns = 
    const hasTools = readable && study && tools != null;
    const headings = readable && columns && contents && contents.length > 0 ? contents : null;
    const toolsColumn = hasTools && !focus.active;
-   const onThisPage = headings && !focus.active ? <OnThisPage entries={headings} /> : null;
+   const onThisPage = headings && !focus.active ? <OnThisPage entries={headings} noun={contentsNoun} /> : null;
 
    function remember(next: ReaderPrefs) {
       setPrefs(next);

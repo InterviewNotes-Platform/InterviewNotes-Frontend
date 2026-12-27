@@ -47,6 +47,18 @@ const firstLine = (id: string, section: string) => textOf(id, section).split("\n
 const overflows = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
 const visibleStudyText = async (page: Page, id: string, section: string) => expect(main(page).getByText(firstLine(id, section), { exact: false }).first()).toBeVisible();
 
+// RD-1: this spec exercises the content itself, written before the depth control existed — Reference keeps every
+// part visible, exactly the world those pins were written for. The control's own spec covers what hides when.
+test.beforeEach(async ({ page }) => {
+   await page.addInitScript(() => {
+      try {
+         window.localStorage.setItem("in-depth", "reference");
+      } catch {
+         // Storage can be refused; the pins then see Essentials instead, which is not what they mean.
+      }
+   });
+});
+
 test.describe("the Level-0 Study reader initial view", () => {
    for (const viewport of [
       { width: 390, height: 844 },
@@ -317,6 +329,9 @@ test.describe("native study disclosures", () => {
       await expect(disclosure(page, "deep-dive-labels")).toHaveAttribute("open");
       await page.reload();
       await expect(disclosure(page, "deep-dive-labels")).not.toHaveAttribute("open");
+      // RD-1: the init script seeds the depth preference as initial state; clear it before measuring,
+      // so the pin keeps its exact meaning — the interactions themselves write nothing.
+      await page.evaluate(() => window.localStorage.removeItem("in-depth"));
       expect(await page.evaluate(() => [localStorage.length, sessionStorage.length, document.cookie.includes("deep"), location.hash])).toEqual([0, 0, false, ""]);
    });
 });
@@ -756,6 +771,8 @@ test.describe("nothing is remembered", () => {
       await summary(page, "deep-dive-labels").click();
       await sectionLinks(page).getByRole("link", { name: "4. Low-level design" }).click();
       await expect(page).toHaveURL(/#study-low-level-design$/);
+      // RD-1: same seed-clearing as above; the pin measures what the interactions write, not initial state.
+      await page.evaluate(() => window.localStorage.removeItem("in-depth"));
       expect(await page.evaluate(() => [localStorage.length, sessionStorage.length, document.cookie, window.location.search])).toEqual([0, 0, "", ""]);
    });
 });

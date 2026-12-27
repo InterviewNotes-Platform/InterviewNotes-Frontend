@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { ChevronDown } from "lucide-react";
 import { inertPage } from "@/lib/inertPage";
@@ -12,10 +12,10 @@ import { useMediaQuery } from "./readerState";
 
 /*
  * The reading-depth control (RD-1 §1–3): Essentials / + Depth / + Reference at the left end of the reader bar.
- * Depth only ever hides — the order of the page never changes. Without JavaScript, in print and for search
- * engines everything renders: the pre-paint script sets data-depth on <html> and only then does the stylesheet
- * hide; once this controller is up, hiding moves to hidden=until-found so find-in-page still reaches the text
- * and beforematch can open the depth the match needs.
+ * Depth only ever hides — the order of the page never changes. The dashed rows are server-rendered in place and
+ * the stylesheet alone decides which rows a depth shows, so the first paint is exact and nothing moves at mount;
+ * this controller owns only the hidden=until-found attributes (find-in-page reaches hidden text), the On-this-page
+ * marks, the announcements and the choices themselves.
  */
 
 /** The tag a hidden part's band reads in rows and on this page (RD-1 §3): neutral grey, never gold — gold is Premium's. */
@@ -27,65 +27,20 @@ const RADIO =
 /** The chapters of the plan that show anything at a choice. */
 function visibleChapters(plan: DepthPlan, choice: DepthChoice): Set<string> {
    const ids = new Set<string>();
-   for (const part of plan.parts) if (visibleAt(part.depth, choice)) ids.add(part.chapterId);
-   // A chapter with no hideable parts at all still shows.
-   for (const chapter of plan.chapters) if (!plan.parts.some((part) => part.chapterId === chapter.id)) ids.add(chapter.id);
+   for (const chapter of plan.chapters) if (visibleAt(chapter.band, choice)) ids.add(chapter.id);
    return ids;
 }
 
-function partElements(): HTMLElement[] {
-   return [...document.querySelectorAll<HTMLElement>("[data-reader] [data-depth-part]")];
+function depthElements(): HTMLElement[] {
+   return [...document.querySelectorAll<HTMLElement>("[data-reader] [data-depth]")];
 }
 
-/**
- * The hidden-run rows (RD-1 §3): each run of consecutive hidden parts collapses into one dashed row naming the
- * parts, their count and words, with the button that shows the band the whole run needs. Rows are the controller's
- * own DOM — never inside React's tree — and are rebuilt on every change.
- */
-function rebuildRows(plan: DepthPlan, choice: DepthChoice, show: (next: DepthChoice) => void) {
-   for (const row of document.querySelectorAll("[data-depth-row]")) row.remove();
-   const byId = new Map(plan.parts.map((part) => [part.id, part]));
-   const elements = partElements();
-   let run: { element: HTMLElement; part: NonNullable<ReturnType<typeof byId.get>> }[] = [];
-   const flush = () => {
-      if (run.length === 0) return;
-      const needed = run.reduce<DepthChoice>((deepest, { part }) => (part.depth === "reference" || deepest === "reference" ? "reference" : part.depth === "depth" || deepest === "depth" ? "depth" : "essentials"), "essentials");
-      const words = run.reduce((total, { part }) => total + part.words, 0);
-      const row = document.createElement("div");
-      row.dataset.depthRow = "";
-      row.className = "mt-8 rounded-md border border-dashed border-border px-4 py-3 text-supporting text-muted-foreground";
-      const tag = document.createElement("span");
-      tag.className = "mr-2 inline-block rounded-sm border border-border px-1.5 py-0.5 text-xs font-semibold text-muted-foreground";
-      tag.textContent = BAND_TAG[needed];
-      const titles = document.createElement("span");
-      titles.textContent = run.map(({ part }) => part.title).join(" · ");
-      const count = document.createElement("span");
-      count.className = "ml-2";
-      count.textContent = `${run.length} ${run.length === 1 ? "part" : "parts"} hidden, about ${words} words`;
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "ml-3 inline-flex min-h-11 cursor-pointer items-center rounded-md px-2 font-medium text-foreground underline underline-offset-4 md:min-h-9";
-      button.textContent = `Show ${DEPTH_LABELS[needed]}`;
-      button.addEventListener("click", () => show(needed));
-      row.append(tag, titles, count, button);
-      run[0].element.before(row);
-      run = [];
-   };
-   for (const element of elements) {
-      const part = byId.get(element.dataset.depthPart ?? "");
-      const hidden = part ? !visibleAt(part.depth, choice) : false;
-      if (part && hidden) run.push({ element, part });
-      else flush();
-   }
-   flush();
-}
-
-/** hidden=until-found on exactly the hidden parts, so the browser's own find-in-page reaches them (RD-1 §3). */
-function applyUntilFound(plan: DepthPlan, choice: DepthChoice) {
-   const byId = new Map(plan.parts.map((part) => [part.id, part]));
-   for (const element of partElements()) {
-      const part = byId.get(element.dataset.depthPart ?? "");
-      if (part && !visibleAt(part.depth, choice)) element.setAttribute("hidden", "until-found");
+/** hidden=until-found on exactly the hidden parts and chapters, so find-in-page reaches them (RD-1 §3). The DOM
+    carries each element's own band in data-depth, so this never re-derives membership from the plan. */
+function applyUntilFound(choice: DepthChoice) {
+   for (const element of depthElements()) {
+      const band = parseDepthChoice(element.dataset.depth ?? null);
+      if (band && !visibleAt(band, choice)) element.setAttribute("hidden", "until-found");
       else element.removeAttribute("hidden");
    }
 }
@@ -97,19 +52,15 @@ function markOnThisPage(plan: DepthPlan, choice: DepthChoice) {
       const id = decodeURIComponent(anchor.hash.slice(1));
       const chapter = plan.chapters.find((candidate) => candidate.id === id);
       anchor.querySelector("[data-depth-tag]")?.remove();
-      anchor.classList.remove("opacity-60");
-      if (!chapter) continue;
-      const parts = plan.parts.filter((part) => part.chapterId === chapter.id);
-      if (parts.length === 0 || parts.some((part) => visibleAt(part.depth, choice))) continue;
-      const needed = parts.reduce<DepthChoice>((shallowest, part) => {
-         const order: DepthChoice[] = ["essentials", "depth", "reference"];
-         return order.indexOf(part.depth) < order.indexOf(shallowest) ? part.depth : shallowest;
-      }, "reference");
-      anchor.classList.add("opacity-60");
+      // Muted without colour or opacity: the entries already render in the muted ink, and any opacity cut
+      // fails WCAG contrast (axe on the validation) — italic de-emphasises and the band tag carries the signal.
+      anchor.classList.remove("italic");
+      if (!chapter || visibleAt(chapter.band, choice)) continue;
+      anchor.classList.add("italic");
       const tag = document.createElement("span");
       tag.dataset.depthTag = "";
-      tag.className = "ml-1 rounded-sm border border-border px-1 text-xs text-muted-foreground";
-      tag.textContent = BAND_TAG[needed];
+      tag.className = "ml-1 inline-block whitespace-nowrap rounded-sm border border-border px-1 text-xs text-muted-foreground";
+      tag.textContent = BAND_TAG[chapter.band];
       anchor.append(tag);
    }
 }
@@ -124,6 +75,21 @@ function anchorChapter(plan: DepthPlan): { id: string; top: number } | null {
       if (best === null || Math.abs(top) < Math.abs(best.top)) best = { id: chapter.id, top };
    }
    return best;
+}
+
+/** The depth a hash target needs, or null when it already shows: the part it sits in, or — for a chapter target,
+    the chapter itself — the shallowest band that shows any of it (integrator 8126617936 point 3). */
+function neededForHash(plan: DepthPlan, target: HTMLElement, choice: DepthChoice): DepthChoice | null {
+   const wrapper = target.closest<HTMLElement>("[data-depth-part]");
+   if (wrapper) {
+      const part = plan.parts.find((candidate) => candidate.id === wrapper.dataset.depthPart);
+      if (part && !visibleAt(part.depth, choice)) return part.depth;
+      return null;
+   }
+   const section = target.closest<HTMLElement>("section[id]");
+   const chapter = section ? plan.chapters.find((candidate) => candidate.id === section.id) : undefined;
+   if (chapter && !visibleAt(chapter.band, choice)) return chapter.band;
+   return null;
 }
 
 function SheetRows({ plan, choice, choose }: { plan: DepthPlan; choice: DepthChoice; choose: (next: DepthChoice) => void }) {
@@ -156,18 +122,28 @@ function SheetRows({ plan, choice, choose }: { plan: DepthPlan; choice: DepthCho
    );
 }
 
-/** The pre-paint adoption's DOM half, module-level so the compiler's immutability rule does not fire: read the stored choice the inline script recorded, and mark that JavaScript now owns the hiding. */
-function adoptPrepaint(): DepthChoice | null {
-   const stored = parseDepthChoice(document.documentElement.dataset.depth ?? null);
+/** The mount adoption's DOM half, module-level so the compiler's immutability rule does not fire: reconcile the
+    html record with the stored preference — never the other way round, because a visit-only reveal writes the
+    record and the next Problem opened by a link must still read the preference (integrator 8126617936 point 9) —
+    and mark that JavaScript now owns the hiding. */
+function adoptPrepaint(): DepthChoice {
+   let stored: DepthChoice | null = null;
+   try {
+      stored = parseDepthChoice(localStorage.getItem(DEPTH_STORAGE_KEY));
+   } catch {
+      // Storage can be refused; the choice then simply does not persist.
+   }
+   const adopted = stored ?? "essentials";
+   document.documentElement.dataset.depth = adopted;
    document.documentElement.dataset.depthJs = "";
-   return stored;
+   return adopted;
 }
 
-/** Apply a depth to the page: the html record, until-found hiding, the rows, the marks and the polite announcement. */
-function applyToPage(plan: DepthPlan, next: DepthChoice, previous: DepthChoice, show: (choice: DepthChoice) => void) {
+/** Apply a depth to the page: the html record, until-found hiding, the On-this-page marks and the polite announcement.
+    The rows need no work — the stylesheet reads the same record. */
+function applyToPage(plan: DepthPlan, next: DepthChoice, previous: DepthChoice) {
    document.documentElement.dataset.depth = next;
-   applyUntilFound(plan, next);
-   rebuildRows(plan, next, show);
+   applyUntilFound(next);
    markOnThisPage(plan, next);
    const before = visibleChapters(plan, previous);
    const after = visibleChapters(plan, next);
@@ -182,9 +158,18 @@ function applyToPage(plan: DepthPlan, next: DepthChoice, previous: DepthChoice, 
    }
 }
 
+/** Focus the first element a Show button reveals: the row it stood on hides with the choice, and without a target
+    the keyboard's focus falls to the body (integrator 8126617936 point 8). */
+function focusRevealed(revealId: string) {
+   const element = document.getElementById(revealId);
+   if (!element) return;
+   if (!element.hasAttribute("tabindex")) element.setAttribute("tabindex", "-1");
+   element.focus({ preventScroll: true });
+}
+
 /**
- * The control itself. `plan` is serializable and server-computed; everything dynamic is this component's own DOM
- * work, so the page renders whole for crawlers, print and no-JavaScript readers.
+ * The control itself. `plan` is serializable and server-computed; the page renders whole for crawlers, print and
+ * no-JavaScript readers, and the rows are static server HTML the control never re-renders.
  */
 export function DepthControl({ plan }: { plan: DepthPlan }) {
    // The first client render must match the server HTML, so the stored choice enters only after mount — the
@@ -195,13 +180,32 @@ export function DepthControl({ plan }: { plan: DepthPlan }) {
    const release = useRef<() => void>(undefined);
    const phone = useMediaQuery("(min-width: 768px)") === false;
    const names = depthNames(plan.minutes);
+   // The delegation listener and the effects read the current choice through refs, never a stale closure —
+   // the rows are static and their Show buttons must reach the live choice (integrator 8126617936 point 1).
+   const choiceRef = useRef<DepthChoice>("essentials");
+   useEffect(() => {
+      choiceRef.current = choice;
+   });
 
-   /** A choice the reader makes — in the radios, the sheet or a row's Show button: remembered in the preference. */
-   function userChoose(next: DepthChoice) {
-      if (next === choice) return;
+   function sheetChange(next: boolean) {
+      release.current?.();
+      release.current = next ? inertPage() : undefined;
+      setOpen(next);
+   }
+
+   /** A choice the reader makes — in the radios, the sheet or a row's Show button: remembered in the preference.
+       Stable, reading the live choice through the ref: the delegated row listeners registered once never go stale
+       (integrator 8126617936 point 1). */
+   const userChoose = useCallback((next: DepthChoice, revealId?: string) => {
+      const previous = choiceRef.current;
+      if (next === previous) {
+         if (revealId) focusRevealed(revealId);
+         sheetChange(false);
+         return;
+      }
       const anchor = anchorChapter(plan);
       flushSync(() => setChoice(next));
-      applyToPage(plan, next, choice, userChoose);
+      applyToPage(plan, next, previous);
       try {
          localStorage.setItem(DEPTH_STORAGE_KEY, next);
       } catch {
@@ -214,71 +218,97 @@ export function DepthControl({ plan }: { plan: DepthPlan }) {
             if (Math.abs(drift) > 4) window.scrollBy({ top: drift, behavior: "instant" });
          }
       }
+      if (revealId) focusRevealed(revealId);
       // Through the sheet's own close, never a bare state write: the page's inertness must be released with it
       // or the trigger the focus returns to stays unreachable.
       sheetChange(false);
-   }
+   }, [plan]);
 
    /** A reveal for this visit only — a hash or a find-in-page match into a hidden part; the preference stays. */
-   function visitReveal(needed: DepthChoice) {
-      if (visibleAt(needed, choice)) return;
-      const anchor = anchorChapter(plan);
+   const visitReveal = useCallback((needed: DepthChoice) => {
+      const previous = choiceRef.current;
+      if (visibleAt(needed, previous)) return;
       flushSync(() => setChoice(needed));
-      applyToPage(plan, needed, choice, userChoose);
-      void anchor;
-   }
+      applyToPage(plan, needed, previous);
+   }, [plan]);
 
-   // Once, at mount: adopt the pre-paint record. Later changes write it themselves.
+   // Once, at mount: adopt the stored preference, reconcile the hiding, then open whatever the hash needs.
    useLayoutEffect(() => {
-      const stored = adoptPrepaint();
-      if (stored && stored !== "essentials") {
+      const adopted = adoptPrepaint();
+      applyUntilFound(adopted);
+      if (adopted !== "essentials") {
          // eslint-disable-next-line react-hooks/set-state-in-effect
-         setChoice(stored);
-      } else {
-         applyUntilFound(plan, "essentials");
-         rebuildRows(plan, "essentials", userChoose);
+         setChoice(adopted);
       }
+      markOnThisPage(plan, adopted);
       setMounted(true);
+      // A hash into a hidden part on a fresh load opens the depth it needs for this visit only (point 2):
+      // the same rule as a hashchange, run once because hashchange never fires for the arrival itself.
+      const id = decodeURIComponent(window.location.hash.slice(1));
+      const target = id ? document.getElementById(id) : null;
+      if (target instanceof HTMLElement) {
+         const needed = neededForHash(plan, target, adopted);
+         if (needed) {
+            visitReveal(needed);
+            window.requestAnimationFrame(() => target.scrollIntoView({ block: "start" }));
+         }
+      }
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, []);
 
-   // Rebuild the page-side DOM after every state change past mount.
+   // Keep the page-side marks in step after every state change past mount.
    useLayoutEffect(() => {
       if (!mounted) return;
-      applyUntilFound(plan, choice);
-      rebuildRows(plan, choice, userChoose);
       markOnThisPage(plan, choice);
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [choice, mounted]);
 
    useEffect(() => {
+      // Chapters whose snapshots suspend stream in after the mount pass has run; whatever arrives late takes
+      // the hiding of the current choice as it lands, or it would stand visible against the pre-paint record.
+      const reader = document.querySelector("[data-reader]");
+      const observer = reader
+         ? new MutationObserver(() => applyUntilFound(choiceRef.current))
+         : null;
+      if (reader && observer) observer.observe(reader, { childList: true, subtree: true });
+      // The rows are static server HTML: one delegated listener reads the Show button's band and target.
+      const onClick = (event: MouseEvent) => {
+         const button = (event.target as Element).closest?.("[data-depth-show]");
+         if (!button) return;
+         const band = parseDepthChoice((button as HTMLElement).dataset.depthShow ?? null);
+         if (!band) return;
+         userChoose(band, (button as HTMLElement).dataset.depthReveal);
+      };
       // A hash into a hidden part opens the depth it needs for this visit only; the stored preference stays (RD-1 §3).
       const onHash = () => {
          const id = decodeURIComponent(window.location.hash.slice(1));
          if (!id) return;
          const target = document.getElementById(id);
-         const wrapper = target?.closest<HTMLElement>("[data-depth-part]");
-         if (!wrapper) return;
-         const part = plan.parts.find((candidate) => candidate.id === wrapper.dataset.depthPart);
-         if (!part || visibleAt(part.depth, choice)) return;
-         visitReveal(part.depth);
-         window.requestAnimationFrame(() => target?.scrollIntoView({ block: "start" }));
+         if (!(target instanceof HTMLElement)) return;
+         const needed = neededForHash(plan, target, choiceRef.current);
+         if (!needed) return;
+         visitReveal(needed);
+         window.requestAnimationFrame(() => target.scrollIntoView({ block: "start" }));
       };
       // Find-in-page: the browser reveals the until-found element itself and fires beforematch on it (capture —
       // the event does not bubble); the depth opens for the visit so the match is not alone in a hidden run.
       const onMatch = (event: Event) => {
-         const wrapper = (event.target as Element).closest?.("[data-depth-part]");
-         const part = wrapper ? plan.parts.find((candidate) => candidate.id === (wrapper as HTMLElement).dataset.depthPart) : null;
-         if (part && !visibleAt(part.depth, choice)) visitReveal(part.depth);
+         const element = event.target as Element;
+         if (!(element instanceof HTMLElement)) return;
+         const needed = neededForHash(plan, element, choiceRef.current) ?? parseDepthChoice(element.dataset.depth ?? null);
+         if (needed && !visibleAt(needed, choiceRef.current)) visitReveal(needed);
       };
+      document.addEventListener("click", onClick);
       window.addEventListener("hashchange", onHash);
       document.addEventListener("beforematch", onMatch, { capture: true });
       return () => {
+         observer?.disconnect();
+         document.removeEventListener("click", onClick);
          window.removeEventListener("hashchange", onHash);
          document.removeEventListener("beforematch", onMatch, { capture: true });
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
-   }, [choice]);
+   }, [userChoose, visitReveal]);
 
    useEffect(() => () => release.current?.(), []);
 
@@ -290,12 +320,6 @@ export function DepthControl({ plan }: { plan: DepthPlan }) {
       const group = event.currentTarget;
       userChoose(next);
       window.requestAnimationFrame(() => group.querySelector<HTMLElement>(`[data-depth-option="${next}"]`)?.focus({ preventScroll: true }));
-   }
-
-   function sheetChange(next: boolean) {
-      release.current?.();
-      release.current = next ? inertPage() : undefined;
-      setOpen(next);
    }
 
    return (
