@@ -234,7 +234,7 @@ function EvidenceSection({ repository }: { repository: PreparationRepository }) 
    const [attempt, retry] = useRetry();
    const state = usePreparationRead(repository, (repo) => repo.readProgress(), attempt);
    return (
-      <section aria-labelledby="progress-evidence-heading">
+      <section aria-labelledby="progress-evidence-heading" id="by-category" className="scroll-mt-20">
          <h2 id="progress-evidence-heading" className="m-0 text-lg font-semibold">
             Progress, as evidence
          </h2>

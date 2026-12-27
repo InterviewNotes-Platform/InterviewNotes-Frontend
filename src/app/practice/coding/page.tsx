@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { BackLink } from "@/components/layout/BackLink";
 import { ExternalTracker } from "@/components/preparation/ExternalTracker";
 import { preparationExperienceEnabled } from "@/lib/preparation/flag";
 
@@ -15,5 +16,12 @@ export const metadata: Metadata = {
 /** Practice done elsewhere, under Practice (design ruling 8104874391). Behind the preparation flag; off is indistinguishable from absent. */
 export default function PracticeCodingPage() {
    if (!preparationExperienceEnabled()) notFound();
-   return <ExternalTracker />;
+   return (
+      <>
+         <div className="mx-auto max-w-reading px-4 pt-8 md:px-6">
+            <BackLink href="/practice" label="Practice" />
+         </div>
+         <ExternalTracker />
+      </>
+   );
 }
