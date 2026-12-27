@@ -36,8 +36,23 @@ export default async function PracticePage({ searchParams }: PageProps) {
          <div data-reader data-reader-surface="desk">
             <PageContainer as="main" className="py-10 md:py-14">
                <div className="mx-auto max-w-3xl">
-                  <h1 className="m-0 mb-8 text-title text-balance">Practice</h1>
-                  <PracticeNextStep />
+                  {/* The first-visit parts are always server-rendered (the launch-layout decision): the practiced
+                      record hides them in the stylesheet before the first paint, and React never inserts or
+                      removes them — so the page height never changes after load. */}
+                  <p data-practice-intro="" className="m-0 mb-2 text-supporting font-semibold tracking-wide text-muted-foreground uppercase">
+                     Practice
+                  </p>
+                  <h1 className="m-0 text-title text-balance">
+                     Practice
+                     <span data-practice-intro="">, one Problem at a time.</span>
+                  </h1>
+                  <p data-practice-intro="" className="mt-4 mb-0 max-w-2xl text-body text-pretty text-muted-foreground">
+                     Interview-style Problems for ML and system design, for rehearsing the reasoning an interview asks for. Work each one the way you would in the room:
+                     clarify the requirements, sketch a design, then defend the trade-offs.
+                  </p>
+                  <div className="mt-8">
+                     <PracticeNextStep />
+                  </div>
                </div>
             </PageContainer>
             <Footer />

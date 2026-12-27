@@ -4,6 +4,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { VercelInsights } from "@/components/layout/VercelInsights";
 import { HISTORY_PATCH } from "@/lib/history-patch";
 import { DEPTH_PREPAIN_SCRIPT } from "@/lib/reader/depth";
+import { PRACTICED_PREPAIN_SCRIPT } from "@/lib/practice/practiced";
 import { FLOW_PREHIDE_SCRIPT, READER_SIDEBAR_SCRIPT } from "@/lib/reader/readerPrefs";
 import { withPreviewRobots } from "./_catalog/PreviewMarker";
 import { HOME_METADATA } from "./home-copy";
@@ -51,6 +52,13 @@ export default function RootLayout({
         <script
           dangerouslySetInnerHTML={{
             __html: DEPTH_PREPAIN_SCRIPT,
+          }}
+        />
+        {/* The practiced record, before the first paint: only when the flag exists does the stylesheet hide
+            Practice's first-visit intro — without JavaScript every visit renders the whole page. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: PRACTICED_PREPAIN_SCRIPT,
           }}
         />
         <ThemeProvider

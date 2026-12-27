@@ -1394,3 +1394,9 @@ html[data-depth="depth"] [data-depth-row="reference"] {
 [data-track-card] > * {
   position: relative;
 }
+
+/* Practice's first visit (the launch-layout decision): the intro parts are always server-rendered; only the
+   practiced record hides them, before the first paint, so the page height never changes after load. */
+html[data-practiced] [data-practice-intro] {
+  display: none;
+}
