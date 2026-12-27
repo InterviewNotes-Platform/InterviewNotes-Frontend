@@ -33,6 +33,12 @@ export interface IndexTrack {
 
 export type TracksIndex = { status: "ok"; tracks: IndexTrack[] } | { status: "empty" } | { status: "unavailable" };
 
+/** `all` is reserved for the full-list page (integrator 8120822891): a Track of that slug links to the reserved
+    address and shadows itself, so the list never carries it. */
+export function dropReservedTracks(index: TracksIndex): TracksIndex {
+   return index.status === "ok" ? { ...index, tracks: index.tracks.filter((track) => track.href !== "/tracks/all") } : index;
+}
+
 /** The listed Tracks that map to a canonical route and have a title, in the API's order; null when the list failed. */
 export function listedTracks(list: CatalogResult<CatalogTrackList>): { track: CatalogTrackSummary; href: string }[] | null {
    if (list.status !== "ok") return null;

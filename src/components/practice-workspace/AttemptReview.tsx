@@ -27,7 +27,7 @@ const ENDING: Readonly<Partial<Record<AttemptStatus, string>>> = {
 };
 const REVIEWABLE: readonly AttemptStatus[] = ["submitted", "evaluated", "evaluation_failed", "ended_by_reveal"];
 
-/** The Problem's reader page from its content ID; null for anything else (no link is invented). Practising again starts there, as a NEW attempt. */
+/** The Problem's reader page from its content ID; null for anything else (no link is invented). Practicing again starts there, as a NEW attempt. */
 export const readerHref = (contentId: string) => (/^problem\.[a-z0-9][a-z0-9._-]*$/.test(contentId) ? `/problems/${contentId.slice("problem.".length)}` : null);
 
 function Blocks({ blocks }: { blocks: (PromptMarkdownBlock | PromptCalloutBlock)[] }) {
@@ -105,7 +105,7 @@ function ReferencePanel({ load, retry }: { load: ReferenceLoad; retry: () => voi
 
 function referenceUnavailableCopy(status: AttemptStatus) {
    if (status === "evaluating") return "Your submission is being evaluated. This reference panel will update when evaluation finishes.";
-   if (status === "abandoned") return "An abandoned attempt has no reference comparison. Practise again to submit a new attempt.";
+   if (status === "abandoned") return "An abandoned attempt has no reference comparison. Practice again to submit a new attempt.";
    return "Submit this attempt to compare your work with the reference.";
 }
 
@@ -369,12 +369,12 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
                   </Card>
                   <Card title="This attempt">
                      <div className="grid gap-4">
-                        <p className="m-0 text-body">Target: {seniority} bar. Practising again starts a new attempt; this one stays as it is.</p>
+                        <p className="m-0 text-body">Target: {seniority} bar. Practicing again starts a new attempt; this one stays as it is.</p>
                         <div className="flex flex-wrap gap-3">
                            {back ? (
                               <Button asChild className="min-h-11">
                                  <Link href={back} prefetch={false}>
-                                    Practise again
+                                    Practice again
                                  </Link>
                               </Button>
                            ) : null}

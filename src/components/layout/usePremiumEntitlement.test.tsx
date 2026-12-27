@@ -66,6 +66,53 @@ describe("usePremiumEntitlement", () => {
       expect(mocks.getStatus).toHaveBeenCalledTimes(1);
    });
 
+   it("three mounted readers and a refreshed user object make one shared request (integrator 8122065970)", async () => {
+      mocks.auth = { user: { email: "shared@x.y" }, loading: false };
+      let resolveIt: (value: { status: string; data: typeof STATUS }) => void = () => {};
+      mocks.getStatus.mockImplementation(() => new Promise((resolve) => { resolveIt = resolve; }));
+      const one = renderHook(() => usePremiumEntitlement());
+      const two = renderHook(() => usePremiumEntitlement());
+      const three = renderHook(() => usePremiumEntitlement());
+      // A re-render with a NEW user object for the same account must not start another request either.
+      mocks.auth = { user: { email: "shared@x.y" }, loading: false };
+      one.rerender();
+      two.rerender();
+      three.rerender();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(mocks.getStatus).toHaveBeenCalledTimes(1);
+      resolveIt({ status: "ok", data: STATUS });
+      await waitFor(() => expect(one.result.current).toBe("premium"));
+      await waitFor(() => expect(two.result.current).toBe("premium"));
+      await waitFor(() => expect(three.result.current).toBe("premium"));
+      expect(mocks.getStatus).toHaveBeenCalledTimes(1);
+   });
+
+   it("an account change makes exactly one new request, and the answer never crosses accounts", async () => {
+      mocks.auth = { user: { email: "first@x.y" }, loading: false };
+      const { result, rerender } = renderHook(() => usePremiumEntitlement());
+      await waitFor(() => expect(result.current).toBe("premium"));
+      expect(mocks.getStatus).toHaveBeenCalledTimes(1);
+      mocks.auth = { user: { email: "second@x.y" }, loading: false };
+      rerender();
+      await waitFor(() => expect(mocks.getStatus).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(result.current).toBe("premium"));
+   });
+
+   it("a late answer never overwrites a fresh cache value that checkout already wrote", async () => {
+      mocks.auth = { user: { email: "late@x.y" }, loading: false };
+      let resolveIt: (value: { status: string; data: typeof STATUS }) => void = () => {};
+      mocks.getStatus.mockImplementation(() => new Promise((resolve) => { resolveIt = resolve; }));
+      const { result } = renderHook(() => usePremiumEntitlement());
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      // The request is in flight when checkout confirmation writes the fresh truth: the account is NOT premium.
+      writeEntitlementCache("late@x.y", false);
+      // The late answer says premium — it must not replace the newer cache value.
+      resolveIt({ status: "ok", data: STATUS });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(readEntitlementCache("late@x.y")).toBe(false);
+      await waitFor(() => expect(result.current).toBe("free"));
+   });
+
    it("is premium when the server status says premium", async () => {
       mocks.auth = { user: { email: "a@b.c" }, loading: false };
       const { result } = renderHook(() => usePremiumEntitlement());

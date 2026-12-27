@@ -24,7 +24,7 @@ export function SummaryPlace({
    stayOnDeployment: boolean;
    /** The seniorities the Problem targets — empty means Practice is never offered here. */
    seniorities?: readonly string[];
-   /** The catalog access of the item: a non-free Problem is not practised in v1. */
+   /** The catalog access of the item: a non-free Problem is not practiced in v1. */
    access?: string;
    /** Test injection only; production follows the session live. */
    owner?: string | null;
@@ -35,7 +35,7 @@ export function SummaryPlace({
    const serveOpen = !practiceEnabled() || !seniorities.some((value) => KNOWN.includes(value)) || (access != null && access !== "free");
    return (
       <SummaryDisclosure seniorities={seniorities} access={access} serveOpen={serveOpen} owner={owner} id={section.id}>
-         <CatalogBody body={section.body} stayOnDeployment={stayOnDeployment} />
+         <CatalogBody body={section.body} stayOnDeployment={stayOnDeployment} numberedLists />
       </SummaryDisclosure>
    );
 }

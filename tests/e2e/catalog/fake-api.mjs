@@ -567,6 +567,15 @@ function itemStateApi(req, res, path, body) {
       const items = [...itemRows].filter(([key, row]) => key.startsWith(`${user}|`) && row.completed_at).map(([, row]) => row);
       return respond(res, 200, { items, total: items.length, limit: 100, offset: 0 });
    }
+   // The recent list (api-contract §15.5, backend `list_recent`): the caller's rows with a last visit, newest
+   // first, the same page shape as completed. The next-step reads need it exactly as the backend serves it.
+   if (contentId === "recent" && req.method === "GET" && !tail) {
+      const items = [...itemRows]
+         .filter(([key, row]) => key.startsWith(`${user}|`) && row.last_visited_at)
+         .map(([, row]) => row)
+         .sort((a, b) => (b.last_visited_at < a.last_visited_at ? -1 : 1));
+      return respond(res, 200, { items, total: items.length, limit: 100, offset: 0 });
+   }
    if (!CONTENT_ID.test(contentId ?? "")) return respond(res, 422, { code: "validation_error", fields: [{ field: "content_id", reason: "invalid_format" }] });
    const key = `${user}|${contentId}`;
    const row = itemRows.get(key);

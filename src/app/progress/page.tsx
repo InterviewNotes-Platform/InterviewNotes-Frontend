@@ -3,6 +3,7 @@ import { Footer } from "@/components/layout/Footer";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { ProgressState } from "@/components/progress/ProgressState";
 import { ProgressPreparation } from "@/components/progress/ProgressPreparation";
+import { ProgressNextStep } from "@/components/next-step/AreaNextStep";
 import { PreviewMarker } from "@/app/_catalog/PreviewMarker";
 import { preparationExperienceEnabled } from "@/lib/preparation/flag";
 
@@ -28,8 +29,13 @@ export default function ProgressPage() {
       <>
          <PreviewMarker />
          <PageContainer as="main" className="py-10 md:py-14">
-            <div className="mx-auto max-w-reading">
+            <div className="mx-auto max-w-3xl">
                <h1 className="text-2xl font-bold tracking-tight text-foreground md:text-3xl">Progress</h1>
+               {/* The big card and its quiet rows open the page (owner-approved Design A, 2026-12-27);
+                   the preparation evidence they summarize stays below. */}
+               <div className="mt-8 mb-12">
+                  <ProgressNextStep />
+               </div>
                {preparationExperienceEnabled() ? <ProgressPreparation /> : <ProgressState />}
             </div>
          </PageContainer>

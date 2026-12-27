@@ -49,7 +49,7 @@ export default function HowAiWorksPage() {
             <ReadingColumn className={BODY}>
                <h1 className="m-0 text-title text-foreground">How AI works in InterviewNotes</h1>
                <p className="mt-4 text-pretty text-xl leading-relaxed text-foreground">
-                  AI runs only when you start it, and only on the work you choose to send. Reading Lessons and Problems, and practising on your own, never use it.
+                  AI runs only when you start it, and only on the work you choose to send. Reading Lessons and Problems, and practicing on your own, never use it.
                </p>
                {!allOn ? (
                   <p role="status" className="mt-4 border-l-[3px] border-foreground py-1 pl-4 text-body text-foreground">
@@ -86,7 +86,7 @@ export default function HowAiWorksPage() {
                            : []),
                      ])}
                   </ol>
-                  <p className="mt-3 text-body font-medium text-foreground">Nothing leaves when you read, write, save or practise on your own.</p>
+                  <p className="mt-3 text-body font-medium text-foreground">Nothing leaves when you read, write, save or practice on your own.</p>
                </section>
 
                <section aria-labelledby="ai-where-used" className="mt-12">

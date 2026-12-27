@@ -17,8 +17,8 @@ import { CardPracticeEntry, PracticeCardsProvider } from "./CardPracticeEntry";
 const API = "https://api.example.test";
 const CONTENT = "problem.llm-attribute-extraction-pipeline";
 const OTHER = "problem.incident-handoff-summary";
-const ALPHA = "Practise LLM attribute extraction";
-const BETA = "Practise Incident handoff";
+const ALPHA = "Practice LLM attribute extraction";
+const BETA = "Practice Incident handoff";
 
 function rig(options: { signedOut?: boolean; enabled?: boolean; fetch?: typeof fetch; wrapFetch?: (base: typeof fetch) => typeof fetch } = {}) {
    const api = createFakePracticeApi({ enabled: options.enabled ?? true });
@@ -83,7 +83,7 @@ describe("CardPracticeEntry", () => {
       const { ui } = rig();
       render(ui);
       await settle();
-      const button = await screen.findAllByRole("button", { name: /^Practise / });
+      const button = await screen.findAllByRole("button", { name: /^Practice / });
       const row = button[0].closest("div");
       expect(row).toHaveClass("pointer-events-none");
       expect(button[0]).toHaveClass("pointer-events-auto");
@@ -93,7 +93,7 @@ describe("CardPracticeEntry", () => {
       const { ui, api } = rig({ signedOut: true });
       render(ui);
       await settle();
-      expect(screen.queryByRole("button", { name: /Practise|Checking/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Practice|Checking/ })).not.toBeInTheDocument();
       expect(screen.queryByRole("link", { name: /Resume practice/ })).not.toBeInTheDocument();
       expect(api.requests).toHaveLength(0);
    });
@@ -103,7 +103,7 @@ describe("CardPracticeEntry", () => {
       const { ui, api } = rig();
       render(ui);
       await settle();
-      expect(screen.queryByRole("button", { name: /Practise/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Practice/ })).not.toBeInTheDocument();
       expect(api.requests).toHaveLength(0);
    });
 
@@ -118,7 +118,7 @@ describe("CardPracticeEntry", () => {
       const { ui } = rig({ fetch: slow });
       render(ui);
       await settle();
-      expect(screen.queryByRole("button", { name: /Practise/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Practice/ })).not.toBeInTheDocument();
       expect(screen.queryByRole("link", { name: /Resume practice/ })).not.toBeInTheDocument();
       expect(api).toBeTruthy();
    });
@@ -128,7 +128,7 @@ describe("CardPracticeEntry", () => {
       render(ui);
       await settle();
       await settle();
-      expect(screen.queryByRole("button", { name: /Practise/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Practice/ })).not.toBeInTheDocument();
       expect(screen.queryByRole("link", { name: /Resume practice/ })).not.toBeInTheDocument();
    });
 
@@ -194,7 +194,7 @@ describe("CardPracticeEntry", () => {
       expect(resume.getAttribute("href")).toBe("/practice/attempts/att-newer");
    });
 
-   it("checks capability only when Practise is clicked, then opens the start dialog with the server's seniorities", async () => {
+   it("checks capability only when Practice is clicked, then opens the start dialog with the server's seniorities", async () => {
       const { ui, api } = rig();
       render(ui);
       await settle();
@@ -202,7 +202,7 @@ describe("CardPracticeEntry", () => {
 
       fireEvent.click(screen.getAllByRole("button", { name: ALPHA })[0]);
       expect(await screen.findByRole("dialog")).toBeInTheDocument();
-      expect(screen.getByText("Practise against the bar for")).toBeInTheDocument();
+      expect(screen.getByText("Practice against the bar for")).toBeInTheDocument();
       expect(screen.getByRole("radio", { name: /Senior/ })).toBeInTheDocument();
       expect(api.requests.filter((request) => request.route === "capability")).toHaveLength(1);
    });
@@ -214,7 +214,7 @@ describe("CardPracticeEntry", () => {
       render(ui);
       await settle();
       fireEvent.click(screen.getAllByRole("button", { name: ALPHA })[0]);
-      const announcement = await screen.findByText("Checking whether you can practise this Problem…");
+      const announcement = await screen.findByText("Checking whether you can practice this Problem…");
       expect(announcement.closest("[role=status]")).not.toBeNull();
    });
 

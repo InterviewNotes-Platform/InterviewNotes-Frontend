@@ -62,8 +62,8 @@ describe("SidebarPracticeAction", () => {
       const link = await screen.findByRole("link", { name: "Resume practice: LLM attribute extraction" });
       expect(link.getAttribute("href")).toMatch(/^\/practice\/attempts\//);
       expect(link).toHaveAttribute("data-prefetch", "false");
-      // The other row, with no active attempt, offers Practise.
-      expect(screen.getByRole("button", { name: "Practise Incident handoff" })).toBeInTheDocument();
+      // The other row, with no active attempt, offers Practice.
+      expect(screen.getByRole("button", { name: "Practice Incident handoff" })).toBeInTheDocument();
    });
 
    it("checks the capability on the click, never on the render, and opens the start dialog", async () => {
@@ -72,7 +72,7 @@ describe("SidebarPracticeAction", () => {
       await settle();
       await settle();
       expect(api.requests.filter((request) => request.route === "capability")).toHaveLength(0);
-      fireEvent.click(await screen.findByRole("button", { name: "Practise Incident handoff" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Practice Incident handoff" }));
       expect(await screen.findByRole("dialog")).toBeInTheDocument();
       expect(api.requests.filter((request) => request.route === "capability")).toHaveLength(1);
    });
@@ -83,7 +83,7 @@ describe("SidebarPracticeAction", () => {
       render(ui);
       await settle();
       await settle();
-      fireEvent.click(await screen.findByRole("button", { name: "Practise Incident handoff" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Practice Incident handoff" }));
       const read = await screen.findByRole("link", { name: "Read Incident handoff" });
       expect(read).toHaveAttribute("href", "/problems/incident-handoff-summary");
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -112,14 +112,14 @@ describe("SidebarPracticeAction", () => {
    it("meets the 44 px target the row already carries", async () => {
       const { ui } = rig();
       render(ui);
-      const button = await screen.findByRole("button", { name: "Practise Incident handoff" });
+      const button = await screen.findByRole("button", { name: "Practice Incident handoff" });
       expect(button.className).toContain("min-h-11");
    });
 
    it("says a failed check in words in the row, and retries it", async () => {
       const { api, ui } = rig();
       render(ui);
-      const button = await screen.findByRole("button", { name: "Practise Incident handoff" });
+      const button = await screen.findByRole("button", { name: "Practice Incident handoff" });
       api.failNext("network");
       fireEvent.click(button);
       expect(await screen.findByText("The check failed.")).toBeInTheDocument();
@@ -132,7 +132,7 @@ describe("SidebarPracticeAction", () => {
       const { api, ui } = rig();
       api.script("capability", { status: 401, body: { detail: "unauthenticated", code: "unauthenticated" } });
       render(ui);
-      fireEvent.click(await screen.findByRole("button", { name: "Practise Incident handoff" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Practice Incident handoff" }));
       expect(await screen.findByText("Your session has ended.")).toBeInTheDocument();
       expect(screen.getByRole("link", { name: "Sign in again" })).toBeInTheDocument();
       expect(screen.queryByRole("link", { name: "Read Incident handoff" })).not.toBeInTheDocument();
@@ -142,7 +142,7 @@ describe("SidebarPracticeAction", () => {
       const { api, ui } = rig();
       api.script("capability", { status: 200, body: { practice_available: true, practice_ready: false, ai_available: false, voice_available: false, plan: "free", consent: { practice_data: "required", practice_ai: "required" }, limits: null } });
       render(ui);
-      fireEvent.click(await screen.findByRole("button", { name: "Practise Incident handoff" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Practice Incident handoff" }));
       const read = await screen.findByRole("link", { name: "Read Incident handoff" });
       await settle();
       expect(document.activeElement).toBe(read);
@@ -159,7 +159,7 @@ describe("SidebarPracticeAction", () => {
             <SidebarPracticeAction contentId={CONTENT} title="LLM attribute extraction" href={HREF} access="free" onNavigate={onNavigate} />
          </PracticeCardsProvider>
       );
-      fireEvent.click(await screen.findByRole("button", { name: "Practise LLM attribute extraction" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Practice LLM attribute extraction" }));
       const read = await screen.findByRole("link", { name: "Read LLM attribute extraction" });
       fireEvent.click(read);
       expect(onNavigate).toHaveBeenCalledTimes(1);

@@ -4,8 +4,8 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import { useKeyedSession } from "@/components/practice-workspace/practiceSession";
 
 /**
- * The one per-Problem practice-entry state the reader page shares (RD-1 §6): the Practise-first line and the summary
- * place must answer from the same capability and attempt reads as the Practise card, and no surface may add a request
+ * The one per-Problem practice-entry state the reader page shares (RD-1 §6): the Practice-first line and the summary
+ * place must answer from the same capability and attempt reads as the Practice card, and no surface may add a request
  * of its own. The card stays the one reader; as its reads answer it publishes here, and the sibling surfaces derive.
  */
 export interface PracticeEntryReport {

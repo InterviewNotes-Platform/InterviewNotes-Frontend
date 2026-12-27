@@ -34,6 +34,16 @@ function initialsOf(user: AuthDisplayUser) {
         .toUpperCase() ?? user.email?.[0].toUpperCase() ?? "?";
 }
 
+/** The star seal of the premium member mark, drawn once here for the account menu, the mobile drawer, the phone
+    tab bar and its sheet (owner decision 2026-12-27): no second copy anywhere. */
+export function PremiumSeal() {
+    return (
+        <span className="absolute -right-1 -bottom-1 grid size-4 place-items-center rounded-full bg-premium ring-2 ring-background">
+            <Star className="size-2.5 fill-background text-background" aria-hidden="true" />
+        </span>
+    );
+}
+
 /** The premium member mark: the premium-ink ring and star seal approved in option A. Existing tokens only. */
 export function MemberAvatar({
     user,
@@ -51,11 +61,7 @@ export function MemberAvatar({
                     {initialsOf(user)}
                 </AvatarFallback>
             </Avatar>
-            {premium ? (
-                <span className="absolute -right-1 -bottom-1 grid size-4 place-items-center rounded-full bg-premium ring-2 ring-background">
-                    <Star className="size-2.5 fill-background text-background" aria-hidden="true" />
-                </span>
-            ) : null}
+            {premium ? <PremiumSeal /> : null}
         </span>
     );
 }

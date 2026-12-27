@@ -439,7 +439,9 @@ test.describe("mobile menu at 768px", () => {
          expect((await shown.boundingBox())!.x + (await shown.boundingBox())!.width).toBeLessThanOrEqual(box.x + box.width);
          // The sheet is w-3/4 capped at sm (384 px): at 390 the 3/4 rule made it 292, at 768 the cap governs —
          // the pin follows the design's own cap; the truncation and no-overflow teeth are unchanged.
-         expect(box.width).toBeLessThanOrEqual(384);
+         // Integer-pixel granularity: boundingBox is fractional and an exactly-384 sheet measures 384.00003
+         // in some runs — rendering noise, never overflow.
+         expect(Math.round(box.width)).toBeLessThanOrEqual(384);
          expect(await noHorizontalOverflow(page)).toBe(true);
       });
    });

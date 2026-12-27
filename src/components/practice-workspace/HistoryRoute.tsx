@@ -171,9 +171,9 @@ export function HistoryRoute({ titles = {} }: { titles?: Readonly<Record<string,
          {heading}
          {load.items.length === 0 ? (
             <div className="mt-8 rounded-lg bg-surface px-6 py-10 text-center">
-               <p className="m-0 mb-4 text-body text-muted-foreground">You have not started a practice attempt yet. Open a Problem and choose Practise this Problem.</p>
+               <p className="m-0 mb-4 text-body text-muted-foreground">You have not started a practice attempt yet. Open a Problem and choose Practice this Problem.</p>
                <Button asChild className="min-h-11">
-                  <Link href="/practice" prefetch={false}>
+                  <Link href="/problems" prefetch={false}>
                      Browse Problems
                   </Link>
                </Button>

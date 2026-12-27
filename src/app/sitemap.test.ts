@@ -50,8 +50,10 @@ describe("the sitemap route", () => {
       expect(urls).toEqual([
          "https://interviewnotes.io/",
          "https://interviewnotes.io/tracks",
+         "https://interviewnotes.io/tracks/all",
          "https://interviewnotes.io/knowledge",
          "https://interviewnotes.io/practice",
+         "https://interviewnotes.io/problems",
          "https://interviewnotes.io/pricing",
          "https://interviewnotes.io/privacy",
          "https://interviewnotes.io/how-ai-works",

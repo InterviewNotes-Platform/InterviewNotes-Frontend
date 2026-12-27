@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { canonical, expect, item, test, track } from "./harness";
+import { BILLING_API_ORIGIN, canonical, expect, item, test, track } from "./harness";
 
 // The phone tab bar, placed once for the whole site (owner decision 2026-12-27): below 768 px on every page with
 // the header's menu button hidden; from 768 to 1023 px the menu button stays and there is no tab bar. Exceptions
@@ -101,6 +101,43 @@ test.describe("at 390, signed out", () => {
       await expect(page.getByRole("combobox", { name: "Search the library" })).toBeFocused();
       await page.keyboard.press("Escape");
       await expect(search).toBeFocused();
+   });
+});
+
+test.describe("at 390, signed in as a Premium member", () => {
+   test.use({ identity: "entitled", viewport: { width: 390, height: 844 } });
+
+   test("the Account tab carries the member mark and the sheet the member rows (owner decision 2026-12-27)", async ({ page, request }) => {
+      // "entitled" scripts content access only; the plan comes from the billing double, as in billing.spec.
+      const scripted = await request.put(`${BILLING_API_ORIGIN}/__billing?status=active&plan=annual&scope=entitled`);
+      expect(scripted.ok()).toBe(true);
+      await page.goto("/tracks");
+      // The tab resolves to the member look: the accessible name is exact, the ring and the star seal visible.
+      const tab = bar(page).getByRole("button", { name: "Account, Premium member" });
+      await expect(tab).toBeVisible();
+      await tab.click();
+      const sheet = page.getByRole("dialog", { name: "Account" });
+      // The shared billing row first, one way to billing only, then Account — never a separate Billing row.
+      const billing = sheet.getByRole("link", { name: /Premium membership/ });
+      await expect(billing).toBeVisible();
+      expect(await billing.getAttribute("href")).toBe("/account/billing");
+      await expect(billing.getByText("Manage billing")).toBeVisible();
+      await expect(sheet.getByRole("link", { name: "Billing", exact: true })).toHaveCount(0);
+      await expect(sheet.getByRole("link", { name: "Account" })).toBeVisible();
+      await page.keyboard.press("Escape");
+   });
+
+   test("the mark never shifts the bar: the tab keeps its box when the ring appears", async ({ page, request }) => {
+      const scripted = await request.put(`${BILLING_API_ORIGIN}/__billing?status=active&plan=annual&scope=entitled`);
+      expect(scripted.ok()).toBe(true);
+      await page.goto("/tracks");
+      const nav = page.locator("[data-bottom-tabs]");
+      const before = await nav.boundingBox();
+      const tab = bar(page).getByRole("button", { name: /Account/ });
+      await expect(tab).toBeVisible();
+      const after = await nav.boundingBox();
+      expect(after?.height).toBe(before?.height);
+      expect(after?.width).toBe(before?.width);
    });
 });
 

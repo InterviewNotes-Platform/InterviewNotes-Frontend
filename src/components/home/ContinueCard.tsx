@@ -91,7 +91,7 @@ export function ContinueCard({ apiUrl }: { apiUrl: string }) {
    const { row, track, eyebrow, position, progress } = choice;
    const identity = track ? trackIdentity(track.slug) : null;
    const href = row ? row.href : catalogHref(`track.${track!.slug}`)!;
-   const action = !row ? "Open the Track" : row.type === "problem" ? "Continue practising" : "Continue reading";
+   const action = !row ? "Open the Track" : row.type === "problem" ? "Continue practicing" : "Continue reading";
    return (
       <section aria-label="Continue learning" data-track={identity?.family} className={SHELL}>
          <div className={BOX}>

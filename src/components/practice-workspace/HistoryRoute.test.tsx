@@ -42,7 +42,7 @@ describe("the attempt history", () => {
       render(r.ui(r.ada, "ada"));
       await screen.findByText("Loading your attempts…");
       await screen.findByText(/You have not started a practice attempt yet/);
-      expect(screen.getByRole("link", { name: "Browse Problems" })).toHaveAttribute("href", "/practice");
+      expect(screen.getByRole("link", { name: "Browse Problems" })).toHaveAttribute("href", "/problems");
    });
 
    it("trails Practice / My attempts, the last crumb current (§7)", async () => {

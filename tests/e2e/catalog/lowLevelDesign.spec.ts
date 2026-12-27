@@ -27,9 +27,9 @@ test.describe("the Low-Level Design category (amendment §2.6 acceptance)", () =
    });
 
    test("the catalogue lists render while a low_level_design item exists (the §2.6 release-blocker scenario)", async ({ page }) => {
-      const response = await page.goto("/practice?tag=lld-acceptance");
+      const response = await page.goto("/problems?tag=lld-acceptance");
       expect(response?.status()).toBe(200);
-      // The practice index reads the catalogue list: one row with the new category must not refuse the whole list.
+      // The problems index reads the catalogue list: one row with the new category must not refuse the whole list.
       await expect(page.getByRole("main").getByText(LLD.title).first()).toBeVisible();
    });
 });

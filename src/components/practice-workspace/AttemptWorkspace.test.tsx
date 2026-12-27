@@ -493,11 +493,11 @@ describe("hints and clarifications", () => {
       expect(document.body.textContent).not.toMatch(/Synthetic answer/);
    });
 
-   it("explains how to practise follow-ups in self-guided mode, and asks for the question, the answer and its effect", async () => {
+   it("explains how to practice follow-ups in self-guided mode, and asks for the question, the answer and its effect", async () => {
       await open(ML);
       goTo("Follow-ups");
       const guide = screen.getByRole("complementary", { name: "Stage guide" });
-      expect(within(guide).getByRole("heading", { name: "Practising follow-ups" })).toBeInTheDocument();
+      expect(within(guide).getByRole("heading", { name: "Practicing follow-ups" })).toBeInTheDocument();
       expect(within(guide).getByText(/What it changes in your design or assumptions/)).toBeInTheDocument();
       expect(screen.getByText(/For each probe you expect: the question, your answer/)).toBeInTheDocument();
       expect(within(guide).getByText("No hints are written for this stage. This Problem has hints in: Frame, ML Reasoning.")).toBeInTheDocument();

@@ -418,7 +418,7 @@ function ResultBody({ result, completedAt, retry, onShowInAnswer, lastFinishedAf
             </ol>
          </div>
          {result.read_next?.length ? <ReferenceList label="Read next" intro="Linked from this Problem." references={result.read_next} /> : null}
-         {result.practice_next?.length ? <ReferenceList label="Practice next" intro="Related Problems to practise next." references={result.practice_next} /> : null}
+         {result.practice_next?.length ? <ReferenceList label="Practice next" intro="Related Problems to practice next." references={result.practice_next} /> : null}
          <details className="text-body">
             <summary className="min-h-11 cursor-pointer content-center text-primary">Result details</summary>
             <dl className="m-0 grid gap-2 pt-1 text-supporting">

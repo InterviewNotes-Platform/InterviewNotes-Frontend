@@ -9,6 +9,8 @@ import { ModeToggle } from "@/components/ui/mode-toggle";
 import { useAuth } from "@/hooks/use-auth";
 import { useSignOut } from "@/hooks/use-sign-out";
 import { usePremiumEntitlement } from "@/components/layout/usePremiumEntitlement";
+import { MemberAvatar, PremiumBillingRow, PremiumSeal } from "@/components/layout/AccountMenu";
+import type { AuthDisplayUser } from "@/hooks/use-auth";
 import { inertPage } from "@/lib/inertPage";
 import { practiceEnabled } from "@/lib/practice-flag";
 import { activeArea, LEARN_HREF, PRACTICE_HREF, PREMIUM_HREF, PROGRESS_HREF } from "@/lib/primary-navigation";
@@ -40,41 +42,82 @@ function ThemeRow() {
    );
 }
 
+/** The Account tab icon with the premium member mark (owner decision 2026-12-27): the 2 px premium-ink ring and
+    the one star seal drawing shared from AccountMenu. The transparent border box is always present, so the ring
+    appearing never shifts anything; the seal is absolutely positioned and takes no space at all. */
+function AccountTabIcon({ premium }: { premium: boolean }) {
+   // The ring is an outline, never a border: it takes no space, so the icon keeps exactly the other four
+   // tabs’ size and the label sits on the same baseline for members and everybody else (design review, look 7).
+   return (
+      <span className="relative inline-flex">
+         <UserRound aria-hidden="true" className={premium ? "size-5 rounded-full outline-2 outline-offset-2 outline-premium" : "size-5"} />
+         {premium ? <PremiumSeal /> : null}
+      </span>
+   );
+}
+
 /** The Account sheet, signed in (owner decision 2026-12-27): everything only the menu holds — Account, Billing,
-    the membership row, Practice history while practice is available, Help, light and dark, Log out. */
-function SignedInSheet({ email, entitlement, current }: { email: string | undefined; entitlement: "free" | "premium" | "loading" | "signedOut"; current?: boolean }) {
+    the membership row, Practice history while practice is available, Help, light and dark, Log out. For a Premium
+    member (owner decision, same day): the MemberAvatar with ring and star in the header, the shared
+    PremiumBillingRow as the first row with a divider below — the one way to billing, the separate Billing row
+    gone — then Account, Practice history, Help, Theme, Log out. Free, loading and signed-out sheets do not
+    change. */
+function SignedInSheet({ user, entitlement, current }: { user: AuthDisplayUser; entitlement: "free" | "premium" | "loading" | "signedOut"; current?: boolean }) {
    const signOut = useSignOut();
    const { open, change, close } = useSheetPage();
+   const premium = entitlement === "premium";
+   const email = user.email;
    return (
       <Sheet open={open} onOpenChange={change}>
          <SheetTrigger asChild>
-            <button type="button" className={TAB} aria-current={current ? "page" : undefined}>
-               <UserRound aria-hidden="true" className="size-5" />
+            <button type="button" className={TAB} aria-current={current ? "page" : undefined} aria-label={premium ? "Account, Premium member" : undefined}>
+               <AccountTabIcon premium={premium} />
                Account
             </button>
          </SheetTrigger>
          <SheetContent side="bottom" className="max-h-[85dvh] gap-0 overflow-y-auto pb-[env(safe-area-inset-bottom)] motion-reduce:animate-none">
             <SheetHeader className="border-b px-6 py-4 pr-16">
-               <SheetTitle className="text-body">Account</SheetTitle>
-               <SheetDescription className="truncate">{email}</SheetDescription>
+               {premium ? (
+                  // Two lines beside the avatar for a member (design review, look 8): Account over the email.
+                  <div className="flex items-center gap-3">
+                     <MemberAvatar user={user} premium aria-hidden="true" />
+                     <span className="flex min-w-0 flex-col">
+                        <SheetTitle className="text-body">Account</SheetTitle>
+                        <SheetDescription className="truncate">{email}</SheetDescription>
+                     </span>
+                  </div>
+               ) : (
+                  <>
+                     <SheetTitle className="text-body">Account</SheetTitle>
+                     <SheetDescription className="truncate">{email}</SheetDescription>
+                  </>
+               )}
             </SheetHeader>
             <div className="py-2">
+               {premium ? (
+                  <>
+                     <Link href="/account/billing" prefetch={false} onClick={close} className={`${ROW} gap-2.5`}>
+                        <PremiumBillingRow />
+                     </Link>
+                     <div className="my-2 border-t border-border" role="separator" />
+                  </>
+               ) : null}
                <Link href="/account" prefetch={false} onClick={close} className={ROW}>
                   Account
                </Link>
-               <Link href="/account/billing" prefetch={false} onClick={close} className={ROW}>
-                  Billing
-               </Link>
-               {/* Neither row while the membership is still loading (integrator review, point 9):
-                   a member must never briefly see the Premium offer. */}
-               {entitlement === "loading" ? null : entitlement === "premium" ? (
-                  <Link href="/account/billing" prefetch={false} onClick={close} className={ROW}>
-                     Premium membership
-                  </Link>
-               ) : (
-                  <Link href={PREMIUM_HREF} prefetch={false} onClick={close} className={`${ROW} font-semibold text-premium`}>
-                     Premium
-                  </Link>
+               {premium ? null : (
+                  <>
+                     <Link href="/account/billing" prefetch={false} onClick={close} className={ROW}>
+                        Billing
+                     </Link>
+                     {/* Neither row while the membership is still loading (integrator review, point 9):
+                         a member must never briefly see the Premium offer. */}
+                     {entitlement === "loading" ? null : (
+                        <Link href={PREMIUM_HREF} prefetch={false} onClick={close} className={`${ROW} font-semibold text-premium`}>
+                           Premium
+                        </Link>
+                     )}
+                  </>
                )}
                {practiceEnabled() ? (
                   <Link href="/practice/history" prefetch={false} onClick={close} className={ROW}>
@@ -180,7 +223,7 @@ export function BottomTabBar() {
                Progress
             </Link>
             {user ? (
-               <SignedInSheet email={user.email} entitlement={entitlement} current={accountCurrent} />
+               <SignedInSheet user={user} entitlement={entitlement} current={accountCurrent} />
             ) : loading ? (
                <span aria-hidden="true" className={TAB} />
             ) : (

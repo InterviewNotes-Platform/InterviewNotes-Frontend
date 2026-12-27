@@ -58,11 +58,14 @@ test.describe("signed in", () => {
       await expect(main.getByText("Harness external problem").first()).toBeVisible();
    });
 
-   test("the practice index carries the way in: mocks and practice done elsewhere", async ({ page }) => {
+   test("the practice area page carries the way in: mocks and practice done elsewhere", async ({ page }) => {
       await page.goto("/practice");
       const main = page.getByRole("main");
-      await expect(main.getByRole("link", { name: "Mock interviews" })).toHaveAttribute("href", "/practice/mocks");
-      await expect(main.getByRole("link", { name: "Practice done elsewhere" })).toHaveAttribute("href", "/practice/coding");
+      // The area page's quiet rows carry the way in — one row each, the row's button is the link.
+      await expect(main.getByText("Mock interviews")).toBeVisible();
+      await expect(main.locator('a[href="/practice/mocks"]').first()).toBeVisible();
+      await expect(main.getByText("Coding roadmap")).toBeVisible();
+      await expect(main.locator('a[href="/practice/coding"]').first()).toBeVisible();
    });
 
    test("the empty truth renders zeroes and nulls, never invented numbers or rows", async ({ page }) => {

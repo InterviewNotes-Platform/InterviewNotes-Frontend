@@ -35,7 +35,7 @@ describe("the About page (design About B)", () => {
       expect(names[2]).toContain("Lesson");
       expect(names[3]).toContain("Problem");
       expect(names[0]).toContain("A path through one interview type");
-      expect(names[3]).toContain("Practise it like the interview");
+      expect(names[3]).toContain("Practice it like the interview");
    });
 
    it("carries no tab bar of its own: the bar is placed once in the shell (owner decision 2026-12-27), and /about marks no tab current there — pinned in BottomTabBar.test.tsx", () => {

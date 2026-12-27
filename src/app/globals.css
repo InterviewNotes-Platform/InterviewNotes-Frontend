@@ -1327,3 +1327,9 @@ main {
       transform: translate(-50%, -50%) rotate(90deg);
    }
 }
+
+/* RD-1 design amendment (8117133369/3): the Practice-first line and the closed summary place are one unit —
+   14 px between them, not the 32 px that separates the box from anything else above it. */
+[data-practice-first-line] + [data-summary-place] {
+  margin-top: 14px;
+}

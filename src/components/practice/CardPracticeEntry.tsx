@@ -120,7 +120,7 @@ type Check =
 
 /**
  * The direct practice action on one Problem card (spec §5.4 correction direction: reaching Practice from Problems).
- * An active attempt is a Resume link straight into the workspace. Otherwise Practise checks the Problem's capability
+ * An active attempt is a Resume link straight into the workspace. Otherwise Practice checks the Problem's capability
  * on the click — never on the card's render, so a page of cards asks nothing until the learner means it — and opens
  * the start dialog with the server's own seniority list. Until the list read answers there is no action at all, and
  * when it failed the click first asks for this Problem's own active attempt, so a learner never starts a second
@@ -130,14 +130,14 @@ type Check =
 export function CardPracticeEntry({ contentId, title, access }: { contentId: string; title: string; access?: string }) {
    const state = useContext(CardsContext);
    const [check, setCheck] = useState<Check>({ kind: "idle" });
-   // Only Free Problems can be practised today: a Premium card shows the Open Problem link and nothing else.
+   // Only Free Problems can be practiced today: a Premium card shows the Open Problem link and nothing else.
    if (access && access !== "free") return null;
    if (!state?.session) return null;
    const { session, resume } = state;
 
    if (resume.kind === "pending" || resume.kind === "off") return null;
 
-   const practiseLabel = `Practise ${title}`;
+   const practiseLabel = `Practice ${title}`;
    const resumeLabel = `Resume practice: ${title}`;
 
    if (check.kind === "resume") {
@@ -226,7 +226,7 @@ export function CardPracticeEntry({ contentId, title, access }: { contentId: str
                initialOpen
                trigger={
                   <Button type="button" variant="outline" className="pointer-events-auto min-h-11" aria-label={practiseLabel}>
-                     Practise
+                     Practice
                   </Button>
                }
             />
@@ -260,12 +260,12 @@ export function CardPracticeEntry({ contentId, title, access }: { contentId: str
                void run(session!.client, session!.signal);
             }}
          >
-            {check.kind === "checking" ? "Checking…" : "Practise"}
+            {check.kind === "checking" ? "Checking…" : "Practice"}
          </Button>
          {check.kind === "checking" ? (
             // The button's accessible name is fixed to the Problem, so the busy state would be silent: announce it.
             <p role="status" className="sr-only">
-               Checking whether you can practise this Problem…
+               Checking whether you can practice this Problem…
             </p>
          ) : null}
          {message ? (

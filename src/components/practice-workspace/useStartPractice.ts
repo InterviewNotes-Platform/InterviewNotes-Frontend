@@ -19,8 +19,8 @@ const FAILURE: Partial<Record<NonNullable<PracticeFailure["code"]>, string>> = {
    practice_not_ready: "This Problem is not ready for practice yet.",
    practice_disabled: "Practice is not available right now.",
    content_withdrawn: "This Problem is no longer available for practice.",
-   ai_disabled: "AI-guided practice is not available right now. You can still practise self-guided.",
-   ai_unavailable: "AI-guided practice is not available right now. You can still practise self-guided.",
+   ai_disabled: "AI-guided practice is not available right now. You can still practice self-guided.",
+   ai_unavailable: "AI-guided practice is not available right now. You can still practice self-guided.",
 };
 
 export const START_COPY = { PRACTICE_AI_NOTICE, PRACTICE_DATA_NOTICE };
@@ -115,7 +115,7 @@ export function useStartPractice({ contentId, client, signal }: { contentId: str
          const ai: ConsentDocumentStatus = result.data.practice_ai;
          if (!(ai.state === "accepted" && ai.accepted_version !== null && ai.accepted_version === ai.required_version)) {
             if (ai.required_version === null || ai.required_version !== PRACTICE_AI_TERMS_VERSION) {
-               return setStep({ kind: "failed", retry: "choose", message: "AI-guided practice is not available right now. You can still practise self-guided." });
+               return setStep({ kind: "failed", retry: "choose", message: "AI-guided practice is not available right now. You can still practice self-guided." });
             }
             return setStep({ kind: "acknowledge", document: "practice-ai", version: ai.required_version, note: ai.state === "outdated" ? PRACTICE_AI_NOTICE.changedNote : undefined });
          }

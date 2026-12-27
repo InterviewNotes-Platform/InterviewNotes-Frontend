@@ -152,7 +152,7 @@ describe("the review of an ended attempt (T15, Design B)", () => {
       fireEvent.click(await screen.findByRole("button", { name: "Summary" }));
       expect(await screen.findByText("You revealed the reference before submitting.")).toBeInTheDocument();
       expect(screen.getByText(/Target: Senior bar/)).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "Practise again" })).toHaveAttribute("href", "/problems/llm-attribute-extraction-pipeline");
+      expect(screen.getByRole("link", { name: "Practice again" })).toHaveAttribute("href", "/problems/llm-attribute-extraction-pipeline");
    });
 
    describe("guided self-review keeps the learner's notes between steps (v2)", () => {

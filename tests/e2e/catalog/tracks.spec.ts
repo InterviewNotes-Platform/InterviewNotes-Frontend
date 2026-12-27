@@ -50,14 +50,16 @@ const typesIn = (t: FixtureTrack) => t.modules.flatMap((m) => m.items).map((id) 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
 test.describe("/tracks", () => {
-   test("answers 200 itself (no redirect) and lists every published Track, each linking to its page", async ({ page, request }) => {
+   test("answers 200 itself (no redirect) and is the Learn area page; the full list lives at /tracks/all", async ({ page, request }) => {
       const response = await request.get("/tracks", { maxRedirects: 0 });
       expect(response.status()).toBe(200);
 
+      // The discovery grid moved to /tracks/all (integrator 8120822891); the area page carries the card.
       await page.goto("/tracks");
       await expect(page).toHaveURL("/tracks");
       await expect(page.getByRole("heading", { level: 1, name: "Learn in order, one Track at a time." })).toBeVisible();
-      await expect(page.getByRole("link", { name: `Open ${CURRICULUM.title}` })).toHaveAttribute("href", canonical(CURRICULUM.id));
+      await expect(page.locator("[data-next-step-card]")).toBeVisible();
+      await page.goto("/tracks/all");
       await page.getByRole("link", { name: `Open ${CURRICULUM.title}` }).click();
       await expect(page).toHaveURL(canonical(CURRICULUM.id));
       await expect(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Tracks" })).toHaveAttribute("href", "/tracks");

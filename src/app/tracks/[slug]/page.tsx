@@ -65,6 +65,9 @@ function TrackBody({ track, summaries }: { track: CatalogTrack; summaries: Reado
 export default async function TrackPage({ params }: PageProps) {
    reportRender("track");
    const { slug } = await params;
+   // `all` is reserved for the full Track list (integrator 8120822891): the static route always wins over this
+   // segment, but even a direct server render never serves a Track of that slug under the reserved address.
+   if (slug === "all") notFound();
    // The Track list is read alongside the outline: it only feeds the Track bar, which is omitted if it fails.
    const [result, list] = await Promise.all([getCatalogTrack(slug), listCatalogTracks()]);
    if (result.status === "notFound") notFound();

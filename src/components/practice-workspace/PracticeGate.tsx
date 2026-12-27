@@ -99,7 +99,7 @@ function GateSession({ apiUrl, getAccessToken, fetch: fetchImpl, owner, signInRe
                   Check again
                </Button>
                <Button asChild variant="outline" className="h-8 text-sm">
-                  <Link href="/practice" prefetch={false}>
+                  <Link href="/problems" prefetch={false}>
                      Browse Problems
                   </Link>
                </Button>

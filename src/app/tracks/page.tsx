@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { PreviewMarker, withPreviewRobots } from "@/app/_catalog/PreviewMarker";
-import { TracksIndex } from "@/components/track/TracksIndex";
 import { tabsOf } from "@/components/track/tabList";
 import { TrackTabsBar } from "@/components/track/TrackTabsBar";
 import { Footer } from "@/components/layout/Footer";
 import { LearnSwitch } from "@/components/layout/LearnSwitch";
+import { LearnNextStep } from "@/components/next-step/AreaNextStep";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { getCatalogTrack, listCatalogTracks } from "@/lib/catalog/client";
 import { listedTracks, tracksIndex } from "@/lib/catalog/trackIndex";
@@ -36,15 +36,16 @@ export default async function TracksPage() {
          <TrackTabsBar tabs={index.status === "ok" ? tabsOf(index.tracks) : []} />
          <div data-reader data-reader-surface="desk">
             <PageContainer as="main" className="py-10 md:py-14">
-               <div className="mx-auto max-w-5xl">
+               <div className="mx-auto max-w-3xl">
                   <LearnSwitch current="tracks" />
                   <header className="mb-8 max-w-2xl md:mb-10">
                      <h1 className="m-0 text-title text-balance">Learn in order, one Track at a time.</h1>
-                     <p className="mt-3 mb-0 text-body text-pretty text-muted-foreground">
-                        Choose a Track to open its modules, Lessons, and practice problems.
-                     </p>
                   </header>
-                  <TracksIndex index={index} />
+                  {/* The big card and its quiet rows are the page (owner-approved Design A, 2026-12-27);
+                      the discovery list lives on its own page at /tracks/all (integrator decision 8120822891). */}
+                  <div className="mb-12">
+                     <LearnNextStep />
+                  </div>
                </div>
             </PageContainer>
             <Footer />
