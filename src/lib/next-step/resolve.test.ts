@@ -237,6 +237,18 @@ describe("practice, normal", () => {
    });
 });
 
+describe("progress, practice switched off (Devin Review 0006)", () => {
+   it("a practice Problem in today's plan never reads Start practice — the reader would refuse it", () => {
+      const card = resolveProgress({ ...signedIn(), practiceOn: false, todayItems: { kind: "answered", data: [{ label: "Practice: indexing", href: "/problems/first", done: false, action: "practice_problem" }] } }, resolveLearn(INDEX, signedIn()));
+      expect(card.primary.label).not.toBe("Start practice");
+      expect(card.primary.label).toBe("Open");
+   });
+   it("a practice Problem still reads Start practice with practice on", () => {
+      const card = resolveProgress({ ...signedIn(), todayItems: { kind: "answered", data: [{ label: "Practice: indexing", href: "/problems/first", done: false, action: "practice_problem" }] } }, resolveLearn(INDEX, signedIn()));
+      expect(card.primary.label).toBe("Start practice");
+   });
+});
+
 describe("practice, all finished", () => {
    it("offers Interview mode again", () => {
       const card = resolvePractice(INDEX, signedIn({ premium: true, attempts: withAttempts(["problem.first", "problem.second"]) }));

@@ -402,7 +402,8 @@ export function resolveProgress(reads: LearnerReads, learnFallback: NextStepMode
       if (unfinished) {
          // NORMAL: the first item of today's plan with its own button — the read carries no completion,
          // so nothing here is called unfinished (integrator review 8120633072, small).
-         const doing = unfinished.action === "practice_problem" || unfinished.action === "external_coding" ? "Start practice" : unfinished.action === "revise_mistake" || unfinished.action === "review_note" ? "Review" : "Open";
+         const wantsPractice = unfinished.action === "practice_problem" || unfinished.action === "external_coding";
+         const doing = wantsPractice && reads.practiceOn ? "Start practice" : unfinished.action === "revise_mistake" || unfinished.action === "review_note" ? "Review" : "Open";
          return {
             title: unfinished.label,
             detail: "From today's plan",
