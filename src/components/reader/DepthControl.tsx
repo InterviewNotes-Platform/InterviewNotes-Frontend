@@ -199,6 +199,13 @@ export function DepthControl({ plan }: { plan: DepthPlan }) {
    const userChoose = useCallback((next: DepthChoice, revealId?: string) => {
       const previous = choiceRef.current;
       if (next === previous) {
+         // Still the preference: after a visit-only reveal the live band is deeper than the stored choice, so
+         // picking that same band explicitly is a real decision and must be remembered (Devin Review on 2f255d1).
+         try {
+            localStorage.setItem(DEPTH_STORAGE_KEY, next);
+         } catch {
+            // A preference only.
+         }
          if (revealId) focusRevealed(revealId);
          sheetChange(false);
          return;
