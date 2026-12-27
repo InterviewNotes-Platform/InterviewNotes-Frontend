@@ -29,7 +29,7 @@ export interface PastebackLessonLink {
 export interface PastebackShowcaseProps {
    userId: string;
    attemptId: string;
-   category: "system_design" | "ml_system_design";
+   category: "system_design" | "ml_system_design" | "low_level_design";
    /** Everything the copy-prompt assembler needs, already learner-visible. */
    assemble: Omit<AssembleInput, "freeLessons" | "category">;
    /** The reviewed free-Lesson allowlist with platform-owned routes; empty until reviewed. */
@@ -90,7 +90,7 @@ function NextStepText({ entry, lessons, verifiedFree }: { entry: string; lessons
 }
 
 /** One gap entry, with a recognized final `[stage N]` tag rendered as a jump to the learner's own stage answer. */
-function GapText({ entry, category, onGoToStage }: { entry: string; category: "system_design" | "ml_system_design"; onGoToStage?: (position: Position) => void }) {
+function GapText({ entry, category, onGoToStage }: { entry: string; category: "system_design" | "ml_system_design" | "low_level_design"; onGoToStage?: (position: Position) => void }) {
    const tag = deriveStageTag(entry, category);
    if (!tag || !onGoToStage) return <>{entry}</>;
    const before = entry.trim().slice(0, entry.trim().length - `[stage ${tag.stageNumber}]`.length);

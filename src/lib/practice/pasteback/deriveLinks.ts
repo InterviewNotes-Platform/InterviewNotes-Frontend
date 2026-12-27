@@ -8,9 +8,10 @@
 
 import type { Position } from "@/lib/practice-workspace/types";
 
-const CANONICAL_STAGES: Readonly<Record<"system_design" | "ml_system_design", readonly Position[]>> = {
+const CANONICAL_STAGES: Readonly<Record<"system_design" | "ml_system_design" | "low_level_design", readonly Position[]>> = {
    system_design: ["frame", "requirements", "design", "evaluate_and_scale", "depth_and_trade_offs", "follow_ups"],
    ml_system_design: ["frame", "requirements", "design", "ml_reasoning", "evaluate_and_scale", "depth_and_trade_offs", "follow_ups"],
+   low_level_design: ["frame", "requirements", "object_model", "interfaces_and_contracts", "behavior_and_state", "verification", "depth_and_trade_offs", "follow_ups"],
 };
 
 const STAGE_TAG = /\[stage ([1-9][0-9]*)]$/;
@@ -28,7 +29,7 @@ export interface StageTagRef {
  * lowercase `stage`, one space, a nonzero decimal without leading zeroes. In-range means N is a
  * stage number of the attempt category's canonical list. Anything else is no reference.
  */
-export function deriveStageTag(entry: string, category: "system_design" | "ml_system_design"): StageTagRef | null {
+export function deriveStageTag(entry: string, category: "system_design" | "ml_system_design" | "low_level_design"): StageTagRef | null {
    const match = STAGE_TAG.exec(entry.trim());
    if (!match) return null;
    const stageNumber = Number.parseInt(match[1], 10);

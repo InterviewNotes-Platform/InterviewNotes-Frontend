@@ -40,6 +40,34 @@ export const POSITION_COPY: ReadonlyMap<string, PositionCopy> = new Map([
       { label: "Follow-ups", intent: "Expect to be pushed on your decisions, your blind spots and the depth of your understanding." },
    ],
    [
+      "object_model",
+      {
+         label: "Object Model",
+         intent: "Name the entities, their responsibilities and relationships, and who owns each lifecycle and state.",
+      },
+   ],
+   [
+      "interfaces_and_contracts",
+      {
+         label: "Interfaces & Contracts",
+         intent: "Define the types and the public interfaces: the contracts, the validation, the errors and where the design extends.",
+      },
+   ],
+   [
+      "behavior_and_state",
+      {
+         label: "Behavior & State",
+         intent: "Walk through how it behaves: the workflows, the state transitions, the concurrency, the consistency and the persistence.",
+      },
+   ],
+   [
+      "verification",
+      {
+         label: "Verification",
+         intent: "Show it is right: example walks, edge cases, invariant checks and the failure cases you reasoned through.",
+      },
+   ],
+   [
       "reference_solution",
       {
          label: "Reference Solution",

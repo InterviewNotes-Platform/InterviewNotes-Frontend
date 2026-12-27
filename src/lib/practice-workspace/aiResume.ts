@@ -42,7 +42,17 @@ export function aiResumeKey(owner: string | null, attemptId: string): string {
 }
 
 const isPosition = (value: unknown): value is Position =>
-   value === "frame" || value === "requirements" || value === "design" || value === "ml_reasoning" || value === "evaluate_and_scale" || value === "depth_and_trade_offs" || value === "follow_ups";
+   value === "frame" ||
+      value === "requirements" ||
+      value === "design" ||
+      value === "ml_reasoning" ||
+      value === "evaluate_and_scale" ||
+      value === "depth_and_trade_offs" ||
+      value === "follow_ups" ||
+      value === "object_model" ||
+      value === "interfaces_and_contracts" ||
+      value === "behavior_and_state" ||
+      value === "verification";
 
 function parseOperation(value: unknown): StoredAiOperation | null {
    if (typeof value !== "object" || value === null || Array.isArray(value)) return null;

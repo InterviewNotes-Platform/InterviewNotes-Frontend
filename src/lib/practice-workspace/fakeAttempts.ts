@@ -35,7 +35,7 @@ export const ML_SPINE: Position[] = ["frame", "requirements", "design", "ml_reas
 
 export interface FakeProblem {
    contentId: string;
-   category: "system_design" | "ml_system_design";
+   category: "system_design" | "ml_system_design" | "low_level_design";
    title: string;
    spine: Position[];
    seniorities: Seniority[];

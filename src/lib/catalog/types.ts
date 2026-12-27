@@ -11,7 +11,8 @@ export type CatalogCategory =
    | "pattern"
    | "quick_reference"
    | "system_design"
-   | "ml_system_design";
+   | "ml_system_design"
+   | "low_level_design";
 
 export interface CatalogMeta {
    id: string;

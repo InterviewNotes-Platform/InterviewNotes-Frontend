@@ -255,7 +255,7 @@ const ENUMS = {
 // Backend vocab: a category belongs to exactly one type; Lesson and Track have none (P1 §6.1, §6.4).
 const CATEGORIES = {
    knowledge: ["concept", "term", "technology", "research", "pattern", "quick_reference"],
-   problem: ["system_design", "ml_system_design"],
+   problem: ["system_design", "ml_system_design", "low_level_design"],
 };
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
