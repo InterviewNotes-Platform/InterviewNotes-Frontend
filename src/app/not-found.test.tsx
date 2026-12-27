@@ -1,11 +1,17 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import NotFound from "./not-found";
+import { AppShell } from "@/components/layout/AppShell";
 
 const path = vi.hoisted(() => ({ value: "/definitely-not-a-page" }));
-vi.mock("next/navigation", () => ({
-   usePathname: () => path.value,
-}));
+vi.mock("next/navigation", async (importOriginal) => {
+   const actual = await importOriginal<typeof import("next/navigation")>();
+   return {
+      ...actual,
+      usePathname: () => path.value,
+      useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), forward: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
+   };
+});
 
 describe("the app-wide not-found page", () => {
    it("has one h1 with the error label and lead, in the reading column", () => {
@@ -85,7 +91,13 @@ describe("the app-wide not-found page", () => {
    });
 
    it("keeps the Footer and the phone tab bar", () => {
-      const { container } = render(<NotFound />);
+      // The bar is the shell's, once for the whole site — the page no longer carries its own. Rendered inside
+      // the same composition the browser gives it, the 404 keeps it.
+      const { container } = render(
+         <AppShell>
+            <NotFound />
+         </AppShell>,
+      );
       expect(container.querySelector("[data-bottom-tabs]")).not.toBeNull();
    });
 });
