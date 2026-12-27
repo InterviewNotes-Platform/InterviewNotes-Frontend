@@ -54,7 +54,7 @@ export function MobileMenu({ active, user, loading, onSignOut, entitlement }: Mo
     return (
         <Sheet open={open} onOpenChange={changeOpen}>
             <SheetTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label="Menu" className="-mr-3 size-11 hover:bg-secondary lg:hidden">
+                <Button variant="ghost" size="icon" aria-label="Menu" className="-mr-3 size-11 hover:bg-secondary max-md:hidden lg:hidden">
                     <Menu className="size-6" />
                 </Button>
             </SheetTrigger>

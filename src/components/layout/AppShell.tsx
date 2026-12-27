@@ -1,3 +1,4 @@
+import { BottomTabBar } from "@/components/layout/BottomTabBar";
 import { Header } from "@/components/layout/Header";
 import { SkipLink } from "@/components/layout/SkipLink";
 import { ReaderToolStoreProvider } from "@/components/reader/readerState";
@@ -13,6 +14,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div id={MAIN_CONTENT_ID} tabIndex={-1} className="scroll-mt-16 outline-none">
                 <ReaderToolStoreProvider>{children}</ReaderToolStoreProvider>
             </div>
+            <BottomTabBar />
         </>
     );
 }

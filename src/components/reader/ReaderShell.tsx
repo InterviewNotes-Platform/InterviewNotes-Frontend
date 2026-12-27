@@ -8,6 +8,7 @@ import { TrackSidebar } from "@/components/curriculum/TrackSidebar";
 import { Footer } from "@/components/layout/Footer";
 import type { StoryApiProps } from "@/components/prepare/stories/useStoryClient";
 import { CompletionMarksProvider } from "@/components/track/CompletionMarks";
+import { suppressTabBar } from "@/lib/tabBarSuppression";
 import type { ContentsEntry } from "@/lib/catalog/lesson";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import type { TrackSidebarOutline } from "@/lib/catalog/outline";
@@ -177,6 +178,8 @@ function Shell({ access, surface, outline, tools, modeControl = true, columns = 
    const track = orientation.outline;
    const [prefs, setPrefs] = useState(() => initialReaderPrefs(served));
    const { mode, chosenSize } = prefs;
+   // Read mode is the tab bar's first exception: the focused page carries no site navigation.
+   useEffect(() => (mode === "read" ? suppressTabBar("read-mode") : undefined), [mode]);
    // null follows the responsive default, never the page type (N2); an explicit choice is stored in the
    // device prefs cookie, which the server reads, so a stored fold is already right at first paint.
    // A reload in Read starts folded even with a stored "open", exactly as choosing Read folds it in session;

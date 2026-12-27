@@ -5,27 +5,46 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { ModeToggle } from "@/components/ui/mode-toggle";
 import { useAuth } from "@/hooks/use-auth";
 import { useSignOut } from "@/hooks/use-sign-out";
+import { usePremiumEntitlement } from "@/components/layout/usePremiumEntitlement";
 import { inertPage } from "@/lib/inertPage";
-import { activeArea, LEARN_HREF, PRACTICE_HREF, PROGRESS_HREF } from "@/lib/primary-navigation";
+import { practiceEnabled } from "@/lib/practice-flag";
+import { activeArea, LEARN_HREF, PRACTICE_HREF, PREMIUM_HREF, PROGRESS_HREF } from "@/lib/primary-navigation";
+import { useTabBarSuppressed } from "@/lib/tabBarSuppression";
 
 const TAB =
    "flex h-16 flex-1 cursor-pointer flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground transition-micro hover:text-foreground aria-[current=page]:font-bold aria-[current=page]:text-foreground";
 const ROW = "flex min-h-12 w-full cursor-pointer items-center px-6 text-left text-body text-foreground hover:bg-muted";
 
-/** The signed-in Account tab: the header's account destinations, in a sheet from the bottom. */
-function AccountSheet({ email, current }: { email: string | undefined; current?: boolean }) {
-   const signOut = useSignOut();
+/** Everything the sheet shares with a hook into the page: closing releases the inertness taken before the sheet's layers mounted. */
+function useSheetPage() {
    const [open, setOpen] = useState(false);
    const release = useRef<() => void>(undefined);
-   // Taken before the sheet's own layers are in the document, and released if a navigation unmounts it while open.
    function change(next: boolean) {
       release.current?.();
       release.current = next ? inertPage() : undefined;
       setOpen(next);
    }
    useEffect(() => () => release.current?.(), []);
+   return { open, change, close: () => change(false) };
+}
+
+function ThemeRow() {
+   return (
+      <div className="flex min-h-12 items-center justify-between px-6">
+         <span className="text-body text-foreground">Theme</span>
+         <ModeToggle className="-mr-2 size-11" />
+      </div>
+   );
+}
+
+/** The Account sheet, signed in (owner decision 2026-12-27): everything only the menu holds — Account, Billing,
+    the membership row, Practice history while practice is available, Help, light and dark, Log out. */
+function SignedInSheet({ email, premium, current }: { email: string | undefined; premium: boolean; current?: boolean }) {
+   const signOut = useSignOut();
+   const { open, change, close } = useSheetPage();
    return (
       <Sheet open={open} onOpenChange={change}>
          <SheetTrigger asChild>
@@ -40,16 +59,34 @@ function AccountSheet({ email, current }: { email: string | undefined; current?:
                <SheetDescription className="truncate">{email}</SheetDescription>
             </SheetHeader>
             <div className="py-2">
-               <Link href="/account" prefetch={false} onClick={() => change(false)} className={ROW}>
+               <Link href="/account" prefetch={false} onClick={close} className={ROW}>
                   Account
                </Link>
-               <Link href="/account/billing" prefetch={false} onClick={() => change(false)} className={ROW}>
+               <Link href="/account/billing" prefetch={false} onClick={close} className={ROW}>
                   Billing
                </Link>
+               {premium ? (
+                  <Link href="/account/billing" prefetch={false} onClick={close} className={ROW}>
+                     Premium membership
+                  </Link>
+               ) : (
+                  <Link href={PREMIUM_HREF} prefetch={false} onClick={close} className={`${ROW} font-semibold text-premium`}>
+                     Premium
+                  </Link>
+               )}
+               {practiceEnabled() ? (
+                  <Link href="/practice/history" prefetch={false} onClick={close} className={ROW}>
+                     Practice history
+                  </Link>
+               ) : null}
+               <Link href="/help" prefetch={false} onClick={close} className={ROW}>
+                  Help
+               </Link>
+               <ThemeRow />
                <button
                   type="button"
                   onClick={() => {
-                     change(false);
+                     close();
                      void signOut();
                   }}
                   className={`${ROW} text-destructive`}
@@ -62,43 +99,83 @@ function AccountSheet({ email, current }: { email: string | undefined; current?:
    );
 }
 
-/** The phone's one menu (spec §5.6, design check 2026-12-27): Home, Learn, Practice, Progress and Account,
-    with the same links and area marks as the header's menu — so it derives them from the pathname instead
-    of a per-page prop. Search stays in the phone header. Rendered on the same pages as before. */
-export function BottomTabBar() {
-   const { user, loading } = useAuth();
-   const pathname = usePathname();
-   const active = activeArea(pathname);
-   const accountCurrent = (pathname ?? "").split(/[?#]/, 1)[0].startsWith("/account");
-   const current = (area: string) => (active === area ? "page" : undefined);
+/** The Account sheet, signed out: the tab opens the sheet rather than /login — Sign in with the return path,
+    Premium, Help, light and dark. */
+function SignedOutSheet({ returnPath, current }: { returnPath: string; current?: boolean }) {
+   const { open, change, close } = useSheetPage();
    return (
-      <nav aria-label="Sections" data-bottom-tabs="" className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:hidden">
-         <Link href="/" prefetch={false} aria-current={current("home")} className={TAB}>
-            <House aria-hidden="true" className="size-5" />
-            Home
-         </Link>
-         <Link href={LEARN_HREF} prefetch={false} aria-current={current("learn")} className={TAB}>
-            <BookOpen aria-hidden="true" className="size-5" />
-            Learn
-         </Link>
-         <Link href={PRACTICE_HREF} prefetch={false} aria-current={current("practice")} className={TAB}>
-            <Target aria-hidden="true" className="size-5" />
-            Practice
-         </Link>
-         <Link href={PROGRESS_HREF} prefetch={false} aria-current={current("progress")} className={TAB}>
-            <ChartNoAxesColumn aria-hidden="true" className="size-5" />
-            Progress
-         </Link>
-         {user ? (
-            <AccountSheet email={user.email} current={accountCurrent} />
-         ) : loading ? (
-            <span aria-hidden="true" className={TAB} />
-         ) : (
-            <Link href="/login" prefetch={false} className={TAB} aria-current={accountCurrent ? "page" : undefined}>
+      <Sheet open={open} onOpenChange={change}>
+         <SheetTrigger asChild>
+            <button type="button" className={TAB} aria-current={current ? "page" : undefined}>
                <UserRound aria-hidden="true" className="size-5" />
                Account
+            </button>
+         </SheetTrigger>
+         <SheetContent side="bottom" className="gap-0 pb-[env(safe-area-inset-bottom)] motion-reduce:animate-none">
+            <SheetHeader className="border-b px-6 py-4 pr-16">
+               <SheetTitle className="text-body">Account</SheetTitle>
+               <SheetDescription className="sr-only">Sign in, Premium, Help and theme</SheetDescription>
+            </SheetHeader>
+            <div className="py-2">
+               <Link href={`/login?redirect=${encodeURIComponent(returnPath)}`} prefetch={false} onClick={close} className={ROW}>
+                  Sign in
+               </Link>
+               <Link href={PREMIUM_HREF} prefetch={false} onClick={close} className={`${ROW} font-semibold text-premium`}>
+                  Premium
+               </Link>
+               <Link href="/help" prefetch={false} onClick={close} className={ROW}>
+                  Help
+               </Link>
+               <ThemeRow />
+            </div>
+         </SheetContent>
+      </Sheet>
+   );
+}
+
+/** The phone's one bar (owner decision 2026-12-27): below 768 px on every page, placed once here in the shell —
+    the exceptions (Read mode, a full-screen diagram, the practice workspace during an attempt) register with the
+    suppression registry rather than opting out page by page. Home, Learn, Practice, Progress and Account, with the
+    same area marks as the header, derived from the pathname. The in-flow spacer keeps every page's bottom clear of
+    the fixed bar plus the safe area. */
+export function BottomTabBar() {
+   const { user, loading } = useAuth();
+   const entitlement = usePremiumEntitlement();
+   const pathname = usePathname();
+   const suppressed = useTabBarSuppressed();
+   const active = activeArea(pathname);
+   const path = (pathname ?? "").split(/[?#]/, 1)[0];
+   const accountCurrent = path.startsWith("/account");
+   const current = (area: string) => (active === area ? "page" : undefined);
+   if (suppressed) return null;
+   return (
+      <>
+         <div aria-hidden="true" className="h-[calc(4rem+env(safe-area-inset-bottom))] md:hidden" data-bottom-tabs-spacer="" />
+         <nav aria-label="Sections" data-bottom-tabs="" className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:hidden">
+            <Link href="/" prefetch={false} aria-current={current("home")} className={TAB}>
+               <House aria-hidden="true" className="size-5" />
+               Home
             </Link>
-         )}
-      </nav>
+            <Link href={LEARN_HREF} prefetch={false} aria-current={current("learn")} className={TAB}>
+               <BookOpen aria-hidden="true" className="size-5" />
+               Learn
+            </Link>
+            <Link href={PRACTICE_HREF} prefetch={false} aria-current={current("practice")} className={TAB}>
+               <Target aria-hidden="true" className="size-5" />
+               Practice
+            </Link>
+            <Link href={PROGRESS_HREF} prefetch={false} aria-current={current("progress")} className={TAB}>
+               <ChartNoAxesColumn aria-hidden="true" className="size-5" />
+               Progress
+            </Link>
+            {user ? (
+               <SignedInSheet email={user.email} premium={entitlement === "premium"} current={accountCurrent} />
+            ) : loading ? (
+               <span aria-hidden="true" className={TAB} />
+            ) : (
+               <SignedOutSheet returnPath={path} current={accountCurrent} />
+            )}
+         </nav>
+      </>
    );
 }

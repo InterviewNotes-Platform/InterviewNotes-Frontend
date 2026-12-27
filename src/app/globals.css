@@ -572,7 +572,19 @@
   [data-reader][data-reader-toc] [data-lesson-reader] :is(.lesson-contents, .lesson-dock) { display: none; }
 }
 /* The phone reader: the chapter bar and the bottom step bar stand in for the docked section bar (FE-3 §7.6). */
+/* The phone tab bar's composition (owner decision 2026-12-27): scroll-into-view — including the browser's own
+   scroll to a focused field — never lands content beneath the bar, and every bottom-fixed surface sits above the
+   bar while it is present, returning to the edge when a registered exception (Read mode, a full-screen diagram,
+   the practice workspace during an attempt) suppresses it. 4rem + the safe area is the bar's height. */
+html { scroll-padding-bottom: calc(4rem + env(safe-area-inset-bottom)); }
+@media (min-width: 768px) {
+  html { scroll-padding-bottom: 0; }
+}
 @media (max-width: 767px) {
+  html:not([data-tab-bar-suppressed]) [data-step-bar],
+  html:not([data-tab-bar-suppressed]) [data-prepare-dock] { bottom: calc(4rem + env(safe-area-inset-bottom)); }
+  html:not([data-tab-bar-suppressed]) [data-diagram-dock] { bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+
   [data-reader][data-reader-layout="columns"] [data-lesson-reader] .lesson-dock { display: none; }
   [data-reader][data-reader-layout="columns"]:has([data-step-bar]) { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
   [data-reader][data-reader-layout="columns"] [data-lesson-reader] [data-catalog-body] :is(h2, h3)[id] { scroll-margin-top: 128px; }

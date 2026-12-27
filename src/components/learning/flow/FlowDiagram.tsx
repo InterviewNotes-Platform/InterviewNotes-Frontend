@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useInteraction } from "@/components/learning/interactionContext";
+import { suppressTabBar } from "@/lib/tabBarSuppression";
 import type { FlowDiagramModel, FlowEdgeModel } from "@/lib/flow/model";
 import { chevronPath, cylinderPath, endDirection, orthogonalPath, pillPath, rectPath, splinePath, returnDirection } from "@/lib/flow/shapes";
 
@@ -123,6 +124,8 @@ export function FlowDiagram({
    );
    const [playing, setPlaying] = useState(false);
    const [fullscreen, setFullscreen] = useState(false);
+   // A full-screen drawing is the tab bar's second exception: nothing sits under the drawing.
+   useEffect(() => (fullscreen ? suppressTabBar("diagram-fullscreen") : undefined), [fullscreen]);
    // Full screen on a touch phone held upright (design text 8088591667): "real" once the browser is
    // full screen and the orientation lock holds, "sideways" when either is refused — the content box
    // rotates inside the upright window instead. On anything larger the mode stays "none" throughout.

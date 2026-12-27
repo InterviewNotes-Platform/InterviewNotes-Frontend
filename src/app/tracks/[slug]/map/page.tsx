@@ -5,7 +5,6 @@ import { ArrowLeft } from "lucide-react";
 import { CatalogStateNotice } from "@/app/_catalog/CatalogStateNotice";
 import { PreviewMarker, withPreviewRobots } from "@/app/_catalog/PreviewMarker";
 import { Footer } from "@/components/layout/Footer";
-import { BottomTabBar } from "@/components/layout/BottomTabBar";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { PendingLink } from "@/components/navigation/PendingLink";
 import { CompletionMarksProvider } from "@/components/track/CompletionMarks";
@@ -112,7 +111,6 @@ export default async function TrackMapPage({ params }: PageProps) {
                {prepEnabled() ? <CompletionMarksProvider apiUrl={prepApiUrl()}>{body}</CompletionMarksProvider> : body}
             </PageContainer>
             <Footer />
-            <BottomTabBar />
          </div>
       </>
    );
