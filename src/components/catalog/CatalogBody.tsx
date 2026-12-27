@@ -22,6 +22,7 @@ import { canonicalParts, headingIds, parseBlocks, partLabel, type Block, type Ca
 import { knowledgeCoverage, type KnowledgeCoverage } from "./knowledgeRefs";
 import { inlineMathSource, sharedParse } from "@/lib/perf/markdownTree";
 import { InlineMath } from "@/components/mdx/InlineMath";
+import { followupLeadIn } from "@/lib/followup";
 import "katex/dist/katex.min.css";
 
 type HastElement = NonNullable<ExtraProps["node"]>;
@@ -121,10 +122,30 @@ function heading(Tag: HeadingTag, ids?: Map<number, CatalogHeading>, prepare?: P
 // are the content's order, not a decoration.
 const summaryNumberedList = styled("ol", "mb-5 ml-6 list-decimal space-y-2 font-[family-name:var(--font-reader-serif)] text-[16px] max-sm:text-[15px] marker:text-muted-foreground last:mb-0");
 
+
+/** A list item. Evaluation and evidence lines are authored with follow-up ids the learner never sees (the
+    follow-up display rule): a leading "After follow-up <id>[, <id>]:" reads "After a follow-up:". */
+function followupLi({ node, children, ...props }: ComponentPropsWithoutRef<"li"> & ExtraProps) {
+   void node;
+   const nodes = Children.toArray(children);
+   const first = nodes[0];
+   const found = typeof first === "string" ? followupLeadIn(first) : null;
+   if (found) {
+      return (
+         <li {...props}>
+            <span className="font-semibold">{found.leadIn}</span>
+            {[found.rest, ...nodes.slice(1)]}
+         </li>
+      );
+   }
+   return <li {...props}>{children}</li>;
+}
+
 const components: Components = {
    p: styled("p", "mb-5 text-body text-pretty"),
    ul: styled("ul", "mb-5 ml-6 list-disc space-y-2 text-body marker:text-muted-foreground"),
    ol: styled("ol", "mb-5 ml-6 list-decimal space-y-2 text-body marker:text-muted-foreground"),
+   li: followupLi,
    blockquote: styled("blockquote", "my-6 border-l-2 border-border pl-5 text-body text-muted-foreground"),
    table: ({ node, ...props }) => {
       void node;
