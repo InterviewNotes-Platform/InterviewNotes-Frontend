@@ -87,14 +87,24 @@ describe("the depth controller's page work (RD-1 §1–3)", () => {
       expect(document.getElementById("depth-live")?.textContent).toContain("more chapter");
    });
 
-   it("the addition never reads +0m: nothing added shows no number, a rounding-away addition reads +<1m", () => {
+   it("the addition never reads +0m: a rounding-away addition reads <1m and nothing added drops the number", () => {
       const plan: DepthPlan = { ...PLAN, additions: { essentials: 1, depth: 0, reference: 0 }, adds: { essentials: true, depth: true, reference: false } };
       render(<DepthControl plan={plan} />);
       const depthRadio = screen.getByRole("radio", { name: /Essentials and Depth/ });
-      expect(depthRadio.textContent).toContain("+<1m");
+      expect(depthRadio.textContent).toContain("<1m");
+      expect(depthRadio.textContent).not.toContain("+0m");
       const referenceRadio = screen.getByRole("radio", { name: /Everything, including Reference/ });
       expect(referenceRadio.textContent).not.toContain("+0m");
-      expect(referenceRadio.textContent).not.toContain("+<1m");
+      expect(referenceRadio.textContent).not.toContain("<1m");
+   });
+
+   it("the selected radio carries the border and the bold weight, so the choice never rests on the fill alone", () => {
+      render(<DepthControl plan={PLAN} />);
+      const selected = screen.getAllByRole("radio", { name: /Essentials only/ })[0];
+      expect(selected.className).toContain("aria-checked:border-border");
+      expect(selected.className).toContain("aria-checked:font-bold");
+      // the border sits transparent at rest, so selecting never moves the bar
+      expect(selected.className).toContain("border-transparent");
    });
 
    it("the accessible names carry the minutes", () => {

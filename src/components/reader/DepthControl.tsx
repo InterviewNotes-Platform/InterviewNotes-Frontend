@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Check } from "lucide-react";
 import { inertPage } from "@/lib/inertPage";
 import { DEPTH_CHOICES, DEPTH_LABELS, DEPTH_STORAGE_KEY, depthNames, parseDepthChoice, visibleAt, type DepthChoice } from "@/lib/reader/depth";
 import type { DepthPlan } from "@/lib/reader/depthPlan";
@@ -22,7 +22,7 @@ import { useMediaQuery } from "./readerState";
 const BAND_TAG: Record<DepthChoice, string> = { essentials: "", depth: "+ Depth", reference: "+ Ref" };
 
 const RADIO =
-   "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-supporting font-medium text-muted-foreground transition-micro hover:bg-muted hover:text-foreground aria-checked:bg-muted aria-checked:text-foreground md:min-h-9";
+   "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-transparent px-2.5 text-supporting font-medium text-muted-foreground transition-micro hover:bg-muted hover:text-foreground aria-checked:border-border aria-checked:bg-muted aria-checked:font-bold aria-checked:text-foreground md:min-h-9";
 
 /** The chapters of the plan that show anything at a choice. */
 function visibleChapters(plan: DepthPlan, choice: DepthChoice): Set<string> {
@@ -102,11 +102,12 @@ function hashTargetId(): string {
    }
 }
 
-/** The addition label beside a deeper band: the rounded minutes where they are at least one, "+<1m" where the
-    addition exists but rounds away, and no number where the band adds nothing at all — never "+0m". */
+/** The addition label beside a deeper band (integrator 8133072097): the rounded minutes where they are at least
+    one, "<1" where the addition has parts yet rounds away, and null where the band adds nothing at all — the bar
+    then drops the minutes and the sheet says "Nothing more on this page"; never "+0". */
 function additionLabel(plan: DepthPlan, band: DepthChoice, unit: string): string | null {
    if (plan.additions[band] > 0) return `+${plan.additions[band]}${unit}`;
-   return plan.adds[band] ? `+<1${unit}` : null;
+   return plan.adds[band] ? `<1${unit}` : null;
 }
 
 function SheetRows({ plan, choice, choose, onKeyDown }: { plan: DepthPlan; choice: DepthChoice; choose: (next: DepthChoice) => void; onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void }) {
@@ -128,11 +129,14 @@ function SheetRows({ plan, choice, choose, onKeyDown }: { plan: DepthPlan; choic
                tabIndex={choice === band ? 0 : -1}
                data-depth-option={band}
                onClick={() => choose(band)}
-               className="flex min-h-11 cursor-pointer flex-col items-start rounded-md px-4 py-3 text-left transition-micro hover:bg-muted aria-checked:bg-muted"
+               className="flex min-h-11 cursor-pointer flex-col items-start rounded-md border border-transparent px-4 py-3 text-left transition-micro hover:bg-muted aria-checked:border-border aria-checked:bg-muted"
             >
                <span className="flex w-full items-baseline justify-between text-body font-medium text-foreground">
-                  {DEPTH_LABELS[band]}
-                  <span className="text-supporting text-muted-foreground">{band === "essentials" ? `${plan.minutes.essentials} min` : additionLabel(plan, band, " min")}</span>
+                  <span className="inline-flex items-center gap-1.5">
+                     {DEPTH_LABELS[band]}
+                     {choice === band ? <Check aria-hidden="true" className="size-4" /> : null}
+                  </span>
+                  <span className="text-supporting text-muted-foreground">{band === "essentials" ? `${plan.minutes.essentials} min` : additionLabel(plan, band, " min") ?? "Nothing more on this page"}</span>
                </span>
                <span className="mt-0.5 text-supporting text-muted-foreground">{descriptions[band]}</span>
             </button>

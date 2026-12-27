@@ -299,7 +299,10 @@ function DepthRowView({ row }: { row: DepthRow }) {
    return (
       <div data-depth-row={row.band} className="mt-8 rounded-md border border-dashed border-border px-4 py-3 text-supporting text-muted-foreground">
          <span className="mr-2 inline-block whitespace-nowrap rounded-sm border border-border px-1.5 py-0.5 text-xs font-semibold text-muted-foreground">{ROW_TAG[row.band]}</span>
-         {row.titles.join(" · ")}
+         <span aria-hidden="true" className="line-clamp-2 md:line-clamp-none md:inline">
+            {row.titles.join(" · ")}
+         </span>
+         <span className="sr-only">{row.titles.join(" · ")}</span>
          <span className="ml-2">
             {row.count} {row.scope === "chapter" ? (row.count === 1 ? "chapter" : "chapters") : row.count === 1 ? "part" : "parts"} hidden, about {row.words} words
          </span>
