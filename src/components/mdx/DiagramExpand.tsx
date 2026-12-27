@@ -34,18 +34,28 @@ function sizeDrawing(container: HTMLElement | null, zoom: number) {
    svg.style.height = "auto";
 }
 
-/** The layout space the view may take, in unrotated layout units: the window minus the dialog's own chrome
-    (title row, zoom row, gaps, padding). Never the region's own box — the w-max dialog shrinks it to the
-    fitted drawing — and never a rotated bounding box, whose sides the sideways layout swaps. In the sideways
-    layout the element's layout width IS the window's height: the sides swap deliberately. */
-function layoutSpace(rotateMode: "none" | "real" | "sideways"): { width: number; height: number } {
-   if (rotateMode === "sideways") {
-      return { width: window.innerHeight - 24, height: window.innerWidth - 190 };
-   }
-   if (rotateMode === "real") {
-      return { width: window.innerWidth - 24, height: window.innerHeight - 190 };
-   }
-   return { width: window.innerWidth - 64, height: window.innerHeight - 210 };
+/** The largest outer size the dialog may have, in unrotated layout units: the whole window for the phone
+    full-screen modes — the sideways layout's width IS the window's height, the sides swap deliberately — and
+    the window minus the centering margin (max-w/max-h of 100% − 2rem) for the centered dialog. */
+function outerSpace(rotateMode: "none" | "real" | "sideways"): { width: number; height: number } {
+   if (rotateMode === "sideways") return { width: window.innerHeight, height: window.innerWidth };
+   if (rotateMode !== "none") return { width: window.innerWidth, height: window.innerHeight };
+   return { width: window.innerWidth - 32, height: window.innerHeight - 32 };
+}
+
+/* The drawing wrapper's own padding (p-4, both sides). Measured frame + this padding is what the fit subtracts. */
+const DRAWING_PADDING = 32;
+
+/** The fitted zoom, measured never assumed (integrator review): the largest outer size the dialog may have,
+    minus the frame's own chrome — dialog.offsetWidth − region.clientWidth, which the paddings, borders, gaps,
+    title and zoom rows make up exactly, constant whatever size the drawing has — minus the drawing's own
+    padding. Layout sizes throughout, so the sideways rotation changes nothing. A wrapping caption is part of
+    the measured chrome at the moment of measurement. */
+function measuredFit(dialog: HTMLElement, region: HTMLElement, natural: { width: number; height: number }, rotateMode: "none" | "real" | "sideways"): number {
+   const space = outerSpace(rotateMode);
+   const frameWidth = dialog.offsetWidth - region.clientWidth;
+   const frameHeight = dialog.offsetHeight - region.clientHeight;
+   return fitZoom(natural.width, natural.height, space.width - frameWidth - DRAWING_PADDING, space.height - frameHeight - DRAWING_PADDING);
 }
 
 function naturalSize(container: HTMLElement | null): { width: number; height: number } {
@@ -109,18 +119,27 @@ export function DiagramExpand({ controls, name, caption, captionId, draw, render
             if (cancelled || !diagram.current) return;
             showDiagram(diagram.current, svg, { natural: true, hidden: true });
             const measure = () => {
-               if (!diagram.current) return;
+               if (!diagram.current || !region.current) return;
+               const dialog = region.current.closest<HTMLElement>("[data-diagram-expand]");
+               if (!dialog) return;
                const natural = naturalSize(diagram.current);
-               // The space the view may take (integrator review, points 1 and 2): see layoutSpace. A change of
-               // the rotate mode re-runs this effect, so a late refusal or grant fits again.
-               const space = layoutSpace(phone.rotateMode);
-               const fitted = fitZoom(natural.width, natural.height, space.width, space.height);
-               fit.current = fitted;
-               zoomNow.current = fitted;
-               setZoom(fitted);
-               sizeDrawing(diagram.current, fitted);
+               // Up to four passes over consecutive frames: a caption that wraps narrower at the new width is
+               // part of the next pass's measured chrome, so the fit converges instead of assuming (point 1).
+               let passes = 0;
+               const pass = () => {
+                  if (!diagram.current || !region.current || cancelled) return;
+                  const fitted = measuredFit(dialog, region.current, naturalSize(diagram.current), phone.rotateMode);
+                  const settled = Math.abs(fitted - fit.current) < 0.005;
+                  fit.current = fitted;
+                  zoomNow.current = fitted;
+                  setZoom(fitted);
+                  sizeDrawing(diagram.current, fitted);
+                  passes += 1;
+                  if (!settled && passes < 4) window.requestAnimationFrame(pass);
+               };
+               window.requestAnimationFrame(pass);
             };
-            window.requestAnimationFrame(() => window.requestAnimationFrame(measure));
+            window.requestAnimationFrame(measure);
          })
          .catch((err) => console.error("Mermaid render failed:", err));
       return () => {
@@ -135,8 +154,9 @@ export function DiagramExpand({ controls, name, caption, captionId, draw, render
          if (Math.abs(zoomNow.current - fit.current) > 0.005) return;
          if (!diagram.current) return;
          const natural = naturalSize(diagram.current);
-         const space = layoutSpace(phone.rotateMode);
-         const fitted = fitZoom(natural.width, natural.height, space.width, space.height);
+         const dialog = region.current?.closest<HTMLElement>("[data-diagram-expand]");
+         if (!dialog || !region.current) return;
+         const fitted = measuredFit(dialog, region.current, natural, phone.rotateMode);
          // Rounding down can lose a percent per event — a change too small to see is not re-fitted.
          if (Math.abs(fitted - fit.current) < 0.005) return;
          fit.current = fitted;

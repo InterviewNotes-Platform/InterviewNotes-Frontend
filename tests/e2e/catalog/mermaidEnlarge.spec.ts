@@ -5,7 +5,7 @@ import { canonical, expect, item, test } from "./harness";
 // the window's width and height, even where the fit takes labels below the inline 11 px floor — plus and pinch zoom
 // in to read, and the inline pan cue (the soft edge fade and the one short line) shows exactly while a drawing pans.
 // Synthetic widths in the long-form fixture lesson: about 3,000 px, about 1,900 px, and one that fits.
-const LESSON = item("lesson.p2-t5-reading");
+const LESSON = item("lesson.p2-t5-long");
 
 const expandButtons = (page: Page) => page.getByRole("button", { name: "Expand diagram" });
 
@@ -19,6 +19,27 @@ async function openFirstEnlarge(page: Page, index: number) {
    await expandButtons(page).nth(index).scrollIntoViewIfNeeded();
    await expandButtons(page).nth(index).click();
    await expect(page.locator("[data-diagram-expand] svg")).toBeVisible({ timeout: 15000 });
+   // The fit converges over a few frames (the caption's wrap is re-measured): wait until the zoom settles.
+   const pct = page.locator("[data-diagram-expand] [aria-live='polite']").first();
+   await expect.poll(async () => {
+      const a = await pct.textContent();
+      await page.waitForTimeout(250);
+      const b = await pct.textContent();
+      return a === b;
+   }, { timeout: 10000 }).toBe(true);
+}
+
+
+/** The inline drawings render when they near the viewport: walk the page down so all three exist. */
+async function renderInlineDrawings(page: Page) {
+   const figures = page.locator("figure").filter({ has: page.locator("[role='img']") });
+   const count = await figures.count();
+   for (let i = 0; i < count; i++) {
+      await figures.nth(i).scrollIntoViewIfNeeded();
+   }
+   await expect.poll(async () => page.locator("figure [role='img'] svg").count(), { timeout: 15000 }).toBeGreaterThanOrEqual(3);
+   // The cue re-measures on the drawing's insertion; give the observer one beat.
+   await page.waitForTimeout(300);
 }
 
 test.describe("the fitted enlarge", () => {
@@ -31,6 +52,12 @@ test.describe("the fitted enlarge", () => {
       const box = (await enlargedBox(page))!;
       expect(box.width, "the whole width fits the window").toBeLessThanOrEqual(1440 - 32);
       expect(box.height, "the whole height fits the window").toBeLessThanOrEqual(900 - 32);
+      const scroll = await page.evaluate(() => {
+         const region = document.querySelector<HTMLElement>("[data-diagram-expand] [role='region']");
+         return region ? { x: region.scrollWidth - region.clientWidth, y: region.scrollHeight - region.clientHeight } : null;
+      });
+      expect(scroll!.x, "no sideways scroll right after opening").toBeLessThanOrEqual(0);
+      expect(scroll!.y, "no vertical scroll right after opening").toBeLessThanOrEqual(0);
       // The fit is far below the drawn size at this width, exactly the case the lowered zoom floor serves.
       const pct = await page.locator("[data-diagram-expand]").getByText(/%$/).textContent();
       expect(parseInt(pct ?? "100", 10)).toBeLessThan(60);
@@ -38,13 +65,27 @@ test.describe("the fitted enlarge", () => {
       await page.getByRole("button", { name: "Zoom in" }).click();
       const zoomed = (await enlargedBox(page))!;
       expect(zoomed.width).toBeGreaterThan(box.width);
-      // The keyboard: minus zooms back out, 0 returns to the fit.
+      // The keyboard: minus zooms back out, 0 returns to the fit. The keys are the region's, as a
+      // keyboard reader reaches them — clicking a zoom button moves focus there first.
+      await page.locator("[data-diagram-expand] [role='region']").focus();
       await page.keyboard.press("-");
       await page.keyboard.press("0");
       const back = (await enlargedBox(page))!;
       expect(Math.abs(back.width - box.width)).toBeLessThan(4);
       await page.keyboard.press("Escape");
    });
+
+   test("a real change of the window's shape fits again while the reader has not zoomed", async ({ page }) => {
+      // The phone journey this serves — rotating mid-read — is a window reshape in both worlds; the full-screen
+      // window itself never resizes, so the reshape is exercised here through the same re-fit path.
+      await page.goto(canonical(LESSON.id));
+      await openFirstEnlarge(page, 2);
+      const before = (await enlargedBox(page))!;
+      await page.setViewportSize({ width: 1000, height: 700 });
+      await expect.poll(async () => (await enlargedBox(page))?.width ?? 0, { timeout: 5000 }).toBeLessThan(before.width - 20);
+      await page.keyboard.press("Escape");
+   });
+
 
    test("enlarging the window enlarges the fit while the reader has not zoomed", async ({ page }) => {
       await page.goto(canonical(LESSON.id));
@@ -80,6 +121,7 @@ test.describe("the inline pan cue", () => {
       for (const width of [1440, 390] as const) {
          await page.setViewportSize({ width, height: 844 });
          await page.goto(canonical(LESSON.id));
+         await renderInlineDrawings(page);
          const cues = page.locator("[data-pan-cue]");
          // Exactly the panning drawings carry the line: at 1440 only the widest ones; never the fitting one.
          const count = await cues.count();
@@ -98,6 +140,7 @@ test.describe("the inline pan cue", () => {
    test("the cue disappears when the drawing fits: zooming the inline drawing down is never needed because the floor holds inline", async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 700 });
       await page.goto(canonical(LESSON.id));
+      await renderInlineDrawings(page);
       // At 320 the inline drawings pan — labels never below 11 px inline — so the cue is present…
       expect(await page.locator("[data-pan-cue]").count()).toBeGreaterThanOrEqual(1);
       // …and the enlarged view of the widest drawing still fits the whole drawing, now very small.
@@ -124,35 +167,52 @@ test.describe("the phone enlarge", () => {
       await page.keyboard.press("Escape");
    });
 
-   test("the wide drawing fills the limiting side of the layout it opens in — the fit uses the layout size, not the rotated box", async ({ page }) => {
+   test("the wide drawing fills the limiting side of the layout it opens in, never past it — upright and sideways", async ({ page }) => {
+      for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+         await page.setViewportSize(viewport);
+         await page.goto(canonical(LESSON.id));
+         await openFirstEnlarge(page, 2);
+         // Measure in layout units inside the page: the sideways quarter-turn must not swap the measurement.
+         const measure = await page.evaluate(() => {
+            const region = document.querySelector<HTMLElement>("[data-diagram-expand] [role='region']");
+            const svg = region?.querySelector("svg");
+            if (!region || !svg || !svg.style.width) return null;
+            return {
+               ratio: parseFloat(svg.style.width) / Math.max(1, region.clientWidth - 32),
+               scrollX: region.scrollWidth - region.clientWidth,
+               scrollY: region.scrollHeight - region.clientHeight,
+            };
+         });
+         expect(measure, "the enlarged drawing exists").not.toBeNull();
+         // The fit is floored to whole percents, so the limiting side fills at least 90% — a wrong-side fit
+         // would sit near 45% — and never past the frame: nothing scrolls right after opening.
+         expect(measure!.ratio).toBeGreaterThan(0.9);
+         expect(measure!.ratio).toBeLessThanOrEqual(1.0);
+         expect(measure!.scrollX, "no sideways scroll right after opening").toBeLessThanOrEqual(0);
+         expect(measure!.scrollY, "no vertical scroll right after opening").toBeLessThanOrEqual(0);
+         await page.keyboard.press("Escape");
+      }
+   });
+
+   test("a caption that wraps still fits: nothing scrolls right after opening", async ({ page }) => {
+      // The widest fixture drawing carries a caption long enough to wrap inside the dialog's title row.
       await page.goto(canonical(LESSON.id));
       await openFirstEnlarge(page, 2);
-      // Measure in layout units inside the page: the region's layout width against the drawing's layout width.
-      // A fit against the unswapped window width would fill barely half of the sideways layout.
-      const ratio = await page.evaluate(() => {
-         // Layout units on both sides: the sideways quarter-turn must not swap the measurement.
+      const title = page.locator("[data-diagram-expand] h2, [data-diagram-expand] [class*='font-semibold']").first();
+      await expect.poll(async () => {
+         const box = await title.boundingBox().catch(() => null);
+         return box?.height ?? 0;
+      }, { timeout: 5000 }).toBeGreaterThan(18);
+      const measure = await page.evaluate(() => {
          const region = document.querySelector<HTMLElement>("[data-diagram-expand] [role='region']");
-         const svg = region?.querySelector("svg");
-         if (!region || !svg || !svg.style.width) return 0;
-         return parseFloat(svg.style.width) / (region.clientWidth - 32);
+         if (!region) return null;
+         return { scrollX: region.scrollWidth - region.clientWidth, scrollY: region.scrollHeight - region.clientHeight };
       });
-      // The fit is floored to whole percents and the region carries padding, so the limiting side fills
-      // at least 90% — a wrong-side fit would sit near 45%.
-      expect(ratio).toBeGreaterThan(0.9);
+      expect(measure!.scrollX).toBeLessThanOrEqual(0);
+      expect(measure!.scrollY).toBeLessThanOrEqual(0);
       await page.keyboard.press("Escape");
    });
 
-   test("rotating the phone fits again against the new space while the reader has not zoomed", async ({ page }) => {
-      await page.goto(canonical(LESSON.id));
-      await openFirstEnlarge(page, 2);
-      const before = (await enlargedBox(page))!;
-      // The phone turns: the window's sides swap, a real change of the space the view may take.
-      await page.setViewportSize({ width: 844, height: 390 });
-      await expect.poll(async () => (await enlargedBox(page))?.width ?? 0, { timeout: 5000 }).not.toBeCloseTo(before.width, -1);
-      const after = (await enlargedBox(page))!;
-      expect(after.width).not.toBeCloseTo(before.width, -1);
-      await page.keyboard.press("Escape");
-   });
 
    test("light and dark both render the enlarged drawing", async ({ page }) => {
       for (const scheme of ["light", "dark"] as const) {

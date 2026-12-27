@@ -239,10 +239,25 @@ export function Mermaid({ chart, adaptive = false, figure }: MermaidProps) {
       scroll.addEventListener("scroll", update, { passive: true });
       const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
       observer?.observe(scroll);
-      if (containerRef.current) observer?.observe(containerRef.current);
+      // The drawing arrives after this effect runs and the container is a block box that never grows with the
+      // overflowing svg, so neither a mount-time measurement nor the container's own resize can carry the cue:
+      // the svg's insertion and its own size (zoom changes it) are what re-measure.
+      const watchDrawing = () => {
+         const svg = containerRef.current?.querySelector("svg");
+         if (svg) observer?.observe(svg);
+      };
+      watchDrawing();
+      const mutations = typeof MutationObserver !== "undefined" && containerRef.current
+         ? new MutationObserver(() => {
+              watchDrawing();
+              update();
+           })
+         : null;
+      if (containerRef.current) mutations?.observe(containerRef.current, { childList: true });
       return () => {
          scroll.removeEventListener("scroll", update);
          observer?.disconnect();
+         mutations?.disconnect();
          scroll.style.maskImage = "";
       };
    }, [adaptive, error]);

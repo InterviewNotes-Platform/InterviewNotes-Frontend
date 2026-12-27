@@ -113,11 +113,16 @@ describe("Expanded view (S-DGM-7)", () => {
       expect(region).toHaveClass("overflow-auto");
    });
 
-   it("sets no touch-action restriction on the dialog or its diagram", async () => {
+   it("the region's touch-action keeps one-finger panning and never lets the browser zoom the page under the pinch", async () => {
+      // Integrator review, point 3: React's touchmove listener is passive, so without this the browser
+      // zooms the page at the same time as the drawing. pan-x pan-y keeps the region's own native pan.
       await shown();
       const dialog = await open();
       await waitFor(() => expect(dialog.querySelector("svg")).not.toBeNull());
+      const region = dialog.querySelector<HTMLElement>("[role='region']");
+      expect(region?.style.touchAction).toBe("pan-x pan-y");
       for (const element of [dialog, ...dialog.querySelectorAll<HTMLElement>("*")]) {
+         if (element === region) continue;
          expect(element.style.touchAction).toBe("");
          expect(element.getAttribute("class") ?? "").not.toMatch(/touch-(none|pan|manipulation|pinch)/);
       }
