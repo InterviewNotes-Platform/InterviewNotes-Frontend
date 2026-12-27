@@ -1,4 +1,4 @@
-import { Children, type ComponentPropsWithoutRef, type ElementType, type ReactNode } from "react";
+import { Children, cloneElement, isValidElement, type ComponentPropsWithoutRef, type ElementType, type ReactElement, type ReactNode } from "react";
 import Link from "next/link";
 import { InlineLinkPending } from "@/components/navigation/InlineLinkPending";
 import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
@@ -124,21 +124,40 @@ const summaryNumberedList = styled("ol", "mb-5 ml-6 list-decimal space-y-2 font-
 
 
 /** A list item. Evaluation and evidence lines are authored with follow-up ids the learner never sees (the
-    follow-up display rule): a leading "After follow-up <id>[, <id>]:" reads "After a follow-up:". */
-function followupLi({ node, children, ...props }: ComponentPropsWithoutRef<"li"> & ExtraProps) {
-   void node;
+    follow-up display rule): a leading "After follow-up <id>[, <id>]:" reads "After a follow-up:", the lead-in
+    weighted 600. The text may sit inside the item's first paragraph — a blank line between items makes markdown
+    wrap every item's text in one (integrator 8123769294/2) — so the first text is looked for in both places. */
+function leadInNodes(children: ReactNode): ReactNode | null {
    const nodes = Children.toArray(children);
    const first = nodes[0];
    const found = typeof first === "string" ? followupLeadIn(first) : null;
-   if (found) {
-      return (
-         <li {...props}>
-            <span className="font-semibold">{found.leadIn}</span>
-            {[found.rest, ...nodes.slice(1)]}
-         </li>
-      );
-   }
-   return <li {...props}>{children}</li>;
+   if (!found) return null;
+   return [
+      <span key="lead" className="font-semibold">
+         {found.leadIn}
+      </span>,
+      found.rest,
+      ...nodes.slice(1),
+   ];
+}
+
+function followupLi({ node, children, ...props }: ComponentPropsWithoutRef<"li"> & ExtraProps) {
+   void node;
+   const direct = leadInNodes(children);
+   if (direct) return <li {...props}>{direct}</li>;
+   // The loose form: markdown wraps the item's text in a paragraph — rendered here by the styled component,
+   // so the type is never the literal tag. The first element child of the item is that paragraph whichever
+   // component renders it; an item beginning with anything else simply never matches.
+   const nodes = Children.toArray(children);
+   let done = false;
+   const rewritten = nodes.map((child) => {
+      if (done || !isValidElement(child)) return child;
+      const inside = leadInNodes((child.props as { children?: ReactNode }).children);
+      if (!inside) return child;
+      done = true;
+      return cloneElement(child as ReactElement<{ children?: ReactNode }>, undefined, inside);
+   });
+   return <li {...props}>{rewritten}</li>;
 }
 
 const components: Components = {

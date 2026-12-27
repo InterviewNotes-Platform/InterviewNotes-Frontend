@@ -21,6 +21,23 @@ describe("the follow-up display rule (owner decision 2026-12-27)", () => {
       expect(item.textContent).not.toContain("fu-3");
       expect(item.querySelector("span.font-semibold, span[class*='font-semibold']")?.textContent).toBe("After a follow-up:");
    });
+   it("a blank-line-separated list still hides the id (integrator 8123769294/2)", () => {
+      renderText("- After follow-up fu-3: the cache key\n\n- the second item");
+      const first = screen.getAllByRole("listitem")[0];
+      // The loose form keeps markdown's own whitespace text nodes around the paragraph.
+      expect(first.textContent?.trim()).toBe("After a follow-up: the cache key");
+      expect(first.textContent).not.toContain("fu-3");
+   });
+   it("a numbered list item hides the id the same way", () => {
+      renderText("1. After follow-up fu-3: the cache key");
+      const item = screen.getByRole("listitem");
+      expect(item.textContent).toBe("After a follow-up: the cache key");
+      expect(item.textContent).not.toContain("fu-3");
+   });
+   it("ordinary follow-up prose keeps its text exactly (integrator 8123769294/1)", () => {
+      renderText("- After follow-up questions about cost, revisit the budget: the answer");
+      expect(screen.getByRole("listitem").textContent).toBe("After follow-up questions about cost, revisit the budget: the answer");
+   });
    it("an ordinary list item is untouched", () => {
       renderText("- After the rewrite the cache key carries the tenant");
       expect(screen.getByRole("listitem").textContent).toBe("After the rewrite the cache key carries the tenant");
