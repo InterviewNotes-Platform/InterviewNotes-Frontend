@@ -136,13 +136,19 @@ test.describe("the Level-0 Study reader initial view", () => {
                await page.goto(canonical(SD.id));
                const control = main(page).locator("[data-summary-place] summary");
                await expect(control).toBeVisible();
-               const lines = await control.evaluate((element) => {
-                  const range = document.createRange();
-                  range.selectNodeContents(element);
-                  // The chevron is absolutely positioned and never adds a line; count the wrapped text lines only.
-                  return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+               const oneLine = await control.evaluate((element) => {
+                  // Inline text on one line shares the baseline: the two pieces' bottoms sit within a few pixels
+                  // whatever their font sizes. Wrapped, the second piece falls a full line below. (Range rect
+                  // tops can never measure this: differently sized inline boxes have different tops even on one
+                  // line — the earlier pin counted line fragments, not lines.)
+                  const pieces = [...element.querySelectorAll("span:not([aria-hidden])")].map((span) => span.getBoundingClientRect());
+                  if (pieces.length < 2) return true;
+                  // One line: inline pieces on the same line overlap vertically whatever their font sizes;
+                  // a wrapped second piece starts below the first piece's bottom, and they never overlap.
+                  const [a, b] = pieces;
+                  return a.top < b.bottom && b.top < a.bottom;
                });
-               expect(lines).toBe(1);
+               expect(oneLine).toBe(true);
             });
 
             // RD-1 design amendment (8117133369/5): the authored `-` lines render as a numbered list in the reader
