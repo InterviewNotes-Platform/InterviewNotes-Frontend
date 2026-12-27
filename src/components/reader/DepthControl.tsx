@@ -156,6 +156,32 @@ function SheetRows({ plan, choice, choose }: { plan: DepthPlan; choice: DepthCho
    );
 }
 
+/** The pre-paint adoption's DOM half, module-level so the compiler's immutability rule does not fire: read the stored choice the inline script recorded, and mark that JavaScript now owns the hiding. */
+function adoptPrepaint(): DepthChoice | null {
+   const stored = parseDepthChoice(document.documentElement.dataset.depth ?? null);
+   document.documentElement.dataset.depthJs = "";
+   return stored;
+}
+
+/** Apply a depth to the page: the html record, until-found hiding, the rows, the marks and the polite announcement. */
+function applyToPage(plan: DepthPlan, next: DepthChoice, previous: DepthChoice, show: (choice: DepthChoice) => void) {
+   document.documentElement.dataset.depth = next;
+   applyUntilFound(plan, next);
+   rebuildRows(plan, next, show);
+   markOnThisPage(plan, next);
+   const before = visibleChapters(plan, previous);
+   const after = visibleChapters(plan, next);
+   const gained = [...after].filter((id) => !before.has(id)).length;
+   const bandNames: Record<DepthChoice, string> = { essentials: "Essentials", depth: "Essentials and Depth", reference: "Everything, including Reference" };
+   const region = document.getElementById("depth-live");
+   if (region) {
+      region.textContent = "";
+      window.requestAnimationFrame(() => {
+         region.textContent = gained > 0 ? `Showing ${bandNames[next]}, ${gained} more ${gained === 1 ? "chapter" : "chapters"}.` : `Showing ${bandNames[next]}.`;
+      });
+   }
+}
+
 /**
  * The control itself. `plan` is serializable and server-computed; everything dynamic is this component's own DOM
  * work, so the page renders whole for crawlers, print and no-JavaScript readers.
@@ -170,49 +196,12 @@ export function DepthControl({ plan }: { plan: DepthPlan }) {
    const phone = useMediaQuery("(min-width: 768px)") === false;
    const names = depthNames(plan.minutes);
 
-   // Once, at mount: adopt the pre-paint record. Later changes write it themselves.
-   useLayoutEffect(() => {
-      const stored = parseDepthChoice(document.documentElement.dataset.depth ?? null);
-      document.documentElement.dataset.depthJs = "";
-      if (stored && stored !== "essentials") {
-         // eslint-disable-next-line react-hooks/set-state-in-effect
-         setChoice(stored);
-      } else {
-         applyUntilFound(plan, "essentials");
-         rebuildRows(plan, "essentials", userChoose);
-      }
-      setMounted(true);
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-   }, []);
-
-   function announce(text: string) {
-      const region = document.getElementById("depth-live");
-      if (!region) return;
-      region.textContent = "";
-      window.requestAnimationFrame(() => {
-         region.textContent = text;
-      });
-   }
-
-   /** Apply a depth to the page: the html record, until-found hiding, the rows and the marks. */
-   function apply(next: DepthChoice, previous: DepthChoice) {
-      document.documentElement.dataset.depth = next;
-      applyUntilFound(plan, next);
-      rebuildRows(plan, next, userChoose);
-      markOnThisPage(plan, next);
-      const before = visibleChapters(plan, previous);
-      const after = visibleChapters(plan, next);
-      const gained = [...after].filter((id) => !before.has(id)).length;
-      const bandNames: Record<DepthChoice, string> = { essentials: "Essentials", depth: "Essentials and Depth", reference: "Everything, including Reference" };
-      announce(gained > 0 ? `Showing ${bandNames[next]}, ${gained} more ${gained === 1 ? "chapter" : "chapters"}.` : `Showing ${bandNames[next]}.`);
-   }
-
    /** A choice the reader makes — in the radios, the sheet or a row's Show button: remembered in the preference. */
    function userChoose(next: DepthChoice) {
       if (next === choice) return;
       const anchor = anchorChapter(plan);
       flushSync(() => setChoice(next));
-      apply(next, choice);
+      applyToPage(plan, next, choice, userChoose);
       try {
          localStorage.setItem(DEPTH_STORAGE_KEY, next);
       } catch {
@@ -235,9 +224,23 @@ export function DepthControl({ plan }: { plan: DepthPlan }) {
       if (visibleAt(needed, choice)) return;
       const anchor = anchorChapter(plan);
       flushSync(() => setChoice(needed));
-      apply(needed, choice);
+      applyToPage(plan, needed, choice, userChoose);
       void anchor;
    }
+
+   // Once, at mount: adopt the pre-paint record. Later changes write it themselves.
+   useLayoutEffect(() => {
+      const stored = adoptPrepaint();
+      if (stored && stored !== "essentials") {
+         // eslint-disable-next-line react-hooks/set-state-in-effect
+         setChoice(stored);
+      } else {
+         applyUntilFound(plan, "essentials");
+         rebuildRows(plan, "essentials", userChoose);
+      }
+      setMounted(true);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, []);
 
    // Rebuild the page-side DOM after every state change past mount.
    useLayoutEffect(() => {
