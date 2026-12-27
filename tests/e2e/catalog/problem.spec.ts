@@ -166,7 +166,10 @@ test("shows the header, one reading column, the chapter bar and the static worke
       for (const id of ["hint-frame", "hint-model", "follow-up-drift", "reference-design", "rubric-ml", "common-mistakes"]) expect(html, id).toContain(`id="${id}"`);
       for (const id of ["hint-frame", "hint-model", "follow-up-drift", "reference-design", "common-mistakes"]) expect(html, id).toContain(textOf(ML.id, id));
       expect(html).toContain("Whether the candidate chooses where each value is computed.");
-      expect(html).not.toMatch(/<details[^>]*\sopen/);
+      // RD-1: the closed summary place is served open in this practice-off build — by design, so the page
+      // never moves after loading. The invariant this scan protects is unchanged: every OTHER disclosure
+      // (hints, transitional material, references) is server-rendered closed.
+      for (const tag of [...html.matchAll(/<details[^>]*\sopen[^>]*>/g)].map((match) => match[0])) expect(tag).toContain("data-summary-place");
    });
 
    for (const scheme of ["light", "dark"] as const) {

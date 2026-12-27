@@ -41,11 +41,15 @@ export function SummaryDisclosure({
    // can't practise" in the approved rule; only a check still running or a failed check keeps it closed.
    const practiceUnavailable = entry?.report?.availability === "service-unavailable" || entry?.report?.availability === "not-ready";
 
+   // The reader's own toggle wins over every later opening: once they close the box no state resolution reopens it.
+   const toggledRef = useRef(false);
+
    useEffect(() => {
       const details = detailsRef.current;
       // One-directional by construction: this effect can only ever open, and a place the reader opened themselves
-      // is already open — nothing ever sets it back.
-      if (!details || details.open) return;
+      // is already open — nothing ever sets it back. And it never undoes what the reader did: the session resolving
+      // after they already closed the box must not reopen it (the browser pin toggles both ways to prove it).
+      if (!details || details.open || toggledRef.current) return;
       if (!practiceEnabled() || owner === null || !practisable || terminal || practiceUnavailable) details.open = true;
    }, [owner, practisable, terminal, practiceUnavailable]);
 
@@ -53,7 +57,7 @@ export function SummaryDisclosure({
       // Another account in the same open page starts again from the served state: the key remounts the disclosure,
       // so reader A's open box — whether it opened itself or A opened it — is closed again for reader B, who can
       // still practise. Nothing else ever closes it: the effect above only ever opens.
-      <details key={generation} ref={detailsRef} open={serveOpen} className="group mt-8 rounded-lg border border-border bg-surface" data-summary-place="">
+      <details key={generation} ref={detailsRef} open={serveOpen} onToggle={() => { toggledRef.current = true; }} className="group mt-8 rounded-lg border border-border bg-surface" data-summary-place="">
          <summary className="relative block min-h-11 cursor-pointer list-none rounded-lg px-4 py-3 pr-12 text-left text-body font-semibold transition-micro -outline-offset-2 hover:text-[var(--primary-text)] [&::-webkit-details-marker]:hidden">
             In five lines · contains the worked answer
             <span aria-hidden="true" className="absolute top-1/2 right-4 -translate-y-1/2 text-muted-foreground transition-transform duration-200 ease-standard group-open:rotate-180 motion-reduce:transition-none">▾</span>

@@ -24,7 +24,10 @@ test.describe("hints in the transitional Study reader", () => {
          expect(html, id).toContain(`id="${id}"`);
          expect(html, id).toContain(textOf(SD, id));
       }
-      expect(html).not.toMatch(/<details[^>]*\sopen/);
+      // RD-1: the closed summary place is served open in this practice-off build — by design, so the page
+      // never moves after loading. The invariant this scan protects is unchanged: every OTHER disclosure
+      // (hints, transitional material, references) is server-rendered closed.
+      for (const tag of [...html.matchAll(/<details[^>]*\sopen[^>]*>/g)].map((match) => match[0])) expect(tag).toContain("data-summary-place");
    });
 
    test("a chapter sequence opens in authored order, one at a time, without opening another sequence", async ({ page }) => {
