@@ -73,6 +73,7 @@ const TYPE_POSITION = new Map<string, string>([
    ["follow_ups", "follow_ups"],
    ["reference_design", "reference_solution"],
    ["alternative", "reference_solution"],
+   ["summary", "reference_solution"],
    ["level_expectations", "self_review"],
    ["rubric_dimension", "self_review"],
    ["common_mistakes", "self_review"],
@@ -328,6 +329,10 @@ export function composeStudyChapters(item: Pick<CatalogItem, "sections" | "spine
    const placed = new Map<string, CatalogSection[]>();
    const loose: CatalogSection[] = [];
    for (const section of item.sections) {
+      // The reading-depth amendment's summary (§4) is positioned in reference_solution semantically but is never
+      // chapter material: the closed summary place at the top of the Problem renders it (RD-1), and practice
+      // never sees it. It composes neither here nor into the additional-material catch-all.
+      if (section.type === "summary") continue;
       const position = entries.size > 0 ? (section.spine_position && entries.has(section.spine_position) ? section.spine_position : null) : (TYPE_POSITION.get(section.type) ?? null);
       if (section.type === "hint") {
          const stage = position ? entries.get(position) : undefined;
@@ -365,4 +370,10 @@ export function composeStudyChapters(item: Pick<CatalogItem, "sections" | "spine
       }
    }
    return chapters;
+}
+
+/** The Problem's one summary section (reading-depth amendment §4: optional, non-repeatable), rendered closed
+    at the top of the Problem in the RD-1 look — never inside the chapters and never in practice. */
+export function problemSummary(sections: readonly CatalogSection[]): CatalogSection | null {
+   return sections.find((section) => section.type === "summary") ?? null;
 }

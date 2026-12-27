@@ -136,6 +136,9 @@ export interface CatalogSection {
    link?: CatalogSectionLink | null;
    /** Absent from an older backend: treat as null. Unknown values are legal. */
    dimension?: string | null;
+   /** Reading-depth amendment §3: `essentials`, `depth` or `reference`, absent on an older backend or where the
+       type default applies. Presentation metadata only — an unknown future value is ignored, never malformed. */
+   depth?: string | null;
 }
 
 /**

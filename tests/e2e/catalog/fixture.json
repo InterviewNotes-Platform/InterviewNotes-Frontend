@@ -1762,6 +1762,14 @@
         {"position": "self_review", "kind": "review_surface"}
       ],
       "sections": [
+      {
+              "id": "p4sd-summary",
+              "type": "summary",
+              "title": null,
+              "access": "free",
+              "text": "One primary index per feed entity, fanned out at write time and read back ranked in one pass.\nCandidate retrieval and ranking split at the fanout boundary; heavy features join only the shortlist.",
+              "spine_position": "reference_solution"
+            },
         {"id": "prompt", "type": "prompt", "title": "Prompt", "access": "free", "text": "P4 sd prompt marker. Design a synthetic notification service.", "spine_position": "frame"},
         {"id": "scope", "type": "scope_clarification", "title": "Scope", "access": "free", "text": "P4 sd scope marker. Delivery only; templates are out of scope.", "spine_position": "frame"},
         {"id": "clarify-rate", "type": "clarification", "title": "How many notifications per second must it handle?", "access": "free", "text": "::: part name=answer\nP4 sd answer marker. Ten thousand per second at peak.\n:::\n\n::: part name=why_it_matters\nSizing drives the queue design.\n:::\n\n::: part name=if_different\nA hundred times more would need partitioned queues.\n:::", "spine_position": "frame"},
@@ -1827,6 +1835,14 @@
         {"position": "self_review", "kind": "review_surface"}
       ],
       "sections": [
+      {
+              "id": "p4ml-summary",
+              "type": "summary",
+              "title": null,
+              "access": "free",
+              "text": "One ranking model over retrieval candidates, trained on implicit labels with a position-bias correction.\nFeatures join offline; serving reads them back from one store at the fanout boundary.",
+              "spine_position": "reference_solution"
+            },
         {"id": "prompt", "type": "prompt", "title": "Prompt", "access": "free", "text": "P4 ml prompt marker. Design a synthetic ranking system.", "spine_position": "frame"},
         {"id": "scope", "type": "scope_clarification", "title": "Scope", "access": "free", "text": "**In scope.** P4 ml scope marker, feature engineering, model serving.\n\n**Out of scope.** Auction design, budget pacing.", "spine_position": "frame"},
         {"id": "clarify-freshness", "type": "clarification", "title": "How fresh must the features be?", "access": "free", "text": "::: part name=answer\nP4 ml answer marker. Minutes.\n:::\n\n::: part name=why_it_matters\nFreshness sets the compute path.\n:::", "spine_position": "frame"},
