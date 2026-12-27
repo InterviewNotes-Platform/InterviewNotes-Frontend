@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
    KNOWLEDGE_GROUPS,
    bandsOf,
+   readingBands,
    categoryLabel,
    explorerHref,
    groupOf,
@@ -20,7 +21,7 @@ const meta = (id: string, overrides: Partial<CatalogMeta> = {}): CatalogMeta => 
    const [type, slug] = id.split(".");
    return { id, type: type as CatalogMeta["type"], slug, title: slug, summary: "", tags: [], category: null, difficulty: null, level: null, access: "free", ...overrides };
 };
-const section = (type: string, id = type, title: string | null = null): CatalogSection => ({ id, type, title, body: { format: "markdown@1", text: "x" } });
+const section = (type: string, id = type, title: string | null = null): CatalogSection => ({ id, type, title, body: { format: "markdown@1" as const, text: "x" } });
 
 describe("categoryLabel", () => {
    it.each([
@@ -257,5 +258,27 @@ describe("knowledgeRelations", () => {
 
    it("is empty for an item with no relations", () => {
       expect(knowledgeRelations({}, "knowledge.self")).toEqual({ lessons: [], problems: [], knowledge: [] });
+   });
+});
+
+
+describe("the server reading depth (reading-depth amendment §3)", () => {
+   const make = (id: string, type: string, depth?: string): CatalogSection => ({ id, type, title: null, depth: depth ?? null, body: { format: "markdown@1" as const, text: "x" } });
+
+   it("a section's own depth wins over the type's compatibility default", () => {
+      const bands = readingBands([make("s1", "failure_modes", "essentials"), make("s2", "definition", "reference")]);
+      expect(bands[0].sections.map((section) => section.id)).toEqual(["s1"]);
+      expect(bands[2].sections.map((section) => section.id)).toEqual(["s2"]);
+   });
+
+   it("an unknown future depth is ignored, never malformed: the type default speaks", () => {
+      const bands = readingBands([make("s1", "definition", "scaffolded")]);
+      expect(bands[0].sections.map((section) => section.id)).toEqual(["s1"]);
+   });
+
+   it("an absent depth keeps today's bands exactly", () => {
+      const bands = readingBands([make("s1", "failure_modes"), make("s2", "definition")]);
+      expect(bands[0].sections.map((section) => section.id)).toEqual(["s2"]);
+      expect(bands[2].sections.map((section) => section.id)).toEqual(["s1"]);
    });
 });

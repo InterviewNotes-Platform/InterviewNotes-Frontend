@@ -55,7 +55,45 @@ test.describe("the Level-0 Study reader initial view", () => {
       test.describe(`at ${viewport.width} px`, () => {
          test.use({ viewport });
 
-         test("shows the header, one reading column, the chapter bar and the static worked design", async ({ page }) => {
+         test.describe("the closed summary place (RD-1)", () => {
+   test("the summary sits closed at the top of the Problem, before the chapters, and opens natively", async ({ page }) => {
+      await page.goto(canonical(SD.id));
+      const place = main(page).locator("[data-summary-place]");
+      await expect(place).toHaveCount(1);
+      // Closed in the served page, before every chapter.
+      await expect(place).not.toHaveAttribute("open", "");
+      const control = place.locator("summary");
+      await expect(control).toContainText("Show the answer in short");
+      // It opens without JavaScript semantics — natively — and the worked answer in short is inside.
+      await control.click();
+      await expect(place).toHaveAttribute("open", "");
+      await expect(place).toContainText("One primary index per feed entity");
+      // It sits above the first chapter, and no chapter carries it.
+      const order = await page.evaluate(() => {
+         const place = document.querySelector("[data-summary-place]");
+         const firstChapter = document.querySelector('section[id^="study-"]');
+         if (!place || !firstChapter) return null;
+         return place.compareDocumentPosition(firstChapter) & Node.DOCUMENT_POSITION_FOLLOWING ? "before" : "after";
+      });
+      expect(order).toBe("before");
+      expect(await main(page).locator('section[id^="study-"]', { hasText: "One primary index per feed entity" }).count()).toBe(0);
+   });
+
+   test("the ML Problem carries its own summary in the same closed place", async ({ page }) => {
+      await page.goto(route);
+      const place = main(page).locator("[data-summary-place]");
+      await expect(place).toHaveCount(1);
+      await place.locator("summary").click();
+      await expect(place).toContainText("One ranking model over retrieval candidates");
+   });
+
+   test("a Problem without a summary has no summary place", async ({ page }) => {
+      await page.goto(canonical(ORDER.id));
+      expect(await main(page).locator("[data-summary-place]").count()).toBe(0);
+   });
+});
+
+test("shows the header, one reading column, the chapter bar and the static worked design", async ({ page }) => {
             await page.goto(route);
             await expect(main(page).getByRole("heading", { level: 1 })).toHaveText(ML.title);
             await expect(chapterHeadings(page)).toHaveText(ML_CHAPTERS);

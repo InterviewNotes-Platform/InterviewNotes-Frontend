@@ -19,6 +19,7 @@ import { HintSequence } from "@/components/catalog/HintSequence";
 import { StudyDisclosure } from "@/components/problem/StudyDisclosure";
 import { RevealProvider } from "@/components/problem/RevealProvider";
 import { LockedParts } from "@/components/catalog/LockedParts";
+import { SummaryPlace } from "@/components/catalog/SummaryPlace";
 import { ProblemHeader } from "@/components/catalog/ProblemHeader";
 import { ProblemPreparation } from "@/components/catalog/ProblemPreparation";
 import { AlternateTracks } from "@/components/catalog/TrackContext";
@@ -37,7 +38,7 @@ import { parseScopeGroups, type ScopeGroups } from "@/lib/catalog/scopeGroups";
 import { catalogHref, firstPartyPath } from "@/lib/catalog/routes";
 import { inlineMathSource, protectInlineMath } from "@/lib/perf/markdownTree";
 import { InlineMath } from "@/components/mdx/InlineMath";
-import { CANONICAL_POSITIONS, composeStudyChapters, type StudyChapter, type StudyGroup } from "@/lib/catalog/studyChapters";
+import { CANONICAL_POSITIONS, composeStudyChapters, problemSummary, type StudyChapter, type StudyGroup } from "@/lib/catalog/studyChapters";
 import type { CatalogItem, CatalogLockedParts, CatalogSection } from "@/lib/catalog/types";
 import { practiceEnabled } from "@/lib/practice-flag";
 import { prepApiUrl, prepEnabled } from "@/lib/prep-flag";
@@ -451,6 +452,7 @@ function RelatedRead({ children }: { children: ReactNode }) {
  */
 export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { item: CatalogItem; navigation: ItemNavigationCore | null; stayOnDeployment: boolean }) {
    const chapters = composeStudyChapters(item);
+   const summarySection = problemSummary(item.sections);
    const related = navigation ? problemRelations(navigation.relations, item.id) : null;
    // X-3 locked-part disclosure (R-04): entries sit at the chapter of their spine position; an entry whose position
    // composes no chapter — a fully locked review surface — renders at the top, named by its position.
@@ -475,6 +477,9 @@ export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { ite
             <ReadingColumn className="lg:col-start-1 lg:row-start-1">
             <ProblemHeader meta={item} placement={navigation?.home} />
             {prepEnabled() ? <ReaderControls key={item.id} contentId={item.id} apiUrl={prepApiUrl()} /> : null}
+            {/* The closed summary place (RD-1): the worked answer in short at the top of the Problem, released
+                or absent by the ordinary access rules — a withheld summary never renders here. */}
+            {summarySection ? <SummaryPlace section={summarySection} stayOnDeployment={stayOnDeployment} /> : null}
             </ReadingColumn>
             <aside aria-label="Practice" data-practice-rail="" className="mt-8 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:mt-0">
                <PracticeRailScroll>
