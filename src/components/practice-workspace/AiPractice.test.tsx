@@ -72,6 +72,15 @@ async function renderAttempt(rig: Awaited<ReturnType<typeof seedAi>>, options: {
    return view;
 }
 
+/** Click Start the way a reader can: the card honestly refuses the click until the active-attempt read and the
+    level choice resolve (aria-disabled), so a driver that clicks earlier races the product's correct no-op
+    (integrator 8119242048: 5 of 14 parallel runs lost the click before the wait, 0 of 42 with it). */
+async function clickStart(name: string | RegExp = "Start practice") {
+   const button = await screen.findByRole("button", { name });
+   await vi.waitFor(() => expect(button).not.toHaveAttribute("aria-disabled", "true"), { timeout: 15000 });
+   fireEvent.click(button);
+}
+
 async function settle() {
    await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -97,9 +106,7 @@ describe("starting an AI-guided attempt", () => {
       // (aria-disabled); a click that lands earlier is a correct no-op, and the old pin raced exactly that —
       // which is why the chain sometimes never began at all, on dev as much as here. Wait for the control the
       // card itself offers, then click: the invariant below is unchanged.
-      const startButton = await screen.findByRole("button", { name: "Start practice" });
-      await vi.waitFor(() => expect(startButton).not.toHaveAttribute("aria-disabled", "true"), { timeout: 15000 });
-      fireEvent.click(startButton);
+      await clickStart();
       await settle();
       await settle();
       // The click chain is several asynchronous reads deep; under suite parallelism two ticks are not
@@ -129,7 +136,7 @@ describe("starting an AI-guided attempt", () => {
       const { api, store, token } = apiRig({ consentAccepted: false });
       render(<PracticeCard contentId={CONTENT} apiUrl={API} seniorities={["senior"]} owner="ada" getAccessToken={async () => token} fetch={api.fetch} />);
       fireEvent.click(await screen.findByRole("button", { name: /AI-guided/ }));
-      fireEvent.click(screen.getByRole("button", { name: "Start practice" }));
+      await clickStart();
       expect(await screen.findByText("Before AI-guided practice")).toBeInTheDocument();
       expect(screen.getByText(new RegExp(PRACTICE_AI_TERMS_VERSION))).toBeInTheDocument();
       expect(screen.getByRole("link", { name: /Read the AI practice terms/ })).toHaveAttribute("href", "/privacy/practice/ai");
@@ -146,7 +153,7 @@ describe("starting an AI-guided attempt", () => {
       const { api, store, token } = apiRig({ consentAccepted: false, consentRequiredVersion: requiredVersion });
       render(<PracticeCard contentId={CONTENT} apiUrl={API} seniorities={["senior"]} owner="ada" getAccessToken={async () => token} fetch={api.fetch} />);
       fireEvent.click(await screen.findByRole("button", { name: /AI-guided/ }));
-      fireEvent.click(screen.getByRole("button", { name: "Start practice" }));
+      await clickStart();
       expect(await screen.findByRole("alert")).toHaveTextContent("AI-guided practice is not available right now");
       expect(store.calls("post_consent").filter((request) => (request.body as { document_id?: string }).document_id === "practice-ai")).toHaveLength(0);
       expect(store.calls("create_attempt")).toHaveLength(0);
@@ -161,7 +168,7 @@ describe("starting an AI-guided attempt", () => {
       api.script("create_attempt", { status: code === "ai_unavailable" ? 503 : 429, body: { detail: "refused", code, ...(code === "ai_quota_exhausted" ? { window: "week", resets_at: "2026-11-30T00:00:00Z" } : {}) } });
       render(<PracticeCard contentId={CONTENT} apiUrl={API} seniorities={["senior"]} owner="ada" getAccessToken={async () => token} fetch={api.fetch} />);
       fireEvent.click(await screen.findByRole("button", { name: /AI-guided/ }));
-      fireEvent.click(screen.getByRole("button", { name: "Start practice" }));
+      await clickStart();
       expect(await screen.findByRole("alert")).toHaveTextContent(expected);
       if (code === "ai_quota_exhausted") expect(screen.getByRole("alert").textContent).toMatch(/weekly AI practice allowance.*resets.*Self-guided practice continues/);
       expect(screen.getByRole("alert").closest("section")?.textContent).not.toMatch(/upgrade|premium/i);
