@@ -207,6 +207,7 @@ export function DiagramExpand({ controls, name, caption, captionId, draw, render
                data-sideways={sideways ? "" : undefined}
                className={cn(
                   "bg-background fixed z-50 flex flex-col gap-3 rounded-lg border p-4 shadow-lg",
+                  phone.rotateMode !== "none" && "gap-2 p-2",
                   // Phones (the rotation modes) take the whole window; larger windows keep the centered dialog.
                   phone.rotateMode === "none"
                      ? "top-1/2 left-1/2 max-h-[calc(100dvh-2rem)] w-max max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2"
@@ -214,20 +215,45 @@ export function DiagramExpand({ controls, name, caption, captionId, draw, render
                   sideways && "diagram-expand-sideways",
                )}
             >
-               <div className="flex items-start justify-between gap-4">
-                  <Dialog.Title className="text-foreground text-supporting font-semibold text-pretty">{caption ?? "Diagram"}</Dialog.Title>
-                  <Dialog.Close asChild>
-                     <Button variant="outline" size="sm" className="shrink-0 min-h-11">
-                        Close
-                     </Button>
-                  </Dialog.Close>
-               </div>
-               <p id={`${renderId}-keys`} className="sr-only">Arrow keys pan; plus and minus zoom; 0 returns to the fitted size.</p>
-               <div role="group" aria-label="Zoom" className="flex items-center justify-end gap-2">
-                  <Button variant="outline" className="min-h-11 min-w-11" onClick={() => zoomBy(0.8)} aria-label="Zoom out">−</Button>
-                  <span className="min-w-14 text-center text-supporting tabular-nums" aria-live="polite">{Math.round(zoom * 100)}%</span>
-                  <Button variant="outline" className="min-h-11 min-w-11" onClick={() => zoomBy(1.25)} aria-label="Zoom in">+</Button>
-               </div>
+               {/* Phone full screen (design review, item 2): one compact row — the caption on one line,
+                   ellipsized, its full text the dialog's accessible name, then the zoom and Close in the
+                   same row, every control at least 44 px. The centered dialog keeps the two-row layout. */}
+               {phone.rotateMode === "none" ? (
+                  <>
+                     <div className="flex items-start justify-between gap-4">
+                        <Dialog.Title className="text-foreground text-supporting font-semibold text-pretty">{caption ?? "Diagram"}</Dialog.Title>
+                        <Dialog.Close asChild>
+                           <Button variant="outline" size="sm" className="shrink-0 min-h-11">
+                              Close
+                           </Button>
+                        </Dialog.Close>
+                     </div>
+                     <p id={`${renderId}-keys`} className="sr-only">Arrow keys pan; plus and minus zoom; 0 returns to the fitted size.</p>
+                     <div role="group" aria-label="Zoom" className="flex items-center justify-end gap-2">
+                        <Button variant="outline" className="min-h-11 min-w-11" onClick={() => zoomBy(0.8)} aria-label="Zoom out">−</Button>
+                        <span className="min-w-14 text-center text-supporting tabular-nums" aria-live="polite">{Math.round(zoom * 100)}%</span>
+                        <Button variant="outline" className="min-h-11 min-w-11" onClick={() => zoomBy(1.25)} aria-label="Zoom in">+</Button>
+                     </div>
+                  </>
+               ) : (
+                  <>
+                     <Dialog.Title className="sr-only">{caption ?? "Diagram"}</Dialog.Title>
+                     <p id={`${renderId}-keys`} className="sr-only">Arrow keys pan; plus and minus zoom; 0 returns to the fitted size.</p>
+                     <div className="flex items-center gap-1">
+                        <p aria-hidden="true" className="m-0 min-w-0 flex-1 truncate text-supporting font-semibold">{caption ?? "Diagram"}</p>
+                        <div role="group" aria-label="Zoom" className="flex shrink-0 items-center gap-1">
+                           <Button variant="outline" className="min-h-11 min-w-11 px-0" onClick={() => zoomBy(0.8)} aria-label="Zoom out">−</Button>
+                           <span className="min-w-12 text-center text-supporting tabular-nums" aria-live="polite">{Math.round(zoom * 100)}%</span>
+                           <Button variant="outline" className="min-h-11 min-w-11 px-0" onClick={() => zoomBy(1.25)} aria-label="Zoom in">+</Button>
+                        </div>
+                        <Dialog.Close asChild>
+                           <Button variant="outline" size="sm" className="min-h-11 shrink-0">
+                              Close
+                           </Button>
+                        </Dialog.Close>
+                     </div>
+                  </>
+               )}
                <div ref={region} role="region" aria-label={name} aria-describedby={`${renderId}-keys`} tabIndex={0}
                   onKeyDown={(event) => {
                      if (event.key === "+" || event.key === "=") zoomBy(1.25);

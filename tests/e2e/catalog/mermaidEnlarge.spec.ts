@@ -194,25 +194,70 @@ test.describe("the phone enlarge", () => {
       }
    });
 
-   test("a caption that wraps still fits: nothing scrolls right after opening", async ({ page }) => {
-      // The widest fixture drawing carries a caption long enough to wrap inside the dialog's title row.
+   test("a long caption ellipsizes on the one compact row — its full text stays the accessible name — and nothing scrolls right after opening", async ({ page }) => {
+      // The widest fixture drawing carries a caption long enough to overflow the phone's one header row.
       await page.goto(canonical(LESSON.id));
       await openFirstEnlarge(page, 2);
-      const title = page.locator("[data-diagram-expand] h2, [data-diagram-expand] [class*='font-semibold']").first();
-      await expect.poll(async () => {
-         const box = await title.boundingBox().catch(() => null);
-         return box?.height ?? 0;
-      }, { timeout: 5000 }).toBeGreaterThan(18);
+      const caption = page.locator("[data-diagram-expand] p[aria-hidden='true']").first();
+      await expect(caption).toBeVisible();
       const measure = await page.evaluate(() => {
+         const captionEl = document.querySelector<HTMLElement>("[data-diagram-expand] p[aria-hidden='true']");
          const region = document.querySelector<HTMLElement>("[data-diagram-expand] [role='region']");
-         if (!region) return null;
-         return { scrollX: region.scrollWidth - region.clientWidth, scrollY: region.scrollHeight - region.clientHeight };
+         const dialog = document.querySelector<HTMLElement>("[data-diagram-expand]");
+         if (!captionEl || !region || !dialog) return null;
+         return {
+            lines: captionEl.getBoundingClientRect().height,
+            ellipsized: captionEl.scrollWidth > captionEl.clientWidth,
+            titled: dialog.querySelector("h2")?.textContent ?? "",
+            scrollX: region.scrollWidth - region.clientWidth,
+            scrollY: region.scrollHeight - region.clientHeight,
+         };
       });
-      expect(measure!.scrollX).toBeLessThanOrEqual(0);
-      expect(measure!.scrollY).toBeLessThanOrEqual(0);
+      expect(measure, "the compact header exists").not.toBeNull();
+      expect(measure!.lines, "the caption never wraps to a second row").toBeLessThanOrEqual(24);
+      expect(measure!.ellipsized, "the long caption is ellipsized, not wrapped").toBe(true);
+      expect(measure!.titled.length, "the full caption is the dialog's accessible name").toBeGreaterThan(40);
+      expect(measure!.scrollX, "no sideways scroll right after opening").toBeLessThanOrEqual(0);
+      expect(measure!.scrollY, "no vertical scroll right after opening").toBeLessThanOrEqual(0);
       await page.keyboard.press("Escape");
    });
 
+
+   test("the drawing area is at least 75% of the short side in the phone full screen, upright and sideways", async ({ page }) => {
+      for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+         await page.setViewportSize(viewport);
+         await page.goto(canonical(LESSON.id));
+         await openFirstEnlarge(page, 2);
+         const measure = await page.evaluate(() => {
+            const dialog = document.querySelector<HTMLElement>("[data-diagram-expand]");
+            const region = dialog?.querySelector<HTMLElement>("[role='region']");
+            if (!dialog || !region) return null;
+            return {
+               height: region.clientHeight,
+               sideways: dialog.hasAttribute("data-sideways"),
+               short: Math.min(window.innerWidth, window.innerHeight),
+            };
+         });
+         expect(measure, "the enlarged region exists").not.toBeNull();
+         if (measure!.sideways) {
+            // The sideways short side is the layout height the chrome eats: three quarters of it stays the drawing's.
+            expect(measure!.height / measure!.short, `drawing area height ${measure!.height} of ${measure!.short}`).toBeGreaterThanOrEqual(0.75);
+         }
+         // Every phone mode carries the compact header: the caption, the zoom group and Close in ONE row.
+         const rows = await page.evaluate(() => {
+            const dialog = document.querySelector<HTMLElement>("[data-diagram-expand]")!;
+            const row = [...dialog.querySelectorAll<HTMLElement>("div")].find((div) => div.querySelector("[role='group'][aria-label='Zoom']") && div.querySelector("button"));
+            if (!row) return null;
+            const close = row.querySelector("button:last-child");
+            const rowBox = row.getBoundingClientRect();
+            const closeBox = close?.getBoundingClientRect();
+            return { oneRow: !!closeBox && Math.abs(closeBox.y - rowBox.y) < 4, height: rowBox.height };
+         });
+         expect(rows, "the compact header row exists").not.toBeNull();
+         expect(rows!.oneRow, "caption, zoom and Close share one row").toBe(true);
+         await page.keyboard.press("Escape");
+      }
+   });
 
    test("light and dark both render the enlarged drawing", async ({ page }) => {
       for (const scheme of ["light", "dark"] as const) {

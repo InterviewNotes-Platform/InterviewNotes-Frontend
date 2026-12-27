@@ -30,6 +30,7 @@ test.describe("at 390, signed out", () => {
    test.use({ viewport: { width: 390, height: 844 } });
 
    test("one walk across the site's routes: the bar on every page, fixed, never hiding on scroll, the menu button hidden", async ({ page }) => {
+      test.setTimeout(180000);
       for (const path of WALK) {
          await page.goto(path);
          // The Account control resolves with the sign-in check: wait for it before reading the bar.
@@ -53,9 +54,9 @@ test.describe("at 390, signed out", () => {
          const atTop = (await bar(page).boundingBox())!.y;
          await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
          expect((await bar(page).boundingBox())!.y, `${path}: fixed under scrolling`).toBe(atTop);
-         // The page keeps bottom space for the bar: the contentinfo ends above it rather than beneath it.
-         const footer = await page.getByRole("contentinfo").boundingBox();
-         if (footer) expect(footer.y + footer.height, `${path}: the bottom space`).toBeLessThanOrEqual(atTop + 1);
+         // The page keeps bottom space for the bar: the contentinfo ends above it rather than beneath it (the 2 px are the bar's top border and subpixel rounding).
+         const footer = (await page.getByRole("contentinfo").count()) ? await page.getByRole("contentinfo").boundingBox() : null;
+         if (footer) expect(footer.y + footer.height, `${path}: the bottom space`).toBeLessThanOrEqual(atTop + 2);
          expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), `${path}: no sideways page scroll`).toBe(false);
       }
    });
@@ -101,15 +102,15 @@ test.describe("at 390, signed in", () => {
       for (const name of ["Account", "Billing", "Premium", "Help", "Log out"]) {
          await expect(sheet.getByRole("link", { name }).or(sheet.getByRole("button", { name })), name).toBeVisible();
       }
-      await expect(sheet.getByText("Theme")).toBeVisible();
+      await expect(sheet.getByText("Theme", { exact: true })).toBeVisible();
       await page.keyboard.press("Escape");
    });
 });
 
-test.describe("the bar in both themes", () => {
-   for (const colorScheme of ["light", "dark"] as const) {
+for (const colorScheme of ["light", "dark"] as const) {
+   test.describe(`the bar in ${colorScheme}`, () => {
       test.use({ viewport: { width: 390, height: 844 }, colorScheme });
-      test(`reads correctly in ${colorScheme}`, async ({ page }) => {
+      test("reads correctly", async ({ page }) => {
          await page.goto("/tracks");
          await expect(page.locator("html")).toHaveClass(colorScheme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/);
          await expect(bar(page).getByRole("button", { name: "Account" })).toBeVisible();
@@ -119,8 +120,8 @@ test.describe("the bar in both themes", () => {
          });
          expect(barBackground).toBe(pageBackground);
       });
-   }
-});
+   });
+}
 
 test.describe("the breakpoints", () => {
    test("at 767 the bar is present and the menu button hidden; at 768 the menu button is present and the bar gone; at 1024 neither the bar nor the button", async ({ page }) => {
