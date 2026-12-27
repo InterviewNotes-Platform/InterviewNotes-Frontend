@@ -30,6 +30,7 @@ const PLAN: DepthPlan = {
    ],
    minutes: { essentials: 1, depth: 2, reference: 2 },
    additions: { essentials: 1, depth: 1, reference: 0 },
+   adds: { essentials: true, depth: true, reference: true },
 };
 
 function pageDom() {
@@ -84,6 +85,16 @@ describe("the depth controller's page work (RD-1 §1–3)", () => {
       expect(document.documentElement.dataset.depth).toBe("depth");
       await new Promise((resolve) => window.requestAnimationFrame(resolve));
       expect(document.getElementById("depth-live")?.textContent).toContain("more chapter");
+   });
+
+   it("the addition never reads +0m: nothing added shows no number, a rounding-away addition reads +<1m", () => {
+      const plan: DepthPlan = { ...PLAN, additions: { essentials: 1, depth: 0, reference: 0 }, adds: { essentials: true, depth: true, reference: false } };
+      render(<DepthControl plan={plan} />);
+      const depthRadio = screen.getByRole("radio", { name: /Essentials and Depth/ });
+      expect(depthRadio.textContent).toContain("+<1m");
+      const referenceRadio = screen.getByRole("radio", { name: /Everything, including Reference/ });
+      expect(referenceRadio.textContent).not.toContain("+0m");
+      expect(referenceRadio.textContent).not.toContain("+<1m");
    });
 
    it("the accessible names carry the minutes", () => {

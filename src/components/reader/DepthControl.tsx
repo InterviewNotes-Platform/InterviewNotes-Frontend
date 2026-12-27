@@ -102,6 +102,13 @@ function hashTargetId(): string {
    }
 }
 
+/** The addition label beside a deeper band: the rounded minutes where they are at least one, "+<1m" where the
+    addition exists but rounds away, and no number where the band adds nothing at all — never "+0m". */
+function additionLabel(plan: DepthPlan, band: DepthChoice, unit: string): string | null {
+   if (plan.additions[band] > 0) return `+${plan.additions[band]}${unit}`;
+   return plan.adds[band] ? `+<1${unit}` : null;
+}
+
 function SheetRows({ plan, choice, choose, onKeyDown }: { plan: DepthPlan; choice: DepthChoice; choose: (next: DepthChoice) => void; onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void }) {
    const names = depthNames(plan.minutes);
    const descriptions: Record<DepthChoice, string> = {
@@ -125,7 +132,7 @@ function SheetRows({ plan, choice, choose, onKeyDown }: { plan: DepthPlan; choic
             >
                <span className="flex w-full items-baseline justify-between text-body font-medium text-foreground">
                   {DEPTH_LABELS[band]}
-                  <span className="text-supporting text-muted-foreground">{band === "essentials" ? `${plan.minutes.essentials} min` : `+${plan.additions[band]} min`}</span>
+                  <span className="text-supporting text-muted-foreground">{band === "essentials" ? `${plan.minutes.essentials} min` : additionLabel(plan, band, " min")}</span>
                </span>
                <span className="mt-0.5 text-supporting text-muted-foreground">{descriptions[band]}</span>
             </button>
@@ -391,7 +398,7 @@ export function DepthControl({ plan }: { plan: DepthPlan }) {
                   >
                      {DEPTH_LABELS[band]}
                      <span aria-hidden="true" className="text-xs text-muted-foreground">
-                        {band === "essentials" ? `${plan.minutes.essentials}m` : `+${plan.additions[band]}m`}
+                        {band === "essentials" ? `${plan.minutes.essentials}m` : additionLabel(plan, band, "m")}
                      </span>
                   </button>
                ))}

@@ -60,6 +60,9 @@ export interface DepthPlan {
    minutes: Record<DepthChoice, number>;
    /** The addition each deeper band carries, for the control's "+N" labels. */
    additions: Record<DepthChoice, number>;
+   /** Whether the band adds any words at all: an addition under half a minute rounds to zero yet exists, and
+       the control reads "+<1m" for it exactly where this is true — never "+0m". */
+   adds: Record<DepthChoice, boolean>;
 }
 
 const hintTitle = (where: string, count: number) => `Hints for ${where} (${count})`;
@@ -212,6 +215,6 @@ export function buildDepthPlan(chapters: readonly StudyChapter[], lockedPosition
       depth: Math.max(0, minutes.depth - minutes.essentials),
       reference: Math.max(0, minutes.reference - minutes.depth),
    };
-   return { chapters: planChapters, parts, rows, minutes, additions };
+   const adds = { essentials: totals.essentials > 0, depth: totals.depth > 0, reference: totals.reference > 0 };
+   return { chapters: planChapters, parts, rows, minutes, additions, adds };
 }
-
