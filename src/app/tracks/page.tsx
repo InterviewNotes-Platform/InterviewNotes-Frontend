@@ -5,6 +5,7 @@ import { tabsOf } from "@/components/track/tabList";
 import { TrackTabsBar } from "@/components/track/TrackTabsBar";
 import { Footer } from "@/components/layout/Footer";
 import { LearnSwitch } from "@/components/layout/LearnSwitch";
+import { LearnNextStep } from "@/components/next-step/AreaNextStep";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { getCatalogTrack, listCatalogTracks } from "@/lib/catalog/client";
 import { listedTracks, tracksIndex } from "@/lib/catalog/trackIndex";
@@ -40,11 +41,15 @@ export default async function TracksPage() {
                   <LearnSwitch current="tracks" />
                   <header className="mb-8 max-w-2xl md:mb-10">
                      <h1 className="m-0 text-title text-balance">Learn in order, one Track at a time.</h1>
-                     <p className="mt-3 mb-0 text-body text-pretty text-muted-foreground">
-                        Choose a Track to open its modules, Lessons, and practice problems.
-                     </p>
                   </header>
-                  <TracksIndex index={index} />
+                  {/* The big card and its quiet rows open the page (owner-approved Design A, 2026-12-27);
+                      the discovery list they summarize stays below as the All Tracks surface. */}
+                  <div className="mb-12">
+                     <LearnNextStep />
+                  </div>
+                  <div id="all-tracks" className="scroll-mt-20">
+                     <TracksIndex index={index} />
+                  </div>
                </div>
             </PageContainer>
             <Footer />
