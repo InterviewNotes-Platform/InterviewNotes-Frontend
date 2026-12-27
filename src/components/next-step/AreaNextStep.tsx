@@ -65,8 +65,9 @@ function learnRows(index: SearchIndex | null, reads: Parameters<typeof resolveLe
       const placement = row?.placements[0];
       if (!placement) continue;
       if (!startedTracks.some((track) => track.slug === placement.track_slug)) startedTracks.push({ slug: placement.track_slug, title: placement.track_title });
-      if (startedTracks.length >= 3) break;
    }
+   // The finished ones are dropped BEFORE the budget is taken (Devin Review 0007): three finished Tracks must
+   // never fill the slots and hide the Track still in progress.
    const inProgressAll = startedTracks.filter(({ slug }) => {
       const track = index.tracks.find((candidate) => candidate.slug === slug);
       return track?.modules.some((module) => module.items.some((id) => !completedIds.has(id)));
