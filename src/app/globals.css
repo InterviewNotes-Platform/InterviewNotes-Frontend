@@ -1273,6 +1273,18 @@ main {
    }
 }
 
+/* The build-up lane's one motion (RD-1 §4): the parts added in this step arrive over 160 ms — the only
+   motion the lane carries, and nothing at all with reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+   [data-flow-box][data-flow-step-new] {
+      animation: flow-step-new-arrive 160ms ease-out;
+   }
+   @keyframes flow-step-new-arrive {
+      from { opacity: 0; }
+      to { opacity: 1; }
+   }
+}
+
 /* Full screen on a touch phone whose rotation was refused (design text 8088591667): the dialog's content
    box takes the window's height as its width and the width as its height, rotated a quarter turn clockwise
    around the centre — the drawing reads sideways while the phone stays upright. The rotation drops out in

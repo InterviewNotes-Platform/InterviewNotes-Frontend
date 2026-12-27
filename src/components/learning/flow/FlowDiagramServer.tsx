@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import type { ArchitectureInteractionView } from "@/components/learning/sceneTypes";
 import { cardHtmlId, sceneTextDescription } from "@/components/learning/sceneTypes";
+import { deriveBuildup, type RequirementText } from "@/lib/learning/buildup";
+import { BuildupStepsText } from "./BuildupStepsText";
 import { FlowDiagram } from "./FlowDiagram";
 import { flowModelFor } from "./flowModelCache";
 import { KeepInViewToggle } from "./KeepInViewToggle";
@@ -36,8 +38,13 @@ function broadStyle(id: string, width: number): string {
 @media (min-width:1024px) and (max-width:1279.98px) and (scripting:enabled) and (prefers-reduced-motion:reduce){@container (max-width:${bp}px){html[data-flow-prehide]:not([data-reader-sidebar-override="open"]) [data-reader]:not([data-reader-sidebar-state="open"]) ${gridSel}{${reduced}}}}`;
 }
 
-export async function FlowDiagramServer({ view, initialView, focusOnArrival }: { view: ArchitectureInteractionView; initialView?: "step" | "core"; focusOnArrival?: boolean }) {
+export async function FlowDiagramServer({ view, initialView, focusOnArrival, requirementTexts }: { view: ArchitectureInteractionView; initialView?: "step" | "core"; focusOnArrival?: boolean; requirementTexts?: ReadonlyMap<string, RequirementText> }) {
    const model = await flowModelFor(view);
+   // RD-1 §4: the build-up derivation exists only when the scene carries a requirement_map; its steps-as-text
+   // block is server-rendered under the diagram either way, so print and the no-JavaScript read keep it.
+   const buildup = view.requirement_map && view.scene ? deriveBuildup(view, requirementTexts ?? new Map()) : null;
+   const buildupLabels = new Map((view.scene?.nodes ?? []).map((node) => [node.node_id, node.label]));
+   const stepsText = buildup ? <BuildupStepsText model={buildup} labels={buildupLabels} /> : null;
    const id = cardHtmlId(view);
    const chrome = (children: ReactNode) => (
       <section id={id} aria-labelledby={`${id}-heading`} className="my-8 scroll-mt-48" {...(view.kind === "concept_flow" ? { "data-interactive-figure": "" } : {})}>
@@ -55,6 +62,7 @@ export async function FlowDiagramServer({ view, initialView, focusOnArrival }: {
          <KeepInViewToggle />
          {model ? <style>{broadStyle(id, model.width)}</style> : null}
          {children}
+         {stepsText}
       </section>
    );
    if (!model) {
@@ -77,5 +85,9 @@ export async function FlowDiagramServer({ view, initialView, focusOnArrival }: {
       );
       return chrome(fallback);
    }
-   return chrome(<FlowDiagram model={model} initialView={initialView} focusOnArrival={focusOnArrival} storageId={view.interaction_id ?? view.title} />);
+   return chrome(
+      <>
+         <FlowDiagram model={model} initialView={initialView} focusOnArrival={focusOnArrival} storageId={view.interaction_id ?? view.title} buildup={buildup} />
+      </>
+   );
 }
