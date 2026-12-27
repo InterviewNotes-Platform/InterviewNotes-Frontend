@@ -93,7 +93,13 @@ describe("starting an AI-guided attempt", () => {
       const { api, store, token } = apiRig();
       render(<PracticeCard contentId={CONTENT} apiUrl={API} seniorities={["senior"]} owner="ada" getAccessToken={async () => token} fetch={api.fetch} />);
       fireEvent.click(await screen.findByRole("button", { name: /AI-guided/ }));
-      fireEvent.click(screen.getByRole("button", { name: "Start practice" }));
+      // The card honestly refuses the click until the active-attempt read and the level choice have resolved
+      // (aria-disabled); a click that lands earlier is a correct no-op, and the old pin raced exactly that —
+      // which is why the chain sometimes never began at all, on dev as much as here. Wait for the control the
+      // card itself offers, then click: the invariant below is unchanged.
+      const startButton = await screen.findByRole("button", { name: "Start practice" });
+      await vi.waitFor(() => expect(startButton).not.toHaveAttribute("aria-disabled", "true"), { timeout: 15000 });
+      fireEvent.click(startButton);
       await settle();
       await settle();
       // The click chain is several asynchronous reads deep; under suite parallelism two ticks are not
