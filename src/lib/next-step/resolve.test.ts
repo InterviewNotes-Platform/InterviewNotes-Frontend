@@ -21,13 +21,13 @@ const lesson = (id: string, track = true, access: "free" | "premium" = "free") =
    href: `/lessons/${id}`,
    placements: track ? [{ track_slug: "main", track_title: "Main Track", module_key: "m1", module_title: "Module 1", primary: true }] : [],
 });
-const problem = (id: string, access: "free" | "premium" = "free", track = true) => ({
+const problem = (id: string, access: "free" | "premium" = "free", track = true, tags: string[] = ["practice-ready"]) => ({
    content_id: `problem.${id}`,
    type: "problem" as const,
    slug: id,
    title: `Problem ${id}`,
    summary: "",
-   tags: [],
+   tags,
    access,
    href: `/problems/${id}`,
    placements: track ? [{ track_slug: "main", track_title: "Main Track", module_key: "m2", module_title: "Module 2", primary: true }] : [],
@@ -233,7 +233,41 @@ describe("practice, normal", () => {
 
    it("a Problem with a submitted attempt is practiced even when never finished reading", () => {
       const card = resolvePractice(INDEX, signedIn({ premium: true, attempts: withAttempts(["problem.first", "problem.second"]) }));
-      expect(card.title).toBe("Every Problem is practiced.");
+      expect(card.title).toBe("You practiced every Problem that is open for practice.");
+   });
+});
+
+describe("practice readiness is the server gate (integrator ruling 8122818526)", () => {
+   it("a tagged and an untagged Problem in the most recent Track: the tagged one wins, even when it is later", () => {
+      const items = [lesson("one"), problem("first", "free", true, []), problem("tagged")];
+      const index: SearchIndex = {
+         items,
+         tracks: [{ slug: "main", title: "Main Track", modules: [{ key: "m1", title: "Module 1", items: ["lesson.one"] }, { key: "m2", title: "Module 2", items: ["problem.first", "problem.tagged"] }] }],
+      };
+      const card = resolvePractice(index, signedIn({ itemStates: withItems(["lesson.one"]) }));
+      expect(card.title).toBe("Problem tagged");
+      expect(card.primary).toEqual({ label: "Start practice", href: "/problems/tagged" });
+   });
+
+   it("no tag anywhere: read the first Problem with the honest line, never Start practice", () => {
+      const index: SearchIndex = { items: INDEX.items.map((row) => ({ ...row, tags: [] })), tracks: INDEX.tracks };
+      const card = resolvePractice(index, signedIn());
+      expect(card.primary.label).toBe("Read the Problem");
+      expect(card.note).toBe("Practice isn't open for these Problems yet.");
+      expect(card.primary.label).not.toBe("Start practice");
+   });
+
+   it("every tagged one practiced while untagged ones are left: the open-for-practice line, not the untagged", () => {
+      const items = [...INDEX.items.filter((row) => row.content_id !== "problem.second"), problem("second", "free", true, [])];
+      const index: SearchIndex = { items, tracks: INDEX.tracks };
+      const card = resolvePractice(index, signedIn({ attempts: withAttempts(["problem.first"]) }));
+      expect(card.title).toBe("You practiced every Problem that is open for practice.");
+   });
+
+   it("a member is never offered a tagged Premium row — a Premium Problem has no practice today", () => {
+      const card = resolvePractice(INDEX, signedIn({ premium: true, attempts: withAttempts(["problem.first"]) }));
+      // problem.second is Premium and tagged: the only candidate left, and still not offered.
+      expect(card.primary.label).not.toBe("Start practice");
    });
 });
 
@@ -256,7 +290,7 @@ describe("practice, all finished", () => {
    });
    it("an incomplete attempts list never claims everything is practiced (integrator review 8120633072/6)", () => {
       const card = resolvePractice(INDEX, signedIn({ premium: true, attempts: withAttempts(["problem.first", "problem.second"], [], false) }));
-      expect(card.title).not.toBe("Every Problem is practiced.");
+      expect(card.title).not.toBe("You practiced every Problem that is open for practice.");
    });
 });
 

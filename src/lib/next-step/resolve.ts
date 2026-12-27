@@ -328,14 +328,20 @@ export function resolvePractice(index: SearchIndex | null, reads: LearnerReads):
    const attemptsComplete = reads.attempts.kind === "answered" && reads.attempts.data.complete;
    const recentIds = reads.itemStates.kind === "answered" ? reads.itemStates.data.recentIds : [];
 
-   // Next: the next not-started Problem of the most recently read Track.
+   // Practice readiness is the server's gate, read off the index (integrator ruling 8122818526): only a free
+   // Problem carrying the tag practice-ready may be offered Start practice — a Premium Problem has no practice
+   // today, for members either, and the Problem page's own capability check stays the final word.
+   const ready = (row: SearchRow | null | undefined): row is SearchRow =>
+      row?.type === "problem" && row.access === "free" && row.tags.includes("practice-ready") && !practiced.has(row.content_id);
+
+   // Next: the next not-started practice-ready Problem of the most recently read Track.
    for (const id of recentIds) {
       const track = trackOf(index, id);
       if (!track) continue;
       for (const mod of track.modules) {
          for (const itemId of mod.items) {
             const row = rowById(index, itemId);
-            if (row?.type === "problem" && !practiced.has(itemId) && allowed(row, reads.premium)) {
+            if (ready(row)) {
                return {
                   title: row.title,
                   detail: row.summary || undefined,
@@ -347,8 +353,8 @@ export function resolvePractice(index: SearchIndex | null, reads: LearnerReads):
       break;
    }
 
-   // Next: the first released not-started Problem in hub order.
-   const notStarted = index.items.find((row) => row.type === "problem" && !practiced.has(row.content_id) && allowed(row, reads.premium));
+   // Next: the first released not-started practice-ready Problem in hub order.
+   const notStarted = index.items.find((row) => ready(row));
    if (notStarted) {
       return {
          title: notStarted.title,
@@ -357,10 +363,21 @@ export function resolvePractice(index: SearchIndex | null, reads: LearnerReads):
       };
    }
 
+   // No Problem is open for practice at all (integrator ruling 8122818526/2): the first Problem the reader may
+   // open, to read — never Start practice.
+   const anyReady = index.items.some((row) => row.type === "problem" && row.access === "free" && row.tags.includes("practice-ready"));
+   if (!anyReady) {
+      return {
+         title: first?.title ?? "Practice, one Problem at a time.",
+         note: "Practice isn't open for these Problems yet.",
+         primary: { label: "Read the Problem", href: first?.href ?? "/problems" },
+      };
+   }
+
    // ALL FINISHED — only where the attempts list is certainly complete (integrator review 8120633072/6).
    if (first && attemptsComplete) {
       return {
-         title: "Every Problem is practiced.",
+         title: "You practiced every Problem that is open for practice.",
          detail: "Under interview conditions it is new again.",
          primary: { label: "Practice again in Interview mode", href: first.href },
       };
