@@ -13,6 +13,18 @@ const seniority = (page: Page) => main(page).locator("section#study-seniority");
 const textOf = (id: string, section: string) => item(id).sections!.find((candidate) => candidate.id === section)!.text;
 const partLabels = (page: Page) => page.locator("#level-expectations").locator("[data-part] > p:first-child").allTextContents();
 
+// RD-1: this spec exercises the content itself, written before the depth control existed — Reference keeps every
+// part visible, exactly the world those pins were written for. The control's own spec covers what hides when.
+test.beforeEach(async ({ page }) => {
+   await page.addInitScript(() => {
+      try {
+         window.localStorage.setItem("in-depth", "reference");
+      } catch {
+         // Storage can be refused; the pins then see Essentials instead, which is not what they mean.
+      }
+   });
+});
+
 test.describe("seniority expectations in the Study reader", () => {
    test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -33,8 +45,10 @@ test.describe("seniority expectations in the Study reader", () => {
    });
 
    test("has no lens, score, progress or self-assessment control", async ({ page }) => {
+      // RD-1: hidden runs inside this chapter carry the depth rows' Show buttons; that is reader chrome
+      // from the depth control, not a self-assessment control, so the pin excludes it exactly.
       await page.goto(sd);
-      await expect(seniority(page).locator("input, select, textarea, button, progress, meter, [role=checkbox], [role=switch], [role=slider], [role=progressbar], [role=meter]")).toHaveCount(0);
+      await expect(seniority(page).locator("input, select, textarea, button:not([data-depth-show]), progress, meter, [role=checkbox], [role=switch], [role=slider], [role=progressbar], [role=meter]")).toHaveCount(0);
       const text = (await seniority(page).innerText()).toLowerCase();
       for (const word of ["score", "pass mark", "covered", "progress", "reviewing for", "your bar"]) expect(text, word).not.toContain(word);
       expect(text).not.toMatch(/\d+\s*\/\s*\d+|\d+%/);

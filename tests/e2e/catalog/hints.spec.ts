@@ -12,6 +12,18 @@ const main = (page: Page) => page.getByRole("main");
 const revealFor = (page: Page, id: string) => page.locator(`#${id}`).locator("xpath=ancestor::details[1]");
 const hintControl = (page: Page, name: string | RegExp) => main(page).locator("details[data-reveal] > summary").filter({ hasText: name });
 
+// RD-1: this spec exercises the content itself, written before the depth control existed — Reference keeps every
+// part visible, exactly the world those pins were written for. The control's own spec covers what hides when.
+test.beforeEach(async ({ page }) => {
+   await page.addInitScript(() => {
+      try {
+         window.localStorage.setItem("in-depth", "reference");
+      } catch {
+         // Storage can be refused; the pins then see Essentials instead, which is not what they mean.
+      }
+   });
+});
+
 test.describe("hints in the transitional Study reader", () => {
    test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -76,6 +88,9 @@ test.describe("hints in the transitional Study reader", () => {
       await expect(main(page).locator("details[data-reveal][open]")).toHaveCount(1);
       await page.reload();
       await expect(main(page).locator("details[data-reveal][open]")).toHaveCount(0);
+      // RD-1: the init script seeds the depth preference as initial state; clear it before measuring,
+      // so the pin keeps its exact meaning — the interactions themselves write nothing.
+      await page.evaluate(() => window.localStorage.removeItem("in-depth"));
       expect(await page.evaluate(() => [localStorage.length, sessionStorage.length, document.cookie.includes("hint"), location.hash])).toEqual([0, 0, false, ""]);
    });
 });

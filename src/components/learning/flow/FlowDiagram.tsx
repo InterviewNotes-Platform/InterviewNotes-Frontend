@@ -707,18 +707,18 @@ export function FlowDiagram({
       return () => reshaper.disconnect();
    }, [fullscreen]);
 
-   // The practice card steps aside while a broad frame is on screen. The frame is "broad" when its
-   // full-size width + 46 px does not fit the 46 rem reading column — known here, server-computed, so the
-   // first paint already carries the attribute and nothing changes size after loading (integrator point 1
-   // of 8088644959). The CSS does the hiding: the card starts hidden whenever a broad frame exists (no
-   // overlap before this observer runs, point 3), and this effect only ever reveals it — when every broad
-   // frame has left the viewport, while full screen is open, or while focus is inside the card.
-   const broad = model.width + 46 > 736;
+   // The practice card steps aside while a broad frame is on screen. Broad is the container query's own
+   // result now — the server writes the breakpoint of "the full width + 46 does not fit the space really
+   // beside the card" into the drawing's style block and the query sets --flow-broad on the root (owner rule
+   // of 26 December, the integrator ruling on frontend#253) — so this effect, the frame width, the centre
+   // correction and the first-paint hiding all follow the one answer, and a resize can change it. The effect
+   // only ever reveals the card: when every broad frame has left the viewport, while full screen is open,
+   // or while focus is inside the card.
+   const broadNow = (el: Element | null | undefined) => (el ? getComputedStyle(el).getPropertyValue("--flow-broad").trim() === "1" : false);
    useLayoutEffect(() => {
-      if (!broad) return;
       const root = rootRef.current;
       const grid = root?.closest("[data-practice-grid]");
-      if (!root || !grid) return;
+      if (!root || !grid || !broadNow(root)) return;
       // The overlap geometry belongs to the drawing frame alone: everything else in the block (headers,
       // step text, decisions) renders centered at the reading measure, clear of the rail (Devin Review on
       // e7572ed — tracking the whole root kept the card hidden past the drawing).
@@ -731,19 +731,30 @@ export function FlowDiagram({
          grid.setAttribute("data-flow-card-visible", "");
          grid.removeAttribute("data-flow-card-hidden");
       }
-      // eslint-disable-next-line react-hooks/exhaustive-deps
    }, []);
    useEffect(() => {
-      if (!broad) return;
       const root = rootRef.current;
       const grid = root?.closest("[data-practice-grid]");
       const rail = grid?.querySelector("[data-practice-rail]") as HTMLElement | null | undefined;
       if (!root || !grid || !rail) return;
       let fsActive = false;
       let focusInside = false;
+      const broadRoots = () => Array.from(grid.querySelectorAll("[data-flow-root]")).filter((candidate) => broadNow(candidate));
       const anyBroadOnScreen = () =>
-         Array.from(grid.querySelectorAll("[data-flow-broad] [data-flow-frame]")).some((el) => broadOnScreen.get(el) === true);
+         broadRoots().some((candidate) => {
+            const frame = candidate.querySelector("[data-flow-frame]");
+            return frame ? broadOnScreen.get(frame) === true : false;
+         });
       const update = () => {
+         if (broadRoots().length === 0) {
+            // A resize can take every drawing back under the line: nothing may stay hidden then.
+            if (grid.hasAttribute("data-flow-card-hidden")) {
+               grid.setAttribute("data-flow-card-visible", "");
+               grid.removeAttribute("data-flow-card-hidden");
+               rail.inert = false;
+            }
+            return;
+         }
          const show = !anyBroadOnScreen() || fsActive || focusInside;
          if (show) {
             grid.setAttribute("data-flow-card-visible", "");
@@ -821,7 +832,7 @@ export function FlowDiagram({
          // reader changes the page the whole grid unmounts with this effect, so nothing survives (point 4).
          if (grid.isConnected) update();
       };
-   }, [broad]);
+   }, []);
 
    const litPartsList = (
       <div data-flow-narrow="">
@@ -843,7 +854,6 @@ export function FlowDiagram({
          id={anchorId}
          tabIndex={-1}
          data-flow-root=""
-         data-flow-broad={broad ? "" : undefined}
          onKeyDown={onKeyDown}
          style={{ outline: "none" }}
       >

@@ -24,7 +24,7 @@ function useReadingPosition(entries: readonly ContentsEntry[]) {
 const EYEBROW = "m-0 text-xs font-bold tracking-[0.08em] text-muted-foreground uppercase";
 
 /** The right column from 1280 px: the headings, the one being read marked, and the chapter the reader is in. */
-export function OnThisPage({ entries }: { entries: readonly ContentsEntry[] }) {
+export function OnThisPage({ entries, noun = "Lesson" }: { entries: readonly ContentsEntry[]; noun?: string }) {
    const { active, choose, chapters, current } = useReadingPosition(entries);
    const shown = Math.max(current, 1);
    return (
@@ -48,7 +48,7 @@ export function OnThisPage({ entries }: { entries: readonly ContentsEntry[] }) {
          </ol>
          {chapters.length > 0 ? (
             <>
-               <p className={cn(EYEBROW, "mt-6")}>This Lesson</p>
+               <p className={cn(EYEBROW, "mt-6")}>This {noun}</p>
                <div aria-hidden="true" className="mt-2 h-1.5 overflow-hidden rounded-full bg-border">
                   <div className="h-full bg-[var(--track-mark,var(--primary))]" style={{ width: `${(100 * shown) / chapters.length}%` }} />
                </div>

@@ -191,7 +191,9 @@ describe("the Level-0 worked-design Study reader", () => {
          expect(details, id).not.toBeNull();
          expect(details, id).not.toHaveAttribute("open");
       }
-      expect(main().getByText("What if traffic doubles?")).toBeInTheDocument();
+      // RD-1: the depth rows name the hidden parts they stand for, so the title legitimately appears twice in
+      // main — the pin keeps its meaning scoped to the part itself.
+      expect(within(document.getElementById("follow-up") as HTMLElement).getByText("What if traffic doubles?")).toBeInTheDocument();
       expect(main().getByText("Text of alternative.")).toBeInTheDocument();
       expect(main().getByText("Text of levels.")).toBeInTheDocument();
    });
