@@ -75,11 +75,13 @@ const FILTER_KEYS = ["tag", "difficulty", "level", "track", "access", "cursor"];
     to `/problems`, or null where no filter key is present and the bare area page renders. Untrusted repeated or
     empty values are carried verbatim — the list page's own parser already drops what it cannot recognise. */
 export function practiceRedirectQuery(raw: Record<string, string | string[] | undefined>): string | null {
+   // The legacy form is detected by its keys alone (Devin Review 0004): an all-default submission carries them
+   // with empty values and is still a list URL, so the redirect happens before any value is dropped.
+   if (!Object.keys(raw ?? {}).some((name) => FILTER_KEYS.includes(name))) return null;
    const pairs = Object.entries(raw ?? {}).flatMap(([name, value]) => {
       const values = Array.isArray(value) ? value : value ? [value] : [];
       return values.filter((item) => item !== "").map((item) => [name, item] as const);
    });
-   if (!pairs.some(([name]) => FILTER_KEYS.includes(name))) return null;
    return pairs.map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(value)}`).join("&");
 }
 

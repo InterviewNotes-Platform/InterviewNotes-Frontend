@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeFilterCount, parsePracticeQuery, practiceHref, problemListParams, problemTopics, withKnownTrack, type PracticeQuery } from "./practice";
+import { activeFilterCount, parsePracticeQuery, practiceHref, practiceRedirectQuery, problemListParams, problemTopics, withKnownTrack, type PracticeQuery } from "./practice";
 import type { CatalogMeta } from "./types";
 
 const NONE: PracticeQuery = { tag: null, difficulty: null, level: null, track: null, access: null, cursor: null };
@@ -130,5 +130,24 @@ describe("problemTopics", () => {
    it("is empty for no Problems, or Problems with no tags", () => {
       expect(problemTopics([])).toEqual([]);
       expect(problemTopics([meta({ tags: [] })])).toEqual([]);
+   });
+});
+
+describe("practiceRedirectQuery", () => {
+   it("is null where no legacy filter key is present, so the bare area page renders", () => {
+      expect(practiceRedirectQuery({})).toBeNull();
+      expect(practiceRedirectQuery({ other: "x" })).toBeNull();
+   });
+
+   it("redirects a legacy filter URL with its values carried", () => {
+      expect(practiceRedirectQuery({ tag: "latency", difficulty: "hard" })).toBe("tag=latency&difficulty=hard");
+   });
+
+   it("redirects even the all-default submission a native form sends (Devin Review 0004): the keys alone make it a list URL", () => {
+      expect(practiceRedirectQuery({ tag: "", difficulty: "", level: "", track: "", access: "" })).toBe("");
+   });
+
+   it("drops empty values from what is carried", () => {
+      expect(practiceRedirectQuery({ tag: "", difficulty: "easy" })).toBe("difficulty=easy");
    });
 });
