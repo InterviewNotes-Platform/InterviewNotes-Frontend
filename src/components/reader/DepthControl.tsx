@@ -102,7 +102,7 @@ function hashTargetId(): string {
    }
 }
 
-function SheetRows({ plan, choice, choose }: { plan: DepthPlan; choice: DepthChoice; choose: (next: DepthChoice) => void }) {
+function SheetRows({ plan, choice, choose, onKeyDown }: { plan: DepthPlan; choice: DepthChoice; choose: (next: DepthChoice) => void; onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void }) {
    const names = depthNames(plan.minutes);
    const descriptions: Record<DepthChoice, string> = {
       essentials: "The core read: the problem, what it must do, the design and its trade-offs.",
@@ -110,7 +110,7 @@ function SheetRows({ plan, choice, choose }: { plan: DepthPlan; choice: DepthCho
       reference: "Everything, including the reference material: clarifications, hints, rubrics.",
    };
    return (
-      <div role="radiogroup" aria-label="Depth" className="flex flex-col gap-1 px-2 pb-6">
+      <div role="radiogroup" aria-label="Depth" className="flex flex-col gap-1 px-2 pb-6" onKeyDown={onKeyDown}>
          {DEPTH_CHOICES.map((band) => (
             <button
                key={band}
@@ -118,6 +118,8 @@ function SheetRows({ plan, choice, choose }: { plan: DepthPlan; choice: DepthCho
                role="radio"
                aria-checked={choice === band}
                aria-label={names[band]}
+               tabIndex={choice === band ? 0 : -1}
+               data-depth-option={band}
                onClick={() => choose(band)}
                className="flex min-h-11 cursor-pointer flex-col items-start rounded-md px-4 py-3 text-left transition-micro hover:bg-muted aria-checked:bg-muted"
             >
@@ -329,6 +331,17 @@ export function DepthControl({ plan }: { plan: DepthPlan }) {
 
    useEffect(() => () => release.current?.(), []);
 
+   // Crossing 768 px with the sheet open unmounts the Sheet itself, so onOpenChange never fires and the page
+   // would stay inert with no sheet to escape (Devin Review on 2f255d1): the release belongs to the sheet's
+   // lifetime, not the control's.
+   useEffect(() => {
+      if (phone) return;
+      release.current?.();
+      release.current = undefined;
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setOpen(false);
+   }, [phone]);
+
    function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
       const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
       if (!step) return;
@@ -359,7 +372,7 @@ export function DepthControl({ plan }: { plan: DepthPlan }) {
                      <SheetTitle className="text-body">Depth</SheetTitle>
                      <SheetDescription className="sr-only">How much of this problem to show.</SheetDescription>
                   </SheetHeader>
-                  <SheetRows plan={plan} choice={choice} choose={userChoose} />
+                  <SheetRows plan={plan} choice={choice} choose={userChoose} onKeyDown={onKeyDown} />
                </SheetContent>
             </Sheet>
          ) : (
