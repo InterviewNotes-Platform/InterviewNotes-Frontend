@@ -55,7 +55,83 @@ test.describe("the Level-0 Study reader initial view", () => {
       test.describe(`at ${viewport.width} px`, () => {
          test.use({ viewport });
 
-         test("shows the header, one reading column, the chapter bar and the static worked design", async ({ page }) => {
+         test.describe("the closed summary place (RD-1)", () => {
+            test("the summary sits at the top of the Problem, before the chapters, with the warning in the visible title", async ({ page }) => {
+               await page.goto(canonical(SD.id));
+               const place = main(page).locator("[data-summary-place]");
+               await expect(place).toHaveCount(1);
+               const control = place.locator("summary");
+               await expect(control).toContainText("In five lines · contains the worked answer");
+               // The harness builds with practice off, so the place opens itself once hydrated (RD-1 §6.3) —
+               // the worked answer in short is inside either way.
+               await expect(place).toContainText("One primary index per feed entity");
+               // It sits above the first chapter, and no chapter carries it.
+               const order = await page.evaluate(() => {
+                  const place = document.querySelector("[data-summary-place]");
+                  const firstChapter = document.querySelector('section[id^="study-"]');
+                  if (!place || !firstChapter) return null;
+                  return place.compareDocumentPosition(firstChapter) & Node.DOCUMENT_POSITION_FOLLOWING ? "before" : "after";
+               });
+               expect(order).toBe("before");
+               expect(await main(page).locator('section[id^="study-"]', { hasText: "One primary index per feed entity" }).count()).toBe(0);
+            });
+
+            test("is served open in this practice-off build, so the page never moves after loading (RD-1 §6.3)", async ({ request }) => {
+               const html = await (await request.get(canonical(SD.id))).text();
+               const marker = html.indexOf("data-summary-place");
+               expect(marker).toBeGreaterThan(-1);
+               // What the server knows never waits for hydration: practice is switched off in this build, so the
+               // details element carries open in the served HTML. (A build where practice is possible serves it
+               // closed — the unit pins render the server HTML both ways.)
+               const tag = html.slice(html.lastIndexOf("<details", marker), html.indexOf(">", marker) + 1);
+               expect(tag).toContain("open");
+               expect(html).toContain("In five lines · contains the worked answer");
+            });
+
+            test("toggles natively without any JavaScript semantics, whatever the served state", async ({ page }) => {
+               await page.goto(canonical(SD.id));
+               const place = main(page).locator("[data-summary-place]");
+               await expect(place).toHaveAttribute("open", "");
+               await place.locator("summary").click();
+               await expect(place).not.toHaveAttribute("open", "");
+               await place.locator("summary").click();
+               await expect(place).toHaveAttribute("open", "");
+               await expect(place).toContainText("One primary index per feed entity");
+            });
+
+            test("the ML Problem carries its own summary in the same place", async ({ page }) => {
+               await page.goto(route);
+               const place = main(page).locator("[data-summary-place]");
+               await expect(place).toHaveCount(1);
+               await expect(place).toContainText("One ranking model over retrieval candidates");
+            });
+
+            test("a Problem without a summary has no summary place", async ({ page }) => {
+               await page.goto(canonical(ORDER.id));
+               expect(await main(page).locator("[data-summary-place]").count()).toBe(0);
+            });
+
+            // A summary withheld from this caller never reaches the page's sections at all — the server withholds it —
+            // so the reader's one invariant is that no place renders; a locked summary is indistinguishable from absent
+            // here by design. `problemSummary` never composes one either (studyChapters pins).
+            test("a Problem whose summary is not released carries no summary place", async ({ page }) => {
+               await page.goto(canonical(LOCKED.id));
+               expect(await main(page).locator("[data-summary-place]").count()).toBe(0);
+               expect(await main(page).getByText("In five lines", { exact: false }).count()).toBe(0);
+            });
+
+            test("a Problem whose summary is locked names it in the ordinary locked row — no box, no text of it", async ({ page }) => {
+               await page.goto(canonical(item("problem.p4-locked-summary").id));
+               expect(await main(page).locator("[data-summary-place]").count()).toBe(0);
+               // The ordinary locked row discloses the withheld part: the Premium chip and the count, at its position.
+               await expect(main(page).getByText("Premium").first()).toBeVisible();
+               await expect(main(page).getByText(/1 part · about \d+ words/)).toBeVisible();
+               expect(await main(page).getByText("P4 locked summary marker", { exact: false }).count()).toBe(0);
+               expect(await page.content()).not.toContain("P4 locked summary marker");
+            });
+         });
+
+test("shows the header, one reading column, the chapter bar and the static worked design", async ({ page }) => {
             await page.goto(route);
             await expect(main(page).getByRole("heading", { level: 1 })).toHaveText(ML.title);
             await expect(chapterHeadings(page)).toHaveText(ML_CHAPTERS);
@@ -90,7 +166,10 @@ test.describe("the Level-0 Study reader initial view", () => {
       for (const id of ["hint-frame", "hint-model", "follow-up-drift", "reference-design", "rubric-ml", "common-mistakes"]) expect(html, id).toContain(`id="${id}"`);
       for (const id of ["hint-frame", "hint-model", "follow-up-drift", "reference-design", "common-mistakes"]) expect(html, id).toContain(textOf(ML.id, id));
       expect(html).toContain("Whether the candidate chooses where each value is computed.");
-      expect(html).not.toMatch(/<details[^>]*\sopen/);
+      // RD-1: the closed summary place is served open in this practice-off build — by design, so the page
+      // never moves after loading. The invariant this scan protects is unchanged: every OTHER disclosure
+      // (hints, transitional material, references) is server-rendered closed.
+      for (const tag of [...html.matchAll(/<details[^>]*\sopen[^>]*>/g)].map((match) => match[0])) expect(tag).toContain("data-summary-place");
    });
 
    for (const scheme of ["light", "dark"] as const) {

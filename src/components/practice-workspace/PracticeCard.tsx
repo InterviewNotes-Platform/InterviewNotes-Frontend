@@ -7,6 +7,7 @@ import type { SessionOwner } from "@/hooks/use-session-owner";
 import { practiceEnabled } from "@/lib/practice-flag";
 import { PRACTICE_AI_NOTICE, PRACTICE_AI_TERMS_HREF, PRACTICE_DATA_NOTICE, PRACTICE_TERMS_HREF } from "@/lib/practice-terms";
 import type { Seniority } from "@/lib/practice-workspace/types";
+import { useProblemEntryState } from "@/components/practice-workspace/ProblemEntryState";
 import { useBoundPractice, useKeyedSession } from "./practiceSession";
 import { useStartPractice } from "./useStartPractice";
 import { SENIORITY_NAME } from "./HistoryRoute";
@@ -50,7 +51,7 @@ function readerHref(contentId: string): string {
 
 function CardShell({ children, labelledBy = "practice-card-heading" }: { children: ReactNode; labelledBy?: string }) {
    return (
-      <section aria-labelledby={labelledBy} data-practice-card="" className="rounded-lg border border-border bg-surface p-4 md:p-5">
+      <section aria-labelledby={labelledBy} data-practice-card="" className="rounded-lg border border-border bg-surface p-4 md:p-5 scroll-mt-48">
          <h2 id="practice-card-heading" className="m-0 text-xs font-bold tracking-[0.08em] text-muted-foreground uppercase">
             Practise this Problem
          </h2>
@@ -157,6 +158,8 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
    const startButton = useRef<HTMLButtonElement | null>(null);
    const noticeHeading = useRef<HTMLHeadingElement | null>(null);
 
+   const entryState = useProblemEntryState();
+   const publish = entryState?.publish;
    useEffect(() => {
       if (!session || targeted.length === 0) return;
       let current = true;
@@ -165,24 +168,30 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
          if (!current) return;
          if (capability.status === "unauthenticated") {
             setAvailability({ kind: "signed-out" });
+            publish?.({ availability: "signed-out" });
             return;
          }
          if (capability.status !== "ok") {
-            setAvailability(capability.status === "disabled" || capability.status === "notFound" ? { kind: "service-unavailable" } : { kind: "check-failed" });
+            const unavailable = capability.status === "disabled" || capability.status === "notFound";
+            setAvailability(unavailable ? { kind: "service-unavailable" } : { kind: "check-failed" });
+            publish?.({ availability: unavailable ? "service-unavailable" : "check-failed" });
             return;
          }
          if (!capability.data.practice_available) {
             setAvailability({ kind: "service-unavailable" });
+            publish?.({ availability: "service-unavailable" });
             return;
          }
          if (!capability.data.practice_ready) {
             setAvailability({ kind: "not-ready" });
+            publish?.({ availability: "not-ready" });
             return;
          }
          const fromServer = (Array.isArray(capability.data.seniorities) ? capability.data.seniorities : []).filter((value): value is Seniority => (KNOWN as readonly string[]).includes(value));
          setOffered(fromServer.length > 0 ? fromServer : null);
          setAiAvailable(capability.data.ai_available);
          setAvailability({ kind: "ready" });
+         publish?.({ availability: "ready" });
          // Finished attempts are a second read, accepted as such: being reviewed, see the attempt, see feedback.
          const list = await session.client.listAttempts({ contentId, limit: 10 }, { signal: session.signal });
          if (!current || list.status !== "ok") return;
@@ -192,11 +201,13 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
          if (newest?.status === "submitted" || newest?.status === "evaluation_failed") setSeeAttempt(newest.id);
          const evaluated = recent.find((item) => item.status === "evaluated");
          if (evaluated) setFeedback(evaluated.id);
+         // The summary place opens on exactly this answer (RD-1 §6): any attempt past the working stage.
+         publish?.({ terminalAttempt: list.data.items.some((item) => item.status !== "active" && item.status !== "abandoned") });
       })();
       return () => {
          current = false;
       };
-   }, [session, contentId, targeted.length, checks]);
+   }, [session, contentId, targeted.length, checks, publish]);
 
    // The open-attempt state derives straight from the outline's one batched active read where the page carries it;
    // only without a provider does this card read by itself — and never the 10 newest of any status, which could miss
@@ -262,13 +273,21 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
       if (acknowledgeDocument) noticeHeading.current?.focus();
    }, [acknowledgeDocument]);
 
+   const activeRead = sharedRead ?? ownRead;
+   const resume = activeRead.kind === "ready" ? activeRead.resume : null;
+   // The summary line takes the open-attempt answer from exactly the read this card uses — the outline's batched one
+   // where the page carries it, the card's own where it does not (a standalone Problem has no outline read).
+   useEffect(() => {
+      if (activeRead.kind === "ready") publish?.({ activeResolved: true, activeAttemptId: activeRead.resume?.id ?? null });
+      // The resume answer is one id or none; publishing it is idempotent, so the kind alone keys the run.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [activeRead.kind, activeRead.kind === "ready" ? activeRead.resume?.id : null, publish]);
+
    if (!session) return null;
 
    const failed = start.step.kind === "failed" ? start.step : null;
    const starting = start.step.kind === "checking" || start.step.kind === "starting";
    const chosenLevel = chosen ?? (levels.length === 1 ? levels[0] : null);
-   const activeRead = sharedRead ?? ownRead;
-   const resume = activeRead.kind === "ready" ? activeRead.resume : null;
 
    // The retry follows the read's owner: the shared outline read is retried through the provider, this card's own
    // by running its effect again. Either way the checking state shows until the new answer arrives.

@@ -93,18 +93,27 @@ describe("starting an AI-guided attempt", () => {
       const { api, store, token } = apiRig();
       render(<PracticeCard contentId={CONTENT} apiUrl={API} seniorities={["senior"]} owner="ada" getAccessToken={async () => token} fetch={api.fetch} />);
       fireEvent.click(await screen.findByRole("button", { name: /AI-guided/ }));
-      fireEvent.click(screen.getByRole("button", { name: "Start practice" }));
+      // The card honestly refuses the click until the active-attempt read and the level choice have resolved
+      // (aria-disabled); a click that lands earlier is a correct no-op, and the old pin raced exactly that —
+      // which is why the chain sometimes never began at all, on dev as much as here. Wait for the control the
+      // card itself offers, then click: the invariant below is unchanged.
+      const startButton = await screen.findByRole("button", { name: "Start practice" });
+      await vi.waitFor(() => expect(startButton).not.toHaveAttribute("aria-disabled", "true"), { timeout: 15000 });
+      fireEvent.click(startButton);
       await settle();
       await settle();
       // The click chain is several asynchronous reads deep; under suite parallelism two ticks are not
       // always enough, and under full validation parallelism even one second is not always enough (the
-      // chain measured 1.25 s in the 48f93bf validation round). Await the invariant itself with a timeout
-      // sized for the loaded machine rather than a fixed number of ticks — the assertion itself is unchanged.
+      // chain measured 1.25 s in the 48f93bf validation round). Since RD-1 the card also reads the attempt
+      // list and the active attempt for the shared entry report: same event loop, more macrotasks, so the
+      // loaded-machine chain now occasionally exceeds five seconds (the 423d1ae round passed where the
+      // byte-identical-but-one bcd3fcb round did not). Await the invariant itself with a timeout sized for
+      // the loaded machine rather than a fixed number of ticks — the assertion itself is unchanged.
       await vi.waitFor(
          () => {
             expect(store.calls("create_attempt")[0]?.body).toMatchObject({ mode: "ai" });
          },
-         { timeout: 5000 },
+         { timeout: 15000 },
       );
       expect(push).toHaveBeenCalledWith(expect.stringMatching(/^\/practice\/attempts\//));
    });

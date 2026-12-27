@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { composeStudyChapters } from "./studyChapters";
+import { composeStudyChapters, problemSummary } from "./studyChapters";
 import type { CatalogSection, CatalogSpineEntry } from "./types";
 
 const entry = (position: string, withheld: boolean | null = false): CatalogSpineEntry => ({
@@ -12,7 +12,7 @@ const section = (id: string, type: string, spine_position?: string | null): Cata
    id,
    type,
    title: null,
-   body: { format: "markdown@1", text: id },
+   body: { format: "markdown@1" as const, text: id },
    ...(spine_position === undefined ? {} : { spine_position }),
 });
 const chapterIds = (input: Parameters<typeof composeStudyChapters>[0]) => composeStudyChapters(input).map(({ id }) => id);
@@ -242,5 +242,33 @@ describe("composeStudyChapters", () => {
             sections: [section("reference", "reference_design"), section("trade", "trade_offs"), section("prompt", "prompt"), section("dive", "deep_dive")],
          })
       ).toEqual(["study-problem", "study-deep-dives", "study-trade-offs", "study-reference-solution"]);
+   });
+});
+
+
+describe("the reading-depth summary (RD-1)", () => {
+   const summarySection = { id: "s-sum", type: "summary", title: null, spine_position: "reference_solution", body: { format: "markdown@1" as const, text: "The answer in short." } };
+
+   it("never composes the summary into any chapter, and surfaces it for the closed place at the top", () => {
+      const item = {
+         sections: [
+            { id: "s-prompt", type: "prompt", title: null, spine_position: "frame", body: { format: "markdown@1" as const, text: "Design it." } },
+            { id: "s-ref", type: "reference_design", title: null, spine_position: "reference_solution", body: { format: "markdown@1" as const, text: "The reference." } },
+            summarySection,
+         ],
+         spine: [
+            { position: "frame", kind: "interview_stage" as const, withheld: false },
+            { position: "reference_solution", kind: "review_surface" as const, withheld: null },
+         ],
+      };
+      const chapters = composeStudyChapters(item);
+      const all = chapters.flatMap((chapter) => chapter.groups.flatMap((group) => group.sections.map((section) => section.id)));
+      expect(all).not.toContain("s-sum");
+      expect(all).toContain("s-ref");
+      expect(problemSummary(item.sections)?.id).toBe("s-sum");
+   });
+
+   it("a document without a summary surfaces none", () => {
+      expect(problemSummary([{ id: "s1", type: "prompt", title: null, body: { format: "markdown@1" as const, text: "x" } }])).toBeNull();
    });
 });

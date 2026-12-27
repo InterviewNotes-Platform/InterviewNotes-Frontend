@@ -34,6 +34,8 @@ export const P4_LEVEL_BAR_CANARY = "P4_SENTINEL_LEVEL_BAR";
 export const P4_STAGE_REFERENCE_CANARY = "P4_SENTINEL_STAGE_REFERENCE";
 export const P4_REFERENCE_DESIGN_CANARY = "P4_SENTINEL_REFERENCE_DESIGN";
 export const P4_PROMPT_CANARY = "P4_SENTINEL_PROMPT";
+/** P4: the worked answer in short, when it is premium. */
+export const P4_SUMMARY_CANARY = "P4_SENTINEL_SUMMARY";
 /** P4: the identity of a withheld link target. They are the target's section `id` and `title`, so no API field may carry them. */
 export const P4_TARGET_ID_CANARY = "P4_SENTINEL_TARGET_ID";
 export const P4_TARGET_TITLE_CANARY = "P4_SENTINEL_TARGET_TITLE";
@@ -54,6 +56,7 @@ export const P4_UNIT_CANARIES = [
    P4_STAGE_REFERENCE_CANARY,
    P4_REFERENCE_DESIGN_CANARY,
    P4_PROMPT_CANARY,
+   P4_SUMMARY_CANARY,
 ];
 export const P4_IDENTITY_CANARIES = [P4_TARGET_ID_CANARY, P4_TARGET_TITLE_CANARY];
 export const P4_CANARIES = [...P4_UNIT_CANARIES, ...P4_IDENTITY_CANARIES];

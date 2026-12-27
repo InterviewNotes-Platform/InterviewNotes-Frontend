@@ -55,7 +55,7 @@ const section = (id: string, type: string, spine_position?: string | null): Cata
    id,
    type,
    title: null,
-   body: { format: "markdown@1", text: id },
+   body: { format: "markdown@1" as const, text: id },
    ...(spine_position === undefined ? {} : { spine_position }),
 });
 const ids = (stage: ProblemStage | null | undefined) => stage?.groups.flatMap(({ sections }) => sections.map(({ id }) => id));
@@ -382,5 +382,25 @@ describe("composeProblem: hint sequences (S-HNT-5, S-HNT-8)", () => {
 
    it("is null when no hint is shown", () => {
       expect(firstHintSequence(composeProblem({ spine, sections: [section("deep-a", "deep_dive", "depth_and_trade_offs")] }).interview)).toBeNull();
+   });
+});
+
+
+describe("the summary's practice boundary (reading-depth amendment §4.3)", () => {
+   it("never composes the summary anywhere, even when it is public", () => {
+      const composed = composeProblem({
+         sections: [
+            { id: "s-prompt", type: "prompt", title: null, spine_position: "frame", body: { format: "markdown@1" as const, text: "Design it." } },
+            { id: "s-sum", type: "summary", title: null, spine_position: "reference_solution", body: { format: "markdown@1" as const, text: "The answer in short." } },
+            { id: "s-ref", type: "reference_design", title: null, spine_position: "reference_solution", body: { format: "markdown@1" as const, text: "The reference." } },
+         ],
+         spine: [
+            { position: "frame", kind: "interview_stage" as const, withheld: false },
+            { position: "reference_solution", kind: "review_surface" as const, withheld: null },
+         ],
+      });
+      const all = [...composed.interview, ...composed.review].flatMap((stage) => stage.groups.flatMap((group) => group.sections.map((section) => section.id)));
+      expect(all).not.toContain("s-sum");
+      expect(all).toContain("s-ref");
    });
 });

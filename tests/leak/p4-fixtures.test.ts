@@ -53,6 +53,7 @@ const TYPE_POSITION: Record<string, string> = {
    follow_ups: "follow_ups",
    reference_design: "reference_solution",
    alternative: "reference_solution",
+   summary: "reference_solution",
    level_expectations: "self_review",
    rubric_dimension: "self_review",
    common_mistakes: "self_review",
