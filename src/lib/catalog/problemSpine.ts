@@ -158,8 +158,9 @@ export function composeProblem({ sections, spine }: Pick<CatalogItem, "sections"
    const placed = new Map<string, CatalogSection[]>();
    const loose: CatalogSection[] = [];
    for (const section of sections) {
-      // The summary (reading-depth amendment §4.3) is never practice-facing: excluded here even when public,
-      // wherever this composition feeds — the attempt view derives no material from the worked answer in short.
+      // The summary (reading-depth amendment §4.3) is never practice-facing and never a chapter: this composition
+      // leaves it out wherever it is used. The practice view itself is protected by the server, which derives the
+      // attempt's material without the worked answer in short — this line does not guard it.
       if (section.type === "summary") continue;
       const entry = section.spine_position ? entries.get(section.spine_position) : undefined;
       const isHint = section.type === "hint";

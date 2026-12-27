@@ -20,6 +20,8 @@ import { StudyDisclosure } from "@/components/problem/StudyDisclosure";
 import { RevealProvider } from "@/components/problem/RevealProvider";
 import { LockedParts } from "@/components/catalog/LockedParts";
 import { SummaryPlace } from "@/components/catalog/SummaryPlace";
+import { PracticeFirstLine } from "@/components/practice/PracticeFirstLine";
+import { ProblemPracticeEntryProvider } from "@/components/practice/ProblemEntryState";
 import { ProblemHeader } from "@/components/catalog/ProblemHeader";
 import { ProblemPreparation } from "@/components/catalog/ProblemPreparation";
 import { AlternateTracks } from "@/components/catalog/TrackContext";
@@ -469,6 +471,7 @@ export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { ite
 
    const tree = (
       <RevealProvider>
+      <ProblemPracticeEntryProvider>
 
          <PageContainer as="main" className="py-10 md:py-14">
             {/* The practice entry is the sticky card at the top of the right column from 1024 px, and sits under the
@@ -479,7 +482,13 @@ export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { ite
             {prepEnabled() ? <ReaderControls key={item.id} contentId={item.id} apiUrl={prepApiUrl()} /> : null}
             {/* The closed summary place (RD-1): the worked answer in short at the top of the Problem, released
                 or absent by the ordinary access rules — a withheld summary never renders here. */}
-            {summarySection ? <SummaryPlace section={summarySection} stayOnDeployment={stayOnDeployment} /> : null}
+            {summarySection ? (
+               <>
+                  {/* The Practise-first line (RD-1 §6.2): title, then the nudge, then the summary, then Chapter 1. */}
+                  <PracticeFirstLine contentId={item.id} seniorities={targetedSeniorities(item)} access={item.access} />
+                  <SummaryPlace section={summarySection} stayOnDeployment={stayOnDeployment} seniorities={targetedSeniorities(item)} access={item.access} />
+               </>
+            ) : null}
             </ReadingColumn>
             <aside aria-label="Practice" data-practice-rail="" className="mt-8 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:mt-0">
                <PracticeRailScroll>
@@ -533,6 +542,7 @@ export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { ite
             </ReadingColumn>
             </div>
          </PageContainer>
+      </ProblemPracticeEntryProvider>
       </RevealProvider>
    );
 

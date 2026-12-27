@@ -56,42 +56,69 @@ test.describe("the Level-0 Study reader initial view", () => {
          test.use({ viewport });
 
          test.describe("the closed summary place (RD-1)", () => {
-   test("the summary sits closed at the top of the Problem, before the chapters, and opens natively", async ({ page }) => {
-      await page.goto(canonical(SD.id));
-      const place = main(page).locator("[data-summary-place]");
-      await expect(place).toHaveCount(1);
-      // Closed in the served page, before every chapter.
-      await expect(place).not.toHaveAttribute("open", "");
-      const control = place.locator("summary");
-      await expect(control).toContainText("Show the answer in short");
-      // It opens without JavaScript semantics — natively — and the worked answer in short is inside.
-      await control.click();
-      await expect(place).toHaveAttribute("open", "");
-      await expect(place).toContainText("One primary index per feed entity");
-      // It sits above the first chapter, and no chapter carries it.
-      const order = await page.evaluate(() => {
-         const place = document.querySelector("[data-summary-place]");
-         const firstChapter = document.querySelector('section[id^="study-"]');
-         if (!place || !firstChapter) return null;
-         return place.compareDocumentPosition(firstChapter) & Node.DOCUMENT_POSITION_FOLLOWING ? "before" : "after";
-      });
-      expect(order).toBe("before");
-      expect(await main(page).locator('section[id^="study-"]', { hasText: "One primary index per feed entity" }).count()).toBe(0);
-   });
+            test("the summary sits at the top of the Problem, before the chapters, with the warning in the visible title", async ({ page }) => {
+               await page.goto(canonical(SD.id));
+               const place = main(page).locator("[data-summary-place]");
+               await expect(place).toHaveCount(1);
+               const control = place.locator("summary");
+               await expect(control).toContainText("In five lines · contains the worked answer");
+               // The harness builds with practice off, so the place opens itself once hydrated (RD-1 §6.3) —
+               // the worked answer in short is inside either way.
+               await expect(place).toContainText("One primary index per feed entity");
+               // It sits above the first chapter, and no chapter carries it.
+               const order = await page.evaluate(() => {
+                  const place = document.querySelector("[data-summary-place]");
+                  const firstChapter = document.querySelector('section[id^="study-"]');
+                  if (!place || !firstChapter) return null;
+                  return place.compareDocumentPosition(firstChapter) & Node.DOCUMENT_POSITION_FOLLOWING ? "before" : "after";
+               });
+               expect(order).toBe("before");
+               expect(await main(page).locator('section[id^="study-"]', { hasText: "One primary index per feed entity" }).count()).toBe(0);
+            });
 
-   test("the ML Problem carries its own summary in the same closed place", async ({ page }) => {
-      await page.goto(route);
-      const place = main(page).locator("[data-summary-place]");
-      await expect(place).toHaveCount(1);
-      await place.locator("summary").click();
-      await expect(place).toContainText("One ranking model over retrieval candidates");
-   });
+            test("is closed in the served HTML whatever the reader, so it never spoils before JavaScript runs", async ({ request }) => {
+               const html = await (await request.get(canonical(SD.id))).text();
+               const marker = html.indexOf("data-summary-place");
+               expect(marker).toBeGreaterThan(-1);
+               // The details element itself carries no open attribute in the served page.
+               const tag = html.slice(html.lastIndexOf("<details", marker), html.indexOf(">", marker) + 1);
+               expect(tag).not.toContain("open");
+               expect(html).toContain("In five lines · contains the worked answer");
+            });
 
-   test("a Problem without a summary has no summary place", async ({ page }) => {
-      await page.goto(canonical(ORDER.id));
-      expect(await main(page).locator("[data-summary-place]").count()).toBe(0);
-   });
-});
+            test("opens itself once hydrated in this build, where practice is off (RD-1 §6.3)", async ({ page }) => {
+               await page.goto(canonical(SD.id));
+               const place = main(page).locator("[data-summary-place]");
+               await expect(place).toHaveAttribute("open", "");
+               // Native toggling still belongs to the reader: it closes and opens without any JavaScript semantics.
+               await place.locator("summary").click();
+               await expect(place).not.toHaveAttribute("open", "");
+               await place.locator("summary").click();
+               await expect(place).toHaveAttribute("open", "");
+               await expect(place).toContainText("One primary index per feed entity");
+            });
+
+            test("the ML Problem carries its own summary in the same place", async ({ page }) => {
+               await page.goto(route);
+               const place = main(page).locator("[data-summary-place]");
+               await expect(place).toHaveCount(1);
+               await expect(place).toContainText("One ranking model over retrieval candidates");
+            });
+
+            test("a Problem without a summary has no summary place", async ({ page }) => {
+               await page.goto(canonical(ORDER.id));
+               expect(await main(page).locator("[data-summary-place]").count()).toBe(0);
+            });
+
+            // A summary withheld from this caller never reaches the page's sections at all — the server withholds it —
+            // so the reader's one invariant is that no place renders; a locked summary is indistinguishable from absent
+            // here by design. `problemSummary` never composes one either (studyChapters pins).
+            test("a Problem whose summary is not released carries no summary place", async ({ page }) => {
+               await page.goto(canonical(LOCKED.id));
+               expect(await main(page).locator("[data-summary-place]").count()).toBe(0);
+               expect(await main(page).getByText("In five lines", { exact: false }).count()).toBe(0);
+            });
+         });
 
 test("shows the header, one reading column, the chapter bar and the static worked design", async ({ page }) => {
             await page.goto(route);

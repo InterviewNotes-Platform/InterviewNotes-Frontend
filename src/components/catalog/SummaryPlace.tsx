@@ -1,23 +1,34 @@
 import { CatalogBody } from "@/components/catalog/CatalogBody";
+import { SummaryDisclosure } from "@/components/catalog/SummaryDisclosure";
 import type { CatalogSection } from "@/lib/catalog/types";
 
 /**
- * The closed summary place (RD-1, owner-approved 2026-12-25; reading-depth amendment §4): the Problem's one
- * summary — the worked answer in short — at the top of the Problem, closed so a learner who practises first
- * chooses their spoiler. A native disclosure: closed in the server-rendered page, openable without JavaScript.
- * It is a review surface only; practice never carries it, wherever it is released.
+ * The closed summary place (RD-1 §6, owner-approved wording 2026-12-27): the Problem's one summary — the worked
+ * answer in at most five lines — at the top of the Problem, with the spoiler warning in the visible title. A native
+ * disclosure: closed in the server-rendered page, openable without JavaScript, and never closed again once the
+ * reader opened it. It is a review surface only; practice never carries it, wherever it is released. The body stays
+ * server-rendered — the client chrome is the disclosure alone — so the reading pipeline never enters the client
+ * bundle.
  */
-export function SummaryPlace({ section, stayOnDeployment }: { section: CatalogSection; stayOnDeployment: boolean }) {
+export function SummaryPlace({
+   section,
+   stayOnDeployment,
+   seniorities = [],
+   access,
+   owner,
+}: {
+   section: CatalogSection;
+   stayOnDeployment: boolean;
+   /** The seniorities the Problem targets — empty means Practice is never offered here. */
+   seniorities?: readonly string[];
+   /** The catalog access of the item: a non-free Problem is not practised in v1. */
+   access?: string;
+   /** Test injection only; production follows the session live. */
+   owner?: string | null;
+}) {
    return (
-      <details className="group mt-8 rounded-lg border border-border bg-surface" data-summary-place="">
-         <summary className="relative block min-h-11 cursor-pointer list-none rounded-lg px-4 py-3 pr-12 text-left text-body font-semibold transition-micro -outline-offset-2 hover:text-[var(--primary-text)] [&::-webkit-details-marker]:hidden">
-            Show the answer in short
-            <span className="sr-only"> — the worked answer in at most five lines, before you practise</span>
-            <span aria-hidden="true" className="absolute top-1/2 right-4 -translate-y-1/2 text-muted-foreground transition-transform duration-200 ease-standard group-open:rotate-180 motion-reduce:transition-none">▾</span>
-         </summary>
-         <div className="border-t border-border px-4 pt-3 pb-4">
-            <CatalogBody body={section.body} stayOnDeployment={stayOnDeployment} />
-         </div>
-      </details>
+      <SummaryDisclosure seniorities={seniorities} access={access} owner={owner}>
+         <CatalogBody body={section.body} stayOnDeployment={stayOnDeployment} />
+      </SummaryDisclosure>
    );
 }
