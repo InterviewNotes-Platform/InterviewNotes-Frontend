@@ -410,9 +410,150 @@ const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers
 const CONTENT_ID = /^(lesson|problem)\.[a-z0-9]+(-[a-z0-9]+)*$/;
 const respond = (res, status, body) => send(res, status, body, { ...CORS, "cache-control": PRIVATE });
 
+/**
+ * Test double of the preparation read surface `/me/prep/preparation/*` (the expanded-preparation contract):
+ * every read answers one small contract-shaped row set — harness data, never pilot content — so the six
+ * screens render honestly in the browser pins. `PUT /__preparation?mode=ok|empty|unavailable` scripts the
+ * shape: empty is the new-learner truth (zeroes and nulls, never invented numbers), unavailable fails every
+ * read with a 503 so the screens' failed state is pinned too.
+ */
+let preparationMode = "ok";
+const PREP_PROFILE = {
+   target_role: "Senior frontend engineer",
+   interview_on: "2027-01-12",
+   timezone: "Europe/Berlin",
+   daily_goal_items: 3,
+   weekly_goal_items: 15,
+   available_minutes_per_day: 45,
+   preferred_categories: ["system_design"],
+   version: 2,
+};
+const PREP_PROFILE_EMPTY = {
+   target_role: null,
+   interview_on: null,
+   timezone: null,
+   daily_goal_items: null,
+   weekly_goal_items: null,
+   available_minutes_per_day: null,
+   preferred_categories: [],
+   version: 0,
+};
+const BREAKDOWN_ZERO = { catalog_item_completion: 0, quiz_attempt: 0, practice_attempt: 0, mistake_revision: 0, external_solution: 0, mock_session: 0 };
+const PREP_GOALS = {
+   date: "2026-12-26",
+   timezone: "Europe/Berlin",
+   day: { goal_items: 3, completed_items: 1, breakdown: { ...BREAKDOWN_ZERO, catalog_item_completion: 1 }, starts_at: "2026-12-26T00:00:00+01:00", ends_at: "2026-12-27T00:00:00+01:00" },
+   week: { goal_items: 15, completed_items: 4, breakdown: { ...BREAKDOWN_ZERO, catalog_item_completion: 3, practice_attempt: 1 }, starts_at: "2026-12-21T00:00:00+01:00", ends_at: "2026-12-28T00:00:00+01:00" },
+};
+const PREP_GOALS_EMPTY = {
+   date: "2026-12-26",
+   timezone: "Europe/Berlin",
+   day: { goal_items: null, completed_items: 0, breakdown: { ...BREAKDOWN_ZERO }, starts_at: "2026-12-26T00:00:00+01:00", ends_at: "2026-12-27T00:00:00+01:00" },
+   week: { goal_items: null, completed_items: 0, breakdown: { ...BREAKDOWN_ZERO }, starts_at: "2026-12-21T00:00:00+01:00", ends_at: "2026-12-28T00:00:00+01:00" },
+};
+const EVIDENCE_NONE = { state: "not_enough_evidence", observation_count: 0, positive_count: 0, negative_count: 0, unclear_count: 0, inputs: [] };
+const ACTIVITY_ZERO = { catalog_item_completions: 0, submitted_practice_attempts: 0, completed_behavioral_sessions: 0, external_submissions: 0 };
+const MOCK_ZERO = { configured: 0, active: 0, completed: 0, abandoned: 0 };
+const prepProgressRow = (category) => ({
+   category,
+   evidence: { ...EVIDENCE_NONE },
+   activity: category === "system_design" ? { ...ACTIVITY_ZERO, catalog_item_completions: 3, submitted_practice_attempts: 1 } : { ...ACTIVITY_ZERO },
+   mock_sessions: { ...MOCK_ZERO },
+});
+const PREP_PROGRESS = {
+   schema_version: "in.prep-progress/1",
+   date: "2026-12-26",
+   timezone: "Europe/Berlin",
+   window: { days: 90, starts_at: "2026-09-27", ends_at: "2026-12-26" },
+   activity: { catalog_item_completions: 3, completed_quiz_attempts: 1, submitted_practice_attempts: 1, completed_behavioral_sessions: 0, revision_completions: 0, external_submissions: 0 },
+   categories: ["system_design", "ml_system_design", "low_level_design", "coding", "behavioral"].map(prepProgressRow),
+   skill_labels: [],
+   topic_keys: [],
+   missing_inputs: [],
+};
+const PREP_PROGRESS_EMPTY = { ...PREP_PROGRESS, activity: { catalog_item_completions: 0, completed_quiz_attempts: 0, submitted_practice_attempts: 0, completed_behavioral_sessions: 0, revision_completions: 0, external_submissions: 0 }, categories: ["system_design", "ml_system_design", "low_level_design", "coding", "behavioral"].map((category) => ({ category, evidence: { ...EVIDENCE_NONE }, activity: { ...ACTIVITY_ZERO }, mock_sessions: { ...MOCK_ZERO } })), missing_inputs: ["profile_target_role", "profile_interview_date", "profile_available_minutes"] };
+const PREP_NEXT = {
+   schema_version: "in.prep-next-problems/1",
+   date: "2026-12-26",
+   evidence_state: "not_enough_evidence",
+   items: [
+      { rank: 1, resource: { kind: "catalog_item", id: "problem.catalog-e2e-interaction", schema_version: "in.prep-resource/1" }, title: "Harness problem: interaction fixture", category: "system_design", difficulty: null, access: "free", reasons: [{ code: "unattempted_in_current_track" }], evidence_inputs: [] },
+   ],
+};
+const PREP_NEXT_EMPTY = { schema_version: "in.prep-next-problems/1", date: "2026-12-26", evidence_state: "not_enough_evidence", items: [] };
+const PREP_PLAN = {
+   schema_version: "in.prep-plan/1",
+   start_date: "2026-12-26",
+   days: 1,
+   timezone: "Europe/Berlin",
+   inputs: { target_role: "Senior frontend engineer", interview_on: "2027-01-12", interview_date_source: "profile", available_minutes_per_day: 45, available_minutes_source: "profile", technical_seniority: null, behavioral_target_level: null },
+   missing_inputs: [],
+   days_out: [
+      { date: "2026-12-26", planned_minutes: 45, entries: [{ action: "practice_problem", resource: { kind: "catalog_item", id: "problem.catalog-e2e-interaction", schema_version: "in.prep-resource/1" }, title: "Harness problem: interaction fixture", planned_minutes: 45, continues: false, reasons: [{ code: "unattempted_in_current_track" }] }] },
+   ],
+};
+const PREP_PLAN_EMPTY = {
+   ...PREP_PLAN,
+   inputs: { target_role: null, interview_on: null, interview_date_source: "missing", available_minutes_per_day: 30, available_minutes_source: "default", technical_seniority: null, behavioral_target_level: null },
+   missing_inputs: ["profile_target_role", "profile_interview_date", "profile_available_minutes"],
+   days_out: [{ date: "2026-12-26", planned_minutes: 30, entries: [] }],
+};
+const PREP_RECENT = { items: [{ resource: { kind: "catalog_item", id: "problem.catalog-e2e-interaction", schema_version: "in.prep-resource/1" }, surface: "problem", display_label: null, viewed_at: "2026-12-25T18:00:00Z" }], total: 1 };
+const PREP_RECENT_EMPTY = { items: [], total: 0 };
+const PREP_MISTAKES = {
+   items: [
+      { id: "mistake-harness-1", title: "Harness mistake: capacity units confused", detail: "Harness detail text.", topic_keys: ["capacity"], resource: null, source_kind: "manual", status: "active", revision_step: 1, next_revision_due_at: "2026-12-27T09:00:00Z", resolved_at: null, created_at: "2026-12-24T09:00:00Z", updated_at: "2026-12-24T09:00:00Z", version: 1 },
+   ],
+   total: 1,
+};
+const PREP_MISTAKES_EMPTY = { items: [], total: 0 };
+const PREP_REVISION = { items: [{ mistake_id: "mistake-harness-1", title: "Harness mistake: capacity units confused", topic_keys: ["capacity"], resource: null, due_at: "2026-12-27T09:00:00Z", interval_days: 3, version: 1 }], total: 1 };
+const PREP_REVISION_EMPTY = { items: [], total: 0 };
+const PREP_EXTERNAL = { items: [{ id: "external-harness-1", url: "https://example.com/harness-problem", title: "Harness external problem", platform_label: "Example", topic_keys: ["graphs"], notes: "", status: "active", created_at: "2026-12-23T09:00:00Z", updated_at: "2026-12-23T09:00:00Z", version: 1 }], total: 1 };
+const PREP_EXTERNAL_EMPTY = { items: [], total: 0 };
+const PREP_MOCKS = {
+   items: [
+      { id: "mock-harness-1", category: "system_design", mode: "text", duration_minutes: 45, status: "configured", mission_id: null, mission_title: null, resource: null, resource_title: null, ended_reason: null, difficulty_input: { source: "default", value: null }, link: null, created_at: "2026-12-25T09:00:00Z", updated_at: "2026-12-25T09:00:00Z", activated_at: null, completed_at: null, abandoned_at: null, version: 1 },
+   ],
+   total: 1,
+   options: [
+      { category: "system_design", activatable: true, modes: ["text"] },
+      { category: "ml_system_design", activatable: true, modes: ["text"] },
+      { category: "low_level_design", activatable: false, modes: [] },
+      { category: "coding", activatable: false, modes: [] },
+      { category: "behavioral", activatable: true, modes: ["text"] },
+   ],
+};
+const PREP_MOCKS_EMPTY = { items: [], total: 0, options: PREP_MOCKS.options };
+
+function preparationApi(req, res, path) {
+   itemStateLog.push(`${req.method} ${path}`);
+   itemStateCallers.push(req.headers["x-e2e-caller"] ?? "untagged");
+   const user = identityOf(req)?.user.id;
+   if (!user) return respond(res, 401, { code: "unauthenticated" });
+   if (preparationMode === "unavailable") return respond(res, 503, { code: "preparation_unavailable" });
+   const empty = preparationMode === "empty";
+   const route = path.slice("/me/prep/preparation".length).split("?")[0];
+   const table = {
+      "/profile": empty ? PREP_PROFILE_EMPTY : PREP_PROFILE,
+      "/progress/goals": empty ? PREP_GOALS_EMPTY : PREP_GOALS,
+      "/progress": empty ? PREP_PROGRESS_EMPTY : PREP_PROGRESS,
+      "/recommendations/next-problems": empty ? PREP_NEXT_EMPTY : PREP_NEXT,
+      "/plan": empty ? PREP_PLAN_EMPTY : PREP_PLAN,
+      "/recent-resources": empty ? PREP_RECENT_EMPTY : PREP_RECENT,
+      "/mistakes": empty ? PREP_MISTAKES_EMPTY : PREP_MISTAKES,
+      "/revision-schedule": empty ? PREP_REVISION_EMPTY : PREP_REVISION,
+      "/external-coding/problems": empty ? PREP_EXTERNAL_EMPTY : PREP_EXTERNAL,
+      "/mock-sessions": empty ? PREP_MOCKS_EMPTY : PREP_MOCKS,
+   };
+   if (req.method !== "GET" || !(route in table)) return respond(res, 404, { code: "not_found" });
+   return respond(res, 200, table[route]);
+}
+
 /** Test double of api-contract §15.3, §15.4 and §15.9: version 0 for no row, 409 on a mismatch, a visit that never bumps the version. */
 function itemStateApi(req, res, path, body) {
    const [head, contentId, tail] = path.slice("/me/prep/".length).split("/");
+   if (head === "preparation") return preparationApi(req, res, path);
    itemStateLog.push(`${req.method} ${path}`);
    itemStateCallers.push(req.headers["x-e2e-caller"] ?? "untagged");
    // A browser call that skipped the tag (a page route that used `continue()`, say) would be missing from its test's log, so it is refused and the page fails loudly.
@@ -531,6 +672,10 @@ const api = createServer((req, res) => {
          itemRows.delete(`${target}|${query.get("content")}`);
       }
       return respond(res, 200, { off: [...continuityOff] });
+   }
+   if (path === "/__preparation" && req.method === "PUT") {
+      preparationMode = ["ok", "empty", "unavailable"].includes(query.get("mode")) ? query.get("mode") : "ok";
+      return respond(res, 200, { mode: preparationMode });
    }
    if (path.startsWith("/me/prep/")) {
       let raw = "";

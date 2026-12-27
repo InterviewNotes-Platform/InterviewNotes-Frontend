@@ -24,30 +24,12 @@ describe("primary navigation", () => {
 describe("primaryNav", () => {
    afterEach(() => vi.unstubAllEnvs());
 
-   it("is the unchanged primary list while the flag is off, by default and for any value but true", () => {
+   it("is exactly the primary list for every flag state: Prepare is never a header item, it is reached from inside Practice (design check 2026-12-27)", () => {
       expect(primaryNav()).toBe(PRIMARY_NAV);
-      for (const value of ["", "false", "1", "TRUE", "yes", " true"]) {
-         vi.stubEnv("NEXT_PUBLIC_PREP_ENABLED", value);
-         expect(primaryNav(), value).toBe(PRIMARY_NAV);
-      }
-   });
-
-   it("adds Prepare after Practice, and nowhere else, when the flag is on", () => {
       vi.stubEnv("NEXT_PUBLIC_PREP_ENABLED", "true");
-      expect(primaryNav().map(({ label, href }) => [label, href])).toEqual([
-         ["Home", "/"],
-         ["Learn", "/tracks"],
-         ["Practice", "/practice"],
-         ["Prepare", PREPARE_HREF],
-         ["Progress", "/progress"],
-      ]);
+      expect(primaryNav()).toBe(PRIMARY_NAV);
+      expect(primaryNav().map(({ label }) => label)).not.toContain("Prepare");
       expect(PREPARE_HREF).toBe("/prepare");
-   });
-
-   it("takes an explicit switch over the environment", () => {
-      expect(primaryNav(true).map(({ label }) => label)).toContain("Prepare");
-      vi.stubEnv("NEXT_PUBLIC_PREP_ENABLED", "true");
-      expect(primaryNav(false)).toBe(PRIMARY_NAV);
    });
 });
 

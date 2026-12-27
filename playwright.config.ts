@@ -289,6 +289,7 @@ export default defineConfig({
                 API_URL: READER_CATALOG_ORIGIN,
                 NEXT_PUBLIC_API_URL: ITEM_API_ORIGIN,
                 NEXT_PUBLIC_PREP_ENABLED: "true",
+                NEXT_PUBLIC_PREPARATION_EXPERIENCE_ENABLED: "true",
                 NEXT_PUBLIC_BEHAVIORAL_V2_ENABLED: "true",
                 NEXT_PUBLIC_BEHAVIORAL_V2_IMPORT_ENABLED: "true",
                 NEXT_PUBLIC_BEHAVIORAL_V2_JD_FIT_ENABLED: "true",

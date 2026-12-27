@@ -77,19 +77,10 @@ describe("mobile menu", () => {
     describe("Prepare entry", () => {
         afterEach(() => vi.unstubAllEnvs());
 
-        it("is absent while the flag is off", () => {
+        it("is never a menu item even with the flag on: it is reached from inside Practice (integrator correction, design check 2026-12-27)", () => {
+            vi.stubEnv("NEXT_PUBLIC_PREP_ENABLED", "true");
             setup().open();
             expect(within(menu()).queryByRole("link", { name: "Prepare" })).toBeNull();
-        });
-
-        it("is listed after Practice when the flag is on", () => {
-            vi.stubEnv("NEXT_PUBLIC_PREP_ENABLED", "true");
-            setup({ active: "prepare" }).open();
-            const nav = within(menu()).getByRole("navigation", { name: "Primary" });
-            const links = within(nav).getAllByRole("link");
-            expect(links.map((a) => a.textContent)).toEqual(["Home", "Learn", "Practice", "Prepare", "Progress"]);
-            expect(within(nav).getByRole("link", { name: "Prepare" })).toHaveAttribute("href", "/prepare");
-            expect(links.filter((a) => a.hasAttribute("aria-current")).map((a) => a.textContent)).toEqual(["Prepare"]);
         });
     });
 

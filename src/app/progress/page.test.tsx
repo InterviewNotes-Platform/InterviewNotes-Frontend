@@ -1,0 +1,31 @@
+import { describe, expect, it, vi, afterEach } from "vitest";
+import { renderToString } from "react-dom/server";
+
+vi.mock("next/navigation", () => ({ usePathname: () => "/progress" }));
+
+import ProgressPage, { metadata } from "./page";
+
+describe("the /progress page (design ruling 8104874391)", () => {
+   afterEach(() => {
+      vi.unstubAllEnvs();
+   });
+
+   it("is exactly what dev carries while the preparation flag is off: the universal not-switched-on state", () => {
+      const html = renderToString(<ProgressPage />);
+      expect(html).toContain("Progress is not switched on yet");
+   });
+
+   it("is never indexed and never a 404", () => {
+      expect(metadata.robots).toMatchObject({ index: false, follow: false });
+      expect(() => renderToString(<ProgressPage />)).not.toThrow();
+   });
+
+   it("with the flag on, the shell still renders no learner figure: the preparation island is client-side", () => {
+      vi.stubEnv("NEXT_PUBLIC_PREP_ENABLED", "true");
+      vi.stubEnv("NEXT_PUBLIC_PREPARATION_EXPERIENCE_ENABLED", "true");
+      const html = renderToString(<ProgressPage />);
+      // The island renders its checking state in the shell — never a number, never a fabricated row.
+      expect(html).not.toContain("Progress is not switched on yet");
+      expect(html).not.toMatch(/\d+ of \d+/);
+   });
+});

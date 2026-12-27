@@ -87,6 +87,37 @@ describe("/practice populated", () => {
       expect(knowledge).toHaveAttribute("data-prefetch", "false");
    });
 
+   it("carries the way into the Prepare workspace only while the flag is on: Prepare is reached from inside Practice, never the header (design check 2026-12-27)", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PREP_ENABLED", "true");
+      await view();
+      const entry = main().getByRole("link", { name: "Prepare workspace" });
+      expect(entry).toHaveAttribute("href", "/prepare");
+      expect(entry).toHaveAttribute("data-prefetch", "false");
+      vi.unstubAllEnvs();
+   });
+
+   it("offers no Prepare entry while the flag is off", async () => {
+      await view();
+      expect(main().queryByRole("link", { name: "Prepare workspace" })).toBeNull();
+   });
+
+   it("carries the way to mocks and practice done elsewhere only while the preparation flag is on (design ruling 8104874391)", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PREP_ENABLED", "true");
+      vi.stubEnv("NEXT_PUBLIC_PREPARATION_EXPERIENCE_ENABLED", "true");
+      await view();
+      expect(main().getByRole("link", { name: "Mock interviews" })).toHaveAttribute("href", "/practice/mocks");
+      expect(main().getByRole("link", { name: "Practice done elsewhere" })).toHaveAttribute("href", "/practice/coding");
+      vi.unstubAllEnvs();
+   });
+
+   it("offers neither preparation link while the preparation flag is off", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PREP_ENABLED", "true");
+      await view();
+      expect(main().queryByRole("link", { name: "Mock interviews" })).toBeNull();
+      expect(main().queryByRole("link", { name: "Practice done elsewhere" })).toBeNull();
+      vi.unstubAllEnvs();
+   });
+
    it("lists Problems in the API's order, which it never reorders", async () => {
       listCatalogItems.mockImplementation(async () => page([PROBLEMS[2], PROBLEMS[0], PROBLEMS[1]]));
       await view();

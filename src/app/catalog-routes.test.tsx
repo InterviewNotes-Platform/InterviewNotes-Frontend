@@ -200,6 +200,8 @@ describe("catalog route security boundary", () => {
          "lessons/[slug]/error.tsx",
          "lessons/[slug]/layout.tsx",
          "lessons/[slug]/page.tsx",
+         "practice/coding/page.tsx",
+         "practice/mocks/page.tsx",
          "practice/page.tsx",
          "problems/[slug]/error.tsx",
          "problems/[slug]/layout.tsx",

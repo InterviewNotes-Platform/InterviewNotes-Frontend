@@ -25,6 +25,10 @@ describe("safeRedirectPath", () => {
         "/prepare/stories/new",
         "/prepare/behavioral",
         "/prepare/stories/00000000-0000-4000-8000-000000000001",
+        "/practice/mocks",
+        "/practice/coding",
+        "/progress",
+        "/progress/mistakes",
         "/",
         "/#tracks",
     ])("keeps the canonical catalog destination %s", (value) => {

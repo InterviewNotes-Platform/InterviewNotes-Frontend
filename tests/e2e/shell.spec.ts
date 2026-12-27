@@ -265,14 +265,15 @@ test.describe("desktop shell boundary at 1024px", () => {
 });
 
 
-// With Prepare on the header carries six links: at the lg boundary the search control must collapse to its icon-only
-// form instead of spilling over the controls beside it. The Prepare-enabled reader build is the only one with six.
+// At the lg boundary the search control must collapse to its icon-only form instead of spilling over the
+// controls beside it. The Prepare-enabled reader build exercises the same four-entry header as every build:
+// Prepare is reached from inside Practice, never the header (design check 2026-12-27).
 for (const width of [1024, 1100]) {
    for (const [label, identity] of [
       ["signed out", "signed-out"],
       ["signed in on Free", "unentitled"],
    ] as const) {
-      test.describe(`six-link header at ${width}px, ${label}`, () => {
+      test.describe(`header at ${width}px, ${label}`, () => {
          test.use({ viewport: { width, height: 900 }, identity });
 
          test("no control overlaps and nothing scrolls sideways", async ({ page }) => {
