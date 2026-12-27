@@ -36,14 +36,14 @@ export const CANONICAL_POSITIONS = [
    "design",
    "ml_reasoning",
    "evaluate_and_scale",
-   "depth_and_trade_offs",
-   "follow_ups",
-   "reference_solution",
-   "self_review",
    "object_model",
    "interfaces_and_contracts",
    "behavior_and_state",
    "verification",
+   "depth_and_trade_offs",
+   "follow_ups",
+   "reference_solution",
+   "self_review",
 ] as const;
 
 /* Legacy fallback only, when an older backend sends no spine at all. With a spine, the spine and section positions win. */

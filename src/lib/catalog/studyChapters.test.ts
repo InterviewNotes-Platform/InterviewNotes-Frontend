@@ -88,6 +88,35 @@ describe("composeStudyChapters", () => {
       expect(result).toHaveLength(5);
    });
 
+   it("orders the fallback composition of a spineless Low-Level Design document by the canonical positions (amendment §2.1)", () => {
+      // An older backend sends no spine at all: the chapter order is the canonical list's, and the LLD stages
+      // precede depth-and-trade-offs and the review surfaces rather than trailing them.
+      expect(
+         chapterIds({
+            spine: [],
+            sections: [
+               section("fu", "follow_ups", null),
+               section("vf", "verification", null),
+               section("prompt", "prompt", null),
+               section("om", "object_model", null),
+               section("ic", "interface_contracts", null),
+               section("bs", "behavior_and_state", null),
+               section("dd", "deep_dive", null),
+               section("ref", "reference_design", null),
+            ],
+         })
+      ).toEqual([
+         "study-problem",
+         "study-object-model",
+         "study-interfaces-contracts",
+         "study-behavior-state",
+         "study-verification",
+         "study-deep-dives",
+         "study-follow-ups",
+         "study-reference-solution",
+      ]);
+   });
+
    it("groups high-level before low-level material inside design while keeping authored order inside a type", () => {
       const result = composeStudyChapters({
          spine: spineOf("design"),
