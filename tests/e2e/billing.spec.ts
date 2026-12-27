@@ -383,8 +383,15 @@ test.describe("premium entitlement mark", () => {
             await page.setViewportSize({ width, height: 900 });
             await page.emulateMedia({ colorScheme: scheme });
             await page.goto("/tracks");
-            if (width < 1024) {
-               // Below lg the mark lives in the mobile drawer.
+            if (width < 768) {
+               // Below md the header's menu button is hidden and the row lives in the Account sheet
+               // (owner decision 2026-12-27): the membership communication there is the row itself.
+               await page.getByRole("button", { name: "Account" }).first().click();
+               const row = page.getByRole("dialog", { name: "Account" }).getByRole("link", { name: /Premium membership/ });
+               await expect(row).toBeVisible();
+               expect(await row.getAttribute("href")).toBe("/account/billing");
+            } else if (width < 1024) {
+               // From md to lg the mark lives in the mobile drawer.
                await page.getByRole("button", { name: "Menu" }).click();
                const row = page.getByRole("link", { name: /Premium membership/ });
                await expect(row).toBeVisible();
@@ -532,18 +539,19 @@ for (const colorScheme of ["light", "dark"] as const) {
    });
 }
 
-test("the mobile drawer leads with the marked-avatar billing row at least 44px tall", async ({ page, request }) => {
+test("the Account sheet carries the billing row at least 44px tall", async ({ page, request }) => {
    await activeAnnual(request);
    await page.setViewportSize({ width: 390, height: 844 });
    await page.goto("/");
-   await page.getByRole("button", { name: "Menu" }).click();
-   const row = page.getByRole("link", { name: /Premium membership/ });
+   // Below 768 px the sheet takes over everything only the menu held (owner decision 2026-12-27).
+   await page.getByRole("button", { name: "Account" }).first().click();
+   const sheet = page.getByRole("dialog", { name: "Account" });
+   const row = sheet.getByRole("link", { name: /Premium membership/ });
    await expect(row).toBeVisible();
    expect(await row.getAttribute("href")).toBe("/account/billing");
    const box = await row.boundingBox();
-   expect(box, "drawer row measurable").not.toBeNull();
+   expect(box, "sheet row measurable").not.toBeNull();
    expect(box!.height).toBeGreaterThanOrEqual(44);
-   // No element in the drawer carries the word "active".
-   const drawer = page.getByRole("dialog", { name: "Menu" });
-   await expect(drawer).not.toContainText(/active/i);
+   // No element in the sheet carries the word "active".
+   await expect(sheet).not.toContainText(/active/i);
 });

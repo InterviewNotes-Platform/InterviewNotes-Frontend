@@ -243,13 +243,12 @@ test.describe("the phone enlarge", () => {
 
 
    // The phone can turn while the drawing is open (integrator 8111792999): the sideways rotation paints only in a
-   // portrait window, the fit is always the window as it truly is, and a turn re-measures. Wide (index 2) and tall
-   // (index 3) drawings both, because the wrong-side fit shows on either orientation.
-   for (const [label, index] of [["wide", 2], ["tall", 3]] as const) {
+   // portrait window, the fit is always the window as it truly is, and a turn re-measures. Wide and tall drawings both, because the wrong-side fit shows on either orientation.
+   for (const [label, lessonId, index] of [["wide", LESSON.id, 2], ["tall", item("lesson.p2-t5-talldiagram").id, 0]] as const) {
       test(`the ${label} drawing, opened in landscape: unrotated, fitted to the window as it is`, async ({ page }) => {
          await forceSideways(page);
          await page.setViewportSize({ width: 844, height: 390 });
-         await page.goto(canonical(LESSON.id));
+         await page.goto(canonical(lessonId));
          await openFirstEnlarge(page, index);
          const measure = await page.evaluate(() => {
             const dialog = document.querySelector<HTMLElement>("[data-diagram-expand]");
@@ -281,7 +280,7 @@ test.describe("the phone enlarge", () => {
       test(`the ${label} drawing, opened upright then turned: the turn drops and the fit follows the window`, async ({ page }) => {
          await forceSideways(page);
          await page.setViewportSize({ width: 390, height: 844 });
-         await page.goto(canonical(LESSON.id));
+         await page.goto(canonical(lessonId));
          await openFirstEnlarge(page, index);
          // Upright with the lock refused: the quarter turn paints.
          const upright = await page.evaluate(() => getComputedStyle(document.querySelector<HTMLElement>("[data-diagram-expand]")!).transform);
@@ -327,7 +326,7 @@ test.describe("the phone enlarge", () => {
       test(`the ${label} drawing, opened in landscape then turned upright: the quarter turn paints and the fit follows`, async ({ page }) => {
          await forceSideways(page);
          await page.setViewportSize({ width: 844, height: 390 });
-         await page.goto(canonical(LESSON.id));
+         await page.goto(canonical(lessonId));
          await openFirstEnlarge(page, index);
          await page.evaluate(() => document.exitFullscreen?.());
          await page.setViewportSize({ width: 390, height: 844 });
