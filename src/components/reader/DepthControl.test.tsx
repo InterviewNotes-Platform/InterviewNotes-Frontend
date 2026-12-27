@@ -151,4 +151,37 @@ describe("the depth controller's page work (RD-1 §1–3)", () => {
       expect(document.querySelector("[data-depth-part='s-deep']")?.hasAttribute("hidden")).toBe(false);
       expect(document.documentElement.dataset.depth).toBe("depth");
    });
+
+   it("a malformed fragment never crashes the reader and the page stays whole (Devin Review on 2f255d1)", () => {
+      window.location.hash = "#%";
+      render(<DepthControl plan={PLAN} />);
+      expect(document.documentElement.dataset.depth).toBe("essentials");
+      expect(screen.getByRole("radiogroup", { name: "Depth" })).toBeTruthy();
+      fireEvent(window, new HashChangeEvent("hashchange"));
+      expect(document.querySelector("[data-depth-part='s-deep']")?.getAttribute("hidden")).toBe("until-found");
+   });
+
+   it("an explicit choice of the band a visit-only reveal already shows is still remembered (Devin Review on 2f255d1)", () => {
+      window.location.hash = "#s-deep";
+      render(<DepthControl plan={PLAN} />);
+      expect(window.localStorage.getItem("in-depth")).toBeNull();
+      fireEvent.click(screen.getByRole("radio", { name: /Essentials and Depth/ }));
+      expect(window.localStorage.getItem("in-depth")).toBe("depth");
+   });
+
+   it("the arrow keys move through the radios exactly as the desktop pattern demands", async () => {
+      render(<DepthControl plan={PLAN} />);
+      const group = screen.getByRole("radiogroup", { name: "Depth" });
+      screen.getByRole("radio", { name: /Essentials only/ }).focus();
+      fireEvent.keyDown(group, { key: "ArrowRight" });
+      expect(window.localStorage.getItem("in-depth")).toBe("depth");
+      await new Promise((resolve) => window.requestAnimationFrame(resolve));
+      expect(document.activeElement?.getAttribute("data-depth-option")).toBe("depth");
+      fireEvent.keyDown(group, { key: "ArrowLeft" });
+      expect(window.localStorage.getItem("in-depth")).toBe("essentials");
+      fireEvent.keyDown(group, { key: "ArrowUp" });
+      expect(window.localStorage.getItem("in-depth")).toBe("reference");
+      fireEvent.keyDown(group, { key: "ArrowDown" });
+      expect(window.localStorage.getItem("in-depth")).toBe("essentials");
+   });
 });
