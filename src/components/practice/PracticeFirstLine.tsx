@@ -9,11 +9,11 @@ import { practiceEnabled } from "@/lib/practice-flag";
 const KNOWN: readonly string[] = ["junior", "mid", "senior", "staff", "principal"];
 
 /**
- * The Practise-first line (RD-1 §6.2): the one nudge above the summary — practise before reading on, because the
+ * The Practice-first line (RD-1 §6.2): the one nudge above the summary — practice before reading on, because the
  * summary and everything after the problem statement contain the worked answer. It never blocks or blurs reading,
  * and it is absent whenever practice is not available to this reader for this Problem: signed out, practice off or
  * not ready, a Problem without a practice release, a premium Problem. While the reads are pending it renders nothing
- * rather than a state it would have to take back. The button goes to the one practice entry — the Practise card,
+ * rather than a state it would have to take back. The button goes to the one practice entry — the Practice card,
  * which owns the level choice and the acknowledgement — or straight to the open attempt when there is one.
  */
 export function PracticeFirstLine({
@@ -56,7 +56,7 @@ export function PracticeFirstLine({
          }}
       >
          <p className="m-0 text-body">
-            <strong className="font-semibold">Want to try it first?</strong> Practise before reading on. The summary and everything after the problem statement contain the worked answer.
+            <strong className="font-semibold">Want to try it first?</strong> Practice before reading on. The summary and everything after the problem statement contain the worked answer.
          </p>
          {activeId ? (
             <Button asChild className="mt-3 min-h-11 w-full sm:w-auto">
@@ -66,7 +66,7 @@ export function PracticeFirstLine({
             </Button>
          ) : (
             <Button asChild variant="outline" className="mt-3 min-h-11 w-full sm:w-auto">
-               <a href="#practice-card-heading">Practise</a>
+               <a href="#practice-card-heading">Practice</a>
             </Button>
          )}
       </div>

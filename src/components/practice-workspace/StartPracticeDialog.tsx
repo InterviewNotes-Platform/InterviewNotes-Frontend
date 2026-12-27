@@ -113,7 +113,7 @@ export function StartPracticeDialog({ contentId, seniorities, aiAvailable = fals
                   </>
                ) : (
                   <>
-                     <Dialog.Title className="m-0 text-subsection text-foreground">Practise this Problem</Dialog.Title>
+                     <Dialog.Title className="m-0 text-subsection text-foreground">Practice this Problem</Dialog.Title>
                      <Dialog.Description className="m-0 text-body text-muted-foreground">
                         Work through it in your own time, stage by stage. Choose the level you are preparing for.
                      </Dialog.Description>
@@ -143,7 +143,7 @@ export function StartPracticeDialog({ contentId, seniorities, aiAvailable = fals
                         </div>
                      ) : null}
                      <fieldset disabled={busy} className="m-0 grid gap-2 border-0 p-0">
-                        <legend className="mb-1 p-0 text-body font-semibold">Practise against the bar for</legend>
+                        <legend className="mb-1 p-0 text-body font-semibold">Practice against the bar for</legend>
                         {seniorities.map((seniority) => (
                            <label key={seniority} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md border border-border px-3 text-body has-[:checked]:border-primary has-[:checked]:bg-muted">
                               <input type="radio" name="practice-seniority" value={seniority} checked={chosen === seniority} onChange={() => setChosen(seniority)} className="size-4 accent-[var(--primary)]" />

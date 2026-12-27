@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 };
 
 const DESTINATIONS = [
-   { href: TRACKS_INDEX_HREF, name: "Tracks", description: "Learn a topic Lesson by Lesson, then practise on Problems" },
+   { href: TRACKS_INDEX_HREF, name: "Tracks", description: "Learn a topic Lesson by Lesson, then practice on Problems" },
    { href: "/knowledge", name: "Knowledge", description: "Look up a single concept" },
    { href: "/", name: "Homepage", description: "See everything InterviewNotes covers" },
 ] as const;

@@ -16,7 +16,7 @@ export const PRACTICE_TERMS_VERSION = "2026-11-26";
 
 /** The acknowledgement shown before a learner's first attempt (and again after a material change or a withdrawal). */
 export const PRACTICE_DATA_NOTICE = {
-   title: "Before you practise",
+   title: "Before you practice",
    intro: "Practice saves your work in your account so you can come back to it. Please read this, then choose whether to go on.",
    points: [
       "We save what you do in practice: your stage answers, your diagram, the hints and clarifications you open, the snapshots made when you submit, and your self-review.",

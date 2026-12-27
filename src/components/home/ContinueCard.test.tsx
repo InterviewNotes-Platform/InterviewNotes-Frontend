@@ -46,7 +46,7 @@ describe("ContinueCard", () => {
       expect(card()).toHaveAttribute("data-track", "violet");
       expect(card()).toHaveTextContent("GenAI");
       expect(card()).toHaveTextContent("Module 1 · Practice");
-      expect(screen.getByRole("link", { name: "Continue practising" })).toHaveAttribute("href", "/problems/p");
+      expect(screen.getByRole("link", { name: "Continue practicing" })).toHaveAttribute("href", "/problems/p");
       expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
       expect(api.getRecent).toHaveBeenCalledWith({ limit: 5 });
    });

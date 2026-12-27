@@ -11,7 +11,7 @@ import { usePaginatedRead, useSignin, ListFooter, SectionFailed, SignInState } f
 
 /**
  * The tracker of practice done elsewhere, at `/practice/coding` (design ruling 8104874391): problems the
- * owner practised on other platforms, recorded by hand. Everything here is self-reported — InterviewNotes
+ * owner practiced on other platforms, recorded by hand. Everything here is self-reported — InterviewNotes
  * never crawls the link, never runs the code, never validates the outcome, and nobody reviews the record
  * (integrator review 8104847773 point 6). Read-only in this slice.
  */
@@ -56,7 +56,7 @@ function Shell({ children }: { children: React.ReactNode }) {
                   </p>
                   <h1 className="m-0 mt-2.5 text-title text-balance">Practice done elsewhere.</h1>
                   <p className="mt-3 mb-0 text-body text-pretty text-muted-foreground">
-                     Problems you practised on other platforms, recorded by you. Results are your own record. InterviewNotes does not open the link or run your code.
+                     Problems you practiced on other platforms, recorded by you. Results are your own record. InterviewNotes does not open the link or run your code.
                   </p>
                </header>
                {children}
@@ -88,7 +88,7 @@ export function ExternalTracker({ repository: injected }: { repository?: Prepara
    if (signin !== "signed-in") {
       return (
          <Shell>
-            <SignInState path="/practice/coding" holds="This list holds the problems you practised on other platforms, recorded by you." />
+            <SignInState path="/practice/coding" holds="This list holds the problems you practiced on other platforms, recorded by you." />
          </Shell>
       );
    }
@@ -101,7 +101,7 @@ export function ExternalTracker({ repository: injected }: { repository?: Prepara
             </p>
          ) : null}
          {state.kind === "failed" ? <SectionFailed label="Your external practice" onRetry={retry} /> : null}
-         {state.kind === "unauthenticated" ? <SignInState path="/practice/coding" holds="This list holds the problems you practised on other platforms, recorded by you." /> : null}
+         {state.kind === "unauthenticated" ? <SignInState path="/practice/coding" holds="This list holds the problems you practiced on other platforms, recorded by you." /> : null}
          {state.kind === "ready" ? (
             <>
                {state.items.length === 0 ? (

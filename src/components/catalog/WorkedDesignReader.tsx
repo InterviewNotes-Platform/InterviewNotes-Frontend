@@ -484,7 +484,7 @@ export function WorkedDesignReader({ item, navigation, stayOnDeployment }: { ite
                 or absent by the ordinary access rules — a withheld summary never renders here. */}
             {summarySection ? (
                <>
-                  {/* The Practise-first line (RD-1 §6.2): title, then the nudge, then the summary, then Chapter 1. */}
+                  {/* The Practice-first line (RD-1 §6.2): title, then the nudge, then the summary, then Chapter 1. */}
                   <PracticeFirstLine contentId={item.id} seniorities={targetedSeniorities(item)} access={item.access} />
                   <SummaryPlace section={summarySection} stayOnDeployment={stayOnDeployment} seniorities={targetedSeniorities(item)} access={item.access} />
                </>

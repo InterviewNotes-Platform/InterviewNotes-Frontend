@@ -86,13 +86,13 @@ describe("the closed summary place (RD-1 §6)", () => {
       await waitFor(() => expect(place().open).toBe(true));
    });
 
-   it("opens itself on a Problem that cannot be practised", async () => {
+   it("opens itself on a Problem that cannot be practiced", async () => {
       const { ui } = rig();
       render(ui({ owner: "ada", seniorities: [] }));
       await waitFor(() => expect(place().open).toBe(true));
    });
 
-   it("opens itself on a premium Problem, not practised in v1", async () => {
+   it("opens itself on a premium Problem, not practiced in v1", async () => {
       const { ui } = rig();
       render(ui({ owner: "ada", access: "premium" }));
       await waitFor(() => expect(place().open).toBe(true));
@@ -209,7 +209,7 @@ describe("the closed summary place (RD-1 §6)", () => {
       const { rerender } = render(tree("ada", tokenA));
       await waitFor(() => expect(place().open).toBe(true));
       rerender(tree("bruno", tokenB));
-      // B can still practise and has nothing submitted: the box starts closed again for B, and stays closed.
+      // B can still practice and has nothing submitted: the box starts closed again for B, and stays closed.
       await waitFor(() => expect(place().open).toBe(false));
       await settle();
       await settle();
@@ -261,7 +261,7 @@ describe("the closed summary place (RD-1 §6)", () => {
       expect(tag).toContain("open");
    });
 
-   it("is served open in the HTML on a Problem that cannot be practised", () => {
+   it("is served open in the HTML on a Problem that cannot be practiced", () => {
       const html = renderToString(<SummaryPlace section={SUMMARY} stayOnDeployment seniorities={[]} />);
       const tag = html.slice(html.indexOf("<details"), html.indexOf(">", html.indexOf("<details")) + 1);
       expect(tag).toContain("open");
@@ -274,11 +274,11 @@ describe("the closed summary place (RD-1 §6)", () => {
    });
 });
 
-describe("the Practise-first line (RD-1 §6.2)", () => {
-   it("carries the approved wording with a Practise anchor to the one practice entry when nothing is open", async () => {
+describe("the Practice-first line (RD-1 §6.2)", () => {
+   it("carries the approved wording with a Practice anchor to the one practice entry when nothing is open", async () => {
       const { ui } = rig();
       render(ui({ owner: "ada" }));
-      const link = await screen.findByRole("link", { name: "Practise" });
+      const link = await screen.findByRole("link", { name: "Practice" });
       expect(link).toHaveAttribute("href", "#practice-card-heading");
       expect(screen.getByText(/Want to try it first\?/)).toBeInTheDocument();
       expect(screen.getByText(/The summary and everything after the problem statement contain the worked answer\./)).toBeInTheDocument();
@@ -291,7 +291,7 @@ describe("the Practise-first line (RD-1 §6.2)", () => {
       render(ui({ owner: "ada" }));
       const link = await screen.findByRole("link", { name: "Resume practice" });
       expect(link).toHaveAttribute("href", "/practice/attempts/att-open-1");
-      expect(screen.queryByRole("link", { name: "Practise" })).toBeNull();
+      expect(screen.queryByRole("link", { name: "Practice" })).toBeNull();
    });
 
    // RD-1 design amendment (8117133369/2): once the learner has a submitted or revealed attempt and none open the
@@ -323,7 +323,7 @@ describe("the Practise-first line (RD-1 §6.2)", () => {
       expect(screen.queryByText(/Want to try it first\?/)).toBeNull();
    });
 
-   it("is absent on a Problem that cannot be practised", async () => {
+   it("is absent on a Problem that cannot be practiced", async () => {
       const { ui } = rig();
       render(ui({ owner: "ada", seniorities: [] }));
       await settle();

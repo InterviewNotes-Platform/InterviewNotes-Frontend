@@ -25,7 +25,7 @@ const ACTION =
 
 /**
  * The one trailing action a sidebar Problem row carries (N3): Resume when the outline's one batched read found an
- * active attempt on the Problem, otherwise Practise — which asks the server on the click, never on the row's render,
+ * active attempt on the Problem, otherwise Practice — which asks the server on the click, never on the row's render,
  * exactly as the Problem cards do — or Read when the server has said the Problem is not practice-ready. The row title
  * keeps linking to the reading page either way. A premium row and a signed-out or practice-off reader render no action:
  * nothing is asked of the backend for them, and the reading link is already the row itself. A failure is said in
@@ -49,7 +49,7 @@ export function SidebarPracticeAction({ contentId, title, href, access, onNaviga
    const { session, resume } = state;
    if (resume.kind === "pending" || resume.kind === "off") return null;
 
-   const practiseLabel = `Practise ${title}`;
+   const practiseLabel = `Practice ${title}`;
    const resumeLabel = `Resume practice: ${title}`;
 
    if (resume.kind === "ok" && check.kind === "idle") {
@@ -127,7 +127,7 @@ export function SidebarPracticeAction({ contentId, title, href, access, onNaviga
             initialOpen
             trigger={
                <Button type="button" variant="ghost" size="sm" className="min-h-11 px-2 text-xs font-semibold" aria-label={practiseLabel}>
-                  Practise
+                  Practice
                </Button>
             }
          />
@@ -169,7 +169,7 @@ export function SidebarPracticeAction({ contentId, title, href, access, onNaviga
                void run(session.client, session.signal);
             }}
          >
-            {check.kind === "checking" ? "Checking…" : check.kind === "failed" ? "Retry" : "Practise"}
+            {check.kind === "checking" ? "Checking…" : check.kind === "failed" ? "Retry" : "Practice"}
          </Button>
          {check.kind === "checking" ? (
             <span role="status" className="px-2 text-xs text-muted-foreground">

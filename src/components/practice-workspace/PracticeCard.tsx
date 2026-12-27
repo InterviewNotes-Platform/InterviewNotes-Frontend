@@ -53,7 +53,7 @@ function CardShell({ children, labelledBy = "practice-card-heading" }: { childre
    return (
       <section aria-labelledby={labelledBy} data-practice-card="" className="rounded-lg border border-border bg-surface p-4 md:p-5 scroll-mt-48">
          <h2 id="practice-card-heading" className="m-0 text-xs font-bold tracking-[0.08em] text-muted-foreground uppercase">
-            Practise this Problem
+            Practice this Problem
          </h2>
          {children}
       </section>
@@ -113,11 +113,11 @@ export function PracticeCard({ owner: given, ...props }: PracticeCardProps) {
             {owner === null ? (
                <Button asChild variant="outline" className="mt-4 min-h-11 w-full">
                   <Link href={`/login?redirect=${encodeURIComponent(readerHref(props.contentId))}`} prefetch={false}>
-                     Sign in to practise
+                     Sign in to practice
                   </Link>
                </Button>
             ) : (
-               <CardNote role="status">Checking whether you can practise this Problem…</CardNote>
+               <CardNote role="status">Checking whether you can practice this Problem…</CardNote>
             )}
          </CardShell>
       );
@@ -130,7 +130,7 @@ function LevelList({ seniorities, chosen, onChoose, disabled }: { seniorities: r
    if (targeted.length === 0) return null;
    return (
       <fieldset disabled={disabled} className="m-0 mt-3 grid gap-2 border-0 p-0">
-         <legend className="mb-1 p-0 text-supporting font-semibold text-foreground">Practise against the bar for</legend>
+         <legend className="mb-1 p-0 text-supporting font-semibold text-foreground">Practice against the bar for</legend>
          {targeted.map((seniority) => (
             <label key={seniority} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md border border-border px-3 text-body has-[:checked]:border-primary has-[:checked]:bg-muted">
                <input type="radio" name="practice-card-seniority" value={seniority} checked={chosen === seniority} onChange={() => onChoose(seniority)} className="size-4 accent-[var(--primary)]" />
@@ -354,7 +354,7 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
       return (
          <CardShell>
             <LevelList seniorities={targeted} chosen={null} onChoose={() => {}} disabled />
-            <CardNote role="status">Checking whether you can practise this Problem…</CardNote>
+            <CardNote role="status">Checking whether you can practice this Problem…</CardNote>
          </CardShell>
       );
    }
@@ -364,7 +364,7 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
             <LevelList seniorities={targeted} chosen={null} onChoose={() => {}} disabled />
             <Button asChild variant="outline" className="mt-4 min-h-11 w-full">
                <Link href={`/login?redirect=${encodeURIComponent(readerHref(contentId))}`} prefetch={false}>
-                  Sign in to practise
+                  Sign in to practice
                </Link>
             </Button>
          </CardShell>

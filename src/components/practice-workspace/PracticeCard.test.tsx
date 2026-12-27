@@ -42,7 +42,7 @@ function scriptAttempts(api: ReturnType<typeof createFakePracticeApi>, rows: Rec
 }
 
 const control = () => screen.queryByRole("button", { name: "Start practice" });
-const card = () => screen.getByRole("region", { name: "Practise this Problem" });
+const card = () => screen.getByRole("region", { name: "Practice this Problem" });
 async function settle() {
    await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -77,10 +77,10 @@ describe("when the card appears", () => {
          return api.fetch(input, init);
       };
       render(ui({ fetch: slow }));
-      const checking = await screen.findByText("Checking whether you can practise this Problem…");
+      const checking = await screen.findByText("Checking whether you can practice this Problem…");
       expect(checking).toHaveAttribute("role", "status");
       expect(await screen.findByRole("button", { name: "Start practice" })).toBeInTheDocument();
-      expect(screen.queryByText("Checking whether you can practise this Problem…")).not.toBeInTheDocument();
+      expect(screen.queryByText("Checking whether you can practice this Problem…")).not.toBeInTheDocument();
    });
 
    it("says practice is not available here yet, and asks nothing, with the frontend flag off", async () => {
@@ -98,7 +98,7 @@ describe("when the card appears", () => {
       render(ui({ owner: null, getAccessToken: async () => null }));
       await settle();
       expect(control()).not.toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "Sign in to practise" })).toHaveAttribute("href", `/login?redirect=${encodeURIComponent("/problems/llm-attribute-extraction-pipeline")}`);
+      expect(screen.getByRole("link", { name: "Sign in to practice" })).toHaveAttribute("href", `/login?redirect=${encodeURIComponent("/problems/llm-attribute-extraction-pipeline")}`);
       expect(api.requests).toHaveLength(0);
    });
 
@@ -412,7 +412,7 @@ describe("the practice-data acknowledgement", () => {
       await screen.findByRole("button", { name: "Start practice" });
       fireEvent.click(within(card()).getByRole("radio", { name: seniority }));
       await clickStart();
-      await within(card()).findByRole("heading", { name: "Before you practise" });
+      await within(card()).findByRole("heading", { name: "Before you practice" });
    }
 
    it("is shown before anything is created and records nothing until the learner accepts", async () => {
@@ -456,7 +456,7 @@ describe("the practice-data acknowledgement", () => {
       const r = rig();
       await toNotice(r);
       fireEvent.click(within(card()).getByRole("button", { name: "Decline" }));
-      expect(within(card()).queryByRole("heading", { name: "Before you practise" })).not.toBeInTheDocument();
+      expect(within(card()).queryByRole("heading", { name: "Before you practice" })).not.toBeInTheDocument();
       expect(r.store.calls("post_consent")).toHaveLength(0);
       expect(r.store.calls("create_attempt")).toHaveLength(0);
       expect(push).not.toHaveBeenCalled();
@@ -472,7 +472,7 @@ describe("the practice-data acknowledgement", () => {
       await within(card()).findByText("Practice is not available right now.");
       expect(r.store.calls("post_consent")).toHaveLength(0);
       expect(r.store.calls("create_attempt")).toHaveLength(0);
-      expect(within(card()).queryByRole("heading", { name: "Before you practise" })).not.toBeInTheDocument();
+      expect(within(card()).queryByRole("heading", { name: "Before you practice" })).not.toBeInTheDocument();
    });
 
    it("does not start when the notice status cannot be read", async () => {

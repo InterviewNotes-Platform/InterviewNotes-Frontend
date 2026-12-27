@@ -251,7 +251,7 @@ async function entryFlow(browser, fakes, viewport, scheme) {
    await audit(page, `${label} (seniority)`, viewport);
    await card.getByRole("radio", { name: "Senior" }).check();
    await startButton.click();
-   const notice = card.getByRole("heading", { name: "Before you practise" });
+   const notice = card.getByRole("heading", { name: "Before you practice" });
    await notice.waitFor();
    check(`${label}: nothing is recorded or created before the learner accepts`, !server.log.some((entry) => entry.startsWith("POST /me/practice/consent") || entry.startsWith("POST /me/practice/attempts")), server.log.join(" | "));
    if (viewport.width === 1280 && scheme === "light") await shot(page, "P9-T13-entry-consent-light-1280");

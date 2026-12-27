@@ -23,7 +23,7 @@ const STEPS: readonly { name: string; line: string }[] = [
    { name: "Track", line: "A path through one interview type" },
    { name: "Module", line: "One idea at a time, in order" },
    { name: "Lesson", line: "Written to be read, with diagrams" },
-   { name: "Problem", line: "Practise it like the interview" },
+   { name: "Problem", line: "Practice it like the interview" },
 ];
 
 export default function AboutPage() {
@@ -35,7 +35,7 @@ export default function AboutPage() {
                   <p className="m-0 text-supporting font-medium uppercase tracking-wider text-muted-foreground">About</p>
                   <h1 className="m-0 mt-2 text-page text-foreground">Interview prep you can read</h1>
                   <p className="m-0 mt-5 text-lead text-foreground">
-                     InterviewNotes teaches ML and AI engineering interviews as written Lessons that build on each other, then lets you practise on interview-style Problems.
+                     InterviewNotes teaches ML and AI engineering interviews as written Lessons that build on each other, then lets you practice on interview-style Problems.
                   </p>
                   <p className="m-0 mt-4 text-body text-foreground">
                      Start with a Track. Each one is split into Modules, and each Module into Lessons you read in order. When you&rsquo;re ready, a Problem asks you to put it together the way an interviewer would.

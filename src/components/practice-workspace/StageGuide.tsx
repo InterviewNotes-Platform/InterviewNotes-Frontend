@@ -62,7 +62,7 @@ export function StageGuide({ position, challenge, guide, readOnly, ownQuestionsS
          {position === "follow_ups" ? (
             <section aria-labelledby="follow-ups-guide-title">
                <h2 id="follow-ups-guide-title" className={HEADING}>
-                  Practising follow-ups
+                  Practicing follow-ups
                </h2>
                <p className="m-0 mt-2">Self-guided practice does not show the interviewer&apos;s follow-up questions. Write the probes you expect for your design and answer each one:</p>
                <ol className="m-0 mt-2 list-decimal space-y-1 pl-5">

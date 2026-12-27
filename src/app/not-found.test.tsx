@@ -72,7 +72,7 @@ describe("the app-wide not-found page", () => {
          return anchor!;
       });
       expect(rows[0]).toHaveAttribute("href", "/tracks");
-      expect(screen.getByText("Learn a topic Lesson by Lesson, then practise on Problems")).toBeInTheDocument();
+      expect(screen.getByText("Learn a topic Lesson by Lesson, then practice on Problems")).toBeInTheDocument();
       expect(rows[1]).toHaveAttribute("href", "/knowledge");
       expect(screen.getByText("Look up a single concept")).toBeInTheDocument();
       expect(rows[2]).toHaveAttribute("href", "/");
