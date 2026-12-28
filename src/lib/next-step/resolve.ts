@@ -304,20 +304,23 @@ export function resolveLearn(index: SearchIndex | null, reads: LearnerReads): Ne
 export function resolvePractice(index: SearchIndex | null, reads: LearnerReads): NextStepModel {
    const first = index ? firstFreeProblem(index, reads.premium) : null;
 
+   // A failed catalog read is a failed read regardless of the practice switch (Devin Review on the launch
+   // layout): the retry must reach the card — and with it the automatic retry — even while practice is off,
+   // or the card never picks the first readable Problem up when the catalog wakes.
+   if (!index) {
+      return {
+         title: "Couldn't load Problems right now.",
+         primary: { label: "Try again", href: "" },
+         retry: true,
+      };
+   }
+
    // PRACTICE SWITCHED OFF: a normal page, the first free Problem to read, the honest line, no start button.
    if (!reads.practiceOn) {
       return {
          title: first?.title ?? "Practice, one Problem at a time.",
          note: "Practice isn't open yet. You can still read Problems.",
          primary: { label: "Read the Problem", href: first?.href ?? "/problems" },
-      };
-   }
-
-   if (!index) {
-      return {
-         title: "Couldn't load Problems right now.",
-         primary: { label: "Try again", href: "" },
-         retry: true,
       };
    }
 

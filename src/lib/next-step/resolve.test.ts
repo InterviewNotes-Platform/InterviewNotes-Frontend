@@ -305,6 +305,12 @@ describe("practice, read failed and switched off", () => {
       const card = resolvePractice(INDEX, { ...signedIn(), itemStates: { kind: "failed" } });
       expect(card.title).not.toBe("Couldn't load your attempts.");
    });
+   it("a failed catalog read retries even with practice off, so the card recovers when the catalog wakes", () => {
+      const card = resolvePractice(null, { ...signedIn(), practiceOn: false });
+      expect(card.retry).toBe(true);
+      expect(card.title).toBe("Couldn't load Problems right now.");
+   });
+
    it("switched off: read the first free Problem, the honest line, no start button", () => {
       const card = resolvePractice(INDEX, { ...base, practiceOn: false });
       expect(card.note).toBe("Practice isn't open yet. You can still read Problems.");
