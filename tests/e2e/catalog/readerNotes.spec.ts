@@ -203,6 +203,10 @@ test.describe("the note has no WCAG A or AA violation", () => {
                   };
                   const found = [...(await scan("collapsed"))];
                   await openNote(page);
+                  await page.waitForFunction(() => {
+                     const body = document.querySelector("[data-disclosure-body]");
+                     return body instanceof HTMLElement && Number.parseFloat(getComputedStyle(body).opacity) >= 1;
+                  });
                   found.push(...(await scan("open")));
                   await write(page, "A note to scan.");
                   found.push(...(await scan("saved")));
