@@ -7,11 +7,14 @@
  * finds no session; a failed read keeps the current view.
  */
 
+import { practiceEnabled } from "@/lib/practice-flag";
+
 export const PRACTICED_STORAGE_KEY = "in-practiced";
 
 // A build without practice never paints the intro at all (the launch-layout decision: signed in with practice
 // off, as built, no intro — and an intro for a closed practice is no intro for anyone): the build-time switch
-// is inlined into the script exactly like the flag's own read.
+// is inlined into the script exactly like the flag's own read. The runtime switch below consults the one
+// practiceEnabled() the whole app shares — the same env var — so a test or a build never sees the two disagree.
 const PRACTICE_OFF = process.env.NEXT_PUBLIC_PRACTICE_ENABLED === "true" ? "false" : "true";
 
 /** The pre-paint read: only the html record, never a layout change after paint. */
@@ -36,6 +39,6 @@ export function unmarkPracticed(): void {
    } catch {
       // A preference only.
    }
-   if (PRACTICE_OFF === "true") document.documentElement.dataset.practiced = "";
+   if (!practiceEnabled()) document.documentElement.dataset.practiced = "";
    else delete document.documentElement.dataset.practiced;
 }
