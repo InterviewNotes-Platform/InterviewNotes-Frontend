@@ -249,6 +249,20 @@ function RequirementRows({ rows, stayOnDeployment, interactionView }: { rows: re
    );
 }
 
+/** The build-up view's requirement texts (RD-1 §4): the bold short title and the sentence of every
+    functional and non-functional requirement row, keyed by id — the step titles and bodies of the derivation. */
+function requirementTexts(sections: readonly CatalogSection[]): Map<string, { title: string | null; sentence: string }> {
+   const texts = new Map<string, { title: string | null; sentence: string }>();
+   for (const section of sections) {
+      if (section.body.format !== "markdown@1") continue;
+      if (section.type !== "functional_requirements" && section.type !== "non_functional_requirements") continue;
+      for (const row of parseRequirementRows(section.body.text) ?? []) {
+         if (!texts.has(row.id)) texts.set(row.id, { title: row.title || null, sentence: row.body });
+      }
+   }
+   return texts;
+}
+
 function SectionBody({ section, stayOnDeployment, headingOffset, interactionView = null }: { section: CatalogSection; stayOnDeployment: boolean; headingOffset: 2 | 3 | 4; interactionView?: ArchitectureInteractionView | null }) {
    const rows = section.body.format === "markdown@1" && (section.type === "functional_requirements" || section.type === "non_functional_requirements") ? parseRequirementRows(section.body.text) : null;
    if (rows) return <RequirementRows rows={rows} stayOnDeployment={stayOnDeployment} interactionView={interactionView} />;
@@ -341,7 +355,7 @@ function OpenGroup({ chapter, group, stayOnDeployment, released, spaced = true, 
                      // the owner-approved replacement of the lane-canvas card). The first Mermaid fence — the static
                      // fallback — is suppressed exactly here because the enhancement carries the same figure;
                      // without a valid payload nothing changes at all.
-                     <FlowDiagramServer view={interactionView!} />
+                     <FlowDiagramServer view={interactionView!} requirementTexts={requirementTexts(released)} />
                   ) : null}
                   </div>
                </div>

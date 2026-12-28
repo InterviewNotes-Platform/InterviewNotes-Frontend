@@ -1276,6 +1276,18 @@ main {
    }
 }
 
+/* The build-up lane's one motion (RD-1 §4): the parts added in this step arrive over 160 ms — the only
+   motion the lane carries, and nothing at all with reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+   [data-flow-box][data-flow-step-new] {
+      animation: flow-step-new-arrive 160ms ease-out;
+   }
+   @keyframes flow-step-new-arrive {
+      from { opacity: 0; }
+      to { opacity: 1; }
+   }
+}
+
 /* Full screen on a touch phone whose rotation was refused (design text 8088591667): the dialog's content
    box takes the window's height as its width and the width as its height, rotated a quarter turn clockwise
    around the centre — the drawing reads sideways while the phone stays upright. The rotation drops out in
@@ -1361,6 +1373,15 @@ html[data-depth="depth"] [data-depth-row="reference"] {
 
 /* Print shows every section and no row (RD-1 §3): the stylesheet's hiding, the attribute's content-visibility —
    which display alone does not undo — and the rows all yield. */
+/* The steps-as-text disclosure (RD-1 §5): closed by default only where scripting runs — without JavaScript
+   the media query does not apply and the text simply renders; the print block below re-opens it on paper.
+   The client button never moves content before first paint because the closed state is the stylesheet's own. */
+@media (scripting:enabled) {
+  [data-buildup-text]:not([data-buildup-open]) [data-buildup-text-body] {
+    display: none;
+  }
+}
+
 @media print {
    html[data-depth] [data-depth] {
       display: block !important;
@@ -1371,6 +1392,9 @@ html[data-depth="depth"] [data-depth-row="reference"] {
    }
    [data-depth-row] {
       display: none !important;
+   }
+   [data-buildup-text] [data-buildup-text-body] {
+      display: block !important;
    }
 }
 
@@ -1438,13 +1462,13 @@ html[data-practiced] [data-practice-intro] {
    the flag's own count below. Without the attribute the slot takes no height at all, so a signed-out reader
    never sees an empty band. */
 html[data-interview="1"] [data-progress-profile-slot] {
-  min-height: 1.5rem;
+  min-height: 1.75rem;
 }
 html[data-interview="2"] [data-progress-profile-slot] {
-  min-height: 3rem;
+  min-height: 3.5rem;
 }
 @media (min-width: 640px) {
   html[data-interview] [data-progress-profile-slot] {
-    min-height: 1.5rem;
+    min-height: 1.75rem;
   }
 }

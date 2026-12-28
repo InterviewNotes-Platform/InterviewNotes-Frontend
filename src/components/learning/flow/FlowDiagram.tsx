@@ -6,6 +6,7 @@ import { useInteraction } from "@/components/learning/interactionContext";
 import { usePhoneFullscreen } from "@/lib/phoneFullscreen";
 import { suppressTabBar } from "@/lib/tabBarSuppression";
 import type { FlowDiagramModel, FlowEdgeModel } from "@/lib/flow/model";
+import type { BuildupModel } from "@/lib/learning/buildup";
 import { chevronPath, cylinderPath, endDirection, orthogonalPath, pillPath, rectPath, splinePath, returnDirection } from "@/lib/flow/shapes";
 
 /**
@@ -112,6 +113,7 @@ export function FlowDiagram({
    initialView = "step",
    focusOnArrival = false,
    storageId,
+   buildup = null,
 }: {
    model: FlowDiagramModel;
    anchorId?: string;
@@ -119,6 +121,9 @@ export function FlowDiagram({
    focusOnArrival?: boolean;
    /** The interaction or owning-content identity the kept switch selection is per-Problem scoped to (§6c item 1). */
    storageId?: string;
+   /** The build-up derivation (RD-1 §4), present only when the scene carries a requirement_map: the second
+       option of the view switch. Without one the diagram is exactly today's. */
+   buildup?: BuildupModel | null;
 }) {
    const [view, setView] = useState<View>(() =>
       initialView === "core" && model.core ? { kind: "core" } : model.stepCount > 0 ? { kind: "step", index: 0 } : { kind: "all" },
@@ -137,6 +142,41 @@ export function FlowDiagram({
    // §6c: the extras switch. "how" is the default with the first normal-flow scenario; the selection is
    // kept per Problem in session storage — tab-local UI state, never sent to a server (contract §1.9).
    const [mode, setMode] = useState<"how" | "breaks" | "whatif">("how");
+   // RD-1 §4 (owner revision 2026-12-27): the build-up is one more view of this same diagram, never a separate
+   // widget. The choice is not stored; a revision-sheet arrival still opens the core view, so it starts in the
+   // request lane where the core view lives. Without a requirement_map there is no switch at all.
+   const [lane, setLane] = useState<"buildup" | "request">(buildup && initialView !== "core" ? "buildup" : "request");
+   const inBuildup = buildup !== null && lane === "buildup";
+   // The extras belong to the request lane alone (RD-1 §4): inside the build-up lane the mode reads as the
+   // default whatever it was — or a what-if chosen before the switch would still hide the transport, answer
+   // the header and replace the phone list behind the learner's back (Devin Review).
+   const effectiveMode = inBuildup ? "how" : mode;
+   // The prediction box (RD-1 §4 [PREDICTION]): the learner's words live only in component state — no storage,
+   // no request, nothing scored. Only the switch is kept, in localStorage in-predict, default on.
+   const [predictOn, setPredictOn] = useState(true);
+   const [predictions, setPredictions] = useState<Record<number, string>>({});
+   const [predictSkips, setPredictSkips] = useState<Record<number, true>>({});
+   const [predictDraft, setPredictDraft] = useState("");
+   const predictAdopted = useRef(false);
+   useEffect(() => {
+      if (predictAdopted.current) return;
+      predictAdopted.current = true;
+      try {
+         const kept = window.localStorage.getItem("in-predict");
+         if (kept === "off") setPredictOn(false); // eslint-disable-line react-hooks/set-state-in-effect -- one-shot adoption of the stored switch after hydration
+      } catch {
+         // Storage can be refused; the default stays on.
+      }
+   }, []);
+   const togglePredict = () => {
+      const next = !predictOn;
+      setPredictOn(next);
+      try {
+         window.localStorage.setItem("in-predict", next ? "on" : "off");
+      } catch {
+         // Storage can be refused; the switch then lives for the page only.
+      }
+   };
    const [scenarioId, setScenarioId] = useState<string | null>(null);
    const [questionIndex, setQuestionIndex] = useState(0);
    const svgId = useId();
@@ -179,8 +219,8 @@ export function FlowDiagram({
    const scenarioPool = mode === "breaks" ? model.breaks : model.howItWorks;
    const activeScenario = (scenarioId ? scenarioPool.find((candidate) => candidate.scenarioId === scenarioId) : undefined) ?? scenarioPool[0];
    const activeSteps = activeScenario?.steps ?? model.steps;
-   const stepCount = activeSteps.length;
-   const question = mode === "whatif" ? (model.whatIf?.questions[Math.min(questionIndex, (model.whatIf?.questions.length ?? 1) - 1)] ?? null) : null;
+   const stepCount = inBuildup ? buildup!.steps.length : activeSteps.length;
+   const question = effectiveMode === "whatif" ? (model.whatIf?.questions[Math.min(questionIndex, (model.whatIf?.questions.length ?? 1) - 1)] ?? null) : null;
 
    const goStep = useCallback(
       (index: number) => {
@@ -320,11 +360,14 @@ export function FlowDiagram({
    // The step the learner was last on: leaving the walkthrough for a part, a decision or the whole
    // design and closing that view returns here, never to step 1 (§6b item 4).
    const interaction = useInteraction();
-   const lastStepIndex = useRef(0);
-   useEffect(() => {
-      if (view.kind === "step") lastStepIndex.current = view.index;
-   }, [view]);
-   const backToStep = () => ({ kind: "step", index: lastStepIndex.current }) as View;
+   // State, never a ref: the build-up lane's kept-step reads it during render, and refs are forbidden there
+   // (the lint pass of the first design-review head). Event callbacks close over the same value.
+   // The render-pass adjustment, the one pattern both lint rules allow: no ref read in render, no setState
+   // in an effect. When the view is a step the index is remembered here, so a later part/decision/core view
+   // still knows which step it belongs to.
+   const [lastStepIndex, setLastStepIndex] = useState(0);
+   if (view.kind === "step" && view.index !== lastStepIndex) setLastStepIndex(view.index);
+   const backToStep = () => ({ kind: "step", index: lastStepIndex }) as View;
 
    const selectPart = useCallback(
       (nodeId: string) => {
@@ -337,7 +380,7 @@ export function FlowDiagram({
          setView(next);
          if (next.kind === "part") interaction?.pointAt({ ids: [nodeId], label: model.parts[nodeId]?.name ?? nodeId });
       },
-      [interaction, model, view],
+      [interaction, model, view, lastStepIndex],
    );
 
    const selectDecision = useCallback((decisionId: string) => {
@@ -348,16 +391,31 @@ export function FlowDiagram({
          const decision = model.decisions.find((candidate) => candidate.decisionId === decisionId);
          if (decision) interaction?.pointAt({ ids: decision.litNodes, label: decision.title });
       }
-   }, [interaction, model, view]);
+   }, [interaction, model, view, lastStepIndex]);
 
+   // lastStepIndex is state now, so this callback can never close over the first render's copy the way the
+   // ref allowed: the dependency is honest or the closing "Show all parts" always returns to step 1.
    const toggleAll = useCallback(() => {
       setPlaying(false);
       setView((current) => (current.kind === "all" ? backToStep() : { kind: "all" }));
-   }, []);
+   }, [lastStepIndex]);
 
-   // Arrow keys change step while focus is anywhere inside the diagram block.
+   // Arrow keys change step while focus is anywhere inside the diagram block — but never inside the
+   // prediction textarea, whose own editing keys win (RD-1 §4 [KEYS]). Home is step 1, End shows all parts.
    const onKeyDown = useCallback(
       (event: React.KeyboardEvent) => {
+         if ((event.target as HTMLElement | null)?.closest?.("textarea, input, select")) return;
+         if (event.key === "Home") {
+            event.preventDefault();
+            goStep(0);
+            return;
+         }
+         if (event.key === "End") {
+            event.preventDefault();
+            setPlaying(false);
+            setView({ kind: "all" });
+            return;
+         }
          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
          const index = view.kind === "step" ? view.index : 0;
          event.preventDefault();
@@ -372,19 +430,41 @@ export function FlowDiagram({
       [view, goStep],
    );
 
+   // The build-up lane (RD-1 §4): the derivation drives the same transport, but the boxes carry the assembly
+   // states — parts still to come keep their space dashed and unreadable — and the header is the requirement's.
+   // The one exception is the reader's own choice (the design ruling on the requirement highlight): a
+   // requirement chosen in the prose shows its still-to-come parts as real boxes — labelled, lit, without the
+   // 'new' pill, reachable by keyboard — with the lines between whatever is then on screen, while every other
+   // later part stays dashed. The step, its header and the counts never change, and clearing the highlight
+   // puts the revealed parts back to dashed.
+   // Selecting a part, a decision or the core in this lane is never a leave-the-step view: the assembly keeps
+   // exactly the step the reader was on — its visible parts, lines and placeholders — and the selection is a
+   // highlight inside it (integrator review of b59c826). Only "all parts" steps out of the walk.
+   const buildupIndex = view.kind === "step" ? view.index : lastStepIndex;
+   const buildupStep = inBuildup && view.kind !== "all" ? (buildup!.steps[buildupIndex] ?? null) : null;
+   const buildupNew = new Set(buildupStep?.newNodeIds ?? []);
+   const buildupVisible = new Set(buildupStep?.visibleNodeIds ?? (view.kind === "all" ? buildup?.steps[buildup.steps.length - 1]?.visibleNodeIds ?? [] : []));
+   const buildupHeader = buildupStep && view.kind === "step"
+      ? {
+           kicker: `Build the design, Step ${buildupIndex + 1} of ${buildup!.steps.length}, ${buildupStep.visibleNodeIds.length} of ${buildup!.nodeCount} parts`,
+           title: buildupStep.title,
+           body: `${buildupStep.sentence}${buildupStep.alsoCovers.length > 0 ? ` Also covers ${buildupStep.alsoCovers.join(", ")}.` : ""}`,
+        }
+      : null;
+
    const baseHeader = headerFor(view, model, activeSteps, stepCount);
    const baseLitState = litStateFor(view, model, activeSteps);
    // The what-if view (§6c item 3): the parameter label is the small label (a trailing "posture" already
    // removed server-side), the question is the title, the sub-line names the lighting only when the
    // badges are non-empty, and the diagram lights exactly the badge nodes with no active edges.
    const header =
-      mode === "whatif" && question && view.kind === "step"
+      buildupHeader ?? (effectiveMode === "whatif" && question && view.kind === "step"
          ? {
               kicker: question.parameterLabel,
               title: question.question,
               body: question.badgeNodeIds.length > 0 ? "The parts it touches are lit in the diagram." : "",
            }
-         : baseHeader;
+           : baseHeader);
    // Requirement highlighting (the requirement rows in the prose survive the card replacement): while a
    // requirement is highlighted its components take over the lit set and everything else fades, exactly the
    // overlay the lane canvas carried. Tab-local state only; null interaction context means no overlay.
@@ -392,22 +472,44 @@ export function FlowDiagram({
    const requirementRow = activeRequirement ? interaction?.view.requirement_map?.find((row) => row.requirement_id === activeRequirement) : undefined;
    // A requirement the reader selects in the prose wins in every mode, What if included — it is the
    // learner's own explicit act, never overridden by a view (integrator, 8084557640).
-   const whatifQuestion = mode === "whatif" && question && view.kind === "step";
+   const whatifQuestion = effectiveMode === "whatif" && question && view.kind === "step";
+   // What is on screen in the build-up lane: the step's assembly, plus — while a requirement highlight is
+   // active — every part that requirement names, built or not (the ruling). Everything visibility-related
+   // reads this set, never the bare step's, so the reveal and its lines and placeholders stay consistent.
+   // A selection reveals exactly like the requirement highlight (the design re-check of f1379ce): the
+   // selected part and the neighbours its view outlines, or the decision's parts, draw as real boxes with
+   // their lines even when the walk has not built them yet. Every other later part stays dashed.
+   const selectionReveal =
+      inBuildup && view.kind === "part"
+         ? new Set([view.nodeId, ...(model.parts[view.nodeId]?.neighbours ?? [])])
+         : inBuildup && view.kind === "decision"
+           ? new Set(model.decisions.find((candidate) => candidate.decisionId === view.decisionId)?.litNodes ?? [])
+           : null;
+   const revealedParts = requirementRow && inBuildup ? new Set(requirementRow.component_ids) : null;
+   const onScreen =
+      revealedParts || selectionReveal
+         ? new Set([...buildupVisible, ...(revealedParts ?? []), ...(selectionReveal ?? [])])
+         : buildupVisible;
+
    const litState: LitState = requirementRow
       ? // While the What-if question is shown the walkthrough's step is invisible, so its lines are never drawn active
         // even for a requirement the reader selected (integrator, 8085333603); elsewhere the requirement inherits them.
         { lit: new Set(requirementRow.component_ids), near: new Set(), activeEdges: whatifQuestion ? new Set<string>() : baseLitState.activeEdges }
-      : whatifQuestion
-        ? { lit: new Set(question.badgeNodeIds), near: new Set(), activeEdges: new Set<string>() }
-        : baseLitState;
+      : inBuildup
+        ? view.kind === "step"
+          ? { lit: buildupNew, near: new Set(), activeEdges: new Set<string>() }
+          : baseLitState
+        : whatifQuestion
+          ? { lit: new Set(question.badgeNodeIds), near: new Set(), activeEdges: new Set<string>() }
+          : baseLitState;
    const isCore = view.kind === "core";
    const showChips = view.kind === "step" || view.kind === "part";
-   const chips = view.kind === "part" ? (model.parts[view.nodeId]?.chips ?? []) : view.kind === "step" && mode !== "whatif" ? (activeSteps[view.index]?.chips ?? []) : [];
+   const chips = inBuildup ? [] : view.kind === "part" ? (model.parts[view.nodeId]?.chips ?? []) : view.kind === "step" && effectiveMode !== "whatif" ? (activeSteps[view.index]?.chips ?? []) : [];
    const step = view.kind === "step" ? activeSteps[view.index] : null;
    const currentIndex = view.kind === "step" ? view.index : 0;
    // Drill tags (§6c item 2): the current step's non-normal node states, shown only in the step view of
    // a drill or recovery walkthrough.
-   const stateTags = view.kind === "step" && mode !== "whatif" ? (step?.stateTags ?? []) : [];
+   const stateTags = !inBuildup && view.kind === "step" && effectiveMode !== "whatif" ? (step?.stateTags ?? []) : [];
    const tagByNode = new Map(stateTags.map((tag) => [tag.nodeId, tag]));
 
    // Item 7: scale = clamp(0.8, (frame width − 22) / (layout width + 24), 1), written as pure CSS —
@@ -445,9 +547,16 @@ export function FlowDiagram({
                const active = litState.activeEdges.has(edge.edgeId);
                // Edges outside the main path are drawn only while active.
                if (!edge.onMainPath && !active) return null;
+               // The build-up lane draws a line once both its ends stand in the design (RD-1 §4): a dashed
+               // placeholder never carries a line. The new connections of the step are the text list's own.
+               if (inBuildup && view.kind !== "all" && (!onScreen.has(edge.source) || !onScreen.has(edge.target))) return null;
                const d = edgePathD(edge);
-               const arrowed = active || view.kind === "all";
-               const stroke = active ? "var(--track-mark, var(--muted-foreground))" : view.kind === "all" ? "var(--flow-line)" : "var(--flow-line-inactive)";
+               // A line the build-up lane draws is a built line and carries the all-parts look — arrowheads
+               // and the full stroke — because direction must read while the design is being assembled
+               // (design review of b59c826). The faint, headless look stays the walkthrough's own.
+               const builtLine = inBuildup && view.kind !== "all";
+               const arrowed = active || view.kind === "all" || builtLine;
+               const stroke = active ? "var(--track-mark, var(--muted-foreground))" : view.kind === "all" || builtLine ? "var(--flow-line)" : "var(--flow-line-inactive)";
                return (
                   <g key={edge.edgeId} aria-hidden="true">
                      <path
@@ -484,15 +593,28 @@ export function FlowDiagram({
                        ? pillPath(box.x, box.y, box.width, box.height)
                        : rectPath(box.x, box.y, box.width, box.height);
                const pressed = view.kind === "part" && view.nodeId === box.nodeId;
+               // RD-1 §4 box states in the build-up lane: parts still to come keep their space with a dashed
+               // outline and no text, aria-hidden and unreachable; parts added in this step carry the small
+               // 'new' pill and read it aloud; earlier parts are the normal look. The all view shows every part.
+               const later = inBuildup && view.kind !== "all" && !onScreen.has(box.nodeId);
+               const isNew = inBuildup && buildupNew.has(box.nodeId);
+               if (later) {
+                  return (
+                     <g key={box.nodeId} aria-hidden="true" data-flow-box-placeholder="">
+                        <path d={shapePath} style={{ fill: "none", stroke: "var(--flow-line-inactive)", strokeDasharray: "5 4" }} strokeWidth={1.25} />
+                     </g>
+                  );
+               }
                return (
                   <g
-                     key={box.nodeId}
+                     key={isNew && view.kind === "step" ? `stepnew-${view.index}-${box.nodeId}` : box.nodeId}
                      role="button"
                      tabIndex={0}
                      aria-pressed={pressed}
-                     aria-label={tagByNode.has(box.nodeId) ? `${box.label}, ${tagByNode.get(box.nodeId)!.text}` : box.label}
+                     aria-label={`${box.label}${tagByNode.has(box.nodeId) ? `, ${tagByNode.get(box.nodeId)!.text}` : ""}${isNew ? ", new" : ""}`}
                      data-flow-box=""
                      data-flow-node={box.nodeId}
+                     {...(isNew ? { "data-flow-step-new": "" } : {})}
                      {...(on ? { "data-lit": "" } : {})}
                      onClick={() => selectPart(box.nodeId)}
                      onKeyDown={(event) => {
@@ -527,6 +649,22 @@ export function FlowDiagram({
                         // with the ring colour so focus differs from "lit" (integrator review of 0d06b24).
                         strokeWidth={tagByNode.get(box.nodeId)?.state === "unavailable" ? 2 : on ? 2 : near ? 1.5 : 1.25}
                      />
+                     {isNew ? (
+                        <g aria-hidden="true" data-flow-new-pill="">
+                           {(() => {
+                              const pillWidth = 44;
+                              const cx = box.x + box.width / 2;
+                              return (
+                                 <>
+                                    <rect x={cx - pillWidth / 2} y={box.y - 10} width={pillWidth} height={20} rx={10} style={{ fill: "var(--track-mark, var(--muted-foreground))", stroke: "var(--track-mark, var(--muted-foreground))", strokeWidth: 1 }} />
+                                    <text x={cx} y={box.y + 4} textAnchor="middle" style={{ fontSize: 11.5, fontWeight: 700, fill: "var(--surface)", fontFamily: "inherit" }}>
+                                       new
+                                    </text>
+                                 </>
+                              );
+                           })()}
+                        </g>
+                     ) : null}
                      {tagByNode.has(box.nodeId) ? (
                         <g aria-hidden="true">
                            {(() => {
@@ -631,9 +769,19 @@ export function FlowDiagram({
          return { sentence: `The ${count} ${count === 1 ? "part" : "parts"} this decision touches`, ids: [...litState.lit] };
       }
       if (isCore) return { sentence: `${litState.lit.size} of ${model.nodeCount} parts on your revision sheet`, ids: [...litState.lit] };
-      if (mode === "whatif" && question && view.kind === "step") {
+      if (effectiveMode === "whatif" && question && view.kind === "step") {
          const count = litState.lit.size;
          return { sentence: count > 0 ? `The ${count} ${count === 1 ? "part" : "parts"} this question touches` : "No part in particular — the question moves the whole design", ids: [...litState.lit] };
+      }
+      if (inBuildup && revealedParts) {
+         const count = revealedParts.size;
+         return { sentence: count === 1 ? "The 1 part this requirement names" : `The ${count} parts this requirement names`, ids: [...revealedParts] };
+      }
+      // The all case returned above, so every build-up view reaching here is a kept-step view.
+      if (inBuildup && buildupStep) {
+         // RD-1 §4 phone below 640 px: '{v} of {N} parts so far, {a} new' and the ordered list of the parts
+         // shown so far, the ones added in this step marked 'new' in the list itself.
+         return { sentence: `${buildupVisible.size} of ${model.nodeCount} parts so far, ${buildupNew.size} new`, ids: [...buildupVisible] };
       }
       return { sentence: `${litState.lit.size} of ${model.nodeCount} parts in this step`, ids: [...litState.lit] };
    })();
@@ -841,6 +989,7 @@ export function FlowDiagram({
             {narrowEntries.ids.map((nodeId) => (
                <li key={nodeId} className="text-body-sm font-medium" style={{ color: "var(--track-ink, var(--foreground))" }}>
                   {model.parts[nodeId]?.name ?? nodeId}
+                  {inBuildup && buildupNew.has(nodeId) ? <span className="text-muted-foreground"> — new</span> : null}
                   {tagByNode.has(nodeId) ? <span style={{ color: tagColorFor(tagByNode.get(nodeId)!.state) }}> — {tagByNode.get(nodeId)!.text}</span> : null}
                </li>
             ))}
@@ -857,10 +1006,45 @@ export function FlowDiagram({
          onKeyDown={onKeyDown}
          style={{ outline: "none" }}
       >
+         {/* The view switch (RD-1 §4): 'Build it up' and 'Follow a request', only when the scene carries a
+             requirement_map — without one today's diagram is unchanged. Not stored; the layout never moves. */}
+         {buildup ? (
+            <div className="mx-auto mb-3 max-w-reading" data-flow-lanes="">
+               <div role="group" aria-label="Follow the design" className="inline-flex max-w-full overflow-x-auto overflow-y-hidden rounded-md border border-border">
+                  <button
+                     type="button"
+                     aria-pressed={lane === "buildup"}
+                     onClick={() => {
+                        setPlaying(false);
+                        setLane("buildup");
+                        setView({ kind: "step", index: 0 });
+                     }}
+                     className={`h-11 px-4 text-body-sm font-medium ${lane === "buildup" ? "bg-accent shadow-sm" : "hover:bg-muted"}`}
+                  >
+                     Build it up
+                  </button>
+                  <button
+                     type="button"
+                     aria-pressed={lane === "request"}
+                     onClick={() => {
+                        setPlaying(false);
+                        setLane("request");
+                        setView({ kind: "step", index: 0 });
+                     }}
+                     className={`h-11 px-4 text-body-sm font-medium ${lane === "request" ? "bg-accent shadow-sm" : "hover:bg-muted"}`}
+                  >
+                     Follow a request
+                  </button>
+               </div>
+            </div>
+         ) : null}
+
          {/* The extras switch (§6c item 1): one connected segmented control above the step header, in the
              fixed order, each choice present only when something is behind it. With one or zero choices
-             there is nothing to switch and the control does not render. */}
+             there is nothing to switch and the control does not render. The extras belong to the request
+             lane's walkthroughs — the build-up lane hides them. */}
          {(() => {
+            if (inBuildup) return null;
             const choices: { key: "how" | "breaks" | "whatif"; label: string }[] = [];
             if (model.howItWorks.length > 0) choices.push({ key: "how", label: "How it works" });
             if (model.breaks.length > 0) choices.push({ key: "breaks", label: "When something breaks" });
@@ -926,14 +1110,23 @@ export function FlowDiagram({
             );
          })()}
 
-         {/* Header: kicker, title and body in a polite live region (item 4). */}
+         {/* Header: kicker, title and body in a polite live region (item 4). The build-up lane adds the
+             announcement's exact phrasing — 'Step 3 of 9, FR-3 Tenant fairness, 2 parts added' (RD-1 §4). */}
          <div aria-live="polite" className="mx-auto max-w-reading">
+            {buildupStep && view.kind === "step" ? (
+               <p className="sr-only">{`Step ${view.index + 1} of ${buildup!.steps.length}, ${buildupStep.requirementId ? `${buildupStep.requirementId} ` : ""}${buildupStep.title}, ${buildupStep.newNodeIds.length} ${buildupStep.newNodeIds.length === 1 ? "part" : "parts"} added`}</p>
+            ) : null}
             <p className="text-label text-muted-foreground">{header.kicker}</p>
             <h4 className="mt-1 text-heading font-semibold text-pretty">{header.title}</h4>
             {mode === "whatif" && question && view.kind === "step" && question.description ? (
                <p className="mt-1 text-supporting text-muted-foreground" data-flow-whatif-description="">{question.description}</p>
             ) : null}
             <p className="mt-2 text-body text-muted-foreground">{header.body}</p>
+            {view.kind === "step" && buildupStep?.traceNote ? (
+               <p className="mt-2 text-body-sm text-muted-foreground">
+                  <span className="font-semibold text-foreground">From the author&rsquo;s trace note:</span> {buildupStep.traceNote}
+               </p>
+            ) : null}
          </div>
 
          {/* The what-if answer (§6c item 3), directly under the header with no reserved gap: the increases
@@ -986,6 +1179,73 @@ export function FlowDiagram({
             </div>
          ) : null}
 
+         {/* The prediction box (RD-1 §4 [PREDICTION]): between header and diagram at reading width. Asking
+             about the step after the one on screen; 'Show step k' reveals it with the words kept above that
+             step's new connections, 'Skip' moves on without them. Nothing is scored, nothing leaves the page. */}
+         {(() => {
+            if (!inBuildup || view.kind !== "step") return null;
+            const nextIndex = view.index + 1;
+            const next = buildup!.steps[nextIndex];
+            return (
+               <>
+                  {next && predictOn && !predictions[nextIndex] && !predictSkips[nextIndex] ? (
+                     <div className="mx-auto mt-4 max-w-reading rounded-md border border-border p-4" data-flow-predict="">
+                        <p className="m-0 text-body-sm">
+                           <span className="font-semibold">
+                              Next: {next.requirementId ? `${next.requirementId}, ` : ""}
+                              {next.title}.
+                           </span>{" "}
+                           {next.sentence.split(/(?<=[.!?])\s/)[0] ?? ""} What would you add to the picture?
+                        </p>
+                        <textarea
+                           rows={3}
+                           value={predictDraft}
+                           onChange={(event) => setPredictDraft(event.target.value)}
+                           aria-label="What would you add to the picture"
+                           className="mt-2 w-full rounded-md border border-border bg-transparent px-3 py-2 text-body-sm"
+                        />
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                           <button
+                              type="button"
+                              onClick={() => {
+                                 if (predictDraft.trim()) setPredictions((current) => ({ ...current, [nextIndex]: predictDraft.trim() }));
+                                 else setPredictSkips((current) => ({ ...current, [nextIndex]: true }));
+                                 setPredictDraft("");
+                                 goStep(nextIndex);
+                              }}
+                              className="min-h-11 rounded-md border border-border bg-accent px-4 text-body-sm font-medium"
+                           >
+                              Show step {nextIndex + 1}
+                           </button>
+                           <button
+                              type="button"
+                              onClick={() => {
+                                 setPredictSkips((current) => ({ ...current, [nextIndex]: true }));
+                                 setPredictDraft("");
+                                 goStep(nextIndex);
+                              }}
+                              className="min-h-11 rounded-md px-4 text-body-sm font-medium hover:bg-muted"
+                           >
+                              Skip
+                           </button>
+                        </div>
+                     </div>
+                  ) : null}
+                  <div className="mx-auto mt-4 flex max-w-reading items-center gap-2">
+                     <button type="button" role="switch" aria-checked={predictOn} onClick={togglePredict} className="flex min-h-11 items-center gap-2 text-body-sm text-muted-foreground">
+                        {/* The state is visible, never colour alone: the thumb's place carries it, exactly as
+                            a native switch does, and the track only follows (design review of b59c826). The
+                            thumb moves with a transform only, and only where motion is allowed. */}
+                        <span aria-hidden="true" className={`inline-flex h-5 w-9 shrink-0 items-center rounded-full border px-0.5 transition-colors ${predictOn ? "border-primary bg-primary" : "border-border bg-muted"}`}>
+                           <span className={`h-3.5 w-3.5 rounded-full bg-white shadow transition-transform motion-reduce:transition-none ${predictOn ? "translate-x-4" : "translate-x-0"}`} />
+                        </span>
+                        Ask me to predict before each step
+                     </button>
+                  </div>
+               </>
+            );
+         })()}
+
          {/* When the minimum scale still does not fit, the frame scrolls sideways inside itself — the
              page never does — and the right-edge fade shows while more of the drawing sits to the right
              (design answer (a); the same cue as the practice rail, state not animation). */}
@@ -1001,12 +1261,12 @@ export function FlowDiagram({
 
          {/* Controls (item 5): every control at least 44 px. */}
          <div className="mt-4 flex flex-wrap items-center justify-center gap-2" role="group" aria-label="Walkthrough controls">
-            {stepCount > 0 && mode !== "whatif" ? (
+            {stepCount > 0 && effectiveMode !== "whatif" ? (
             <>
             <div className="flex items-center gap-1" role="group" aria-label="Steps">
-               {activeSteps.map((stepEntry, index) => (
+               {(inBuildup ? buildup!.steps : activeSteps).map((stepEntry, index) => (
                   <button
-                     key={stepEntry.stepId}
+                     key={inBuildup ? `buildup-${index}` : (stepEntry as { stepId: string }).stepId}
                      type="button"
                      aria-label={`Step ${index + 1}: ${stepEntry.title}`}
                      aria-current={view.kind === "step" && view.index === index ? "step" : undefined}
@@ -1113,8 +1373,30 @@ export function FlowDiagram({
             <span>Select any part to see what it does.</span>
          </div>
 
-         {/* What moves in this step (item 8): closed by default, one row per distinct source → target pair. */}
-         {mode !== "whatif" && step && step.whatMoves.length > 0 ? (
+         {/* What moves in this step (item 8): closed by default, one row per distinct pair. In the build-up
+             lane the rows are the derivation's new connections, written 'A to B' with the node labels (RD-1 §4). */}
+         {inBuildup && view.kind === "step" && predictions[view.index] ? (
+            <figure className="mx-auto mt-4 max-w-reading border-l-2 pl-3" style={{ borderColor: "var(--track-mark, var(--border))" }} data-flow-prediction-yours="">
+               <figcaption className="text-label text-muted-foreground">Your prediction</figcaption>
+               <p className="mt-1 whitespace-pre-wrap text-body-sm">{predictions[view.index]}</p>
+            </figure>
+         ) : null}
+         {inBuildup && buildupStep && buildupStep.connections.length > 0 ? (
+            <details className="mt-4" data-flow-what-moves="">
+               <summary className="min-h-11 cursor-pointer text-body-sm font-medium">What moves in this step ({buildupStep.connections.length})</summary>
+               <ul className="mt-2 space-y-2">
+                  {buildupStep.connections.map((connection, index) => (
+                     <li key={index} className="pl-3" style={{ borderLeft: "3px solid var(--track-mark, var(--muted-foreground))" }}>
+                        <span className="text-body-sm font-semibold">
+                           {connection.from} to {connection.to}
+                        </span>
+                        {connection.label ? <span className="block text-body-sm text-muted-foreground">{connection.label}</span> : null}
+                     </li>
+                  ))}
+               </ul>
+            </details>
+         ) : null}
+         {!inBuildup && mode !== "whatif" && step && step.whatMoves.length > 0 ? (
             <details className="mt-4" data-flow-what-moves="">
                <summary className="min-h-11 cursor-pointer text-body-sm font-medium">What moves in this step ({step.whatMoves.length})</summary>
                <ul className="mt-2 space-y-2">

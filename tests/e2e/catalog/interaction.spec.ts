@@ -17,6 +17,23 @@ const INTERACTION = item("problem.catalog-e2e-interaction");
 const PLAIN = item("problem.p4-sd-complete");
 const route = canonical(INTERACTION.id);
 
+// RD-1 §4: where the scene carries a requirement_map the diagram opens on the Build-it-up lane, and this spec
+// exercises the request walkthrough — the lane switch is part of every pin's premise now, exactly as the spec's
+// own 'Follow a request' choice orders it. Items without a map render no switch and the guard simply passes.
+async function gotoCore(page: import("@playwright/test").Page, target: string) {
+   await page.goto(target);
+   const follow = page.locator("[data-flow-lanes]").first().getByRole("button", { name: "Follow a request" });
+   try {
+      await follow.waitFor({ state: "visible", timeout: 10_000 });
+      await follow.press("Enter");
+      // The lane switch re-renders the diagram asynchronously: a pin that reaches inside before the commit
+      // loses its focus target to the redraw. Pressed-state is the settled lane, so the premise is honest.
+      await expect(follow).toHaveAttribute("aria-pressed", "true", { timeout: 10_000 });
+   } catch {
+      // No lanes on this item: the core view is the only view, exactly what the pin means.
+   }
+}
+
 // RD-1: this spec exercises the content itself, written before the depth control existed — Reference keeps every
 // part visible, exactly the world those pins were written for. The control's own spec covers what hides when.
 test.beforeEach(async ({ page }) => {
@@ -37,7 +54,7 @@ test.describe("flow diagram in the reader", () => {
    });
 
    test("the flow diagram replaces the first Mermaid figure in High-level design and carries the labelled parts", async ({ page }) => {
-      await page.goto(route);
+      await gotoCore(page, route);
       const card = page.locator("#architecture-card");
       await expect(card).toBeVisible();
       // The parts are real buttons inside the diagram, labelled in text.
@@ -51,14 +68,14 @@ test.describe("flow diagram in the reader", () => {
    });
 
    test("the diagram starts on step 1 with its kicker, title and explanation in a polite live region", async ({ page }) => {
-      await page.goto(route);
+      await gotoCore(page, route);
       await expect(page.getByText("Step 1 of 2", { exact: true })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Synthetic request admitted" })).toBeVisible();
       await expect(page.getByText("The synthetic alpha client sends a request the beta admission accepts.")).toBeVisible();
    });
 
    test("requirement rows carry highlight targets that toggle and keep their pressed state honest", async ({ page }) => {
-      await page.goto(route);
+      await gotoCore(page, route);
       // Scoped to the FR-1 row: the control's name changes with its state, so a name-based locator would re-resolve to another row's control.
       const fr1Row = page.locator("li", { has: page.locator("span", { hasText: "FR-1" }) }).first();
       const fr1 = fr1Row.getByRole("button");
@@ -71,7 +88,7 @@ test.describe("flow diagram in the reader", () => {
    });
 
    test("section snapshots open the chapters they map to, name the highlighted components and link the walkthrough", async ({ page }) => {
-      await page.goto(route);
+      await gotoCore(page, route);
       await expect(page.getByText("Beta admission is central to the synthetic requirements.")).toBeVisible();
       await expect(page.getByText("Highlighted: Beta admission.").first()).toBeVisible();
       await expect(page.getByText("Gamma store carries the synthetic depth section.")).toBeVisible();
@@ -89,7 +106,7 @@ test.describe("flow diagram in the reader", () => {
    });
 
    test("keyboard: the highlight target is focusable and toggles from the keyboard", async ({ page }) => {
-      await page.goto(route);
+      await gotoCore(page, route);
       const target = page.locator("li", { has: page.locator("span", { hasText: "FR-1" }) }).first().getByRole("button");
       await target.focus();
       await expect(target).toBeFocused();
@@ -103,7 +120,7 @@ test.describe("flow diagram in the reader", () => {
 
    test("the full-screen dialog equals the window and the page behind is inert", async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(route);
+      await gotoCore(page, route);
       await page.getByRole("button", { name: "Full screen" }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
@@ -131,7 +148,7 @@ test.describe("flow diagram in the reader", () => {
 
    test("Next starts at step 1 from the all, part and decision views; closing returns to the step the learner was on", async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(route);
+      await gotoCore(page, route);
       // Go to step 2, open a part, close it — step 2 returns.
       await page.getByRole("button", { name: "Next" }).click();
       await expect(page.getByText("Step 2 of 2", { exact: true })).toBeVisible();
@@ -158,7 +175,7 @@ for (const scaleRoute of [route, "/problems/catalog-e2e-flowscale"] as const) {
 for (const width of [1440, 1280, 1024, 390] as const) {
    test(`the diagram block respects the sidebar and the practice card at ${width} (${scaleRoute.includes("flowscale") ? "20-part scene without main_path" : "small scene"})`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
-      await page.goto(scaleRoute);
+      await gotoCore(page, scaleRoute);
       const frame = page.locator("[data-flow-frame]");
       await frame.scrollIntoViewIfNeeded();
       // Never any sideways page scroll, with the sidebar closed (the default fold).
@@ -205,7 +222,7 @@ test("the frame scrolls itself — never the page — so a step's lit parts beco
    // At 1024: since the broad escape the frame legitimately takes the whole area, and at 1440 that is
    // wide enough that nothing overflows — the scroll invariant is pinned where overflow still exists.
    await page.setViewportSize({ width: 1024, height: 900 });
-   await page.goto("/problems/catalog-e2e-flowscale");
+   await gotoCore(page, "/problems/catalog-e2e-flowscale");
    const frame = page.locator("[data-flow-frame]");
    await frame.scrollIntoViewIfNeeded();
    // In the all-parts view nothing is lit; open a part that sits beyond the frame's right edge. Its view
@@ -242,7 +259,7 @@ test.describe("full screen on a touch phone", () => {
       await page.addInitScript(() => {
          Object.defineProperty(screen.orientation, "lock", { value: () => Promise.reject(new DOMException("lock not allowed", "NotAllowedError")) });
       });
-      await page.goto(route);
+      await gotoCore(page, route);
       await page.getByRole("button", { name: "Full screen" }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
@@ -295,7 +312,7 @@ test.describe("full screen on a touch phone", () => {
 
    test("on a touch phone held sideways there is no rotation", async ({ page }) => {
       await page.setViewportSize({ width: 844, height: 390 });
-      await page.goto(route);
+      await gotoCore(page, route);
       await page.getByRole("button", { name: "Full screen" }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
@@ -327,7 +344,7 @@ test.describe("full screen on a touch phone", () => {
             value: (o: string) => { w.__lockCalls = (w.__lockCalls as number) + 1; return realLock(o); },
          });
       });
-      await page.goto(route);
+      await gotoCore(page, route);
       await page.getByRole("button", { name: "Full screen" }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
@@ -355,7 +372,7 @@ test.describe("full screen on a touch phone", () => {
             return new Promise((resolve) => { (window as never as Record<string, unknown>).__fsResolve = resolve; });
          };
       });
-      await page.goto(route);
+      await gotoCore(page, route);
       await page.getByRole("button", { name: "Full screen" }).click();
       await expect(page.getByRole("dialog")).toBeVisible();
       // Client navigation unmounts the island with the dialog open and the permission in flight.
@@ -374,7 +391,7 @@ test.describe("full screen on a touch phone", () => {
       await page.setViewportSize({ width: 390, height: 844 });
       // A preceding page, so the no-extra-entry half has somewhere to go back to.
       await page.goto("/practice");
-      await page.goto(route);
+      await gotoCore(page, route);
       await page.getByRole("button", { name: "Full screen" }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
@@ -392,7 +409,7 @@ test.describe("full screen on a touch phone", () => {
 
    test("client navigation with the dialog open ends full screen and the lock cleanly", async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.goto(route);
+      await gotoCore(page, route);
       await page.getByRole("button", { name: "Full screen" }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
@@ -420,7 +437,7 @@ test.describe("full screen on a touch phone", () => {
 
    test("leaving browser full screen with the system gesture ends the rotation cleanly", async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.goto(route);
+      await gotoCore(page, route);
       await page.getByRole("button", { name: "Full screen" }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
@@ -445,7 +462,7 @@ test.describe("full screen on a touch phone", () => {
       await page.addInitScript(() => {
          Object.defineProperty(screen.orientation, "lock", { value: () => Promise.reject(new DOMException("lock not allowed", "NotAllowedError")) });
       });
-      await page.goto(route);
+      await gotoCore(page, route);
       await page.getByRole("button", { name: "Full screen" }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
@@ -463,7 +480,7 @@ test.describe("full screen on a touch phone", () => {
       await page.addInitScript(() => {
          Object.defineProperty(screen.orientation, "lock", { value: () => Promise.reject(new DOMException("lock not allowed", "NotAllowedError")) });
       });
-      await page.goto(route);
+      await gotoCore(page, route);
       await page.getByRole("button", { name: "Full screen" }).click();
       const dialog = page.getByRole("dialog");
       await expect(async () => {
@@ -492,7 +509,7 @@ for (const colorScheme of ["light", "dark"] as const) {
          test.use({ colorScheme, viewport: { width, height: 900 } });
 
          test("the flow diagram, highlight target and snapshot render readably", async ({ page }, testInfo) => {
-            await page.goto(route);
+            await gotoCore(page, route);
             await expect(page.locator("html")).toHaveClass(colorScheme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/);
             const card = page.locator("#architecture-card");
             await card.scrollIntoViewIfNeeded();
@@ -525,7 +542,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       test.use({ colorScheme });
 
       test("inactive box labels keep at least 4.5:1 contrast against their box fill", async ({ page }) => {
-         await page.goto(route);
+         await gotoCore(page, route);
          const card = page.locator("#architecture-card");
          await expect(card).toBeVisible();
          const ratios = await page.evaluate(() => {
@@ -569,7 +586,7 @@ test.describe("flow walkthrough transport", () => {
    });
 
    test("next and previous step the walkthrough, naming the step, aria-disabled at the ends", async ({ page }) => {
-      await page.goto(route);
+      await gotoCore(page, route);
       const group = page.getByRole("group", { name: "Walkthrough controls" });
       await expect(group).toBeVisible();
       // Step 1 on load, per the spec; Previous rests aria-disabled, never disabled — a control that
@@ -587,7 +604,7 @@ test.describe("flow walkthrough transport", () => {
    });
 
    test("play is user-started, advances every 4.5 seconds and stops at the end", async ({ page }) => {
-      await page.goto(route);
+      await gotoCore(page, route);
       const group = page.getByRole("group", { name: "Walkthrough controls" });
       // No autoplay: the walkthrough sits on step 1 until the learner asks.
       await expect(page.getByText("Step 1 of 2", { exact: true })).toBeVisible();
@@ -600,7 +617,7 @@ test.describe("flow walkthrough transport", () => {
    });
 
    test("keyboard: the transport buttons operate from the keyboard and keep focus", async ({ page }) => {
-      await page.goto(route);
+      await gotoCore(page, route);
       const next = page.getByRole("group", { name: "Walkthrough controls" }).getByRole("button", { name: "Next" });
       await next.focus();
       await page.keyboard.press("Enter");
@@ -609,7 +626,7 @@ test.describe("flow walkthrough transport", () => {
    });
 
    test("arrow keys change the step while focus is inside the diagram block", async ({ page }) => {
-      await page.goto(route);
+      await gotoCore(page, route);
       const beta = page.locator("#architecture-card").getByRole("button", { name: "Beta admission" });
       await beta.focus();
       await page.keyboard.press("ArrowRight");
@@ -619,7 +636,7 @@ test.describe("flow walkthrough transport", () => {
    });
 
    test("what moves in this step lists one row per distinct pair, closed by default", async ({ page }) => {
-      await page.goto(route);
+      await gotoCore(page, route);
       const details = page.locator("[data-flow-what-moves]");
       await expect(details).toBeVisible();
       await expect(details).not.toHaveAttribute("open", "");
@@ -641,7 +658,7 @@ test.describe("flow part and decision views", () => {
    });
 
    test("selecting a part opens its view with the inspector responsibility, and reselecting returns to the step", async ({ page }) => {
-      await page.goto(route);
+      await gotoCore(page, route);
       const beta = page.locator("#architecture-card").getByRole("button", { name: "Beta admission" });
       await beta.click();
       await expect(beta).toHaveAttribute("aria-pressed", "true");
@@ -655,7 +672,7 @@ test.describe("flow part and decision views", () => {
    });
 
    test("keyboard: Enter opens the part view and focus stays on the selected box after the redraw", async ({ page }) => {
-      await page.goto(route);
+      await gotoCore(page, route);
       const beta = page.locator("#architecture-card").getByRole("button", { name: "Beta admission" });
       await beta.focus();
       await page.keyboard.press("Enter");
@@ -664,7 +681,7 @@ test.describe("flow part and decision views", () => {
    });
 
    test("the key decisions list lights the decision's parts and shows the chosen summary", async ({ page }) => {
-      await page.goto(route);
+      await gotoCore(page, route);
       const decision = page.getByRole("button", { name: "Synthetic admission control" });
       await expect(decision).toBeVisible();
       await decision.click();
@@ -675,7 +692,7 @@ test.describe("flow part and decision views", () => {
    });
 
    test("show all parts toggles the all view with aria-pressed", async ({ page }) => {
-      await page.goto(route);
+      await gotoCore(page, route);
       const toggle = page.getByRole("button", { name: "Show all parts" });
       await toggle.click();
       await expect(toggle).toHaveAttribute("aria-pressed", "true");
@@ -685,7 +702,7 @@ test.describe("flow part and decision views", () => {
    });
 
    test("full screen opens a modal dialog with zoom controls and Escape returns focus", async ({ page }) => {
-      await page.goto(route);
+      await gotoCore(page, route);
       const fullScreen = page.getByRole("button", { name: "Full screen" });
       await fullScreen.click();
       const dialog = page.getByRole("dialog");
@@ -704,7 +721,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       test.use({ colorScheme, viewport: { width: 1440, height: 900 } });
 
       test("the part view and the decision view render readably", async ({ page }, testInfo) => {
-         await page.goto(route);
+         await gotoCore(page, route);
          await page.locator("#architecture-card").getByRole("button", { name: "Beta admission" }).click();
          await expect(page.getByRole("heading", { name: "Beta admission" })).toBeVisible();
          await page.screenshot({ path: testInfo.outputPath(`interaction-part-1440-${colorScheme}.png`) });
@@ -718,7 +735,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 test.describe("the §6c extras in the reader", () => {
    test("the switch renders in the fixed order and the drill rides the same transport with its state tags", async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(route);
+      await gotoCore(page, route);
       const group = page.getByRole("group", { name: "Diagram views" });
       await expect(group.getByRole("button", { name: "How it works" })).toBeVisible();
       await expect(group.getByRole("button", { name: "When something breaks" })).toBeVisible();
@@ -731,7 +748,7 @@ test.describe("the §6c extras in the reader", () => {
    });
 
    test("What if hides the step controls and shows the authored single-stop answer", async ({ page }) => {
-      await page.goto(route);
+      await gotoCore(page, route);
       await page.getByRole("group", { name: "Diagram views" }).getByRole("button", { name: "What if…" }).click();
       await expect(page.getByRole("button", { name: "Next" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Play" })).toHaveCount(0);
@@ -755,7 +772,7 @@ test.describe("the §6c extras in the reader", () => {
    });
 
    test("the compare details sit closed under the key decision with the five rows", async ({ page }) => {
-      await page.goto(route);
+      await gotoCore(page, route);
       const details = page.locator("[data-flow-compare]").first();
       await expect(details).toBeVisible();
       await expect(details).not.toHaveAttribute("open", "");
@@ -770,7 +787,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       test(`the §6c acceptance matrix at ${width} ${colorScheme}: 44 px targets, no sideways scroll`, async ({ page }) => {
          await page.emulateMedia({ colorScheme });
          await page.setViewportSize({ width, height: 900 });
-         await page.goto(route);
+         await gotoCore(page, route);
          const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
          expect(overflow, "no sideways scroll").toBeLessThanOrEqual(0);
          const extras = page.locator("[data-flow-extras]");
@@ -802,7 +819,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 test("the §6c extras hold under reduced motion", async ({ page }) => {
    await page.emulateMedia({ reducedMotion: "reduce" });
    await page.setViewportSize({ width: 1440, height: 900 });
-   await page.goto(route);
+   await gotoCore(page, route);
    const extras = page.locator("[data-flow-extras]");
    await expect(extras.getByRole("button", { name: "What if…" })).toBeVisible();
    await extras.getByRole("button", { name: "What if…" }).click();
@@ -829,7 +846,7 @@ test.describe("the practice card steps aside for a broad diagram", () => {
       // drawing and the query on the reading cell decides. At 1920 the cell is widest: the 688 px scene
       // fits beside the card (no --flow-broad, the frame keeps the reserve), the 1192 px scene never can.
       await page.setViewportSize({ width: 1920, height: 900 });
-      await page.goto(smallRoute);
+      await gotoCore(page, smallRoute);
       await expect(page.locator("[data-flow-frame]").first()).toHaveCount(1);
       const small = await page.evaluate(() => {
          const root = document.querySelector("[data-flow-root]");
@@ -843,7 +860,7 @@ test.describe("the practice card steps aside for a broad diagram", () => {
       });
       expect(small.broad, "the fitting scene is not broad at 1920").not.toBe("1");
       expect(Math.abs(small.frameW - Math.min(1440, small.cellW - 64 - 328)), "the frame keeps the reserve").toBeLessThanOrEqual(2);
-      await page.goto(broadRoute);
+      await gotoCore(page, broadRoute);
       const wide = await page.evaluate(() => {
          const root = document.querySelector("[data-flow-root]");
          const frame = document.querySelector("[data-flow-frame]");
@@ -859,7 +876,7 @@ test.describe("the practice card steps aside for a broad diagram", () => {
    for (const width of [1440, 1280, 1024] as const) {
       test(`at ${width} the card hides only while the frame is on screen and returns afterwards`, async ({ page }) => {
          await page.setViewportSize({ width, height: 900 });
-         await page.goto(broadRoute);
+         await gotoCore(page, broadRoute);
          const card = page.locator("[data-practice-card]").first();
          const frame = page.locator("[data-flow-frame]").first();
          await expect(frame).toHaveCount(1);
@@ -882,7 +899,7 @@ test.describe("the practice card steps aside for a broad diagram", () => {
       // The integrator's P2: inert must follow the card's computed visibility — where the stylesheet
       // keeps the card visible (every width under 1024, and the collapse band) it must never go inert.
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.goto(broadRoute);
+      await gotoCore(page, broadRoute);
       const card = page.locator("[data-practice-card]").first();
       const frame = page.locator("[data-flow-frame]").first();
       await frame.scrollIntoViewIfNeeded();
@@ -929,7 +946,7 @@ test.describe("the practice card steps aside for a broad diagram", () => {
 
    test("at 1024 with the sidebar open the card sits under the title and nothing hides it", async ({ page }) => {
       await page.setViewportSize({ width: 1024, height: 900 });
-      await page.goto(broadRoute);
+      await gotoCore(page, broadRoute);
       const expander = page.getByRole("button", { name: /Expand Track sidebar/ });
       if (await expander.count()) await expander.first().click();
       const frame = page.locator("[data-flow-frame]").first();
@@ -941,6 +958,9 @@ test.describe("the practice card steps aside for a broad diagram", () => {
    test("focus inside the card keeps it visible while the frame is on screen", async ({ page, context }) => {
       await context.addCookies([sessionCookie("entitled", READER_ORIGIN)]);
       await page.setViewportSize({ width: 1440, height: 900 });
+      // Lane-independent geometry — and deliberately NOT the lane switch: a click on the lanes bar scrolls
+      // it into view, and the frame sits right under it — the click itself would put the frame on screen and
+      // rightly hide the card before the pin even starts. Plain navigation keeps the frame off-screen.
       await page.goto(broadRoute);
       const card = page.locator("[data-practice-card]").first();
       const frame = page.locator("[data-flow-frame]").first();
@@ -964,7 +984,7 @@ test.describe("the practice card steps aside for a broad diagram", () => {
          if (width === 1024 && sidebar === "open") continue; // the collapse band: no correction applies there
          test(`at ${width} with the sidebar ${sidebar} the broad block clears the sidebar and the window`, async ({ page }) => {
             await page.setViewportSize({ width, height: 900 });
-            await page.goto(broadRoute);
+            await gotoCore(page, broadRoute);
             if (sidebar === "open") {
                const expander = page.getByRole("button", { name: /Expand Track sidebar/ });
                if (await expander.count()) await expander.first().click();
@@ -1003,7 +1023,7 @@ test.describe("the practice card steps aside for a broad diagram", () => {
 
    test("a plain load shows the card in the first paint", async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(broadRoute);
+      await gotoCore(page, broadRoute);
       // No hash, a plain navigation: the pre-paint script must not hide the card at all.
       const prehide = await page.evaluate(() => "flowPrehide" in document.documentElement.dataset);
       expect(prehide, "no pre-paint hiding on a plain load").toBe(false);
@@ -1012,7 +1032,7 @@ test.describe("the practice card steps aside for a broad diagram", () => {
 
    test("a hash arrival at the diagram never overlaps the card, before or after the observer", async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(`${broadRoute}#high-level-design`);
+      await gotoCore(page, `${broadRoute}#high-level-design`);
       // As early as the harness can measure: the card must already be hidden or hiding — never overlapping.
       const early = await page.evaluate(() => {
          const card = document.querySelector("[data-practice-card]");
@@ -1035,10 +1055,19 @@ test.describe("the practice card steps aside for a broad diagram", () => {
 
    test("a reload at the diagram never overlaps the card", async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(`${broadRoute}#high-level-design`);
+      // Geometry, lane-independent — and deliberately NOT the lane switch: the choice is not stored, so a
+      // reload returns to the default lane and a pin that switched first would compare the request lane's
+      // scroll position against the build-up lane's layout. Same lane on both sides of the reload.
+      // The build-up chrome (lanes bar, prediction) now stands between the section anchor and the frame,
+      // so the hash alone no longer puts the diagram in view — the premise "at the diagram" must be
+      // established the way a reader does: scrolling to it. The reload then tests the browser's scroll
+      // restoration, which is the invariant this pin exists for.
+      await page.goto(broadRoute);
+      await page.locator("[data-flow-frame]").first().scrollIntoViewIfNeeded();
       await page.waitForTimeout(400);
       await page.reload();
-      await page.waitForTimeout(150);
+      // Restoration re-applies as the page re-lays out; one fixed beat samples noise.
+      await page.waitForTimeout(600);
       const state = await page.evaluate(() => {
          const frame = document.querySelector("[data-flow-frame]");
          const card = document.querySelector("[data-practice-card]");
@@ -1059,7 +1088,7 @@ test.describe("the practice card steps aside for a broad diagram", () => {
       // 1920, not 1440: with the contents column counted (the ruling on frontend#253) the 688 px drawing
       // only fits beside the card at the widest windows, and the card steps aside everywhere narrower.
       await page.setViewportSize({ width: 1920, height: 900 });
-      await page.goto(smallRoute);
+      await gotoCore(page, smallRoute);
       const frame = page.locator("[data-flow-frame]").first();
       await frame.scrollIntoViewIfNeeded();
       await page.waitForTimeout(400);
@@ -1131,7 +1160,7 @@ test.describe("the practice card steps aside for a broad diagram", () => {
       await page.setViewportSize({ width: 1440, height: 900 });
       // The section anchor opens the page with the diagram already on screen — before any observer
       // runs, the card must not sit over the frame. The CSS makes the hidden state the default.
-      await page.goto(`${broadRoute}#high-level-design`);
+      await gotoCore(page, `${broadRoute}#high-level-design`);
       await page.waitForTimeout(100);
       // The pin is vacuous if the anchor never put the diagram on screen (integrator P3): assert it first.
       const inViewport = await page.evaluate(() => {
@@ -1160,6 +1189,8 @@ test.describe("the practice card steps aside for a broad diagram", () => {
 test.describe("review fixes of the e7572ed round", () => {
    test("keyboard focus on a diagram part shows the focus stroke (computed style)", async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
+      // The stroke rule is universal across both lanes, and the lane switch's click would scroll the
+      // diagram region — noise the pin never needed. Plain navigation.
       await page.goto(route);
       // A presentation attribute, never inline: the focus-visible stroke-width 3 rule must win. The pin
       // reads the COMPUTED width both ways — before focus it is the resting width, after keyboard focus
@@ -1203,7 +1234,7 @@ test.describe("review fixes of the e7572ed round", () => {
       // must lie inside the scroller's visible area.
       for (const width of [1440, 390] as const) {
          await page.setViewportSize({ width, height: 900 });
-         await page.goto(route);
+         await gotoCore(page, route);
          // The first tab: at rest it sits exactly at the scroller's edge, where the outward ring lost
          // its outer half — the exact clip the design lane measured.
          const tab = page.getByRole("button", { name: "How it works" }).first();
@@ -1231,7 +1262,7 @@ test.describe("review fixes of the e7572ed round", () => {
       // frame hides it. Opening the sidebar collapses the card under the title — visible again — and the
       // inert must be recomputed even though neither resize nor intersection fires (Devin Review P2).
       await page.addInitScript(() => window.localStorage.setItem("in:reader-sidebar", "closed"));
-      await page.goto("/problems/catalog-e2e-flowscale");
+      await gotoCore(page, "/problems/catalog-e2e-flowscale");
       const frame = page.locator("[data-flow-frame]").first();
       await frame.scrollIntoViewIfNeeded();
       await page.waitForTimeout(500);
@@ -1262,7 +1293,7 @@ test.describe("full screen scrolls to the lit parts", () => {
       await page.addInitScript(() => {
          Object.defineProperty(screen.orientation, "lock", { value: () => Promise.reject(new DOMException("lock not allowed", "NotAllowedError")) });
       });
-      await page.goto("/problems/catalog-e2e-flowscale");
+      await gotoCore(page, "/problems/catalog-e2e-flowscale");
       // The broad flowscale drawing overflows the turned visible area at 100 %, so a correction is
       // genuinely needed — the small interaction figure fits whole and could never exercise the mapping.
       // The step controls live in the page's walkthrough row, not inside the dialog, so Next walks the
@@ -1324,7 +1355,7 @@ test.describe("full screen scrolls to the lit parts", () => {
       await page.addInitScript(() => {
          Object.defineProperty(screen.orientation, "lock", { value: () => Promise.reject(new DOMException("lock not allowed", "NotAllowedError")) });
       });
-      await page.goto("/problems/catalog-e2e-flowscale");
+      await gotoCore(page, "/problems/catalog-e2e-flowscale");
       await page.getByRole("button", { name: "Next" }).click();
       await expect(page.getByText("Step 2 of 2", { exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Full screen" }).click();
@@ -1352,7 +1383,7 @@ test.describe("full screen scrolls to the lit parts", () => {
       await page.addInitScript(() => {
          Object.defineProperty(screen.orientation, "lock", { value: () => Promise.reject(new DOMException("lock not allowed", "NotAllowedError")) });
       });
-      await page.goto("/problems/catalog-e2e-flowscale");
+      await gotoCore(page, "/problems/catalog-e2e-flowscale");
       await page.getByRole("button", { name: "Next" }).click();
       await expect(page.getByText("Step 2 of 2", { exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Full screen" }).click();
@@ -1372,7 +1403,7 @@ test("the diagram's selected view never bleeds into the next Problem on client n
    // so a selection made on one Problem could survive onto the next. Both fixture Problems sit in the
    // Track sidebar, giving a real client navigation between them.
    await page.setViewportSize({ width: 1440, height: 900 });
-   await page.goto(route);
+   await gotoCore(page, route);
    const box = page.locator("[data-flow-box]").first();
    await box.click();
    await expect(box, "the click really selects the part").toHaveAttribute("aria-pressed", "true");
