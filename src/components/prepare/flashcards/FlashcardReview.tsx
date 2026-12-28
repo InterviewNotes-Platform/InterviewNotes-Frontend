@@ -70,6 +70,7 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
    }, [repository, itemId]);
 
    const cards = read.status === "ready" ? read.cards : [];
+   const lockedCount = read.status === "ready" ? read.lockedCount : 0;
    const card = cards[index] ?? null;
    const done = read.status === "ready" && cards.length > 0 && index >= cards.length;
 
@@ -150,7 +151,7 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
       return (
          <div className="mx-auto max-w-reading py-10">
             <p className="m-0 text-body text-muted-foreground">No cards are due right now.</p>
-            {read.lockedCount > 0 ? <p className="m-0 mt-3 text-supporting text-muted-foreground">{read.lockedCount} more cards with Premium.</p> : null}
+            {lockedCount > 0 ? <p className="m-0 mt-3 text-supporting text-muted-foreground">{lockedCount} more cards with Premium.</p> : null}
          </div>
       );
    }
@@ -204,10 +205,10 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
             </div>
          </div>
 
-         {read.lockedCount > 0 ? <p className="m-0 mt-3 text-supporting text-muted-foreground">{read.lockedCount} more cards with Premium.</p> : null}
+         {lockedCount > 0 ? <p className="m-0 mt-3 text-supporting text-muted-foreground">{lockedCount} more cards with Premium.</p> : null}
 
          {/* The controls: their space is reserved from the start, so the choices rising in move nothing. */}
-         <div className="mt-6 flex min-h-14 items-center justify-center gap-3">
+         <div className="mt-6 flex min-h-14 items-center justify-center gap-3 max-sm:sticky max-sm:bottom-4 max-sm:z-10 max-sm:-mx-2 max-sm:rounded-xl max-sm:bg-background max-sm:p-2">
             {!flipped ? (
                <button
                   type="button"
