@@ -151,13 +151,14 @@ test.describe("the next-step card's Track colour (F1/L6)", () => {
 });
 
 test.describe("the Progress page's launch layout (F2/F3/F4)", () => {
-   test("the interview-line slot always renders one line high and the card never moves", async ({ page }) => {
+   test("the interview-line slot takes no height without the device flag, and the card never moves", async ({ page }) => {
+      // MO-1 v1.1 F4: the reservation exists only with the in-interview device flag — signed out on a fresh
+      // device the slot stands empty and takes nothing.
       await page.goto("/progress");
-      // signed out: the slot stands empty but present, one line high, directly under the H1
-      const slot = page.locator("h1 + div");
+      const slot = page.locator("[data-progress-profile-slot]");
       await expect(slot).toHaveCount(1);
       const slotBox = await slot.boundingBox();
-      expect(slotBox?.height).toBeGreaterThanOrEqual(20);
+      expect(slotBox?.height ?? 99).toBeLessThanOrEqual(2);
       const card = page.locator("[data-next-step-card]");
       await expect(card).toBeVisible({ timeout: 20_000 });
       const before = await card.boundingBox();
@@ -165,6 +166,33 @@ test.describe("the Progress page's launch layout (F2/F3/F4)", () => {
       const after = await card.boundingBox();
       expect(Math.abs((before?.y ?? 0) - (after?.y ?? 0))).toBeLessThanOrEqual(1);
    });
+
+   for (const { width, lines, expected } of [
+      { width: 390, lines: "1", expected: 24 },
+      { width: 390, lines: "2", expected: 48 },
+      { width: 1280, lines: "2", expected: 24 },
+   ]) {
+      test(`the device flag reserves the slot before paint: ${lines} line(s) at ${width}`, async ({ browser }) => {
+         const context = await browser.newContext({ viewport: { width, height: 800 }, baseURL: PRODUCTION_ORIGIN });
+         await context.addInitScript((value) => {
+            try {
+               localStorage.setItem("in-interview", value);
+            } catch {}
+         }, lines);
+         const page = await context.newPage();
+         try {
+            await page.goto("/progress");
+            // the attribute stands from the pre-paint script and the slot is reserved at once —
+            // nothing waits for a read or a hydration pass
+            expect(await page.evaluate(() => document.documentElement.getAttribute("data-interview"))).toBe(lines);
+            const slotBox = await page.locator("[data-progress-profile-slot]").boundingBox();
+            expect(slotBox?.height ?? 0).toBeGreaterThanOrEqual(expected - 1);
+            expect(slotBox?.height ?? 99).toBeLessThanOrEqual(expected + 8);
+         } finally {
+            await context.close();
+         }
+      });
+   }
 
    test("the one muted line while Progress is off, and the desk surface shared with Learn and Practice", async ({ page }) => {
       await page.goto("/progress");

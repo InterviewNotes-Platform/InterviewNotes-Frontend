@@ -1400,3 +1400,18 @@ html[data-depth="depth"] [data-depth-row="reference"] {
 html[data-practiced] [data-practice-intro] {
   display: none;
 }
+
+/* The interview line's slot (MO-1 v1.1 F4): reserved only where the device flag exists — one line from 640 px,
+   the flag's own count below. Without the attribute the slot takes no height at all, so a signed-out reader
+   never sees an empty band. */
+html[data-interview="1"] [data-progress-profile-slot] {
+  min-height: 1.5rem;
+}
+html[data-interview="2"] [data-progress-profile-slot] {
+  min-height: 3rem;
+}
+@media (min-width: 640px) {
+  html[data-interview] [data-progress-profile-slot] {
+    min-height: 1.5rem;
+  }
+}
