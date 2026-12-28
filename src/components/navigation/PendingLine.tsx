@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import { readTransition, subscribeTransition, transitionDone } from "@/lib/navigation/transitionStore";
@@ -22,6 +22,11 @@ import { readTransition, subscribeTransition, transitionDone } from "@/lib/navig
  * - a pageshow with persisted (a back-forward-cache restore) is idle.
  * Below 400 ms nothing is shown or announced; the line is aria-hidden and the one polite "Loading page" is
  * announced when it appears and emptied on idle. Reduced motion reads a static segment, never the slide.
+ *
+ * The state machine itself is the render-pass adjustment pattern — the inputs (a transition start, a committed
+ * location change, the store clearing) all arrive through re-renders, so no effect ever writes state
+ * synchronously. Only the timers and the pageshow listener live in effects, and their writes are asynchronous
+ * by construction.
  */
 
 type LineState = "idle" | "waiting" | "shown";
@@ -45,30 +50,29 @@ export function PendingLine() {
    const query = searchParams.toString();
    const locationKey = `${pathname}?${query}`;
    const [state, setState] = useState<LineState>("idle");
-   const previousLocation = useRef<string | null>(null);
+   const [seenSeq, setSeenSeq] = useState(0);
+   const [seenLocation, setSeenLocation] = useState(locationKey);
 
-   useEffect(() => {
-      const locationChanged = previousLocation.current !== null && previousLocation.current !== locationKey;
-      previousLocation.current = locationKey;
-      if (locationChanged) {
-         // Any committed change of path or query ends the episode — the target itself, a redirect elsewhere,
-         // a not-found. This is the table's main idle rule.
-         setState("idle");
-         return;
-      }
-      if (transition === null) {
-         setState("idle");
-         return;
-      }
+   // Any committed change of path or query ends the episode — the target itself, a redirect elsewhere, a
+   // not-found. This is the table's main idle rule.
+   if (seenLocation !== locationKey) {
+      setSeenLocation(locationKey);
+      if (state !== "idle") setState("idle");
+   } else if (transition === null) {
+      // The store cleared — an error boundary mounted or there was never anything — idle either way.
+      if (state !== "idle") setState("idle");
+      if (seenSeq !== 0) setSeenSeq(0);
+   } else if (transition.seq !== seenSeq) {
+      setSeenSeq(transition.seq);
       if (targetEqualsCurrent(transition.url, pathname, query)) {
-         // Same-page and hash-only starts are ignored; one that arrives while the line is up means the reader
-         // turned back to this very page — either way, idle.
-         setState("idle");
-         return;
+         // Same-page and hash-only starts are ignored; one that arrives while the line is up means the
+         // reader turned back to this very page — either way, idle.
+         if (state !== "idle") setState("idle");
+      } else if (state === "idle") {
+         setState("waiting");
       }
-      setState((before) => (before === "idle" ? "waiting" : before));
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-   }, [transition, locationKey]);
+      // A start while waiting or shown supersedes quietly: the state keeps its timers, the line never blinks.
+   }
 
    useEffect(() => {
       if (state === "idle") return;
@@ -80,6 +84,9 @@ export function PendingLine() {
          window.clearTimeout(showTimer);
          window.clearTimeout(ceilingTimer);
       };
+      // The timers key on whether the episode is live at all, never on waiting-vs-shown, exactly so the
+      // supersede rule holds.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [state === "idle"]);
 
    useEffect(() => {
