@@ -50,6 +50,12 @@ export function NextStepCard({ state, areaLabel }: { state: CardState; areaLabel
       return () => clearTimeout(timer);
    }, [state.status]);
 
+   // The 200 ms fade belongs to the skeleton-to-content swap alone: it applies only when this very card
+   // instance showed its skeleton first, so a card ready on the first render never animates the first paint.
+   const [sawSkeleton, setSawSkeleton] = useState(false);
+   if (state.status === "loading" && !sawSkeleton) setSawSkeleton(true);
+   const fadeIn = state.status === "ready" && sawSkeleton;
+
    const family = state.status === "ready" && state.model.trackSlug ? trackIdentity(state.model.trackSlug).family : null;
    return (
       <section
@@ -68,7 +74,7 @@ export function NextStepCard({ state, areaLabel }: { state: CardState; areaLabel
                <span className="sr-only">Loading the next step.</span>
             </div>
          ) : (
-            <div>
+            <div {...(fadeIn ? { "data-replaced-skeleton": "" } : {})}>
                {state.model.note ? <p className="m-0 mb-3 text-supporting text-muted-foreground">{state.model.note}</p> : null}
                {state.model.kicker ? (
                   <p data-card-kicker="" className={`m-0 mb-2 flex items-center gap-2 text-[12.5px] font-bold tracking-[0.05em] uppercase ${family ? "text-[var(--track-ink)]" : "text-muted-foreground"}`}>
@@ -80,7 +86,7 @@ export function NextStepCard({ state, areaLabel }: { state: CardState; areaLabel
                {state.model.meter ? (
                   <p data-card-meter="" className="mt-2 mb-0 flex items-center gap-2.5 text-supporting text-muted-foreground">
                      <span aria-hidden="true" className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--track-mark)_18%,transparent)]">
-                        <span className="block h-full rounded-full bg-[var(--track-mark)]" style={{ width: `${Math.min(100, Math.round((state.model.meter.read / Math.max(1, state.model.meter.total)) * 100))}%` }} />
+                        <span data-progress-fill="" className="block h-full w-full origin-left rounded-full bg-[var(--track-mark)]" style={{ transform: `scaleX(${Math.min(1, state.model.meter.read / Math.max(1, state.model.meter.total))})` }} />
                      </span>
                      {state.model.meter.read} of {state.model.meter.total} read
                   </p>

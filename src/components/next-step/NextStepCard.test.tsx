@@ -23,8 +23,9 @@ describe("the next-step card's launch layout", () => {
       expect(kicker.querySelector("span[aria-hidden]")).not.toBeNull();
       const meter = container.querySelector("[data-card-meter]")!;
       expect(meter.textContent).toContain("1 of 3 read");
-      const fill = meter.querySelector("[style]") as HTMLElement;
-      expect(fill.style.width).toBe("33%");
+      // The fill is one full-width bar scaled to the fraction (the site-wide motion rules); 1 of 3 reads as a third.
+      const fill = meter.querySelector("[data-progress-fill]") as HTMLElement;
+      expect(fill.style.transform).toBe(`scaleX(${1 / 3})`);
    });
 
    it("a card without a Track wears no colour, no dot, no rail — and the detail stands where the meter would", () => {

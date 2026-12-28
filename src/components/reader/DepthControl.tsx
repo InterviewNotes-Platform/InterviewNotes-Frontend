@@ -400,7 +400,9 @@ export function DepthControl({ plan }: { plan: DepthPlan }) {
                      onClick={() => userChoose(band)}
                      className={cn(RADIO)}
                   >
-                     {DEPTH_LABELS[band]}
+                     <span className="depth-label" data-depth-bold={DEPTH_LABELS[band]}>
+                        {DEPTH_LABELS[band]}
+                     </span>
                      <span aria-hidden="true" className="text-xs text-muted-foreground">
                         {band === "essentials" ? `${plan.minutes.essentials}m` : additionLabel(plan, band, "m")}
                      </span>

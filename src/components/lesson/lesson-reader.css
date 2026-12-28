@@ -68,7 +68,7 @@
   background: var(--reader-butter); color: var(--reader-butter-ink); font-variant-numeric: tabular-nums;
 }
 [data-lesson-reader] .lesson-dock-progress { height: 2px; background: var(--border); }
-[data-lesson-reader] .lesson-dock-progress > span { display: block; height: 100%; background: var(--reader-butter); }
+[data-lesson-reader] .lesson-dock-progress > span { display: block; height: 100%; width: 100%; background: var(--reader-butter); transform-origin: left; }
 
 /* Headings land clear of the header, the shell's top bar and the docked bar (LESSON_LINE in LessonOutline) */
 [data-lesson-reader] [data-catalog-body] :is(h2, h3)[id],

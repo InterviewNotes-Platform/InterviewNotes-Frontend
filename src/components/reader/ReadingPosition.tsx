@@ -50,7 +50,7 @@ export function OnThisPage({ entries, noun = "Lesson" }: { entries: readonly Con
             <>
                <p className={cn(EYEBROW, "mt-6")}>This {noun}</p>
                <div aria-hidden="true" className="mt-2 h-1.5 overflow-hidden rounded-full bg-border">
-                  <div className="h-full bg-[var(--track-mark,var(--primary))]" style={{ width: `${(100 * shown) / chapters.length}%` }} />
+                  <div data-progress-fill="" className="h-full w-full origin-left bg-[var(--track-mark,var(--primary))]" style={{ transform: `scaleX(${shown / chapters.length})` }} />
                </div>
                <p aria-hidden="true" className="m-0 mt-1 text-supporting text-muted-foreground">
                   Chapter {shown} of {chapters.length}

@@ -89,6 +89,13 @@
 
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --duration-fast: 120ms;
+
+  /* The motion scale (site-wide motion, owner-approved): fast feedback, base opens, slow arrivals. */
+  --ease-arrive: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-leave: cubic-bezier(0.4, 0, 1, 1);
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
 }
 
 /* The one micro-interaction: a quick colour change on interactive text and boundaries. */
@@ -1471,4 +1478,109 @@ html[data-interview="2"] [data-progress-profile-slot] {
   html[data-interview] [data-progress-profile-slot] {
     min-height: 1.75rem;
   }
+}
+
+/*
+ * Site-wide motion (owner-approved, the launch set): press and hover feedback, open and close, progress fills
+ * and the loading sweep. Everything animates only opacity and transform, everything sits behind motion-safe;
+ * the states themselves still apply with reduced motion, just without the transition.
+ */
+
+/* Press and hover: buttons brighten, press down a touch, a trailing arrow nudges. */
+[data-slot="button"]:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+[data-slot="button"]:active:not(:disabled) {
+  transform: scale(0.97);
+}
+[data-slot="button"]:hover .lucide-arrow-right {
+  transform: translateX(3px);
+}
+
+/* Rows and row links: one quiet wash, deepened on press; the trailing chevron nudges. */
+a[class*="hover:bg-surface"]:hover,
+a[class*="hover:bg-muted"]:hover {
+  background-color: color-mix(in srgb, var(--foreground) 5%, transparent);
+}
+a[class*="hover:bg-surface"]:active,
+a[class*="hover:bg-muted"]:active {
+  background-color: color-mix(in srgb, var(--foreground) 9%, transparent);
+}
+a:hover .lucide-chevron-right,
+a:hover .lucide-arrow-right {
+  transform: translateX(3px);
+}
+
+@keyframes open-close-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes skeleton-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+
+@keyframes content-replaces-skeleton {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="button"] {
+    transition-duration: var(--dur-fast);
+    transition-timing-function: var(--ease-standard);
+  }
+  [data-slot="button"] .lucide-arrow-right,
+  a .lucide-chevron-right,
+  a .lucide-arrow-right {
+    transition: transform var(--dur-fast) var(--ease-standard);
+  }
+
+  /* Open: the panel's own content fades and rises while the height change is instant. A disclosure carries
+     data-toggled only after its state first changes, so a server-open panel never animates the first paint;
+     the details that opt in are the ones that start closed (summary box, hints, what moves, the questions). */
+  [data-slot="disclosure"][data-state="open"][data-toggled] [data-disclosure-body] {
+    animation: open-close-in var(--dur-base) var(--ease-standard);
+  }
+  details[data-rise-fade][open] > *:not(summary) {
+    animation: open-close-in var(--dur-base) var(--ease-standard);
+  }
+
+  /* The loading sweep over every skeleton block: light moving across, nothing else. */
+  [class*="animate-pulse"] {
+    position: relative;
+    overflow: hidden;
+  }
+  [class*="animate-pulse"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--foreground) 9%, transparent), transparent);
+    animation: skeleton-sweep 1.4s linear infinite;
+  }
+
+  /* Progress fills: the value glides when it changes on screen. First render draws at the value, since a
+     transition needs a change to run. */
+  [data-progress-fill] {
+    transition: transform 600ms var(--ease-arrive);
+  }
+
+  /* Content replacing a skeleton fades in in place; nothing moves, the box is the same. */
+  [data-replaced-skeleton] {
+    animation: content-replaces-skeleton var(--dur-base) var(--ease-standard);
+  }
+}
+
+/* The depth control's labels reserve their bold width, so checking one never shifts the others. */
+.depth-label {
+  display: inline-block;
+}
+.depth-label::before {
+  content: attr(data-depth-bold);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 700;
 }

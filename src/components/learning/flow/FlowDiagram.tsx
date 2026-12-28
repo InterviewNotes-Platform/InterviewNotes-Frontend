@@ -1382,7 +1382,7 @@ export function FlowDiagram({
             </figure>
          ) : null}
          {inBuildup && buildupStep && buildupStep.connections.length > 0 ? (
-            <details className="mt-4" data-flow-what-moves="">
+            <details data-rise-fade="" className="mt-4" data-flow-what-moves="">
                <summary className="min-h-11 cursor-pointer text-body-sm font-medium">What moves in this step ({buildupStep.connections.length})</summary>
                <ul className="mt-2 space-y-2">
                   {buildupStep.connections.map((connection, index) => (
@@ -1397,7 +1397,7 @@ export function FlowDiagram({
             </details>
          ) : null}
          {!inBuildup && mode !== "whatif" && step && step.whatMoves.length > 0 ? (
-            <details className="mt-4" data-flow-what-moves="">
+            <details data-rise-fade="" className="mt-4" data-flow-what-moves="">
                <summary className="min-h-11 cursor-pointer text-body-sm font-medium">What moves in this step ({step.whatMoves.length})</summary>
                <ul className="mt-2 space-y-2">
                   {step.whatMoves.map((move, index) => (
