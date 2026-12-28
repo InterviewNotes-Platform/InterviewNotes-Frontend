@@ -48,6 +48,17 @@ beforeEach(() => {
 });
 
 describe("the area compositions", () => {
+   it("the discovery rows render in the first paint, before any read resolves (the no-JavaScript links)", () => {
+      // Signed out the reads still run in the browser; the server HTML — and the first client render matching
+      // it — already carries the two discovery rows in the same place and look, so nothing moves or duplicates.
+      const learn = render(<LearnNextStep />);
+      expect(learn.container.querySelector('a[href="/tracks/all"]')).not.toBeNull();
+      learn.unmount();
+      const practice = render(<PracticeNextStep />);
+      expect(practice.container.querySelector('a[href="/problems"]')).not.toBeNull();
+      practice.unmount();
+   });
+
    it("Learn renders the card and at most five quiet rows, every link existing", async () => {
       const view = render(<LearnNextStep />);
       await vi.waitFor(() => expect(view.container.querySelectorAll("[role='status']").length).toBeLessThanOrEqual(1), { timeout: 5000 });

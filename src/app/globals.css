@@ -869,6 +869,9 @@ main[data-home] a.home-btn.bg-foreground,
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* The Progress interview line's arrival: opacity only, 200 ms, never with reduced motion. */
+  @keyframes progress-profile-in { from { opacity: 0; } to { opacity: 1; } }
+
   @keyframes home-fade-up { from { opacity: 0; translate: 0 var(--fy, 14px); } }
   @keyframes home-fade { from { opacity: 0; } }
   /* The hero's readable text never fades or blurs in: it is uncovered top-down while it moves, so it keeps its colour (WCAG 1.4.3). The text block uses a mask, which leaves hit-testing alone; the pointer-less stage and cards use a clip. */
@@ -1381,4 +1384,46 @@ html[data-depth="depth"] [data-depth-row="reference"] {
    [data-depth-row] {
       display: none !important;
    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-progress-profile] { animation: progress-profile-in 200ms ease-out; }
+}
+
+/* The next-step card's Track colour (the launch-layout decision): the 4 px mark border on top, the family's
+   tint fading out over the top half — never on a Practice or Problem card, and the primary button untouched. */
+[data-track-card] {
+  border-top-width: 4px;
+  border-top-color: var(--track-mark);
+}
+[data-track-card]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 48% 0;
+  background: linear-gradient(180deg, var(--track-tint), transparent);
+  pointer-events: none;
+}
+[data-track-card] > * {
+  position: relative;
+}
+
+/* Practice's first visit (the launch-layout decision): the intro parts are always server-rendered; only the
+   practiced record hides them, before the first paint, so the page height never changes after load. */
+html[data-practiced] [data-practice-intro] {
+  display: none;
+}
+
+/* The interview line's slot (MO-1 v1.1 F4): reserved only where the device flag exists — one line from 640 px,
+   the flag's own count below. Without the attribute the slot takes no height at all, so a signed-out reader
+   never sees an empty band. */
+html[data-interview="1"] [data-progress-profile-slot] {
+  min-height: 1.5rem;
+}
+html[data-interview="2"] [data-progress-profile-slot] {
+  min-height: 3rem;
+}
+@media (min-width: 640px) {
+  html[data-interview] [data-progress-profile-slot] {
+    min-height: 1.5rem;
+  }
 }

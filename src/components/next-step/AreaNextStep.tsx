@@ -5,6 +5,7 @@ import { NextStepCard, QuietGroup, QuietRow, type CardState } from "./NextStepCa
 import { useLearnerReads } from "./useLearnerReads";
 import { usePremiumEntitlement } from "@/components/layout/usePremiumEntitlement";
 import { relativeSaved, resolveLearn, resolvePractice, resolveProgress, type LearnerReads } from "@/lib/next-step/resolve";
+import { useAutoRetry } from "./useAutoRetry";
 import { preparationExperienceEnabled } from "@/lib/preparation/flag";
 import type { SearchIndex } from "@/lib/search/searchIndex";
 
@@ -34,12 +35,19 @@ const EMPTY_READS: LearnerReads = {
 
 /* ————— LEARN ————— */
 
+function autoPhase(card: CardState): "failed" | "ok" | "other" {
+   if (card.status === "loading") return "other";
+   return card.model.retry ? "failed" : "ok";
+}
+
 export function LearnNextStep() {
    const state = useLearnerReads();
    const reads = usePremiumReads(state.status === "ready" ? state.reads : EMPTY_READS);
-   const card: CardState = state.status === "loading" ? { status: "loading" } : { status: "ready", model: resolveLearn(state.index, reads), onRetry: state.retry };
+   const base: CardState = state.status === "loading" ? { status: "loading" } : { status: "ready", model: resolveLearn(state.index, reads), onRetry: state.retry };
+   const autoLine = useAutoRetry(autoPhase(base), base.status === "ready" ? base.onRetry : undefined);
+   const card: CardState = base.status === "ready" ? { ...base, autoRetryLine: autoLine } : base;
 
-   const rows = useMemo(() => (state.status === "ready" ? learnRows(state.index, reads) : null), [state, reads]);
+   const rows = useMemo(() => learnRows(state.status === "ready" ? state.index : null, state.status === "ready" ? reads : null), [state, reads]);
    return (
       <>
          <NextStepCard state={card} areaLabel="Your next step in Learn" />
@@ -48,14 +56,16 @@ export function LearnNextStep() {
    );
 }
 
-function learnRows(index: SearchIndex | null, reads: Parameters<typeof resolveLearn>[1]) {
-   if (!index || !reads.signedIn || reads.itemStates.kind !== "answered") {
-      // Signed out or unread: the one row everybody gets — the discovery page itself.
-      return (
-         <QuietGroup label="Learn">
-            <QuietRow title="All Tracks" detail="Every published Track, in order." action={{ label: "See all", href: "/tracks/all" }} />
-         </QuietGroup>
-      );
+function learnRows(index: SearchIndex | null, reads: Parameters<typeof resolveLearn>[1] | null) {
+   // The discovery row is static — it never depends on a read — so it renders in the server HTML exactly where
+   // it stands after loading, and the reads-dependent groups join before it without moving or duplicating it.
+   const discovery = (
+      <QuietGroup label="Learn">
+         <QuietRow title="All Tracks" detail="Every published Track, in order." action={{ label: "See all", href: "/tracks/all" }} />
+      </QuietGroup>
+   );
+   if (!reads || !index || !reads.signedIn || reads.itemStates.kind !== "answered") {
+      return discovery;
    }
    const { recentIds, completedIds } = reads.itemStates.data;
    // One row per started Track, most recently read first, at most three so the five-row budget holds with the rest.
@@ -114,13 +124,11 @@ function learnRows(index: SearchIndex | null, reads: Parameters<typeof resolveLe
          {inProgress.length ? (
             <QuietGroup label="Your Tracks">
                {inProgress.map((track) => (
-                  <QuietRow key={track.slug} title={track.title} detail={track.readOfTotal} action={{ label: "Open", href: `/tracks/${track.slug}` }} />
+                  <QuietRow key={track.slug} title={track.title} detail={track.readOfTotal} action={{ label: "Open", href: `/tracks/${track.slug}` }} trackSlug={track.slug} />
                ))}
             </QuietGroup>
          ) : null}
-         <QuietGroup label="Learn">
-            <QuietRow title="All Tracks" detail="Every published Track, in order." action={{ label: "See all", href: "/tracks/all" }} />
-         </QuietGroup>
+         {discovery}
       </>
    );
 }
@@ -130,10 +138,12 @@ function learnRows(index: SearchIndex | null, reads: Parameters<typeof resolveLe
 export function PracticeNextStep() {
    const state = useLearnerReads();
    const reads = usePremiumReads(state.status === "ready" ? state.reads : EMPTY_READS);
-   const card: CardState = state.status === "loading" ? { status: "loading" } : { status: "ready", model: resolvePractice(state.index, reads), onRetry: state.retry };
+   const base: CardState = state.status === "loading" ? { status: "loading" } : { status: "ready", model: resolvePractice(state.index, reads), onRetry: state.retry };
+   const autoLine = useAutoRetry(autoPhase(base), base.status === "ready" ? base.onRetry : undefined);
+   const card: CardState = base.status === "ready" ? { ...base, autoRetryLine: autoLine } : base;
 
    // Pure derivation, cheap enough to compute in render — the memo's dependencies would change every render anyway.
-   const rows = state.status === "ready" && card.status === "ready" ? practiceRows(state.index, reads, card.model.primary.href) : null;
+   const rows = practiceRows(state.status === "ready" ? state.index : null, state.status === "ready" ? reads : null, card.status === "ready" ? card.model.primary.href : null);
    return (
       <>
          <NextStepCard state={card} areaLabel="Your next step in Practice" />
@@ -142,13 +152,15 @@ export function PracticeNextStep() {
    );
 }
 
-function practiceRows(index: SearchIndex | null, reads: Parameters<typeof resolvePractice>[1], cardHref: string | null) {
+function practiceRows(index: SearchIndex | null, reads: Parameters<typeof resolvePractice>[1] | null, cardHref: string | null) {
    // Up to 3 started Problems, most recently saved first — fewer when the fixed rows would otherwise push the
    // page past the five-row budget (owner layout rule 2026-12-27). The card's own attempt is never repeated in
    // the rows (design re-review 8121976864/1); the small line is the card's stage line (integrator 8122440719).
+   // The Practice group itself is static, so it is in the server HTML in the same place and look — only the
+   // Started rows wait for the reads.
    const fixedRows = 1 + (preparationExperienceEnabled() ? 2 : 0);
    const startedBudget = Math.max(0, Math.min(3, 5 - fixedRows));
-   const started = (reads.attempts.kind === "answered" ? reads.attempts.data.open : [])
+   const started = (reads?.attempts.kind === "answered" ? reads.attempts.data.open : [])
       .filter((attempt) => attempt.attemptHref !== cardHref)
       .slice(0, startedBudget)
       .map((attempt) => {
@@ -182,7 +194,7 @@ export function ProgressNextStep() {
    const card: CardState =
       state.status === "loading"
          ? { status: "loading" }
-         : { status: "ready", model: resolveProgress(reads, resolveLearn(state.index, reads)), onRetry: state.retry };
+         : { status: "ready", model: resolveProgress(reads, resolveLearn(state.index, reads), state.index), onRetry: state.retry };
 
    const rows = useMemo(() => (state.status === "ready" ? progressRows(reads) : null), [state, reads]);
    return (

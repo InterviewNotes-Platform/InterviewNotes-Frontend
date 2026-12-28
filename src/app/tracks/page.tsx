@@ -17,7 +17,7 @@ export function generateMetadata(): Metadata {
    return withPreviewRobots(
       publicPageMetadata({
          title: "Tracks | InterviewNotes",
-         description: "Every published InterviewNotes Track, with its modules, its Lessons and practice problems, and what is free or Premium.",
+         description: "Learn in order, one Track at a time: your next step, the Tracks you have started, and the way into every published Track.",
          path: "/tracks",
       })
    );

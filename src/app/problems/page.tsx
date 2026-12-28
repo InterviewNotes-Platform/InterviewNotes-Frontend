@@ -26,22 +26,6 @@ export const dynamic = "force-dynamic";
 
 const DESCRIPTION = "Interview-style Problems for ML and system design, filterable by topic, difficulty, level, Track and access.";
 
-/** A filtered or searched view repeats Problems listed elsewhere, so it is left out of search; a later page is its own page. */
-export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
-   const params = Object.entries((await searchParams) ?? {}).filter(([, value]) => value !== undefined && value !== "");
-   const title = "Problems | InterviewNotes";
-   if (params.some(([name]) => name !== "cursor")) return withPreviewRobots({ title, description: DESCRIPTION, robots: { index: false, follow: true } });
-   const cursor = params.find(([name]) => name === "cursor")?.[1];
-   const path = typeof cursor === "string" ? `/problems?cursor=${encodeURIComponent(cursor)}` : "/problems";
-   return withPreviewRobots(publicPageMetadata({ title, description: DESCRIPTION, path }));
-}
-
-interface PageProps {
-   searchParams: Promise<Record<string, string | string[] | undefined>>;
-}
-
-const LINK = "text-[var(--primary-text)] underline underline-offset-4";
-
 const NO_FILTERS = {
    tag: null,
    difficulty: null,
@@ -50,6 +34,32 @@ const NO_FILTERS = {
    access: null,
    cursor: null,
 } as const;
+
+/** A filtered or searched view repeats Problems listed elsewhere, so it is left out of search; a later page is its own page. */
+export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
+   const params = Object.entries((await searchParams) ?? {}).filter(([, value]) => value !== undefined && value !== "");
+   const title = "Problems | InterviewNotes";
+   if (params.some(([name]) => name !== "cursor")) return withPreviewRobots({ title, description: DESCRIPTION, robots: { index: false, follow: true } });
+   /* While the API starts, the gate answers 503 before this runs — but when the probe has already answered and
+      the list read itself then fails, the rendered page is the unavailable notice: it must not be indexed and
+      must not canonicalize (S1). The read is the page's own first read, deduplicated inside the render. */
+   /* The probe is the page's own read — cursor included (Devin Review on the launch layout): a healthy first
+      page says nothing about the continuation the URL asks for, and only the read that renders can speak for
+      its availability. Filtered URLs never reach here (they are already out of the index), so the unparsed
+      query is exactly the page's own. */
+   const cursorParam = params.find(([name]) => name === "cursor")?.[1];
+   const cursor = typeof cursorParam === "string" ? cursorParam : null;
+   const probe = await loadProblems({ ...NO_FILTERS, cursor });
+   if (probe.status !== "ok") return withPreviewRobots({ title, description: DESCRIPTION, robots: { index: false, follow: false } });
+   const path = cursor ? `/problems?cursor=${encodeURIComponent(cursor)}` : "/problems";
+   return withPreviewRobots(publicPageMetadata({ title, description: DESCRIPTION, path }));
+}
+
+interface PageProps {
+   searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+const LINK = "text-[var(--primary-text)] underline underline-offset-4";
 
 // The public, indexable Problems list (owner decision 2026-12-27): the practice hub moved here unchanged — filters,
 // search, orientation and all — with the URL query as state exactly as before; Practice reaches it as its See all,

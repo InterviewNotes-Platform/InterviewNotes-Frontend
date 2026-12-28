@@ -123,7 +123,10 @@ export default function PrivacyPage() {
                      <p>
                         Cookies keep you signed in, and your browser remembers your light or dark theme and, in the reader,
                         your Study or Read choice and text size (a cookie named <code>in_reader_prefs</code>, kept for a
-                        year, with nothing else in it).
+                        year, with nothing else in it). It also remembers that you have practiced before, so Practice opens
+                        on the short page, and, where you saved a role or an interview date for your preparation, how tall
+                        the line for it on Progress is, so that line never moves the page when it arrives. Both are removed
+                        when you sign out.
                      </p>
                   </Subsection>
                   <Subsection title="Your preparation content">

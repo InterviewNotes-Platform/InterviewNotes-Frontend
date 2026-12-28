@@ -85,7 +85,7 @@ const withAttempts = (practicedIds: string[] = [], open: OpenAttempt[] = [], com
    },
 });
 const mistakes = (count: number, title = "indexing") => ({ kind: "answered" as const, data: { count, first: count ? { label: `Revise: ${title}` } : null } });
-const plan = (items: { label: string; href: string; done: boolean }[]) => ({ kind: "answered" as const, data: items });
+const plan = (items: { label: string; href: string; done: boolean; minutes?: number; action?: string; contentId?: string }[]) => ({ kind: "answered" as const, data: items.map((item) => ({ minutes: 30, ...item })) });
 
 describe("learn, signed out", () => {
    it("offers the first Lesson of the first Track with the sign-in secondary keeping the page", () => {
@@ -273,12 +273,12 @@ describe("practice readiness is the server gate (integrator ruling 8122818526)",
 
 describe("progress, practice switched off (Devin Review 0006)", () => {
    it("a practice Problem in today's plan never reads Start practice — the reader would refuse it", () => {
-      const card = resolveProgress({ ...signedIn(), practiceOn: false, todayItems: { kind: "answered", data: [{ label: "Practice: indexing", href: "/problems/first", done: false, action: "practice_problem" }] } }, resolveLearn(INDEX, signedIn()));
+      const card = resolveProgress({ ...signedIn(), practiceOn: false, todayItems: { kind: "answered", data: [{ label: "Practice: indexing", href: "/problems/first", done: false, action: "practice_problem", minutes: 30 }] } }, resolveLearn(INDEX, signedIn()));
       expect(card.primary.label).not.toBe("Start practice");
       expect(card.primary.label).toBe("Open");
    });
    it("a practice Problem still reads Start practice with practice on", () => {
-      const card = resolveProgress({ ...signedIn(), todayItems: { kind: "answered", data: [{ label: "Practice: indexing", href: "/problems/first", done: false, action: "practice_problem" }] } }, resolveLearn(INDEX, signedIn()));
+      const card = resolveProgress({ ...signedIn(), todayItems: { kind: "answered", data: [{ label: "Practice: indexing", href: "/problems/first", done: false, action: "practice_problem", minutes: 30 }] } }, resolveLearn(INDEX, signedIn()));
       expect(card.primary.label).toBe("Start practice");
    });
 });
@@ -305,6 +305,12 @@ describe("practice, read failed and switched off", () => {
       const card = resolvePractice(INDEX, { ...signedIn(), itemStates: { kind: "failed" } });
       expect(card.title).not.toBe("Couldn't load your attempts.");
    });
+   it("a failed catalog read retries even with practice off, so the card recovers when the catalog wakes", () => {
+      const card = resolvePractice(null, { ...signedIn(), practiceOn: false });
+      expect(card.retry).toBe(true);
+      expect(card.title).toBe("Couldn't load Problems right now.");
+   });
+
    it("switched off: read the first free Problem, the honest line, no start button", () => {
       const card = resolvePractice(INDEX, { ...base, practiceOn: false });
       expect(card.note).toBe("Practice isn't open yet. You can still read Problems.");
@@ -353,7 +359,8 @@ describe("progress", () => {
    it("normal: the first item of today's plan with its own button", () => {
       const card = resolveProgress(signedIn({ todayItems: plan([{ label: "Practice a Problem", href: "/problems/first", done: false }]) }), resolveLearn(INDEX, signedIn()));
       expect(card.title).toBe("Practice a Problem");
-      expect(card.detail).toBe("From today's plan");
+      expect(card.kicker).toBe("From today's plan");
+      expect(card.detail).toBe("About 30 minutes");
       expect(card.primary.href).toBe("/problems/first");
    });
 
@@ -399,6 +406,55 @@ describe("progress", () => {
       expect(card.title).toBe("Couldn't load your plan.");
       expect(card.retry).toBe(true);
       expect(card.secondary?.label).toBe("Start reading");
+   });
+});
+
+describe("the Track-colour fields (the launch layout: kicker, slug and meter on Lesson offers only)", () => {
+   it("signed out: the first Lesson carries the kicker, the slug and a zero meter — honestly, nothing is read", () => {
+      const card = resolveLearn(INDEX, { ...base, signedIn: false });
+      expect(card.kicker).toBe("Main Track · Lesson 1");
+      expect(card.trackSlug).toBe("main");
+      expect(card.meter).toEqual({ read: 0, total: 3 });
+   });
+
+   it("the Lesson in progress carries the meter of its own completed lessons", () => {
+      const card = resolveLearn(INDEX, signedIn({ itemStates: { kind: "answered", data: { recentIds: ["lesson.two"], completedIds: new Set(["lesson.one"]), completedComplete: true } } }));
+      expect(card.kicker).toBe("Main Track · Lesson 2");
+      expect(card.meter).toEqual({ read: 1, total: 3 });
+   });
+
+   it("a failed or unserved read never carries the meter — nothing honest can answer the count", () => {
+      const failed = resolveLearn(INDEX, signedIn({ itemStates: { kind: "failed" } }));
+      expect(failed.meter).toBeUndefined();
+      const notServed = resolveLearn(INDEX, { ...signedIn(), itemStates: { kind: "notServed" } });
+      expect(notServed.meter).toBeUndefined();
+      expect(notServed.kicker).toBe("Main Track · Lesson 1");
+   });
+
+   it("Practice cards never carry a Track, whatever they offer", () => {
+      const card = resolvePractice(INDEX, signedIn());
+      expect(card.trackSlug).toBeUndefined();
+      expect(card.meter).toBeUndefined();
+      expect(card.kicker).toBeUndefined();
+   });
+
+   it("the Progress plan card: a Lesson entry wears the Track, a practice entry never does", () => {
+      const lessonCard = resolveProgress(
+         signedIn({ todayItems: plan([{ label: "Lesson one", href: "/lessons/one", done: false, action: "complete_catalog_item", contentId: "lesson.one", minutes: 25 }]) }),
+         resolveLearn(INDEX, signedIn()),
+         INDEX
+      );
+      expect(lessonCard.kicker).toBe("From today's plan · Main Track");
+      expect(lessonCard.trackSlug).toBe("main");
+      expect(lessonCard.detail).toBe("About 25 minutes");
+      const practiceCard = resolveProgress(
+         signedIn({ todayItems: plan([{ label: "Problem first", href: "/problems/first", done: false, action: "practice_problem", contentId: "problem.first", minutes: 40 }]) }),
+         resolveLearn(INDEX, signedIn()),
+         INDEX
+      );
+      // the Problem sits in a Track too, so its kicker names it honestly — but the colour never applies
+      expect(practiceCard.trackSlug).toBeUndefined();
+      expect(practiceCard.kicker).toBe("From today's plan · Main Track");
    });
 });
 

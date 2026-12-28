@@ -14,48 +14,47 @@ vi.mock("@/lib/supabase/client", () => ({
 const session = (present: boolean) => ({ data: { session: present ? { access_token: "t" } : null }, error: null });
 
 describe("the Progress page's state island while it is not switched on (design check 2026-12-27)", () => {
-   it("every reader sees the same not-switched-on state, signed in or signed out", async () => {
+   it("every reader sees the one muted line, signed in or signed out", async () => {
       getSession.mockResolvedValue(session(false));
       const { unmount } = render(<ProgressState />);
-      await screen.findByText(/not switched on yet/);
-      expect(screen.getByText("Available now:")).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "Browse Tracks" })).toHaveAttribute("href", "/tracks");
+      await screen.findByText("Your plan, what is due and your notes will show here once Progress opens.");
       unmount();
       getSession.mockResolvedValue(session(true));
       render(<ProgressState />);
-      expect(await screen.findAllByText(/not switched on yet/)).not.toHaveLength(0);
+      expect(await screen.findAllByText("Your plan, what is due and your notes will show here once Progress opens.")).not.toHaveLength(0);
    });
 
-   it("the practice-history link appears only for a signed-in reader with Practice on", async () => {
+   it("the practice-history quiet row appears only for a signed-in reader with Practice on", async () => {
       getSession.mockResolvedValue(session(true));
       vi.stubEnv("NEXT_PUBLIC_PRACTICE_ENABLED", "true");
       const { unmount } = render(<ProgressState />);
-      await screen.findByText(/not switched on yet/);
-      expect(screen.getByRole("link", { name: "Your practice history" })).toHaveAttribute("href", "/practice/history");
+      await screen.findByText("Your plan, what is due and your notes will show here once Progress opens.");
+      expect(screen.getByRole("link", { name: "Open" })).toHaveAttribute("href", "/practice/history");
+      expect(screen.getByText("Practice history")).toBeInTheDocument();
+      expect(screen.getByText("Your past attempts.")).toBeInTheDocument();
       unmount();
-      // Signed out, even with Practice on, the link is absent.
+      // Signed out, even with Practice on, the row is absent.
       getSession.mockResolvedValue(session(false));
       render(<ProgressState />);
-      await screen.findAllByText(/not switched on yet/);
-      expect(screen.queryByRole("link", { name: "Your practice history" })).toBeNull();
+      await screen.findAllByText("Your plan, what is due and your notes will show here once Progress opens.");
+      expect(screen.queryByText("Practice history")).toBeNull();
       vi.unstubAllEnvs();
    });
 
-   it("a failed sign-in check leaves the practice link out with no error and no complaint", async () => {
+   it("a failed sign-in check leaves the practice row out with no error and no complaint", async () => {
       vi.stubEnv("NEXT_PUBLIC_PRACTICE_ENABLED", "true");
       getSession.mockResolvedValue({ data: { session: null }, error: { message: "network", status: 0 } });
       render(<ProgressState />);
-      await screen.findByText(/not switched on yet/);
-      expect(screen.queryByRole("link", { name: "Your practice history" })).toBeNull();
+      await screen.findByText("Your plan, what is due and your notes will show here once Progress opens.");
+      expect(screen.queryByText("Practice history")).toBeNull();
       expect(screen.queryByText(/failed/)).toBeNull();
-      expect(screen.getByRole("link", { name: "Browse Tracks" })).toBeInTheDocument();
       vi.unstubAllEnvs();
    });
 
    it("never says Nothing here yet: no read exists that could answer no data", async () => {
       getSession.mockResolvedValue(session(true));
       render(<ProgressState />);
-      await screen.findByText(/not switched on yet/);
+      await screen.findByText("Your plan, what is due and your notes will show here once Progress opens.");
       expect(screen.queryByText(/Nothing here yet/)).toBeNull();
    });
 
@@ -63,10 +62,9 @@ describe("the Progress page's state island while it is not switched on (design c
       clientThrows.value = true;
       try {
          render(<ProgressState />);
-         // The page renders its ordinary state — no error screen — and the optional link simply stays out.
-         await screen.findByText(/Available now:/);
-         expect(screen.queryByRole("link", { name: "Your practice history" })).toBeNull();
-         expect(screen.getByRole("link", { name: "Browse Tracks" })).toBeInTheDocument();
+         // The page renders its ordinary state — no error screen — and the optional row simply stays out.
+         await screen.findByText("Your plan, what is due and your notes will show here once Progress opens.");
+         expect(screen.queryByText("Practice history")).toBeNull();
       } finally {
          clientThrows.value = false;
       }
