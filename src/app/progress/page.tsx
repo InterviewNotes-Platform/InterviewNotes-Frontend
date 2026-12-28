@@ -36,7 +36,9 @@ export default function ProgressPage() {
                   {/* The interview line's slot always renders one line high, so the card never moves whether the
                       read answers, fails or never applies; the line itself fades in when it lands. */}
                   <div className="mt-2 min-h-6">
-                     <ProgressProfileLine />
+                     {/* The profile is preparation's: a build without the experience never reads it, or the line
+                         would show details — or a retry — for a feature the page says is closed (Devin Review). */}
+                     {preparationExperienceEnabled() ? <ProgressProfileLine /> : null}
                   </div>
                   {/* The big card and its quiet rows open the page (owner-approved Design A, 2026-12-27);
                       the preparation evidence they summarize stays below. */}
