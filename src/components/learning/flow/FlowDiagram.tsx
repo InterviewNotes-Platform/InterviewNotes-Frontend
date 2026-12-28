@@ -427,12 +427,21 @@ export function FlowDiagram({
 
    // The build-up lane (RD-1 §4): the derivation drives the same transport, but the boxes carry the assembly
    // states — parts still to come keep their space dashed and unreadable — and the header is the requirement's.
-   const buildupStep = inBuildup && view.kind === "step" ? (buildup!.steps[view.index] ?? null) : null;
+   // The one exception is the reader's own choice (the design ruling on the requirement highlight): a
+   // requirement chosen in the prose shows its still-to-come parts as real boxes — labelled, lit, without the
+   // 'new' pill, reachable by keyboard — with the lines between whatever is then on screen, while every other
+   // later part stays dashed. The step, its header and the counts never change, and clearing the highlight
+   // puts the revealed parts back to dashed.
+   // Selecting a part, a decision or the core in this lane is never a leave-the-step view: the assembly keeps
+   // exactly the step the reader was on — its visible parts, lines and placeholders — and the selection is a
+   // highlight inside it (integrator review of b59c826). Only "all parts" steps out of the walk.
+   const buildupIndex = view.kind === "step" ? view.index : lastStepIndex.current;
+   const buildupStep = inBuildup && view.kind !== "all" ? (buildup!.steps[buildupIndex] ?? null) : null;
    const buildupNew = new Set(buildupStep?.newNodeIds ?? []);
    const buildupVisible = new Set(buildupStep?.visibleNodeIds ?? (view.kind === "all" ? buildup?.steps[buildup.steps.length - 1]?.visibleNodeIds ?? [] : []));
    const buildupHeader = buildupStep
       ? {
-           kicker: `Build the design, Step ${view.kind === "step" ? view.index + 1 : 1} of ${buildup!.steps.length}, ${buildupStep.visibleNodeIds.length} of ${buildup!.nodeCount} parts`,
+           kicker: `Build the design, Step ${buildupIndex + 1} of ${buildup!.steps.length}, ${buildupStep.visibleNodeIds.length} of ${buildup!.nodeCount} parts`,
            title: buildupStep.title,
            body: `${buildupStep.sentence}${buildupStep.alsoCovers.length > 0 ? ` Also covers ${buildupStep.alsoCovers.join(", ")}.` : ""}`,
         }
@@ -459,12 +468,20 @@ export function FlowDiagram({
    // A requirement the reader selects in the prose wins in every mode, What if included — it is the
    // learner's own explicit act, never overridden by a view (integrator, 8084557640).
    const whatifQuestion = effectiveMode === "whatif" && question && view.kind === "step";
+   // What is on screen in the build-up lane: the step's assembly, plus — while a requirement highlight is
+   // active — every part that requirement names, built or not (the ruling). Everything visibility-related
+   // reads this set, never the bare step's, so the reveal and its lines and placeholders stay consistent.
+   const revealedParts = inBuildup && requirementRow ? new Set(requirementRow.component_ids) : null;
+   const onScreen = revealedParts ? new Set([...buildupVisible, ...revealedParts]) : buildupVisible;
+
    const litState: LitState = requirementRow
       ? // While the What-if question is shown the walkthrough's step is invisible, so its lines are never drawn active
         // even for a requirement the reader selected (integrator, 8085333603); elsewhere the requirement inherits them.
         { lit: new Set(requirementRow.component_ids), near: new Set(), activeEdges: whatifQuestion ? new Set<string>() : baseLitState.activeEdges }
       : inBuildup
-        ? { lit: buildupNew, near: new Set(), activeEdges: new Set<string>() }
+        ? view.kind === "step"
+          ? { lit: buildupNew, near: new Set(), activeEdges: new Set<string>() }
+          : baseLitState
         : whatifQuestion
           ? { lit: new Set(question.badgeNodeIds), near: new Set(), activeEdges: new Set<string>() }
           : baseLitState;
@@ -515,10 +532,14 @@ export function FlowDiagram({
                if (!edge.onMainPath && !active) return null;
                // The build-up lane draws a line once both its ends stand in the design (RD-1 §4): a dashed
                // placeholder never carries a line. The new connections of the step are the text list's own.
-               if (inBuildup && view.kind !== "all" && (!buildupVisible.has(edge.source) || !buildupVisible.has(edge.target))) return null;
+               if (inBuildup && view.kind !== "all" && (!onScreen.has(edge.source) || !onScreen.has(edge.target))) return null;
                const d = edgePathD(edge);
-               const arrowed = active || view.kind === "all";
-               const stroke = active ? "var(--track-mark, var(--muted-foreground))" : view.kind === "all" ? "var(--flow-line)" : "var(--flow-line-inactive)";
+               // A line the build-up lane draws is a built line and carries the all-parts look — arrowheads
+               // and the full stroke — because direction must read while the design is being assembled
+               // (design review of b59c826). The faint, headless look stays the walkthrough's own.
+               const builtLine = inBuildup && view.kind !== "all";
+               const arrowed = active || view.kind === "all" || builtLine;
+               const stroke = active ? "var(--track-mark, var(--muted-foreground))" : view.kind === "all" || builtLine ? "var(--flow-line)" : "var(--flow-line-inactive)";
                return (
                   <g key={edge.edgeId} aria-hidden="true">
                      <path
@@ -558,7 +579,7 @@ export function FlowDiagram({
                // RD-1 §4 box states in the build-up lane: parts still to come keep their space with a dashed
                // outline and no text, aria-hidden and unreachable; parts added in this step carry the small
                // 'new' pill and read it aloud; earlier parts are the normal look. The all view shows every part.
-               const later = inBuildup && view.kind !== "all" && view.kind === "step" && !buildupVisible.has(box.nodeId);
+               const later = inBuildup && view.kind !== "all" && !onScreen.has(box.nodeId);
                const isNew = inBuildup && buildupNew.has(box.nodeId);
                if (later) {
                   return (
@@ -618,7 +639,7 @@ export function FlowDiagram({
                               const cx = box.x + box.width / 2;
                               return (
                                  <>
-                                    <rect x={cx - pillWidth / 2} y={box.y - 10} width={pillWidth} height={20} rx={10} style={{ fill: "var(--track-mark, var(--surface))", stroke: "var(--track-mark, var(--muted-foreground))", strokeWidth: 1 }} />
+                                    <rect x={cx - pillWidth / 2} y={box.y - 10} width={pillWidth} height={20} rx={10} style={{ fill: "var(--track-mark, var(--muted-foreground))", stroke: "var(--track-mark, var(--muted-foreground))", strokeWidth: 1 }} />
                                     <text x={cx} y={box.y + 4} textAnchor="middle" style={{ fontSize: 11.5, fontWeight: 700, fill: "var(--surface)", fontFamily: "inherit" }}>
                                        new
                                     </text>
@@ -735,7 +756,12 @@ export function FlowDiagram({
          const count = litState.lit.size;
          return { sentence: count > 0 ? `The ${count} ${count === 1 ? "part" : "parts"} this question touches` : "No part in particular — the question moves the whole design", ids: [...litState.lit] };
       }
-      if (inBuildup && view.kind === "step" && buildupStep) {
+      if (inBuildup && revealedParts) {
+         const count = revealedParts.size;
+         return { sentence: `The ${count === 0 ? "" : count + " "}parts this requirement names`, ids: [...revealedParts] };
+      }
+      // The all case returned above, so every build-up view reaching here is a kept-step view.
+      if (inBuildup && buildupStep) {
          // RD-1 §4 phone below 640 px: '{v} of {N} parts so far, {a} new' and the ordered list of the parts
          // shown so far, the ones added in this step marked 'new' in the list itself.
          return { sentence: `${buildupVisible.size} of ${model.nodeCount} parts so far, ${buildupNew.size} new`, ids: [...buildupVisible] };
@@ -1189,7 +1215,13 @@ export function FlowDiagram({
                      </div>
                   ) : null}
                   <div className="mx-auto mt-4 flex max-w-reading items-center gap-2">
-                     <button type="button" role="switch" aria-checked={predictOn} onClick={togglePredict} className="text-body-sm text-muted-foreground underline underline-offset-4 min-h-11">
+                     <button type="button" role="switch" aria-checked={predictOn} onClick={togglePredict} className="flex min-h-11 items-center gap-2 text-body-sm text-muted-foreground">
+                        {/* The state is visible, never colour alone: the thumb's place carries it, exactly as
+                            a native switch does, and the track only follows (design review of b59c826). The
+                            thumb moves with a transform only, and only where motion is allowed. */}
+                        <span aria-hidden="true" className={`inline-flex h-5 w-9 shrink-0 items-center rounded-full border px-0.5 transition-colors ${predictOn ? "border-primary bg-primary" : "border-border bg-muted"}`}>
+                           <span className={`h-3.5 w-3.5 rounded-full bg-white shadow transition-transform motion-reduce:transition-none ${predictOn ? "translate-x-4" : "translate-x-0"}`} />
+                        </span>
                         Ask me to predict before each step
                      </button>
                   </div>

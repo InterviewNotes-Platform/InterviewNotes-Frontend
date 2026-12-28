@@ -94,6 +94,19 @@ describe("the build-up step derivation (RD-1 §4 rules 1–6)", () => {
       expect(model.steps[0].sentence).toBe("A reader sees their own write at once.");
    });
 
+   it("a map that yields no steps returns null, so the switch never renders over an empty lane", () => {
+      // Rows with empty component lists in a scene without actors and without unmapped nodes: nothing to
+      // build up, so no build-up view at all (integrator review of the first head).
+      // Only actors and rows without new parts: no step is ever created — actors join the first step, and
+      // there is none — and the closing step never carries an actor, so nothing remains.
+      const bare: Scene = {
+         lanes: [{ lane_id: "l1", label: "The system", order: 1 }],
+         nodes: [{ node_id: "user", label: "The learner", lane_id: "l1", kind: "actor", initial_state: "normal" }],
+         edges: [],
+      };
+      expect(deriveBuildup({ scene: bare, requirement_map: [{ requirement_id: "FR-9", component_ids: [], trace_note: "" }] }, texts)).toBeNull();
+   });
+
    it("new connections are the edges with both ends visible and at least one new end, written with node labels", () => {
       const model = deriveBuildup(
          {

@@ -3,6 +3,7 @@ import type { ArchitectureInteractionView } from "@/components/learning/sceneTyp
 import { cardHtmlId, sceneTextDescription } from "@/components/learning/sceneTypes";
 import { deriveBuildup, type RequirementText } from "@/lib/learning/buildup";
 import { BuildupStepsText } from "./BuildupStepsText";
+import { BuildupStepsDisclosure } from "./BuildupStepsDisclosure";
 import { FlowDiagram } from "./FlowDiagram";
 import { flowModelFor } from "./flowModelCache";
 import { KeepInViewToggle } from "./KeepInViewToggle";
@@ -44,7 +45,13 @@ export async function FlowDiagramServer({ view, initialView, focusOnArrival, req
    // block is server-rendered under the diagram either way, so print and the no-JavaScript read keep it.
    const buildup = view.requirement_map && view.scene ? deriveBuildup(view, requirementTexts ?? new Map()) : null;
    const buildupLabels = new Map((view.scene?.nodes ?? []).map((node) => [node.node_id, node.label]));
-   const stepsText = buildup ? <BuildupStepsText model={buildup} labels={buildupLabels} /> : null;
+   // RD-1 §5: closed by default behind its own button, but always open without JavaScript and in print —
+   // the hiding is pure CSS keyed on scripting, so the server HTML carries the whole text either way.
+   const stepsText = buildup ? (
+      <BuildupStepsDisclosure>
+         <BuildupStepsText model={buildup} labels={buildupLabels} />
+      </BuildupStepsDisclosure>
+   ) : null;
    const id = cardHtmlId(view);
    const chrome = (children: ReactNode) => (
       <section id={id} aria-labelledby={`${id}-heading`} className="my-8 scroll-mt-48" {...(view.kind === "concept_flow" ? { "data-interactive-figure": "" } : {})}>

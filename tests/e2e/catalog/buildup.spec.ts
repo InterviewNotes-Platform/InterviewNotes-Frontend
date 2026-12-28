@@ -102,11 +102,103 @@ test("the prediction box asks about the next step and the words land above the c
    expect(stored.every((k) => k === "in-predict"), "nothing but the switch preference is ever stored").toBe(true);
 });
 
-test("steps as text renders server-side under the diagram", async ({ page }) => {
+test("steps as text is closed behind its button with scripting, always there without it and in print", async ({ page }) => {
+   // RD-1 §5 (the design review of the first head): closed by default WITH JavaScript, but the text is the
+   // server HTML either way — the no-scripting read and print keep it whole.
    await page.goto(route);
-   await expect(page.getByText(/FR-1/).first()).toBeVisible();
+   const body = page.locator("[data-buildup-text-body]").first();
+   await expect(body).toBeAttached();
+   await expect(body).toBeHidden();
+   const toggle = page.getByRole("button", { name: "Steps as text" });
+   await expect(toggle).toHaveAttribute("aria-expanded", "false");
+   // The 44 px target.
+   const box = await toggle.boundingBox();
+   expect(box?.height ?? 0, "the disclosure button is a full-height target").toBeGreaterThanOrEqual(44);
+   await toggle.click();
+   await expect(toggle).toHaveAttribute("aria-expanded", "true");
+   await expect(body).toBeVisible();
    // The derivation line shape: '{id}, {title}. Adds {labels}. Why: {trace}'.
+   await expect(body.getByText(/Why: Synthetic trace for FR-1\./).first()).toBeVisible();
+   // Print re-opens it: the print stylesheet's rule beats the scripting one.
+   await page.emulateMedia({ media: "print" });
+   await expect(body).toBeVisible();
+   await page.emulateMedia({ media: "screen" });
+});
+
+test("steps as text renders whole without JavaScript", async ({ browser }) => {
+   const context = await browser.newContext({ javaScriptEnabled: false });
+   const page = await context.newPage();
+   await page.goto(route);
+   await expect(page.locator("[data-buildup-text-body]").first()).toBeVisible();
    await expect(page.getByText(/Why: Synthetic trace for FR-1\./).first()).toBeVisible();
+   await context.close();
+});
+
+test("selecting a part in the build-up lane keeps the step and highlights the part", async ({ page }) => {
+   // Integrator review of the first head: the part view hid every line and lit nothing, because the lane
+   // filled its visibility and lit sets only for step views. The kept step — visible parts, lines and
+   // placeholders — must hold, with the selected part lit inside it.
+   await page.setViewportSize({ width: 1440, height: 900 });
+   await page.goto(route);
+   await expect(page.locator("[data-flow-lanes]").first()).toBeVisible();
+   const linesBefore = await page.locator("[data-flow-diagram] path").count();
+   const alpha = page.locator('[data-flow-box][data-flow-node="alpha"]').first();
+   await alpha.click();
+   // The step is kept: gamma's space is still dashed, and the step header still names the step.
+   await expect(page.locator("[data-flow-box-placeholder]").first()).toBeAttached();
+   await expect(page.getByText(/Build the design/).first()).toBeVisible();
+   // The selected part is lit, and lines are still drawn — never the empty view of the first head.
+   await expect(alpha).toHaveAttribute("data-lit", "");
+   // A selection can only add ink (the active line's chevron), never remove it — the first head's defect
+   // was every line dropping out.
+   expect(await page.locator("[data-flow-diagram] path").count(), "lines stay drawn with a part selected").toBeGreaterThanOrEqual(linesBefore);
+   expect(linesBefore, "the step draws lines at all").toBeGreaterThan(0);
+});
+
+test("a requirement highlight reveals its still-to-come parts, lit and reachable; clearing reverts", async ({ page }) => {
+   // The design ruling: the reader's choice wins over the build order. FR-2's gamma is still to come at
+   // step 1 — choosing FR-2 in the prose draws it as a real box, labelled, lit, without the new pill.
+   await page.setViewportSize({ width: 1440, height: 900 });
+   await page.goto(route);
+   await expect(page.locator("[data-flow-lanes]").first()).toBeVisible();
+   // Before: gamma keeps its space dashed.
+   await expect(page.locator("[data-flow-box-placeholder]").first()).toBeAttached();
+   expect(await page.locator('[data-flow-box][data-flow-node="gamma"]').count(), "gamma is not a real box yet").toBe(0);
+   // FR-2's own row — FR-1's parts are already built at step 1, so only FR-2 exercises the reveal.
+   const fr2Row = page.locator("li", { hasText: "FR-2" }).first();
+   const highlight = fr2Row.getByRole("button", { name: /Highlight in the diagram/ });
+   await highlight.click();
+   const gamma = page.locator('[data-flow-box][data-flow-node="gamma"]').first();
+   await expect(gamma).toBeAttached();
+   await expect(gamma).toHaveAttribute("data-lit", "");
+   // Labelled — never the no-text placeholder — and without the new pill.
+   await expect(gamma).toHaveAttribute("aria-label", /gamma/i);
+   expect(await gamma.locator("[data-flow-new-pill]").count(), "a revealed part never carries the pill").toBe(0);
+   // Reachable by keyboard: focus lands.
+   await gamma.focus();
+   expect(await gamma.evaluate((el) => el === document.activeElement), "the revealed part takes focus").toBe(true);
+   // The step, its header and the counts do not change.
+   await expect(page.getByText(/Step 1 of \d+/).first()).toBeVisible();
+   // Clearing puts gamma back to dashed.
+   await fr2Row.getByRole("button", { name: /Clear highlight/ }).click();
+   expect(await page.locator('[data-flow-box][data-flow-node="gamma"]').count(), "clearing reverts the reveal").toBe(0);
+   await expect(page.locator("[data-flow-box-placeholder]").first()).toBeAttached();
+});
+
+test("lines the build-up lane draws carry arrowheads, and the switch shows its state", async ({ page }) => {
+   await page.setViewportSize({ width: 1440, height: 900 });
+   await page.goto(route);
+   await expect(page.locator("[data-flow-lanes]").first()).toBeVisible();
+   // Built lines use the all-parts look: more than one path per edge — the line plus its chevron.
+   const arrowed = await page.evaluate(() => {
+      const paths = [...document.querySelectorAll("[data-flow-diagram] g[aria-hidden]")];
+      return paths.some((g) => g.querySelectorAll("path").length >= 2);
+   });
+   expect(arrowed, "built lines carry arrowheads in the build-up lane").toBe(true);
+   // The prediction switch is visibly a switch: the track element exists inside it.
+   const switchButton = page.getByRole("switch", { name: /Ask me to predict before each step/ });
+   await expect(switchButton).toBeVisible();
+   expect(await switchButton.locator("span").count(), "the switch carries its visible track and thumb").toBeGreaterThan(0);
 });
 
 test("phone below 640 compresses to the parts-so-far sentence and the marked list", async ({ page }) => {

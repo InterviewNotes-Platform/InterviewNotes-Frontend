@@ -1373,6 +1373,15 @@ html[data-depth="depth"] [data-depth-row="reference"] {
 
 /* Print shows every section and no row (RD-1 §3): the stylesheet's hiding, the attribute's content-visibility —
    which display alone does not undo — and the rows all yield. */
+/* The steps-as-text disclosure (RD-1 §5): closed by default only where scripting runs — without JavaScript
+   the media query does not apply and the text simply renders; the print block below re-opens it on paper.
+   The client button never moves content before first paint because the closed state is the stylesheet's own. */
+@media (scripting:enabled) {
+  [data-buildup-text]:not([data-buildup-open]) [data-buildup-text-body] {
+    display: none;
+  }
+}
+
 @media print {
    html[data-depth] [data-depth] {
       display: block !important;
@@ -1383,6 +1392,9 @@ html[data-depth="depth"] [data-depth-row="reference"] {
    }
    [data-depth-row] {
       display: none !important;
+   }
+   [data-buildup-text] [data-buildup-text-body] {
+      display: block !important;
    }
 }
 

@@ -134,5 +134,9 @@ export function deriveBuildup(view: Pick<ArchitectureInteractionView, "scene" | 
       });
    }
 
+   // A map that yields no steps at all — rows with empty component lists, no actors, nothing unmapped — is no
+   // build-up lane: the switch must not render over an empty view (integrator review of b59c826).
+   if (steps.length === 0) return null;
+
    return { steps, coveredElsewhere, nodeCount: scene.nodes.length };
 }
