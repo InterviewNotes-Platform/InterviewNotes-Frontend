@@ -131,7 +131,14 @@ test.describe("signed in, M2 on", () => {
       await write(page, text);
 
       const made = (await log(request, caller)).slice(before);
-      expect(made.every((line) => ITEM_STATE_PATH.test(line.split(" ")[1]))).toBe(true);
+      // The flashcard entry's one deck read is the lesson page's own feature traffic now (JR-1 §3.2), pinned
+      // strictly in flashcards.spec; the gate stays tight: item-state traffic and that read, nothing else.
+      expect(
+         made.every((line) => {
+            const path = line.split(" ")[1].split("?")[0];
+            return ITEM_STATE_PATH.test(path) || /^\/me\/prep\/preparation\/flashcards\/items\/[^/]+$/.test(path);
+         })
+      ).toBe(true);
       expect(made.filter((line) => line.startsWith("PATCH"))).toEqual([`PATCH /me/prep/item-state/${LESSON}`]);
       expect(made.join("\n")).not.toContain(text);
 

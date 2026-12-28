@@ -63,12 +63,20 @@ test.describe("signed in, M2 on", () => {
       await complete(page).click();
       await expect(complete(page)).toHaveAttribute("aria-pressed", "true");
       const made = (await log(request, caller)).slice(before);
-      // The visit's answer is the fresh row (§15.4), so it is the read: no GET follows it.
-      expect(about(made, LESSON)).toEqual([
+      // The visit's answer is the fresh row (§15.4), so it is the read: no GET follows it. The flashcard
+      // entry's one deck read is the lesson page's own feature traffic now (JR-1 §3.2), pinned strictly in
+      // flashcards.spec; this pin's ordered subject stays the item-state sequence alone.
+      expect(about(made, LESSON).filter((line) => line.includes("/item-state/"))).toEqual([
          `POST /me/prep/item-state/${LESSON}/visit`,
          `PATCH /me/prep/item-state/${LESSON}`,
       ]);
-      expect(made.every((line) => ITEM_STATE_PATH.test(line.split(" ")[1]))).toBe(true);
+      // Nothing else may leave the page: item-state traffic, and the one deck read the entry fires.
+      expect(
+         made.every((line) => {
+            const path = line.split(" ")[1].split("?")[0];
+            return ITEM_STATE_PATH.test(path) || /^\/me\/prep\/preparation\/flashcards\/items\/[^/]+$/.test(path);
+         })
+      ).toBe(true);
    });
 
    test("writes nothing to the browser: no storage, no database, no address change, no cookie but the session's and, after a change, the layout preference's", async ({ page, request }) => {

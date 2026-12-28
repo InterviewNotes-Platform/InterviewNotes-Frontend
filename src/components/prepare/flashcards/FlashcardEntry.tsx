@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { preparationFlashcardsEnabled } from "@/lib/preparation/flashcards";
 import { preparationRepository } from "@/lib/preparation/client";
 import type { PreparationRepository } from "@/lib/preparation/repository";
+import { useSignin } from "@/components/preparation/reads";
 
 /*
  * The two entry points of the catalogue flashcards (JR-1 §3.2): 'Review n cards' at the end of a Lesson or
@@ -16,9 +17,10 @@ import type { PreparationRepository } from "@/lib/preparation/repository";
 /** 'Review n cards' for one item's deck. Nothing renders until the count is known, and nothing for an empty deck. */
 export function FlashcardEntry({ itemId, repository: injected }: { itemId: string; repository?: PreparationRepository }) {
    const [count, setCount] = useState<number | null>(null);
+   const signin = useSignin();
    useEffect(() => {
       const repository = injected ?? preparationRepository();
-      if (!repository || !preparationFlashcardsEnabled()) return;
+      if (!repository || !preparationFlashcardsEnabled() || signin !== "signed-in") return;
       let cancelled = false;
       repository.readFlashcardDeck(itemId).then(
          (deck) => {
@@ -31,7 +33,7 @@ export function FlashcardEntry({ itemId, repository: injected }: { itemId: strin
       return () => {
          cancelled = true;
       };
-   }, [injected, itemId]);
+   }, [injected, itemId, signin]);
 
    if (count === null) return null;
    return (
@@ -46,9 +48,10 @@ export function FlashcardEntry({ itemId, repository: injected }: { itemId: strin
 /** 'Due today: n cards' for the Progress screen: the due read's own count, quiet like the other rows. */
 export function FlashcardsDueEntry({ repository: injected }: { repository?: PreparationRepository }) {
    const [count, setCount] = useState<number | null>(null);
+   const signin = useSignin();
    useEffect(() => {
       const repository = injected ?? preparationRepository();
-      if (!repository || !preparationFlashcardsEnabled()) return;
+      if (!repository || !preparationFlashcardsEnabled() || signin !== "signed-in") return;
       let cancelled = false;
       repository.readFlashcardsDue().then(
          (due) => {
@@ -61,7 +64,7 @@ export function FlashcardsDueEntry({ repository: injected }: { repository?: Prep
       return () => {
          cancelled = true;
       };
-   }, [injected]);
+   }, [injected, signin]);
 
    if (count === null) return null;
    return (
