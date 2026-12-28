@@ -7,6 +7,7 @@ import { expect, test, FAULT_ORIGIN, FAULT_API_ORIGIN, canonical } from "./harne
  */
 
 test.use({ baseURL: FAULT_ORIGIN });
+test.describe.configure({ mode: "serial" });
 
 const inject = (request: import("@playwright/test").APIRequestContext, path: string, params: { delayMs?: number; status?: number }) =>
    request.put(`${FAULT_API_ORIGIN}/__fault`, { params: { path, ...params } });
@@ -24,7 +25,7 @@ test("a navigation pending past 400 ms shows the line once, announces once, and 
    await page.goto("/knowledge");
    await expect(enter(page)).toHaveCount(0);
    await inject(request, SLOW_PATH, { delayMs: 2400 });
-   const target = page.getByRole("link", { name: /sections/i }).first();
+   const target = page.getByRole("link", { name: /mixed access knowledge/i }).first();
    await target.click();
    // Below 400 ms nothing is shown.
    await expect(line(page)).toHaveCount(0);
@@ -39,19 +40,22 @@ test("a navigation pending past 400 ms shows the line once, announces once, and 
 
 test("a fast navigation never shows the line", async ({ page }) => {
    await page.goto("/knowledge");
-   await page.getByRole("link", { name: /sections/i }).first().click();
+   await page.getByRole("link", { name: /mixed access knowledge/i }).first().click();
    await expect(page).toHaveURL(new RegExp(SECTIONS.replace(/[/.]/g, "\\$&")), { timeout: 8000 });
    await page.waitForTimeout(600);
    expect(await line(page).count(), "a navigation under the delay never shows anything").toBe(0);
 });
 
 test("a hash-only change never shows the line and never settles the page again", async ({ page }) => {
-   await page.goto(SECTIONS);
+   // The On-this-page column's own anchor links are same-page hash navigations through the router; the
+   // column shows at xl, and the interaction problem carries one.
+   await page.setViewportSize({ width: 1440, height: 900 });
+   await page.goto(canonical("problem.catalog-e2e-interaction"));
    const before = await page.evaluate(() => document.querySelector("[data-main-enter]") !== null);
    expect(before, "no settle attribute survives the first paint").toBe(false);
-   // A same-page hash jump through the router: the contents column's own anchor links are exactly that.
-   const anchor = page.locator('a[href^="#"]').first();
-   if (await anchor.count() > 0) await anchor.click();
+   const anchor = page.locator('nav[aria-label="On this page"] a[href^="#"]').first();
+   await expect(anchor).toBeVisible();
+   await anchor.click();
    await page.waitForTimeout(700);
    expect(await line(page).count(), "a hash-only change is ignored").toBe(0);
    expect(await enter(page).count(), "a hash-only change never re-plays the settle").toBe(0);
@@ -62,10 +66,10 @@ test("a click a handler cancels never shows the line", async ({ page }) => {
    // The prevented click: cancel the next click on the sections link in the capture phase, before anything
    // reaches the router — the exact case the table covers. Nothing may appear.
    await page.evaluate(() => {
-      const link = [...document.querySelectorAll("a")].find((a) => /sections/i.test(a.textContent ?? ""));
+      const link = [...document.querySelectorAll("a")].find((a) => /mixed access knowledge/i.test(a.textContent ?? ""));
       link?.addEventListener("click", (event) => event.preventDefault(), { capture: true, once: true });
    });
-   await page.getByRole("link", { name: /sections/i }).first().click({ force: true });
+   await page.getByRole("link", { name: /mixed access knowledge/i }).first().click({ force: true });
    await page.waitForTimeout(800);
    expect(await line(page).count(), "a cancelled click never reaches the router, so never the line").toBe(0);
 });
@@ -75,7 +79,7 @@ test("the settle plays after a client navigation, never on the first load, never
    // First load: the server HTML paints exactly as rendered — no attribute ever.
    expect(await enter(page).count(), "the first load never carries the settle").toBe(0);
    // A client navigation settles once: the attribute appears with the commit and clears after the 320 ms.
-   await page.getByRole("link", { name: /sections/i }).first().click();
+   await page.getByRole("link", { name: /mixed access knowledge/i }).first().click();
    await expect(enter(page).first()).toBeAttached({ timeout: 5000 });
    await expect.poll(async () => enter(page).count(), { timeout: 3000 }).toBe(0);
    // Back must look instant: the traversal never re-plays it.
@@ -88,15 +92,26 @@ test("the settle plays after a client navigation, never on the first load, never
    expect(await enter(page).count(), "forward is a traversal too").toBe(0);
 });
 
-test("a superseding navigation never blinks the line", async ({ page, request }) => {
+test("a superseding navigation never blinks the line", async ({ page, request, traffic }) => {
+   // The test ends while both slow reads are still in flight — deliberately, the line is what matters —
+   // so their pending page-data responses are the acknowledged kind.
+   traffic.acknowledgeIncomplete({
+      reason: "the supersede pin ends while both deliberately-slowed knowledge reads are still pending",
+      matches: ({ url }) => {
+         const parsed = new URL(url);
+         return parsed.origin === FAULT_ORIGIN && parsed.pathname.startsWith("/knowledge/") && parsed.searchParams.has("_rsc");
+      },
+   });
    await page.goto("/knowledge");
-   await inject(request, SLOW_PATH, { delayMs: 2600 });
-   await page.getByRole("link", { name: /sections/i }).first().click();
-   await expect(line(page)).toBeVisible({ timeout: 3000 });
+   // Every knowledge read slowed, so the superseding navigation pends too — a fast second navigation
+   // committing is the correct idle, not the blink this row is about.
+   await inject(request, "/catalog/items/knowledge/*", { delayMs: 2600 });
+   await page.getByRole("link", { name: /mixed access knowledge/i }).first().click();
+   await expect(line(page)).toBeVisible({ timeout: 4000 });
    // A second navigation while the line is up: it stays exactly as it was — the state never returns to
    // waiting, the line never blinks out and back in.
    await page.evaluate(() => {
-      const links = [...document.querySelectorAll("a[href]")].filter((a) => a.getAttribute("href")?.startsWith("/") && !/sections/i.test(a.textContent ?? ""));
+      const links = [...document.querySelectorAll("a[href]")].filter((a) => /\/knowledge\//.test(a.getAttribute("href") ?? "") && !/catalog-e2e-sections/.test(a.getAttribute("href") ?? ""));
       (links[0] as HTMLAnchorElement | undefined)?.click();
    });
    await expect(line(page)).toBeVisible();
@@ -105,10 +120,10 @@ test("a superseding navigation never blinks the line", async ({ page, request })
 });
 
 test("a redirect to another path ends the line", async ({ page, request }) => {
-   // Signed-out /prepare/answers redirects to /login. The full client-navigation-into-redirect path is the
-   // same router commit the slow pin already covers; what this row pins is that nothing is left pending
-   // once the redirect target commits.
-   await page.goto("/prepare/answers");
-   await expect(page).toHaveURL(/\/login/, { timeout: 10000 });
+   // The compatibility redirect /learn/... -> /tracks is a real 307 at the edge of the app. The full
+   // client-navigation-into-redirect path is the same router commit the slow pin already covers; what this
+   // row pins is that nothing is left pending once the redirect target commits.
+   await page.goto("/learn/synthetic-anything");
+   await expect(page).toHaveURL(/\/tracks/, { timeout: 10000 });
    expect(await line(page).count(), "nothing pends once the redirect target commits").toBe(0);
 });
