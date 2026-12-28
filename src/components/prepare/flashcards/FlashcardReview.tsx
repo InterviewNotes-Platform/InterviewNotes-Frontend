@@ -6,6 +6,7 @@ import type { Flashcard, FlashcardOutcome } from "@/lib/preparation/flashcards";
 import { flashcardFromDeck, flashcardFromDue, nextFlashcardStep, nextReviewLabel, preparationFlashcardsEnabled } from "@/lib/preparation/flashcards";
 import type { PreparationRepository } from "@/lib/preparation/repository";
 import { preparationRepository } from "@/lib/preparation/client";
+import { useSignin } from "@/components/preparation/reads";
 import { cn } from "@/lib/utils";
 
 /*
@@ -46,9 +47,13 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
    const backFaceRef = useRef<HTMLDivElement>(null);
    const showButtonRef = useRef<HTMLButtonElement>(null);
    const repository = injected ?? preparationRepository();
+   const signin = useSignin();
 
    // The unavailable case is derived, never state: no client, or the flag off, is the same answer at every render.
    const unavailable = !repository || !preparationFlashcardsEnabled();
+   // Signing out anywhere — this tab or another — ends the sitting at once: the cards are the owner's own
+   // rows and nothing of them stays on screen without the session.
+   const signedOut = signin === "signed-out";
 
    useEffect(() => {
       if (!repository || !preparationFlashcardsEnabled()) return;
@@ -132,9 +137,12 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
    // Keyboard: Space turns the card, 1/2/3 choose — never while the learner types in a field.
    useEffect(() => {
       const onKey = (event: KeyboardEvent) => {
+         if (signedOut) return;
          if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
          const target = event.target as HTMLElement | null;
          if (target && (target.tagName === "TEXTAREA" || target.tagName === "INPUT" || target.isContentEditable)) return;
+         // A dialog over the page owns every key inside it — a digit in the Account sheet is never a review.
+         if (target instanceof HTMLElement && target.closest('[role="dialog"]')) return;
          // Space on a button or a link presses that control — the card never steals it.
          if (event.key === " " && target instanceof HTMLElement && target.closest("button, a")) return;
          if (event.key === " " && card && !flipped && !pill) {
@@ -150,7 +158,7 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
       };
       document.addEventListener("keydown", onKey);
       return () => document.removeEventListener("keydown", onKey);
-   }, [card, flipped, pill, choose]);
+   }, [card, flipped, pill, choose, signedOut]);
 
    // Focus follows the sitting (design check): turning the card moves it to the answer, and advancing
    // moves it to the next card's Show answer — never lost to the body in between.
@@ -201,12 +209,12 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
    }
 
 
-   if (unavailable || read.status === "failed") {
-      const signedOut = read.status === "failed" && read.unauthenticated;
+   if (unavailable || signedOut || read.status === "failed") {
+      const showSignin = signedOut || (read.status === "failed" && read.unauthenticated);
       return (
          <div className="mx-auto max-w-reading py-10">
-            <p className="m-0 text-body text-muted-foreground">{signedOut ? "Sign in to review your cards." : "The cards could not be read right now."}</p>
-            {signedOut ? (
+            <p className="m-0 text-body text-muted-foreground">{showSignin ? "Sign in to review your cards." : "The cards could not be read right now."}</p>
+            {showSignin ? (
                <Link
                   href={`/login?redirect=${encodeURIComponent(itemId ? `/progress/flashcards?item=${encodeURIComponent(itemId)}` : "/progress/flashcards")}`}
                   className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-[var(--gold)] px-5 py-2 text-sm font-semibold text-[var(--gold-foreground)] transition-opacity hover:opacity-90"
@@ -239,6 +247,11 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
       return (
          <div className="mx-auto max-w-reading py-10" data-flashcards-done="">
             <p className="m-0 text-body">Done for today.{nextDue ? ` Next cards are due ${flashcardDateLabel(nextDue)}.` : ""}</p>
+            {writeFailed ? (
+               <p role="status" className="m-0 mt-4 text-supporting text-muted-foreground">
+                  Couldn&rsquo;t save that one. It will come back.
+               </p>
+            ) : null}
          </div>
       );
    }
@@ -257,6 +270,7 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
              the card — never a spill, however long the back runs — and the height starts at 288 px. */}
          <div className="[perspective:1200px]">
             <div
+               key={index}
                data-flashcard-flip=""
                className={cn(
                   "grid min-h-72 w-full transition-transform duration-[420ms] ease-[var(--ease-arrive)] [transform-style:preserve-3d] motion-reduce:transition-none",
