@@ -444,7 +444,7 @@ function Faq({ tracks }: { tracks: HomeTracks }) {
             <SectionIntro id="home-faq-heading" label={FAQ.label} title={FAQ.heading} />
             <div className="home-reveal mx-auto flex max-w-2xl flex-col gap-3">
                {items.map(({ q, a }) => (
-                  <details data-open-close="" key={q} className="group rounded-xl border border-border/60 bg-card px-5">
+                  <details data-rise-fade="" key={q} className="group rounded-xl border border-border/60 bg-card px-5">
                      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-4 rounded-md py-3 text-left transition-micro -outline-offset-2 hover:text-primary focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
                         <h3 className="m-0 min-w-0 flex-1 text-body font-semibold text-balance">{q}</h3>
                         <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false" className="shrink-0">

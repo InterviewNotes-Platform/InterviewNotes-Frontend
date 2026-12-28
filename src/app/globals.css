@@ -1543,7 +1543,7 @@ a:hover .lucide-arrow-right {
   [data-slot="disclosure"][data-state="open"][data-toggled] [data-disclosure-body] {
     animation: open-close-in var(--dur-base) var(--ease-standard);
   }
-  details[data-open-close][open] > *:not(summary) {
+  details[data-rise-fade][open] > *:not(summary) {
     animation: open-close-in var(--dur-base) var(--ease-standard);
   }
 

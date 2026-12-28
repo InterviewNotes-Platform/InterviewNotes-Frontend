@@ -63,7 +63,7 @@ export function SummaryDisclosure({
       // Another account in the same open page starts again from the served state: the key remounts the disclosure,
       // so reader A's open box — whether it opened itself or A opened it — is closed again for reader B, who can
       // still practice. Nothing else ever closes it: the effect above only ever opens.
-      <details key={generation} ref={detailsRef} {...(serveOpen ? {} : { "data-open-close": "" })} open={serveOpen} onToggle={() => { toggledRef.current = generation; }} id={id} className="group mt-8 scroll-mt-48 rounded-lg border border-border bg-surface" data-summary-place="">
+      <details key={generation} ref={detailsRef} {...(serveOpen ? {} : { "data-rise-fade": "" })} open={serveOpen} onToggle={() => { toggledRef.current = generation; }} id={id} className="group mt-8 scroll-mt-48 rounded-lg border border-border bg-surface" data-summary-place="">
          <summary className="relative block min-h-11 cursor-pointer list-none rounded-lg px-4 py-3 pr-12 text-left text-body font-semibold transition-micro -outline-offset-2 hover:text-[var(--primary-text)] [&::-webkit-details-marker]:hidden">
             <span className="text-supporting font-semibold uppercase tracking-wide text-muted-foreground">In five lines</span>{" "}
 <span className="text-supporting font-normal text-muted-foreground">contains the worked answer</span>

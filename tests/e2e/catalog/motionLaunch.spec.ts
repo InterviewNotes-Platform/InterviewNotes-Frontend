@@ -56,7 +56,7 @@ test.describe("the launch motion set", () => {
       await page.goto(HINTS_PAGE);
       const control = page.getByRole("main").locator("details[data-reveal] > summary").first();
       await expect(control).toBeVisible();
-      const details = page.getByRole("main").locator("details[data-open-close][data-reveal]").first();
+      const details = page.getByRole("main").locator("details[data-rise-fade][data-reveal]").first();
       const before = await details.evaluate((el) => el.getBoundingClientRect().height);
       await control.click();
       await expect(details).toHaveJSProperty("open", true);
