@@ -32,13 +32,25 @@ describe("/practice (Design A)", () => {
       await expect(PracticePage({ searchParams: Promise.resolve({ utter: "nonsense" }) })).resolves.toBeDefined();
    });
 
-   it("always server-renders the first-visit parts — eyebrow, the H1's second half, the intro paragraph (the launch-layout decision)", async () => {
+   it("with practice on the server always renders the first-visit parts — eyebrow, the H1's second half, the intro paragraph", async () => {
+      process.env.NEXT_PUBLIC_PRACTICE_ENABLED = "true";
+      try {
+         const { container } = render(await PracticePage({ searchParams: Promise.resolve({}) }));
+         const parts = container.querySelectorAll("[data-practice-intro]");
+         // eyebrow + the H1's span + the paragraph: three carriers, and React never inserts or removes them
+         expect(parts.length).toBe(3);
+         expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Practice, one Problem at a time.");
+         expect(container.textContent).toContain("clarify the requirements, sketch a design, then defend the trade-offs.");
+      } finally {
+         delete process.env.NEXT_PUBLIC_PRACTICE_ENABLED;
+      }
+   });
+
+   it("a build with practice off omits the intro parts at the server, exactly as built (MO-1 v1.1 §4)", async () => {
+      delete process.env.NEXT_PUBLIC_PRACTICE_ENABLED;
       const { container } = render(await PracticePage({ searchParams: Promise.resolve({}) }));
-      const parts = container.querySelectorAll("[data-practice-intro]");
-      // eyebrow + the H1's span + the paragraph: three carriers, and React never inserts or removes them
-      expect(parts.length).toBe(3);
-      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Practice, one Problem at a time.");
-      expect(container.textContent).toContain("clarify the requirements, sketch a design, then defend the trade-offs.");
+      expect(container.querySelectorAll("[data-practice-intro]").length).toBe(0);
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Practice");
    });
 
    it("opens on the one big card: the area's single next step", async () => {

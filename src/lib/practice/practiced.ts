@@ -1,44 +1,54 @@
 /*
- * Practice's first visit (the launch-layout decision): the server always renders the intro — eyebrow, the
- * H1's second half and the intro paragraph — and the stylesheet alone hides it for a reader who has practiced,
- * exactly like the reading depth. React never inserts or removes those parts: every switch is the flag and
- * the html record in one step. The flag holds only '1', it is a preference only, and it is removed on
- * sign-out, an account change, a delete-all of the practice data, a read with zero items and where the page
- * finds no session; a failed read keeps the current view.
+ * Practice's first visit (MO-1 v1.1 §4): the server always renders the first-visit view — except a build
+ * without practice, which omits the intro parts outright — and the view is chosen before the first paint from
+ * the device flag, never changing while the page is on screen. A read may write the flag; the new view appears
+ * on the next visit. The flag holds only '1', no user id and no practice content, and every access is inside
+ * try/catch: when storage is blocked the reader simply gets the first-visit view.
  */
 
 import { practiceEnabled } from "@/lib/practice-flag";
 
 export const PRACTICED_STORAGE_KEY = "in-practiced";
 
-// A build without practice never paints the intro at all (the launch-layout decision: signed in with practice
-// off, as built, no intro — and an intro for a closed practice is no intro for anyone): the build-time switch
-// is inlined into the script exactly like the flag's own read. The runtime switch below consults the one
-// practiceEnabled() the whole app shares — the same env var — so a test or a build never sees the two disagree.
-const PRACTICE_OFF = process.env.NEXT_PUBLIC_PRACTICE_ENABLED === "true" ? "false" : "true";
-
 /** The pre-paint read: only the html record, never a layout change after paint. */
-export const PRACTICED_PREPAIN_SCRIPT = `(function(){var off=${PRACTICE_OFF};var v=null;try{v=localStorage.getItem("${PRACTICED_STORAGE_KEY}");}catch(e){}if(off||v==="1"){document.documentElement.dataset.practiced="";}})();`;
+export const PRACTICED_PREPAIN_SCRIPT = `(function(){var v=null;try{v=localStorage.getItem("${PRACTICED_STORAGE_KEY}");}catch(e){}if(v==="1"){document.documentElement.dataset.practiced="";}else{delete document.documentElement.dataset.practiced;}})();`;
 
-/** Flag and record in one step — the intro never shows for this reader again. */
+function readFlag(): boolean {
+   try {
+      return localStorage.getItem(PRACTICED_STORAGE_KEY) === "1";
+   } catch {
+      return false;
+   }
+}
+
+/** The record written: the next visit opens compact. Never the attribute — the mounted page never changes. */
 export function markPracticed(): void {
    try {
       localStorage.setItem(PRACTICED_STORAGE_KEY, "1");
    } catch {
       // A preference only.
    }
-   document.documentElement.dataset.practiced = "";
 }
 
-/** Both removed in one step — the intro shows again, as a first visit does. On a build without practice the
-    record stays regardless: it is the build's own hiding, never the learner's, so a reconciliation can never
-    paint the intro of a closed practice (Devin Review on the launch layout). */
+/** The record removed: the next visit is a first visit again. Never the attribute, for the same rule. */
 export function unmarkPracticed(): void {
    try {
       localStorage.removeItem(PRACTICED_STORAGE_KEY);
    } catch {
       // A preference only.
    }
-   if (!practiceEnabled()) document.documentElement.dataset.practiced = "";
+}
+
+/** The one runtime writer of the html record (MO-1 v1.1): a layout effect as Practice mounts on a client-side
+    navigation, before that paint — the mirror of the pre-paint script on a full load. Nowhere else may set it:
+    not a read, not a storage event from another tab, not while the page is on screen. */
+export function syncPracticedAttribute(): void {
+   if (readFlag()) document.documentElement.dataset.practiced = "";
    else delete document.documentElement.dataset.practiced;
+}
+
+/** The build-time switch the page's server side uses: a build without practice omits the intro parts outright,
+    so no hiding is ever needed there. */
+export function practiceBuildOmitsIntro(): boolean {
+   return !practiceEnabled();
 }

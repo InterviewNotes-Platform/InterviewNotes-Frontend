@@ -214,15 +214,14 @@ export function useLearnerReads(): ReadsState {
          }
          if (!practiceEnabled()) attempts = { kind: "answered", data: { open: [], practicedIds: new Set(), complete: true } };
 
-         // The practiced record (the launch-layout decision): the attempts read of every status decides it.
-         // One item or more sets both flag and record in one step; a zero-item read removes both; a failed
-         // read keeps the current view exactly as it stands. Where practice is off the intro never paints at
-         // all, so the record decides nothing and is left alone.
-         if (practiceEnabled()) {
-            if (attempts.kind === "answered") {
-               if (attempts.data.practicedIds.size > 0 || attempts.data.open.length > 0) markPracticed();
-               else unmarkPracticed();
-            }
+         // The practiced record (MO-1 v1.1 §4): the attempts read of every status writes the FLAG — never the
+         // html record, which only the pre-paint script and the mount sync may touch, so the view never changes
+         // while the page is on screen. One item or more sets it; a successful read with zero items removes it
+         // — but never a disabled or not-found answer, which the loop above reports as an empty list exactly
+         // like a genuine zero (the design check on the launch layout); a failed read changes nothing.
+         if (practiceOn && attempts.kind === "answered") {
+            if (attempts.data.practicedIds.size > 0 || attempts.data.open.length > 0) markPracticed();
+            else unmarkPracticed();
          }
 
          // The preparation reads: today's plan and the revision schedule, whose rows are mistakes (integrator

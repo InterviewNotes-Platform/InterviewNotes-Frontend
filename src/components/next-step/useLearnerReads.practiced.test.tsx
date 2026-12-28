@@ -4,9 +4,11 @@ import { useLearnerReads } from "./useLearnerReads";
 import { PRACTICED_STORAGE_KEY } from "@/lib/practice/practiced";
 
 /*
- * The practiced record's sync (the launch-layout decision): a signed-in attempts read of any status with one
- * item or more sets both flag and record in one step; a zero-item read, a sign-out, an account change and no
- * session remove both; a failed read keeps the current view exactly as it stands.
+ * The practiced record's sync under MO-1 v1.1 §4: a signed-in attempts read of any status writes the FLAG —
+ * never the html record, which only the pre-paint script and the mount sync may touch, so the view never
+ * changes while the page is on screen. One item or more sets it; a successful read with zero items removes
+ * it — but never a disabled or not-found answer; a failed or slow read changes nothing; sign-out, account
+ * change and no session remove it.
  */
 
 const session = vi.hoisted(() => ({ owner: undefined as string | null | undefined }));
@@ -22,7 +24,7 @@ vi.mock("@/lib/preparation/flag", () => ({ preparationExperienceEnabled: () => f
 vi.mock("@/lib/preparation/client", () => ({ preparationRepository: () => null }));
 vi.mock("@/components/layout/usePremiumEntitlement", () => ({ usePremiumEntitlement: () => "free" }));
 
-const attempts = vi.hoisted(() => ({ items: [] as object[], fails: false }));
+const attempts = vi.hoisted(() => ({ items: [] as object[], fails: false, disabled: false }));
 vi.mock("@/components/practice-workspace/practiceSession", async (importOriginal) => {
    const original = await importOriginal<typeof import("@/components/practice-workspace/practiceSession")>();
    return {
@@ -30,6 +32,7 @@ vi.mock("@/components/practice-workspace/practiceSession", async (importOriginal
       useBoundPractice: () => ({
          client: {
             listAttempts: async () => {
+               if (attempts.disabled) return { status: "disabled" };
                if (attempts.fails) return { status: "error" };
                return { status: "ok", data: { items: attempts.items, next_cursor: null } };
             },
@@ -47,47 +50,53 @@ beforeEach(() => {
    session.owner = undefined;
    attempts.items = [];
    attempts.fails = false;
+   attempts.disabled = false;
    window.localStorage.clear();
    delete document.documentElement.dataset.practiced;
 });
 
 describe("the practiced record's sync", () => {
-   it("an attempts read with one item or more sets both flag and record", async () => {
+   it("an attempts read with one item or more sets the flag — and never the record while the page is mounted", async () => {
       attempts.items = [attempt("a")];
       session.owner = "user-ada";
       renderHook(() => useLearnerReads());
       await waitFor(() => expect(window.localStorage.getItem(PRACTICED_STORAGE_KEY)).toBe("1"));
-      expect(document.documentElement.dataset.practiced).toBeDefined();
+      expect(document.documentElement.dataset.practiced).toBeUndefined();
    });
 
-   it("a zero-item read removes both", async () => {
+   it("a successful zero-item read removes the flag — and leaves the record exactly where it was", async () => {
       window.localStorage.setItem(PRACTICED_STORAGE_KEY, "1");
       document.documentElement.dataset.practiced = "";
       attempts.items = [];
       session.owner = "user-ada";
       renderHook(() => useLearnerReads());
       await waitFor(() => expect(window.localStorage.getItem(PRACTICED_STORAGE_KEY)).toBeNull());
-      expect(document.documentElement.dataset.practiced).toBeUndefined();
+      expect(document.documentElement.dataset.practiced).toBeDefined();
+   });
+
+   it("a disabled answer never removes the flag even though it reads as an empty list", async () => {
+      window.localStorage.setItem(PRACTICED_STORAGE_KEY, "1");
+      attempts.disabled = true;
+      session.owner = "user-ada";
+      const { result } = renderHook(() => useLearnerReads());
+      await waitFor(() => expect(result.current.status).toBe("ready"));
+      expect(window.localStorage.getItem(PRACTICED_STORAGE_KEY)).toBe("1");
    });
 
    it("a failed read keeps the current view exactly as it stands", async () => {
       window.localStorage.setItem(PRACTICED_STORAGE_KEY, "1");
-      document.documentElement.dataset.practiced = "";
       attempts.fails = true;
       session.owner = "user-ada";
       const { result } = renderHook(() => useLearnerReads());
       await waitFor(() => expect(result.current.status).toBe("ready"));
       expect(window.localStorage.getItem(PRACTICED_STORAGE_KEY)).toBe("1");
-      expect(document.documentElement.dataset.practiced).toBeDefined();
    });
 
-   it("no session removes both", async () => {
+   it("no session removes the flag", async () => {
       window.localStorage.setItem(PRACTICED_STORAGE_KEY, "1");
-      document.documentElement.dataset.practiced = "";
       session.owner = null;
       renderHook(() => useLearnerReads());
       await waitFor(() => expect(window.localStorage.getItem(PRACTICED_STORAGE_KEY)).toBeNull());
-      expect(document.documentElement.dataset.practiced).toBeUndefined();
    });
 
    it("an account change removes both at once, and the new account's own zero read keeps them off", async () => {
@@ -99,7 +108,6 @@ describe("the practiced record's sync", () => {
       session.owner = "user-ben";
       rerender();
       await waitFor(() => expect(window.localStorage.getItem(PRACTICED_STORAGE_KEY)).toBeNull());
-      expect(document.documentElement.dataset.practiced).toBeUndefined();
    });
 
    it("the flag holds only '1' — never a richer value", async () => {
