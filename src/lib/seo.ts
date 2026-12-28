@@ -29,6 +29,6 @@ export function publicPageMetadata({ title, description, path, image = OG_IMAGE 
 
 // Sign-in, account and per-person pages and the API stay out of search results.
 // No `prep` area exists (design ruling 8104874391: the routes were never on any site, no redirects); `prepare` stays.
-const UNINDEXED = /^\/(?:login|signup|account|prepare|practice\/(?:attempts|history|mocks|coding)|pricing\/return|api|auth)(?:\/|$)/;
+const UNINDEXED = /^\/(?:login|signup|account|prepare|progress|practice\/(?:attempts|history|mocks|coding)|pricing\/return|api|auth)(?:\/|$)/;
 
 export const isUnindexedPath = (pathname: string) => UNINDEXED.test(pathname);
