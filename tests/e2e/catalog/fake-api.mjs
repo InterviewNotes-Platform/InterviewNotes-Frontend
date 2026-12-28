@@ -406,7 +406,7 @@ const itemStateCallers = [];
 /** `PUT /__item-state?user=<id>&continuity=off` mirrors `CONTINUITY_ENABLED` for that fixture user only, so parallel tests do not meet; `DELETE` turns it back on and, with `content=<id>`, drops that one row. */
 const continuityOff = new Set();
 const itemRows = new Map();
-const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, x-e2e-caller", "access-control-allow-methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS" };
+const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, x-e2e-caller, idempotency-key", "access-control-allow-methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS" };
 const CONTENT_ID = /^(lesson|problem)\.[a-z0-9]+(-[a-z0-9]+)*$/;
 const respond = (res, status, body) => send(res, status, body, { ...CORS, "cache-control": PRIVATE });
 
@@ -533,24 +533,21 @@ const HARNESS_FLASHCARD_TEXTS = [
       kind: "why_part_exists",
       front: "Why does the harness design place a queue before the worker fleet?",
       back: "Because the harness traffic arrives in bursts, and the queue absorbs the burst so the fleet scales at its own pace.",
-      source: { section_id: "harness-parts", paragraph_index: 2 },
-      source_title: "Harness section: the parts",
+      source: { section_id: "harness-parts", paragraph_index: 2, paragraph_sha256: "harness-parts-p2-sha256" },
    },
    {
       card_id: "harness-read-heavy",
       kind: "condition_favors_option",
       front: "Which condition favours the harness read-through option?",
       back: "A harness workload that reads the same keys many times for every write.",
-      source: { section_id: "harness-trade-offs", paragraph_index: 1 },
-      source_title: "Harness section: the trade-offs",
+      source: { section_id: "harness-trade-offs", paragraph_index: 1, paragraph_sha256: "harness-trade-offs-p1-sha256" },
    },
    {
       card_id: "harness-first-failure",
       kind: "what_fails_first",
       front: "Which part of the harness design fails first under a sudden spike?",
       back: "The harness single writer, because every write funnels through it before any replication.",
-      source: { section_id: "harness-trade-offs", paragraph_index: 3 },
-      source_title: "Harness section: the trade-offs",
+      source: { section_id: "harness-trade-offs", paragraph_index: 3, paragraph_sha256: "harness-trade-offs-p3-sha256" },
    },
 ];
 
@@ -574,12 +571,16 @@ function preparationApi(req, res, path, body) {
    // The flashcard surface (the expanded-preparation flashcards contract): harness cards over imaginary
    // sections, never pilot content; the fixed ladder 1, 3, 7, 14, 30 computed exactly as the contract rules.
    if (route === "/flashcards/due" && req.method === "GET") {
-      const cards = empty ? [] : HARNESS_FLASHCARD_TEXTS.slice(0, 2).map((text) => {
-         const key = `harness-item/${text.card_id}`;
+      const query = new URLSearchParams((path.split("?")[1] ?? ""));
+      const limit = Math.min(Number(query.get("limit") ?? 25) || 25, 100);
+      const offset = Number(query.get("offset") ?? 0) || 0;
+      const all = empty ? [] : HARNESS_FLASHCARD_TEXTS.slice(0, 2).map((text) => {
+         const key = `knowledge.harness-flashcards/${text.card_id}`;
          const row = flashcardRows[key];
-         return { item_id: "knowledge.harness-flashcards", ...text, state: row ? { step: row.step, due_on: row.due_on, version: row.version } : { step: 1, due_on: "2026-12-26", version: 1 } };
+         const scheduling = row ? { step: row.step, due_on: row.due_on, version: row.version } : { step: 1, due_on: "2026-12-26", version: 1 };
+         return { item_id: "knowledge.harness-flashcards", ...text, ...scheduling };
       });
-      return respond(res, 200, { date: "2026-12-26", cards });
+      return respond(res, 200, { schema_version: "in.prep-flashcard-due/1", items: all.slice(offset, offset + limit), total: all.length });
    }
    const deckMatch = route.match(/^\/flashcards\/items\/(.+)$/);
    if (deckMatch && req.method === "GET") {
@@ -589,9 +590,9 @@ function preparationApi(req, res, path, body) {
          : HARNESS_FLASHCARD_TEXTS.map((text) => {
               const key = `${itemId}/${text.card_id}`;
               const row = flashcardRows[key];
-              return { item_id: itemId, ...text, state: row ? { step: row.step, due_on: row.due_on, version: row.version } : null };
+              return { ...text, state: row ? { step: row.step, due_on: row.due_on, version: row.version } : null };
            });
-      return respond(res, 200, { item_id: itemId, cards, locked_card_count: empty ? 0 : 2 });
+      return respond(res, 200, { schema_version: "in.prep-flashcard-deck/1", item_id: itemId, total: cards.length, locked_card_count: empty ? 0 : 2, items: cards });
    }
    const reviewMatch = route.match(/^\/flashcards\/items\/(.+)\/cards\/(.+)\/reviews$/);
    if (reviewMatch && req.method === "POST") {
@@ -603,10 +604,13 @@ function preparationApi(req, res, path, body) {
       const key = `${itemId}/${cardId}`;
       const existing = flashcardRows[key];
       if ((existing?.version ?? 0) !== expected) return respond(res, 409, { code: "version_conflict" });
+      const idempotencyKey = req.headers["idempotency-key"];
+      if (typeof idempotencyKey !== "string" || !/^[A-Za-z0-9_-]{16,64}$/.test(idempotencyKey)) return respond(res, 422, { code: "invalid_idempotency_key" });
       const step = outcome === "again" ? 1 : (existing?.step ?? 0) === 0 ? (outcome === "knew_it" ? 2 : 1) : outcome === "almost" ? existing.step : Math.min(existing.step + 1, 5);
-      const answer = { step, due_on: flashcardDueDate("2026-12-26", [1, 3, 7, 14, 30][step - 1]), version: (existing?.version ?? 0) + 1 };
-      flashcardRows[key] = { item_id: itemId, card_id: cardId, ...answer };
-      return respond(res, 200, answer);
+      flashcardRows[key] = { step, due_on: flashcardDueDate("2026-12-26", [1, 3, 7, 14, 30][step - 1]), version: (existing?.version ?? 0) + 1 };
+      res.writeHead(204, CORS);
+      res.end();
+      return undefined;
    }
 
    const table = {

@@ -31,20 +31,8 @@ export type FlashcardSource = {
    section_id: string | null;
    /** One-based ordinal of linkable paragraphs in the source scope. */
    paragraph_index: number;
-};
-
-/** One shared editorial card as the deck read returns it, with the caller's scheduling state when present. */
-export type Flashcard = {
-   item_id: string;
-   card_id: string;
-   kind: FlashcardKind;
-   front: string;
-   back: string;
-   source: FlashcardSource;
-   /** The title of the section the card cites, for the "From:" link; the Lesson title when sectionless. */
-   source_title: string;
-   /** The owner row when one exists; absent means new at conceptual step 0. */
-   state: FlashcardScheduling | null;
+   /** The paragraph's content hash, so a card whose paragraph moved is recognisable. */
+   paragraph_sha256: string;
 };
 
 /** The owner scheduling row: identity and ladder position only — never card text, never outcome text. */
@@ -55,18 +43,71 @@ export type FlashcardScheduling = {
    version: number;
 };
 
-/** `GET /me/prep/preparation/flashcards/items/{item_id}`: released cards in authored order; locked cards are a count and nothing more. */
-export type FlashcardDeck = {
-   item_id: string;
-   cards: Flashcard[];
-   locked_card_count: number;
+/** `PreparationFlashcardCardOut` exactly: one shared editorial card as the deck read carries it — scoped by the
+    read's own item, so no item id, and the catalogue's titles are not the preparation API's to repeat. */
+export type FlashcardCardOut = {
+   card_id: string;
+   kind: FlashcardKind;
+   front: string;
+   back: string;
+   source: FlashcardSource;
+   /** The owner row when one exists; absent means new at conceptual step 0. */
+   state: FlashcardScheduling | null;
 };
 
-/** `GET /me/prep/preparation/flashcards/due`: released published cards due on or before the date, in the contract order. */
-export type FlashcardDueRead = {
-   date: string;
-   cards: Flashcard[];
+/** `GET /me/prep/preparation/flashcards/items/{item_id}` exactly (`in.prep-flashcard-deck/1`). */
+export type FlashcardDeck = {
+   schema_version: "in.prep-flashcard-deck/1";
+   item_id: string;
+   total: number;
+   locked_card_count: number;
+   items: FlashcardCardOut[];
 };
+
+/** `PreparationFlashcardDueItemOut` exactly: the due read's flat row — the scheduling fields sit beside the card. */
+export type FlashcardDueItem = {
+   item_id: string;
+   card_id: string;
+   kind: FlashcardKind;
+   front: string;
+   back: string;
+   source: FlashcardSource;
+   step: number;
+   due_on: string;
+   version: number;
+};
+
+/** `GET /me/prep/preparation/flashcards/due` exactly (`in.prep-flashcard-due/1`): one page — `total` is the count. */
+export type FlashcardDueRead = {
+   schema_version: "in.prep-flashcard-due/1";
+   items: FlashcardDueItem[];
+   total: number;
+};
+
+/**
+ * The card as the sitting holds it: the wire fields plus the item id (the deck read's own scope, the due row's
+ * flat field) and the state folded into one place, so the review never cares which read a card came from.
+ */
+export type Flashcard = {
+   item_id: string;
+   card_id: string;
+   kind: FlashcardKind;
+   front: string;
+   back: string;
+   source: FlashcardSource;
+   state: FlashcardScheduling | null;
+};
+
+/** A deck card gains its read's scope. */
+export function flashcardFromDeck(itemId: string, card: FlashcardCardOut): Flashcard {
+   return { item_id: itemId, ...card };
+}
+
+/** A due row folds its flat scheduling fields into the state shape. */
+export function flashcardFromDue(item: FlashcardDueItem): Flashcard {
+   const { step, due_on, version, ...card } = item;
+   return { ...card, state: { step, due_on, version } };
+}
 
 /**
  * The ladder step a review produces (contract §9): a new card is conceptually at step 0, where `again` and

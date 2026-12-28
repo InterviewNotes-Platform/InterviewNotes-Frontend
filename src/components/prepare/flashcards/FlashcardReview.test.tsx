@@ -5,7 +5,7 @@ process.env.NEXT_PUBLIC_PREP_ENABLED = "true";
 process.env.NEXT_PUBLIC_PREPARATION_EXPERIENCE_ENABLED = "true";
 process.env.NEXT_PUBLIC_PREPARATION_FLASHCARDS_ENABLED = "true";
 import { act, render, screen, waitFor } from "@testing-library/react";
-import { FlashcardReview, flashcardSourceHref } from "./FlashcardReview";
+import { FlashcardReview } from "./FlashcardReview";
 import { fixturePreparationRepository } from "@/lib/preparation/fixture";
 
 // The review sitting over the fixture-backed repository: the flip, the hidden face's reachability, the three
@@ -106,11 +106,45 @@ describe("the flashcard review", () => {
       expect(done.textContent).not.toMatch(/streak|in a row|mastered/i);
    });
 
-   it("the source link points at the item's page with the section anchor", async () => {
-      const repository = fixturePreparationRepository("active");
-      const deck = await repository.readFlashcardDeck("knowledge.synthetic");
-      const href = flashcardSourceHref(deck.cards[0]);
-      expect(href).toBe("/knowledge/synthetic#synthetic-parts");
+   it("a modified or repeated key never reviews: Cmd+1 is the browser's, a held key is one choice", async () => {
+      const { container } = await renderReview();
+      act(() => {
+         document.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+      });
+      // Space with a modifier does not turn, and neither does a repeat.
+      act(() => {
+         document.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true, metaKey: true }));
+      });
+      expect(container.querySelector("[data-flashcard-pill]")).toBeNull();
+      act(() => {
+         document.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true, ctrlKey: true }));
+      });
+      expect(container.querySelector("[data-flashcard-pill]")).toBeNull();
+      // The plain key still chooses.
+      act(() => {
+         document.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }));
+      });
+      expect(container.querySelector("[data-flashcard-pill]")).not.toBeNull();
+   });
+
+   it("a failed write is said and never re-queued: the notice shows, the sitting ends, no loop", async () => {
+      const inner = fixturePreparationRepository("active");
+      const repository = {
+         ...inner,
+         reviewFlashcard: () => Promise.reject(new Error("version_conflict")),
+      };
+      const view = render(<FlashcardReview itemId="lesson.catalog-e2e-free" repository={repository} />);
+      await waitFor(() => expect(view.container.querySelector("[data-flashcard-front]")).not.toBeNull());
+      act(() => screen.getByRole("button", { name: "Show answer" }).click());
+      act(() => screen.getByRole("button", { name: "Knew it" }).click());
+      await waitFor(() => expect(view.container.textContent).toContain("The review was not saved."), { timeout: 3000 });
+      // The sitting advances and ends without the failed card ever returning — three choices end it.
+      for (let position = 0; position < 2; position += 1) {
+         await waitFor(() => expect(view.container.querySelector("[data-flashcard-pill]")).toBeNull(), { timeout: 3000 });
+         act(() => screen.getByRole("button", { name: "Show answer" }).click());
+         act(() => screen.getByRole("button", { name: "Knew it" }).click());
+      }
+      await waitFor(() => expect(view.container.querySelector("[data-flashcards-done]")).not.toBeNull(), { timeout: 4000 });
    });
 
    it("the locked cards are a count and nothing more", async () => {

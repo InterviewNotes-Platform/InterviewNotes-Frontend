@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Flashcard, FlashcardOutcome } from "@/lib/preparation/flashcards";
-import { flashcardIntervalDays, nextFlashcardStep, nextReviewLabel, preparationFlashcardsEnabled } from "@/lib/preparation/flashcards";
+import { flashcardFromDeck, flashcardFromDue, flashcardIntervalDays, nextFlashcardStep, nextReviewLabel, preparationFlashcardsEnabled } from "@/lib/preparation/flashcards";
 import type { PreparationRepository } from "@/lib/preparation/repository";
 import { preparationRepository } from "@/lib/preparation/client";
 import { cn } from "@/lib/utils";
@@ -20,14 +19,6 @@ import { cn } from "@/lib/utils";
 
 const OUTCOME_LABELS: Record<FlashcardOutcome, string> = { again: "Again", almost: "Almost", knew_it: "Knew it" };
 const OUTCOME_KEYS: Record<string, FlashcardOutcome> = { "1": "again", "2": "almost", "3": "knew_it" };
-
-/** Where a card's source paragraph lives: the item's reading page, the section anchor when it has one. */
-export function flashcardSourceHref(card: Flashcard): string {
-   const [type, slug] = card.item_id.split(".");
-   const root = type === "knowledge" ? "/knowledge" : type === "lesson" ? "/lessons" : null;
-   if (!root || !slug) return "#";
-   return `${root}/${slug}${card.source.section_id ? `#${card.source.section_id}` : ""}`;
-}
 
 type ReadState =
    | { status: "loading" }
@@ -48,6 +39,8 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
    // failed write takes its own date back out: the line never claims a card was scheduled when it was not.
    const [producedDue, setProducedDue] = useState<Array<{ key: number; date: string }>>([]);
    const producedKey = useRef(0);
+   // The write failure notice: said once, in plain words, and it stays until the sitting ends.
+   const [writeFailed, setWriteFailed] = useState(false);
    const pillTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
    const repository = injected ?? preparationRepository();
 
@@ -57,7 +50,9 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
    useEffect(() => {
       if (!repository || !preparationFlashcardsEnabled()) return;
       let cancelled = false;
-      const load = itemId ? repository.readFlashcardDeck(itemId).then((deck) => ({ cards: deck.cards, lockedCount: deck.locked_card_count })) : repository.readFlashcardsDue().then((due) => ({ cards: due.cards, lockedCount: 0 }));
+      const load = itemId
+         ? repository.readFlashcardDeck(itemId).then((deck) => ({ cards: deck.items.map((card) => flashcardFromDeck(itemId, card)), lockedCount: deck.locked_card_count }))
+         : repository.readFlashcardsDue().then((due) => ({ cards: due.items.map(flashcardFromDue), lockedCount: 0 }));
       load.then(
          ({ cards, lockedCount }) => {
             if (!cancelled) setRead({ status: "ready", cards, lockedCount });
@@ -98,18 +93,41 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
          setProducedDue((dates) => [...dates, { key, date: flashcardDueFor(step) }]);
          pillTimer.current = setTimeout(advance, 1300);
          repository.reviewFlashcard(card.item_id, card.card_id, outcome, expectedVersion).catch(() => {
-            // A failed write keeps the sitting honest: the card comes back at the end rather than vanish,
-            // and the closing line forgets the due date the write never confirmed.
-            setRead((current) => (current.status === "ready" ? { ...current, cards: [...current.cards, card] } : current));
+            // A failed write is said, never looped: the card does not come back (a lasting failure would
+            // re-queue forever, and a different outcome under the same key is an idempotency conflict),
+            // the closing line forgets the due date the write never confirmed, and the sitting re-reads
+            // the state once so a version skew never repeats the failure on the next choice.
+            setWriteFailed(true);
             setProducedDue((dates) => dates.filter((entry) => entry.key !== key));
+            const reload = itemId
+               ? repository.readFlashcardDeck(itemId).then((deck) => deck.items.map((fresh) => flashcardFromDeck(itemId, fresh)))
+               : repository.readFlashcardsDue().then((due) => due.items.map(flashcardFromDue));
+            reload.then(
+               (freshCards) => {
+                  setRead((current) => {
+                     if (current.status !== "ready") return current;
+                     const byId = new Map(freshCards.map((fresh) => [`${fresh.item_id}/${fresh.card_id}`, fresh]));
+                     const cards = current.cards.flatMap((held, position) => {
+                        if (position <= index) return [held];
+                        const updated = byId.get(`${held.item_id}/${held.card_id}`);
+                        return updated ? [updated] : [];
+                     });
+                     return { ...current, cards };
+                  });
+               },
+               () => {
+                  // The re-read failing too changes nothing — the notice already says what matters.
+               }
+            );
          });
       },
-      [card, repository, index, advance]
+      [card, repository, index, itemId, advance]
    );
 
    // Keyboard: Space turns the card, 1/2/3 choose — never while the learner types in a field.
    useEffect(() => {
       const onKey = (event: KeyboardEvent) => {
+         if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
          const target = event.target as HTMLElement | null;
          if (target && (target.tagName === "TEXTAREA" || target.tagName === "INPUT" || target.isContentEditable)) return;
          if (event.key === " " && card && !flipped && !pill) {
@@ -196,7 +214,6 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
                   className="absolute inset-0 flex flex-col rounded-xl border border-border bg-surface p-6 shadow-sm [backface-visibility:hidden] md:p-8"
                >
                   <p className="m-0 flex-1 font-[family-name:var(--font-reader-serif)] text-[22px] leading-relaxed text-balance">{card.front}</p>
-                  <FromLine card={card} />
                </div>
                <div
                   aria-hidden={!flipped}
@@ -205,12 +222,17 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
                   className="absolute inset-0 flex flex-col rounded-xl border border-border bg-surface p-6 shadow-sm [backface-visibility:hidden] [transform:rotateY(180deg)] md:p-8"
                >
                   <p className="m-0 flex-1 font-[family-name:var(--font-reader-serif)] text-[22px] leading-relaxed text-balance">{card.back}</p>
-                  <FromLine card={card} />
                </div>
             </div>
          </div>
 
          {lockedCount > 0 ? <p className="m-0 mt-3 text-supporting text-muted-foreground">{lockedCount} more cards with Premium.</p> : null}
+
+         {writeFailed ? (
+            <p role="status" className="m-0 mt-4 text-center text-supporting text-muted-foreground">
+               The review was not saved.
+            </p>
+         ) : null}
 
          {/* The controls: their space is reserved from the start, so the choices rising in move nothing. */}
          <div className="mt-6 flex min-h-14 items-center justify-center gap-3 max-sm:sticky max-sm:bottom-4 max-sm:z-10 max-sm:-mx-2 max-sm:rounded-xl max-sm:bg-background max-sm:p-2">
@@ -250,16 +272,4 @@ function flashcardDueFor(step: number): string {
    const today = new Date();
    const date = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + flashcardIntervalDays(step)));
    return date.toISOString().slice(0, 10);
-}
-
-/** 'From: {section title}', linking to the source paragraph's page — the only navigation a card carries. */
-function FromLine({ card }: { card: Flashcard }) {
-   return (
-      <p className="m-0 mt-4 text-supporting text-muted-foreground">
-         From:{" "}
-         <Link href={flashcardSourceHref(card)} prefetch={false} className="text-foreground underline underline-offset-4">
-            {card.source_title}
-         </Link>
-      </p>
-   );
 }

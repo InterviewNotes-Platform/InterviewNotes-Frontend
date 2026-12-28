@@ -6,7 +6,7 @@
  * from the real corpus.
  */
 
-import { flashcardDueOn, flashcardIntervalDays, nextFlashcardStep, type Flashcard, type FlashcardDeck, type FlashcardScheduling } from "./flashcards";
+import { flashcardDueOn, flashcardIntervalDays, nextFlashcardStep, type FlashcardCardOut, type FlashcardDeck, type FlashcardDueItem, type FlashcardScheduling } from "./flashcards";
 import type { PreparationRepository } from "./repository";
 import type { EvidenceSummary, ExternalProblemList, GoalProgress, MistakeList, MockSessionList, NextProblems, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResourceList, RevisionScheduleList } from "./types";
 
@@ -538,12 +538,16 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
       readFlashcardDeck: async (itemId) => flashcardDeckFor(itemId, rows, isNew),
       readFlashcardsDue: async (date) => {
          const today = date ?? "2026-12-25";
-         const cards = Object.values(rows)
+         const items: FlashcardDueItem[] = Object.values(rows)
             .filter((row) => row.due_on <= today)
-            .map((row) => ({ ...flashcardCard(row.item_id, row.card_id), state: { ...row } }))
-            .sort((a, b) => (a.state!.due_on === b.state!.due_on ? a.card_id.localeCompare(b.card_id) : a.state!.due_on < b.state!.due_on ? -1 : 1));
-         return { date: today, cards };
+            .map((row) => {
+               const text = flashcardText(row.card_id);
+               return { item_id: row.item_id, ...text, step: row.step, due_on: row.due_on, version: row.version };
+            })
+            .sort((a, b) => (a.due_on === b.due_on ? a.card_id.localeCompare(b.card_id) : a.due_on < b.due_on ? -1 : 1));
+         return { schema_version: "in.prep-flashcard-due/1", items, total: items.length };
       },
+      // The write answers 204 with no body: saved is the mutation alone, so there is nothing to return.
       reviewFlashcard: async (itemId, cardId, outcome, expectedVersion) => {
          const key = `${itemId}/${cardId}`;
          const existing = rows[key];
@@ -551,15 +555,13 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
             throw new Error("version_conflict");
          }
          const step = nextFlashcardStep(existing?.step ?? 0, outcome);
-         const next: FlashcardScheduling & { item_id: string; card_id: string } = {
+         rows[key] = {
             item_id: itemId,
             card_id: cardId,
             step,
             due_on: flashcardDueOn("2026-12-25", flashcardIntervalDays(step)),
             version: (existing?.version ?? 0) + 1,
          };
-         rows[key] = next;
-         return { step: next.step, due_on: next.due_on, version: next.version };
       },
    };
 }
@@ -574,45 +576,43 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
  */
 type FixtureRow = FlashcardScheduling & { item_id: string; card_id: string };
 
-const FIXTURE_CARD_TEXT: ReadonlyArray<Pick<Flashcard, "card_id" | "kind" | "front" | "back" | "source" | "source_title">> = [
+const FIXTURE_CARD_TEXT: ReadonlyArray<Pick<FlashcardCardOut, "card_id" | "kind" | "front" | "back" | "source">> = [
    {
       card_id: "synthetic-queue-part",
       kind: "why_part_exists",
       front: "Why does the synthetic design place a queue before the worker fleet?",
       back: "Because the synthetic traffic arrives in bursts, and the queue absorbs the burst so the fleet can scale at its own pace.",
-      source: { section_id: "synthetic-parts", paragraph_index: 2 },
-      source_title: "Synthetic section: the parts",
+      source: { section_id: "synthetic-parts", paragraph_index: 2, paragraph_sha256: "synthetic-parts-p2-sha256" },
    },
    {
       card_id: "synthetic-read-heavy",
       kind: "condition_favors_option",
       front: "Which condition favours the synthetic read-through option?",
       back: "A synthetic workload that reads the same keys many times for every write.",
-      source: { section_id: "synthetic-trade-offs", paragraph_index: 1 },
-      source_title: "Synthetic section: the trade-offs",
+      source: { section_id: "synthetic-trade-offs", paragraph_index: 1, paragraph_sha256: "synthetic-trade-offs-p1-sha256" },
    },
    {
       card_id: "synthetic-first-failure",
       kind: "what_fails_first",
       front: "Which part of the synthetic design fails first under a sudden spike?",
       back: "The synthetic single writer, because every write funnels through it before any replication.",
-      source: { section_id: "synthetic-trade-offs", paragraph_index: 3 },
-      source_title: "Synthetic section: the trade-offs",
+      source: { section_id: "synthetic-trade-offs", paragraph_index: 3, paragraph_sha256: "synthetic-trade-offs-p3-sha256" },
    },
 ];
 
-function flashcardCard(itemId: string, cardId: string): Flashcard {
-   const text = FIXTURE_CARD_TEXT.find((card) => card.card_id === cardId) ?? FIXTURE_CARD_TEXT[0];
-   return { item_id: itemId, ...text, state: null };
+function flashcardText(cardId: string) {
+   return FIXTURE_CARD_TEXT.find((card) => card.card_id === cardId) ?? FIXTURE_CARD_TEXT[0];
 }
 
 function flashcardDeckFor(itemId: string, rows: Record<string, FixtureRow>, isNew: boolean): FlashcardDeck {
    return {
+      schema_version: "in.prep-flashcard-deck/1",
       item_id: itemId,
-      cards: FIXTURE_CARD_TEXT.map((text) => {
+      total: FIXTURE_CARD_TEXT.length,
+      items: FIXTURE_CARD_TEXT.map((text) => {
          const key = `${itemId}/${text.card_id}`;
          const row = rows[key];
-         return { item_id: itemId, ...text, state: row && !isNew ? { step: row.step, due_on: row.due_on, version: row.version } : null };
+         return { ...text, state: row && !isNew ? { step: row.step, due_on: row.due_on, version: row.version } : null };
       }),
       locked_card_count: isNew ? 0 : 2,
    };

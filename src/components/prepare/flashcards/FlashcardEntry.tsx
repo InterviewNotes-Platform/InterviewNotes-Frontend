@@ -24,7 +24,7 @@ export function FlashcardEntry({ itemId, repository: injected }: { itemId: strin
       let cancelled = false;
       repository.readFlashcardDeck(itemId).then(
          (deck) => {
-            if (!cancelled && deck.cards.length > 0) setCount(deck.cards.length);
+            if (!cancelled && deck.items.length > 0) setCount(deck.items.length);
          },
          () => {
             // A failed read is no entry point, never an error on the reading page.
@@ -55,7 +55,7 @@ export function FlashcardsDueEntry({ repository: injected }: { repository?: Prep
       let cancelled = false;
       repository.readFlashcardsDue().then(
          (due) => {
-            if (!cancelled && due.cards.length > 0) setCount(due.cards.length);
+            if (!cancelled && due.total > 0) setCount(due.total);
          },
          () => {
             // No entry on a failed read.

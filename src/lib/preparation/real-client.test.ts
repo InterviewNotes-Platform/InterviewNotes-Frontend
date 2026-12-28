@@ -91,6 +91,94 @@ describe("the real preparation client", () => {
       await expect(repository.readProfile()).rejects.toBeInstanceOf(PreparationReadError);
    });
 
+   it("accepts the contract flashcard shapes: the deck envelope, the flat due rows, and the pagination", async () => {
+      const card = {
+         card_id: "synthetic-queue-part",
+         kind: "why_part_exists",
+         front: "Why does the queue exist?",
+         back: "It absorbs the burst.",
+         source: { section_id: "synthetic-parts", paragraph_index: 2, paragraph_sha256: "abc123" },
+         state: { step: 2, due_on: "2026-12-24", version: 1 },
+      };
+      const routes = {
+         "/flashcards/items/lesson.synthetic": {
+            schema_version: "in.prep-flashcard-deck/1",
+            item_id: "lesson.synthetic",
+            total: 1,
+            locked_card_count: 0,
+            items: [card],
+         },
+         "/flashcards/due": {
+            schema_version: "in.prep-flashcard-due/1",
+            items: [{ item_id: "lesson.synthetic", ...card, step: 2, due_on: "2026-12-24", version: 1 }],
+            total: 1,
+         },
+      };
+      const { repository } = stubbed(routes);
+      const deck = await repository.readFlashcardDeck("lesson.synthetic");
+      expect(deck.schema_version).toBe("in.prep-flashcard-deck/1");
+      expect(deck.items[0].card_id).toBe("synthetic-queue-part");
+      expect(deck.items[0].source.paragraph_sha256).toBe("abc123");
+      const due = await repository.readFlashcardsDue();
+      expect(due.schema_version).toBe("in.prep-flashcard-due/1");
+      expect(due.items[0].step).toBe(2);
+   });
+
+   it("the due read pages until every due card is covered, using total as the count", async () => {
+      const row = (index: number) => ({
+         item_id: "lesson.synthetic",
+         card_id: `card-${index}`,
+         kind: "why_part_exists",
+         front: "front",
+         back: "back",
+         source: { section_id: null, paragraph_index: 0, paragraph_sha256: "x" },
+         step: 1,
+         due_on: "2026-12-24",
+         version: 1,
+      });
+      // 101 due cards against the 100-per-page cap: the read must come back for the second page.
+      const first = { schema_version: "in.prep-flashcard-due/1", items: Array.from({ length: 100 }, (_, index) => row(index)), total: 101 };
+      const last = { schema_version: "in.prep-flashcard-due/1", items: [row(100)], total: 101 };
+      const calls: string[] = [];
+      const fetchStub = async (input: RequestInfo | URL) => {
+         const url = String(input);
+         calls.push(url);
+         const offset = Number(new URL(url).searchParams.get("offset") ?? "0");
+         const body = offset === 0 ? first : last;
+         return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+      };
+      const repository = createPreparationClient({ baseUrl: "https://api.example.com", getAccessToken: async () => "token", fetch: fetchStub as typeof fetch });
+      const due = await repository.readFlashcardsDue();
+      expect(due.total).toBe(101);
+      expect(due.items).toHaveLength(101);
+      expect(calls).toHaveLength(2);
+      expect(calls[1]).toContain("offset=100");
+   });
+
+   it("a 204 counts as saved: the review write has no body and the key matches the contract pattern", async () => {
+      const seen: { key: string | null; body: string }[] = [];
+      const fetchStub = async (_input: RequestInfo | URL, init?: RequestInit) => {
+         seen.push({ key: new Headers(init?.headers).get("idempotency-key"), body: String(init?.body) });
+         return new Response(null, { status: 204 });
+      };
+      const repository = createPreparationClient({ baseUrl: "https://api.example.com", getAccessToken: async () => "token", fetch: fetchStub as typeof fetch });
+      await expect(repository.reviewFlashcard("lesson.synthetic", "synthetic-queue-part", "knew_it", 1)).resolves.toBeUndefined();
+      expect(seen).toHaveLength(1);
+      expect(seen[0].key).toMatch(/^[A-Za-z0-9_-]{16,64}$/);
+      const body = JSON.parse(seen[0].body);
+      expect(body).toEqual({ outcome: "knew_it", expected_version: 1 });
+   });
+
+   it("the idempotency key holds the natural identity: item, card and version all change it", async () => {
+      const { flashcardIdempotencyKey } = await import("./real-client");
+      const base = flashcardIdempotencyKey("lesson.synthetic", "card", 1);
+      expect(flashcardIdempotencyKey("lesson.synthetic", "card", 1)).toBe(base);
+      expect(flashcardIdempotencyKey("lesson.synthetic", "card", 2)).not.toBe(base);
+      expect(flashcardIdempotencyKey("lesson.other", "card", 1)).not.toBe(base);
+      expect(flashcardIdempotencyKey("lesson.synthetic", "other", 1)).not.toBe(base);
+      expect(base).toMatch(/^[A-Za-z0-9_-]{16,64}$/);
+   });
+
    it("fails the read when the server answers an error or the learner is signed out", async () => {
       const failing = createPreparationClient({
          baseUrl: "https://api.example.com",
