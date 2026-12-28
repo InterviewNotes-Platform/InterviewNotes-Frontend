@@ -82,8 +82,12 @@ export function deriveBuildup(view: Pick<ArchitectureInteractionView, "scene" | 
    map.forEach((row, rowIndex) => {
       const fresh = row.component_ids.filter((id) => !shown.has(id) && labels.has(id));
       if (fresh.length === 0) {
-         // Rule 3: nothing new — merge into the step before; NFRs without new parts are counted once at the end instead.
+         // Rule 3: nothing new — merge into the step BEFORE the row in the walk, the last step already standing
+         // when the walk reaches it; merging forward would credit a later step with a requirement its own parts
+         // never lit (Devin Review). NFRs without new parts are counted once at the end instead. Only a row
+         // ahead of every step — the degenerate case where nothing has been built yet — waits in pendingMerge.
          if (isNfr(row.requirement_id)) coveredElsewhere += 1;
+         else if (steps.length > 0) steps[steps.length - 1].alsoCovers.push(row.requirement_id);
          else pendingMerge.push(row.requirement_id);
          return;
       }
