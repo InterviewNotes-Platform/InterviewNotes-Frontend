@@ -43,11 +43,16 @@ export function MainEnter({ children, id }: { children: React.ReactNode; id: str
          done = true;
          setEntered(null);
       };
-      node?.addEventListener("animationend", clear, { once: true });
+      // animationend bubbles: a descendant's own animation — the build-up view's box arrival is the live
+      // case — must never end the settle early, so only the node's own finish counts (integrator review).
+      const onEnd = (event: AnimationEvent) => {
+         if (event.target === node) clear();
+      };
+      node?.addEventListener("animationend", onEnd);
       // Reduced motion runs no animation, so no animationend ever comes; the timeout is the honest ceiling.
       const timeout = window.setTimeout(clear, 600);
       return () => {
-         node?.removeEventListener("animationend", clear);
+         node?.removeEventListener("animationend", onEnd);
          window.clearTimeout(timeout);
       };
    }, [entered]);
