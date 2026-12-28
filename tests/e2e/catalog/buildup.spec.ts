@@ -144,15 +144,47 @@ test("selecting a part in the build-up lane keeps the step and highlights the pa
    const linesBefore = await page.locator("[data-flow-diagram] path").count();
    const alpha = page.locator('[data-flow-box][data-flow-node="alpha"]').first();
    await alpha.click();
-   // The step is kept: gamma's space is still dashed, and the step header still names the step.
+   // The step is kept: gamma's space is still dashed. The header is the part's own, exactly as in Follow a
+   // request — the page says "select any part to see what it does", so the part's description must arrive
+   // (the design re-check; the first repair wrongly kept the step header here).
    await expect(page.locator("[data-flow-box-placeholder]").first()).toBeAttached();
-   await expect(page.getByText(/Build the design/).first()).toBeVisible();
+   await expect(page.getByText(/^Part$/).first()).toBeVisible();
+   await expect(page.getByText(/Build the design/).first()).toBeHidden();
    // The selected part is lit, and lines are still drawn — never the empty view of the first head.
    await expect(alpha).toHaveAttribute("data-lit", "");
    // A selection can only add ink (the active line's chevron), never remove it — the first head's defect
    // was every line dropping out.
    expect(await page.locator("[data-flow-diagram] path").count(), "lines stay drawn with a part selected").toBeGreaterThanOrEqual(linesBefore);
    expect(linesBefore, "the step draws lines at all").toBeGreaterThan(0);
+});
+
+test("selecting a not-yet-built part reveals it as a real box, and a decision carries its own header", async ({ page }) => {
+   // The design re-check: the selection reveals like the requirement highlight — even from a step where the
+   // part is still to come, the box is real, lit and labelled, never the empty dashed shell.
+   await page.setViewportSize({ width: 1440, height: 900 });
+   await page.goto(route);
+   await expect(page.locator("[data-flow-lanes]").first()).toBeVisible();
+   // Show all parts first — the exact path the re-check walked — then select the still-to-come gamma.
+   const root = page.locator("[data-flow-root]").first();
+   await root.focus();
+   await page.keyboard.press("End");
+   await page.waitForTimeout(300);
+   const gamma = page.locator('[data-flow-box][data-flow-node="gamma"]').first();
+   await gamma.click();
+   // The part view keeps gamma real and lit — never back to the empty dashed box of the re-check.
+   await expect(gamma).toBeAttached();
+   await expect(gamma).toHaveAttribute("data-lit", "");
+   await expect(gamma).toHaveAttribute("aria-label", /gamma/i);
+   // The header is the part's own: the word Part as the kicker, never the step's build-up header.
+   await expect(page.getByText(/^Part$/).first()).toBeVisible();
+   await expect(page.getByText(/Build the design/).first()).toBeHidden();
+   // A decision carries the decision header the same way: kicker "Key decision", never the step's header.
+   await page.getByRole("button", { name: "Synthetic admission control" }).first().click();
+   await expect(page.getByText(/^Key decision$/).first()).toBeVisible();
+   await expect(page.getByText(/Build the design/).first()).toBeHidden();
+   // Closing the view returns to the step it came from.
+   await page.getByRole("button", { name: "Synthetic admission control" }).first().click();
+   await expect(page.getByText(/Step 1 of \d+/).first()).toBeVisible();
 });
 
 test("a requirement highlight reveals its still-to-come parts, lit and reachable; clearing reverts", async ({ page }) => {

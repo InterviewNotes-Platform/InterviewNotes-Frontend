@@ -442,7 +442,7 @@ export function FlowDiagram({
    const buildupStep = inBuildup && view.kind !== "all" ? (buildup!.steps[buildupIndex] ?? null) : null;
    const buildupNew = new Set(buildupStep?.newNodeIds ?? []);
    const buildupVisible = new Set(buildupStep?.visibleNodeIds ?? (view.kind === "all" ? buildup?.steps[buildup.steps.length - 1]?.visibleNodeIds ?? [] : []));
-   const buildupHeader = buildupStep
+   const buildupHeader = buildupStep && view.kind === "step"
       ? {
            kicker: `Build the design, Step ${buildupIndex + 1} of ${buildup!.steps.length}, ${buildupStep.visibleNodeIds.length} of ${buildup!.nodeCount} parts`,
            title: buildupStep.title,
@@ -474,8 +474,20 @@ export function FlowDiagram({
    // What is on screen in the build-up lane: the step's assembly, plus — while a requirement highlight is
    // active — every part that requirement names, built or not (the ruling). Everything visibility-related
    // reads this set, never the bare step's, so the reveal and its lines and placeholders stay consistent.
-   const revealedParts = inBuildup && requirementRow ? new Set(requirementRow.component_ids) : null;
-   const onScreen = revealedParts ? new Set([...buildupVisible, ...revealedParts]) : buildupVisible;
+   // A selection reveals exactly like the requirement highlight (the design re-check of f1379ce): the
+   // selected part and the neighbours its view outlines, or the decision's parts, draw as real boxes with
+   // their lines even when the walk has not built them yet. Every other later part stays dashed.
+   const selectionReveal =
+      inBuildup && view.kind === "part"
+         ? new Set([view.nodeId, ...(model.parts[view.nodeId]?.neighbours ?? [])])
+         : inBuildup && view.kind === "decision"
+           ? new Set(model.decisions.find((candidate) => candidate.decisionId === view.decisionId)?.litNodes ?? [])
+           : null;
+   const revealedParts = requirementRow && inBuildup ? new Set(requirementRow.component_ids) : null;
+   const onScreen =
+      revealedParts || selectionReveal
+         ? new Set([...buildupVisible, ...(revealedParts ?? []), ...(selectionReveal ?? [])])
+         : buildupVisible;
 
    const litState: LitState = requirementRow
       ? // While the What-if question is shown the walkthrough's step is invisible, so its lines are never drawn active
@@ -761,7 +773,7 @@ export function FlowDiagram({
       }
       if (inBuildup && revealedParts) {
          const count = revealedParts.size;
-         return { sentence: `The ${count === 0 ? "" : count + " "}parts this requirement names`, ids: [...revealedParts] };
+         return { sentence: count === 1 ? "The 1 part this requirement names" : `The ${count} parts this requirement names`, ids: [...revealedParts] };
       }
       // The all case returned above, so every build-up view reaching here is a kept-step view.
       if (inBuildup && buildupStep) {
