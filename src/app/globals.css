@@ -1425,6 +1425,39 @@ html[data-practiced] [data-practice-intro] {
   display: none;
 }
 
+/* The page-change settle (MO-1 v1.1 §6, P8) and the pending line (L8): opacity and transform only, and only
+   where motion is allowed. The enter attribute can never appear in server HTML — only a client navigation
+   commit adds it — so nothing server-rendered ever starts hidden or off its place. Reduced motion reads the
+   line as a static 40 % segment and the page without the rise. */
+@keyframes main-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pending-line-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-main-enter] {
+    animation: main-enter 320ms var(--ease-standard) both;
+  }
+  [data-pending-line-segment] {
+    animation: pending-line-slide 1100ms linear infinite;
+  }
+}
+
 /* The interview line's slot (MO-1 v1.1 F4): reserved only where the device flag exists — one line from 640 px,
    the flag's own count below. Without the attribute the slot takes no height at all, so a signed-out reader
    never sees an empty band. */

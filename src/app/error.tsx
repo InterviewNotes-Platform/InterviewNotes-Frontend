@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { StatusPage } from "@/components/layout/StatusPage";
+import { PendingLineDone } from "@/components/navigation/PendingLine";
 import { Button } from "@/components/ui/button";
 import { TRACKS_INDEX_HREF } from "@/lib/primary-navigation";
 
@@ -13,6 +14,8 @@ export default function RouteError({ retry }: { retry: () => void }) {
    return (
       <StatusPage alert title="Something went wrong on our side" actions={
          <>
+            {/* A mounted boundary ends the pending navigation as far as the line is concerned (L8). */}
+            <PendingLineDone />
             <Button type="button" onClick={() => retry()} className="bg-foreground text-background hover:bg-foreground/90">
                Try again
             </Button>

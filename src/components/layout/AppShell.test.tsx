@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { AppShell, MAIN_CONTENT_ID } from "./AppShell";
 import { useReaderToolState } from "@/components/reader/readerState";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: null, loading: false }) }));
 vi.mock("@/lib/supabase/client", () => ({ createClient: vi.fn() }));
 

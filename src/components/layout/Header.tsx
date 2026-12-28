@@ -7,6 +7,8 @@ import { BrandMark } from "@/components/layout/BrandMark";
 import { AccountMenu } from "@/components/layout/AccountMenu";
 import { MobileMenu } from "@/components/layout/MobileMenu";
 import { LinkPending } from "@/components/navigation/LinkPending";
+import { PendingLine } from "@/components/navigation/PendingLine";
+import { Suspense } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { SearchEntry } from "@/components/search/SearchEntry";
 import { ModeToggle } from "@/components/ui/mode-toggle";
@@ -63,6 +65,11 @@ export function Header() {
                     <MobileMenu active={active} user={user} loading={loading} onSignOut={handleSignOut} entitlement={entitlement} />
                 </div>
             </PageContainer>
+            {/* The one renderer of the pending navigation line (L8): its own Suspense because it reads the
+                committed query through useSearchParams. */}
+            <Suspense fallback={null}>
+                <PendingLine />
+            </Suspense>
         </header>
     );
 }
