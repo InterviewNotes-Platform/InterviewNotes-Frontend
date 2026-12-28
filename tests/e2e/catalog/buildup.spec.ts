@@ -69,7 +69,9 @@ test("keyboard: Right advances, Left returns, Home and End jump, the announcemen
    await page.keyboard.press("ArrowLeft");
    await expect(page.getByText(/Step 1 of \d+/).first()).toBeVisible();
    await page.keyboard.press("End");
-   await expect(page.getByText(/Step \d+ of \d+/).first()).toBeVisible();
+   // End is the all-parts view (RD-1 §4 [KEYS]): no step kicker, and not one dashed space left — every part stands.
+   await expect.poll(async () => page.locator("[data-flow-box-placeholder]").count()).toBe(0);
+   expect(await page.locator("[data-flow-box]").count()).toBeGreaterThan(0);
    await page.keyboard.press("Home");
    await expect(page.getByText(/Step 1 of \d+/).first()).toBeVisible();
 });
