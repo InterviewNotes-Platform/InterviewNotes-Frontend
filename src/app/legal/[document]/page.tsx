@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { withPreviewRobots } from "@/app/_catalog/PreviewMarker";
 import { LegalDocumentPage } from "@/components/legal/LegalDocumentPage";
-import { LEGAL_DOCUMENTS, legalDocument, legalDocumentComplete, legalPagesEnabled } from "@/lib/legal/legalDocuments";
+import { LEGAL_DOCUMENTS, legalDocument, legalDocumentComplete, legalPagesEnabled, publishedLegalDocuments } from "@/lib/legal/legalDocuments";
+import { pageTitle, publicPageMetadata } from "@/lib/seo";
 
 /**
  * The legal-document structure route. Behind default-off NEXT_PUBLIC_LEGAL_PAGES_ENABLED so
  * nothing is published before the centrally reviewed wording exists (owner commercial addendum);
- * while disabled every document 404s. The route is deliberately absent from navigation, the
- * footer and the sitemap — discoverability is part of publication, not of structure.
+ * while disabled every document 404s. Only a published document gets a canonical URL and a sitemap
+ * entry; navigation and footer links are a design decision and are not added here.
  */
 
 export function generateStaticParams() {
@@ -16,8 +18,15 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: { params: Promise<{ document: string }> }): Promise<Metadata> {
    const { document: id } = await params;
-   const document = legalDocument(id);
-   return { title: document ? `${document.title} | InterviewNotes` : "InterviewNotes" };
+   const published = publishedLegalDocuments().find((document) => document.id === id);
+   if (!published) return {};
+   return withPreviewRobots(
+      publicPageMetadata({
+         title: pageTitle(published.title),
+         description: `${published.title} for InterviewNotes, effective ${published.effectiveDate}.`,
+         path: `/legal/${published.id}`,
+      }),
+   );
 }
 
 export default async function LegalPage({ params }: { params: Promise<{ document: string }> }) {

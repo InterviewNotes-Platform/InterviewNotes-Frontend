@@ -173,3 +173,8 @@ export function legalPagesEnabled(): boolean {
 export function legalDocumentComplete(document: LegalDocument): boolean {
    return Boolean(document.version && document.effectiveDate) && document.sections.length > 0 && document.sections.every((section) => section.paragraphs.length > 0);
 }
+
+/** The documents a visitor can open: the only ones a sitemap or canonical URL may name. */
+export function publishedLegalDocuments(): LegalDocument[] {
+   return legalPagesEnabled() ? LEGAL_DOCUMENTS.filter(legalDocumentComplete) : [];
+}
