@@ -360,11 +360,14 @@ export function FlowDiagram({
    // The step the learner was last on: leaving the walkthrough for a part, a decision or the whole
    // design and closing that view returns here, never to step 1 (§6b item 4).
    const interaction = useInteraction();
-   const lastStepIndex = useRef(0);
-   useEffect(() => {
-      if (view.kind === "step") lastStepIndex.current = view.index;
-   }, [view]);
-   const backToStep = () => ({ kind: "step", index: lastStepIndex.current }) as View;
+   // State, never a ref: the build-up lane's kept-step reads it during render, and refs are forbidden there
+   // (the lint pass of the first design-review head). Event callbacks close over the same value.
+   // The render-pass adjustment, the one pattern both lint rules allow: no ref read in render, no setState
+   // in an effect. When the view is a step the index is remembered here, so a later part/decision/core view
+   // still knows which step it belongs to.
+   const [lastStepIndex, setLastStepIndex] = useState(0);
+   if (view.kind === "step" && view.index !== lastStepIndex) setLastStepIndex(view.index);
+   const backToStep = () => ({ kind: "step", index: lastStepIndex }) as View;
 
    const selectPart = useCallback(
       (nodeId: string) => {
@@ -435,7 +438,7 @@ export function FlowDiagram({
    // Selecting a part, a decision or the core in this lane is never a leave-the-step view: the assembly keeps
    // exactly the step the reader was on — its visible parts, lines and placeholders — and the selection is a
    // highlight inside it (integrator review of b59c826). Only "all parts" steps out of the walk.
-   const buildupIndex = view.kind === "step" ? view.index : lastStepIndex.current;
+   const buildupIndex = view.kind === "step" ? view.index : lastStepIndex;
    const buildupStep = inBuildup && view.kind !== "all" ? (buildup!.steps[buildupIndex] ?? null) : null;
    const buildupNew = new Set(buildupStep?.newNodeIds ?? []);
    const buildupVisible = new Set(buildupStep?.visibleNodeIds ?? (view.kind === "all" ? buildup?.steps[buildup.steps.length - 1]?.visibleNodeIds ?? [] : []));
