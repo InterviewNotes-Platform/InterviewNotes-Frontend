@@ -105,6 +105,11 @@
   transition-timing-function: var(--ease-standard);
 }
 
+@keyframes flashcard-choice-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 /* One warm-paper palette for every route (the reader values, P8-D-072 widened site-wide); slate blue is the interactive
  * accent, butter gold signals premium/access only. The home, reader and pricing scopes below add only their own extras. */
 :root {

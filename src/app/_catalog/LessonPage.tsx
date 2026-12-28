@@ -1,4 +1,5 @@
 import { headingIds, parseBlocks } from "@/components/catalog/blocks";
+import { FlashcardEntry } from "@/components/prepare/flashcards/FlashcardEntry";
 import { knowledgeCoverage } from "@/components/catalog/knowledgeRefs";
 import { FullOutline } from "@/components/catalog/ItemNavigation";
 import { CurriculumBlock, EndOfTrack, NextLesson, OtherLevels, PreviousInTrack } from "@/components/catalog/LessonClose";
@@ -108,6 +109,7 @@ export function LessonClose({ item, navigation, enrichment }: { item: CatalogIte
             <RelationGroup id="lesson_related_problems" label="Related Problems" rows={related.problems} />
             {home ? <CurriculumBlock placement={{ ...home, previousLesson: null }} position={position} /> : null}
             {home && !levels ? <PreviousInTrack placement={home} /> : null}
+            <FlashcardEntry itemId={navigation.id} />
          </div>
          <div className="mt-16 space-y-12 empty:hidden">
             <RelationGroup id="lesson_related_lessons" label="Related Lessons" rows={related.lessons} withSummary />

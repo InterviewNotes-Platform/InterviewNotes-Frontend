@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { FlashcardsDueEntry } from "@/components/prepare/flashcards/FlashcardEntry";
+import { preparationFlashcardsEnabled } from "@/lib/preparation/flashcards";
 import { createClient } from "@/lib/supabase/client";
 import { practiceEnabled } from "@/lib/practice-flag";
 
@@ -15,21 +17,26 @@ import { practiceEnabled } from "@/lib/practice-flag";
  */
 type Signin = "checking" | "signed-in" | "signed-out" | "check-failed";
 
-function practiceRow(signedIn: boolean) {
-   if (!signedIn || !practiceEnabled()) return null;
+function quietRows(signedIn: boolean) {
+   const practice = signedIn && practiceEnabled();
+   const flashcards = signedIn && preparationFlashcardsEnabled();
+   if (!practice && !flashcards) return null;
    // One quiet row in the style of the other quiet rows — never a button block (the launch-layout decision).
    return (
       <section aria-label="Practice" className="mt-8">
          <ul role="list" className="m-0 list-none divide-y divide-border p-0">
-            <li data-quiet-row="" className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
-               <div className="min-w-0 flex-1">
-                  <p className="m-0 truncate text-body text-foreground">Practice history</p>
-                  <p className="m-0 text-supporting text-muted-foreground">Your past attempts.</p>
-               </div>
-               <Link href="/practice/history" prefetch={false} className="inline-flex min-h-11 shrink-0 items-center rounded-md px-3 text-sm font-medium text-foreground underline-offset-4 hover:underline md:min-h-9">
-                  Open
-               </Link>
-            </li>
+            {practice ? (
+               <li data-quiet-row="" className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
+                  <div className="min-w-0 flex-1">
+                     <p className="m-0 truncate text-body text-foreground">Practice history</p>
+                     <p className="m-0 text-supporting text-muted-foreground">Your past attempts.</p>
+                  </div>
+                  <Link href="/practice/history" prefetch={false} className="inline-flex min-h-11 shrink-0 items-center rounded-md px-3 text-sm font-medium text-foreground underline-offset-4 hover:underline md:min-h-9">
+                     Open
+                  </Link>
+               </li>
+            ) : null}
+            {flashcards ? <FlashcardsDueEntry /> : null}
          </ul>
       </section>
    );
@@ -96,7 +103,7 @@ export function ProgressState({ switchedOn = false }: { switchedOn?: boolean }) 
    return (
       <div className="mt-6">
          <p className="m-0 text-supporting text-muted-foreground">Your plan, what is due and your notes will show here once Progress opens.</p>
-         {practiceRow(signin === "signed-in")}
+         {quietRows(signin === "signed-in")}
       </div>
    );
 }

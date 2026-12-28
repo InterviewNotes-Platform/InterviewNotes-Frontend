@@ -6,6 +6,7 @@
  * from the real corpus.
  */
 
+import { flashcardDueOn, flashcardIntervalDays, nextFlashcardStep, type Flashcard, type FlashcardDeck, type FlashcardScheduling } from "./flashcards";
 import type { PreparationRepository } from "./repository";
 import type { EvidenceSummary, ExternalProblemList, GoalProgress, MistakeList, MockSessionList, NextProblems, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResourceList, RevisionScheduleList } from "./types";
 
@@ -512,6 +513,11 @@ export const NEW_LEARNER = {
  */
 export function fixturePreparationRepository(persona: "active" | "new" = "active"): PreparationRepository {
    const isNew = persona === "new";
+   // In-memory owner scheduling rows for the fixture flashcards: one map per repository, so tests never leak
+   // a review into each other. The fixture seeds one due row for the active learner so the due read has content.
+   const rows: Record<string, FixtureRow> = isNew
+      ? {}
+      : { "synthetic-seed/synthetic-queue-part": { item_id: "synthetic-seed", card_id: "synthetic-queue-part", step: 2, due_on: "2026-12-24", version: 1 } };
    return {
       readProfile: async () => (isNew ? NEW_LEARNER.profile : FIXTURE_PROFILE),
       readGoalProgress: async () => (isNew ? NEW_LEARNER.goals : FIXTURE_GOALS),
@@ -529,5 +535,85 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
       readRevisionSchedule: async () => (isNew ? NEW_LEARNER.revisionSchedule : FIXTURE_REVISION_SCHEDULE),
       listExternalProblems: async () => (isNew ? NEW_LEARNER.externalProblems : FIXTURE_EXTERNAL_LIST),
       listMockSessions: async () => (isNew ? NEW_LEARNER.mockSessions : FIXTURE_MOCK_LIST),
+      readFlashcardDeck: async (itemId) => flashcardDeckFor(itemId, rows, isNew),
+      readFlashcardsDue: async (date) => {
+         const today = date ?? "2026-12-25";
+         const cards = Object.values(rows)
+            .filter((row) => row.due_on <= today)
+            .map((row) => ({ ...flashcardCard(row.item_id, row.card_id), state: { ...row } }))
+            .sort((a, b) => (a.state!.due_on === b.state!.due_on ? a.card_id.localeCompare(b.card_id) : a.state!.due_on < b.state!.due_on ? -1 : 1));
+         return { date: today, cards };
+      },
+      reviewFlashcard: async (itemId, cardId, outcome, expectedVersion) => {
+         const key = `${itemId}/${cardId}`;
+         const existing = rows[key];
+         if ((existing?.version ?? 0) !== expectedVersion) {
+            throw new Error("version_conflict");
+         }
+         const step = nextFlashcardStep(existing?.step ?? 0, outcome);
+         const next: FlashcardScheduling & { item_id: string; card_id: string } = {
+            item_id: itemId,
+            card_id: cardId,
+            step,
+            due_on: flashcardDueOn("2026-12-25", flashcardIntervalDays(step)),
+            version: (existing?.version ?? 0) + 1,
+         };
+         rows[key] = next;
+         return { step: next.step, due_on: next.due_on, version: next.version };
+      },
+   };
+}
+
+/* ------------------------------------------------------------------ flashcards (synthetic) */
+
+/**
+ * The synthetic deck: three cards over imaginary sections, for whatever item the harness asks about — the
+ * fixture never carries real catalogue text, so the fronts and backs speak of a synthetic design. `rows` is
+ * the in-memory scheduling state of the fixture-backed repository: owner scheduling rows live server-side in
+ * the contract, and the browser never stores them (X4), so the fixture keeps them in memory only.
+ */
+type FixtureRow = FlashcardScheduling & { item_id: string; card_id: string };
+
+const FIXTURE_CARD_TEXT: ReadonlyArray<Pick<Flashcard, "card_id" | "kind" | "front" | "back" | "source" | "source_title">> = [
+   {
+      card_id: "synthetic-queue-part",
+      kind: "why_part_exists",
+      front: "Why does the synthetic design place a queue before the worker fleet?",
+      back: "Because the synthetic traffic arrives in bursts, and the queue absorbs the burst so the fleet can scale at its own pace.",
+      source: { section_id: "synthetic-parts", paragraph_index: 2 },
+      source_title: "Synthetic section: the parts",
+   },
+   {
+      card_id: "synthetic-read-heavy",
+      kind: "condition_favors_option",
+      front: "Which condition favours the synthetic read-through option?",
+      back: "A synthetic workload that reads the same keys many times for every write.",
+      source: { section_id: "synthetic-trade-offs", paragraph_index: 1 },
+      source_title: "Synthetic section: the trade-offs",
+   },
+   {
+      card_id: "synthetic-first-failure",
+      kind: "what_fails_first",
+      front: "Which part of the synthetic design fails first under a sudden spike?",
+      back: "The synthetic single writer, because every write funnels through it before any replication.",
+      source: { section_id: "synthetic-trade-offs", paragraph_index: 3 },
+      source_title: "Synthetic section: the trade-offs",
+   },
+];
+
+function flashcardCard(itemId: string, cardId: string): Flashcard {
+   const text = FIXTURE_CARD_TEXT.find((card) => card.card_id === cardId) ?? FIXTURE_CARD_TEXT[0];
+   return { item_id: itemId, ...text, state: null };
+}
+
+function flashcardDeckFor(itemId: string, rows: Record<string, FixtureRow>, isNew: boolean): FlashcardDeck {
+   return {
+      item_id: itemId,
+      cards: FIXTURE_CARD_TEXT.map((text) => {
+         const key = `${itemId}/${text.card_id}`;
+         const row = rows[key];
+         return { item_id: itemId, ...text, state: row && !isNew ? { step: row.step, due_on: row.due_on, version: row.version } : null };
+      }),
+      locked_card_count: isNew ? 0 : 2,
    };
 }

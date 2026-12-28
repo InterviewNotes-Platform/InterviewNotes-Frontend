@@ -6,6 +6,9 @@
  */
 
 import {
+   isFlashcardDeck,
+   isFlashcardDueRead,
+   isFlashcardReviewAnswer,
    isExternalProblemList,
    isGoalProgress,
    isMistakeList,
@@ -84,5 +87,39 @@ export function createPreparationClient(config: PreparationClientConfig): Prepar
       readRevisionSchedule: () => read("/revision-schedule", isRevisionScheduleList),
       listExternalProblems: (options) => read("/external-coding/problems", isExternalProblemList, { limit: options?.limit, offset: options?.offset }),
       listMockSessions: (options) => read("/mock-sessions", isMockSessionList, { limit: options?.limit, offset: options?.offset }),
+      readFlashcardDeck: (itemId) => read(`/flashcards/items/${encodeURIComponent(itemId)}`, isFlashcardDeck),
+      readFlashcardsDue: (date) => read("/flashcards/due", isFlashcardDueRead, { date }),
+      reviewFlashcard: async (itemId, cardId, outcome, expectedVersion) => {
+         const token = await config.getAccessToken();
+         if (!token) throw new PreparationReadError("not signed in", { unauthenticated: true });
+         const url = `${base}/me/prep/preparation/flashcards/items/${encodeURIComponent(itemId)}/cards/${encodeURIComponent(cardId)}/reviews`;
+         const controller = new AbortController();
+         const timer = setTimeout(() => controller.abort(), timeoutMs);
+         try {
+            const response = await fetcher(url, {
+               method: "POST",
+               headers: {
+                  authorization: `Bearer ${token}`,
+                  accept: "application/json",
+                  "content-type": "application/json",
+                  // The key is deterministic in the write itself: a network replay of the same review
+                  // carries the same key and returns the original result without advancing again, and the
+                  // next honest review always has a new version and therefore a new key. No outcome text.
+                  "idempotency-key": `${itemId}:${cardId}:${expectedVersion}`,
+               },
+               body: JSON.stringify({ outcome, expected_version: expectedVersion }),
+               signal: controller.signal,
+            });
+            if (!response.ok) throw new PreparationReadError(`review failed: ${response.status}`, { unauthenticated: response.status === 401 });
+            const body: unknown = await response.json();
+            if (!isFlashcardReviewAnswer(body)) throw new PreparationReadError("malformed answer");
+            return body;
+         } catch (error) {
+            if (error instanceof PreparationReadError) throw error;
+            throw new PreparationReadError(error instanceof Error ? error.message : "review failed");
+         } finally {
+            clearTimeout(timer);
+         }
+      },
    };
 }

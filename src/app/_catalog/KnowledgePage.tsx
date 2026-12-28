@@ -1,4 +1,5 @@
 import { CatalogBody } from "@/components/catalog/CatalogBody";
+import { FlashcardEntry } from "@/components/prepare/flashcards/FlashcardEntry";
 import { KnowledgeBands } from "@/components/catalog/KnowledgeBands";
 import { KnowledgeBreadcrumb } from "@/components/catalog/KnowledgeHeader";
 import { RelationGroup } from "@/components/catalog/LessonRelated";
@@ -67,6 +68,7 @@ export function KnowledgePage({ item, navigation, stayOnDeployment }: { item: Ca
                {/* X-3 (R-04): Knowledge has no spine, so its locked parts sit at the null position and disclose in
                    place of the plain note; the plain note stays for a backend that predates the field (integrator, 8087467208). */}
                {lockedParts.length > 0 ? <LockedParts entries={lockedParts} /> : item.sections_withheld ? <WithheldNote /> : null}
+               <FlashcardEntry itemId={item.id} />
                {related ? (
                   <div className="mt-16 space-y-12 border-t border-border pt-10 empty:hidden">
                      <RelationGroup id="knowledge_related_lessons" label="Related Lessons" rows={related.lessons} withSummary />

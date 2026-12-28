@@ -3,6 +3,7 @@
  * outside the contract shape is rejected as a whole rather than partially read, matching the practice client's rule.
  */
 
+import { FLASHCARD_KINDS, FLASHCARD_OUTCOMES, type Flashcard, type FlashcardDeck, type FlashcardDueRead, type FlashcardScheduling } from "./flashcards";
 import {
    EVIDENCE_INPUT_KINDS,
    MISSING_INPUTS,
@@ -323,4 +324,40 @@ export function isMockSessionList(value: unknown): value is MockSessionList {
          isNum(item.version)
       );
    });
+}
+
+function isFlashcardScheduling(value: unknown): value is FlashcardScheduling {
+   return isObj(value) && isNum(value.step) && isStr(value.due_on) && isNum(value.version);
+}
+
+export function isFlashcard(value: unknown): value is Flashcard {
+   return (
+      isObj(value) &&
+      isStr(value.item_id) &&
+      isStr(value.card_id) &&
+      FLASHCARD_KINDS.includes(value.kind as never) &&
+      isStr(value.front) &&
+      isStr(value.back) &&
+      isObj(value.source) &&
+      (value.source.section_id === null || isStr(value.source.section_id)) &&
+      isNum(value.source.paragraph_index) &&
+      isStr(value.source_title) &&
+      (value.state === null || isFlashcardScheduling(value.state))
+   );
+}
+
+export function isFlashcardDeck(value: unknown): value is FlashcardDeck {
+   return isObj(value) && isStr(value.item_id) && Array.isArray(value.cards) && value.cards.every(isFlashcard) && isNum(value.locked_card_count);
+}
+
+export function isFlashcardDueRead(value: unknown): value is FlashcardDueRead {
+   return isObj(value) && isStr(value.date) && Array.isArray(value.cards) && value.cards.every(isFlashcard);
+}
+
+export function isFlashcardOutcome(value: unknown): value is (typeof FLASHCARD_OUTCOMES)[number] {
+   return isStr(value) && (FLASHCARD_OUTCOMES as readonly string[]).includes(value);
+}
+
+export function isFlashcardReviewAnswer(value: unknown): value is FlashcardScheduling {
+   return isFlashcardScheduling(value);
 }

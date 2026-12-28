@@ -1,0 +1,121 @@
+import { describe, expect, it } from "vitest";
+
+// The flashcards flag is a build-time public variable; the unit render carries it the way a flagged build does.
+process.env.NEXT_PUBLIC_PREP_ENABLED = "true";
+process.env.NEXT_PUBLIC_PREPARATION_EXPERIENCE_ENABLED = "true";
+process.env.NEXT_PUBLIC_PREPARATION_FLASHCARDS_ENABLED = "true";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { FlashcardReview, flashcardSourceHref } from "./FlashcardReview";
+import { fixturePreparationRepository } from "@/lib/preparation/fixture";
+
+// The review sitting over the fixture-backed repository: the flip, the hidden face's reachability, the three
+// choices, the pill and the keyboard. Timers are real here — the pill's 1.3 s is the contract's moment, and
+// the tests advance with waitFor rather than fake time.
+
+async function renderReview(itemId = "lesson.catalog-e2e-free") {
+   const repository = fixturePreparationRepository("active");
+   const view = render(<FlashcardReview itemId={itemId} repository={repository} />);
+   await waitFor(() => expect(view.container.querySelector("[data-flashcard-front]")).not.toBeNull());
+   return { repository, ...view };
+}
+
+describe("the flashcard review", () => {
+   it("shows one card front in serif, with the answer unreachable until Show answer", async () => {
+      const { container } = await renderReview();
+      const front = container.querySelector("[data-flashcard-front]") as HTMLElement;
+      const back = container.querySelector("[data-flashcard-back]") as HTMLElement;
+      expect(front.textContent).toContain("Why does the synthetic design place a queue");
+      expect(front.getAttribute("aria-hidden")).toBe("false");
+      // The back face is inert and aria-hidden: unreachable by keyboard or screen reader while hidden.
+      expect(back.getAttribute("aria-hidden")).toBe("true");
+      expect(back.hasAttribute("inert")).toBe(true);
+      expect(front.hasAttribute("inert")).toBe(false);
+   });
+
+   it("Show answer turns the card: the back becomes reachable and the front unreachable, the size fixed", async () => {
+      const { container } = await renderReview();
+      const button = screen.getByRole("button", { name: "Show answer" });
+      act(() => button.click());
+      const front = container.querySelector("[data-flashcard-front]") as HTMLElement;
+      const back = container.querySelector("[data-flashcard-back]") as HTMLElement;
+      expect(back.getAttribute("aria-hidden")).toBe("false");
+      expect(back.hasAttribute("inert")).toBe(false);
+      expect(front.getAttribute("aria-hidden")).toBe("true");
+      expect(front.hasAttribute("inert")).toBe(true);
+      expect(back.textContent).toContain("the queue absorbs the burst");
+   });
+
+   it("the three choices are Again, Almost and Knew it — nothing else, no scores", async () => {
+      await renderReview();
+      act(() => screen.getByRole("button", { name: "Show answer" }).click());
+      expect(screen.getByRole("button", { name: "Again" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Almost" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Knew it" })).toBeTruthy();
+   });
+
+   it("a choice shows the plain Next pill and never a streak, a mastery or a score", async () => {
+      const { container } = await renderReview();
+      act(() => screen.getByRole("button", { name: "Show answer" }).click());
+      act(() => screen.getByRole("button", { name: "Knew it" }).click());
+      const pill = container.querySelector("[data-flashcard-pill]")!;
+      // A new card's knew_it is step 2: three days on the fixed ladder.
+      expect(pill.textContent).toBe("Next: in 3 days");
+      expect(pill.textContent).not.toMatch(/streak|mastered|score/i);
+   });
+
+   it("the sitting advances to the next card's front after the pill's moment", async () => {
+      const { container } = await renderReview();
+      act(() => screen.getByRole("button", { name: "Show answer" }).click());
+      act(() => screen.getByRole("button", { name: "Again" }).click());
+      await waitFor(
+         () => {
+            const front = container.querySelector("[data-flashcard-front]") as HTMLElement;
+            expect(front.textContent).toContain("Which condition favours");
+         },
+         { timeout: 3000 }
+      );
+      // And the card shows its front again: the flip is back at the start.
+      const back = container.querySelector("[data-flashcard-back]") as HTMLElement;
+      expect(back.hasAttribute("inert")).toBe(true);
+   });
+
+   it("Space turns the card and the number keys choose", async () => {
+      const { container } = await renderReview();
+      act(() => {
+         document.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+      });
+      const back = container.querySelector("[data-flashcard-back]") as HTMLElement;
+      expect(back.hasAttribute("inert")).toBe(false);
+      act(() => {
+         document.dispatchEvent(new KeyboardEvent("keydown", { key: "3", bubbles: true }));
+      });
+      expect(container.querySelector("[data-flashcard-pill]")).not.toBeNull();
+   });
+
+   it("the last card ends the sitting: Done for today, never a count of days in a row", async () => {
+      const { container } = await renderReview();
+      for (let position = 0; position < 3; position += 1) {
+         act(() => screen.getByRole("button", { name: "Show answer" }).click());
+         act(() => screen.getByRole("button", { name: "Almost" }).click());
+         await waitFor(() => expect(container.querySelector("[data-flashcard-pill]")).not.toBeNull(), { timeout: 2000 });
+         await waitFor(() => expect(container.querySelector("[data-flashcard-pill]")).toBeNull(), { timeout: 3000 });
+      }
+      await waitFor(() => expect(container.querySelector("[data-flashcards-done]")).not.toBeNull());
+      const done = container.querySelector("[data-flashcards-done]")!;
+      expect(done.textContent).toContain("Done for today.");
+      expect(done.textContent).not.toMatch(/streak|in a row|mastered/i);
+   });
+
+   it("the source link points at the item's page with the section anchor", async () => {
+      const repository = fixturePreparationRepository("active");
+      const deck = await repository.readFlashcardDeck("knowledge.synthetic");
+      const href = flashcardSourceHref(deck.cards[0]);
+      expect(href).toBe("/knowledge/synthetic#synthetic-parts");
+   });
+
+   it("the locked cards are a count and nothing more", async () => {
+      const { container } = await renderReview();
+      await waitFor(() => expect(container.textContent).toContain("2 more cards with Premium"));
+      expect(container.textContent).not.toContain("locked-card");
+   });
+});
