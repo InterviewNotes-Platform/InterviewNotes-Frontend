@@ -1120,7 +1120,7 @@ export function FlowDiagram({
                <p className="mt-1 text-supporting text-muted-foreground" data-flow-whatif-description="">{question.description}</p>
             ) : null}
             <p className="mt-2 text-body text-muted-foreground">{header.body}</p>
-            {buildupStep?.traceNote ? (
+            {view.kind === "step" && buildupStep?.traceNote ? (
                <p className="mt-2 text-body-sm text-muted-foreground">
                   <span className="font-semibold text-foreground">From the author&rsquo;s trace note:</span> {buildupStep.traceNote}
                </p>

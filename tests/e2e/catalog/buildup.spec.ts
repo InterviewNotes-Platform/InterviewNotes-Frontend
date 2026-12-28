@@ -150,6 +150,9 @@ test("selecting a part in the build-up lane keeps the step and highlights the pa
    await expect(page.locator("[data-flow-box-placeholder]").first()).toBeAttached();
    await expect(page.getByText(/^Part$/).first()).toBeVisible();
    await expect(page.getByText(/Build the design/).first()).toBeHidden();
+   // And the step's trace note does not follow into it: the note is about the step's own parts, never the
+   // selected one (the one-line re-check).
+   expect(await page.getByText(/trace note/).count(), "no trace note in the part view").toBe(0);
    // The selected part is lit, and lines are still drawn — never the empty view of the first head.
    await expect(alpha).toHaveAttribute("data-lit", "");
    // A selection can only add ink (the active line's chevron), never remove it — the first head's defect
