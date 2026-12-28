@@ -117,3 +117,27 @@ test("phone below 640 compresses to the parts-so-far sentence and the marked lis
    // New parts are marked in the ordered list.
    await expect(page.locator("[data-flow-narrow] li", { hasText: "— new" }).first()).toBeVisible();
 });
+
+test("the extras mode never leaks into the build-up lane: transport, dots and count follow the build-up steps", async ({ page }) => {
+   await page.goto(route);
+   // Choose What if in the request lane first — the extras control then disappears in the build-up lane,
+   // but the choice lingers in state. Nothing in the build-up lane may follow it.
+   await page.locator("[data-flow-lanes]").first().getByRole("button", { name: "Follow a request" }).click();
+   const whatif = page.getByRole("group", { name: "Diagram views" }).getByRole("button", { name: "What if…" });
+   await expect(whatif).toBeVisible();
+   await whatif.click();
+   // sanity: the transport really is gone in the request lane's what-if mode before the lane switch
+   await expect(page.getByRole("button", { name: "Next" })).toHaveCount(0);
+   await page.locator("[data-flow-lanes]").first().getByRole("button", { name: "Build it up" }).click();
+   // The transport stands: Previous, Next and Play are all there.
+   await expect(page.getByRole("button", { name: "Previous" }).first()).toBeVisible();
+   await expect(page.getByRole("button", { name: "Next" }).first()).toBeVisible();
+   await expect(page.getByRole("button", { name: "Play" }).first()).toBeVisible();
+   // The step dots count the build-up steps, not the request walkthrough's.
+   const kicker = await page.getByText(/Step 1 of (\d+)/).first().innerText();
+   const total = Number(/Step 1 of (\d+)/.exec(kicker)?.[1]);
+   const dots = page.locator("[role='group'][aria-label='Steps'] button");
+   await expect(dots).toHaveCount(total);
+   // And the request answer never surfaces: the header reads the build-up kicker.
+   await expect(page.getByText(/Build the design/).first()).toBeVisible();
+});
