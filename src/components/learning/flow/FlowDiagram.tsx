@@ -147,6 +147,10 @@ export function FlowDiagram({
    // request lane where the core view lives. Without a requirement_map there is no switch at all.
    const [lane, setLane] = useState<"buildup" | "request">(buildup && initialView !== "core" ? "buildup" : "request");
    const inBuildup = buildup !== null && lane === "buildup";
+   // The extras belong to the request lane alone (RD-1 §4): inside the build-up lane the mode reads as the
+   // default whatever it was — or a what-if chosen before the switch would still hide the transport, answer
+   // the header and replace the phone list behind the learner's back (Devin Review).
+   const effectiveMode = inBuildup ? "how" : mode;
    // The prediction box (RD-1 §4 [PREDICTION]): the learner's words live only in component state — no storage,
    // no request, nothing scored. Only the switch is kept, in localStorage in-predict, default on.
    const [predictOn, setPredictOn] = useState(true);
@@ -216,7 +220,7 @@ export function FlowDiagram({
    const activeScenario = (scenarioId ? scenarioPool.find((candidate) => candidate.scenarioId === scenarioId) : undefined) ?? scenarioPool[0];
    const activeSteps = activeScenario?.steps ?? model.steps;
    const stepCount = inBuildup ? buildup!.steps.length : activeSteps.length;
-   const question = mode === "whatif" ? (model.whatIf?.questions[Math.min(questionIndex, (model.whatIf?.questions.length ?? 1) - 1)] ?? null) : null;
+   const question = effectiveMode === "whatif" ? (model.whatIf?.questions[Math.min(questionIndex, (model.whatIf?.questions.length ?? 1) - 1)] ?? null) : null;
 
    const goStep = useCallback(
       (index: number) => {
@@ -440,7 +444,7 @@ export function FlowDiagram({
    // removed server-side), the question is the title, the sub-line names the lighting only when the
    // badges are non-empty, and the diagram lights exactly the badge nodes with no active edges.
    const header =
-      buildupHeader ?? (mode === "whatif" && question && view.kind === "step"
+      buildupHeader ?? (effectiveMode === "whatif" && question && view.kind === "step"
          ? {
               kicker: question.parameterLabel,
               title: question.question,
@@ -454,7 +458,7 @@ export function FlowDiagram({
    const requirementRow = activeRequirement ? interaction?.view.requirement_map?.find((row) => row.requirement_id === activeRequirement) : undefined;
    // A requirement the reader selects in the prose wins in every mode, What if included — it is the
    // learner's own explicit act, never overridden by a view (integrator, 8084557640).
-   const whatifQuestion = mode === "whatif" && question && view.kind === "step";
+   const whatifQuestion = effectiveMode === "whatif" && question && view.kind === "step";
    const litState: LitState = requirementRow
       ? // While the What-if question is shown the walkthrough's step is invisible, so its lines are never drawn active
         // even for a requirement the reader selected (integrator, 8085333603); elsewhere the requirement inherits them.
@@ -466,12 +470,12 @@ export function FlowDiagram({
           : baseLitState;
    const isCore = view.kind === "core";
    const showChips = view.kind === "step" || view.kind === "part";
-   const chips = view.kind === "part" ? (model.parts[view.nodeId]?.chips ?? []) : view.kind === "step" && mode !== "whatif" ? (activeSteps[view.index]?.chips ?? []) : [];
+   const chips = inBuildup ? [] : view.kind === "part" ? (model.parts[view.nodeId]?.chips ?? []) : view.kind === "step" && effectiveMode !== "whatif" ? (activeSteps[view.index]?.chips ?? []) : [];
    const step = view.kind === "step" ? activeSteps[view.index] : null;
    const currentIndex = view.kind === "step" ? view.index : 0;
    // Drill tags (§6c item 2): the current step's non-normal node states, shown only in the step view of
    // a drill or recovery walkthrough.
-   const stateTags = view.kind === "step" && mode !== "whatif" ? (step?.stateTags ?? []) : [];
+   const stateTags = !inBuildup && view.kind === "step" && effectiveMode !== "whatif" ? (step?.stateTags ?? []) : [];
    const tagByNode = new Map(stateTags.map((tag) => [tag.nodeId, tag]));
 
    // Item 7: scale = clamp(0.8, (frame width − 22) / (layout width + 24), 1), written as pure CSS —
@@ -727,7 +731,7 @@ export function FlowDiagram({
          return { sentence: `The ${count} ${count === 1 ? "part" : "parts"} this decision touches`, ids: [...litState.lit] };
       }
       if (isCore) return { sentence: `${litState.lit.size} of ${model.nodeCount} parts on your revision sheet`, ids: [...litState.lit] };
-      if (mode === "whatif" && question && view.kind === "step") {
+      if (effectiveMode === "whatif" && question && view.kind === "step") {
          const count = litState.lit.size;
          return { sentence: count > 0 ? `The ${count} ${count === 1 ? "part" : "parts"} this question touches` : "No part in particular — the question moves the whole design", ids: [...litState.lit] };
       }
@@ -1208,12 +1212,12 @@ export function FlowDiagram({
 
          {/* Controls (item 5): every control at least 44 px. */}
          <div className="mt-4 flex flex-wrap items-center justify-center gap-2" role="group" aria-label="Walkthrough controls">
-            {stepCount > 0 && mode !== "whatif" ? (
+            {stepCount > 0 && effectiveMode !== "whatif" ? (
             <>
             <div className="flex items-center gap-1" role="group" aria-label="Steps">
-               {activeSteps.map((stepEntry, index) => (
+               {(inBuildup ? buildup!.steps : activeSteps).map((stepEntry, index) => (
                   <button
-                     key={stepEntry.stepId}
+                     key={inBuildup ? `buildup-${index}` : (stepEntry as { stepId: string }).stepId}
                      type="button"
                      aria-label={`Step ${index + 1}: ${stepEntry.title}`}
                      aria-current={view.kind === "step" && view.index === index ? "step" : undefined}
