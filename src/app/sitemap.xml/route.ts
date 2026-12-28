@@ -3,6 +3,7 @@ import { orTransportAfter, pageReadDeadline } from "@/lib/catalog/deadline";
 import { getCatalogTrack, listCatalogTracks } from "@/lib/catalog/client";
 import { catalogEntryHref } from "@/lib/catalog/routes";
 import { isPreview } from "@/lib/catalog/preview";
+import { publishedLegalDocuments } from "@/lib/legal/legalDocuments";
 import { absoluteUrl as absolute } from "@/lib/seo";
 
 // Catalog rows change without a frontend deploy, so the sitemap cannot be frozen at build time.
@@ -34,6 +35,7 @@ export async function GET(): Promise<Response> {
    if (isPreview()) return new Response(null, { status: 404 });
 
    const entries: { url: string; priority: number }[] = STATIC_ROUTES.map(({ path, priority }) => ({ url: absolute(path), priority }));
+   entries.push(...publishedLegalDocuments().map((document) => ({ url: absolute(`/legal/${document.id}`), priority: 0.3 })));
 
    // One deadline across every read of this answer, exactly as the pages do it: the chain budget and the outline
    // reads would otherwise add their own timeouts on top, and a slow backend could hold the invocation past the
