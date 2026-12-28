@@ -46,10 +46,14 @@ test.describe("the quiet discovery links (S3)", () => {
 });
 
 test.describe("Practice's first visit (L5)", () => {
-   test("the server HTML always renders the intro parts", async ({ request }) => {
+   test("a practice-off build omits the intro parts in the server HTML itself", async ({ request }) => {
+      // MO-1 v1.1 §4: the server omits the intro only for the build flag — never for anything a read learns.
+      // The main harness builds with practice off, so the omission is what this pin can see; the practice-on
+      // server's always-rendered carriers are pinned at unit level with the flag flipped.
       const html = await (await request.get(`${PRODUCTION_ORIGIN}/practice`)).text();
-      expect(html).toContain("data-practice-intro");
-      expect(html).toContain("clarify the requirements, sketch a design, then defend the trade-offs.");
+      expect(html).not.toContain("data-practice-intro");
+      expect(html).not.toContain("clarify the requirements, sketch a design, then defend the trade-offs.");
+      expect(html).toContain("Practice");
    });
 
    test("a build without practice never paints the intro, flag or no flag", async ({ browser }) => {
@@ -58,9 +62,9 @@ test.describe("Practice's first visit (L5)", () => {
       const page = await context.newPage();
       try {
          await page.goto("/practice");
-         // The carriers are always in the DOM (the server renders them; the stylesheet alone hides them), so the
-         // pin is visibility: nothing painted, and the rendered heading text is the short one.
-         expect(await page.locator("[data-practice-intro]:visible").count()).toBe(0);
+         // The omission is at the server: no carrier reaches the DOM at all, and the rendered heading text is
+         // the short one.
+         expect(await page.locator("[data-practice-intro]").count()).toBe(0);
          expect((await page.getByRole("main").getByRole("heading", { level: 1 }).evaluate((el) => (el as HTMLElement).innerText)).trim()).toBe("Practice");
       } finally {
          await context.close();
