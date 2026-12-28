@@ -6,6 +6,7 @@ import { CourseSidebar } from "./CourseSidebar";
 import { Header } from "./Header";
 
 vi.mock("next/navigation", () => ({
+    useSearchParams: () => new URLSearchParams(),
     useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
     usePathname: () => "/learn/ml-system-design/intro",
 }));

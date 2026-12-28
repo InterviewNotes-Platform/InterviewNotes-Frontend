@@ -5,7 +5,7 @@ import { TRACKS_ENTRY } from "@/lib/primary-navigation";
 import { Footer } from "./Footer";
 import { Header } from "./Header";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), usePathname: () => "/" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: null, loading: false }) }));
 vi.mock("@/lib/supabase/client", () => ({ createClient: vi.fn() }));
 

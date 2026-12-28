@@ -46,8 +46,10 @@ function targetEqualsCurrent(target: string, currentPath: string, currentQuery: 
 export function PendingLine() {
    const transition = useSyncExternalStore(subscribeTransition, readTransition, () => null);
    const pathname = usePathname();
+   // Null outside the framework's own Suspense boundary — unit renders hit exactly that — and empty-string
+   // is the same query either way.
    const searchParams = useSearchParams();
-   const query = searchParams.toString();
+   const query = searchParams?.toString() ?? "";
    const locationKey = `${pathname}?${query}`;
    const [state, setState] = useState<LineState>("idle");
    const [seenSeq, setSeenSeq] = useState(0);
