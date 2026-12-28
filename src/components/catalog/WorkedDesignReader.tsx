@@ -307,11 +307,12 @@ const ROW_TAG: Record<DepthRow["band"], string> = { depth: "+ Depth", reference:
  * One dashed row for a run of hidden parts or chapters (RD-1 §3, integrator 8126617936): server-rendered exactly
  * where the run stands, static because hiding never reorders. The stylesheet alone decides whether the row shows
  * at the current depth, so the first paint is exact and nothing moves at mount; the Show button is inert without
- * the controller, which is exactly the no-JavaScript case where nothing hides and no row is needed.
+ * the controller, which is exactly the no-JavaScript case where nothing hides and no row is needed. The bottom
+ * margin is the row's own, directly — the chapter break after a run stays readable without a sibling selector.
  */
 function DepthRowView({ row }: { row: DepthRow }) {
    return (
-      <div data-depth-row={row.band} className="mt-8 rounded-md border border-dashed border-border px-4 py-3 text-supporting text-muted-foreground">
+      <div data-depth-row={row.band} className="mt-8 mb-6 rounded-md border border-dashed border-border px-4 py-3 text-supporting text-muted-foreground">
          <span className="mr-2 inline-block whitespace-nowrap rounded-sm border border-border px-1.5 py-0.5 text-xs font-semibold text-muted-foreground">{ROW_TAG[row.band]}</span>
          <span aria-hidden="true" className="line-clamp-2 md:line-clamp-none md:inline">
             {row.titles.join(" · ")}

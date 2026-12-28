@@ -141,3 +141,58 @@ test.describe("the launch motion set", () => {
       await context.close();
    });
 });
+
+test.describe("the depth row separation and the served-open answer", () => {
+   test("a dashed depth row carries its own bottom margin and the gap before what follows", async ({ page }) => {
+      // No depth record: the page reads at essentials, where the hidden runs render their rows.
+      await page.goto(DEPTH_PAGE);
+      const row = page.locator("[data-depth-row]").first();
+      await expect(row, "at essentials at least one hidden run renders its row").toBeVisible();
+      const margin = await row.evaluate((el) => getComputedStyle(el).marginBottom);
+      expect(margin, "the row carries its own bottom margin directly").toBe("24px");
+      // The gap is real space: the row's bottom edge sits 24 px above whatever follows it.
+      const gap = await row.evaluate((el) => {
+         const next = el.nextElementSibling;
+         if (!next) return null;
+         return next.getBoundingClientRect().top - el.getBoundingClientRect().bottom;
+      });
+      expect(gap, "something follows the row to measure").not.toBeNull();
+      expect(gap!, "the gap between the row and what follows").toBeGreaterThanOrEqual(24);
+   });
+
+   test("the help page's served-open first answer never carries the rise-fade", async ({ page }) => {
+      await page.goto("/help");
+      const first = page.locator("details").first();
+      await expect(first).toHaveAttribute("open", "");
+      await expect(first, "the served-open item stays out of the fade").not.toHaveAttribute("data-rise-fade", "");
+      // Its content is fully visible at once — nothing starts invisible on first paint.
+      const body = first.locator("> *:not(summary)").first();
+      await expect(body).toBeVisible();
+      const opacity = await body.evaluate((el) => getComputedStyle(el).opacity);
+      expect(opacity, "the first answer is fully painted").toBe("1");
+      // The other answers keep the fade for when the reader opens them.
+      const second = page.locator("details").nth(1);
+      await expect(second).toHaveAttribute("data-rise-fade", "");
+   });
+
+   test("the sweep rule covers the motion-safe pulse variant the Tracks retry skeleton uses", async ({ page }) => {
+      await page.goto("/tracks");
+      const covered = await page.evaluate(() => {
+         for (const sheet of Array.from(document.styleSheets)) {
+            try {
+               for (const rule of Array.from(sheet.cssRules)) {
+                  if (rule instanceof CSSMediaRule && rule.media.mediaText.includes("prefers-reduced-motion")) {
+                     for (const inner of Array.from(rule.cssRules)) {
+                        if (inner.cssText.includes('[class*="animate-pulse"]') && inner.cssText.includes("skeleton-sweep")) return true;
+                     }
+                  }
+               }
+            } catch {
+               // cross-origin sheets are not ours
+            }
+         }
+         return false;
+      });
+      expect(covered, "the sweep selector covers every pulse spelling").toBe(true);
+   });
+});

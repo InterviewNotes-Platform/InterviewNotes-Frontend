@@ -1548,11 +1548,11 @@ a:hover .lucide-arrow-right {
   }
 
   /* The loading sweep over every skeleton block: light moving across, nothing else. */
-  .animate-pulse {
+  [class*="animate-pulse"] {
     position: relative;
     overflow: hidden;
   }
-  .animate-pulse::after {
+  [class*="animate-pulse"]::after {
     content: "";
     position: absolute;
     inset: 0;
@@ -1570,11 +1570,6 @@ a:hover .lucide-arrow-right {
   [data-replaced-skeleton] {
     animation: content-replaces-skeleton var(--dur-base) var(--ease-standard);
   }
-}
-
-/* A dashed depth row directly before a chapter keeps the chapter break readable. */
-[data-depth-row]:has(+ h2) {
-  margin-bottom: 1.5rem;
 }
 
 /* The depth control's labels reserve their bold width, so checking one never shifts the others. */
