@@ -380,7 +380,7 @@ export function FlowDiagram({
          setView(next);
          if (next.kind === "part") interaction?.pointAt({ ids: [nodeId], label: model.parts[nodeId]?.name ?? nodeId });
       },
-      [interaction, model, view],
+      [interaction, model, view, lastStepIndex],
    );
 
    const selectDecision = useCallback((decisionId: string) => {
@@ -391,12 +391,14 @@ export function FlowDiagram({
          const decision = model.decisions.find((candidate) => candidate.decisionId === decisionId);
          if (decision) interaction?.pointAt({ ids: decision.litNodes, label: decision.title });
       }
-   }, [interaction, model, view]);
+   }, [interaction, model, view, lastStepIndex]);
 
+   // lastStepIndex is state now, so this callback can never close over the first render's copy the way the
+   // ref allowed: the dependency is honest or the closing "Show all parts" always returns to step 1.
    const toggleAll = useCallback(() => {
       setPlaying(false);
       setView((current) => (current.kind === "all" ? backToStep() : { kind: "all" }));
-   }, []);
+   }, [lastStepIndex]);
 
    // Arrow keys change step while focus is anywhere inside the diagram block — but never inside the
    // prediction textarea, whose own editing keys win (RD-1 §4 [KEYS]). Home is step 1, End shows all parts.
