@@ -26,11 +26,11 @@ export default async function ProgressFlashcardsPage({ searchParams }: { searchP
          <div className="mx-auto max-w-reading px-4 pt-8 md:px-6">
             <BackLink href={itemHref ?? "/progress"} label={itemHref ? "the item" : "Progress"} />
          </div>
-         <div className="px-4 md:px-6">
+         <main className="px-4 md:px-6">
             <Suspense>
                <FlashcardReview itemId={item} />
             </Suspense>
-         </div>
+         </main>
       </>
    );
 }
