@@ -45,7 +45,8 @@ export function FlashcardEntry({ itemId, repository: injected }: { itemId: strin
    );
 }
 
-/** 'Due today: n cards' for the Progress screen: the due read's own count, quiet like the other rows. */
+/** 'Due today: n cards' for the Progress screen: one item of the sections nav beside the mistake notebook,
+    the same look, arriving with the group rather than a row of its own pushing the page down. */
 export function FlashcardsDueEntry({ repository: injected }: { repository?: PreparationRepository }) {
    const [count, setCount] = useState<number | null>(null);
    const signin = useSignin();
@@ -58,7 +59,7 @@ export function FlashcardsDueEntry({ repository: injected }: { repository?: Prep
             if (!cancelled && due.total > 0) setCount(due.total);
          },
          () => {
-            // No entry on a failed read.
+            // A failed read is no entry point, never an error on the Progress page.
          }
       );
       return () => {
@@ -68,13 +69,9 @@ export function FlashcardsDueEntry({ repository: injected }: { repository?: Prep
 
    if (count === null) return null;
    return (
-      <li data-quiet-row="" data-flashcards-due-entry="" className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
-         <div className="min-w-0 flex-1">
-            <p className="m-0 truncate text-body text-foreground">Flashcards</p>
-            <p className="m-0 text-supporting text-muted-foreground">Due today: {count} {count === 1 ? "card" : "cards"}.</p>
-         </div>
-         <Link href="/progress/flashcards" prefetch={false} className="inline-flex min-h-11 shrink-0 items-center rounded-md px-3 text-sm font-medium text-foreground underline-offset-4 hover:underline md:min-h-9">
-            Review
+      <li data-flashcards-due-entry="">
+         <Link href="/progress/flashcards" prefetch={false} className="inline-flex min-h-11 items-center text-[15px] font-medium text-[var(--primary-text)] underline-offset-4 hover:underline">
+            Due today: {count} {count === 1 ? "card" : "cards"}
          </Link>
       </li>
    );

@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Flashcard, FlashcardOutcome } from "@/lib/preparation/flashcards";
-import { flashcardFromDeck, flashcardFromDue, flashcardIntervalDays, nextFlashcardStep, nextReviewLabel, preparationFlashcardsEnabled } from "@/lib/preparation/flashcards";
+import { flashcardFromDeck, flashcardFromDue, nextFlashcardStep, nextReviewLabel, preparationFlashcardsEnabled } from "@/lib/preparation/flashcards";
 import type { PreparationRepository } from "@/lib/preparation/repository";
 import { preparationRepository } from "@/lib/preparation/client";
 import { cn } from "@/lib/utils";
@@ -35,13 +36,15 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
    const [flipped, setFlipped] = useState(false);
    // The pill after a choice: the label and the sitting's own counter, so a stale pill never survives a card change.
    const [pill, setPill] = useState<{ label: string; seat: number } | null>(null);
-   // The due dates the sitting has produced, for the closing line's "next cards are due" — keyed so a
-   // failed write takes its own date back out: the line never claims a card was scheduled when it was not.
-   const [producedDue, setProducedDue] = useState<Array<{ key: number; date: string }>>([]);
-   const producedKey = useRef(0);
    // The write failure notice: said once, in plain words, and it stays until the sitting ends.
    const [writeFailed, setWriteFailed] = useState(false);
+   // The closing line's date comes from the server, never the browser's arithmetic: when the sitting ends
+   // the due read is asked once more (due on or before today + 30), and the earliest due_on after today is it.
+   const [nextDue, setNextDue] = useState<string | null>(null);
+   const [attempt, setAttempt] = useState(0);
    const pillTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+   const backFaceRef = useRef<HTMLDivElement>(null);
+   const showButtonRef = useRef<HTMLButtonElement>(null);
    const repository = injected ?? preparationRepository();
 
    // The unavailable case is derived, never state: no client, or the flag off, is the same answer at every render.
@@ -64,7 +67,7 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
       return () => {
          cancelled = true;
       };
-   }, [repository, itemId]);
+   }, [repository, itemId, attempt]);
 
    const cards = read.status === "ready" ? read.cards : [];
    const lockedCount = read.status === "ready" ? read.lockedCount : 0;
@@ -88,37 +91,39 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
          // The ladder answer is deterministic: the pill shows at once, the write confirms behind it. The
          // outcome itself is never kept — not in state, not in storage, nowhere (the contract).
          const step = nextFlashcardStep(card.state?.step ?? 0, outcome);
-         const key = (producedKey.current += 1);
          setPill({ label: nextReviewLabel(step), seat });
-         setProducedDue((dates) => [...dates, { key, date: flashcardDueFor(step) }]);
          pillTimer.current = setTimeout(advance, 1300);
-         repository.reviewFlashcard(card.item_id, card.card_id, outcome, expectedVersion).catch(() => {
-            // A failed write is said, never looped: the card does not come back (a lasting failure would
-            // re-queue forever, and a different outcome under the same key is an idempotency conflict),
-            // the closing line forgets the due date the write never confirmed, and the sitting re-reads
-            // the state once so a version skew never repeats the failure on the next choice.
-            setWriteFailed(true);
-            setProducedDue((dates) => dates.filter((entry) => entry.key !== key));
+         repository.reviewFlashcard(card.item_id, card.card_id, outcome, expectedVersion).catch(async (error) => {
+            // A conflict is a stale version, so the state is re-read and the write retried once against the
+            // fresh one (design check). Anything else — or a retry that fails too — is said in the design's
+            // words and the card is never re-queued: unsaved, it comes back in a later sitting on its own.
             const reload = itemId
                ? repository.readFlashcardDeck(itemId).then((deck) => deck.items.map((fresh) => flashcardFromDeck(itemId, fresh)))
                : repository.readFlashcardsDue().then((due) => due.items.map(flashcardFromDue));
-            reload.then(
-               (freshCards) => {
-                  setRead((current) => {
-                     if (current.status !== "ready") return current;
-                     const byId = new Map(freshCards.map((fresh) => [`${fresh.item_id}/${fresh.card_id}`, fresh]));
-                     const cards = current.cards.flatMap((held, position) => {
-                        if (position <= index) return [held];
-                        const updated = byId.get(`${held.item_id}/${held.card_id}`);
-                        return updated ? [updated] : [];
-                     });
-                     return { ...current, cards };
-                  });
-               },
-               () => {
-                  // The re-read failing too changes nothing — the notice already says what matters.
+            const freshCards = await reload.catch(() => null);
+            let retried = false;
+            if ((error as { conflict?: boolean })?.conflict === true && freshCards) {
+               const fresh = freshCards.find((candidate) => candidate.item_id === card.item_id && candidate.card_id === card.card_id);
+               if (fresh) {
+                  retried = await repository.reviewFlashcard(card.item_id, card.card_id, outcome, fresh.state?.version ?? 0).then(
+                     () => true,
+                     () => false
+                  );
                }
-            );
+            }
+            if (!retried) setWriteFailed(true);
+            if (freshCards) {
+               setRead((current) => {
+                  if (current.status !== "ready") return current;
+                  const byId = new Map(freshCards.map((fresh) => [`${fresh.item_id}/${fresh.card_id}`, fresh]));
+                  const cards = current.cards.flatMap((held, position) => {
+                     if (position <= index) return [held];
+                     const updated = byId.get(`${held.item_id}/${held.card_id}`);
+                     return updated ? [updated] : [];
+                  });
+                  return { ...current, cards };
+               });
+            }
          });
       },
       [card, repository, index, itemId, advance]
@@ -130,6 +135,8 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
          if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
          const target = event.target as HTMLElement | null;
          if (target && (target.tagName === "TEXTAREA" || target.tagName === "INPUT" || target.isContentEditable)) return;
+         // Space on a button or a link presses that control — the card never steals it.
+         if (event.key === " " && target instanceof HTMLElement && target.closest("button, a")) return;
          if (event.key === " " && card && !flipped && !pill) {
             event.preventDefault();
             setFlipped(true);
@@ -144,6 +151,40 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
       document.addEventListener("keydown", onKey);
       return () => document.removeEventListener("keydown", onKey);
    }, [card, flipped, pill, choose]);
+
+   // Focus follows the sitting (design check): turning the card moves it to the answer, and advancing
+   // moves it to the next card's Show answer — never lost to the body in between.
+   useEffect(() => {
+      if (flipped) backFaceRef.current?.focus();
+   }, [flipped]);
+   useEffect(() => {
+      if (index > 0) showButtonRef.current?.focus();
+   }, [index]);
+
+   // The closing line's date: one more due read when the sitting ends, the earliest due_on after today.
+   useEffect(() => {
+      if (!done || !repository) return;
+      const today = new Date();
+      const local = (offset: number) => {
+         const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
+         return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+      };
+      const todayText = local(0);
+      let cancelled = false;
+      repository.readFlashcardsDue(local(30)).then(
+         (due) => {
+            if (cancelled) return;
+            const earliest = due.items.map((item) => item.due_on).filter((day) => day > todayText).sort()[0] ?? null;
+            setNextDue(earliest);
+         },
+         () => {
+            // A failed read omits the date — the line never guesses.
+         }
+      );
+      return () => {
+         cancelled = true;
+      };
+   }, [done, repository]);
 
    useEffect(() => () => {
       if (pillTimer.current) clearTimeout(pillTimer.current);
@@ -161,11 +202,26 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
 
 
    if (unavailable || read.status === "failed") {
+      const signedOut = read.status === "failed" && read.unauthenticated;
       return (
          <div className="mx-auto max-w-reading py-10">
-            <p className="m-0 text-body text-muted-foreground">
-               {read.status === "failed" && read.unauthenticated ? "Sign in to review your cards." : "The cards could not be read right now."}
-            </p>
+            <p className="m-0 text-body text-muted-foreground">{signedOut ? "Sign in to review your cards." : "The cards could not be read right now."}</p>
+            {signedOut ? (
+               <Link
+                  href={`/login?redirect=${encodeURIComponent(itemId ? `/progress/flashcards?item=${encodeURIComponent(itemId)}` : "/progress/flashcards")}`}
+                  className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-[var(--gold)] px-5 py-2 text-sm font-semibold text-[var(--gold-foreground)] transition-opacity hover:opacity-90"
+               >
+                  Sign in
+               </Link>
+            ) : read.status === "failed" ? (
+               <button
+                  type="button"
+                  onClick={() => setAttempt((value) => value + 1)}
+                  className="mt-3 inline-flex min-h-11 cursor-pointer items-center rounded-full border border-border px-5 text-[15px] font-medium text-foreground transition-micro hover:bg-muted"
+               >
+                  Try again
+               </button>
+            ) : null}
          </div>
       );
    }
@@ -174,16 +230,15 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
       return (
          <div className="mx-auto max-w-reading py-10">
             <p className="m-0 text-body text-muted-foreground">No cards are due right now.</p>
-            {lockedCount > 0 ? <p className="m-0 mt-3 text-supporting text-muted-foreground">{lockedCount} more cards with Premium.</p> : null}
+            {lockedCount > 0 ? <p className="m-0 mt-3 text-supporting text-muted-foreground">{lockedCount === 1 ? "1 more card" : `${lockedCount} more cards`} with Premium.</p> : null}
          </div>
       );
    }
 
    if (done) {
-      const upcoming = producedDue.map((entry) => entry.date).filter(Boolean).sort()[0];
       return (
          <div className="mx-auto max-w-reading py-10" data-flashcards-done="">
-            <p className="m-0 text-body">Done for today.{upcoming ? ` Next cards are due ${upcoming}.` : ""}</p>
+            <p className="m-0 text-body">Done for today.{nextDue ? ` Next cards are due ${flashcardDateLabel(nextDue)}.` : ""}</p>
          </div>
       );
    }
@@ -198,12 +253,13 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
             Card {index + 1} of {cards.length}
          </p>
 
-         {/* The flip: the inner ring turns, both faces are backface-hidden and the size never changes. */}
+         {/* The flip: the inner ring turns, both faces share the one grid cell so the taller answer sizes
+             the card — never a spill, however long the back runs — and the height starts at 288 px. */}
          <div className="[perspective:1200px]">
             <div
                data-flashcard-flip=""
                className={cn(
-                  "relative h-72 w-full transition-transform duration-[420ms] ease-[var(--ease-arrive)] [transform-style:preserve-3d] motion-reduce:transition-none",
+                  "grid min-h-72 w-full transition-transform duration-[420ms] ease-[var(--ease-arrive)] [transform-style:preserve-3d] motion-reduce:transition-none",
                   flipped && "[transform:rotateY(180deg)]"
                )}
             >
@@ -211,33 +267,36 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
                   aria-hidden={flipped}
                   inert={flipped}
                   data-flashcard-front=""
-                  className="absolute inset-0 flex flex-col rounded-xl border border-border bg-surface p-6 shadow-sm [backface-visibility:hidden] md:p-8"
+                  className="col-start-1 row-start-1 flex flex-col rounded-xl border border-border bg-surface p-6 shadow-sm [backface-visibility:hidden] md:p-8"
                >
                   <p className="m-0 flex-1 font-[family-name:var(--font-reader-serif)] text-[22px] leading-relaxed text-balance">{card.front}</p>
                </div>
                <div
+                  ref={backFaceRef}
+                  tabIndex={-1}
                   aria-hidden={!flipped}
                   inert={!flipped}
                   data-flashcard-back=""
-                  className="absolute inset-0 flex flex-col rounded-xl border border-border bg-surface p-6 shadow-sm [backface-visibility:hidden] [transform:rotateY(180deg)] md:p-8"
+                  className="col-start-1 row-start-1 flex flex-col rounded-xl border border-border bg-surface p-6 shadow-sm outline-none [backface-visibility:hidden] [transform:rotateY(180deg)] md:p-8"
                >
                   <p className="m-0 flex-1 font-[family-name:var(--font-reader-serif)] text-[22px] leading-relaxed text-balance">{card.back}</p>
                </div>
             </div>
          </div>
 
-         {lockedCount > 0 ? <p className="m-0 mt-3 text-supporting text-muted-foreground">{lockedCount} more cards with Premium.</p> : null}
+         {lockedCount > 0 ? <p className="m-0 mt-3 text-supporting text-muted-foreground">{lockedCount === 1 ? "1 more card" : `${lockedCount} more cards`} with Premium.</p> : null}
 
          {writeFailed ? (
             <p role="status" className="m-0 mt-4 text-center text-supporting text-muted-foreground">
-               The review was not saved.
+               Couldn&rsquo;t save that one. It will come back.
             </p>
          ) : null}
 
          {/* The controls: their space is reserved from the start, so the choices rising in move nothing. */}
-         <div className="mt-6 flex min-h-14 items-center justify-center gap-3 max-sm:sticky max-sm:bottom-4 max-sm:z-10 max-sm:-mx-2 max-sm:rounded-xl max-sm:bg-background max-sm:p-2">
+         <div className="mt-6 flex min-h-14 items-center justify-center gap-3 max-sm:sticky max-sm:bottom-[calc(4rem+env(safe-area-inset-bottom)+0.5rem)] max-sm:z-10 max-sm:-mx-2 max-sm:rounded-xl max-sm:bg-background max-sm:p-2">
             {!flipped ? (
                <button
+                  ref={showButtonRef}
                   type="button"
                   onClick={() => setFlipped(true)}
                   className="inline-flex min-h-11 cursor-pointer items-center rounded-md bg-primary px-6 text-body font-medium text-primary-foreground transition-[transform,filter,background-color,color] hover:brightness-[1.06] active:scale-[0.97]"
@@ -267,9 +326,9 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
    );
 }
 
-/** The earliest due date a step implies from today, for the closing line — a plain date, never a streak. */
-function flashcardDueFor(step: number): string {
-   const today = new Date();
-   const date = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + flashcardIntervalDays(step)));
-   return date.toISOString().slice(0, 10);
+/** A due date written like the other dates — "15 Jan"; the server's `YYYY-MM-DD` read as the plain day it is. */
+function flashcardDateLabel(dueOn: string): string {
+   const [year, month, day] = dueOn.split("-").map(Number);
+   if (!year || !month || !day) return dueOn;
+   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(year, month - 1, day)));
 }

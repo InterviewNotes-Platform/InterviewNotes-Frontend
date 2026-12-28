@@ -607,7 +607,7 @@ function preparationApi(req, res, path, body) {
       const idempotencyKey = req.headers["idempotency-key"];
       if (typeof idempotencyKey !== "string" || !/^[A-Za-z0-9_-]{16,64}$/.test(idempotencyKey)) return respond(res, 422, { code: "invalid_idempotency_key" });
       const step = outcome === "again" ? 1 : (existing?.step ?? 0) === 0 ? (outcome === "knew_it" ? 2 : 1) : outcome === "almost" ? existing.step : Math.min(existing.step + 1, 5);
-      flashcardRows[key] = { step, due_on: flashcardDueDate("2026-12-26", [1, 3, 7, 14, 30][step - 1]), version: (existing?.version ?? 0) + 1 };
+      flashcardRows[key] = { step, due_on: flashcardDueDate(new Date().toISOString().slice(0, 10), [1, 3, 7, 14, 30][step - 1]), version: (existing?.version ?? 0) + 1 };
       res.writeHead(204, CORS);
       res.end();
       return undefined;

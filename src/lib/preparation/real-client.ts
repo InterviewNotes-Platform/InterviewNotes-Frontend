@@ -36,9 +36,12 @@ export class PreparationReadError extends Error {
        server answered 401. The screens show their sign-in state for this and their unavailable state for
        every other failure, because trying again cannot help a reader who is not signed in. */
    readonly unauthenticated: boolean;
-   constructor(message: string, options?: { unauthenticated?: boolean }) {
+   /** True only for a 409: the version the write carried is stale, so a re-read and one retry can save it. */
+   readonly conflict: boolean;
+   constructor(message: string, options?: { unauthenticated?: boolean; conflict?: boolean }) {
       super(message);
       this.unauthenticated = options?.unauthenticated === true;
+      this.conflict = options?.conflict === true;
    }
 }
 
@@ -124,7 +127,7 @@ export function createPreparationClient(config: PreparationClientConfig): Prepar
                signal: controller.signal,
             });
             // Saved is the status alone: the write answers 204 with no body, and a body read would fail it.
-            if (!response.ok) throw new PreparationReadError(`review failed: ${response.status}`, { unauthenticated: response.status === 401 });
+            if (!response.ok) throw new PreparationReadError(`review failed: ${response.status}`, { unauthenticated: response.status === 401, conflict: response.status === 409 });
          } catch (error) {
             if (error instanceof PreparationReadError) throw error;
             throw new PreparationReadError(error instanceof Error ? error.message : "review failed");

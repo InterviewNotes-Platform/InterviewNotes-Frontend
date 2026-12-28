@@ -123,6 +123,8 @@
   --home-sky: #9fb3c8;
   --home-sky-2: #b9ccdd;
   --font-geist-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+  /* The reader serif is one stack for the whole document — the flashcard review is not inside the reader scope. */
+  --font-reader-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
   --font-geist-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 
   --background: #fbf8f1;

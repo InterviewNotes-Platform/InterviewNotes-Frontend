@@ -98,13 +98,11 @@ function Sections({ repository }: { repository: PreparationRepository }) {
                         Mistake notebook
                      </Link>
                   </li>
+                  {/* The flashcards' due entry is one item of this same group (JR-1 §3.2): it never pushes
+                      the page down — it arrives inside the nav, beside the mistakes. */}
+                  <FlashcardsDueEntry repository={repository} />
                </ul>
             </nav>
-            {/* The flashcards' due entry is one quiet row of the same page (JR-1 §3.2): nothing renders
-                until the due read answers, so the page never rearranges for it. */}
-            <ul className="m-0 list-none p-0">
-               <FlashcardsDueEntry repository={repository} />
-            </ul>
             <TodaySection repository={repository} />
             <PlanSection repository={repository} />
             <EvidenceSection repository={repository} />

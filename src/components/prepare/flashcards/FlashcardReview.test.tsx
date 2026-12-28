@@ -137,7 +137,7 @@ describe("the flashcard review", () => {
       await waitFor(() => expect(view.container.querySelector("[data-flashcard-front]")).not.toBeNull());
       act(() => screen.getByRole("button", { name: "Show answer" }).click());
       act(() => screen.getByRole("button", { name: "Knew it" }).click());
-      await waitFor(() => expect(view.container.textContent).toContain("The review was not saved."), { timeout: 3000 });
+      await waitFor(() => expect(view.container.textContent).toContain("It will come back."), { timeout: 3000 });
       // The sitting advances and ends without the failed card ever returning — three choices end it.
       for (let position = 0; position < 2; position += 1) {
          await waitFor(() => expect(view.container.querySelector("[data-flashcard-pill]")).toBeNull(), { timeout: 3000 });
@@ -145,6 +145,46 @@ describe("the flashcard review", () => {
          act(() => screen.getByRole("button", { name: "Knew it" }).click());
       }
       await waitFor(() => expect(view.container.querySelector("[data-flashcards-done]")).not.toBeNull(), { timeout: 4000 });
+   });
+
+   it("signed out offers Sign in with the redirect back, a failed read offers Try again", async () => {
+      const inner = fixturePreparationRepository("active");
+      const signedOut = {
+         ...inner,
+         readFlashcardDeck: () => Promise.reject(Object.assign(new Error("no"), { unauthenticated: true })),
+      };
+      const out = render(<FlashcardReview itemId="lesson.catalog-e2e-free" repository={signedOut} />);
+      await waitFor(() => expect(out.container.textContent).toContain("Sign in to review your cards."));
+      const link = screen.getByRole("link", { name: "Sign in" });
+      expect(link.getAttribute("href")).toContain("/login?redirect=");
+      expect(decodeURIComponent(link.getAttribute("href")!)).toContain("/progress/flashcards?item=lesson.catalog-e2e-free");
+      out.unmount();
+      let reads = 0;
+      const failing = {
+         ...inner,
+         readFlashcardDeck: () => {
+            reads += 1;
+            return Promise.reject(new Error("down"));
+         },
+      };
+      const view = render(<FlashcardReview itemId="lesson.catalog-e2e-free" repository={failing} />);
+      await waitFor(() => expect(view.container.textContent).toContain("The cards could not be read right now."));
+      const before = reads;
+      act(() => screen.getByRole("button", { name: "Try again" }).click());
+      await waitFor(() => expect(reads).toBeGreaterThan(before));
+   });
+
+   it("the locked count says '1 more card' in the singular", async () => {
+      const inner = fixturePreparationRepository("active");
+      const oneLocked = {
+         ...inner,
+         readFlashcardDeck: async (itemId: string) => {
+            const deck = await inner.readFlashcardDeck(itemId);
+            return { ...deck, locked_card_count: 1 };
+         },
+      };
+      const view = render(<FlashcardReview itemId="lesson.catalog-e2e-free" repository={oneLocked} />);
+      await waitFor(() => expect(view.container.textContent).toContain("1 more card with Premium"));
    });
 
    it("the locked cards are a count and nothing more", async () => {
