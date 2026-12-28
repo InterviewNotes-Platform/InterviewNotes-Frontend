@@ -9,6 +9,7 @@ import { preparationResourceHref } from "@/lib/preparation/href";
 import { usePreparationRead, useSignin, SignInState, SectionFailed } from "@/components/preparation/reads";
 import { ACTION_TEXT, REASON_TEXT, EVIDENCE_STATE_TEXT } from "@/components/preparation/copy";
 import { PreparationUnavailable } from "@/components/preparation/PreparationUnavailable";
+import { FlashcardsDueEntry } from "@/components/prepare/flashcards/FlashcardEntry";
 
 /**
  * The signed-in preparation content of `/progress` (design ruling 8104874391: "see where you stand in
@@ -99,6 +100,11 @@ function Sections({ repository }: { repository: PreparationRepository }) {
                   </li>
                </ul>
             </nav>
+            {/* The flashcards' due entry is one quiet row of the same page (JR-1 §3.2): nothing renders
+                until the due read answers, so the page never rearranges for it. */}
+            <ul className="m-0 list-none p-0">
+               <FlashcardsDueEntry repository={repository} />
+            </ul>
             <TodaySection repository={repository} />
             <PlanSection repository={repository} />
             <EvidenceSection repository={repository} />

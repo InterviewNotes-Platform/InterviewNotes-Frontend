@@ -45,6 +45,8 @@ test.describe("the flashcard review", () => {
       await expect(back).toHaveAttribute("aria-hidden", "false");
       await expect(front).toHaveAttribute("aria-hidden", "true");
       await expect(front).toHaveAttribute("inert", "");
+      // The turn takes 420 ms: read the end state, never mid-transition (the same lesson as the press test).
+      await page.waitForTimeout(500);
       const rotated = await page.locator("[data-flashcard-flip]").evaluate((el) => getComputedStyle(el).transform);
       expect(rotated, "the ring really turns").toMatch(/matrix3d/);
       // The three choices and nothing scored.
@@ -95,7 +97,8 @@ test.describe("the flashcard review", () => {
       const ring = page.locator("[data-flashcard-flip]");
       await expect(page.locator("[data-flashcard-front]")).toBeVisible();
       const duration = await ring.evaluate((el) => getComputedStyle(el).transitionDuration);
-      expect(duration, "no turn with reduced motion").toBe("0s");
+      // Chromium answers the disabled transition as 0s or its epsilon 1e-05s — either way there is no turn.
+      expect(parseFloat(duration), "no turn with reduced motion").toBeLessThan(0.01);
       // The answer still appears in place of the question, reachable exactly as before.
       await page.getByRole("button", { name: "Show answer" }).click();
       await expect(page.locator("[data-flashcard-back]")).toHaveAttribute("aria-hidden", "false");
@@ -106,9 +109,8 @@ test.describe("the flashcard review", () => {
       // Knowledge end-of-item entry — the deck count, linked to the item-scoped sitting.
       await page.goto("/knowledge/catalog-e2e-sections");
       const entry = page.locator("[data-flashcard-entry]");
-      if ((await entry.count()) > 0) {
-         await expect(entry.getByRole("link", { name: /Review 3 cards/ })).toBeVisible();
-      }
+      await expect(entry, "the end-of-item entry shows for a signed-in reader").toBeVisible({ timeout: 10000 });
+      await expect(entry.getByRole("link", { name: /Review 3 cards/ })).toBeVisible();
       // The Progress quiet row — the due count, one row in the quiet style.
       await page.goto("/progress");
       const row = page.locator("[data-flashcards-due-entry]");
