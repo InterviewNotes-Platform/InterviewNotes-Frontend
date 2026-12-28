@@ -145,7 +145,7 @@ export function LessonOutline({ entries, previous, next, title = "In this lesson
                   <NeighbourLink neighbour={next} direction="next" />
                </nav>
                <div className="lesson-dock-progress" aria-hidden="true">
-                  <span style={{ width: `${numbers.size ? (current / numbers.size) * 100 : 0}%` }} />
+                  <span data-progress-fill="" style={{ transform: `scaleX(${numbers.size ? current / numbers.size : 0})` }} />
                </div>
                {open ? (
                   <div id="lesson-dock-list" className="mx-auto max-h-[60vh] max-w-reading overflow-y-auto px-4 pb-3">

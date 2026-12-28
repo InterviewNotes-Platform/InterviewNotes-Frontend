@@ -18,7 +18,7 @@ export function ProgressBar({ done, total, label, className, unit = "step" }: { 
          aria-valuetext={`${done} of ${total} ${unitNoun(unit, total)} completed`}
          className={cn("h-1.5 overflow-hidden rounded-full bg-border", className)}
       >
-         <div className="h-full bg-[var(--track-mark,var(--primary))]" style={{ width: `${percentOf(done, total)}%` }} />
+         <div data-progress-fill="" className="h-full w-full origin-left bg-[var(--track-mark,var(--primary))]" style={{ transform: `scaleX(${percentOf(done, total) / 100})` }} />
       </div>
    );
 }

@@ -86,7 +86,7 @@ export default function HelpPage() {
             <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1fr)_300px] md:gap-10 md:items-start">
                <div className="grid gap-3">
                   {QUESTIONS.map((item, index) => (
-                     <details key={item.question} open={index === 0} className="rounded-md border border-border bg-surface">
+                     <details data-open-close="" key={item.question} open={index === 0} className="rounded-md border border-border bg-surface">
                         <summary className="flex min-h-14 cursor-pointer items-center px-4 text-body font-semibold text-foreground">{item.question}</summary>
                         <p className="m-0 px-4 pb-4 text-body text-foreground">{item.answer}</p>
                      </details>
