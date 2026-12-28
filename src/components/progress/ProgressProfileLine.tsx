@@ -17,6 +17,15 @@ export function ProgressProfileLine({ repository: injected }: { repository?: Ret
    const repository = injected ?? preparationRepository();
    const signin = useSignin();
    const [attempt, setAttempt] = useState(0);
+   // The read's settlement is keyed by attempt alone, and this line — unlike the older sections — stays mounted
+   // across a sign-out: without the bump below, the next account would see the previous learner's role and date
+   // until its own read settled (Devin Review). Leaving signed-in retires every settlement, so a returning or
+   // new session reads afresh and never another account's profile.
+   const [prevSignin, setPrevSignin] = useState(signin);
+   if (signin !== prevSignin) {
+      setPrevSignin(signin);
+      if (signin !== "signed-in") setAttempt((value) => value + 1);
+   }
    // The read is never fired without a session — the same rule every preparation surface follows.
    const state = usePreparationRead(signin === "signed-in" ? repository : null, (repo) => repo.readProfile(), attempt);
 
