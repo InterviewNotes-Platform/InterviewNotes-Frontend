@@ -72,14 +72,17 @@ test.describe("the list pages while the API is starting (production mode)", () =
 
    test("the API answering but the list read failing sends noindex and no canonical", async ({ request }) => {
       // The health probe passes, the items read itself fails: the list page must not be indexed as a 200 shell.
-      await request.put(`${STARTING_API_ORIGIN}/__fault`, { params: { path: "/catalog/items", status: 503 } });
+      // A cursor page is the honest read here: the unfiltered first page is a shareable public read, so the
+      // fetch cache — warmed by the other tests on this server — would answer it without ever consulting the
+      // faulted API; a cursor continuation was never read before, so the fault decides, exactly as in life.
+      await request.put(`${STARTING_API_ORIGIN}/__fault`, { params: { path: "/catalog/items*", status: 503 } });
       try {
-         const response = await request.get(`${STARTING_ORIGIN}/problems`);
+         const response = await request.get(`${STARTING_ORIGIN}/problems?cursor=cold-start-probe`);
          const html = await response.text();
          expect(html).not.toContain('rel="canonical"');
          expect(html).toContain("noindex");
       } finally {
-         await request.delete(`${STARTING_API_ORIGIN}/__fault`, { params: { path: "/catalog/items" } });
+         await request.delete(`${STARTING_API_ORIGIN}/__fault`, { params: { path: "/catalog/items*" } });
       }
    });
 });

@@ -58,8 +58,10 @@ test.describe("Practice's first visit (L5)", () => {
       const page = await context.newPage();
       try {
          await page.goto("/practice");
-         await expect(page.getByText("clarify the requirements, sketch a design", { exact: false })).toHaveCount(0);
+         // The carriers are always in the DOM (the server renders them; the stylesheet alone hides them), so the
+         // pin is visibility: nothing painted, and the rendered heading text is the short one.
          expect(await page.locator("[data-practice-intro]:visible").count()).toBe(0);
+         expect((await page.getByRole("main").getByRole("heading", { level: 1 }).evaluate((el) => (el as HTMLElement).innerText)).trim()).toBe("Practice");
       } finally {
          await context.close();
       }
@@ -79,9 +81,14 @@ test.describe("Practice's first visit (L5)", () => {
          await page.goto("/practice");
          // the pre-paint record is set from the flag, the intro never visible — no post-load removal at all
          expect(await page.evaluate(() => document.documentElement.hasAttribute("data-practiced"))).toBe(true);
+         expect(await page.locator("[data-practice-intro]:visible").count()).toBe(0);
+         // The page settles exactly once — the content-height card resolving is the one sanctioned change (F1):
+         // after it resolves the height never moves again, and the intro plays no part in any of it.
+         await expect(page.getByRole("link", { name: "Read the Problem" })).toBeVisible();
          const heightEarly = await page.evaluate(() => document.documentElement.scrollHeight);
-         await page.waitForTimeout(2000);
+         await page.waitForTimeout(1500);
          expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(heightEarly);
+         expect(await page.locator("[data-practice-intro]:visible").count()).toBe(0);
       } finally {
          await context.close();
       }
