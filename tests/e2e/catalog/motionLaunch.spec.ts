@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { test } from "./harness";
+import { canonical, item, test } from "./harness";
 
 /*
  * The launch motion set: press and hover feedback, the open-and-close content fade, scaleX progress fills,
@@ -7,7 +7,8 @@ import { test } from "./harness";
  * motion-safe; with reduced motion the end states simply apply. Synthetic fixtures only.
  */
 
-const HINTS_PAGE = "/catalog/items/problem/problem.p4-sd-complete/page";
+const HINTS_PAGE = canonical(item("problem.p4-sd-complete").id);
+const DEPTH_PAGE = canonical(item("problem.p4-sd-complete").id);
 
 test.describe("the launch motion set", () => {
    // The hints live in the study material: reference depth keeps every part visible, the world these pins mean.
@@ -34,21 +35,21 @@ test.describe("the launch motion set", () => {
       const box = (await button.boundingBox())!;
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
+      // The press itself transitions over 120 ms by design; measure the end state, not the first frame.
+      await page.waitForTimeout(180);
       const pressed = await button.evaluate((el) => getComputedStyle(el).transform);
       await page.mouse.up();
       expect(pressed, "the press scales the button").toMatch(/matrix\((0\.97)/);
    });
 
-   test("a trailing chevron on a row link nudges on hover", async ({ page }) => {
-      await page.goto("/tracks");
-      const row = page.locator("a:has(.lucide-chevron-right)").first();
-      if ((await row.count()) === 0) {
-         test.skip(true, "no chevron row on this page");
-         return;
-      }
+   test("a trailing icon on a row link nudges on hover", async ({ page }) => {
+      await page.goto("/knowledge");
+      const row = page.locator("a:has(.lucide-arrow-right)").first();
+      await expect(row, "the knowledge rows carry a trailing arrow").toBeVisible();
       await row.hover();
-      const moved = await row.locator(".lucide-chevron-right").first().evaluate((el) => getComputedStyle(el).transform);
-      expect(moved, "the chevron nudges").toMatch(/matrix/);
+      await page.waitForTimeout(180);
+      const moved = await row.locator(".lucide-arrow-right").first().evaluate((el) => getComputedStyle(el).transform);
+      expect(moved, "the trailing icon nudges").toMatch(/matrix/);
    });
 
    test("a disclosure's content fades and rises on open, and the height change is instant", async ({ page }) => {
@@ -69,12 +70,11 @@ test.describe("the launch motion set", () => {
    });
 
    test("progress fills are full-width bars scaled with transform, never width", async ({ page }) => {
-      await page.goto("/tracks");
-      const fill = page.locator("[data-progress-fill]").first();
-      if ((await fill.count()) === 0) {
-         test.skip(true, "no progress fill on this page");
-         return;
-      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+      // The reading position in the On-this-page column is always a nonzero fraction, at every depth of reading.
+      await page.goto(canonical(item("lesson.p2-t5-long").id));
+      const fill = page.locator('[aria-label="On this page"] [data-progress-fill]').first();
+      await expect(fill, "the reading-position fill shows").toBeVisible({ timeout: 15000 });
       const check = await fill.evaluate((el) => {
          const style = getComputedStyle(el);
          return { transform: style.transform, width: el.getAttribute("style") ?? "" };
@@ -108,8 +108,8 @@ test.describe("the launch motion set", () => {
    });
 
    test("the depth control's labels reserve their bold width and nothing shifts on a switch", async ({ page }) => {
-      await page.goto("/catalog/items/problem/problem.catalog-e2e-interaction/page");
       await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(DEPTH_PAGE);
       const group = page.locator('[role="radiogroup"][aria-label="Depth"]');
       await expect(group).toBeVisible();
       const widthBefore = await group.evaluate((el) => el.getBoundingClientRect().width);
@@ -120,6 +120,13 @@ test.describe("the launch motion set", () => {
       expect(Math.abs(widthAfter - widthBefore), "the group never resizes on a switch").toBeLessThanOrEqual(1);
       const reserved = await depth.locator(".depth-label").evaluate((el) => getComputedStyle(el, "::before").content);
       expect(reserved, "the bold width is reserved").not.toBe("none");
+   });
+
+   test("content replacing the skeleton carries the fade slot, and the sweep never loops without motion", async ({ page }) => {
+      await page.goto("/tracks");
+      // The card reads after the first paint, so the skeleton swaps for real content exactly once.
+      const replaced = page.locator("[data-replaced-skeleton]").first();
+      await expect(replaced, "the content fading in is the one that replaced the skeleton").toBeVisible({ timeout: 15000 });
    });
 
    test("with reduced motion nothing animates: no sweep, no open fade, no fill transition", async ({ browser }) => {

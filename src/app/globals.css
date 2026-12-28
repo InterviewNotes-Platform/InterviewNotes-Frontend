@@ -1506,7 +1506,8 @@ a[class*="hover:bg-surface"]:active,
 a[class*="hover:bg-muted"]:active {
   background-color: color-mix(in srgb, var(--foreground) 9%, transparent);
 }
-a:hover .lucide-chevron-right {
+a:hover .lucide-chevron-right,
+a:hover .lucide-arrow-right {
   transform: translateX(3px);
 }
 
@@ -1531,7 +1532,8 @@ a:hover .lucide-chevron-right {
     transition-timing-function: var(--ease-standard);
   }
   [data-slot="button"] .lucide-arrow-right,
-  a .lucide-chevron-right {
+  a .lucide-chevron-right,
+  a .lucide-arrow-right {
     transition: transform var(--dur-fast) var(--ease-standard);
   }
 
