@@ -15,9 +15,13 @@ test.describe("the Practice area page", () => {
       await expect(page.getByRole("main").getByRole("form", { name: "Filter Problems" })).toBeVisible();
    });
 
-   test("a bare visit opens on the one big card at one fixed height, never empty", async ({ page }) => {
+   test("a bare visit opens on the one big card, never empty", async ({ page }) => {
       await page.goto("/practice");
-      await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toHaveText("Practice");
+      // The rendered heading is the short one: the harness builds practice off, so the intro carriers — always in
+      // the server HTML since the first-visit launch — are hidden in the stylesheet and never reach innerText.
+      const h1 = page.getByRole("main").getByRole("heading", { level: 1 });
+      await expect(h1).toBeVisible();
+      expect((await h1.evaluate((el) => (el as HTMLElement).innerText)).trim()).toBe("Practice");
       const card = page.getByRole("main").locator("[data-next-step-card]");
       await expect(card).toBeVisible();
       // The harness builds with practice switched off — the production truth today — so the bare visit pins the
@@ -40,13 +44,17 @@ test.describe("the Practice area page", () => {
       await expect.poll(async () => rows.count()).toBeLessThanOrEqual(5);
    });
 
-   test("the card's loading skeleton never leaves the page shorter than the resolved card", async ({ page }) => {
+   test("the card loads through the standard skeleton and never moves again once resolved", async ({ page }) => {
       await page.goto("/practice");
       const card = page.getByRole("main").locator("[data-next-step-card]");
-      const atLoad = await card.boundingBox();
+      // The skeleton is the standard card's shape (the launch layout): kicker, title, meter and button bars.
+      await expect(card.getByRole("status", { name: "Loading" })).toBeVisible();
+      // The resolved card stands as tall as its own content (the fixed height is gone with the launch layout):
+      // its resolution is the one sanctioned change, and after it nothing moves again.
       await expect(card.getByRole("link", { name: "Read the Problem" })).toBeVisible();
       const resolved = await card.boundingBox();
-      expect(resolved!.height).toBe(atLoad!.height);
+      await page.waitForTimeout(1200);
+      expect((await card.boundingBox())!.height).toBe(resolved!.height);
    });
 });
 

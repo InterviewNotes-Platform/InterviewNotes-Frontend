@@ -12,7 +12,7 @@ describe("the /progress page (design ruling 8104874391)", () => {
 
    it("is exactly what dev carries while the preparation flag is off: the universal not-switched-on state", () => {
       const html = renderToString(<ProgressPage />);
-      expect(html).toContain("Progress is not switched on yet");
+      expect(html).toContain("Your plan, what is due and your notes will show here once Progress opens.");
    });
 
    it("is never indexed and never a 404", () => {

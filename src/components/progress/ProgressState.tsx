@@ -15,15 +15,23 @@ import { practiceEnabled } from "@/lib/practice-flag";
  */
 type Signin = "checking" | "signed-in" | "signed-out" | "check-failed";
 
-function practiceLink(signedIn: boolean) {
+function practiceRow(signedIn: boolean) {
    if (!signedIn || !practiceEnabled()) return null;
+   // One quiet row in the style of the other quiet rows — never a button block (the launch-layout decision).
    return (
-      <Link
-         href="/practice/history"
-         className="inline-flex min-h-11 items-center rounded-lg bg-[var(--gold)] px-5 py-2 text-sm font-semibold text-[var(--gold-foreground)] transition-opacity hover:opacity-90"
-      >
-         Your practice history
-      </Link>
+      <section aria-label="Practice" className="mt-8">
+         <ul role="list" className="m-0 list-none divide-y divide-border p-0">
+            <li data-quiet-row="" className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
+               <div className="min-w-0 flex-1">
+                  <p className="m-0 truncate text-body text-foreground">Practice history</p>
+                  <p className="m-0 text-supporting text-muted-foreground">Your past attempts.</p>
+               </div>
+               <Link href="/practice/history" prefetch={false} className="inline-flex min-h-11 shrink-0 items-center rounded-md px-3 text-sm font-medium text-foreground underline-offset-4 hover:underline md:min-h-9">
+                  Open
+               </Link>
+            </li>
+         </ul>
+      </section>
    );
 }
 
@@ -83,24 +91,12 @@ export function ProgressState({ switchedOn = false }: { switchedOn?: boolean }) 
       }
    }
 
-   // Not switched on: every reader sees the same state. The one thing the sign-in check decides is whether
-   // the practice-history link is offered; a failed check leaves it out without complaint.
+   // Not switched on: one muted line under the card, and — for a signed-in reader with Practice on — the one
+   // quiet row that exists today. A failed check leaves the row out without complaint.
    return (
       <div className="mt-6">
-         <p className="text-base leading-relaxed text-muted-foreground">
-            Progress is not switched on yet. When it is, it will hold your goals, recently viewed items,
-            practice attempts and revision schedule in one place, all read from your real activity.
-         </p>
-         <p className="mt-4 text-base leading-relaxed text-muted-foreground">Available now:</p>
-         <div className="mt-5 flex flex-wrap gap-3">
-            {practiceLink(signin === "signed-in")}
-            <Link
-               href="/tracks"
-               className="inline-flex min-h-11 items-center rounded-lg border border-border px-5 py-2 text-sm font-semibold text-foreground transition-colors hover:border-[var(--gold)]/60"
-            >
-               Browse Tracks
-            </Link>
-         </div>
+         <p className="m-0 text-supporting text-muted-foreground">Your plan, what is due and your notes will show here once Progress opens.</p>
+         {practiceRow(signin === "signed-in")}
       </div>
    );
 }

@@ -4,6 +4,8 @@ import { AppShell } from "@/components/layout/AppShell";
 import { VercelInsights } from "@/components/layout/VercelInsights";
 import { HISTORY_PATCH } from "@/lib/history-patch";
 import { DEPTH_PREPAIN_SCRIPT } from "@/lib/reader/depth";
+import { PRACTICED_PREPAIN_SCRIPT } from "@/lib/practice/practiced";
+import { INTERVIEW_PREPAIN_SCRIPT } from "@/lib/preparation/interviewFlag";
 import { FLOW_PREHIDE_SCRIPT, READER_SIDEBAR_SCRIPT } from "@/lib/reader/readerPrefs";
 import { withPreviewRobots } from "./_catalog/PreviewMarker";
 import { HOME_METADATA } from "./home-copy";
@@ -51,6 +53,20 @@ export default function RootLayout({
         <script
           dangerouslySetInnerHTML={{
             __html: DEPTH_PREPAIN_SCRIPT,
+          }}
+        />
+        {/* The practiced record, before the first paint: only when the flag exists does the stylesheet hide
+            Practice's first-visit intro — without JavaScript every visit renders the whole page. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: PRACTICED_PREPAIN_SCRIPT,
+          }}
+        />
+        {/* The interview line's slot, before the first paint: the device flag's one or two lines reserve the
+            space, so the card below never moves after the first arrival (MO-1 v1.1 F4). */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: INTERVIEW_PREPAIN_SCRIPT,
           }}
         />
         <ThemeProvider

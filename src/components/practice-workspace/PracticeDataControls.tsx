@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { clearAiResume } from "@/lib/practice-workspace/aiResume";
+import { unmarkPracticed } from "@/lib/practice/practiced";
 import { exportFileName, saveExport, type SaveOutcome } from "@/lib/practice-workspace/exportFile";
 import { PRACTICE_DELETE_COPY, PRACTICE_EXPORT_COPY } from "@/lib/practice-terms";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -81,6 +82,9 @@ export function PracticeDataControls({ session, onDeletedAll }: { session: Pract
    const removeAll = useCallback(() => session.client.deleteAll({ signal: session.signal }), [session]);
    const done = useCallback(() => {
       clearAiResume(session.owner);
+      // No attempt survives a delete-all, so the practiced record does not either — the next Practice visit is a
+      // first visit again, exactly as a zero-item read reconciles it (Devin Review on the launch layout).
+      unmarkPracticed();
       setDeleted(true);
       onDeletedAll?.();
    }, [onDeletedAll, session.owner]);

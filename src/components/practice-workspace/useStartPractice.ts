@@ -6,6 +6,7 @@ import { PRACTICE_AI_NOTICE, PRACTICE_AI_TERMS_VERSION, PRACTICE_DATA_NOTICE, PR
 import { AI_BUSY_MESSAGE, quotaMessage } from "@/lib/practice-workspace/aiRefusalCopy";
 import { newIdempotencyKey, type PracticeClient, type PracticeFailure } from "@/lib/practice-workspace/client";
 import type { ConsentDocumentStatus, Seniority } from "@/lib/practice-workspace/types";
+import { markPracticed } from "@/lib/practice/practiced";
 
 export type StartStep =
    | { kind: "idle" }
@@ -70,6 +71,9 @@ export function useStartPractice({ contentId, client, signal }: { contentId: str
       if (signal.aborted) return;
       if (result.status === "ok") {
          operation.current = null;
+         // The reader has practiced now and for good (MO-1 v1.1 §4): the flag is written at creation exactly as
+         // the attempts read writes it — the compact view itself waits for the next visit, never moving this one.
+         markPracticed();
          rememberPreference(seniority);
          setStep({ kind: "closed" });
          router.push(`/practice/attempts/${encodeURIComponent(result.data.id)}`);

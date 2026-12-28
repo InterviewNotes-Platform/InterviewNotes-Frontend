@@ -1,12 +1,16 @@
 /**
- * While the free-tier API is starting (about 30 to 60 s after it has slept), a catalog item or Track page cannot know
- * whether its item exists, is withdrawn or is locked. Rather than wait out the wake, or answer 200 before those checks,
- * Proxy answers such a request with a temporary 503: the same response for every client, carrying `Retry-After`, never
- * indexed or stored, naming nothing about the item. Once the API answers, the page renders as it always has, with its
- * 200, 401, 402, 404 or 410. A retry is a fresh request, so every check runs again.
+ * While the free-tier API is starting (about 30 to 60 s after it has slept), a catalog item, Track or list page cannot
+ * know whether its content exists, is withdrawn or is locked. Rather than wait out the wake, or answer 200 before those
+ * checks, Proxy answers such a request with a temporary 503: the same response for every client, carrying `Retry-After`,
+ * never indexed or stored, naming nothing about the page. Once the API answers, the page renders as it always has, with
+ * its 200, 401, 402, 404 or 410. A retry is a fresh request, so every check runs again.
  */
 
-const ITEM_ROUTE = /^\/(?:lessons|problems|knowledge|tracks)\/[^/]+\/?$/;
+// The item and Track pages, plus the two list pages /problems and /knowledge exactly (with or without the
+// trailing slash; the query never reaches a pathname). /tracks and /practice stay ungated by decision: their
+// main cards retry by themselves instead (the S2 answer). /tracks/all matches the item pattern, as it always
+// has — one accidental correctness the rename now states honestly.
+const GATED_ROUTE = /^\/(?:(?:lessons|problems|knowledge|tracks)\/[^/]+\/?|(?:problems|knowledge)\/?)$/;
 const PROBE_PATH = "/content/health";
 const DEFAULT_BUDGET_MS = 5000;
 /** How long an answer from the API counts as proof it is awake; it sleeps only after about 15 idle minutes. */
@@ -15,8 +19,9 @@ const DEFAULT_FRESH_MS = 60_000;
 const PROBE_CAP_MS = 90_000;
 export const RETRY_AFTER_SECONDS = 15;
 
-export function isItemRoute(pathname: string): boolean {
-   return ITEM_ROUTE.test(pathname);
+/** Whether a pathname is gated while the API starts: an item or Track page, or one of the two list pages. */
+export function isGatedCatalogRoute(pathname: string): boolean {
+   return GATED_ROUTE.test(pathname);
 }
 
 function setting(value: string | undefined, fallback: number): number | null {
@@ -145,7 +150,7 @@ export async function coldStartGate(
    clientNavigation = false
 ): Promise<Response | null> {
    // An in-app navigation keeps the current page on screen while it waits, so it never pays for the probe.
-   if (clientNavigation || (method !== "GET" && method !== "HEAD") || !isItemRoute(pathname)) return null;
+   if (clientNavigation || (method !== "GET" && method !== "HEAD") || !isGatedCatalogRoute(pathname)) return null;
    const base = env.API_URL?.replace(/\/$/, "");
    const budget = setting(env.API_WAKE_BUDGET_MS, DEFAULT_BUDGET_MS);
    if (!base || budget === null) return null;

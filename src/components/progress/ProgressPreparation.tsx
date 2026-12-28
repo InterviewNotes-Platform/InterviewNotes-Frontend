@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { preparationRepository } from "@/lib/preparation/client";
 import type { PreparationRepository } from "@/lib/preparation/repository";
-import type { GoalProgress, NextProblems, PreparationPlan, PreparationProfile, PrepProgress, RecentResourceList } from "@/lib/preparation/types";
+import type { GoalProgress, NextProblems, PreparationPlan, PrepProgress, RecentResourceList } from "@/lib/preparation/types";
 import { preparationResourceHref } from "@/lib/preparation/href";
 import { usePreparationRead, useSignin, SignInState, SectionFailed } from "@/components/preparation/reads";
 import { ACTION_TEXT, REASON_TEXT, EVIDENCE_STATE_TEXT } from "@/components/preparation/copy";
@@ -87,11 +87,8 @@ export function ProgressPreparation({ repository: injected }: { repository?: Pre
 }
 
 function Sections({ repository }: { repository: PreparationRepository }) {
-   const [profileAttempt, retryProfile] = useRetry();
-   const profile = usePreparationRead(repository, (repo) => repo.readProfile(), profileAttempt);
    return (
       <>
-         <ProfileLine state={profile} onRetry={retryProfile} />
          <div className="mt-8 flex flex-col gap-10">
             <nav aria-label="Progress sections">
                <ul className="m-0 flex list-none flex-wrap gap-x-6 gap-y-2 p-0">
@@ -110,29 +107,6 @@ function Sections({ repository }: { repository: PreparationRepository }) {
          </div>
       </>
    );
-}
-
-/** The header's one supplementary line. The profile read is independent like every other (point 4); its
-    failure shows in place, small, because the line is the whole of the profile's presence on this page. */
-function ProfileLine({ state, onRetry }: { state: ReturnType<typeof usePreparationRead<PreparationProfile>>; onRetry: () => void }) {
-   if (state.kind === "ready" && (state.value.target_role || state.value.interview_on)) {
-      return (
-         <p className="mt-3 mb-0 text-body text-pretty text-muted-foreground">
-            {[state.value.target_role ? `Preparing for ${state.value.target_role}` : null, state.value.interview_on ? `interview on ${state.value.interview_on}` : null].filter(Boolean).join(" · ")}.
-         </p>
-      );
-   }
-   if (state.kind === "failed") {
-      return (
-         <p className="mt-3 mb-0 text-supporting text-muted-foreground">
-            Your profile could not be read right now.{" "}
-            <button type="button" onClick={onRetry} className="cursor-pointer underline underline-offset-4 hover:text-foreground">
-               Try again
-            </button>
-         </p>
-      );
-   }
-   return null;
 }
 
 function TodaySection({ repository }: { repository: PreparationRepository }) {

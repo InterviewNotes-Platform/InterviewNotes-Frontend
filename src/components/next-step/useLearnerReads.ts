@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useKeyedSession } from "@/components/practice-workspace/practiceSession";
 import { useBoundPractice } from "@/components/practice-workspace/practiceSession";
 import { sessionToken } from "@/components/prepare/stories/useStoryClient";
@@ -14,6 +14,7 @@ import { preparationResourceHref } from "@/lib/preparation/href";
 import { loadSearchIndex } from "@/lib/search/indexClient";
 import type { SearchIndex } from "@/lib/search/searchIndex";
 import type { LearnerReads } from "@/lib/next-step/resolve";
+import { markPracticed, unmarkPracticed } from "@/lib/practice/practiced";
 
 /*
  * The reads the big cards resolve from (owner decision 2026-12-27: "from reads that already exist"). One batched
@@ -81,9 +82,15 @@ export function useLearnerReads(): ReadsState {
       setRound((value) => value + 1);
    }, []);
 
+   // The account the practiced record was last reconciled for: an account change removes both at once — the
+   // new account's own read re-establishes them where they belong (the launch-layout decision).
+   const lastOwner = useRef<string | null | undefined>(undefined);
+
    useEffect(() => {
       // While the owner is unknown the reads must not start: they would run once bound to nobody.
       if (owner === undefined) return;
+      if (lastOwner.current !== undefined && lastOwner.current !== owner) unmarkPracticed();
+      lastOwner.current = owner;
       let live = true;
       void (async () => {
          const index = await loadSearchIndex().catch(() => null);
@@ -92,6 +99,8 @@ export function useLearnerReads(): ReadsState {
 
          // The public fallback needs nothing more; a signed-out reader resolves entirely from the index.
          if (owner === null) {
+            // No session: the practiced record is removed with the sign-out (the launch-layout decision).
+            unmarkPracticed();
             if (live) {
                setState({
                   owner,
@@ -205,6 +214,16 @@ export function useLearnerReads(): ReadsState {
          }
          if (!practiceEnabled()) attempts = { kind: "answered", data: { open: [], practicedIds: new Set(), complete: true } };
 
+         // The practiced record (MO-1 v1.1 §4): the attempts read of every status writes the FLAG — never the
+         // html record, which only the pre-paint script and the mount sync may touch, so the view never changes
+         // while the page is on screen. One item or more sets it; a successful read with zero items removes it
+         // — but never a disabled or not-found answer, which the loop above reports as an empty list exactly
+         // like a genuine zero (the design check on the launch layout); a failed read changes nothing.
+         if (practiceOn && attempts.kind === "answered") {
+            if (attempts.data.practicedIds.size > 0 || attempts.data.open.length > 0) markPracticed();
+            else unmarkPracticed();
+         }
+
          // The preparation reads: today's plan and the revision schedule, whose rows are mistakes (integrator
          // review 8120633072/5 — never cards). Where the experience is off they answer not served.
          let mistakesDue: LearnerReads["mistakesDue"] = { kind: "notServed" };
@@ -227,6 +246,8 @@ export function useLearnerReads(): ReadsState {
                         // The plan read carries no per-entry completion in v1: every entry reads unfinished, so the
                         // card offers today's first — the honest positional reading of the read that exists.
                         done: false,
+                        minutes: entry.planned_minutes,
+                        contentId: entry.resource?.kind === "catalog_item" ? entry.resource.id : undefined,
                      })),
                   };
                } else {
