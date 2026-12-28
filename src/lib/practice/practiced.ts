@@ -27,12 +27,15 @@ export function markPracticed(): void {
    document.documentElement.dataset.practiced = "";
 }
 
-/** Both removed in one step — the intro shows again, as a first visit does. */
+/** Both removed in one step — the intro shows again, as a first visit does. On a build without practice the
+    record stays regardless: it is the build's own hiding, never the learner's, so a reconciliation can never
+    paint the intro of a closed practice (Devin Review on the launch layout). */
 export function unmarkPracticed(): void {
    try {
       localStorage.removeItem(PRACTICED_STORAGE_KEY);
    } catch {
       // A preference only.
    }
-   delete document.documentElement.dataset.practiced;
+   if (PRACTICE_OFF === "true") document.documentElement.dataset.practiced = "";
+   else delete document.documentElement.dataset.practiced;
 }
