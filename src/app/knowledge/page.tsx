@@ -24,17 +24,19 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
    const { group, tag, cursor } = parseExplorerQuery((await searchParams) ?? {});
    const title = group ? `${group.label} | Knowledge | InterviewNotes` : "Knowledge | InterviewNotes";
    if (tag) return withPreviewRobots({ title, description: DESCRIPTION, robots: { index: false, follow: true } });
+   /* While the API starts, the gate answers 503 before this runs — but when the probe has already answered and
+      the list read itself then fails, the rendered page is the unavailable notice: it must not be indexed and
+      must not canonicalize (S1). The probe is the page's own read — group and cursor included (Devin Review on
+      the launch layout): a healthy unfiltered first page says nothing about the group or continuation the URL
+      asks for, so the availability check stands ahead of every canonical, the cursor's included. */
+   const probe = await loadTopics({ group, tag: null, cursor: cursor ?? null });
+   if (probe.status !== "ok") return withPreviewRobots({ title, description: DESCRIPTION, robots: { index: false, follow: false } });
    /* A cursor is opaque continuation state: an unknown or invented value is still a valid-looking URL, so a
       cursor page never self-canonicalizes — it stays out of the index and canonically its un-paginated view. */
    if (cursor) {
       const base = publicPageMetadata({ title, description: DESCRIPTION, path: explorerHref({ group }) });
       return withPreviewRobots({ ...base, robots: { index: false, follow: true } });
    }
-   /* While the API starts, the gate answers 503 before this runs — but when the probe has already answered and
-      the list read itself then fails, the rendered page is the unavailable notice: it must not be indexed and
-      must not canonicalize (S1). The read is the page's own first read, deduplicated inside the render. */
-   const probe = await loadTopics({ group: null, tag: null, cursor: null });
-   if (probe.status !== "ok") return withPreviewRobots({ title, description: DESCRIPTION, robots: { index: false, follow: false } });
    return withPreviewRobots(publicPageMetadata({ title, description: DESCRIPTION, path: explorerHref({ group }) }));
 }
 

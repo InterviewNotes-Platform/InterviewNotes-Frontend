@@ -43,10 +43,15 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
    /* While the API starts, the gate answers 503 before this runs — but when the probe has already answered and
       the list read itself then fails, the rendered page is the unavailable notice: it must not be indexed and
       must not canonicalize (S1). The read is the page's own first read, deduplicated inside the render. */
-   const probe = await loadProblems(NO_FILTERS);
+   /* The probe is the page's own read — cursor included (Devin Review on the launch layout): a healthy first
+      page says nothing about the continuation the URL asks for, and only the read that renders can speak for
+      its availability. Filtered URLs never reach here (they are already out of the index), so the unparsed
+      query is exactly the page's own. */
+   const cursorParam = params.find(([name]) => name === "cursor")?.[1];
+   const cursor = typeof cursorParam === "string" ? cursorParam : null;
+   const probe = await loadProblems({ ...NO_FILTERS, cursor });
    if (probe.status !== "ok") return withPreviewRobots({ title, description: DESCRIPTION, robots: { index: false, follow: false } });
-   const cursor = params.find(([name]) => name === "cursor")?.[1];
-   const path = typeof cursor === "string" ? `/problems?cursor=${encodeURIComponent(cursor)}` : "/problems";
+   const path = cursor ? `/problems?cursor=${encodeURIComponent(cursor)}` : "/problems";
    return withPreviewRobots(publicPageMetadata({ title, description: DESCRIPTION, path }));
 }
 
