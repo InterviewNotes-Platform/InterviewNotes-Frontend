@@ -9,6 +9,7 @@ import { preparationResourceHref } from "@/lib/preparation/href";
 import { usePreparationRead, useSignin, SignInState, SectionFailed } from "@/components/preparation/reads";
 import { ACTION_TEXT, REASON_TEXT, EVIDENCE_STATE_TEXT } from "@/components/preparation/copy";
 import { PreparationUnavailable } from "@/components/preparation/PreparationUnavailable";
+import { FlashcardsDueEntry } from "@/components/prepare/flashcards/FlashcardEntry";
 
 /**
  * The signed-in preparation content of `/progress` (design ruling 8104874391: "see where you stand in
@@ -97,6 +98,9 @@ function Sections({ repository }: { repository: PreparationRepository }) {
                         Mistake notebook
                      </Link>
                   </li>
+                  {/* The flashcards' due entry is one item of this same group (JR-1 §3.2): it never pushes
+                      the page down — it arrives inside the nav, beside the mistakes. */}
+                  <FlashcardsDueEntry repository={repository} />
                </ul>
             </nav>
             <TodaySection repository={repository} />

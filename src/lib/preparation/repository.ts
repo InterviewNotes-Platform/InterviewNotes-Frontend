@@ -6,6 +6,7 @@
  * contract fails the guards in the tests, not in the browser.
  */
 
+import type { FlashcardDeck, FlashcardDueRead, FlashcardOutcome } from "./flashcards";
 import type { ExternalProblemList, GoalProgress, MistakeList, MockSessionList, NextProblems, PreparationPlan, PreparationProfile, PrepProgress, RecentResourceList, RevisionScheduleList } from "./types";
 
 export type PreparationRepository = {
@@ -19,4 +20,17 @@ export type PreparationRepository = {
    readRevisionSchedule(): Promise<RevisionScheduleList>;
    listExternalProblems(options?: { limit?: number; offset?: number }): Promise<ExternalProblemList>;
    listMockSessions(options?: { limit?: number; offset?: number }): Promise<MockSessionList>;
+   /** The shared editorial deck for one catalogue item: released cards in authored order, locked cards a count only. */
+   readFlashcardDeck(itemId: string): Promise<FlashcardDeck>;
+   /**
+    * Every released published card due on or before today — the read paginates (`limit` at most 100), and a
+    * sitting must cover every due card, so the seam pages through them all before answering.
+    */
+   readFlashcardsDue(date?: string): Promise<FlashcardDueRead>;
+   /**
+    * One review on the fixed ladder. `expectedVersion` is 0 for a card with no row; the write answers 204
+    * with no body — saved is the status alone. The outcome itself is ephemeral scheduling input — it is
+    * never stored anywhere.
+    */
+   reviewFlashcard(itemId: string, cardId: string, outcome: FlashcardOutcome, expectedVersion: number): Promise<void>;
 };

@@ -406,7 +406,7 @@ const itemStateCallers = [];
 /** `PUT /__item-state?user=<id>&continuity=off` mirrors `CONTINUITY_ENABLED` for that fixture user only, so parallel tests do not meet; `DELETE` turns it back on and, with `content=<id>`, drops that one row. */
 const continuityOff = new Set();
 const itemRows = new Map();
-const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, x-e2e-caller", "access-control-allow-methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS" };
+const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, x-e2e-caller, idempotency-key", "access-control-allow-methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS" };
 const CONTENT_ID = /^(lesson|problem)\.[a-z0-9]+(-[a-z0-9]+)*$/;
 const respond = (res, status, body) => send(res, status, body, { ...CORS, "cache-control": PRIVATE });
 
@@ -526,7 +526,40 @@ const PREP_MOCKS = {
 };
 const PREP_MOCKS_EMPTY = { items: [], total: 0, options: PREP_MOCKS.options };
 
-function preparationApi(req, res, path) {
+/** Harness flashcards: three cards over imaginary sections of a synthetic design — never pilot content. */
+const HARNESS_FLASHCARD_TEXTS = [
+   {
+      card_id: "harness-queue-part",
+      kind: "why_part_exists",
+      front: "Why does the harness design place a queue before the worker fleet?",
+      back: "Because the harness traffic arrives in bursts, and the queue absorbs the burst so the fleet scales at its own pace.",
+      source: { section_id: "harness-parts", paragraph_index: 2, paragraph_sha256: "harness-parts-p2-sha256" },
+   },
+   {
+      card_id: "harness-read-heavy",
+      kind: "condition_favors_option",
+      front: "Which condition favours the harness read-through option?",
+      back: "A harness workload that reads the same keys many times for every write.",
+      source: { section_id: "harness-trade-offs", paragraph_index: 1, paragraph_sha256: "harness-trade-offs-p1-sha256" },
+   },
+   {
+      card_id: "harness-first-failure",
+      kind: "what_fails_first",
+      front: "Which part of the harness design fails first under a sudden spike?",
+      back: "The harness single writer, because every write funnels through it before any replication.",
+      source: { section_id: "harness-trade-offs", paragraph_index: 3, paragraph_sha256: "harness-trade-offs-p3-sha256" },
+   },
+];
+
+/** The double's owner scheduling rows, in memory only and reset with the mode: owner state is never browser data. */
+let flashcardRows = {};
+
+function flashcardDueDate(from, days) {
+   const [year, month, day] = from.split("-").map(Number);
+   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+}
+
+function preparationApi(req, res, path, body) {
    itemStateLog.push(`${req.method} ${path}`);
    itemStateCallers.push(req.headers["x-e2e-caller"] ?? "untagged");
    const user = identityOf(req)?.user.id;
@@ -534,6 +567,52 @@ function preparationApi(req, res, path) {
    if (preparationMode === "unavailable") return respond(res, 503, { code: "preparation_unavailable" });
    const empty = preparationMode === "empty";
    const route = path.slice("/me/prep/preparation".length).split("?")[0];
+
+   // The flashcard surface (the expanded-preparation flashcards contract): harness cards over imaginary
+   // sections, never pilot content; the fixed ladder 1, 3, 7, 14, 30 computed exactly as the contract rules.
+   if (route === "/flashcards/due" && req.method === "GET") {
+      const query = new URLSearchParams((path.split("?")[1] ?? ""));
+      const limit = Math.min(Number(query.get("limit") ?? 25) || 25, 100);
+      const offset = Number(query.get("offset") ?? 0) || 0;
+      const all = empty ? [] : HARNESS_FLASHCARD_TEXTS.slice(0, 2).map((text) => {
+         const key = `knowledge.harness-flashcards/${text.card_id}`;
+         const row = flashcardRows[key];
+         const scheduling = row ? { step: row.step, due_on: row.due_on, version: row.version } : { step: 1, due_on: "2026-12-26", version: 1 };
+         return { item_id: "knowledge.harness-flashcards", ...text, ...scheduling };
+      });
+      return respond(res, 200, { schema_version: "in.prep-flashcard-due/1", items: all.slice(offset, offset + limit), total: all.length });
+   }
+   const deckMatch = route.match(/^\/flashcards\/items\/(.+)$/);
+   if (deckMatch && req.method === "GET") {
+      const itemId = decodeURIComponent(deckMatch[1]);
+      const cards = empty
+         ? []
+         : HARNESS_FLASHCARD_TEXTS.map((text) => {
+              const key = `${itemId}/${text.card_id}`;
+              const row = flashcardRows[key];
+              return { ...text, state: row ? { step: row.step, due_on: row.due_on, version: row.version } : null };
+           });
+      return respond(res, 200, { schema_version: "in.prep-flashcard-deck/1", item_id: itemId, total: cards.length, locked_card_count: empty ? 0 : 2, items: cards });
+   }
+   const reviewMatch = route.match(/^\/flashcards\/items\/(.+)\/cards\/(.+)\/reviews$/);
+   if (reviewMatch && req.method === "POST") {
+      const itemId = decodeURIComponent(reviewMatch[1]);
+      const cardId = decodeURIComponent(reviewMatch[2]);
+      const outcome = body?.outcome;
+      const expected = body?.expected_version;
+      if (!["again", "almost", "knew_it"].includes(outcome) || typeof expected !== "number") return respond(res, 400, { code: "bad_request" });
+      const key = `${itemId}/${cardId}`;
+      const existing = flashcardRows[key];
+      if ((existing?.version ?? 0) !== expected) return respond(res, 409, { code: "version_conflict" });
+      const idempotencyKey = req.headers["idempotency-key"];
+      if (typeof idempotencyKey !== "string" || !/^[A-Za-z0-9_-]{16,64}$/.test(idempotencyKey)) return respond(res, 422, { code: "invalid_idempotency_key" });
+      const step = outcome === "again" ? 1 : (existing?.step ?? 0) === 0 ? (outcome === "knew_it" ? 2 : 1) : outcome === "almost" ? existing.step : Math.min(existing.step + 1, 5);
+      flashcardRows[key] = { step, due_on: flashcardDueDate(new Date().toISOString().slice(0, 10), [1, 3, 7, 14, 30][step - 1]), version: (existing?.version ?? 0) + 1 };
+      res.writeHead(204, CORS);
+      res.end();
+      return undefined;
+   }
+
    const table = {
       "/profile": empty ? PREP_PROFILE_EMPTY : PREP_PROFILE,
       "/progress/goals": empty ? PREP_GOALS_EMPTY : PREP_GOALS,
@@ -553,7 +632,7 @@ function preparationApi(req, res, path) {
 /** Test double of api-contract §15.3, §15.4 and §15.9: version 0 for no row, 409 on a mismatch, a visit that never bumps the version. */
 function itemStateApi(req, res, path, body) {
    const [head, contentId, tail] = path.slice("/me/prep/".length).split("/");
-   if (head === "preparation") return preparationApi(req, res, path);
+   if (head === "preparation") return preparationApi(req, res, path, body);
    itemStateLog.push(`${req.method} ${path}`);
    itemStateCallers.push(req.headers["x-e2e-caller"] ?? "untagged");
    // A browser call that skipped the tag (a page route that used `continue()`, say) would be missing from its test's log, so it is refused and the page fails loudly.
@@ -684,6 +763,7 @@ const api = createServer((req, res) => {
    }
    if (path === "/__preparation" && req.method === "PUT") {
       preparationMode = ["ok", "empty", "unavailable"].includes(query.get("mode")) ? query.get("mode") : "ok";
+      flashcardRows = {};
       return respond(res, 200, { mode: preparationMode });
    }
    if (path.startsWith("/me/prep/")) {

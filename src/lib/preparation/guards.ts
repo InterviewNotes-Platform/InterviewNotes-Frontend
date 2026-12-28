@@ -3,6 +3,7 @@
  * outside the contract shape is rejected as a whole rather than partially read, matching the practice client's rule.
  */
 
+import { FLASHCARD_KINDS, FLASHCARD_OUTCOMES, type FlashcardCardOut, type FlashcardDeck, type FlashcardDueItem, type FlashcardDueRead, type FlashcardScheduling } from "./flashcards";
 import {
    EVIDENCE_INPUT_KINDS,
    MISSING_INPUTS,
@@ -324,3 +325,66 @@ export function isMockSessionList(value: unknown): value is MockSessionList {
       );
    });
 }
+
+function isFlashcardScheduling(value: unknown): value is FlashcardScheduling {
+   if (!isObj(value)) return false;
+   return isNum(value.step) && isStr(value.due_on) && isNum(value.version);
+}
+
+function isFlashcardSource(value: unknown): boolean {
+   if (!isObj(value)) return false;
+   return (value.section_id === null || isStr(value.section_id)) && isNum(value.paragraph_index) && isStr(value.paragraph_sha256);
+}
+
+/** `PreparationFlashcardCardOut` exactly: the deck read's card — no item id (the read is the scope), no title. */
+export function isFlashcardCardOut(value: unknown): value is FlashcardCardOut {
+   if (!isObj(value)) return false;
+   return (
+      isStr(value.card_id) &&
+      FLASHCARD_KINDS.includes(value.kind as never) &&
+      isStr(value.front) &&
+      isStr(value.back) &&
+      isFlashcardSource(value.source) &&
+      (value.state === null || value.state === undefined || isFlashcardScheduling(value.state))
+   );
+}
+
+/** `PreparationFlashcardDeckOut` exactly, `in.prep-flashcard-deck/1`. */
+export function isFlashcardDeck(value: unknown): value is FlashcardDeck {
+   if (!isObj(value)) return false;
+   return (
+      value.schema_version === "in.prep-flashcard-deck/1" &&
+      isStr(value.item_id) &&
+      isNum(value.total) &&
+      isNum(value.locked_card_count) &&
+      Array.isArray(value.items) &&
+      value.items.every(isFlashcardCardOut)
+   );
+}
+
+/** `PreparationFlashcardDueItemOut` exactly: the flat row, scheduling beside the card. */
+export function isFlashcardDueItem(value: unknown): value is FlashcardDueItem {
+   if (!isObj(value)) return false;
+   return (
+      isStr(value.item_id) &&
+      isStr(value.card_id) &&
+      FLASHCARD_KINDS.includes(value.kind as never) &&
+      isStr(value.front) &&
+      isStr(value.back) &&
+      isFlashcardSource(value.source) &&
+      isNum(value.step) &&
+      isStr(value.due_on) &&
+      isNum(value.version)
+   );
+}
+
+/** `PreparationFlashcardDueListOut` exactly, `in.prep-flashcard-due/1`. */
+export function isFlashcardDueRead(value: unknown): value is FlashcardDueRead {
+   if (!isObj(value)) return false;
+   return value.schema_version === "in.prep-flashcard-due/1" && Array.isArray(value.items) && value.items.every(isFlashcardDueItem) && isNum(value.total);
+}
+
+export function isFlashcardOutcome(value: unknown): value is (typeof FLASHCARD_OUTCOMES)[number] {
+   return isStr(value) && (FLASHCARD_OUTCOMES as readonly string[]).includes(value);
+}
+

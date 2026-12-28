@@ -6,6 +6,8 @@
  */
 
 import {
+   isFlashcardDeck,
+   isFlashcardDueRead,
    isExternalProblemList,
    isGoalProgress,
    isMistakeList,
@@ -34,9 +36,12 @@ export class PreparationReadError extends Error {
        server answered 401. The screens show their sign-in state for this and their unavailable state for
        every other failure, because trying again cannot help a reader who is not signed in. */
    readonly unauthenticated: boolean;
-   constructor(message: string, options?: { unauthenticated?: boolean }) {
+   /** True only for a 409: the version the write carried is stale, so a re-read and one retry can save it. */
+   readonly conflict: boolean;
+   constructor(message: string, options?: { unauthenticated?: boolean; conflict?: boolean }) {
       super(message);
       this.unauthenticated = options?.unauthenticated === true;
+      this.conflict = options?.conflict === true;
    }
 }
 
@@ -84,5 +89,68 @@ export function createPreparationClient(config: PreparationClientConfig): Prepar
       readRevisionSchedule: () => read("/revision-schedule", isRevisionScheduleList),
       listExternalProblems: (options) => read("/external-coding/problems", isExternalProblemList, { limit: options?.limit, offset: options?.offset }),
       listMockSessions: (options) => read("/mock-sessions", isMockSessionList, { limit: options?.limit, offset: options?.offset }),
+      readFlashcardDeck: (itemId) => read(`/flashcards/items/${encodeURIComponent(itemId)}`, isFlashcardDeck),
+      // The due read paginates at 100 a page at most, and a sitting must cover every due card: page through
+      // them all, then answer one list whose total is the read's own.
+      readFlashcardsDue: async (date) => {
+         const pages = [];
+         let offset = 0;
+         for (;;) {
+            const page = await read("/flashcards/due", isFlashcardDueRead, { date, limit: 100, offset });
+            pages.push(page);
+            offset += page.items.length;
+            if (offset >= page.total || page.items.length === 0) break;
+         }
+         const first = pages[0] ?? { schema_version: "in.prep-flashcard-due/1" as const, items: [], total: 0 };
+         return { schema_version: first.schema_version, items: pages.flatMap((page) => page.items), total: first.total };
+      },
+      reviewFlashcard: async (itemId, cardId, outcome, expectedVersion) => {
+         const token = await config.getAccessToken();
+         if (!token) throw new PreparationReadError("not signed in", { unauthenticated: true });
+         const url = `${base}/me/prep/preparation/flashcards/items/${encodeURIComponent(itemId)}/cards/${encodeURIComponent(cardId)}/reviews`;
+         const controller = new AbortController();
+         const timer = setTimeout(() => controller.abort(), timeoutMs);
+         try {
+            const response = await fetcher(url, {
+               method: "POST",
+               headers: {
+                  authorization: `Bearer ${token}`,
+                  accept: "application/json",
+                  "content-type": "application/json",
+                  // The key is deterministic in the write itself — a network replay of the same review
+                  // carries the same key and never advances the ladder twice — and matches the backend's
+                  // alphabet exactly (`^[A-Za-z0-9_-]{16,64}$`), so the key is a hash of the write, never
+                  // the ids themselves. No outcome text.
+                  "idempotency-key": flashcardIdempotencyKey(itemId, cardId, expectedVersion),
+               },
+               body: JSON.stringify({ outcome, expected_version: expectedVersion }),
+               signal: controller.signal,
+            });
+            // Saved is the status alone: the write answers 204 with no body, and a body read would fail it.
+            if (!response.ok) throw new PreparationReadError(`review failed: ${response.status}`, { unauthenticated: response.status === 401, conflict: response.status === 409 });
+         } catch (error) {
+            if (error instanceof PreparationReadError) throw error;
+            throw new PreparationReadError(error instanceof Error ? error.message : "review failed");
+         } finally {
+            clearTimeout(timer);
+         }
+      },
    };
+}
+
+/**
+ * The idempotency key of one review write: deterministic in the write (same item, card and expected version —
+ * the same key), inside the backend's alphabet and length exactly. A djb2 pair over the natural key, hex-encoded;
+ * the key needs no readability — it is a replay token, never a reference.
+ */
+export function flashcardIdempotencyKey(itemId: string, cardId: string, expectedVersion: number): string {
+   const natural = `${itemId}:${cardId}:${expectedVersion}`;
+   let first = 5381;
+   let second = 52711;
+   for (let index = 0; index < natural.length; index += 1) {
+      const code = natural.charCodeAt(index);
+      first = ((first << 5) + first + code) >>> 0;
+      second = ((second << 5) + second + code + index) >>> 0;
+   }
+   return `fc${first.toString(16).padStart(8, "0")}${second.toString(16).padStart(8, "0")}`;
 }

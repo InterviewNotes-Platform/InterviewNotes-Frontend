@@ -105,6 +105,11 @@
   transition-timing-function: var(--ease-standard);
 }
 
+@keyframes flashcard-choice-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 /* One warm-paper palette for every route (the reader values, P8-D-072 widened site-wide); slate blue is the interactive
  * accent, butter gold signals premium/access only. The home, reader and pricing scopes below add only their own extras. */
 :root {
@@ -118,6 +123,8 @@
   --home-sky: #9fb3c8;
   --home-sky-2: #b9ccdd;
   --font-geist-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+  /* The reader serif is one stack for the whole document — the flashcard review is not inside the reader scope. */
+  --font-reader-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
   --font-geist-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 
   --background: #fbf8f1;
