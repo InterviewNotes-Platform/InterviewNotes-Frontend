@@ -7,6 +7,7 @@ import { flashcardFromDeck, flashcardFromDue, nextFlashcardStep, nextReviewLabel
 import type { PreparationRepository } from "@/lib/preparation/repository";
 import { preparationRepository } from "@/lib/preparation/client";
 import { useSignin } from "@/components/preparation/reads";
+import { loadSearchIndex } from "@/lib/search/indexClient";
 import { cn } from "@/lib/utils";
 
 /*
@@ -43,6 +44,8 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
    // the due read is asked once more (due on or before today + 30), and the earliest due_on after today is it.
    const [nextDue, setNextDue] = useState<string | null>(null);
    const [attempt, setAttempt] = useState(0);
+   // The card's "From" line: the item's own title from the public catalog index, never a backend field.
+   const [titles, setTitles] = useState<Map<string, { title: string; href: string }> | null>(null);
    const pillTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
    const backFaceRef = useRef<HTMLDivElement>(null);
    const showButtonRef = useRef<HTMLButtonElement>(null);
@@ -54,6 +57,22 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
    // Signing out anywhere — this tab or another — ends the sitting at once: the cards are the owner's own
    // rows and nothing of them stays on screen without the session.
    const signedOut = signin === "signed-out";
+
+   useEffect(() => {
+      let cancelled = false;
+      loadSearchIndex().then(
+         (index) => {
+            if (cancelled) return;
+            setTitles(new Map(index.items.map((row) => [row.content_id, { title: row.title, href: row.href }])));
+         },
+         () => {
+            // An unreadable index omits the line — a card never invents where it came from.
+         }
+      );
+      return () => {
+         cancelled = true;
+      };
+   }, []);
 
    useEffect(() => {
       if (!repository || !preparationFlashcardsEnabled()) return;
@@ -283,7 +302,10 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
                   data-flashcard-front=""
                   className="col-start-1 row-start-1 flex flex-col rounded-xl border border-border bg-surface p-6 shadow-sm [backface-visibility:hidden] md:p-8"
                >
-                  <p className="m-0 flex-1 font-[family-name:var(--font-reader-serif)] text-[22px] leading-relaxed text-balance">{card.front}</p>
+                  <p className="m-0 flex-1 font-[family-name:var(--font-reader-serif)] text-[22px] leading-relaxed text-balance">
+                     <CardText text={card.front} />
+                  </p>
+                  <FromLine card={card} titles={titles} />
                </div>
                <div
                   ref={backFaceRef}
@@ -293,7 +315,10 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
                   data-flashcard-back=""
                   className="col-start-1 row-start-1 flex flex-col rounded-xl border border-border bg-surface p-6 shadow-sm outline-none [backface-visibility:hidden] [transform:rotateY(180deg)] md:p-8"
                >
-                  <p className="m-0 flex-1 font-[family-name:var(--font-reader-serif)] text-[22px] leading-relaxed text-balance">{card.back}</p>
+                  <p className="m-0 flex-1 font-[family-name:var(--font-reader-serif)] text-[22px] leading-relaxed text-balance">
+                     <CardText text={card.back} />
+                  </p>
+                  <FromLine card={card} titles={titles} />
                </div>
             </div>
          </div>
@@ -345,4 +370,39 @@ function flashcardDateLabel(dueOn: string): string {
    const [year, month, day] = dueOn.split("-").map(Number);
    if (!year || !month || !day) return dueOn;
    return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(year, month - 1, day)));
+}
+
+/** Card text: inline code in backticks renders as code spans, the rest as plain text — nothing else is ever
+    interpreted, and an unmatched backtick simply prints. */
+function CardText({ text }: { text: string }) {
+   const parts = text.split(/`([^`]+)`/g);
+   return (
+      <>
+         {parts.map((part, index) =>
+            index % 2 === 1 ? (
+               <code key={index} className="font-[family-name:var(--font-geist-mono)] text-[0.82em]">
+                  {part}
+               </code>
+            ) : (
+               part
+            )
+         )}
+      </>
+   );
+}
+
+/** 'From: {item title}', linked to the item at the source section — the title from the public catalog index
+    by item_id, never invented: an item the index does not carry renders no line at all. */
+function FromLine({ card, titles }: { card: Flashcard; titles: Map<string, { title: string; href: string }> | null }) {
+   const item = titles?.get(card.item_id);
+   if (!item) return null;
+   const href = `${item.href}${card.source.section_id ? `#${card.source.section_id}` : ""}`;
+   return (
+      <p data-flashcard-from="" className="m-0 mt-4 text-supporting text-muted-foreground">
+         From:{" "}
+         <Link href={href} prefetch={false} className="text-foreground underline underline-offset-4">
+            {item.title}
+         </Link>
+      </p>
+   );
 }
