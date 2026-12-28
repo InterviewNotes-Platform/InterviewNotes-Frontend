@@ -187,6 +187,29 @@ describe("the flashcard review", () => {
       await waitFor(() => expect(view.container.textContent).toContain("1 more card with Premium"));
    });
 
+   it("backtick spans render as code, and an unmatched backtick simply prints", async () => {
+      const inner = fixturePreparationRepository("active");
+      const coded = {
+         ...inner,
+         readFlashcardDeck: async (itemId: string) => {
+            const deck = await inner.readFlashcardDeck(itemId);
+            return {
+               ...deck,
+               items: deck.items.map((card, index) =>
+                  index === 0 ? { ...card, front: "The writer is `single-threaded` here, and a dangling ` prints." } : card
+               ),
+            };
+         },
+      };
+      const view = render(<FlashcardReview itemId="lesson.catalog-e2e-free" repository={coded} />);
+      await waitFor(() => expect(view.container.querySelector("[data-flashcard-front]")).not.toBeNull());
+      const front = view.container.querySelector("[data-flashcard-front]") as HTMLElement;
+      const code = front.querySelector("code");
+      expect(code?.textContent).toBe("single-threaded");
+      expect(front.textContent).toContain("a dangling ` prints");
+      expect(front.textContent).not.toContain("`single-threaded`");
+   });
+
    it("the locked cards are a count and nothing more", async () => {
       const { container } = await renderReview();
       await waitFor(() => expect(container.textContent).toContain("2 more cards with Premium"));

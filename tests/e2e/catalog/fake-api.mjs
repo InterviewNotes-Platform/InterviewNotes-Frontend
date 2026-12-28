@@ -532,7 +532,7 @@ const HARNESS_FLASHCARD_TEXTS = [
       card_id: "harness-queue-part",
       kind: "why_part_exists",
       front: "Why does the harness design place a queue before the worker fleet?",
-      back: "Because the harness traffic arrives in bursts, and the queue absorbs the burst so the fleet scales at its own pace.",
+      back: "Because the harness traffic arrives in bursts, and the queue absorbs the burst so the fleet scales at its own pace. The harness writes it as `enqueue(job)` in the design.",
       source: { section_id: "harness-parts", paragraph_index: 2, paragraph_sha256: "harness-parts-p2-sha256" },
    },
    {

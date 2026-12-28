@@ -158,6 +158,23 @@ test.describe("the flashcard review", () => {
       await expect(page.locator("[data-flashcard-pill]")).toBeVisible();
    });
 
+   test("the From line names the item and links to its section; the back link carries the item's own title", async ({ page }) => {
+      await page.goto("/progress/flashcards?item=knowledge.catalog-e2e-sections");
+      await expect(page.locator("[data-flashcard-front]")).toBeVisible();
+      // The item's own title from the public catalog index, linked to the item at the source section.
+      const from = page.locator("[data-flashcard-front] [data-flashcard-from]");
+      await expect(from, "the From line shows once the index answers").toBeVisible({ timeout: 10000 });
+      const link = from.getByRole("link", { name: "Mixed Access Knowledge" });
+      await expect(link).toHaveAttribute("href", "/knowledge/catalog-e2e-sections#harness-parts");
+      // The back link names the item itself, never a generic label.
+      await expect(page.getByRole("link", { name: /Mixed Access Knowledge/ }).first()).toBeVisible();
+      // And inline code in backticks renders as a code span, the backticks gone.
+      await page.getByRole("button", { name: "Show answer" }).click();
+      const code = page.locator("[data-flashcard-back] code", { hasText: "enqueue(job)" });
+      await expect(code, "the backtick span renders as code").toBeVisible();
+      await expect(page.locator("[data-flashcard-back]")).not.toContainText("`");
+   });
+
    test("the entry points: Review n cards at the end of a Knowledge item, Due today on Progress", async ({ page }) => {
       // Knowledge end-of-item entry — the deck count, linked to the item-scoped sitting.
       await page.goto("/knowledge/catalog-e2e-sections");
