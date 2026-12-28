@@ -1417,13 +1417,13 @@ html[data-practiced] [data-practice-intro] {
    the flag's own count below. Without the attribute the slot takes no height at all, so a signed-out reader
    never sees an empty band. */
 html[data-interview="1"] [data-progress-profile-slot] {
-  min-height: 1.5rem;
+  min-height: 1.75rem;
 }
 html[data-interview="2"] [data-progress-profile-slot] {
-  min-height: 3rem;
+  min-height: 3.5rem;
 }
 @media (min-width: 640px) {
   html[data-interview] [data-progress-profile-slot] {
-    min-height: 1.5rem;
+    min-height: 1.75rem;
   }
 }

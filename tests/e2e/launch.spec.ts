@@ -172,9 +172,9 @@ test.describe("the Progress page's launch layout (F2/F3/F4)", () => {
    });
 
    for (const { width, lines, expected } of [
-      { width: 390, lines: "1", expected: 24 },
-      { width: 390, lines: "2", expected: 48 },
-      { width: 1280, lines: "2", expected: 24 },
+      { width: 390, lines: "1", expected: 28 },
+      { width: 390, lines: "2", expected: 56 },
+      { width: 1280, lines: "2", expected: 28 },
    ]) {
       test(`the device flag reserves the slot before paint: ${lines} line(s) at ${width}`, async ({ browser }) => {
          const context = await browser.newContext({ viewport: { width, height: 800 }, baseURL: PRODUCTION_ORIGIN });
