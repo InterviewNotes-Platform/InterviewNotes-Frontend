@@ -2,8 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { FlashcardsDueEntry } from "@/components/prepare/flashcards/FlashcardEntry";
-import { preparationFlashcardsEnabled } from "@/lib/preparation/flashcards";
 import { createClient } from "@/lib/supabase/client";
 import { practiceEnabled } from "@/lib/practice-flag";
 
@@ -19,8 +17,7 @@ type Signin = "checking" | "signed-in" | "signed-out" | "check-failed";
 
 function quietRows(signedIn: boolean) {
    const practice = signedIn && practiceEnabled();
-   const flashcards = signedIn && preparationFlashcardsEnabled();
-   if (!practice && !flashcards) return null;
+   if (!practice) return null;
    // One quiet row in the style of the other quiet rows — never a button block (the launch-layout decision).
    return (
       <section aria-label="Practice" className="mt-8">
@@ -36,7 +33,6 @@ function quietRows(signedIn: boolean) {
                   </Link>
                </li>
             ) : null}
-            {flashcards ? <FlashcardsDueEntry /> : null}
          </ul>
       </section>
    );

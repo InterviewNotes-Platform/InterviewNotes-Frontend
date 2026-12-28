@@ -44,8 +44,10 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
    const [flipped, setFlipped] = useState(false);
    // The pill after a choice: the label and the sitting's own counter, so a stale pill never survives a card change.
    const [pill, setPill] = useState<{ label: string; seat: number } | null>(null);
-   // The due dates the sitting has produced, for the closing line's "next cards are due".
-   const [producedDue, setProducedDue] = useState<string[]>([]);
+   // The due dates the sitting has produced, for the closing line's "next cards are due" — keyed so a
+   // failed write takes its own date back out: the line never claims a card was scheduled when it was not.
+   const [producedDue, setProducedDue] = useState<Array<{ key: number; date: string }>>([]);
+   const producedKey = useRef(0);
    const pillTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
    const repository = injected ?? preparationRepository();
 
@@ -91,12 +93,15 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
          // The ladder answer is deterministic: the pill shows at once, the write confirms behind it. The
          // outcome itself is never kept — not in state, not in storage, nowhere (the contract).
          const step = nextFlashcardStep(card.state?.step ?? 0, outcome);
+         const key = (producedKey.current += 1);
          setPill({ label: nextReviewLabel(step), seat });
-         setProducedDue((dates) => [...dates, step >= 1 ? flashcardDueFor(step) : ""]);
+         setProducedDue((dates) => [...dates, { key, date: flashcardDueFor(step) }]);
          pillTimer.current = setTimeout(advance, 1300);
          repository.reviewFlashcard(card.item_id, card.card_id, outcome, expectedVersion).catch(() => {
-            // A failed write keeps the sitting honest: the card comes back at the end rather than vanish.
+            // A failed write keeps the sitting honest: the card comes back at the end rather than vanish,
+            // and the closing line forgets the due date the write never confirmed.
             setRead((current) => (current.status === "ready" ? { ...current, cards: [...current.cards, card] } : current));
+            setProducedDue((dates) => dates.filter((entry) => entry.key !== key));
          });
       },
       [card, repository, index, advance]
@@ -157,7 +162,7 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
    }
 
    if (done) {
-      const upcoming = producedDue.filter(Boolean).sort()[0];
+      const upcoming = producedDue.map((entry) => entry.date).filter(Boolean).sort()[0];
       return (
          <div className="mx-auto max-w-reading py-10" data-flashcards-done="">
             <p className="m-0 text-body">Done for today.{upcoming ? ` Next cards are due ${upcoming}.` : ""}</p>
