@@ -152,7 +152,13 @@ test.describe("signed in, M2 off", () => {
          await expect(controls(page)).toHaveCount(0);
          const made = (await log(request, caller)).slice(before);
          expect(made.filter((line) => line.includes("/item-state/"))).toEqual([]);
-         expect(made.every((line) => line === "GET /me/prep/features")).toBe(true);
+         // The capability read, and the one deck read the lesson's flashcard entry fires (JR-1 §3.2) — nothing else.
+         expect(
+            made.every((line) => {
+               const path = line.split(" ")[1].split("?")[0];
+               return line === "GET /me/prep/features" || /^\/me\/prep\/preparation\/flashcards\/items\/[^/]+$/.test(path);
+            })
+         ).toBe(true);
       });
    }
 });
