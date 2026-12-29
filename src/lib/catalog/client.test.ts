@@ -684,6 +684,32 @@ describe("the server read budget and the last good public copy (N8)", () => {
       expect(await getCatalogTrack("llm-platform")).toEqual({ status: "ok", data: fresher });
    });
 
+   it("a purge while the read is in flight keeps the answer but drops the write: nothing resurrected", async () => {
+      // The first read establishes nothing — the store starts empty here. A slow successful read begins, the
+      // operator purge lands mid-flight, and the answer still reaches its reader; but the copy is never written,
+      // so a failure that follows meets no resurrected entry.
+      let release: ((response: Response) => void) | undefined;
+      fetchMock.mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
+      const reading = getCatalogTrack("llm-platform");
+      const { purgeSnapshotStore } = await import("./snapshot");
+      await purgeSnapshotStore();
+      release!(reply(200, TRACK));
+      expect((await reading).status).toBe("ok");
+      await settle();
+      fetchMock.mockRejectedValueOnce(new Error("timeout"));
+      expect(await getCatalogTrack("llm-platform")).toEqual({ status: "unavailable", cause: "transport" });
+   });
+
+   it("a read that starts after the purge writes again: the guard invalidates only what the purge predates", async () => {
+      const { purgeSnapshotStore } = await import("./snapshot");
+      await purgeSnapshotStore();
+      fetchMock.mockResolvedValueOnce(reply(200, TRACK));
+      expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
+      await settle();
+      fetchMock.mockRejectedValueOnce(new Error("timeout"));
+      expect(await getCatalogTrack("llm-platform")).toEqual({ status: "ok", data: TRACK });
+   });
+
    it("serves nothing first when the copy aged out: the ordinary read answers, exactly as before the inversion", async () => {
       fetchMock.mockResolvedValueOnce(reply(200, TRACK));
       expect((await getCatalogTrack("llm-platform")).status).toBe("ok");

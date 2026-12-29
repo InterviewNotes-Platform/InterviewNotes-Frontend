@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { timeRead } from "@/lib/perf/hotpath";
 import { createClient } from "@/lib/supabase/server";
 import { previewDelivery } from "./preview";
-import { SNAPSHOT_SERVE_ON_FAILURE_MS, passesItemSnapshotScan, passesSnapshotScan, snapshotKey, snapshotStore } from "./snapshot";
+import { SNAPSHOT_SERVE_ON_FAILURE_MS, passesItemSnapshotScan, passesSnapshotScan, snapshotKey, snapshotStore, snapshotPurgeGeneration } from "./snapshot";
 import type {
    CatalogLockedParts,
    CatalogBody,
@@ -383,6 +383,7 @@ async function request<T>(
    // The result is discarded; the refresh exists for the copy, not for this visitor. It fires only because
    // a visitor arrived — a by-product of real traffic, never a wake probe.
    const performFreshRead = async (bypassCache = false): Promise<CatalogResult<T>> => {
+   const writeGeneration = snapshotPurgeGeneration();
    let response: Response | null = null;
    let status = 0;
    const deadlineAt = Date.now() + CATALOG_READ_TIMEOUT_MS;
@@ -470,7 +471,9 @@ async function request<T>(
          // here, and a store that is slow or retrying must not hold the catalog response back with it. The
          // write never rejects (the binding degrades internally), so the unawaited promise is safe; a copy
          // lost to a frozen instance is rewritten by the next successful read either way.
-         void snapshotStore().write(key, { body, storedAt: Date.now() });
+         // …but only when no purge landed while the read was in flight: a purge invalidates exactly what this
+         // answer was written from, and a write that arrives after it would resurrect the invalidated copy.
+         if (snapshotPurgeGeneration() === writeGeneration) void snapshotStore().write(key, { body, storedAt: Date.now() });
       } else if (eligible) {
          // A scan rejection on a successful answer means the public shape changed — sections are withheld now
          // that were not before, or the answer is no longer verifiable as every visitor's. The copy written

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const store = vi.hoisted(() => ({ clear: vi.fn() }));
-vi.mock("@/lib/catalog/snapshot", () => ({ snapshotStore: () => store }));
+const store = vi.hoisted(() => ({ purge: vi.fn() }));
+vi.mock("@/lib/catalog/snapshot", () => ({ purgeSnapshotStore: store.purge }));
 
 import { POST } from "./route";
 
@@ -10,7 +10,7 @@ const post = (authorization?: string) =>
    POST(new Request("http://localhost/api/snapshots/purge", { method: "POST", headers: authorization ? { authorization } : {} }));
 
 beforeEach(() => {
-   store.clear.mockReset().mockResolvedValue(undefined);
+   store.purge.mockReset().mockResolvedValue(undefined);
    vi.stubEnv("SNAPSHOT_PURGE_SECRET", SECRET);
 });
 
@@ -18,13 +18,13 @@ describe("POST /api/snapshots/purge", () => {
    it("empties the store for the bearer of the configured secret and answers 204", async () => {
       const response = await post(`Bearer ${SECRET}`);
       expect(response.status).toBe(204);
-      expect(store.clear).toHaveBeenCalledTimes(1);
+      expect(store.purge).toHaveBeenCalledTimes(1);
    });
 
    it("is a plain 404 where no secret is configured, exactly like a route never written", async () => {
       vi.stubEnv("SNAPSHOT_PURGE_SECRET", "");
       expect((await post(`Bearer ${SECRET}`)).status).toBe(404);
-      expect(store.clear).not.toHaveBeenCalled();
+      expect(store.purge).not.toHaveBeenCalled();
    });
 
    it.each([
@@ -33,11 +33,11 @@ describe("POST /api/snapshots/purge", () => {
       ["a scheme that is not Bearer", SECRET],
    ])("answers 401 and purges nothing with %s", async (_, authorization) => {
       expect((await post(authorization)).status).toBe(401);
-      expect(store.clear).not.toHaveBeenCalled();
+      expect(store.purge).not.toHaveBeenCalled();
    });
 
    it("answers 500 when the store fails to empty: an invalidation that did not happen must not look done", async () => {
-      store.clear.mockRejectedValueOnce(new Error("blob store unreachable"));
+      store.purge.mockRejectedValueOnce(new Error("blob store unreachable"));
       expect((await post(`Bearer ${SECRET}`)).status).toBe(500);
    });
 });

@@ -136,6 +136,24 @@ const memory: SnapshotStore = new MemorySnapshotStore();
 
 let resolved: SnapshotStore | undefined;
 
+// The purge generation, per instance: every purge bumps it before the store is emptied. A write produced by a
+// read that started before the bump is stale the moment it lands — an in-flight refresh must not resurrect what
+// the purge just invalidated, or the operator's withdrawal would stand defeated by whichever reads happened to be
+// in the air. What one instance cannot see is another's in-flight read; on the shared store that residue is one
+// serve wide at most, and the refresh behind it retires it again — bounded, never silent.
+let purgeGeneration = 0;
+
+/** The generation of the last purge on this instance; a read captures it at its start and writes only if it stands. */
+export function snapshotPurgeGeneration(): number {
+   return purgeGeneration;
+}
+
+/** Empty the store and invalidate every in-flight read's write in one act: the bump lands before the emptying. */
+export async function purgeSnapshotStore(): Promise<void> {
+   purgeGeneration += 1;
+   await snapshotStore().clear();
+}
+
 /**
  * The active binding, decided once per instance by trying the hosted store itself rather than by guessing an
  * environment variable. Constructing it outside the Netlify runtime throws (there is no site context) — which is

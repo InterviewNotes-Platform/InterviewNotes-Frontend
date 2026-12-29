@@ -1,4 +1,4 @@
-import { snapshotStore } from "@/lib/catalog/snapshot";
+import { purgeSnapshotStore } from "@/lib/catalog/snapshot";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +26,7 @@ export async function POST(request: Request): Promise<Response> {
       return new Response(null, { status: 401 });
    }
    try {
-      await snapshotStore().clear();
+      await purgeSnapshotStore();
    } catch {
       return new Response(null, { status: 500 });
    }
