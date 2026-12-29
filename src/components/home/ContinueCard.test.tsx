@@ -48,7 +48,30 @@ describe("ContinueCard", () => {
       expect(card()).toHaveTextContent("Module 1 · Practice");
       expect(screen.getByRole("link", { name: "Continue practicing" })).toHaveAttribute("href", "/problems/p");
       expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
-      expect(api.getRecent).toHaveBeenCalledWith({ limit: 5 });
+      expect(api.getRecent).toHaveBeenCalledWith({ limit: 5, offset: 0 });
+   });
+
+   it("offers an unfinished step even when newer Knowledge visits fill the first page", async () => {
+      // CT-02 review: Knowledge visits enter the recent list newest-first; five of them must not hide Continue.
+      const knowledge = (n: number) => ({ ...item, content_id: `knowledge.k${n}`, last_visited_at: `2026-01-0${n + 2}T00:00:00Z` });
+      api.getRecent
+         .mockResolvedValueOnce({ status: "ok", data: { items: [1, 2, 3, 4, 5].map(knowledge), total: 6, limit: 5, offset: 0 } })
+         .mockResolvedValueOnce({ status: "ok", data: { items: [item], total: 6, limit: 5, offset: 5 } });
+      render(<ContinueCard apiUrl="http://api.test" />);
+      expect(await screen.findByRole("heading", { name: "Design a feed" })).toBeInTheDocument();
+      expect(api.getRecent.mock.calls).toEqual([[{ limit: 5, offset: 0 }], [{ limit: 5, offset: 5 }]]);
+   });
+
+   it("reads no more pages once a step is in, and stops at the fourth page", async () => {
+      const knowledge = (n: number) => ({ ...item, content_id: `knowledge.k${n}` });
+      api.getRecent.mockImplementation(async ({ offset = 0 }: { offset?: number }) => ({
+         status: "ok",
+         data: { items: [1, 2, 3, 4, 5].map((n) => knowledge(offset + n)), total: 30, limit: 5, offset },
+      }));
+      const { container } = render(<ContinueCard apiUrl="http://api.test" />);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(api.getRecent).toHaveBeenCalledTimes(4);
+      expect(container).toBeEmptyDOMElement();
    });
 
    it("shows the Track's progress once the completed list is read, page by page", async () => {

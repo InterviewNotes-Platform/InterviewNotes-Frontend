@@ -10,6 +10,7 @@ import { catalogHref } from "@/lib/catalog/routes";
 import { trackIdentity } from "@/lib/catalog/trackFamily";
 import { chooseContinue, type ContinueChoice } from "@/lib/home/continue";
 import { createPrepClient } from "@/lib/prep/client";
+import type { ItemState } from "@/lib/prep/types";
 import { useDataDeletions } from "@/lib/prep/dataDeleted";
 import { completedList } from "@/components/track/completionCache";
 import { learnerOf } from "@/components/track/learnerOf";
@@ -37,15 +38,26 @@ async function read(apiUrl: string): Promise<ContinueChoice | null> {
 
 async function choose(apiUrl: string, client: ReturnType<typeof createPrepClient>, token: string): Promise<ContinueChoice | null> {
    if (!(await itemStateAvailable(apiUrl, client))) return null;
-   const recent = await client.getRecent({ limit: 5 });
-   if (recent.status !== "ok") throw new Error(`recent: ${recent.status}`);
-   if (recent.data.items.length === 0) return null;
+   // The card offers the newest visited Lesson or Problem, but the recent list is newest-first across every item
+   // type: Knowledge visits fill it too. Read page by page until a step appears, so a run of Knowledge visits newer
+   // than an unfinished step cannot hide the card — bounded at four pages, beyond which nothing is offered rather
+   // than read on.
+   const rows: ItemState[] = [];
+   let total = 1;
+   for (let pages = 0; rows.length < total && pages < 4 && !rows.some(({ content_id }) => content_id.startsWith("lesson.") || content_id.startsWith("problem.")); pages += 1) {
+      const recent = await client.getRecent({ limit: 5, offset: rows.length });
+      if (recent.status !== "ok") throw new Error(`recent: ${recent.status}`);
+      rows.push(...recent.data.items);
+      total = recent.data.total;
+      if (recent.data.items.length === 0) break;
+   }
+   if (rows.length === 0) return null;
    const [index, completed] = await Promise.all([loadSearchIndex(), completedList(client, token)]);
    const isCompleted = async (id: string) => {
       const state = await client.getItemState(id);
       return state.status === "ok" ? state.data.completed_at !== null : null;
    };
-   return chooseContinue(recent.data.items, index, isCompleted, completed instanceof Set ? completed : null);
+   return chooseContinue(rows, index, isCompleted, completed instanceof Set ? completed : null);
 }
 
 const SHELL = "mx-auto w-full max-w-5xl px-4 pt-10 md:px-6";

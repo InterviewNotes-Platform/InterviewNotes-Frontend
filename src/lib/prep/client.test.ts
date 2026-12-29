@@ -389,9 +389,13 @@ describe("item state (api-contract §15)", () => {
       expect(ok(await bob.getItemState(LESSON))).toMatchObject({ completed_at: null, version: 0 });
    });
 
-   it("rejects a Knowledge ID and an unknown property as invalid, not as a conflict", async () => {
+   // CT-02: the contract extended item-state acceptance to Knowledge items, so a Knowledge ID is valid and answers
+   // the ordinary empty row; what stays invalid is a type the catalog has no items of. The unknown-property half is
+   // unchanged behavior, pinned as before.
+   it("accepts a Knowledge ID, rejects a non-item type and an unknown property as invalid, not as a conflict", async () => {
       const { client } = setup();
-      expect(await client.getItemState("knowledge.rag")).toMatchObject({ status: "invalid", fields: [{ field: "content_id" }] });
+      expect(await client.getItemState("knowledge.rag")).toMatchObject({ status: "ok", data: { content_id: "knowledge.rag", completed_at: null } });
+      expect(await client.getItemState("track.rag")).toMatchObject({ status: "invalid", fields: [{ field: "content_id" }] });
       const body = { version: 0, completed: true, user_id: "x" };
       expect(await client.updateItemState(LESSON, body)).toMatchObject({ status: "invalid", fields: [{ field: "user_id", reason: "unknown_field" }] });
    });
