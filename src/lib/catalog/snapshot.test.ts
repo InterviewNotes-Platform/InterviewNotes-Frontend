@@ -5,17 +5,24 @@ import { passesItemSnapshotScan, passesSnapshotScan, snapshotKey, snapshotStore,
 describe("the snapshot key and environment namespace (M4)", () => {
    it("namespaces preview, local and production apart for the same path", () => {
       const keys = new Set(["https://api.beta.test", "http://localhost:8000", "https://api.test"].map((base) => snapshotKey(base, "/catalog/tracks")));
-      // production and beta are both non-loopback without a preview credential here, so they share the
-      // production namespace; the local read is namespaced apart.
+      // the local read is namespaced apart, and each distinct API origin is its own entry besides.
       expect(snapshotKey("http://localhost:8000", "/catalog/tracks")).toContain(":local:");
       expect(snapshotKey("https://api.test", "/catalog/tracks")).toContain(":production:");
-      expect(keys.size).toBe(2);
+      expect(keys.size).toBe(3);
    });
 
    it("digests the path so no raw query ever names an entry", () => {
       const key = snapshotKey("https://api.test", "/catalog/items?cursor=crafted");
       expect(key).not.toContain("crafted");
       expect(key).not.toContain("?");
+   });
+
+   it("separates two non-local APIs: a deploy built against another backend never writes keys its sibling reads", () => {
+      // Both classify "production" by namespace — only the origin inside the digest keeps the shared
+      // site-wide store honest across deploys built against different APIs.
+      expect(snapshotKey("https://api-beta.test", "/catalog/tracks")).not.toBe(snapshotKey("https://api-prod.test", "/catalog/tracks"));
+      // one origin is one key however the base string is spelled
+      expect(snapshotKey("https://api-prod.test/", "/catalog/tracks")).toBe(snapshotKey("https://api-prod.test", "/catalog/tracks"));
    });
 });
 

@@ -3,6 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 
 import { isPreview } from "./preview";
+import { netlifyBlobsSnapshotStore } from "./snapshot-netlify";
 
 /**
  * The public-content snapshot store (specs contract `content-platform/public-content-snapshot-contract-2026-12-29.md`).
@@ -13,9 +14,11 @@ import { isPreview } from "./preview";
  * cursor-shaped list, Premium material, or anything personalised: the whitelist lives in the caller
  * (`copyablePublicPath`), the write-time canary scan here is the second belt (M2).
  *
- * This module is the store interface plus the non-hosted binding (in-memory, per instance). The hosted binding —
- * Netlify Blobs, build-time or none — is the owner's open decision and lands separately; the interface is async so
- * that binding does not change a caller.
+ * This module is the store interface plus binding selection. On Netlify the binding is the owner's chosen hosted
+ * store (`snapshot-netlify.ts`): one site-scoped blob store shared by the deployment's instances, so a cold
+ * instance reads what warm ones wrote. Everywhere else — local development, tests, any other host — it is the
+ * in-memory binding, a per-instance resilience exactly as before. The interface is async so the bindings are
+ * interchangeable for every caller.
  */
 
 /** Serve-on-failure age: how old a copy may be when it is the only answer left (contract §4.2). */
@@ -50,9 +53,20 @@ export function snapshotEnvironment(apiBase: string): string {
    return "production";
 }
 
-/** The store key: environment namespace plus a digest of the exact read path, so no raw query ever names an entry. */
+/**
+ * The store key: environment namespace plus a digest of the API origin and the exact read path, so no raw
+ * query ever names an entry. The origin is inside the digest because the namespace alone does not separate
+ * two non-local APIs: a site-wide store is shared across deploys, and a deploy built against another API
+ * must never write entries its sibling reads — different backends are different content.
+ */
 export function snapshotKey(apiBase: string, path: string): string {
-   const digest = createHash("sha256").update(path).digest("hex").slice(0, 24);
+   let origin = apiBase;
+   try {
+      origin = new URL(apiBase).origin;
+   } catch {
+      // a malformed base digests as given: still nobody else's key
+   }
+   const digest = createHash("sha256").update(`${origin}\n${path}`).digest("hex").slice(0, 24);
    return `snap:v1:${snapshotEnvironment(apiBase)}:${digest}`;
 }
 
@@ -118,9 +132,24 @@ class MemorySnapshotStore implements SnapshotStore {
    }
 }
 
-const store: SnapshotStore = new MemorySnapshotStore();
+const memory: SnapshotStore = new MemorySnapshotStore();
 
-/** The active binding. The hosted choice replaces this one object; callers never change. */
+let resolved: SnapshotStore | undefined;
+
+/**
+ * The active binding, decided once per instance by trying the hosted store itself rather than by guessing an
+ * environment variable. Constructing it outside the Netlify runtime throws (there is no site context) — which is
+ * exactly the guarantee that no local run, test or validation may write to the hosted store — and the memory
+ * binding is the answer everywhere the construction fails. An instance never changes platforms mid-life, so the
+ * first answer stands for the process.
+ */
 export function snapshotStore(): SnapshotStore {
-   return store;
+   if (!resolved) {
+      try {
+         resolved = netlifyBlobsSnapshotStore();
+      } catch {
+         resolved = memory;
+      }
+   }
+   return resolved;
 }

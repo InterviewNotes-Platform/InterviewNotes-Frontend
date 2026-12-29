@@ -6,6 +6,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import { CATALOG_READ_TIMEOUT_MS, forgetLastGoodPublicCopies, getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack, listCatalogItems } from "./client";
+import { snapshotStore } from "./snapshot";
 
 const META = {
    id: "lesson.dynamic-batching",
@@ -644,6 +645,17 @@ describe("the server read budget and the last good public copy (N8)", () => {
       expect((await getCatalogItem("lesson", "dynamic-batching")).status).toBe("ok");
       fetchMock.mockRejectedValueOnce(new Error("timeout"));
       expect(await getCatalogItem("lesson", "dynamic-batching")).toEqual({ status: "unavailable", cause: "transport" });
+   });
+
+   it("never holds the catalog answer for the snapshot write: a store that never answers costs the reader nothing", async () => {
+      const writeSpy = vi.spyOn(snapshotStore(), "write").mockImplementation(() => new Promise<void>(() => {}));
+      try {
+         fetchMock.mockResolvedValueOnce(reply(200, LESSON));
+         expect(await getCatalogItem("lesson", "dynamic-batching")).toEqual({ status: "ok", data: LESSON });
+         expect(writeSpy).toHaveBeenCalled();
+      } finally {
+         writeSpy.mockRestore();
+      }
    });
 
    it("stores and serves a tokenless item read: the signed-out body is every visitor's answer (contract §2 extended set)", async () => {

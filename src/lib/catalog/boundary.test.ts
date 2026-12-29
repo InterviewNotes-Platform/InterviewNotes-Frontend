@@ -74,6 +74,7 @@ describe("catalog browser/Git boundary", () => {
          "lib/catalog/roles.ts",
          "lib/catalog/routes.ts",
          "lib/catalog/scopeGroups.ts",
+         "lib/catalog/snapshot-netlify.ts",
          "lib/catalog/snapshot.ts",
          "lib/catalog/studyChapters.ts",
          "lib/catalog/summaries.ts",

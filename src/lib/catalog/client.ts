@@ -453,7 +453,11 @@ async function request<T>(
       }
       const clean = itemRead ? passesItemSnapshotScan(body) : passesSnapshotScan(body);
       if (eligible && clean) {
-         await snapshotStore().write(key, { body, storedAt: Date.now() });
+         // The write is opportunistic persistence, never part of the answer: the answer is already decided
+         // here, and a store that is slow or retrying must not hold the catalog response back with it. The
+         // write never rejects (the binding degrades internally), so the unawaited promise is safe; a copy
+         // lost to a frozen instance is rewritten by the next successful read either way.
+         void snapshotStore().write(key, { body, storedAt: Date.now() });
       } else if (eligible) {
          // A scan rejection on a successful answer means the public shape changed — sections are withheld now
          // that were not before, or the answer is no longer verifiable as every visitor's. The copy written
