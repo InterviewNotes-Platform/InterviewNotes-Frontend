@@ -83,12 +83,18 @@ describe("the in-memory binding", () => {
       const store = snapshotStore();
       await store.clear();
       await store.write("shared", { body: "the Track list", storedAt: 0 });
-      for (let round = 0; round < 3; round++) {
-         // The shared read succeeds again, as it does in traffic — then a fresh crowd of single-visit entries.
-         await store.write("shared", { body: "the Track list", storedAt: round });
-         for (let i = 0; i < SNAPSHOT_MAX_ENTRIES; i++) await store.write(`crowd-${round}-${i}`, { body: i, storedAt: round });
-         expect(await store.read("shared")).toBeDefined();
+      // Traffic interleaves: every few single-visit item reads, a shared read succeeds again and rewrites
+      // its copy. The refresh keeps it within the last 64 writes forever, so it is never the one evicted.
+      for (let i = 0; i < SNAPSHOT_MAX_ENTRIES * 3; i++) {
+         await store.write(`crowd-${i}`, { body: i, storedAt: i });
+         if (i % 8 === 0) await store.write("shared", { body: "the Track list", storedAt: i });
       }
+      expect(await store.read("shared")).toBeDefined();
+      expect(await store.read("crowd-0")).toBeUndefined();
+      // And the control: written once and never refreshed, an entry is gone after 64 later writes.
+      await store.write("once", { body: 1, storedAt: 0 });
+      for (let i = 0; i < SNAPSHOT_MAX_ENTRIES; i++) await store.write(`later-${i}`, { body: i, storedAt: i });
+      expect(await store.read("once")).toBeUndefined();
       await store.clear();
    });
 });
