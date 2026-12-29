@@ -25,6 +25,14 @@ function useRetry(): [number, () => void] {
    return [attempt, () => setAttempt((value) => value + 1)];
 }
 
+/** Same-page fragment navigation scrolls but does not reliably move keyboard focus; the heading is stable whether
+    the recommendations are loading, empty, failed or ready. */
+function focusNextProblemsHeading() {
+   window.setTimeout(() => {
+      document.getElementById("progress-next-heading")?.focus({ preventScroll: true });
+   }, 0);
+}
+
 /** A title that links to its resource or explicit owning surface when one has a route, plain text when neither does. */
 function ResourceTitle({ resource, title, className, href: explicitHref }: { resource: PrepResourceRef | null; title: string; className: string; href?: string | null }) {
    const href = explicitHref === undefined ? (resource ? preparationResourceHref(resource) : null) : explicitHref;
@@ -448,6 +456,7 @@ function EvidenceBody({ progress }: { progress: PrepProgress }) {
                                     href="/progress#progress-next-heading"
                                     prefetch={false}
                                     aria-label={`See next Problems for ${label}`}
+                                    onClick={focusNextProblemsHeading}
                                     className="inline-flex min-h-11 items-center text-sm font-medium text-[var(--primary-text)] underline-offset-4 hover:underline"
                                  >
                                     See next Problems
@@ -497,7 +506,7 @@ function NextSection({ repository }: { repository: PreparationRepository }) {
    const state = usePreparationRead(repository, (repo) => repo.readNextProblems({ limit: 3 }), attempt);
    return (
       <section aria-labelledby="progress-next-heading">
-         <h2 id="progress-next-heading" className="m-0 scroll-mt-20 text-lg font-semibold">
+         <h2 id="progress-next-heading" tabIndex={-1} className="m-0 scroll-mt-20 text-lg font-semibold">
             Next Problems
          </h2>
          {state.kind === "loading" ? (

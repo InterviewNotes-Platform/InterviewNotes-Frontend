@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 const session = vi.hoisted(() => ({ signedIn: true }));
@@ -42,6 +42,13 @@ describe("the merged progress home (design ruling 8104874391)", () => {
       expect(screen.getByRole("link", { name: "See next Problems for architecture" }).getAttribute("href")).toBe("/progress#progress-next-heading");
       expect(screen.getByRole("link", { name: "Open mistake notebook for caching" }).getAttribute("href")).toBe("/progress/mistakes");
       expect(screen.queryByRole("link", { name: "See next Problems for problem framing" })).toBeNull();
+   });
+
+   it("moves keyboard focus to the Next Problems heading after following a weak-skill action", async () => {
+      render(<ProgressPreparation repository={fixturePreparationRepository()} />);
+      const action = await screen.findByRole("link", { name: "See next Problems for architecture" });
+      fireEvent.click(action);
+      await waitFor(() => expect(document.activeElement?.id).toBe("progress-next-heading"));
    });
 
    it("opens preparation-only planned actions at their existing owning surfaces without inventing unavailable controls", async () => {

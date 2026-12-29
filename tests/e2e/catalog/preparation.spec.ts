@@ -41,6 +41,8 @@ test.describe("signed in", () => {
       await expect(main.getByRole("link", { name: "Open mistake notebook for capacity" })).toHaveAttribute("href", "/progress/mistakes");
       // The way into the mistake notebook is here.
       await expect(main.getByRole("link", { name: "Mistake notebook", exact: true })).toHaveAttribute("href", "/progress/mistakes");
+      await main.getByRole("link", { name: "See next Problems for architecture" }).click();
+      await expect(page.locator("#progress-next-heading")).toBeFocused();
    });
 
    test("the mistake notebook renders the real active mistake with its revision due", async ({ page }) => {
