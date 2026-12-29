@@ -467,11 +467,36 @@ const PREP_PROGRESS = {
    window: { days: 90, starts_at: "2026-09-27", ends_at: "2026-12-26" },
    activity: { catalog_item_completions: 3, completed_quiz_attempts: 1, submitted_practice_attempts: 1, completed_behavioral_sessions: 0, revision_completions: 0, external_submissions: 0 },
    categories: ["system_design", "ml_system_design", "low_level_design", "coding", "behavioral"].map(prepProgressRow),
-   skill_labels: [],
-   topic_keys: [],
+   skill_labels: [
+      {
+         label: "architecture",
+         state: "weak",
+         observation_count: 3,
+         positive_count: 1,
+         negative_count: 2,
+         unclear_count: 0,
+         inputs: [{ kind: "final_evaluation", observation_count: 3, positive_count: 1, negative_count: 2, unclear_count: 0, self_reported: false, server_execution: "not_applicable" }],
+         last_observed_at: "2026-12-24T10:00:00Z",
+      },
+   ],
+   topic_keys: [
+      {
+         topic_key: "capacity",
+         state: "weak",
+         observation_count: 2,
+         positive_count: 0,
+         negative_count: 2,
+         unclear_count: 0,
+         inputs: [
+            { kind: "mistake", observation_count: 1, positive_count: 0, negative_count: 1, unclear_count: 0, self_reported: true, server_execution: "not_applicable" },
+            { kind: "revision_completion", observation_count: 1, positive_count: 0, negative_count: 1, unclear_count: 0, self_reported: true, server_execution: "not_applicable" },
+         ],
+         last_observed_at: "2026-12-25T10:00:00Z",
+      },
+   ],
    missing_inputs: [],
 };
-const PREP_PROGRESS_EMPTY = { ...PREP_PROGRESS, activity: { catalog_item_completions: 0, completed_quiz_attempts: 0, submitted_practice_attempts: 0, completed_behavioral_sessions: 0, revision_completions: 0, external_submissions: 0 }, categories: ["system_design", "ml_system_design", "low_level_design", "coding", "behavioral"].map((category) => ({ category, evidence: { ...EVIDENCE_NONE }, activity: { ...ACTIVITY_ZERO }, mock_sessions: { ...MOCK_ZERO } })), missing_inputs: ["profile_target_role", "profile_interview_date", "profile_available_minutes"] };
+const PREP_PROGRESS_EMPTY = { ...PREP_PROGRESS, activity: { catalog_item_completions: 0, completed_quiz_attempts: 0, submitted_practice_attempts: 0, completed_behavioral_sessions: 0, revision_completions: 0, external_submissions: 0 }, categories: ["system_design", "ml_system_design", "low_level_design", "coding", "behavioral"].map((category) => ({ category, evidence: { ...EVIDENCE_NONE }, activity: { ...ACTIVITY_ZERO }, mock_sessions: { ...MOCK_ZERO } })), skill_labels: [], topic_keys: [], missing_inputs: ["profile_target_role", "profile_interview_date", "profile_available_minutes"] };
 const PREP_NEXT = {
    schema_version: "in.prep-next-problems/1",
    date: "2026-12-26",
