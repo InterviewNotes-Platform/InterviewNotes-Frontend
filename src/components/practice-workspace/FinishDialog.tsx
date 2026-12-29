@@ -12,6 +12,7 @@ import type { FinishAction, FinishState } from "./useFinish";
 
 const STATUS_WORDS: Readonly<Record<StageStatus, string>> = { not_started: "not started", in_progress: "in progress", done: "done", skipped: "skipped" };
 const WORKING: Readonly<Record<FinishAction, string>> = { submit: "Saving and submitting…", reveal: "Saving and revealing…", abandon: "Saving and abandoning…" };
+const countLabel = (count: number, singular: string, plural: string) => `${count} ${count === 1 ? singular : plural}`;
 
 interface Props {
    attemptId: string;
@@ -208,7 +209,7 @@ export function FinishDialog({ attemptId, mode, pending, positions, statuses, di
                                     {STAGE_COPY[position].label}: {STATUS_WORDS[statuses.get(position) ?? "not_started"]}
                                  </li>
                               ))}
-                              <li>{graph ? `Diagram: ${graph.nodes.length} components, ${graph.edges.length} connections` : "Diagram: not loaded"}</li>
+                              <li>{graph ? `Diagram: ${countLabel(graph.nodes.length, "component", "components")}, ${countLabel(graph.edges.length, "connection", "connections")}` : "Diagram: not loaded"}</li>
                            </ul>
                         </>
                      ) : view === "reveal" ? (

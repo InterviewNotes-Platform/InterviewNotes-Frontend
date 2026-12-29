@@ -271,7 +271,7 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
                      Your work and the reference
                   </h1>
                   <div className="grid gap-6 lg:grid-cols-2">
-                     <Card title="Your submitted work">
+                     <Card title={detail.status === "ended_by_reveal" ? "Your work" : "Your submitted work"}>
                         <div className="grid gap-6">
                            <div id="review-diagram" tabIndex={-1} className="scroll-mt-20 outline-none">
                               <ReadOnlyDiagram attemptId={detail.id} />

@@ -78,6 +78,7 @@ describe("the review of an ended attempt (T15, Design B)", () => {
       // Saved text under a sub-prompt that is not listed stays visible, under a neutral label.
       expect(screen.getByText("notes under an unlisted sub-prompt")).toBeInTheDocument();
       expect(screen.getByText("Other saved notes")).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Your submitted work" })).toBeInTheDocument();
       expect(document.querySelector("[data-diagram-stub]")).toHaveAttribute("data-readonly", "true");
       expect(r.calls("patch_stage")).toHaveLength(0);
    });
@@ -149,6 +150,8 @@ describe("the review of an ended attempt (T15, Design B)", () => {
 
    it("lists the hints and clarification answers opened, and the reveal, with the target seniority", async () => {
       await rig("ended_by_reveal", ok());
+      expect(screen.getByRole("region", { name: "Your work" })).toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Your submitted work" })).toBeNull();
       fireEvent.click(await screen.findByRole("button", { name: "Summary" }));
       expect(await screen.findByText("You revealed the reference before submitting.")).toBeInTheDocument();
       expect(screen.getByText(/Target: Senior bar/)).toBeInTheDocument();
