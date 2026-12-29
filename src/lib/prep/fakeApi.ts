@@ -179,7 +179,7 @@ export function createFakePrepApi(options: { enabled?: boolean; continuity?: boo
    function itemRoute(user: string, method: string, rest: string[], body: unknown): Response {
       const rows = items.get(user) ?? items.set(user, new Map()).get(user)!;
       const contentId = rest[0] ?? "";
-      if (!/^(lesson|problem)\.[a-z0-9]+(-[a-z0-9]+)*$/.test(contentId) || contentId.length > 80) {
+      if (!/^(knowledge|lesson|problem)\.[a-z0-9]+(-[a-z0-9]+)*$/.test(contentId) || contentId.length > 80) {
          return failure(422, "validation_error", { fields: [{ field: "content_id", reason: "invalid_format" }] });
       }
       const row = rows.get(contentId);
