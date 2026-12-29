@@ -70,7 +70,7 @@ export function FlowStatic({ model, lit, width }: { model: FlowDiagramModel; lit
                      style={{ fontSize: 13.5, fontWeight: on ? 600 : 500, fill: on ? "var(--track-ink, var(--foreground))" : "var(--flow-box-text-off)", fontFamily: "inherit" }}
                   >
                      {box.labelLines.map((line, index) => (
-                        <tspan key={index} x={box.x + box.width / 2} dy={index === 0 ? 0 : 17}>
+                        <tspan key={index} x={box.x + box.width / 2} dy={index === 0 ? 0 : 17} {...(box.labelLineCaps[index] != null ? { textLength: box.labelLineCaps[index], lengthAdjust: "spacingAndGlyphs" as const } : {})}>
                            {line}
                         </tspan>
                      ))}

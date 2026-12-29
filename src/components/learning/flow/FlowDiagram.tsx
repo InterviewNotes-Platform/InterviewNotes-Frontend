@@ -711,7 +711,11 @@ export function FlowDiagram({
                         }}
                      >
                         {box.labelLines.map((line, index) => (
-                           <tspan key={index} x={box.x + box.width / 2} dy={index === 0 ? 0 : 17}>
+                           // A capped line is held to its room exactly: the label never re-wraps when the
+                           // node lights, and weight-600 glyphs advance wider than the weight-500 geometry,
+                           // so an uncapped bold line would cross the outline. The cap compresses the line
+                           // by a few percent at most; uncapped lines carry no attribute and render untouched.
+                           <tspan key={index} x={box.x + box.width / 2} dy={index === 0 ? 0 : 17} {...(box.labelLineCaps[index] != null ? { textLength: box.labelLineCaps[index], lengthAdjust: "spacingAndGlyphs" as const } : {})}>
                               {line}
                            </tspan>
                         ))}

@@ -2,7 +2,7 @@ import "server-only";
 import type { ArchitectureInteractionView, Scene, SceneEdge } from "@/components/learning/sceneTypes";
 import { placeChips, type ChipPlacement, type ChipRequest } from "./chips";
 import { computeFlowLayout, mainPathEdgeIds, type FlowEdgeRoute, type FlowLayout, type LayoutPoint } from "./layout";
-import { flowNodeKind, wrapLabel } from "./labels";
+import { estimateBoldLineWidth, flowNodeKind, lineRooms, wrapLabel } from "./labels";
 export { wrapLabel } from "./labels";
 import { routeOrthogonal } from "./router";
 
@@ -17,6 +17,13 @@ export interface FlowBoxModel {
    nodeId: string;
    label: string;
    labelLines: string[];
+   /**
+    * Per line, the width the renderer must hold the line to, or null when the line fits on its own. A lit
+    * node's label renders at weight 600 without re-wrapping, and the bolder glyphs advance wider than the
+    * weight-500 box geometry — so a line whose bold width would cross the outline carries its room here and
+    * the renderer holds the line to it. Lines that fit either way stay null and render untouched.
+    */
+   labelLineCaps: (number | null)[];
    kind: "component" | "data_store" | "actor" | "outside";
    x: number;
    y: number;
@@ -313,7 +320,11 @@ export async function buildFlowDiagramModel(view: ArchitectureInteractionView): 
    const boxes: FlowBoxModel[] = layout.boxes.map((box) => {
       const node = scene.nodes.find((candidate) => candidate.node_id === box.nodeId)!;
       const kind = flowNodeKind(node);
-      return { nodeId: box.nodeId, label: node.label, labelLines: wrapLabel(node.label).lines, kind, x: box.x, y: box.y, width: box.width, height: box.height };
+      const labelLines = wrapLabel(node.label).lines;
+      const geometry = { kind, x: box.x, y: box.y, width: box.width, height: box.height };
+      const rooms = lineRooms(geometry, labelLines.length);
+      const labelLineCaps = labelLines.map((line, index) => (estimateBoldLineWidth(line) > rooms[index] ? Math.floor(rooms[index]) : null));
+      return { nodeId: box.nodeId, label: node.label, labelLines, labelLineCaps, kind, x: box.x, y: box.y, width: box.width, height: box.height };
    });
    const neighboursOf = new Map<string, Set<string>>();
    for (const edge of scene.edges) {

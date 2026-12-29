@@ -56,3 +56,69 @@ export function boxHeightFor(kind: "component" | "data_store" | "actor" | "outsi
 export function flowNodeKind(node: { kind: string }): "component" | "data_store" | "actor" | "outside" {
    return node.kind === "data_store" ? "data_store" : node.kind === "actor" ? "actor" : node.kind === "external_service" ? "outside" : "component";
 }
+
+export const LINE_PITCH = 17;
+export const TEXT_SIZE = 13.5;
+
+/**
+ * Text width is estimated, never measured (there is no font server-side): per-character widths
+ * calibrated against system-ui at the 13.5 px box size — lowercase/digit 7.0, uppercase 8.8, space 3.7,
+ * hyphen/slash 4.5, other punctuation 4.0 — verified within 2 % on the corpus's real lines. The exact
+ * browser-side pin rides the e2e layer; this one fails only genuine overflows.
+ */
+export function estimateLineWidth(line: string): number {
+   let width = 0;
+   for (const char of line) {
+      if (char === " ") width += 3.7;
+      else if (char === "-" || char === "/") width += 4.5;
+      else if (char >= "A" && char <= "Z") width += 8.8;
+      else if (char >= "a" && char <= "z") width += 7.0;
+      else if (char >= "0" && char <= "9") width += 7.0;
+      else width += 4.0;
+   }
+   return width;
+}
+
+/**
+ * A lit node's label renders at weight 600, whose glyphs advance wider than the weight-500 calibration —
+ * about 5 % across the corpus. The label never re-wraps when the node lights, so the width a line must fit
+ * is always the bold one: the plain render simply keeps the same slack.
+ */
+export function estimateBoldLineWidth(line: string): number {
+   return estimateLineWidth(line) * 1.05;
+}
+
+/** The horizontal inset of the shape's outline at vertical distance `d` from the box centre. */
+export function horizontalInset(kind: "component" | "data_store" | "actor" | "outside", boxHeight: number, d: number): number {
+   if (kind === "actor" || kind === "outside") {
+      // A stadium: semicircular ends of radius h/2. At the centre the inset is zero; it grows towards
+      // the top and bottom edges exactly as the circle curves in.
+      const r = boxHeight / 2;
+      const clamped = Math.min(Math.abs(d), r);
+      return r - Math.sqrt(r * r - clamped * clamped);
+   }
+   // Rounded boxes and cylinder bodies have straight sides for any practical corner radius.
+   return 0;
+}
+
+/**
+ * The full width each line of a box's label may occupy, in line order: the box width less the shape's
+ * inset at that line's vertical position and the 4 px clearance on each side. The vertical placement is
+ * the renderer's: centred in the box, except the data store, whose text sits in the body region between
+ * the cap and the base curve.
+ */
+export function lineRooms(box: { kind: "component" | "data_store" | "actor" | "outside"; x: number; y: number; width: number; height: number }, lineCount: number): number[] {
+   const regionTop = box.kind === "data_store" ? box.y + 24 : box.y + 4;
+   const regionBottom = box.kind === "data_store" ? box.y + box.height - 14 : box.y + box.height - 4;
+   const regionCentre = (regionTop + regionBottom) / 2;
+   const blockHeight = (lineCount - 1) * LINE_PITCH + TEXT_SIZE;
+   const firstCentre = regionCentre - blockHeight / 2 + TEXT_SIZE / 2;
+   const rooms: number[] = [];
+   for (let index = 0; index < lineCount; index += 1) {
+      const centreY = firstCentre + index * LINE_PITCH;
+      const d = centreY - (box.y + box.height / 2);
+      const inset = horizontalInset(box.kind, box.height, d);
+      rooms.push(2 * (box.width / 2 - inset - 4));
+   }
+   return rooms;
+}

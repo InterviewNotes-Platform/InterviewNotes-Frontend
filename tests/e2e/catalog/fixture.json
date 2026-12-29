@@ -2890,7 +2890,7 @@
               },
               {
                 "node_id": "part4",
-                "label": "Scale part part4",
+                "label": "SCALE4-PART-999-XXX",
                 "lane_id": "serving",
                 "kind": "data_store",
                 "initial_state": "normal"
