@@ -210,7 +210,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
          if (write instanceof PreparationReadError && write.conflict) {
             onRefresh();
             keyRef.current = null;
-            setError("The earlier mistake may already be saved. The page has been read again; check it before trying once more.");
+            setError(write.code === "idempotency_conflict" ? "The earlier mistake may already be saved. The page has been read again; check it before trying once more." : writeError(write, "mistake"));
          } else {
             setError(writeError(write, "mistake"));
          }
@@ -314,7 +314,7 @@ function RevisionActions({ entry, repository, onCompleted }: { entry: RevisionSc
          if (write instanceof PreparationReadError && write.conflict) {
             onCompleted();
             keyRef.current = null;
-            setError("The earlier revision may already be saved. The schedule has been read again; check it before trying once more.");
+            setError(write.code === "idempotency_conflict" ? "The earlier revision may already be saved. The schedule has been read again; check it before trying once more." : writeError(write, "revision"));
          } else {
             setError("The revision could not be confirmed. Trying again repeats the same write key, so it will not become a second completion.");
          }

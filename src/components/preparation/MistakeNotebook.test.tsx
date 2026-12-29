@@ -101,7 +101,7 @@ describe("the mistake notebook", () => {
             await real(input, options);
             throw new Error("synthetic lost answer");
          }
-         if (calls === 2) throw new PreparationReadError("write failed: 409", { conflict: true });
+         if (calls === 2) throw new PreparationReadError("write failed: 409", { conflict: true, code: "idempotency_conflict" });
          return real(input, options);
       };
       render(<MistakeNotebook repository={repository} />);
@@ -160,7 +160,7 @@ describe("the mistake notebook", () => {
             await real(mistakeId, input, options);
             throw new Error("synthetic lost answer");
          }
-         if (calls === 2) throw new PreparationReadError("write failed: 409", { conflict: true });
+         if (calls === 2) throw new PreparationReadError("write failed: 409", { conflict: true, code: "idempotency_conflict" });
          return real(mistakeId, input, options);
       };
       render(<MistakeNotebook repository={repository} />);
