@@ -171,6 +171,10 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
          return;
       }
       const topicKeys = [...new Set(topics.split(",").map((topic) => topic.trim().toLowerCase()).filter(Boolean))];
+      if (topicKeys.length > 20) {
+         setError("Use at most 20 topics.");
+         return;
+      }
       if (topicKeys.some((topic) => topic.length > 60)) {
          setError("Each topic must be at most 60 characters.");
          return;

@@ -42,10 +42,10 @@ describe("the synthetic preparation fixture", () => {
 
    it("the repository hands out the fixture shapes for the active learner and the new learner's own answers for the new one", async () => {
       const repository = fixturePreparationRepository();
-      expect(await repository.readProfile()).toBe(FIXTURE_PROFILE);
-      expect(await repository.readProgress()).toBe(FIXTURE_PROGRESS);
+      expect(await repository.readProfile()).toEqual(FIXTURE_PROFILE);
+      expect(await repository.readProgress()).toEqual(FIXTURE_PROGRESS);
       const fresh = fixturePreparationRepository("new");
-      expect(await fresh.readProgress()).toBe(EMPTY_PROGRESS);
+      expect(await fresh.readProgress()).toEqual(EMPTY_PROGRESS);
       expect((await fresh.readProfile()).target_role).toBeNull();
       expect((await fresh.readPlan()).days_out[0].entries).toEqual([]);
       expect((await fresh.readNextProblems()).evidence_state).toBe("not_enough_evidence");

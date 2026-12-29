@@ -57,6 +57,60 @@ describe("the mistake notebook", () => {
       expect(screen.getAllByText(/due 2026-12-26/).length).toBeGreaterThan(0);
    });
 
+
+   it("reuses one write key when a mistake save is retried after an uncertain failure", async () => {
+      const repository = fixturePreparationRepository("new");
+      const real = repository.createMistake.bind(repository);
+      const keys: (string | undefined)[] = [];
+      let fail = true;
+      repository.createMistake = async (input, options) => {
+         keys.push(options?.idempotencyKey);
+         if (fail) {
+            fail = false;
+            throw new Error("synthetic uncertain network failure");
+         }
+         return real(input, options);
+      };
+      render(<MistakeNotebook repository={repository} />);
+      const { fireEvent } = await import("@testing-library/react");
+      await waitFor(() => expect(screen.getByRole("button", { name: "Record a mistake" })).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: "Record a mistake" }));
+      fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Synthetic note: retry key" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
+      await waitFor(() => expect(screen.getByText(/could not be saved/)).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
+      await waitFor(() => expect(screen.getAllByText("Synthetic note: retry key").length).toBeGreaterThan(0));
+      expect(keys).toHaveLength(2);
+      expect(keys[0]).toBe(keys[1]);
+      expect(keys[0]).toMatch(/^mc[A-Za-z0-9_-]{14,62}$/);
+   });
+
+   it("reuses one write key when a revision completion is retried after an uncertain failure", async () => {
+      const repository = fixturePreparationRepository();
+      const real = repository.completeRevision.bind(repository);
+      const keys: (string | undefined)[] = [];
+      let fail = true;
+      repository.completeRevision = async (mistakeId, input, options) => {
+         keys.push(options?.idempotencyKey);
+         if (fail) {
+            fail = false;
+            throw new Error("synthetic uncertain network failure");
+         }
+         return real(mistakeId, input, options);
+      };
+      render(<MistakeNotebook repository={repository} />);
+      const { fireEvent } = await import("@testing-library/react");
+      const buttonName = /Mark Synthetic fixture mistake: cache invalidation revision as remembered/;
+      await waitFor(() => expect(screen.getByRole("button", { name: buttonName })).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: buttonName }));
+      await waitFor(() => expect(screen.getByText(/repeats the same write key/)).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: buttonName }));
+      await waitFor(() => expect(screen.queryByText(/repeats the same write key/)).toBeNull());
+      expect(keys).toHaveLength(2);
+      expect(keys[0]).toBe(keys[1]);
+      expect(keys[0]).toMatch(/^rc[A-Za-z0-9_-]{14,62}$/);
+   });
+
    it("resolving an active mistake moves it into history without deleting it", async () => {
       render(<MistakeNotebook repository={fixturePreparationRepository()} />);
       const { fireEvent } = await import("@testing-library/react");
