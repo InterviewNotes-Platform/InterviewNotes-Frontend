@@ -132,8 +132,17 @@ class MemorySnapshotStore implements SnapshotStore {
    }
 }
 
-const memory: SnapshotStore = new MemorySnapshotStore();
+// The memory binding lives on globalThis for the same reason the purge generation does: the framework may load
+// this module once per server bundle, and a page render and a route handler are not one module graph. A store in
+// module memory is per-bundle, not per-instance — the purge endpoint would empty a store the renders never read,
+// which is exactly how the invalidation would silently do nothing. The hosted binding needs none of this: the
+// blobs are shared by construction.
+const memorySlot = globalThis as { __catalogSnapshotMemoryStore?: SnapshotStore };
+const memory: SnapshotStore = memorySlot.__catalogSnapshotMemoryStore ?? new MemorySnapshotStore();
+memorySlot.__catalogSnapshotMemoryStore = memory;
 
+// The resolution decision stays module memory: every bundle resolves once and reaches the same binding — the
+// shared memory store above or the shared blobs — so duplication here costs a probe, never consistency.
 let resolved: SnapshotStore | undefined;
 
 // The purge generation, per instance: every purge bumps it before the store is emptied. A write produced by a
