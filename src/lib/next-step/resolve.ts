@@ -350,7 +350,7 @@ export function resolvePractice(index: SearchIndex | null, reads: LearnerReads):
          const row = rowById(index, open.contentId);
          return {
             title: row?.title ?? "Your open attempt",
-            detail: `Stage ${open.stagesDone} of ${open.stagesTotal} · saved ${relativeSaved(open.updatedAt)}`,
+            detail: `Stage ${Math.min(open.stagesDone + 1, open.stagesTotal)} of ${open.stagesTotal} · saved ${relativeSaved(open.updatedAt)}`,
             primary: { label: "Continue", href: open.attemptHref },
             secondary: open.interviewHref ? { label: "Interview mode", href: open.interviewHref } : undefined,
          };

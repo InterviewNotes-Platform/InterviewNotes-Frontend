@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 const session = vi.hoisted(() => ({ signedIn: true }));
@@ -16,6 +16,7 @@ vi.mock("next/link", async () => {
 
 import { fixturePreparationRepository } from "@/lib/preparation/fixture";
 import { PreparationReadError } from "@/lib/preparation/real-client";
+import type { PlanAction, PlanEntryOut } from "@/lib/preparation/types";
 import { ProgressPreparation } from "./ProgressPreparation";
 
 describe("the merged progress home (design ruling 8104874391)", () => {
@@ -31,6 +32,62 @@ describe("the merged progress home (design ruling 8104874391)", () => {
    it("links to the mistake notebook at its progress address", async () => {
       render(<ProgressPreparation repository={fixturePreparationRepository()} />);
       await waitFor(() => expect(screen.getByRole("link", { name: "Mistake notebook" }).getAttribute("href")).toBe("/progress/mistakes"));
+   });
+
+   it("marks the first planned entry as the next activity and gives only weak evidence rows the existing actions", async () => {
+      render(<ProgressPreparation repository={fixturePreparationRepository()} />);
+      await waitFor(() => expect(screen.getByText("Next activity · 10 min")).toBeTruthy());
+      expect(screen.getAllByText(/Next activity ·/)).toHaveLength(1);
+      expect(screen.getByRole("link", { name: "Synthetic fixture mistake: cache invalidation" }).getAttribute("href")).toBe("/progress/mistakes");
+      expect(screen.getByRole("link", { name: "See next Problems for architecture" }).getAttribute("href")).toBe("/progress#progress-next-heading");
+      expect(screen.getByRole("link", { name: "Open mistake notebook for caching" }).getAttribute("href")).toBe("/progress/mistakes");
+      expect(screen.queryByRole("link", { name: "See next Problems for problem framing" })).toBeNull();
+   });
+
+   it("moves keyboard focus to the Next Problems heading after following a weak-skill action", async () => {
+      render(<ProgressPreparation repository={fixturePreparationRepository()} />);
+      const action = await screen.findByRole("link", { name: "See next Problems for architecture" });
+      fireEvent.click(action);
+      await waitFor(() => expect(document.activeElement?.id).toBe("progress-next-heading"));
+   });
+
+   it("does not move focus in the original tab for a modified click that opens a new tab", async () => {
+      render(<ProgressPreparation repository={fixturePreparationRepository()} />);
+      const action = await screen.findByRole("link", { name: "See next Problems for architecture" });
+      fireEvent.click(action, { ctrlKey: true });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(document.activeElement?.id).not.toBe("progress-next-heading");
+   });
+
+   it("opens preparation-only planned actions at their existing owning surfaces without inventing unavailable controls", async () => {
+      const repository = fixturePreparationRepository();
+      const entry = (action: PlanAction, title: string): PlanEntryOut => ({ action, resource: null, title, planned_minutes: 5, continues: false, reasons: [] });
+      const plan = await repository.readPlan();
+      repository.readPlan = async () => ({
+         ...plan,
+         days_out: [
+            {
+               ...plan.days_out[0],
+               entries: [
+                  entry("revise_mistake", "Revise action"),
+                  entry("practice_problem", "Practice action"),
+                  entry("complete_catalog_item", "Catalog action"),
+                  entry("external_coding", "External action"),
+                  entry("mock_session", "Mock action"),
+                  entry("review_note", "Review-note action"),
+                  entry("confidence_check", "Confidence action"),
+               ],
+            },
+         ],
+      });
+      render(<ProgressPreparation repository={repository} />);
+      await waitFor(() => expect(screen.getByRole("link", { name: "Revise action" }).getAttribute("href")).toBe("/progress/mistakes"));
+      expect(screen.getByRole("link", { name: "Practice action" }).getAttribute("href")).toBe("/practice");
+      expect(screen.getByRole("link", { name: "Catalog action" }).getAttribute("href")).toBe("/tracks");
+      expect(screen.getByRole("link", { name: "External action" }).getAttribute("href")).toBe("/practice/coding");
+      expect(screen.getByRole("link", { name: "Mock action" }).getAttribute("href")).toBe("/practice/mocks");
+      expect(screen.queryByRole("link", { name: "Review-note action" })).toBeNull();
+      expect(screen.queryByRole("link", { name: "Confidence action" })).toBeNull();
    });
 
    it("one failed read never takes the rest of the page down: the section that failed says so, the rest render (integrator review 8104847773 point 4)", async () => {
