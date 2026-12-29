@@ -161,12 +161,12 @@ export const TESTIMONIALS_SECTION = {
 };
 
 export const TESTIMONIALS = [
-   { name: "Problems", role: "45", company: "worked designs", initials: "45", quote: "Interview problems with visible requirements, design decisions, follow-ups and reference material." },
+   { name: "Problems", role: "45", company: "worked designs", initials: "45", quote: "Interview problems include visible requirements, design decisions, follow-ups and reference material." },
    { name: "Lessons", role: "79", company: "lessons", initials: "79", quote: "Lessons cover ML system design, platform engineering, GenAI and behavioral interview topics." },
    { name: "Knowledge", role: "41", company: "topics", initials: "41", quote: "Topics cover core concepts, patterns and quick references used across the library." },
    { name: "Flashcards", role: "727", company: "cards", initials: "727", quote: "Editorial flashcards are organized into 108 decks across knowledge topics and lessons." },
    { name: "Quizzes", role: "317", company: "questions", initials: "317", quote: "Lesson quizzes contain 201 final questions and 116 section checks." },
-   { name: "Interactions", role: "40", company: "interactive artifacts", initials: "40", quote: "The artifacts are 25 architecture flows and 15 concept flows, and all include text alternatives." },
+   { name: "Interactions", role: "40", company: "interactive artifacts", initials: "40", quote: "25 architecture flows and 15 concept flows include text alternatives." },
    { name: "Access", role: "Free and Premium", company: "labels", initials: "AP", quote: "Free and Premium material is labelled, and Premium sections are withheld from readers without access." },
    { name: "Practice", role: "Diagram", company: "workspace", initials: "PW", quote: "Practice includes a diagram workspace, staged hints, submission review and a reference reveal." },
 ] as const;
