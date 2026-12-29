@@ -429,6 +429,10 @@ test.describe("failing reads", () => {
    test("a failed Track read removes only the sidebar, never the Lesson, when the backend does not embed Track outlines", async ({ page, request }) => {
       const lesson = item("lesson.p3-seq-one");
       const sidebar = page.getByRole("navigation", { name: "Track contents" });
+      // The cold-instance premise, exactly as above: any earlier successful read of this outline through
+      // this server leaves a copy the injected failure would honestly serve. One authoritative 404 first.
+      await inject(request, "/catalog/tracks/p3-sequence", { status: 404 });
+      await page.goto(canonical(lesson.id));
       await inject(request, "/catalog/tracks/p3-sequence", { status: 500 });
       await page.goto(canonical(lesson.id));
       await expect(title(page)).toHaveText(lesson.title);
