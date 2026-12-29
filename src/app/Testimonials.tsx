@@ -10,8 +10,8 @@ import { TESTIMONIALS, TESTIMONIALS_SECTION } from "./home-copy";
 type Testimonial = (typeof TESTIMONIALS)[number];
 
 const ROWS = [
-   { track: "testimonial-scroll-left", items: TESTIMONIALS.slice(0, 4), label: "Testimonials, first row" },
-   { track: "testimonial-scroll-right", items: TESTIMONIALS.slice(4), label: "Testimonials, second row" },
+   { track: "testimonial-scroll-left", items: TESTIMONIALS.slice(0, 4), label: "Library facts, first row" },
+   { track: "testimonial-scroll-right", items: TESTIMONIALS.slice(4), label: "Library facts, second row" },
 ] as const;
 
 function Card({ t, copy }: { t: Testimonial; copy?: boolean }) {
@@ -30,7 +30,7 @@ function Card({ t, copy }: { t: Testimonial; copy?: boolean }) {
                <span>
                   <span className="block text-sm font-semibold">{t.name}</span>
                   <span className="block text-xs text-muted-foreground">
-                     {t.role} at {t.company}
+                     {t.role} · {t.company}
                   </span>
                </span>
             </figcaption>
@@ -39,7 +39,7 @@ function Card({ t, copy }: { t: Testimonial; copy?: boolean }) {
    );
 }
 
-/** Two rows of labelled sample testimonials that drift in opposite directions; hover, focus or the button pauses them, and reduced motion stops them. */
+/** Two rows of factual product cards that drift in opposite directions; hover, focus or the button pauses them, and reduced motion stops them. */
 export function Testimonials() {
    const [paused, setPaused] = useState(false);
 
@@ -50,7 +50,7 @@ export function Testimonials() {
             <div className="-mt-6 mb-10 flex justify-center motion-reduce:hidden">
                <Button type="button" variant="outline" onClick={() => setPaused((p) => !p)} className="h-11 gap-2 rounded-full px-5">
                   {paused ? <Play aria-hidden="true" className="size-4" /> : <Pause aria-hidden="true" className="size-4" />}
-                  {paused ? "Play testimonials" : "Pause testimonials"}
+                  {paused ? "Play library facts" : "Pause library facts"}
                </Button>
             </div>
          </PageContainer>

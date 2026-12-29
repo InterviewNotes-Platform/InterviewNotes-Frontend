@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { TRACKS_ENTRY } from "@/lib/primary-navigation";
 
 // Tracks are the primary product, Knowledge supports them (P2 spec §5.3). STATS and TESTIMONIALS are the pre-P0
-// claims (51b99f3), not backed by product data. Prices: spec §5.1. Provenance: core-experience/design-brief.md §8.
-// All are UNVERIFIED. Stats and quotes are shown only as labelled samples (P6-D-37); RG-2 is resolved by the product owner (P6-D-38).
+// claims (51b99f3) have been replaced with current library facts. Prices: spec §5.1. Provenance: core-experience/design-brief.md §8.
+// Inventory facts are product counts only; no learner, employer or outcome claims are made.
 export const HOME_METADATA: Metadata = {
    title: "InterviewNotes: ML interview preparation",
    description:
@@ -95,14 +95,15 @@ export const STAGE = {
 /** Subject areas the library covers; descriptive chips, not links. */
 export const HERO_AREAS = ["GenAI & Agentic Patterns", "ML Platform & MLOps", "LLM Platform Design", "ML System Design"] as const;
 
-/** Pre-P0 51b99f3, unverified, wording unchanged (S6-HOME-6). No user, analytics or outcome data supports these figures. */
-export const STATS_DISCLOSURE = { label: "Sample", text: "Sample statistics: illustrative figures, not verified results." };
+/** Counts from the current editorial library (content e0125e9ea8): item type counts and flashcard sidecar count.
+ * They are product inventory facts, not learner, outcome or employer claims. */
+export const STATS_DISCLOSURE = { label: "Library", text: "Counts of the current editorial library; not learner or outcome statistics." };
 
 export const STATS = [
-   { key: "modules", value: "80+", label: "Design Modules" },
-   { key: "engineers", value: "5K+", label: "Engineers" },
-   { key: "offers", value: "90%", label: "Offer Rate" },
-   { key: "tracks", value: "6", label: "Tracks" },
+   { key: "problems", value: "45", label: "Worked Design Problems" },
+   { key: "lessons", value: "79", label: "Lessons" },
+   { key: "knowledge", value: "41", label: "Knowledge Topics" },
+   { key: "flashcards", value: "727", label: "Flashcards" },
 ] as const;
 
 export const TRACKS = {
@@ -150,25 +151,24 @@ export const KNOWLEDGE = {
    action: { label: "Browse Knowledge", href: "/knowledge" },
 };
 
-/** The pre-P0 section ("Engineers Who Landed Offers", "Trusted by engineers at Google, Meta, ...") named employers and
- *  outcomes no record supports, so it now says plainly that these are samples (P6-D-37, -38). */
+/** Factual product information in the testimonial-wall layout. These are not endorsements: no person, employer,
+ * outcome, satisfaction or comparative claim appears here. Inventory counts are from content e0125e9ea8. */
 export const TESTIMONIALS_SECTION = {
-   label: "Samples",
-   heading: "Sample Testimonials",
-   lead: "Illustrative examples only. These are not real customer testimonials, and the people, employers and results shown are placeholders.",
-   cardLabel: "Sample, not a real customer",
+   label: "Library facts",
+   heading: "What the Library Contains",
+   lead: "Factual product information only: current library inventory and product behavior, not customer endorsements or outcome claims.",
+   cardLabel: "Product fact",
 };
 
-/** Pre-P0 51b99f3 quotes, wording unchanged, with no consent or identity record found. All eight are shown, as samples. */
 export const TESTIMONIALS = [
-   { name: "Priya S.", role: "SDE-3", company: "Google", initials: "PS", quote: "The system design modules gave me a structured framework I was missing. Landed my L5 offer in 6 weeks of prep." },
-   { name: "Marcus T.", role: "Senior MLE", company: "Meta", initials: "MT", quote: "ML Platform Design track is gold. Covered exactly what came up in my Meta loop — feature stores, model serving, the works." },
-   { name: "Ananya R.", role: "Staff Engineer", company: "Amazon", initials: "AR", quote: "LLM Platform Design track is exactly what I needed for my Anthropic loop. Inference serving, fine-tuning, guardrails — all in one place." },
-   { name: "Jake L.", role: "SDE-2", company: "Netflix", initials: "JL", quote: "GenAI design track is ahead of every other resource out there. RAG patterns and agent architectures — all covered." },
-   { name: "Sarah K.", role: "Senior SDE", company: "Microsoft", initials: "SK", quote: "ML System Design track nailed it — recommendation systems, search ranking, fraud detection. Exactly what came up in my interview." },
-   { name: "Ravi M.", role: "ML Engineer", company: "Apple", initials: "RM", quote: "Gen AI Foundations track gave me the theory I was missing. Went into my OpenAI interview confident on transformers and attention. Got the offer." },
-   { name: "Emily C.", role: "SDE-2", company: "Google", initials: "EC", quote: "Worth every penny. The depth of each article is closer to a textbook chapter than a blog post. Premium was a no-brainer." },
-   { name: "David W.", role: "Senior SDE", company: "Amazon", initials: "DW", quote: "I prepped with three other platforms before this. InterviewNotes is the only one that covers ML system design properly." },
+   { name: "Problems", role: "45", company: "worked designs", initials: "45", quote: "Interview problems with visible requirements, design decisions, follow-ups and reference material." },
+   { name: "Lessons", role: "79", company: "lessons", initials: "79", quote: "Lessons build the concepts and reasoning needed for ML, platform, GenAI and behavioral interviews." },
+   { name: "Knowledge", role: "41", company: "topics", initials: "41", quote: "Reusable technical topics stand on their own and support the lessons and problems that rely on them." },
+   { name: "Flashcards", role: "727", company: "cards", initials: "727", quote: "Editorial flashcards are organized into 108 decks across knowledge topics and lessons." },
+   { name: "Quizzes", role: "317", company: "questions", initials: "317", quote: "Lesson quizzes include final questions and section checks across the 79 lessons." },
+   { name: "Interactions", role: "40", company: "diagram artifacts", initials: "40", quote: "Interactive architecture and concept artifacts include static diagrams, step views, text equivalents and capability-aware detail." },
+   { name: "Access", role: "Free and Premium", company: "labels", initials: "AP", quote: "Free and Premium material is labelled, and Premium sections are withheld from readers without access." },
+   { name: "Practice", role: "Diagram", company: "workspace", initials: "PW", quote: "Practice includes a diagram workspace, staged hints, submission review and a reference reveal." },
 ] as const;
 
 /** Informational pricing (P2 spec §5.1, P6-D-37: no "Planned" label). No discount, trial, tax, refund, guarantee or billing term is defined. */
