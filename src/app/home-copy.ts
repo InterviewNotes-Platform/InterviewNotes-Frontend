@@ -166,7 +166,7 @@ export const TESTIMONIALS = [
    { name: "Knowledge", role: "41", company: "topics", initials: "41", quote: "Reusable technical topics stand on their own and support the lessons and problems that rely on them." },
    { name: "Flashcards", role: "727", company: "cards", initials: "727", quote: "Editorial flashcards are organized into 108 decks across knowledge topics and lessons." },
    { name: "Quizzes", role: "317", company: "questions", initials: "317", quote: "Lesson quizzes include final questions and section checks across the 79 lessons." },
-   { name: "Interactions", role: "40", company: "diagram artifacts", initials: "40", quote: "Interactive architecture and concept artifacts include static diagrams, step views, text equivalents and capability-aware detail." },
+   { name: "Interactions", role: "40", company: "interactive artifacts", initials: "40", quote: "Across architecture and concept artifacts, readers can use static diagrams, step views, text equivalents and capability-aware detail." },
    { name: "Access", role: "Free and Premium", company: "labels", initials: "AP", quote: "Free and Premium material is labelled, and Premium sections are withheld from readers without access." },
    { name: "Practice", role: "Diagram", company: "workspace", initials: "PW", quote: "Practice includes a diagram workspace, staged hints, submission review and a reference reveal." },
 ] as const;
