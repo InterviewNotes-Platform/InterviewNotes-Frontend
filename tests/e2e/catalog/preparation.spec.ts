@@ -44,6 +44,7 @@ test.describe("signed in", () => {
       await page.goto("/progress/mistakes");
       const main = page.getByRole("main");
       await expect(main.getByText("Harness mistake: capacity units confused").first()).toBeVisible();
+      await expect(main.getByText("Nothing resolved yet — resolved mistakes stay here as exportable history.")).toBeVisible();
    });
 
    test("the goal editor saves through the preparation profile and the cards re-read", async ({ page }) => {

@@ -620,7 +620,7 @@ function flashcardDueDate(from, days) {
    return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
 }
 
-function preparationApi(req, res, path, body) {
+function preparationApi(req, res, path, body, query) {
    itemStateLog.push(`${req.method} ${path}`);
    itemStateCallers.push(req.headers["x-e2e-caller"] ?? "untagged");
    const user = identityOf(req)?.user.id;
@@ -632,7 +632,6 @@ function preparationApi(req, res, path, body) {
    // The flashcard surface (the expanded-preparation flashcards contract): harness cards over imaginary
    // sections, never pilot content; the fixed ladder 1, 3, 7, 14, 30 computed exactly as the contract rules.
    if (route === "/flashcards/due" && req.method === "GET") {
-      const query = new URLSearchParams((path.split("?")[1] ?? ""));
       const limit = Math.min(Number(query.get("limit") ?? 25) || 25, 100);
       const offset = Number(query.get("offset") ?? 0) || 0;
       const all = empty ? [] : HARNESS_FLASHCARD_TEXTS.slice(0, 2).map((text) => {
@@ -673,8 +672,6 @@ function preparationApi(req, res, path, body) {
       res.end();
       return undefined;
    }
-
-   const query = new URLSearchParams(path.split("?")[1] ?? "");
 
    if (route === "/profile" && req.method === "PATCH") {
       if (typeof body?.version !== "number" || body.version !== prepProfileState.version) return respond(res, 409, { code: "version_conflict", current_version: prepProfileState.version });
@@ -782,9 +779,9 @@ function preparationApi(req, res, path, body) {
 }
 
 /** Test double of api-contract §15.3, §15.4 and §15.9: version 0 for no row, 409 on a mismatch, a visit that never bumps the version. */
-function itemStateApi(req, res, path, body) {
+function itemStateApi(req, res, path, body, query) {
    const [head, contentId, tail] = path.slice("/me/prep/".length).split("/");
-   if (head === "preparation") return preparationApi(req, res, path, body);
+   if (head === "preparation") return preparationApi(req, res, path, body, query);
    itemStateLog.push(`${req.method} ${path}`);
    itemStateCallers.push(req.headers["x-e2e-caller"] ?? "untagged");
    // A browser call that skipped the tag (a page route that used `continue()`, say) would be missing from its test's log, so it is refused and the page fails loudly.
@@ -922,7 +919,7 @@ const api = createServer((req, res) => {
    if (path.startsWith("/me/prep/")) {
       let raw = "";
       req.on("data", (chunk) => (raw += chunk));
-      return void req.on("end", () => itemStateApi(req, res, path, raw ? JSON.parse(raw) : {}));
+      return void req.on("end", () => itemStateApi(req, res, path, raw ? JSON.parse(raw) : {}, query));
    }
    if (path === "/__billing" && req.method === "PUT") {
       const key = billingControlKey(query);
