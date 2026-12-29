@@ -25,8 +25,8 @@ function useRetry(): [number, () => void] {
    return [attempt, () => setAttempt((value) => value + 1)];
 }
 
-/** A title that links to its resource when the resource has a route, plain text when it does not. */
-function ResourceTitle({ resource, title, className, href: explicitHref }: { resource: import("@/lib/preparation/types").PrepResourceRef | null; title: string; className: string; href?: string | null }) {
+/** A title that links to its resource or explicit owning surface when one has a route, plain text when neither does. */
+function ResourceTitle({ resource, title, className, href: explicitHref }: { resource: PrepResourceRef | null; title: string; className: string; href?: string | null }) {
    const href = explicitHref === undefined ? (resource ? preparationResourceHref(resource) : null) : explicitHref;
    if (!href) return <p className={className}>{title}</p>;
    return (
