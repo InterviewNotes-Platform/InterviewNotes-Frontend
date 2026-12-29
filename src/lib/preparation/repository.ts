@@ -7,16 +7,25 @@
  */
 
 import type { FlashcardDeck, FlashcardDueRead, FlashcardOutcome } from "./flashcards";
-import type { ExternalProblemList, GoalProgress, MistakeList, MockSessionList, NextProblems, PreparationPlan, PreparationProfile, PrepProgress, RecentResourceList, RevisionScheduleList } from "./types";
+import type { ExternalProblemList, GoalProgress, MistakeCreateInput, MistakeList, MistakeStatusPatch, MockSessionList, NextProblems, PreparationGoalPatch, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResourceList, RevisionCompletion, RevisionCompletionInput, RevisionScheduleList } from "./types";
+
+export type PreparationWriteOptions = {
+   /** Supply the same key for every retry of one user action; a fresh one is generated when omitted. */
+   idempotencyKey?: string;
+};
 
 export type PreparationRepository = {
    readProfile(): Promise<PreparationProfile>;
+   updateProfile(patch: PreparationGoalPatch): Promise<PreparationProfile>;
    readGoalProgress(date?: string): Promise<GoalProgress>;
    readProgress(date?: string): Promise<PrepProgress>;
    readNextProblems(options?: { limit?: number; category?: "system_design" | "ml_system_design" | "low_level_design"; date?: string }): Promise<NextProblems>;
    readPlan(options?: { startDate?: string; days?: number }): Promise<PreparationPlan>;
    readRecentResources(): Promise<RecentResourceList>;
    listMistakes(options?: { status?: "active" | "resolved"; limit?: number; offset?: number }): Promise<MistakeList>;
+   createMistake(input: MistakeCreateInput, options?: PreparationWriteOptions): Promise<PrepMistake>;
+   patchMistake(mistakeId: string, patch: MistakeStatusPatch): Promise<PrepMistake>;
+   completeRevision(mistakeId: string, input: RevisionCompletionInput, options?: PreparationWriteOptions): Promise<RevisionCompletion>;
    readRevisionSchedule(): Promise<RevisionScheduleList>;
    listExternalProblems(options?: { limit?: number; offset?: number }): Promise<ExternalProblemList>;
    listMockSessions(options?: { limit?: number; offset?: number }): Promise<MockSessionList>;
