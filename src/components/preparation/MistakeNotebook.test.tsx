@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 const session = vi.hoisted(() => ({ signedIn: true }));
 vi.mock("@/lib/supabase/client", () => ({
@@ -196,6 +196,55 @@ describe("the mistake notebook", () => {
       fireEvent.change(screen.getAllByLabelText(/Confidence \(1–5, optional\)/)[0], { target: { value: "5" } });
       fireEvent.click(screen.getByRole("button", { name: /Mark Synthetic fixture mistake: cache invalidation revision as remembered/ }));
       await waitFor(() => expect(screen.getByText(/due 2027-01-01/)).toBeTruthy());
+   });
+
+   it("keeps a completed revision disabled until the refreshed schedule replaces it", async () => {
+      const repository = fixturePreparationRepository();
+      const realComplete = repository.completeRevision.bind(repository);
+      const realSchedule = repository.readRevisionSchedule.bind(repository);
+      let completions = 0;
+      let scheduleReads = 0;
+      let releaseRefresh: (() => void) | null = null;
+      repository.completeRevision = async (mistakeId, input, options) => {
+         completions += 1;
+         return realComplete(mistakeId, input, options);
+      };
+      repository.readRevisionSchedule = async () => {
+         scheduleReads += 1;
+         if (scheduleReads === 2) {
+            await new Promise<void>((resolve) => {
+               releaseRefresh = resolve;
+            });
+         }
+         return realSchedule();
+      };
+      render(<MistakeNotebook repository={repository} />);
+      const { fireEvent } = await import("@testing-library/react");
+      const difficultName = /Mark Synthetic fixture mistake: cache invalidation revision as still difficult/;
+      await waitFor(() => expect(screen.getByRole("button", { name: difficultName })).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: difficultName }));
+      await waitFor(() => expect(screen.getByRole("button", { name: difficultName })).toBeDisabled());
+      await waitFor(() => expect(releaseRefresh).not.toBeNull());
+      fireEvent.click(screen.getByRole("button", { name: difficultName }));
+      expect(completions).toBe(1);
+      releaseRefresh!();
+      await waitFor(() => expect(screen.getByText(/due 2026-12-26/)).toBeTruthy());
+      expect(completions).toBe(1);
+   });
+
+   it("resets confidence when a completed revision returns with its next due date", async () => {
+      render(<MistakeNotebook repository={fixturePreparationRepository()} />);
+      const { fireEvent } = await import("@testing-library/react");
+      const rememberedName = /Mark Synthetic fixture mistake: cache invalidation revision as remembered/;
+      const firstButton = await screen.findByRole("button", { name: rememberedName });
+      const firstRow = firstButton.closest("li") as HTMLElement;
+      fireEvent.change(within(firstRow).getByLabelText(/Confidence \(1–5, optional\)/), { target: { value: "5" } });
+      fireEvent.click(firstButton);
+      await waitFor(() => expect(screen.getByText(/due 2027-01-01/)).toBeTruthy());
+      const nextButton = screen.getByRole("button", { name: rememberedName });
+      const nextRow = nextButton.closest("li") as HTMLElement;
+      expect(nextButton).toBeEnabled();
+      expect((within(nextRow).getByLabelText(/Confidence \(1–5, optional\)/) as HTMLSelectElement).value).toBe("");
    });
 
    it("a failed read fails its own section only, and that section's retry re-reads it (integrator review 8104847773 point 4)", async () => {

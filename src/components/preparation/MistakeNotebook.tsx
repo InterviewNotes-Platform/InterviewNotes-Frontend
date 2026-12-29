@@ -295,6 +295,7 @@ function ScheduleSection({ repository, timezone, refresh, onCompleted }: { repos
 function RevisionActions({ entry, repository, onCompleted }: { entry: RevisionScheduleEntry; repository: PreparationRepository; onCompleted: () => void }) {
    const [confidence, setConfidence] = useState("");
    const [busy, setBusy] = useState<RevisionOutcome | null>(null);
+   const [completed, setCompleted] = useState(false);
    const [error, setError] = useState<string | null>(null);
    const keyRef = useRef<string | null>(null);
 
@@ -309,6 +310,7 @@ function RevisionActions({ entry, repository, onCompleted }: { entry: RevisionSc
             { idempotencyKey: keyRef.current }
          );
          keyRef.current = null;
+         setCompleted(true);
          onCompleted();
       } catch (write) {
          if (write instanceof PreparationReadError && write.conflict) {
@@ -329,8 +331,9 @@ function RevisionActions({ entry, repository, onCompleted }: { entry: RevisionSc
             Confidence (1–5, optional)
             <select
                value={confidence}
+               disabled={busy !== null || completed}
                onChange={(event) => setConfidence(event.target.value)}
-               className="h-11 rounded-md border border-input bg-transparent px-2 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+               className="h-11 rounded-md border border-input bg-transparent px-2 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] disabled:opacity-60"
             >
                <option value="">Not recorded</option>
                <option value="1">1</option>
@@ -342,7 +345,7 @@ function RevisionActions({ entry, repository, onCompleted }: { entry: RevisionSc
          </label>
          <button
             type="button"
-            disabled={busy !== null}
+            disabled={busy !== null || completed}
             aria-label={`Mark ${entry.title} revision as remembered`}
             onClick={() => void complete("successful")}
             className="inline-flex min-h-11 items-center rounded-full border border-border px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent/60 disabled:opacity-60"
@@ -351,7 +354,7 @@ function RevisionActions({ entry, repository, onCompleted }: { entry: RevisionSc
          </button>
          <button
             type="button"
-            disabled={busy !== null}
+            disabled={busy !== null || completed}
             aria-label={`Mark ${entry.title} revision as still difficult`}
             onClick={() => void complete("unsuccessful")}
             className="inline-flex min-h-11 items-center rounded-full border border-border px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent/60 disabled:opacity-60"
@@ -385,7 +388,7 @@ function ScheduleList({ schedule, timezone, repository, onCompleted }: { schedul
                         {dateInTimezone(entry.due_at, timezone) < today ? "Overdue · " : ""}due {dateInTimezone(entry.due_at, timezone)}
                      </span>
                   </div>
-                  <RevisionActions entry={entry} repository={repository} onCompleted={onCompleted} />
+                  <RevisionActions key={`${entry.mistake_id}:${entry.version}:${entry.due_at}`} entry={entry} repository={repository} onCompleted={onCompleted} />
                </li>
             ))}
          </ul>
