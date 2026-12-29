@@ -559,6 +559,12 @@ test.describe("a slow Track list on the homepage", () => {
    });
 
    test("a failed Track list says so, offers Try again and Knowledge, and recovers on Try again; the cards are never made up", async ({ page, request }) => {
+      // The premise is the cold instance: this server holds no snapshot of the list. The earlier slow-read
+      // tests end with the list successfully read, so a copy is held now — and serving it on a failure is the
+      // feature working, not the failure state. An authoritative 404 deletes the copy by contract, so one
+      // faulted read first puts this server back in the cold state the test is about.
+      await request.put(`${FAULT_API_ORIGIN}/__fault`, { params: { path: "/catalog/tracks", status: 404 } });
+      await page.goto("/");
       await request.put(`${FAULT_API_ORIGIN}/__fault`, { params: { path: "/catalog/tracks", status: 500 } });
       const response = await page.goto("/");
       expect(response?.status()).toBe(200);

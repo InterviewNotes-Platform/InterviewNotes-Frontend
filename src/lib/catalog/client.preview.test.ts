@@ -182,3 +182,22 @@ describe("publicReadsAreCached", () => {
       expect(publicReadsAreCached()).toBe(false);
    });
 });
+
+describe("the server-side snapshot in a preview deployment (contract: preview entries stay server-side)", () => {
+   beforeEach(() => {
+      vi.stubEnv("CATALOG_PREVIEW_TOKEN", TOKEN);
+   });
+
+   it("a public read still falls back to the snapshot: the preview credential never disqualifies it", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, TRACK));
+      expect((await getCatalogTrack("t")).status).toBe("ok");
+      fetchMock.mockRejectedValueOnce(new Error("the backend is asleep"));
+      expect(await getCatalogTrack("t")).toEqual({ status: "ok", data: TRACK });
+   });
+
+   it("the framework cache stays no-store exactly as before — only the server-side store takes part", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, TRACK));
+      await getCatalogTrack("t");
+      expect(fetchMock.mock.calls[0][1].cache).toBe("no-store");
+   });
+});

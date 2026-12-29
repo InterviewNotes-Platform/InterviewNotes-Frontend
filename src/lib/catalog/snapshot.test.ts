@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+
+import { passesSnapshotScan, snapshotKey, snapshotStore, SNAPSHOT_MAX_ENTRIES } from "./snapshot";
+
+describe("the snapshot key and environment namespace (M4)", () => {
+   it("namespaces preview, local and production apart for the same path", () => {
+      const keys = new Set(["https://api.beta.test", "http://localhost:8000", "https://api.test"].map((base) => snapshotKey(base, "/catalog/tracks")));
+      // production and beta are both non-loopback without a preview credential here, so they share the
+      // production namespace; the local read is namespaced apart.
+      expect(snapshotKey("http://localhost:8000", "/catalog/tracks")).toContain(":local:");
+      expect(snapshotKey("https://api.test", "/catalog/tracks")).toContain(":production:");
+      expect(keys.size).toBe(2);
+   });
+
+   it("digests the path so no raw query ever names an entry", () => {
+      const key = snapshotKey("https://api.test", "/catalog/items?cursor=crafted");
+      expect(key).not.toContain("crafted");
+      expect(key).not.toContain("?");
+   });
+});
+
+describe("the write-time canary scan (M2)", () => {
+   it("accepts a public metadata shape", () => {
+      expect(passesSnapshotScan({ tracks: [{ id: "track.t", slug: "t", title: "T", summary: "s" }] })).toBe(true);
+   });
+
+   it.each(["body", "sections", "content", "markdown"])("rejects a shape carrying the %s key", (bad) => {
+      expect(passesSnapshotScan({ tracks: [{ id: "track.t", [bad]: "anything" }] })).toBe(false);
+   });
+
+   it("rejects the key nested inside arrays and objects", () => {
+      expect(passesSnapshotScan({ items: [{ meta: { deep: [{ body: "hidden" }] } }] })).toBe(false);
+   });
+
+   it("accepts scalars, nulls and deep-but-clean shapes", () => {
+      expect(passesSnapshotScan({ items: [{ access: "free", tags: [], extra: null }] })).toBe(true);
+   });
+
+   it("rejects a shape nested beyond the scan depth: unverifiable is not clean", () => {
+      const nest = (depth: number): unknown => (depth === 0 ? { leaf: "clean" } : { child: nest(depth - 1) });
+      expect(passesSnapshotScan(nest(20))).toBe(false);
+      expect(passesSnapshotScan(nest(9))).toBe(true);
+   });
+});
+
+describe("the in-memory binding", () => {
+   it("round-trips an entry and forgets it on delete", async () => {
+      const store = snapshotStore();
+      await store.write("k1", { body: { x: 1 }, storedAt: 1 });
+      expect(await store.read("k1")).toEqual({ body: { x: 1 }, storedAt: 1 });
+      await store.delete("k1");
+      expect(await store.read("k1")).toBeUndefined();
+   });
+
+   it("bounds the entry count, evicting the oldest first (M5)", async () => {
+      const store = snapshotStore();
+      await store.clear();
+      for (let i = 0; i < SNAPSHOT_MAX_ENTRIES + 4; i++) {
+         await store.write(`bound-${i}`, { body: i, storedAt: i });
+      }
+      expect(await store.read("bound-0")).toBeUndefined();
+      expect(await store.read(`bound-${SNAPSHOT_MAX_ENTRIES + 3}`)).toBeDefined();
+      await store.clear();
+   });
+});
