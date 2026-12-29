@@ -404,6 +404,14 @@ async function request<T>(
          await snapshotStore().delete(key);
          return { status: "retired" };
       }
+      if (response.status === 403) {
+         // A refusal is authoritative in the same way: the API platform denies this server the catalog
+         // itself — on a preview the boundary answers exactly this when the credential is missing, wrong or
+         // no longer valid — so no stored copy may stand in for the denial, and the copy is retired with it.
+         await snapshotStore().delete(key);
+         console.error(`catalog: ${path} returned 403`);
+         return unavailable("upstream");
+      }
       if (!response.ok) {
          // A waking backend often answers through its platform's error pages before it can serve; the last good
          // public copy is a better answer than none. The access statuses above are authoritative and never papered over.

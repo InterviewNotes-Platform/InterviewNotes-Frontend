@@ -659,6 +659,22 @@ describe("the server read budget and the last good public copy (N8)", () => {
       expect(await getCatalogTrack("llm-platform")).toEqual({ status: "unavailable", cause: "transport" });
    });
 
+   it("never serves the stored copy over a 403: a refusal of the server itself is authoritative, not a failure", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, TRACK));
+      expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
+      fetchMock.mockResolvedValueOnce(reply(403));
+      expect(await getCatalogTrack("llm-platform")).toEqual({ status: "unavailable", cause: "upstream" });
+   });
+
+   it("a 403 retires the stored copy with the refusal, so a rotated credential never leaves the old answers standing", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, TRACK));
+      expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
+      fetchMock.mockResolvedValueOnce(reply(403));
+      await getCatalogTrack("llm-platform");
+      fetchMock.mockRejectedValueOnce(new Error("timeout"));
+      expect(await getCatalogTrack("llm-platform")).toEqual({ status: "unavailable", cause: "transport" });
+   });
+
    it("serves a copy aged past an hour: the serve-on-failure age, not warm freshness, bounds a sleeping-backend answer (contract §4.2)", async () => {
       fetchMock.mockResolvedValueOnce(reply(200, TRACK));
       expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
