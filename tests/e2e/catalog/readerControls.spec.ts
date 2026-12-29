@@ -100,13 +100,17 @@ test.describe("signed in, M2 on", () => {
       await complete(page).click();
    });
 
-   test("a Knowledge page has no controls and makes no item-state request", async ({ page, request, caller }) => {
+   // CT-02: a Knowledge page still has no controls, but the open itself is recorded — exactly one visit post per
+   // open, the contract's last-visit behavior identical across the three item types. Before the fix the page posted
+   // nothing, which is the defect "Recently viewed stays empty" was filed on.
+   test("a Knowledge page has no controls and records exactly its own visit", async ({ page, request, caller }) => {
       const before = (await log(request, caller)).length;
       await page.goto(canonical(KNOWLEDGE));
       await expect(page.locator("h1").first()).toBeVisible();
+      await expect.poll(async () => itemStateCalls((await log(request, caller)).slice(before)).length).toBe(1);
       await page.waitForTimeout(500);
       await expect(controls(page)).toHaveCount(0);
-      expect(itemStateCalls((await log(request, caller)).slice(before))).toEqual([]);
+      expect(itemStateCalls((await log(request, caller)).slice(before))).toEqual([`POST /me/prep/item-state/${KNOWLEDGE}/visit`]);
    });
 });
 
@@ -124,7 +128,7 @@ const own = (page: Page) => {
 test.describe("signed out", () => {
    test.use({ identity: "signed-out" });
 
-   for (const id of [LESSON, PROBLEM]) {
+   for (const id of [LESSON, PROBLEM, KNOWLEDGE]) {
       test(`${id}: no control, no learner state in the page, no request to the item-state API`, async ({ page }) => {
          const sent = own(page);
          await page.goto(canonical(id));
@@ -143,7 +147,7 @@ test.describe("signed in, M2 off", () => {
    test.beforeEach(({ request }) => request.put(`${ITEM_API_ORIGIN}/__item-state?user=${OFF}&continuity=off`));
    test.afterEach(({ request }) => request.delete(`${ITEM_API_ORIGIN}/__item-state?user=${OFF}`));
 
-   for (const id of [LESSON, PROBLEM]) {
+   for (const id of [LESSON, PROBLEM, KNOWLEDGE]) {
       test(`${id}: no control, and the only request is the capability read`, async ({ page, request, caller }) => {
          const before = (await log(request, caller)).length;
          await page.goto(canonical(id));
