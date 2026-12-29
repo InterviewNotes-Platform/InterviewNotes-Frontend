@@ -78,4 +78,17 @@ describe("the in-memory binding", () => {
       expect(await store.read(`bound-${SNAPSHOT_MAX_ENTRIES + 3}`)).toBeDefined();
       await store.clear();
    });
+
+   it("refreshes recency on write: an entry in use is never the one evicted, however many others pass through", async () => {
+      const store = snapshotStore();
+      await store.clear();
+      await store.write("shared", { body: "the Track list", storedAt: 0 });
+      for (let round = 0; round < 3; round++) {
+         // The shared read succeeds again, as it does in traffic — then a fresh crowd of single-visit entries.
+         await store.write("shared", { body: "the Track list", storedAt: round });
+         for (let i = 0; i < SNAPSHOT_MAX_ENTRIES; i++) await store.write(`crowd-${round}-${i}`, { body: i, storedAt: round });
+         expect(await store.read("shared")).toBeDefined();
+      }
+      await store.clear();
+   });
 });

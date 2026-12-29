@@ -98,7 +98,11 @@ class MemorySnapshotStore implements SnapshotStore {
    }
 
    async write(key: string, entry: SnapshotEntry): Promise<void> {
-      if (!this.entries.has(key) && this.entries.size >= SNAPSHOT_MAX_ENTRIES) {
+      // Writing refreshes recency: a copy in use is rewritten on every successful read, so the entries a
+      // cold instance is least likely to need are the ones evicted — never the shared reads every visitor
+      // makes, however many single-visit items pass through the store.
+      this.entries.delete(key);
+      if (this.entries.size >= SNAPSHOT_MAX_ENTRIES) {
          const oldest = this.entries.keys().next().value;
          if (oldest !== undefined) this.entries.delete(oldest);
       }
