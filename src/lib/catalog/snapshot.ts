@@ -3,6 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 
 import { isPreview } from "./preview";
+import { netlifyBlobsSnapshotStore } from "./snapshot-netlify";
 
 /**
  * The public-content snapshot store (specs contract `content-platform/public-content-snapshot-contract-2026-12-29.md`).
@@ -13,9 +14,11 @@ import { isPreview } from "./preview";
  * cursor-shaped list, Premium material, or anything personalised: the whitelist lives in the caller
  * (`copyablePublicPath`), the write-time canary scan here is the second belt (M2).
  *
- * This module is the store interface plus the non-hosted binding (in-memory, per instance). The hosted binding —
- * Netlify Blobs, build-time or none — is the owner's open decision and lands separately; the interface is async so
- * that binding does not change a caller.
+ * This module is the store interface plus binding selection. On Netlify the binding is the owner's chosen hosted
+ * store (`snapshot-netlify.ts`): one site-scoped blob store shared by the deployment's instances, so a cold
+ * instance reads what warm ones wrote. Everywhere else — local development, tests, any other host — it is the
+ * in-memory binding, a per-instance resilience exactly as before. The interface is async so the bindings are
+ * interchangeable for every caller.
  */
 
 /** Serve-on-failure age: how old a copy may be when it is the only answer left (contract §4.2). */
@@ -118,9 +121,14 @@ class MemorySnapshotStore implements SnapshotStore {
    }
 }
 
-const store: SnapshotStore = new MemorySnapshotStore();
+const memory: SnapshotStore = new MemorySnapshotStore();
 
-/** The active binding. The hosted choice replaces this one object; callers never change. */
+/**
+ * The active binding. The hosted store is constructed only inside the Netlify runtime — off-platform there is no
+ * site context, and no local run, test or validation may write to the hosted store — so the memory binding is the
+ * answer everywhere else. `NETLIFY` is set by the platform in build and function execution, never by this repo.
+ */
 export function snapshotStore(): SnapshotStore {
-   return store;
+   if (process.env.NETLIFY) return netlifyBlobsSnapshotStore();
+   return memory;
 }
