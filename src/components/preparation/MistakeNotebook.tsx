@@ -207,8 +207,13 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
          setOpen(false);
          onRefresh();
       } catch (write) {
-         if (write instanceof PreparationReadError && write.conflict) onRefresh();
-         setError(writeError(write, "mistake"));
+         if (write instanceof PreparationReadError && write.conflict) {
+            onRefresh();
+            keyRef.current = null;
+            setError("The earlier mistake may already be saved. The page has been read again; check it before trying once more.");
+         } else {
+            setError(writeError(write, "mistake"));
+         }
       } finally {
          setBusy(false);
       }
@@ -281,7 +286,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
 
 function ScheduleSection({ repository, timezone, refresh, onCompleted }: { repository: PreparationRepository; timezone: string | null; refresh: number; onCompleted: () => void }) {
    const [attempt, retry] = useRetry();
-   const state = usePreparationRead(repository, (repo) => repo.readRevisionSchedule(), attempt + refresh);
+   const state = usePreparationRead(repository, (repo) => repo.readRevisionSchedule(), attempt + refresh, true);
    if (state.kind === "failed") return <SectionFailed label="Your revision schedule" onRetry={retry} />;
    if (state.kind !== "ready" || state.value.items.length === 0) return null;
    return <ScheduleList schedule={state.value} timezone={timezone} repository={repository} onCompleted={onCompleted} />;
@@ -306,8 +311,13 @@ function RevisionActions({ entry, repository, onCompleted }: { entry: RevisionSc
          keyRef.current = null;
          onCompleted();
       } catch (write) {
-         if (write instanceof PreparationReadError && write.conflict) onCompleted();
-         setError("The revision could not be confirmed. Trying again repeats the same write key, so it will not become a second completion.");
+         if (write instanceof PreparationReadError && write.conflict) {
+            onCompleted();
+            keyRef.current = null;
+            setError("The earlier revision may already be saved. The schedule has been read again; check it before trying once more.");
+         } else {
+            setError("The revision could not be confirmed. Trying again repeats the same write key, so it will not become a second completion.");
+         }
       } finally {
          setBusy(null);
       }
@@ -368,7 +378,7 @@ function ScheduleList({ schedule, timezone, repository, onCompleted }: { schedul
          </h2>
          <ul className="mt-3 list-none space-y-4 p-0">
             {schedule.items.map((entry) => (
-               <li key={`${entry.mistake_id}-${entry.due_at}`} className="text-sm">
+               <li key={entry.mistake_id} className="text-sm">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4">
                      <span className="text-foreground">{entry.title}</span>
                      <span className="text-supporting text-muted-foreground">
