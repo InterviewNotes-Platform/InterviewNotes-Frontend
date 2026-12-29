@@ -407,7 +407,7 @@ const itemStateCallers = [];
 const continuityOff = new Set();
 const itemRows = new Map();
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, x-e2e-caller, idempotency-key", "access-control-allow-methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS" };
-const CONTENT_ID = /^(lesson|problem)\.[a-z0-9]+(-[a-z0-9]+)*$/;
+const CONTENT_ID = /^(knowledge|lesson|problem)\.[a-z0-9]+(-[a-z0-9]+)*$/;
 const respond = (res, status, body) => send(res, status, body, { ...CORS, "cache-control": PRIVATE });
 
 /**

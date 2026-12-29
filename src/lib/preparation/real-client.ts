@@ -40,10 +40,13 @@ export class PreparationReadError extends Error {
    readonly unauthenticated: boolean;
    /** True only for a 409: the version the write carried is stale, so a re-read and one retry can save it. */
    readonly conflict: boolean;
-   constructor(message: string, options?: { unauthenticated?: boolean; conflict?: boolean }) {
+   /** The contract error code when the server answered with one; absent for network and malformed failures. */
+   readonly code: string | null;
+   constructor(message: string, options?: { unauthenticated?: boolean; conflict?: boolean; code?: string | null }) {
       super(message);
       this.unauthenticated = options?.unauthenticated === true;
       this.conflict = options?.conflict === true;
+      this.code = options?.code ?? null;
    }
 }
 
@@ -93,7 +96,16 @@ export function createPreparationClient(config: PreparationClientConfig): Prepar
          };
          if (idempotencyKey) headers["idempotency-key"] = idempotencyKey;
          const response = await fetcher(url, { method, headers, body: JSON.stringify(body), signal: controller.signal });
-         if (!response.ok) throw new PreparationReadError(`write failed: ${response.status}`, { unauthenticated: response.status === 401, conflict: response.status === 409 });
+         if (!response.ok) {
+            let code: string | null = null;
+            try {
+               const failure: unknown = await response.json();
+               if (failure && typeof failure === "object" && "code" in failure && typeof failure.code === "string") code = failure.code;
+            } catch {
+               // A non-JSON failure remains only its status.
+            }
+            throw new PreparationReadError(`write failed: ${response.status}`, { unauthenticated: response.status === 401, conflict: response.status === 409, code });
+         }
          const parsed: unknown = await response.json();
          if (!validate(parsed)) throw new PreparationReadError("malformed answer");
          return parsed;

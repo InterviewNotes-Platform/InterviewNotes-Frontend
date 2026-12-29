@@ -198,6 +198,12 @@ describe("the real preparation client", () => {
       expect(JSON.parse(seen[1].body)).toEqual({ outcome: "successful", confidence: 5 });
    });
 
+   it("carries the contract error code on a failed write", async () => {
+      const fetchStub = async () => new Response(JSON.stringify({ code: "idempotency_conflict" }), { status: 409, headers: { "content-type": "application/json" } });
+      const repository = createPreparationClient({ baseUrl: "https://api.example.com", getAccessToken: async () => "token", fetch: fetchStub as typeof fetch });
+      await expect(repository.createMistake({ title: "Synthetic mistake", detail: "", topic_keys: [], source_kind: "manual", status: "active" })).rejects.toMatchObject({ conflict: true, code: "idempotency_conflict" });
+   });
+
    it("a 204 counts as saved: the review write has no body and the key matches the contract pattern", async () => {
       const seen: { key: string | null; body: string }[] = [];
       const fetchStub = async (_input: RequestInfo | URL, init?: RequestInit) => {

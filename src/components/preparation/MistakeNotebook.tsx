@@ -207,8 +207,13 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
          setOpen(false);
          onRefresh();
       } catch (write) {
-         if (write instanceof PreparationReadError && write.conflict) onRefresh();
-         setError(writeError(write, "mistake"));
+         if (write instanceof PreparationReadError && write.conflict) {
+            onRefresh();
+            keyRef.current = null;
+            setError(write.code === "idempotency_conflict" ? "The earlier mistake may already be saved. The page has been read again; check it before trying once more." : writeError(write, "mistake"));
+         } else {
+            setError(writeError(write, "mistake"));
+         }
       } finally {
          setBusy(false);
       }
@@ -281,7 +286,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
 
 function ScheduleSection({ repository, timezone, refresh, onCompleted }: { repository: PreparationRepository; timezone: string | null; refresh: number; onCompleted: () => void }) {
    const [attempt, retry] = useRetry();
-   const state = usePreparationRead(repository, (repo) => repo.readRevisionSchedule(), attempt + refresh);
+   const state = usePreparationRead(repository, (repo) => repo.readRevisionSchedule(), attempt + refresh, true);
    if (state.kind === "failed") return <SectionFailed label="Your revision schedule" onRetry={retry} />;
    if (state.kind !== "ready" || state.value.items.length === 0) return null;
    return <ScheduleList schedule={state.value} timezone={timezone} repository={repository} onCompleted={onCompleted} />;
@@ -290,6 +295,7 @@ function ScheduleSection({ repository, timezone, refresh, onCompleted }: { repos
 function RevisionActions({ entry, repository, onCompleted }: { entry: RevisionScheduleEntry; repository: PreparationRepository; onCompleted: () => void }) {
    const [confidence, setConfidence] = useState("");
    const [busy, setBusy] = useState<RevisionOutcome | null>(null);
+   const [completed, setCompleted] = useState(false);
    const [error, setError] = useState<string | null>(null);
    const keyRef = useRef<string | null>(null);
 
@@ -304,10 +310,16 @@ function RevisionActions({ entry, repository, onCompleted }: { entry: RevisionSc
             { idempotencyKey: keyRef.current }
          );
          keyRef.current = null;
+         setCompleted(true);
          onCompleted();
       } catch (write) {
-         if (write instanceof PreparationReadError && write.conflict) onCompleted();
-         setError("The revision could not be confirmed. Trying again repeats the same write key, so it will not become a second completion.");
+         if (write instanceof PreparationReadError && write.conflict) {
+            onCompleted();
+            keyRef.current = null;
+            setError(write.code === "idempotency_conflict" ? "The earlier revision may already be saved. The schedule has been read again; check it before trying once more." : writeError(write, "revision"));
+         } else {
+            setError("The revision could not be confirmed. Trying again repeats the same write key, so it will not become a second completion.");
+         }
       } finally {
          setBusy(null);
       }
@@ -319,8 +331,9 @@ function RevisionActions({ entry, repository, onCompleted }: { entry: RevisionSc
             Confidence (1–5, optional)
             <select
                value={confidence}
+               disabled={busy !== null || completed}
                onChange={(event) => setConfidence(event.target.value)}
-               className="h-11 rounded-md border border-input bg-transparent px-2 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+               className="h-11 rounded-md border border-input bg-transparent px-2 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] disabled:opacity-60"
             >
                <option value="">Not recorded</option>
                <option value="1">1</option>
@@ -332,7 +345,7 @@ function RevisionActions({ entry, repository, onCompleted }: { entry: RevisionSc
          </label>
          <button
             type="button"
-            disabled={busy !== null}
+            disabled={busy !== null || completed}
             aria-label={`Mark ${entry.title} revision as remembered`}
             onClick={() => void complete("successful")}
             className="inline-flex min-h-11 items-center rounded-full border border-border px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent/60 disabled:opacity-60"
@@ -341,7 +354,7 @@ function RevisionActions({ entry, repository, onCompleted }: { entry: RevisionSc
          </button>
          <button
             type="button"
-            disabled={busy !== null}
+            disabled={busy !== null || completed}
             aria-label={`Mark ${entry.title} revision as still difficult`}
             onClick={() => void complete("unsuccessful")}
             className="inline-flex min-h-11 items-center rounded-full border border-border px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent/60 disabled:opacity-60"
@@ -368,14 +381,14 @@ function ScheduleList({ schedule, timezone, repository, onCompleted }: { schedul
          </h2>
          <ul className="mt-3 list-none space-y-4 p-0">
             {schedule.items.map((entry) => (
-               <li key={`${entry.mistake_id}-${entry.due_at}`} className="text-sm">
+               <li key={entry.mistake_id} className="text-sm">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4">
                      <span className="text-foreground">{entry.title}</span>
                      <span className="text-supporting text-muted-foreground">
                         {dateInTimezone(entry.due_at, timezone) < today ? "Overdue · " : ""}due {dateInTimezone(entry.due_at, timezone)}
                      </span>
                   </div>
-                  <RevisionActions entry={entry} repository={repository} onCompleted={onCompleted} />
+                  <RevisionActions key={`${entry.mistake_id}:${entry.version}:${entry.due_at}`} entry={entry} repository={repository} onCompleted={onCompleted} />
                </li>
             ))}
          </ul>

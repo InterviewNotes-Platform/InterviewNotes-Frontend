@@ -187,6 +187,43 @@ describe("the merged progress home (design ruling 8104874391)", () => {
       expect(screen.getByText(/These goals changed somewhere else/)).toBeTruthy();
    });
 
+   it("a retry after a goal conflict sends only the edited goal, not the untouched stale one", async () => {
+      const repository = fixturePreparationRepository();
+      const real = repository.updateProfile.bind(repository);
+      const realRead = repository.readProfile.bind(repository);
+      const patches: Parameters<typeof repository.updateProfile>[0][] = [];
+      let calls = 0;
+      let profileReads = 0;
+      repository.readProfile = async () => {
+         profileReads += 1;
+         return realRead();
+      };
+      repository.updateProfile = async (patch) => {
+         calls += 1;
+         patches.push(patch);
+         if (calls === 1) {
+            await real({ weekly_goal_items: 12, version: 4 });
+            throw new PreparationReadError("write failed: 409", { conflict: true, code: "version_conflict" });
+         }
+         return real(patch);
+      };
+      render(<ProgressPreparation repository={repository} />);
+      const { fireEvent } = await import("@testing-library/react");
+      await waitFor(() => expect(screen.getByRole("button", { name: "Change goals" })).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: "Change goals" }));
+      fireEvent.change(screen.getByLabelText("Daily goal"), { target: { value: "4" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save goals" }));
+      await waitFor(() => expect(screen.getByText(/These goals changed somewhere else/)).toBeTruthy());
+      await waitFor(() => expect(profileReads).toBe(2));
+      await waitFor(() => expect(screen.getByText(/of 12/)).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: "Save goals" }));
+      await waitFor(() => expect(screen.getByText(/of 4/)).toBeTruthy());
+      expect(screen.getByText(/of 12/)).toBeTruthy();
+      expect(patches).toHaveLength(2);
+      expect(patches[1]).toEqual({ daily_goal_items: 4, version: 5 });
+      expect("weekly_goal_items" in patches[1]).toBe(false);
+   });
+
    it("rejects an out-of-contract goal in the form without firing the write", async () => {
       const repository = fixturePreparationRepository();
       let writes = 0;

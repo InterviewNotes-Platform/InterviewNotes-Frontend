@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { preparationRepository } from "@/lib/preparation/client";
 import { PreparationReadError } from "@/lib/preparation/real-client";
 import type { PreparationRepository } from "@/lib/preparation/repository";
-import type { GoalProgress, NextProblems, PlanAction, PreparationPlan, PreparationProfile, PrepProgress, PrepResourceRef, RecentResourceList } from "@/lib/preparation/types";
+import type { GoalProgress, NextProblems, PlanAction, PreparationGoalPatch, PreparationPlan, PreparationProfile, PrepProgress, PrepResourceRef, RecentResourceList } from "@/lib/preparation/types";
 import { preparationResourceHref } from "@/lib/preparation/href";
 import { usePreparationRead, useSignin, SignInState, SectionFailed } from "@/components/preparation/reads";
 import { ACTION_TEXT, REASON_TEXT, EVIDENCE_STATE_TEXT } from "@/components/preparation/copy";
@@ -196,6 +196,8 @@ function GoalEditor({ profile, repository, onRefresh }: { profile: PreparationPr
    const triggerRef = useRef<HTMLButtonElement>(null);
    const dailyInputRef = useRef<HTMLInputElement>(null);
    const wasOpenRef = useRef(false);
+   const openedGoalsRef = useRef<{ daily: number | null; weekly: number | null }>({ daily: profile.daily_goal_items, weekly: profile.weekly_goal_items });
+   const conflictedRef = useRef(false);
 
    useEffect(() => {
       if (open) {
@@ -208,6 +210,8 @@ function GoalEditor({ profile, repository, onRefresh }: { profile: PreparationPr
    }, [open]);
 
    function openForm() {
+      openedGoalsRef.current = { daily: profile.daily_goal_items, weekly: profile.weekly_goal_items };
+      conflictedRef.current = false;
       setDaily(profile.daily_goal_items?.toString() ?? "");
       setWeekly(profile.weekly_goal_items?.toString() ?? "");
       setError(null);
@@ -222,15 +226,21 @@ function GoalEditor({ profile, repository, onRefresh }: { profile: PreparationPr
    }
 
    async function save() {
-      let patch;
+      let patch: PreparationGoalPatch;
       try {
-         patch = {
-            daily_goal_items: goalValue(daily, "The daily goal", 20),
-            weekly_goal_items: goalValue(weekly, "The weekly goal", 100),
-            version: profile.version,
-         };
+         const nextDaily = goalValue(daily, "The daily goal", 20);
+         const nextWeekly = goalValue(weekly, "The weekly goal", 100);
+         patch = { version: profile.version };
+         // Before a conflict the CAS version proves these values are current. After one, omit an untouched
+         // stale input so retrying the edited goal cannot overwrite the newer server value of the other goal.
+         if (!conflictedRef.current || nextDaily !== openedGoalsRef.current.daily) patch.daily_goal_items = nextDaily;
+         if (!conflictedRef.current || nextWeekly !== openedGoalsRef.current.weekly) patch.weekly_goal_items = nextWeekly;
       } catch (validation) {
          setError(validation instanceof Error ? validation.message : "Check the goal values.");
+         return;
+      }
+      if (!("daily_goal_items" in patch) && !("weekly_goal_items" in patch)) {
+         setError("There are no goal changes to save.");
          return;
       }
       setBusy(true);
@@ -241,7 +251,10 @@ function GoalEditor({ profile, repository, onRefresh }: { profile: PreparationPr
          onRefresh();
       } catch (write) {
          const conflict = write instanceof PreparationReadError && write.conflict;
-         if (conflict) onRefresh();
+         if (conflict) {
+            conflictedRef.current = true;
+            onRefresh();
+         }
          setError(conflict ? "These goals changed somewhere else. Close this form, read the current goals, and try again." : "The goals could not be saved. Your entries are still here; try again.");
       } finally {
          setBusy(false);

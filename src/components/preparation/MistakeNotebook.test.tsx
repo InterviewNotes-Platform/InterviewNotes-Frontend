@@ -1,10 +1,11 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 const session = vi.hoisted(() => ({ signedIn: true }));
 vi.mock("@/lib/supabase/client", () => ({
    createClient: () => ({ auth: { getSession: () => Promise.resolve({ data: { session: session.signedIn ? { user: { id: "tester" } } : null }, error: null }) } }),
 }));
 import { fixturePreparationRepository } from "@/lib/preparation/fixture";
+import { PreparationReadError } from "@/lib/preparation/real-client";
 import { MistakeNotebook } from "./MistakeNotebook";
 
 vi.mock("next/link", async () => {
@@ -88,6 +89,39 @@ describe("the mistake notebook", () => {
       expect(keys[0]).toMatch(/^mc[A-Za-z0-9_-]{14,62}$/);
    });
 
+   it("drops a mistake write key after an idempotency conflict so a changed retry can save", async () => {
+      const repository = fixturePreparationRepository("new");
+      const real = repository.createMistake.bind(repository);
+      const keys: (string | undefined)[] = [];
+      let calls = 0;
+      repository.createMistake = async (input, options) => {
+         calls += 1;
+         keys.push(options?.idempotencyKey);
+         if (calls === 1) {
+            await real(input, options);
+            throw new Error("synthetic lost answer");
+         }
+         if (calls === 2) throw new PreparationReadError("write failed: 409", { conflict: true, code: "idempotency_conflict" });
+         return real(input, options);
+      };
+      render(<MistakeNotebook repository={repository} />);
+      const { fireEvent } = await import("@testing-library/react");
+      await waitFor(() => expect(screen.getByRole("button", { name: "Record a mistake" })).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: "Record a mistake" }));
+      fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Synthetic note: first body" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
+      await waitFor(() => expect(screen.getByText(/could not be saved/)).toBeTruthy());
+      fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Synthetic note: changed body" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
+      await waitFor(() => expect(screen.getByText(/earlier mistake may already be saved/)).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
+      await waitFor(() => expect(screen.getAllByText("Synthetic note: changed body").length).toBeGreaterThan(0));
+      expect(screen.getAllByText("Synthetic note: first body").length).toBeGreaterThan(0);
+      expect(keys).toHaveLength(3);
+      expect(keys[1]).toBe(keys[0]);
+      expect(keys[2]).not.toBe(keys[0]);
+   });
+
    it("reuses one write key when a revision completion is retried after an uncertain failure", async () => {
       const repository = fixturePreparationRepository();
       const real = repository.completeRevision.bind(repository);
@@ -114,6 +148,37 @@ describe("the mistake notebook", () => {
       expect(keys[0]).toMatch(/^rc[A-Za-z0-9_-]{14,62}$/);
    });
 
+   it("drops a revision write key after an idempotency conflict so a changed retry can save", async () => {
+      const repository = fixturePreparationRepository();
+      const real = repository.completeRevision.bind(repository);
+      const keys: (string | undefined)[] = [];
+      let calls = 0;
+      repository.completeRevision = async (mistakeId, input, options) => {
+         calls += 1;
+         keys.push(options?.idempotencyKey);
+         if (calls === 1) {
+            await real(mistakeId, input, options);
+            throw new Error("synthetic lost answer");
+         }
+         if (calls === 2) throw new PreparationReadError("write failed: 409", { conflict: true, code: "idempotency_conflict" });
+         return real(mistakeId, input, options);
+      };
+      render(<MistakeNotebook repository={repository} />);
+      const { fireEvent } = await import("@testing-library/react");
+      const rememberedName = /Mark Synthetic fixture mistake: cache invalidation revision as remembered/;
+      const difficultName = /Mark Synthetic fixture mistake: cache invalidation revision as still difficult/;
+      await waitFor(() => expect(screen.getByRole("button", { name: rememberedName })).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: rememberedName }));
+      await waitFor(() => expect(screen.getByText(/repeats the same write key/)).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: difficultName }));
+      await waitFor(() => expect(screen.getByText(/earlier revision may already be saved/)).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: difficultName }));
+      await waitFor(() => expect(screen.getByText(/due 2026-12-26/)).toBeTruthy());
+      expect(keys).toHaveLength(3);
+      expect(keys[1]).toBe(keys[0]);
+      expect(keys[2]).not.toBe(keys[0]);
+   });
+
    it("resolving an active mistake moves it into history without deleting it", async () => {
       render(<MistakeNotebook repository={fixturePreparationRepository()} />);
       const { fireEvent } = await import("@testing-library/react");
@@ -131,6 +196,55 @@ describe("the mistake notebook", () => {
       fireEvent.change(screen.getAllByLabelText(/Confidence \(1–5, optional\)/)[0], { target: { value: "5" } });
       fireEvent.click(screen.getByRole("button", { name: /Mark Synthetic fixture mistake: cache invalidation revision as remembered/ }));
       await waitFor(() => expect(screen.getByText(/due 2027-01-01/)).toBeTruthy());
+   });
+
+   it("keeps a completed revision disabled until the refreshed schedule replaces it", async () => {
+      const repository = fixturePreparationRepository();
+      const realComplete = repository.completeRevision.bind(repository);
+      const realSchedule = repository.readRevisionSchedule.bind(repository);
+      let completions = 0;
+      let scheduleReads = 0;
+      let releaseRefresh: (() => void) | null = null;
+      repository.completeRevision = async (mistakeId, input, options) => {
+         completions += 1;
+         return realComplete(mistakeId, input, options);
+      };
+      repository.readRevisionSchedule = async () => {
+         scheduleReads += 1;
+         if (scheduleReads === 2) {
+            await new Promise<void>((resolve) => {
+               releaseRefresh = resolve;
+            });
+         }
+         return realSchedule();
+      };
+      render(<MistakeNotebook repository={repository} />);
+      const { fireEvent } = await import("@testing-library/react");
+      const difficultName = /Mark Synthetic fixture mistake: cache invalidation revision as still difficult/;
+      await waitFor(() => expect(screen.getByRole("button", { name: difficultName })).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: difficultName }));
+      await waitFor(() => expect(screen.getByRole("button", { name: difficultName })).toBeDisabled());
+      await waitFor(() => expect(releaseRefresh).not.toBeNull());
+      fireEvent.click(screen.getByRole("button", { name: difficultName }));
+      expect(completions).toBe(1);
+      releaseRefresh!();
+      await waitFor(() => expect(screen.getByText(/due 2026-12-26/)).toBeTruthy());
+      expect(completions).toBe(1);
+   });
+
+   it("resets confidence when a completed revision returns with its next due date", async () => {
+      render(<MistakeNotebook repository={fixturePreparationRepository()} />);
+      const { fireEvent } = await import("@testing-library/react");
+      const rememberedName = /Mark Synthetic fixture mistake: cache invalidation revision as remembered/;
+      const firstButton = await screen.findByRole("button", { name: rememberedName });
+      const firstRow = firstButton.closest("li") as HTMLElement;
+      fireEvent.change(within(firstRow).getByLabelText(/Confidence \(1–5, optional\)/), { target: { value: "5" } });
+      fireEvent.click(firstButton);
+      await waitFor(() => expect(screen.getByText(/due 2027-01-01/)).toBeTruthy());
+      const nextButton = screen.getByRole("button", { name: rememberedName });
+      const nextRow = nextButton.closest("li") as HTMLElement;
+      expect(nextButton).toBeEnabled();
+      expect((within(nextRow).getByLabelText(/Confidence \(1–5, optional\)/) as HTMLSelectElement).value).toBe("");
    });
 
    it("a failed read fails its own section only, and that section's retry re-reads it (integrator review 8104847773 point 4)", async () => {
