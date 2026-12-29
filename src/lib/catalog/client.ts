@@ -382,7 +382,7 @@ async function request<T>(
    // deletes it, a scan rejection retires it, and an unreachable backend changes nothing the visitor saw.
    // The result is discarded; the refresh exists for the copy, not for this visitor. It fires only because
    // a visitor arrived — a by-product of real traffic, never a wake probe.
-   const performFreshRead = async (): Promise<CatalogResult<T>> => {
+   const performFreshRead = async (bypassCache = false): Promise<CatalogResult<T>> => {
    let response: Response | null = null;
    let status = 0;
    const deadlineAt = Date.now() + CATALOG_READ_TIMEOUT_MS;
@@ -393,7 +393,10 @@ async function request<T>(
                headers: { ...delivery.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
                // Signed-in, preview and session-path (item body, /related) reads are never cached: a cached
                // 200 would outlive a later 401/404/410 (F-1). Only public metadata and lists keep the 60 s cache.
-               ...(noStore ? { cache: "no-store" as const } : { next: { revalidate: REVALIDATE_SECONDS } }),
+               // The refresh behind a serve bypasses the edge cache always: it exists to learn the backend's
+               // answer now — a withdrawal, a newly withheld section, a republished body — and a cache hit is
+               // not that answer. Only then do negatives propagate in the one round trip the amendment rules.
+               ...(noStore || bypassCache ? { cache: "no-store" as const } : { next: { revalidate: REVALIDATE_SECONDS } }),
             }),
             deadlineAt
          );
@@ -484,7 +487,7 @@ async function request<T>(
    if (eligible) {
       const held = await snapshotStore().read(key);
       if (held && Date.now() - held.storedAt <= SNAPSHOT_SERVE_ON_FAILURE_MS && isValid(held.body)) {
-         const refresh = performFreshRead().catch(() => unavailable("transport"));
+         const refresh = performFreshRead(true).catch(() => unavailable("transport"));
          try {
             after(async () => {
                // The platform holds the invocation open for the refresh; what it resolves to never matters here.

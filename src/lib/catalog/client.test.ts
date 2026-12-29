@@ -676,6 +676,8 @@ describe("the server read budget and the last good public copy (N8)", () => {
       expect(await getCatalogTrack("llm-platform")).toEqual({ status: "ok", data: TRACK });
       // The serve fired exactly one refresh behind it — the serve itself never touched the backend.
       await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+      // …and the refresh reads the backend itself, never the edge cache: it exists to learn the answer now.
+      expect(fetchMock.mock.calls[1][1].cache).toBe("no-store");
       await settle();
       // The rewrite landed: a backend now unreachable serves the fresher copy, not the first one.
       fetchMock.mockRejectedValueOnce(new Error("timeout"));
