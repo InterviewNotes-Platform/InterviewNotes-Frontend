@@ -25,7 +25,9 @@ export class NetlifyBlobsSnapshotStore implements SnapshotStore {
 
    async read(key: string): Promise<SnapshotEntry | undefined> {
       try {
-         const entry = await this.blobs.get(key, { type: "json" });
+         // Strong consistency: the withdrawal rule deletes a copy the moment the API answers authoritatively,
+         // and an eventually-consistent read could keep answering it for a window after the delete landed.
+         const entry = await this.blobs.get(key, { type: "json", consistency: "strong" });
          // Anything unexpected is no copy at all: the client's own shape guard decides what may serve.
          if (!entry || typeof entry !== "object" || typeof entry.storedAt !== "number") return undefined;
          return entry as SnapshotEntry;

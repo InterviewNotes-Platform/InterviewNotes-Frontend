@@ -33,7 +33,7 @@ describe("the Netlify Blobs binding", () => {
       await store.write("snap:v1:production:abc", ENTRY);
       expect(setJSONMock).toHaveBeenCalledWith("snap:v1:production:abc", ENTRY);
       expect(await store.read("snap:v1:production:abc")).toEqual(ENTRY);
-      expect(getMock).toHaveBeenCalledWith("snap:v1:production:abc", { type: "json" });
+      expect(getMock).toHaveBeenCalledWith("snap:v1:production:abc", { type: "json", consistency: "strong" });
    });
 
    it("reads a missing or malformed entry as no copy at all", async () => {
