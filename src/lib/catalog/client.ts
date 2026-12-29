@@ -4,7 +4,7 @@ import "server-only";
 import { timeRead } from "@/lib/perf/hotpath";
 import { createClient } from "@/lib/supabase/server";
 import { previewDelivery } from "./preview";
-import { SNAPSHOT_SERVE_ON_FAILURE_MS, passesSnapshotScan, snapshotKey, snapshotStore } from "./snapshot";
+import { SNAPSHOT_SERVE_ON_FAILURE_MS, passesItemSnapshotScan, passesSnapshotScan, snapshotKey, snapshotStore } from "./snapshot";
 import type {
    CatalogLockedParts,
    CatalogBody,
@@ -49,6 +49,16 @@ export const CATALOG_READ_TIMEOUT_MS = 5000;
  */
 
 const LIST_FILTER_KEYS = ["type", "tag", "difficulty", "level", "access", "track", "module", "cursor"];
+
+/**
+ * An item body read exactly as the reader makes it: the bundled `/page` shape, or the bare item read of the
+ * older-backend fallback — never `/meta`, never `/related` (public metadata lanes, not snapshotted in this
+ * step), never a query. Item reads send the session whenever one exists, so the store eligibility additionally
+ * depends on the read having carried no token at all.
+ */
+function copyableItemPath(path: string): boolean {
+   return /^\/catalog\/items\/[^/?]+\/[^/?]+(?:\/page)?$/.test(path);
+}
 
 /** Only the reads shared by every visitor may be copied: the Track list, a Track outline, the unfiltered first page. */
 function copyablePublicPath(path: string): boolean {
@@ -353,7 +363,8 @@ async function request<T>(
    // carried a learner credential. Preview deployments take part — the snapshot is server-side, inside the same
    // privacy boundary the server already holds — while the framework cache above stays no-store exactly as before.
    const key = snapshotKey(base, path);
-   const eligible = copyablePublicPath(path) && !token;
+   const itemRead = copyableItemPath(path);
+   const eligible = (copyablePublicPath(path) || itemRead) && !token;
    const fallback = async (): Promise<{ status: "ok"; data: T } | null> => {
       if (!eligible) return null;
       const held = await snapshotStore().read(key);
@@ -438,7 +449,8 @@ async function request<T>(
          console.error(`catalog: ${path} returned an unexpected shape`);
          return unavailable("malformed");
       }
-      if (eligible && passesSnapshotScan(body)) await snapshotStore().write(key, { body, storedAt: Date.now() });
+      const clean = itemRead ? passesItemSnapshotScan(body) : passesSnapshotScan(body);
+      if (eligible && clean) await snapshotStore().write(key, { body, storedAt: Date.now() });
       return { status: "ok", data: body };
    } finally {
       timer.end(status);

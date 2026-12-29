@@ -92,6 +92,9 @@ describe("getCatalogItem bundled reader-page read", () => {
       expect(second.status).toBe("ok");
       expect(second.status === "ok" && "locked_parts" in second.data).toBe(false);
       // A titles array shorter than the count, a small approx_words or a body-carrying extra field shape refuse the item.
+      // The well-formed reads above stored their copies; the malformed readings are about what the API answered,
+      // so the store is emptied first — a malformed answer with a copy held is exactly the serve-on-failure case.
+      await forgetLastGoodPublicCopies();
       for (const bad of [
          { ...locked, section_titles: ["Reference design"] },
          { ...locked, approx_words: 40 },
@@ -636,10 +639,52 @@ describe("the server read budget and the last good public copy (N8)", () => {
    });
 
    it("never stores or serves a session-carrying read, so one person's answer is never another's", async () => {
+      getSession.mockResolvedValue({ data: { session: { access_token: "synthetic-token" } } });
       fetchMock.mockResolvedValueOnce(reply(200, LESSON));
       expect((await getCatalogItem("lesson", "dynamic-batching")).status).toBe("ok");
       fetchMock.mockRejectedValueOnce(new Error("timeout"));
       expect(await getCatalogItem("lesson", "dynamic-batching")).toEqual({ status: "unavailable", cause: "transport" });
+   });
+
+   it("stores and serves a tokenless item read: the signed-out body is every visitor's answer (contract §2 extended set)", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, LESSON));
+      expect((await getCatalogItem("lesson", "dynamic-batching")).status).toBe("ok");
+      fetchMock.mockRejectedValueOnce(new Error("timeout"));
+      expect(await getCatalogItem("lesson", "dynamic-batching")).toEqual({ status: "ok", data: LESSON });
+   });
+
+   it("stores and serves the bundled page read exactly as the reader makes it", async () => {
+      const bundled = { ...LESSON, related: { id: LESSON.id, relations: {}, placements: [] } };
+      fetchMock.mockResolvedValueOnce(reply(200, bundled));
+      expect((await getCatalogItem("lesson", "dynamic-batching", { includeRelated: true })).status).toBe("ok");
+      fetchMock.mockRejectedValueOnce(new Error("timeout"));
+      expect(await getCatalogItem("lesson", "dynamic-batching", { includeRelated: true })).toEqual({ status: "ok", data: bundled });
+   });
+
+   it("never serves the stored item copy to a read carrying a session, even though the copy exists (M1)", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, LESSON));
+      expect((await getCatalogItem("lesson", "dynamic-batching")).status).toBe("ok");
+      getSession.mockResolvedValue({ data: { session: { access_token: "synthetic-token" } } });
+      fetchMock.mockRejectedValueOnce(new Error("timeout"));
+      expect(await getCatalogItem("lesson", "dynamic-batching")).toEqual({ status: "unavailable", cause: "transport" });
+   });
+
+   it.each(["withheld", "sections_withheld"])("never stores an item answer carrying a truthy %s marker: a caller-shaped answer is not every visitor's (M2)", async (marker) => {
+      const shaped = { ...LESSON, access: "free", [marker]: true };
+      fetchMock.mockResolvedValueOnce(reply(200, shaped));
+      expect((await getCatalogItem("lesson", "dynamic-batching")).status).toBe("ok");
+      fetchMock.mockRejectedValueOnce(new Error("timeout"));
+      expect(await getCatalogItem("lesson", "dynamic-batching")).toEqual({ status: "unavailable", cause: "transport" });
+   });
+
+   it("keeps no copy of the metadata lanes: neither the meta read nor the related read is snapshotted in this step", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, META));
+      expect((await getCatalogItemMeta("lesson", "dynamic-batching")).status).toBe("ok");
+      fetchMock.mockResolvedValueOnce(reply(200, { id: META.id, relations: {}, placements: [] }));
+      expect((await getCatalogRelated("lesson", "dynamic-batching")).status).toBe("ok");
+      fetchMock.mockRejectedValue(new Error("timeout"));
+      expect(await getCatalogItemMeta("lesson", "dynamic-batching")).toEqual({ status: "unavailable", cause: "transport" });
+      expect(await getCatalogRelated("lesson", "dynamic-batching")).toEqual({ status: "unavailable", cause: "transport" });
    });
 
    it("holds no copy across the test seam's reset", async () => {

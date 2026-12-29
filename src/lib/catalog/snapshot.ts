@@ -71,6 +71,24 @@ export function passesSnapshotScan(body: unknown, depth = 0): boolean {
    return true;
 }
 
+/**
+ * The write-time canary scan for item bodies (M2, extended set): body content is exactly what an item read
+ * carries, so the belt here is the withholding marker instead. A signed-out public answer never contains
+ * Premium material by construction — a withheld section arrives as a marker, never its text — so a response
+ * that carries a truthy withholding marker (`withheld`, `sections_withheld`) anywhere is a caller-shaped answer and is not stored: better a public
+ * item with Premium sections unsnapshotted than one withheld line in the store. Returns true when the body
+ * is clean enough to store.
+ */
+export function passesItemSnapshotScan(body: unknown, depth = 0): boolean {
+   if (depth > 12 || body === null || typeof body !== "object") return true;
+   if (Array.isArray(body)) return body.every((item) => passesItemSnapshotScan(item, depth + 1));
+   for (const [key, value] of Object.entries(body)) {
+      if (key.includes("withheld") && value) return false;
+      if (!passesItemSnapshotScan(value, depth + 1)) return false;
+   }
+   return true;
+}
+
 class MemorySnapshotStore implements SnapshotStore {
    private entries = new Map<string, SnapshotEntry>();
 
