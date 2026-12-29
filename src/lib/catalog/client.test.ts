@@ -658,6 +658,45 @@ describe("the server read budget and the last good public copy (N8)", () => {
       }
    });
 
+   it("serves the copy without waiting for the backend at all: a read that never answers cannot hold the page", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, TRACK));
+      expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
+      // The backend hangs. The copy is in hand, so the visitor is served now; the hanging read is the refresh behind.
+      fetchMock.mockImplementationOnce(() => new Promise(() => {}));
+      expect(await getCatalogTrack("llm-platform")).toEqual({ status: "ok", data: TRACK });
+      fetchMock.mockImplementation(() => Promise.reject(new Error("unused")));
+   });
+
+   it("fires the fresh read behind every serve, and a successful refresh rewrites the copy", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, TRACK));
+      expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const fresher = { ...TRACK, title: "Republished track title" };
+      fetchMock.mockResolvedValueOnce(reply(200, fresher));
+      expect(await getCatalogTrack("llm-platform")).toEqual({ status: "ok", data: TRACK });
+      // The serve fired exactly one refresh behind it — the serve itself never touched the backend.
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+      await settle();
+      // The rewrite landed: a backend now unreachable serves the fresher copy, not the first one.
+      fetchMock.mockRejectedValueOnce(new Error("timeout"));
+      expect(await getCatalogTrack("llm-platform")).toEqual({ status: "ok", data: fresher });
+   });
+
+   it("serves nothing first when the copy aged out: the ordinary read answers, exactly as before the inversion", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, TRACK));
+      expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
+      const now = Date.now();
+      vi.spyOn(Date, "now").mockReturnValue(now + 72 * 3_600_000 + 1);
+      // The copy is past the serve-on-failure age: the read waits on the backend as if none existed.
+      fetchMock.mockImplementationOnce(() => new Promise(() => {}));
+      const pending = getCatalogTrack("llm-platform");
+      let settled = false;
+      void pending.then(() => { settled = true; });
+      await settle();
+      expect(settled).toBe(false);
+      vi.restoreAllMocks();
+   });
+
    it("stores and serves a tokenless item read: the signed-out body is every visitor's answer (contract §2 extended set)", async () => {
       fetchMock.mockResolvedValueOnce(reply(200, LESSON));
       expect((await getCatalogItem("lesson", "dynamic-batching")).status).toBe("ok");
@@ -689,13 +728,20 @@ describe("the server read budget and the last good public copy (N8)", () => {
       expect(await getCatalogItem("lesson", "dynamic-batching")).toEqual({ status: "unavailable", cause: "transport" });
    });
 
-   it("a scan rejection retires the older copy: sections withheld now must not leak the fully public answer stored before", async () => {
+   // The background refresh of a served copy is a floating promise outside a request; one macrotask drains the
+   // already-resolved mock chain and every store operation it kicked off.
+   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+   it("a scan rejection retires the older copy behind one serve: the fuller answer is served once and never again", async () => {
       const open = { ...LESSON, access: "free", sections_withheld: false };
       fetchMock.mockResolvedValueOnce(reply(200, open));
       expect((await getCatalogItem("lesson", "dynamic-batching")).status).toBe("ok");
-      // The item is republished with sections now withheld from signed-out readers: the answer is scan-rejected.
+      // The item is republished with sections now withheld from signed-out readers. The amendment's accepted exposure
+      // (§3): the first read still serves the older copy once — and the fresh read behind it is scan-rejected, which
+      // retires the entry exactly like a withdrawal.
       fetchMock.mockResolvedValueOnce(reply(200, { ...open, sections_withheld: true }));
-      expect((await getCatalogItem("lesson", "dynamic-batching")).status).toBe("ok");
+      expect(await getCatalogItem("lesson", "dynamic-batching")).toEqual({ status: "ok", data: open });
+      await settle();
       // A later failure must not serve the older, fuller copy.
       fetchMock.mockRejectedValueOnce(new Error("timeout"));
       expect(await getCatalogItem("lesson", "dynamic-batching")).toEqual({ status: "unavailable", cause: "transport" });
@@ -719,18 +765,25 @@ describe("the server read budget and the last good public copy (N8)", () => {
       expect(await getCatalogTrack("llm-platform")).toEqual({ status: "unavailable", cause: "transport" });
    });
 
-   it.each([401, 402, 404, 410])("a %i retires the stored copy, so a withdrawn item never comes back", async (code) => {
+   it.each([401, 402, 404, 410])("a %i retires the stored copy behind one serve, so a withdrawn item never comes back", async (code) => {
       fetchMock.mockResolvedValueOnce(reply(200, TRACK));
       expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
+      // The amendment's accepted exposure: the first read after the withdrawal serves the copy once; the fresh
+      // read behind it meets the authoritative negative and deletes the entry.
       fetchMock.mockResolvedValueOnce(reply(code));
-      await getCatalogTrack("llm-platform");
+      expect(await getCatalogTrack("llm-platform")).toEqual({ status: "ok", data: TRACK });
+      await settle();
       fetchMock.mockRejectedValueOnce(new Error("timeout"));
       expect(await getCatalogTrack("llm-platform")).toEqual({ status: "unavailable", cause: "transport" });
    });
 
-   it("never serves the stored copy over a 403: a refusal of the server itself is authoritative, not a failure", async () => {
+   it("never serves the stored copy over a 403 once the refresh has met it: a refusal of the server itself is authoritative", async () => {
       fetchMock.mockResolvedValueOnce(reply(200, TRACK));
       expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
+      // One serve stands while the refusal propagates behind it; the copy retired, the next read meets the refusal itself.
+      fetchMock.mockResolvedValueOnce(reply(403));
+      expect(await getCatalogTrack("llm-platform")).toEqual({ status: "ok", data: TRACK });
+      await settle();
       fetchMock.mockResolvedValueOnce(reply(403));
       expect(await getCatalogTrack("llm-platform")).toEqual({ status: "unavailable", cause: "upstream" });
    });
@@ -740,6 +793,7 @@ describe("the server read budget and the last good public copy (N8)", () => {
       expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
       fetchMock.mockResolvedValueOnce(reply(403));
       await getCatalogTrack("llm-platform");
+      await settle();
       fetchMock.mockRejectedValueOnce(new Error("timeout"));
       expect(await getCatalogTrack("llm-platform")).toEqual({ status: "unavailable", cause: "transport" });
    });

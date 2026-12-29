@@ -1,6 +1,8 @@
 import "server-only";
 
 
+import { after } from "next/server";
+
 import { timeRead } from "@/lib/perf/hotpath";
 import { createClient } from "@/lib/supabase/server";
 import { previewDelivery } from "./preview";
@@ -373,6 +375,14 @@ async function request<T>(
       if (!held || Date.now() - held.storedAt > SNAPSHOT_SERVE_ON_FAILURE_MS) return null;
       return isValid(held.body) ? { status: "ok", data: held.body } : null;
    };
+
+   // Serve-first (amendment 2026-12-30 §3): a verified copy of this read renders now, and the fresh read runs
+   // behind it — never before it, never instead of it. The refresh is the ordinary read pipeline unchanged,
+   // so its outcome carries the contract exactly: a success rewrites the copy, an authoritative negative
+   // deletes it, a scan rejection retires it, and an unreachable backend changes nothing the visitor saw.
+   // The result is discarded; the refresh exists for the copy, not for this visitor. It fires only because
+   // a visitor arrived — a by-product of real traffic, never a wake probe.
+   const performFreshRead = async (): Promise<CatalogResult<T>> => {
    let response: Response | null = null;
    let status = 0;
    const deadlineAt = Date.now() + CATALOG_READ_TIMEOUT_MS;
@@ -469,6 +479,24 @@ async function request<T>(
    } finally {
       timer.end(status);
    }
+   };
+
+   if (eligible) {
+      const held = await snapshotStore().read(key);
+      if (held && Date.now() - held.storedAt <= SNAPSHOT_SERVE_ON_FAILURE_MS && isValid(held.body)) {
+         const refresh = performFreshRead().catch(() => unavailable("transport"));
+         try {
+            after(async () => {
+               // The platform holds the invocation open for the refresh; what it resolves to never matters here.
+               await refresh;
+            });
+         } catch {
+            // `after` is unavailable outside a request; the refresh still runs best-effort.
+         }
+         return { status: "ok", data: held.body };
+      }
+   }
+   return performFreshRead();
 }
 
 function itemPath(type: CatalogItemType, slug: string): string {
