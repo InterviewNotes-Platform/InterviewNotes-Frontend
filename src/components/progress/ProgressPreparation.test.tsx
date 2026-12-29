@@ -51,6 +51,14 @@ describe("the merged progress home (design ruling 8104874391)", () => {
       await waitFor(() => expect(document.activeElement?.id).toBe("progress-next-heading"));
    });
 
+   it("does not move focus in the original tab for a modified click that opens a new tab", async () => {
+      render(<ProgressPreparation repository={fixturePreparationRepository()} />);
+      const action = await screen.findByRole("link", { name: "See next Problems for architecture" });
+      fireEvent.click(action, { ctrlKey: true });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(document.activeElement?.id).not.toBe("progress-next-heading");
+   });
+
    it("opens preparation-only planned actions at their existing owning surfaces without inventing unavailable controls", async () => {
       const repository = fixturePreparationRepository();
       const entry = (action: PlanAction, title: string): PlanEntryOut => ({ action, resource: null, title, planned_minutes: 5, continues: false, reasons: [] });

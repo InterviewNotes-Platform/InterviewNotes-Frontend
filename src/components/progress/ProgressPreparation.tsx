@@ -456,7 +456,9 @@ function EvidenceBody({ progress }: { progress: PrepProgress }) {
                                     href="/progress#progress-next-heading"
                                     prefetch={false}
                                     aria-label={`See next Problems for ${label}`}
-                                    onClick={focusNextProblemsHeading}
+                                    onClick={(event) => {
+                                       if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) focusNextProblemsHeading();
+                                    }}
                                     className="inline-flex min-h-11 items-center text-sm font-medium text-[var(--primary-text)] underline-offset-4 hover:underline"
                                  >
                                     See next Problems
