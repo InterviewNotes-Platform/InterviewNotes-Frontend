@@ -53,9 +53,20 @@ export function snapshotEnvironment(apiBase: string): string {
    return "production";
 }
 
-/** The store key: environment namespace plus a digest of the exact read path, so no raw query ever names an entry. */
+/**
+ * The store key: environment namespace plus a digest of the API origin and the exact read path, so no raw
+ * query ever names an entry. The origin is inside the digest because the namespace alone does not separate
+ * two non-local APIs: a site-wide store is shared across deploys, and a deploy built against another API
+ * must never write entries its sibling reads — different backends are different content.
+ */
 export function snapshotKey(apiBase: string, path: string): string {
-   const digest = createHash("sha256").update(path).digest("hex").slice(0, 24);
+   let origin = apiBase;
+   try {
+      origin = new URL(apiBase).origin;
+   } catch {
+      // a malformed base digests as given: still nobody else's key
+   }
+   const digest = createHash("sha256").update(`${origin}\n${path}`).digest("hex").slice(0, 24);
    return `snap:v1:${snapshotEnvironment(apiBase)}:${digest}`;
 }
 
