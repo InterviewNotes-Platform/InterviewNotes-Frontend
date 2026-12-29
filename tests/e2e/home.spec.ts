@@ -254,29 +254,31 @@ test("shows the three prices with no Planned label, says nothing is for sale, an
    await expect(pricing(page).getByRole("link")).toHaveCount(1); // Start Learning only
 });
 
-test("puts the Tracks right after the hero, ahead of the sample statistics", async ({ page }) => {
+test("puts the Tracks right after the hero, ahead of the library statistics", async ({ page }) => {
    await page.goto("/");
    const top = (locator: Locator) => locator.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
    const [heroTop, tracksTop, statsTop, knowledgeTop] = [
       await top(hero(page)),
       await top(tracks(page)),
-      await top(page.getByText("Sample statistics: illustrative figures, not verified results.")),
+      await top(page.getByText("Counts of the current editorial library; not learner or outcome statistics.")),
       await top(page.locator("#knowledge")),
    ];
    expect(heroTop).toBeLessThan(tracksTop);
    expect(tracksTop).toBeLessThan(statsTop);
    expect(statsTop).toBeLessThan(knowledgeTop);
    await expect(trackCards(page).first()).toBeVisible();
-   await expect(page.getByText("80+", { exact: true })).toBeVisible();
+   await expect(page.locator("ul:has(.home-count)").getByText("45", { exact: true })).toBeVisible();
 });
 
-test("shows all eight testimonials, Emily C. included, each marked a sample", async ({ page }) => {
+test("shows all eight library-fact cards, each marked a product fact", async ({ page }) => {
    await page.goto("/");
-   const section = page.getByRole("region", { name: "Sample Testimonials" });
-   await expect(section.getByText("not real customer testimonials", { exact: false })).toBeVisible();
-   for (const row of ["Testimonials, first row", "Testimonials, second row"]) await expect(section.getByRole("list", { name: row }).getByRole("figure")).toHaveCount(4);
-   await expect(section.getByRole("figure").filter({ hasText: "Emily C." })).toContainText("Premium was a no-brainer");
-   for (const figure of await section.getByRole("figure").all()) await expect(figure).toContainText("Sample, not a real customer");
+   const section = page.getByRole("region", { name: "What the Library Contains" });
+   await expect(section.getByText("not customer endorsements or outcome claims", { exact: false })).toBeVisible();
+   for (const row of ["Library facts, first row", "Library facts, second row"]) await expect(section.getByRole("list", { name: row }).getByRole("figure")).toHaveCount(4);
+   await expect(section.getByRole("figure").filter({ hasText: "Problems" }).first()).toContainText("Interview problems with visible requirements");
+   await expect(section.getByRole("figure").filter({ hasText: "Quizzes" }).first()).toContainText("317");
+   for (const figure of await section.getByRole("figure").all()) await expect(figure).toContainText("Product fact");
+   for (const unsupported of ["Priya S.", "Marcus T.", "Emily C.", "Google", "Meta", "Amazon", "Netflix"]) await expect(section.getByText(unsupported, { exact: false })).toHaveCount(0);
 });
 
 test("every link on the page has a real destination, with no placeholder", async ({ page }) => {
@@ -319,18 +321,18 @@ test.describe("at 390px", () => {
    test("the testimonial pause button and every FAQ summary are at least 44px high", async ({ page }) => {
       await page.goto("/");
       const heights = async (selector: string) => page.locator(selector).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
-      expect(Math.min(...(await heights('button:has-text("Pause testimonials")')))).toBeGreaterThanOrEqual(44);
+      expect(Math.min(...(await heights('button:has-text("Pause library facts")')))).toBeGreaterThanOrEqual(44);
       expect(Math.min(...(await heights("#faq summary")))).toBeGreaterThanOrEqual(44);
    });
 });
 
-test("the testimonials drift, and the pause button stops them", async ({ page }) => {
+test("the library-fact rows drift, and the pause button stops them", async ({ page }) => {
    await page.goto("/");
    const row = page.locator(".testimonial-scroll-left");
    await expect(row).toHaveCSS("animation-play-state", "running");
-   await page.getByRole("button", { name: "Pause testimonials" }).click();
+   await page.getByRole("button", { name: "Pause library facts" }).click();
    await expect(row).toHaveCSS("animation-play-state", "paused");
-   await page.getByRole("button", { name: "Play testimonials" }).click();
+   await page.getByRole("button", { name: "Play library facts" }).click();
    await expect(row).toHaveCSS("animation-play-state", "running");
 });
 
@@ -617,12 +619,12 @@ test("the statistics count up with CSS only and end on the exact existing values
    expect(await shown(), "below the fold, the digits wait at 0").toEqual(["0", "0", "0", "0"]);
    await figures.first().scrollIntoViewIfNeeded();
    await page.evaluate(() => scrollBy({ top: 400, behavior: "instant" }));
-   await expect.poll(shown).toEqual(["80", "5", "90", "6"]);
-   await expect(figures.nth(0)).toContainText("80+");
-   await expect(figures.nth(1)).toContainText("5K+");
-   await expect(figures.nth(2)).toContainText("90%");
-   await expect(figures.nth(3)).toContainText("6");
-   await expect(page.getByText("Sample statistics: illustrative figures, not verified results.")).toBeVisible();
+   await expect.poll(shown).toEqual(["45", "79", "41", "727"]);
+   await expect(figures.nth(0)).toContainText("45");
+   await expect(figures.nth(1)).toContainText("79");
+   await expect(figures.nth(2)).toContainText("41");
+   await expect(figures.nth(3)).toContainText("727");
+   await expect(page.getByText("Counts of the current editorial library; not learner or outcome statistics.")).toBeVisible();
 });
 
 test.describe("statistics without JavaScript", () => {
@@ -631,7 +633,7 @@ test.describe("statistics without JavaScript", () => {
    test("show every final value", async ({ page }) => {
       await page.goto("/");
       const band = page.locator("ul:has(.home-count)");
-      for (const value of ["80+", "5K+", "90%", "6"]) await expect(band.getByText(value, { exact: true })).toHaveCount(1);
+      for (const value of ["45", "79", "41", "727"]) await expect(band.getByText(value, { exact: true })).toHaveCount(1);
       await band.scrollIntoViewIfNeeded();
       await expect(band).toBeVisible();
    });
@@ -643,8 +645,8 @@ test.describe("reduced motion", () => {
    test("stops the testimonials, which scroll by hand, and removes the pause button", async ({ page }) => {
       await page.goto("/");
       await expect(page.locator(".testimonial-scroll-left")).toHaveCSS("animation-name", "none");
-      await expect(page.getByRole("button", { name: /testimonials/i })).toBeHidden();
-      const row = page.getByRole("list", { name: "Testimonials, first row" });
+      await expect(page.getByRole("button", { name: /library facts/i })).toBeHidden();
+      const row = page.getByRole("list", { name: "Library facts, first row" });
       expect(await row.evaluate((el) => el.parentElement!.scrollWidth > el.parentElement!.clientWidth)).toBe(true);
       await expect(row.getByRole("figure")).toHaveCount(4);
    });
@@ -656,7 +658,7 @@ test.describe("reduced motion", () => {
       await expect(page).toHaveURL(/#faq$/);
       await expect.poll(() => offBy(page, "#faq")).toBeLessThanOrEqual(2);
       const shown = await page.locator(".home-count").evaluateAll((els) => els.map((el) => getComputedStyle(el).getPropertyValue("--n")));
-      expect(shown).toEqual(["80", "5", "90", "6"]);
+      expect(shown).toEqual(["45", "79", "41", "727"]);
    });
 
    test("keeps the headline on ML and AI engineering, with no rotation", async ({ page }) => {
