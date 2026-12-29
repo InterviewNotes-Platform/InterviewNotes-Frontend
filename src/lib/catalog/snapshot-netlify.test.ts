@@ -51,7 +51,7 @@ describe("the Netlify Blobs binding", () => {
       getMock.mockRejectedValue(new Error("blobs down"));
       setJSONMock.mockRejectedValue(new Error("blobs down"));
       deleteMock.mockRejectedValue(new Error("blobs down"));
-      deleteAllMock.mockRejectedValue(new Error("blobs down"));
+      deleteAllMock.mockRejectedValueOnce(new Error("blobs down"));
       expect(await store.read("k")).toBeUndefined();
       await expect(store.write("k", ENTRY)).resolves.toBeUndefined();
       await expect(store.delete("k")).resolves.toBeUndefined();

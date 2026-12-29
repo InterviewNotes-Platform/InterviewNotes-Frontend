@@ -37,7 +37,7 @@ describe("POST /api/snapshots/purge", () => {
    });
 
    it("answers 500 when the store fails to empty: an invalidation that did not happen must not look done", async () => {
-      store.clear.mockRejectedValue(new Error("blob store unreachable"));
+      store.clear.mockRejectedValueOnce(new Error("blob store unreachable"));
       expect((await post(`Bearer ${SECRET}`)).status).toBe(500);
    });
 });
