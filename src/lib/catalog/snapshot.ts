@@ -18,8 +18,6 @@ import { isPreview } from "./preview";
  * that binding does not change a caller.
  */
 
-/** Warm freshness: how long a copy counts as a good answer for the instance that wrote it. */
-export const SNAPSHOT_WARM_MS = 3_600_000;
 /** Serve-on-failure age: how old a copy may be when it is the only answer left (contract §4.2). */
 export const SNAPSHOT_SERVE_ON_FAILURE_MS = 72 * 3_600_000;
 /** Entry bound, exactly as the in-memory copy before it (M5). */
@@ -63,7 +61,8 @@ export function snapshotKey(apiBase: string, path: string): string {
  * metadata answer, whatever path it arrived on. Returns true when the body is clean enough to store.
  */
 export function passesSnapshotScan(body: unknown, depth = 0): boolean {
-   if (depth > 12 || body === null || typeof body !== "object") return true;
+   if (body === null || typeof body !== "object") return true;
+   if (depth > 12) return false;
    if (Array.isArray(body)) return body.every((item) => passesSnapshotScan(item, depth + 1));
    for (const [key, value] of Object.entries(body)) {
       if (BODY_CONTENT_KEYS.includes(key)) return false;

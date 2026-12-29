@@ -35,6 +35,12 @@ describe("the write-time canary scan (M2)", () => {
    it("accepts scalars, nulls and deep-but-clean shapes", () => {
       expect(passesSnapshotScan({ items: [{ access: "free", tags: [], extra: null }] })).toBe(true);
    });
+
+   it("rejects a shape nested beyond the scan depth: unverifiable is not clean", () => {
+      const nest = (depth: number): unknown => (depth === 0 ? { leaf: "clean" } : { child: nest(depth - 1) });
+      expect(passesSnapshotScan(nest(20))).toBe(false);
+      expect(passesSnapshotScan(nest(9))).toBe(true);
+   });
 });
 
 describe("the in-memory binding", () => {
