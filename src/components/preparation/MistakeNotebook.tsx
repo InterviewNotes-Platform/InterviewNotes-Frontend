@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { preparationResourceHref } from "@/lib/preparation/href";
 import type { PreparationRepository } from "@/lib/preparation/repository";
@@ -157,6 +157,19 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState<string | null>(null);
    const keyRef = useRef<string | null>(null);
+   const triggerRef = useRef<HTMLButtonElement>(null);
+   const titleInputRef = useRef<HTMLInputElement>(null);
+   const wasOpenRef = useRef(false);
+
+   useEffect(() => {
+      if (open) {
+         titleInputRef.current?.focus();
+         wasOpenRef.current = true;
+      } else if (wasOpenRef.current) {
+         triggerRef.current?.focus();
+         wasOpenRef.current = false;
+      }
+   }, [open]);
 
    function openForm() {
       keyRef.current = newPreparationWriteKey("mc");
@@ -203,7 +216,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
 
    if (!open) {
       return (
-         <button type="button" onClick={openForm} className="mt-6 inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent/60">
+         <button type="button" ref={triggerRef} onClick={openForm} className="mt-6 inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent/60">
             Record a mistake
          </button>
       );
@@ -223,6 +236,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
             <label className="block text-sm text-foreground">
                Title
                <input
+                  ref={titleInputRef}
                   value={title}
                   maxLength={200}
                   onChange={(event) => setTitle(event.target.value)}

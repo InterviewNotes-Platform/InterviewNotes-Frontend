@@ -48,6 +48,7 @@ describe("the mistake notebook", () => {
       const { fireEvent } = await import("@testing-library/react");
       await waitFor(() => expect(screen.getByRole("button", { name: "Record a mistake" })).toBeTruthy());
       fireEvent.click(screen.getByRole("button", { name: "Record a mistake" }));
+      await waitFor(() => expect(screen.getByLabelText("Title")).toHaveFocus());
       fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Synthetic note: forgot invalidation" } });
       fireEvent.change(screen.getByLabelText(/Detail/), { target: { value: "Synthetic detail." } });
       fireEvent.change(screen.getByLabelText(/Topics/), { target: { value: "Caching, scaling" } });

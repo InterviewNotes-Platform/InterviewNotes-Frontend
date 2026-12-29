@@ -96,6 +96,7 @@ describe("the merged progress home (design ruling 8104874391)", () => {
       const { fireEvent } = await import("@testing-library/react");
       await waitFor(() => expect(screen.getByRole("button", { name: "Change goals" })).toBeTruthy());
       fireEvent.click(screen.getByRole("button", { name: "Change goals" }));
+      await waitFor(() => expect(screen.getByLabelText("Daily goal")).toHaveFocus());
       fireEvent.change(screen.getByLabelText("Daily goal"), { target: { value: "4" } });
       fireEvent.change(screen.getByLabelText("Weekly goal"), { target: { value: "12" } });
       fireEvent.click(screen.getByRole("button", { name: "Save goals" }));
@@ -122,6 +123,8 @@ describe("the merged progress home (design ruling 8104874391)", () => {
       fireEvent.click(screen.getByRole("button", { name: "Save goals" }));
       await waitFor(() => expect(screen.getByText(/whole number from 1 to 20/)).toBeTruthy());
       expect(writes).toBe(0);
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Change goals" })).toHaveFocus());
    });
 
    it("a failed read retries its own section", async () => {

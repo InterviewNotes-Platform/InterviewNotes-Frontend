@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { preparationRepository } from "@/lib/preparation/client";
 import { PreparationReadError } from "@/lib/preparation/real-client";
 import type { PreparationRepository } from "@/lib/preparation/repository";
@@ -182,6 +182,19 @@ function GoalEditor({ profile, repository, onRefresh }: { profile: PreparationPr
    const [weekly, setWeekly] = useState(profile.weekly_goal_items?.toString() ?? "");
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState<string | null>(null);
+   const triggerRef = useRef<HTMLButtonElement>(null);
+   const dailyInputRef = useRef<HTMLInputElement>(null);
+   const wasOpenRef = useRef(false);
+
+   useEffect(() => {
+      if (open) {
+         dailyInputRef.current?.focus();
+         wasOpenRef.current = true;
+      } else if (wasOpenRef.current) {
+         triggerRef.current?.focus();
+         wasOpenRef.current = false;
+      }
+   }, [open]);
 
    function openForm() {
       setDaily(profile.daily_goal_items?.toString() ?? "");
@@ -226,7 +239,7 @@ function GoalEditor({ profile, repository, onRefresh }: { profile: PreparationPr
 
    if (!open) {
       return (
-         <button type="button" onClick={openForm} className="mt-4 inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent/60">
+         <button type="button" ref={triggerRef} onClick={openForm} className="mt-4 inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent/60">
             {profile.daily_goal_items === null && profile.weekly_goal_items === null ? "Set goals" : "Change goals"}
          </button>
       );
@@ -247,6 +260,7 @@ function GoalEditor({ profile, repository, onRefresh }: { profile: PreparationPr
             <label className="block text-sm text-foreground">
                Daily goal <span className="text-muted-foreground">(blank for no goal)</span>
                <input
+                  ref={dailyInputRef}
                   type="number"
                   aria-label="Daily goal"
                   inputMode="numeric"
