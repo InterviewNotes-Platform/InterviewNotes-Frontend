@@ -105,6 +105,29 @@ describe("the merged progress home (design ruling 8104874391)", () => {
       const profile = await repository.readProfile();
       expect(profile.daily_goal_items).toBe(4);
       expect(profile.weekly_goal_items).toBe(12);
+      await waitFor(() => expect(screen.getByRole("button", { name: "Change goals" })).toHaveFocus());
+   });
+
+   it("a goal conflict keeps the editor, its entries and its alert while the current profile re-reads", async () => {
+      const repository = fixturePreparationRepository();
+      const realRead = repository.readProfile.bind(repository);
+      let profileReads = 0;
+      repository.readProfile = async () => {
+         profileReads += 1;
+         return realRead();
+      };
+      repository.updateProfile = async () => {
+         throw new PreparationReadError("write failed: 409", { conflict: true });
+      };
+      render(<ProgressPreparation repository={repository} />);
+      const { fireEvent } = await import("@testing-library/react");
+      await waitFor(() => expect(screen.getByRole("button", { name: "Change goals" })).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: "Change goals" }));
+      fireEvent.change(screen.getByLabelText("Daily goal"), { target: { value: "4" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save goals" }));
+      await waitFor(() => expect(profileReads).toBe(2));
+      expect((screen.getByLabelText("Daily goal") as HTMLInputElement).value).toBe("4");
+      expect(screen.getByText(/These goals changed somewhere else/)).toBeTruthy();
    });
 
    it("rejects an out-of-contract goal in the form without firing the write", async () => {
