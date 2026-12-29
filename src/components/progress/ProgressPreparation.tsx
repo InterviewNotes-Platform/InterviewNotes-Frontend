@@ -496,8 +496,8 @@ function NextSection({ repository }: { repository: PreparationRepository }) {
    const [attempt, retry] = useRetry();
    const state = usePreparationRead(repository, (repo) => repo.readNextProblems({ limit: 3 }), attempt);
    return (
-      <section aria-labelledby="progress-next-heading" className="scroll-mt-20">
-         <h2 id="progress-next-heading" className="m-0 text-lg font-semibold">
+      <section aria-labelledby="progress-next-heading">
+         <h2 id="progress-next-heading" className="m-0 scroll-mt-20 text-lg font-semibold">
             Next Problems
          </h2>
          {state.kind === "loading" ? (
