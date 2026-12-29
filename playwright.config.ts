@@ -34,6 +34,7 @@ import {
     LESSON_PREVIEW_PORT,
     LESSON_PREVIEW_TOKEN,
     PREVIEW_API_ORIGIN,
+    PURGE_SECRET,
     PREVIEW_API_PORT,
     PREVIEW_DIST,
     PREVIEW_ORIGIN,
@@ -101,6 +102,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -121,6 +123,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -140,6 +143,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -161,6 +165,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -181,6 +186,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -203,6 +209,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -217,6 +224,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -231,6 +239,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -250,6 +259,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -264,6 +274,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -301,6 +312,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -323,6 +335,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -352,6 +365,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -376,6 +390,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
     ],

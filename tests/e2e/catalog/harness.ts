@@ -97,6 +97,15 @@ export const READER_ORIGIN = `http://localhost:${READER_PORT}`;
 export const READER_CATALOG_ORIGIN = `http://127.0.0.1:${READER_CATALOG_PORT}`;
 export const ITEM_API_ORIGIN = `http://127.0.0.1:${ITEM_API_PORT}`;
 
+/** Synthetic operator secret for the invalidation purge endpoint; never the real one, never a browser value. */
+export const PURGE_SECRET = "e2e-synthetic-purge-secret-a1b2c3d4e5f60718";
+
+/** Empty the deployment's snapshot store through the operator endpoint, so a test owns the copies it reads. */
+export const purgeSnapshots = async (request: APIRequestContext, origin: string): Promise<void> => {
+   const response = await request.post(`${origin}/api/snapshots/purge`, { headers: { authorization: `Bearer ${PURGE_SECRET}` } });
+   if (response.status() !== 204) throw new Error(`snapshot purge answered ${response.status()}`);
+};
+
 /** Synthetic credentials only. Neither is the beta secret; each must never reach a browser. */
 export const PREVIEW_TOKEN = "e2e-synthetic-preview-token-0123456789abcdef";
 export const REJECTED_TOKEN = "e2e-synthetic-rejected-token-fedcba9876543210";

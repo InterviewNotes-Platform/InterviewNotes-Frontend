@@ -53,11 +53,9 @@ export class NetlifyBlobsSnapshotStore implements SnapshotStore {
    }
 
    async clear(): Promise<void> {
-      try {
-         await this.blobs.deleteAll();
-      } catch {
-         // the seam is for tests; a partial clear there fails the test honestly
-      }
+      // The purge is the withdrawal invalidation the operator depends on: a failure must surface, never pass
+      // silently while copies still serve. It throws so the endpoint can answer honestly.
+      await this.blobs.deleteAll();
    }
 }
 
