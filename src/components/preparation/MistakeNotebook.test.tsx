@@ -59,7 +59,7 @@ describe("the mistake notebook", () => {
    });
 
 
-   it("reuses one write key when a mistake save is retried after an uncertain failure", async () => {
+   it("reuses one write key when a retained mistake draft is reopened after an uncertain failure", async () => {
       const repository = fixturePreparationRepository("new");
       const real = repository.createMistake.bind(repository);
       const keys: (string | undefined)[] = [];
@@ -79,6 +79,8 @@ describe("the mistake notebook", () => {
       fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Synthetic note: retry key" } });
       fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
       await waitFor(() => expect(screen.getByText(/could not be saved/)).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      fireEvent.click(screen.getByRole("button", { name: "Record a mistake" }));
       fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
       await waitFor(() => expect(screen.getAllByText("Synthetic note: retry key").length).toBeGreaterThan(0));
       expect(keys).toHaveLength(2);

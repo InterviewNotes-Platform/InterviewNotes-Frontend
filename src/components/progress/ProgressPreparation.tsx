@@ -116,8 +116,11 @@ function Sections({ repository }: { repository: PreparationRepository }) {
 
 function TodaySection({ repository }: { repository: PreparationRepository }) {
    const [attempt, retry] = useRetry();
-   const state = usePreparationRead(repository, (repo) => repo.readGoalProgress(), attempt);
-   const profile = usePreparationRead(repository, (repo) => repo.readProfile(), attempt);
+   const state = usePreparationRead(repository, (repo) => repo.readGoalProgress(), attempt, true);
+   // Keep the last ready goal reads only while the write-triggered re-read is in flight; failure and
+   // unauthenticated still replace them, so the editor is not unmounted merely by refreshing after a write.
+   const profile = usePreparationRead(repository, (repo) => repo.readProfile(), attempt, true);
+   const currentProfile = profile.kind === "ready" ? profile.value : null;
    return (
       <section aria-labelledby="progress-today-heading">
          <h2 id="progress-today-heading" className="m-0 text-lg font-semibold">
@@ -130,7 +133,7 @@ function TodaySection({ repository }: { repository: PreparationRepository }) {
          ) : null}
          {state.kind === "failed" ? <SectionFailed label="Your goals" onRetry={retry} /> : null}
          {state.kind === "unauthenticated" ? <SignInState path="/progress" holds="Your goals are part of your preparation." /> : null}
-         {state.kind === "ready" ? <GoalCards goals={state.value} profile={profile.kind === "ready" ? profile.value : null} repository={repository} onRefresh={retry} /> : null}
+         {state.kind === "ready" ? <GoalCards goals={state.value} profile={currentProfile} repository={repository} onRefresh={retry} /> : null}
          {state.kind === "ready" && profile.kind === "failed" ? (
             <div className="mt-4">
                <p className="m-0 text-sm text-muted-foreground">Goal settings could not be read right now.</p>
@@ -261,11 +264,9 @@ function GoalEditor({ profile, repository, onRefresh }: { profile: PreparationPr
                Daily goal <span className="text-muted-foreground">(blank for no goal)</span>
                <input
                   ref={dailyInputRef}
-                  type="number"
+                  type="text"
                   aria-label="Daily goal"
                   inputMode="numeric"
-                  min={1}
-                  max={20}
                   value={daily}
                   onChange={(event) => setDaily(event.target.value)}
                   className="mt-1.5 h-11 w-full rounded-md border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
@@ -274,11 +275,9 @@ function GoalEditor({ profile, repository, onRefresh }: { profile: PreparationPr
             <label className="block text-sm text-foreground">
                Weekly goal <span className="text-muted-foreground">(blank for no goal)</span>
                <input
-                  type="number"
+                  type="text"
                   aria-label="Weekly goal"
                   inputMode="numeric"
-                  min={1}
-                  max={100}
                   value={weekly}
                   onChange={(event) => setWeekly(event.target.value)}
                   className="mt-1.5 h-11 w-full rounded-md border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
