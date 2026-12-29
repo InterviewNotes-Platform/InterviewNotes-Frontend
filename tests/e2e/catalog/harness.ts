@@ -1,6 +1,7 @@
 import { test as base, expect, type APIRequestContext, type BrowserContext, type Page, type Request, type Response, type Route } from "@playwright/test";
 import { CATALOG_CANARY } from "../../leak/canaries";
 import { inlinedRsc } from "../../leak/scanner";
+import { isPrefetchHeaders, scanTraffic, type ConsoleErrorAcknowledgement, type IncompleteAcknowledgement, type TrafficKind, type TrafficResponse, type UnfinishedResponse } from "../../leak/trafficScan";
 import fixture from "./fixture.json";
 
 export const FAKE_API_PORT = 3101;
@@ -109,6 +110,7 @@ export const CANARY = CATALOG_CANARY;
 
 export interface FixtureSection {
    id: string;
+   type: string;
    /** Null for a hint (`SectionOut.title` is nullable, spec §15.1). */
    title: string | null;
    access: string;
@@ -186,43 +188,42 @@ export function sessionCookie(identity: Exclude<Identity, "signed-out">, url: st
    return { name, value: `base64-${Buffer.from(JSON.stringify(session)).toString("base64url")}`, url };
 }
 
-type Kind = "document" | "rsc" | "other";
+export type Received = TrafficResponse;
 
-export interface Received {
-   url: string;
-   kind: Kind;
-   /** null when a document or RSC body could not be read, which counts as a failure. */
-   text: string | null;
-}
-
-function kindOf(resourceType: string, contentType: string): Kind {
+function kindOf(resourceType: string, contentType: string): TrafficKind {
    if (resourceType === "document") return "document";
    return contentType.includes("text/x-component") ? "rsc" : "other";
+}
+
+function isPrefetch(request: Request): boolean {
+   return isPrefetchHeaders(request.headers());
 }
 
 /** A document or static resource, read back from the browser once loaded. */
 async function read(response: Response): Promise<Received> {
    const url = response.url();
    const kind = kindOf(response.request().resourceType(), response.headers()["content-type"] ?? "");
-   if (response.status() >= 300 && response.status() < 400) return { url, kind, text: "" };
+   const prefetch = isPrefetch(response.request());
+   if (response.status() >= 300 && response.status() < 400) return { url, kind, text: "", prefetch };
    try {
-      return { url, kind, text: (await response.body()).toString("utf8") };
+      return { url, kind, text: (await response.body()).toString("utf8"), prefetch };
    } catch {
-      return { url, kind, text: kind === "other" ? "" : null };
+      return { url, kind, text: kind === "other" ? "" : null, prefetch };
    }
 }
 
 /** Fetches an app request on the browser's behalf, recording the full body; a failed fetch delivers nothing. */
 async function passThrough(route: Route): Promise<Received> {
    const url = route.request().url();
+   const prefetch = isPrefetch(route.request());
    try {
       const response = await route.fetch({ maxRedirects: 0 });
       const body = await response.body();
       await route.fulfill({ response, body }).catch(() => undefined); // the page may have cancelled it
-      return { url, kind: kindOf("fetch", response.headers()["content-type"] ?? ""), text: body.toString("utf8") };
+      return { url, kind: kindOf("fetch", response.headers()["content-type"] ?? ""), text: body.toString("utf8"), prefetch };
    } catch {
       await route.abort().catch(() => undefined);
-      return { url, kind: "other", text: "" };
+      return { url, kind: "rsc", text: null, prefetch };
    }
 }
 
@@ -230,6 +231,110 @@ export interface Traffic {
    requests: string[];
    /** Every response the page has received so far, with its body. */
    responses(): Promise<Received[]>;
+   /** Narrowly document an HTML/RSC response a test intentionally abandons before completion. */
+   acknowledgeIncomplete(acknowledgement: IncompleteAcknowledgement): void;
+   /** Narrowly document a browser console error a test intentionally causes, such as the scripted failure of a browser-side read. */
+   acknowledgeConsoleError(acknowledgement: ConsoleErrorAcknowledgement): void;
+}
+
+export interface InstrumentedTraffic {
+   traffic: Traffic;
+   /** Bounded automatic security scan. Call before closing the page's context. */
+   finish(): Promise<void>;
+}
+
+/** Applies the catalog traffic/security invariant to any page, including a manually created browser context. */
+export async function instrumentTraffic(page: Page, baseURL: string): Promise<InstrumentedTraffic> {
+   const origin = new URL(baseURL).origin;
+   const isAppFetch = (request: Request) => request.resourceType() === "fetch" && request.url().startsWith(origin);
+   const requests: string[] = [];
+   const requestHeaders: [string, string][] = [];
+   interface TrackedRead extends UnfinishedResponse {
+      promise: Promise<Received>;
+      settled: boolean;
+      value?: Received;
+   }
+   const reads: TrackedRead[] = [];
+   const trackRead = (readPromise: Promise<Received>, meta: UnfinishedResponse) => {
+      const tracked: TrackedRead = {
+         ...meta,
+         promise: readPromise.then(
+            (value) => {
+               tracked.settled = true;
+               // The route/response metadata is conservative: a same-origin app fetch is treated as RSC even when a missing content type or failed fetch would otherwise look like an incidental resource.
+               tracked.value = { ...value, kind: meta.kind, prefetch: meta.prefetch };
+               return tracked.value;
+            },
+            () => {
+               const value: Received = { url: meta.url, kind: meta.kind, text: meta.kind === "other" ? "" : null, prefetch: meta.prefetch };
+               tracked.settled = true;
+               tracked.value = value;
+               return value;
+            },
+         ),
+         settled: false,
+      };
+      reads.push(tracked);
+      return tracked.promise;
+   };
+   const consoleErrors: string[] = [];
+   const incompleteAcknowledgements: IncompleteAcknowledgement[] = [];
+   const consoleErrorAcknowledgements: ConsoleErrorAcknowledgement[] = [];
+
+   // Next cancels RSC prefetch streams once it has what it needs, and the browser then drops the body.
+   // App fetches (RSC) therefore pass through here, recording the full body the server sent.
+   await page.route("**/*", async (route) => {
+      if (!isAppFetch(route.request())) return route.fallback();
+      const request = route.request();
+      const passed = trackRead(passThrough(route), { url: request.url(), kind: "rsc", prefetch: isPrefetch(request) });
+      await passed;
+   });
+   page.on("request", (request) => {
+      requests.push(request.url());
+      requestHeaders.push(...Object.entries(request.headers()));
+   });
+   page.on("response", (response) => {
+      if (isAppFetch(response.request())) return;
+      const kind = kindOf(response.request().resourceType(), response.headers()["content-type"] ?? "");
+      trackRead(read(response), { url: response.url(), kind, prefetch: isPrefetch(response.request()) });
+   });
+   page.on("console", (message) => void (message.type() === "error" && consoleErrors.push(message.text())));
+   page.on("pageerror", (error) => void consoleErrors.push(error.message));
+
+   const traffic = {
+      requests,
+      responses: () => Promise.all(reads.map((tracked) => tracked.promise)),
+      acknowledgeIncomplete: (acknowledgement: IncompleteAcknowledgement) => void incompleteAcknowledgements.push(acknowledgement),
+      acknowledgeConsoleError: (acknowledgement: ConsoleErrorAcknowledgement) => void consoleErrorAcknowledgements.push(acknowledgement),
+   };
+   const finish = async () => {
+      // A test can finish while Next is still draining a prefetch it no longer needs. Explicit traffic readers
+      // still await every body; this automatic scan bounds teardown and inspects every body that did complete.
+      if (reads.some((tracked) => !tracked.settled)) {
+         let timeout: ReturnType<typeof setTimeout> | undefined;
+         await Promise.race([
+            Promise.allSettled(reads.map((tracked) => tracked.promise)),
+            new Promise<void>((resolve) => {
+               timeout = setTimeout(resolve, 250);
+            }),
+         ]);
+         if (timeout) clearTimeout(timeout);
+      }
+      const received = reads.filter((tracked) => tracked.settled).map((tracked) => tracked.value!);
+      const unfinished = reads.filter((tracked) => !tracked.settled).map(({ url, kind, prefetch }) => ({ url, kind, prefetch }));
+      const scan = scanTraffic({ serverOnlyOrigins: SERVER_ONLY_ORIGINS, previewTokens: PREVIEW_TOKENS, requests, requestHeaders, received, unfinished, incompleteAcknowledgements, consoleErrorAcknowledgements, consoleErrors });
+      expect(scan.apiCalls, "the browser called the server-only content API").toEqual([]);
+      expect(scan.apiMentions, "a response revealed the server-only API_URL").toEqual([]);
+      expect(scan.tokenRequests, "a preview token reached a URL the browser requested").toEqual([]);
+      expect(scan.credentialHeaders, "the browser sent a preview credential").toEqual([]);
+      expect(scan.tokenResponses, "a response revealed a preview token").toEqual([]);
+      expect(
+         scan.incompleteSecurityBodies,
+         `an HTML/RSC body the page needed was incomplete; explicitly acknowledged: ${scan.acknowledgedSecurityBodies.length}; incidental incomplete responses accounted separately: ${scan.incompleteIncidental.length}`,
+      ).toEqual([]);
+      expect(scan.consoleErrors, "browser console errors").toEqual([]);
+   };
+   return { traffic, finish };
 }
 
 /** Header the item-state double files each request under, so a test reads back only what its own browser sent. */
@@ -257,44 +362,9 @@ export const test = base.extend<{ identity: Identity; traffic: Traffic; caller: 
    },
    traffic: [
       async ({ page, baseURL }, provide) => {
-         const origin = new URL(baseURL!).origin;
-         const isAppFetch = (request: Request) => request.resourceType() === "fetch" && request.url().startsWith(origin);
-         const requests: string[] = [];
-         const requestHeaders: [string, string][] = [];
-         const reads: Promise<Received>[] = [];
-         const consoleErrors: string[] = [];
-
-         // Next cancels RSC prefetch streams once it has what it needs, and the browser then drops the body.
-         // App fetches (RSC) therefore pass through here, recording the full body the server sent.
-         await page.route("**/*", async (route) => {
-            if (!isAppFetch(route.request())) return route.fallback();
-            const passed = passThrough(route);
-            reads.push(passed);
-            await passed;
-         });
-         page.on("request", (request) => {
-            requests.push(request.url());
-            requestHeaders.push(...Object.entries(request.headers()));
-         });
-         page.on("response", (response) => void (isAppFetch(response.request()) || reads.push(read(response))));
-         page.on("console", (message) => void (message.type() === "error" && consoleErrors.push(message.text())));
-         page.on("pageerror", (error) => void consoleErrors.push(error.message));
-
-         const traffic = { requests, responses: () => Promise.all(reads) };
-         await provide(traffic);
-
-         const received = await traffic.responses();
-         const apiCalls = requests.filter((url) => SERVER_ONLY_ORIGINS.some((origin) => url.startsWith(origin)));
-         expect(apiCalls, "the browser called the server-only content API").toEqual([]);
-         const apiMentions = received.filter((r) => SERVER_ONLY_ORIGINS.some((origin) => r.text?.includes(origin)));
-         expect(apiMentions.map((r) => r.url), "a response revealed the server-only API_URL").toEqual([]);
-
-         const isToken = (text: string | null) => PREVIEW_TOKENS.some((token) => text?.includes(token));
-         expect(requests.filter(isToken), "a preview token reached a URL the browser requested").toEqual([]);
-         const headers = requestHeaders.filter(([name, value]) => name === "x-preview-token" || isToken(value));
-         expect(headers.map(([name]) => name), "the browser sent a preview credential").toEqual([]);
-         expect(received.filter((r) => isToken(r.text)).map((r) => r.url), "a response revealed a preview token").toEqual([]);
-         expect(consoleErrors, "browser console errors").toEqual([]);
+         const instrumented = await instrumentTraffic(page, baseURL!);
+         await provide(instrumented.traffic);
+         await instrumented.finish();
       },
       { auto: true },
    ],
@@ -350,37 +420,4 @@ export async function expectNoCanary(page: Page, traffic: Traffic, route: string
    }
    const leaks = await exposures(page, received, CANARY);
    expect(leaks, `${route} as ${identity}: premium canary reached the browser`).toEqual([]);
-}
-
-/**
- * P8-T29 split Problem reader: one stage is shown at a time, so a test first selects the stage it acts on (and, below
- * 1024 px, the Work pane). Both controls exist only once the page is interactive; without JavaScript, or on a Problem
- * with one position, every band is already shown and this does nothing.
- */
-export async function showStage(page: Page, name: string): Promise<void> {
-   const ready = (selector: ReturnType<Page["locator"]>) => selector.waitFor({ state: "attached", timeout: 5000 }).then(() => true, () => false);
-   const work = page.getByRole("radio", { name: "Work" });
-   if ((await ready(work)) && (await work.isVisible())) await work.check({ force: true });
-   const bar = page.getByRole("navigation", { name: "Problem stages" });
-   if (!(await ready(bar))) return;
-   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-   const button = bar.getByRole("button", { name: new RegExp(`^\\d*\\s*${escaped}$`) });
-   // After a stage change the bar can sit under the sticky shell chrome, so the page returns to the top first.
-   await expect(async () => {
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await button.click();
-      await expect(button).toHaveAttribute("aria-current", "step", { timeout: 1000 });
-   }).toPass({ timeout: 10_000 });
-}
-
-/** Every stage of a split Problem in turn (P8-T29), running `each` once per shown stage; once when there is no stage bar. */
-export async function eachStage(page: Page, each: () => Promise<void>): Promise<void> {
-   const buttons = page.getByRole("navigation", { name: "Problem stages" }).getByRole("button");
-   const count = await buttons.count();
-   if (count === 0) return each();
-   for (let index = 0; index < count; index++) {
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await buttons.nth(index).click();
-      await each();
-   }
 }

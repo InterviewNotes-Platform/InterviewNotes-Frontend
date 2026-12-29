@@ -35,7 +35,7 @@ export const ML_SPINE: Position[] = ["frame", "requirements", "design", "ml_reas
 
 export interface FakeProblem {
    contentId: string;
-   category: "system_design" | "ml_system_design";
+   category: "system_design" | "ml_system_design" | "low_level_design";
    title: string;
    spine: Position[];
    seniorities: Seniority[];
@@ -103,6 +103,7 @@ export interface FakeAttemptsOptions {
       consentAccepted?: boolean;
       attemptsPerWeek?: number;
       evaluation?: "complete" | "partial" | "failed";
+   monthlyExhausted?: boolean;
    };
 }
 
@@ -185,6 +186,7 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
          body: {
             practice_available: true,
             practice_ready: contentId === undefined || contentId in problems,
+            seniorities: typeof contentId === "string" && contentId in problems ? problems[contentId].seniorities : [],
             ai_available: aiAvailable,
             voice_available: false,
             plan: "free",
@@ -305,7 +307,12 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
    });
 
    api.script("list_attempts", (request) => {
-      const items: AttemptListItem[] = [...records.values()]
+      // The real list accepts at most 50 a page (specs#477): refuse more, so a consumer asking over the limit
+      // fails in tests here exactly as it would against the service. The cursor is the offset into the filtered list.
+      const limit = Number(request.query.limit ?? "50");
+      if (!Number.isInteger(limit) || limit < 1 || limit > 50) return failure("validation_error", 422);
+      const offset = Math.max(0, Number(request.query.cursor ?? "0") || 0);
+      const all: AttemptListItem[] = [...records.values()]
          .filter((record) => record.owner === userOf(request))
          .filter((record) => (request.query.content_id ? record.attempt.content_id === request.query.content_id : true))
          .filter((record) => (request.query.status ? record.attempt.status === request.query.status : true))
@@ -321,7 +328,9 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
             submitted_at: record.attempt.submitted_at,
          }))
          .reverse();
-      return { status: 200, body: { items, next_cursor: null } };
+      const items = all.slice(offset, offset + limit);
+      const rest = offset + items.length;
+      return { status: 200, body: { items, next_cursor: rest < all.length ? String(rest) : null } };
    });
 
    api.script("get_attempt", (request) => {
@@ -406,6 +415,25 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
       const body = request.body as { position: Position; text: string };
       const made = event(record, body.position, "assumption_declared", body.text);
       return { status: 200, body: { event_id: made.event_id } };
+   });
+
+   // The diagram row every attempt carries (T14): versioned with the attempt, empty until the learner draws.
+   // The paste-back copy contract reads it, so a harness without it can never offer copy.
+   api.script("get_diagram", (request) => {
+      const record = find(request);
+      if (!record) return notFound();
+      return {
+         status: 200,
+         body: {
+            version: record.attempt.diagram_version,
+            graph: { schema: "in.arch-graph/1", nodes: [], edges: [], boundaries: [] },
+            layout: null,
+            graph_hash: `graph-${record.attempt.id}`,
+            topology_hash: `topology-${record.attempt.id}`,
+            structure_findings: [],
+            tombstones: [],
+         },
+      };
    });
 
    api.script("get_transcript", (request) => {
@@ -520,10 +548,12 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
       };
       const assessed = {
          dimension_id: "rubric-framing",
+         display_label: "Problem framing",
+         dimension: "framing",
          status: "assessed" as const,
          level: "clearly_shown" as const,
          reasoning,
-         evidence: [{ source_id: "stage:frame/restate_task", quote: "Synthetic learner evidence", alias: null }],
+         evidence: [{ source_id: "stage:frame/restate_task", quote: "Synthetic learner evidence", alias: null, show_in_answer: { surface: "stage" as const, position: "frame", field: "restate_task", element_kind: null, element_id: null, event_id: null } }],
          open_questions: [],
          comment: "The framing states a concrete design choice and ties it to the prompt.",
       };
@@ -552,18 +582,87 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
          open_questions: ["Which requirement most constrained this choice?"],
          comment: "The submission gestures at this dimension, but the evidence is not specific enough to assess it confidently.",
       });
+      const dimensions: EvaluationResultOut["dimensions"] = evaluationOutcome === "partial" ? [assessed, unassessable, ambiguous("rubric-reliability"), ambiguous("rubric-tradeoffs")] : [assessed, ambiguous("rubric-architecture"), ambiguous("rubric-reliability"), ambiguous("rubric-tradeoffs")];
+      // Additive §6.4/§6.2/§6.1 presentation fields, exactly as the contract wires them: platform-resolved
+      // references, the attempt's own seniority bar, dimension-linked ordered steps and factual counts.
       return {
          feedback_id: `60000000-0000-4000-8000-${record.attempt.id.slice(-12)}`,
          generation: used + 1,
          completeness: evaluationOutcome === "partial" ? "partial" : "complete",
          rubric_version: "synthetic-rubric-v1",
-         dimensions: evaluationOutcome === "partial" ? [assessed, unassessable, ambiguous("rubric-reliability"), ambiguous("rubric-tradeoffs")] : [assessed, ambiguous("rubric-architecture"), ambiguous("rubric-reliability"), ambiguous("rubric-tradeoffs")],
+         dimensions,
          overall: {
             strengths: ["The submission makes a concrete framing choice."],
             next_steps: ["Name the strongest alternative and its cost."],
          },
+         created_at: stamp(),
+         superseded: false,
+         ordered_next_steps: [
+            { dimension_id: "rubric-architecture", text: "Name the strongest alternative and its cost." },
+            { dimension_id: "rubric-reliability", text: "State how the design behaves when a dependency fails." },
+         ],
+         level_counts: {
+            clearly_shown: dimensions.filter((d) => d.status === "assessed" && d.level === "clearly_shown").length,
+            partly_shown: dimensions.filter((d) => d.status === "assessed" && d.level === "partly_shown").length,
+            not_yet_shown: dimensions.filter((d) => d.status === "assessed" && d.level === "not_yet_shown").length,
+            ambiguous: dimensions.filter((d) => d.status === "ambiguous").length,
+            unassessable: dimensions.filter((d) => d.status === "unassessable").length,
+         },
+         seniority_expectation: {
+            seniority: record.attempt.target_seniority,
+            presentation_label: "SDE 2",
+            text: "Synthetic bar: a mid-level answer frames the problem in its own words, justifies each significant choice against an alternative, and names the cost of the trade-offs it accepts.",
+         },
+         read_next: [
+            { content_id: "lesson.synthetic-capacity", type: "lesson" as const, slug: "synthetic-capacity", title: "Synthetic capacity-planning lesson", access: "free" as const },
+            { content_id: "knowledge.synthetic-caching", type: "knowledge" as const, slug: "synthetic-caching", title: "Synthetic caching knowledge", access: "free" as const },
+         ],
+         practice_next: [
+            { content_id: "problem.synthetic-followup", type: "problem" as const, slug: "synthetic-followup", title: "Synthetic follow-up problem", access: "premium" as const },
+         ],
       };
    };
+
+   /* §7 immutable history: the harness keeps one prior partial generation behind the latest, exactly the
+      shape a retry leaves — immutable, individually readable, never merged. */
+   const priorGeneration = (record: Record_): EvaluationResultOut => {
+      const latest = evaluationResult(record);
+      return {
+         ...latest,
+         feedback_id: `61000000-0000-4000-8000-${record.attempt.id.slice(-12)}`,
+         generation: 1,
+         completeness: "partial" as const,
+         superseded: true,
+         ordered_next_steps: [{ dimension_id: "rubric-architecture", text: "Name the strongest alternative and its cost." }],
+         read_next: latest.read_next?.slice(0, 1),
+      };
+   };
+
+   api.script("list_evaluations", (request) => {
+      const record = find(request);
+      // The saved generations outlive the current lifecycle state: a failed retry deletes none of them.
+      if (!record || !record.attempt.evaluation || !record.evaluationResult) return notFound();
+      const latest = evaluationResult(record);
+      const items = [
+         { feedback_id: latest.feedback_id, generation: latest.generation, completeness: latest.completeness, rubric_version: latest.rubric_version, created_at: latest.created_at ?? stamp(), superseded: false },
+      ];
+      if (latest.generation > 1) {
+         const prior = priorGeneration(record);
+         items.push({ feedback_id: prior.feedback_id, generation: prior.generation, completeness: prior.completeness, rubric_version: prior.rubric_version, created_at: prior.created_at ?? stamp(), superseded: true });
+      }
+      return { status: 200, body: { items } };
+   });
+
+   api.script("get_evaluation_generation", (request) => {
+      const record = find(request);
+      if (!record || !record.attempt.evaluation || record.attempt.evaluation.state !== "completed") return notFound();
+      const feedbackId = request.path.split("/")[6] ?? "";
+      const latest = evaluationResult(record);
+      if (feedbackId === latest.feedback_id) return { status: 200, body: latest };
+      const prior = priorGeneration(record);
+      if (feedbackId === prior.feedback_id && latest.generation > 1) return { status: 200, body: prior };
+      return notFound();
+   });
 
    api.script("submit_attempt", (request) => {
       const record = find(request);
@@ -587,6 +686,14 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
          record.attempt.updated_at = record.attempt.submitted_at;
          return { status: record.attempt.mode === "ai" ? 202 : 200, body: { status: record.attempt.status, submission_snapshot_id: `70000000-0000-4000-8000-${record.attempt.id.slice(-12)}`, evaluation: record.attempt.evaluation } };
       });
+   });
+
+   api.script("get_evaluation_budget", (request) => {
+      const record = find(request);
+      if (!record) return notFound();
+      if (record.attempt.mode !== "ai" || !active(record)) return failure("invalid_transition", 409);
+      const monthly = options.ai?.monthlyExhausted === true;
+      return { status: 200, body: { input_tokens: 1200, input_limit: 8000, near_limit: false, split_required: false, can_evaluate: !monthly, input_infeasible: false, attempt_budget_exceeded: false, budget_shortening_can_fit: false, final_evaluation_available: true, final_evaluation_monthly_used: monthly ? 4 : 1, final_evaluation_monthly_limit: 4, final_evaluation_monthly_resets_at: new Date(Date.now() + 12 * 24 * 3600 * 1000).toISOString(), final_evaluation_monthly_exhausted: monthly } };
    });
 
    api.script("get_evaluation", (request) => {

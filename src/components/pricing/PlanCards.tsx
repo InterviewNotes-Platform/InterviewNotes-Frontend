@@ -1,4 +1,5 @@
 import { PLANS } from "@/lib/pricing";
+import { LifetimeAllowanceNotice } from "./LifetimeAllowanceNotice";
 
 /** The three plans in the order the contract lists them. Informational: no control here ever starts a payment. */
 export function PlanCards() {
@@ -16,6 +17,9 @@ export function PlanCards() {
                      <li key={term}>{term}</li>
                   ))}
                </ul>
+               {/* The AI-allowance notice sits directly under "Permanent access." on the Lifetime card
+                   (design re-review); nothing renders while its wording is empty. */}
+               {plan.key === "lifetime" ? <LifetimeAllowanceNotice /> : null}
             </li>
          ))}
       </ul>

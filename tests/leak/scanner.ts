@@ -116,11 +116,12 @@ export function inlinedRsc(html: string): string {
 }
 
 /** A canary in a response body, and in a document's decoded inlined RSC, which a raw search can miss. */
-export function scanResponse(artifact: "html" | "rsc", route: string, body: string): Finding[] {
+export function scanResponse(artifact: "html" | "rsc", route: string, body: string, canaries: readonly string[] = PROTECTED_CANARIES): Finding[] {
    const inlined = artifact === "html" ? inlinedRsc(body) : "";
+   const inside = (text: string | Buffer) => canaries.filter((canary) => text.includes(canary));
    return [
-      ...canariesIn(body).map((canary) => ({ artifact, location: route, canary, channel: "raw" as const })),
-      ...canariesIn(inlined).map((canary) => ({
+      ...inside(body).map((canary) => ({ artifact, location: route, canary, channel: "raw" as const })),
+      ...inside(inlined).map((canary) => ({
          artifact: "rsc" as const,
          location: route,
          canary,

@@ -9,7 +9,7 @@ const { getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack }
    getCatalogRelated: vi.fn(),
    getCatalogTrack: vi.fn(),
 }));
-vi.mock("@/lib/catalog/client", () => ({ getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack }));
+vi.mock("@/lib/catalog/client", () => ({ getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack, listCatalogTracks: () => Promise.resolve({ status: "ok", data: { tracks: [] } }) }));
 vi.mock("next/navigation", () => ({ notFound: () => Promise.reject(new Error("NEXT_NOT_FOUND")), usePathname: () => "/lessons/test", useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/components/mdx/Mermaid", () => ({ Mermaid: () => null }));
 

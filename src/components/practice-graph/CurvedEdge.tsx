@@ -41,7 +41,7 @@ function CurvedEdgeView({ id, data, selected, markerEnd, sourceX, sourceY, targe
    const move = (event: ReactPointerEvent, final: boolean) => onBend(id, screenToFlowPosition({ x: event.clientX, y: event.clientY }), final);
    return (
       <>
-         <BaseEdge id={id} path={path} markerEnd={markerEnd} interactionWidth={18} className={`pg-edge${selected ? " is-selected" : ""}`} data-route={route ? (route.clear ? "clear" : "fallback") : "pending"} />
+         <BaseEdge id={id} path={path} markerEnd={markerEnd} interactionWidth={18} className={`pg-edge pg-edge-${data?.edge.kind ?? "request"}${selected ? " is-selected" : ""}`} data-edge-kind={data?.edge.kind} data-route={route ? (route.clear ? "clear" : "fallback") : "pending"} />
          {tag || unexplained || (selected && data?.bendable) ? (
             <EdgeLabelRenderer>
                <div className={`pg-edge-label nodrag nopan${selected ? " is-selected" : ""}`} style={{ transform: `translate(-50%, -50%) translate(${mx}px, ${my}px)` }} aria-hidden="true">

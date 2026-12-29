@@ -6,7 +6,7 @@ import { PANEL } from "./ui";
 
 export function PremiumBadge({ compact = false }: { compact?: boolean }) {
    return (
-      <Badge variant="outline" className={compact ? "px-1.5 py-0 text-[10px] font-medium" : "text-xs font-medium"}>
+      <Badge variant="outline" className={`border-premium/30 bg-gold/15 text-premium ${compact ? "px-1.5 py-0 text-[10px] font-medium" : "text-xs font-medium"}`}>
          Premium
       </Badge>
    );

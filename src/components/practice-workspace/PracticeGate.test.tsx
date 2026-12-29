@@ -35,7 +35,7 @@ describe("the practice route boundary", () => {
    it("links back to the Problems without prefetching", async () => {
       gate();
       const link = await screen.findByRole("link", { name: "Browse Problems" });
-      expect(link).toHaveAttribute("href", "/practice");
+      expect(link).toHaveAttribute("href", "/problems");
       expect(link).toHaveAttribute("data-prefetch", "false");
    });
 

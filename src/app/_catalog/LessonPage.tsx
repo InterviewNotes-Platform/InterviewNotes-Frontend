@@ -1,4 +1,5 @@
 import { headingIds, parseBlocks } from "@/components/catalog/blocks";
+import { FlashcardEntry } from "@/components/prepare/flashcards/FlashcardEntry";
 import { knowledgeCoverage } from "@/components/catalog/knowledgeRefs";
 import { FullOutline } from "@/components/catalog/ItemNavigation";
 import { CurriculumBlock, EndOfTrack, NextLesson, OtherLevels, PreviousInTrack } from "@/components/catalog/LessonClose";
@@ -11,6 +12,7 @@ import { LessonOutline, type Neighbour } from "@/components/lesson/LessonOutline
 import { LessonReaderFrame } from "@/components/lesson/LessonReaderFrame";
 import "@/components/lesson/lesson-reader.css";
 import { PageContainer } from "@/components/layout/PageContainer";
+import { LessonStepBar, PlaceChip } from "@/components/reader/ReadingPosition";
 import { ReaderControls } from "@/components/prepare/reader/ReaderControls";
 import { lessonPosition } from "@/lib/catalog/curriculum";
 import { isLevelChoiceTrack, levelsOf } from "@/lib/catalog/levelChoice";
@@ -18,12 +20,14 @@ import { contentsOf, knowledgeSupport, lessonRelations, prerequisitesOf, type Co
 import { practiceCandidates, practiceRow } from "@/lib/catalog/practiceStep";
 import type { ItemEnrichment, ItemNavigationCore } from "@/lib/catalog/navigation";
 import { catalogEntryHref } from "@/lib/catalog/routes";
+import { trackIdentity } from "@/lib/catalog/trackFamily";
 import type { CatalogItem, CatalogOutlineEntry } from "@/lib/catalog/types";
 import { collectionOfContent } from "@/lib/prep/collections";
 import { questionsOf } from "@/lib/prep/questions";
 import { prepApiUrl, prepEnabled } from "@/lib/prep-flag";
 import type { ReactNode } from "react";
 import { ItemContent } from "./ItemContent";
+import { QuizSection } from "@/components/quiz/QuizSection";
 
 /** The question sections of a collection Lesson that offer "Prepare your answer": the registry and the question source decide which, flag off offers none. */
 function prepareLinks(item: CatalogItem): ReadingMode["prepare"] {
@@ -35,11 +39,16 @@ function prepareLinks(item: CatalogItem): ReadingMode["prepare"] {
 }
 
 /** Contents link to heading ids, so they exist only while the rendered headings carry the API's ids. */
-function lessonContents(item: CatalogItem): { blocks: ReturnType<typeof parseBlocks> | null; contents: ContentsEntry[] } {
+export function lessonContents(item: CatalogItem): { blocks: ReturnType<typeof parseBlocks> | null; contents: ContentsEntry[]; chapters: number } {
    const { body, headings } = item;
    const blocks = body?.format === "markdown@1" ? parseBlocks(body.text) : null;
    const anchored = blocks !== null && headingIds(blocks, headings) !== null;
-   return { blocks, contents: anchored ? contentsOf(headings) : [] };
+   // The chapter total counts the level-2 headings themselves, never the contents list: the list is suppressed
+   // below two entries because a short Lesson has no use for a folio, but the chapter numbering is the headings'
+   // own. Anchoring guarantees the metadata and the rendered headings are the same set, so the count the CSS
+   // increments towards is exactly the count of headings that render — a one-chapter Lesson reads "of 1", never "of 0".
+   const chapters = anchored ? headings.filter(({ level }) => level === 2).length : 0;
+   return { blocks, contents: anchored ? contentsOf(headings) : [], chapters };
 }
 
 /** The Lesson's study tools for the reader shell's `tools` slot (P8-T27): readable Lessons only, as the shell mounts them. */
@@ -100,10 +109,11 @@ export function LessonClose({ item, navigation, enrichment }: { item: CatalogIte
             <RelationGroup id="lesson_related_problems" label="Related Problems" rows={related.problems} />
             {home ? <CurriculumBlock placement={{ ...home, previousLesson: null }} position={position} /> : null}
             {home && !levels ? <PreviousInTrack placement={home} /> : null}
+            <FlashcardEntry itemId={navigation.id} />
          </div>
          <div className="mt-16 space-y-12 empty:hidden">
             <RelationGroup id="lesson_related_lessons" label="Related Lessons" rows={related.lessons} withSummary />
-            <FullOutline navigation={navigation} reading currentLabel={levels ? "Current level" : undefined} className={home ? "md:hidden" : undefined} />
+            <FullOutline navigation={navigation} reading currentLabel={levels ? "Current level" : undefined} className={home ? "lg:hidden" : undefined} />
             <AlternateTracks placements={navigation.alternates} />
          </div>
       </>
@@ -139,32 +149,37 @@ export function LessonPage({
    const home = navigation?.home ?? null;
    const levels = home && isLevelChoiceTrack(home.track) ? levelsOf(home.track) : null;
    const prerequisites = navigation ? prerequisitesOf(navigation.relations) : [];
-   const { contents } = lessonContents(item);
+   const { contents, chapters: chaptersCount } = lessonContents(item);
    const support = navigation ? knowledgeSupport(navigation.relations) : undefined;
    const position = home && navigation ? lessonPosition(home.track, navigation.id) : null;
    const kicker = navigation && home ? null : "Lesson";
-   const counts = { chapters: contents.filter(({ level }) => level === 2).length, ...countExhibits(item.body?.format === "markdown@1" ? item.body.text : "") };
+   const counts = { chapters: chaptersCount, ...countExhibits(item.body?.format === "markdown@1" ? item.body.text : "") };
    const adjacent = home && !levels ? { previous: neighbour(home.previousLesson), next: neighbour(home.nextLesson) } : { previous: null, next: null };
 
    return (
-      <PageContainer as="main" className="py-12 md:py-16">
-         <LessonReaderFrame chapters={counts.chapters}>
-            <div className="mb-10 min-w-0 lg:mb-12">
-               {navigation && home ? (
-                  <div className="lesson-orientation">
-                     <LessonBreadcrumb placement={home} position={position} levels={levels?.length} />
-                  </div>
-               ) : null}
-               <LessonOpening meta={item} kicker={kicker} counts={counts} />
-               {prepEnabled() ? <ReaderControls key={item.id} contentId={item.id} apiUrl={prepApiUrl()} /> : null}
-               {navigation ? <BuildsOn rows={prerequisites} /> : null}
-            </div>
-            {contents.length > 0 ? <LessonOutline entries={contents} previous={adjacent.previous} next={adjacent.next} /> : null}
-            <div className="min-w-0">
-               <ItemContent item={item} stayOnDeployment={stayOnDeployment} reading={{ headings: item.headings, knowledge: support, prepare: prepareLinks(item), exhibits: true }} />
-               {navigation ? belowBody : null}
-            </div>
-         </LessonReaderFrame>
-      </PageContainer>
+      <>
+         <PageContainer as="main" className="py-12 md:py-16">
+            <LessonReaderFrame chapters={counts.chapters}>
+               <div className="mb-10 min-w-0 lg:mb-12">
+                  {navigation && home ? (
+                     <div className="lesson-orientation">
+                        <LessonBreadcrumb placement={home} position={position} levels={levels?.length} />
+                     </div>
+                  ) : null}
+                  {home && position ? <PlaceChip entries={contents} track={trackIdentity(home.track.slug).shortLabel ?? home.track.title} module={position.module.index} /> : null}
+                  <LessonOpening meta={item} kicker={kicker} counts={counts} />
+                  {prepEnabled() ? <ReaderControls key={item.id} contentId={item.id} apiUrl={prepApiUrl()} /> : null}
+                  {navigation ? <BuildsOn rows={prerequisites} /> : null}
+               </div>
+               {contents.length > 0 ? <LessonOutline entries={contents} previous={adjacent.previous} next={adjacent.next} /> : null}
+               <div className="min-w-0">
+                  <ItemContent item={item} stayOnDeployment={stayOnDeployment} interactiveBody reading={{ headings: item.headings, knowledge: support, prepare: prepareLinks(item), exhibits: true }} />
+                  {item.id.startsWith("lesson.") ? <QuizSection slug={item.id.slice("lesson.".length)} /> : null}
+                  {navigation ? belowBody : null}
+               </div>
+            </LessonReaderFrame>
+         </PageContainer>
+         <LessonStepBar entries={contents} previous={adjacent.previous} next={adjacent.next} />
+      </>
    );
 }

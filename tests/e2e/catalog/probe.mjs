@@ -1118,11 +1118,11 @@ const MODES = {
             let afterTheme = afterP3;
             if (await switcher.isVisible()) {
                await switcher.click();
-               await page.getByRole("menuitem", { name: "Dark" }).click();
+               await page.getByRole("menuitemradio", { name: "Dark" }).click();
                await page.waitForTimeout(300);
                afterTheme = await learnerState(context, page);
                await switcher.click();
-               await page.getByRole("menuitem", { name: "Light" }).click();
+               await page.getByRole("menuitemradio", { name: "Light" }).click();
                await page.waitForTimeout(200);
             }
             const p3 = stateDiff(loaded, afterP3);

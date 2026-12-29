@@ -7,8 +7,8 @@ const TECHNICAL = "/lessons/p2-t1-technical";
 
 /** Tab until `target` has focus, so the focus ring comes from real keyboard modality. */
 async function tabTo(page: Page, target: ReturnType<Page["locator"]>) {
-   // P8-T26: the reader shell's rail controls and Study/Read sit before the page's breadcrumb in the tab order.
-   for (let stop = 0; stop < 20; stop++) {
+   // Before the breadcrumb: the header, one stop per published Track (FE-3 §6.1), then the rail controls and Study/Read.
+   for (let stop = 0; stop < 80; stop++) {
       await page.keyboard.press("Tab");
       if (await target.evaluate((element) => element === document.activeElement)) return;
    }
@@ -91,12 +91,12 @@ test.describe("reading measure", () => {
 });
 
 test.describe("motion", () => {
-   test("smooth scrolling and transitions are switched off when the reader prefers reduced motion", async ({ page }) => {
+   test("scrolling is native in either motion preference, while transitions still collapse under reduced motion", async ({ page }) => {
       const link = () => page.getByRole("main").getByRole("link").first();
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await page.goto(LESSON);
-      await expect(page.locator("html")).toHaveAttribute("data-scroll-behavior", "smooth");
-      await expect(page.locator("html")).toHaveCSS("scroll-behavior", "smooth");
+      await expect(page.locator("html")).not.toHaveAttribute("data-scroll-behavior");
+      await expect(page.locator("html")).toHaveCSS("scroll-behavior", "auto");
       await expect(link()).not.toHaveCSS("transition-duration", "1e-05s");
 
       await page.emulateMedia({ reducedMotion: "reduce" });
@@ -108,7 +108,11 @@ test.describe("motion", () => {
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await page.goto(LESSON);
       const next = page.getByRole("link", { name: /^Next lesson: / }).first();
-      await next.scrollIntoViewIfNeeded();
+      // Streamed-in content replaces the shell's early nodes once, so the located link can detach mid-action before
+      // the stream settles; retrying the scroll re-resolves the locator onto the final node. Every assertion below is unchanged.
+      await expect(async () => {
+         await next.scrollIntoViewIfNeeded({ timeout: 1000 });
+      }).toPass();
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
 
       await Promise.all([page.waitForURL((url) => url.pathname !== LESSON), next.click()]);

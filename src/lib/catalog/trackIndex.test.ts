@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { listedTracks, tracksIndex } from "./trackIndex";
+import { dropReservedTracks, listedTracks, tracksIndex, type TracksIndex } from "./trackIndex";
 import type { CatalogOutlineEntry, CatalogResult, CatalogTrack, CatalogTrackList } from "./types";
 
 const summary = (slug: string, title = `${slug} title`) => ({ id: `track.${slug}`, slug, title, summary: ` ${slug} summary ` });
@@ -93,5 +93,22 @@ describe("listedTracks", () => {
    it("returns only Tracks with a canonical route and a title, or null when the list failed", () => {
       expect(listedTracks(list(summary("ok"), { id: "track.x", slug: "y", title: "X", summary: "" }))?.map(({ href }) => href)).toEqual(["/tracks/ok"]);
       expect(listedTracks({ status: "unavailable", cause: "upstream" })).toBeNull();
+   });
+});
+
+// The one reservation test (integrator 8120822891): a Track with slug `all` must not be listed under the
+// reserved address — its card would link to the full-list page itself.
+describe("the reserved `all` slug", () => {
+   const card = (href: string) => ({ id: href, title: href, summary: "", href, outline: null });
+   it("a Track linking to /tracks/all is never listed there", () => {
+      const index: TracksIndex = { status: "ok", tracks: [card("/tracks/main"), card("/tracks/all")] };
+      const dropped = dropReservedTracks(index);
+      expect(dropped.status).toBe("ok");
+      if (dropped.status !== "ok") throw new Error("unreachable");
+      expect(dropped.tracks.map(({ href }) => href)).toEqual(["/tracks/main"]);
+   });
+   it("leaves other tracks and non-ok states untouched", () => {
+      const empty: TracksIndex = { status: "empty" };
+      expect(dropReservedTracks(empty)).toBe(empty);
    });
 });

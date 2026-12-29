@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { appendFileSync, cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { P3_CANARIES, P4_CANARIES, PROTECTED_CANARIES } from "../../leak/canaries";
+import { P3_CANARIES, P4_CANARIES, P4_CLARIFICATION_QUESTION_CANARY, P4_TARGET_TITLE_CANARY, PROTECTED_CANARIES } from "../../leak/canaries";
 import { findMaterializedRoutes, format, prerendered, scanNextBuild, scanResponse, walk } from "../../leak/scanner";
 import fixture from "../catalog/fixture.json";
 import { ITEM_API_ORIGIN, PREVIEW_DIST, PREVIEW_ORIGIN, PRODUCTION_ORIGIN, READER_ORIGIN, canonical, expect, exposures, exposuresMany, inlinedRsc, item, test, track } from "../catalog/harness";
@@ -10,19 +10,40 @@ import { ITEM_API_ORIGIN, PREVIEW_DIST, PREVIEW_ORIGIN, PRODUCTION_ORIGIN, READE
 const sorted = (values: string[]) => [...values].sort();
 const holds = (record: object) => PROTECTED_CANARIES.filter((canary) => JSON.stringify(record).includes(canary));
 
-// Every catalog route the fixture serves, with the canaries its own content is meant to carry.
+// The transitional Study reader renders every released section, with Practice/review material closed rather than removed.
+const studyVisible = (record: object): object => record;
+
+// Every catalog route the fixture serves, with the canaries its Study surface is meant to carry.
 const ROUTES = [...fixture.items, ...fixture.tracks].map((record) => ({
    route: canonical(record.id),
-   expected: holds(record),
+   expected: holds(studyVisible(record)),
    premium: "access" in record && record.access === "premium",
 }));
+/* X-3 (reading-depth amendment 2026-12-25): the authored titles of withheld sections are deliberately disclosed in
+   the locked-part note — the owner accepted exactly that, and nowhere else. A canary embedded in such a title
+   therefore legitimately reaches raw channels (HTML, RSC, the API payload itself); what never changes is that every
+   other canary — bodies, ids, types — is zero-tolerance everywhere, and that the title canaries render only inside
+   the disclosure, which the browser scan pins at DOM level. The exemption is computed from the fixture and pinned to
+   exactly the two known title canaries so a future one forces a conscious review here; neither appears in any body. */
+const PREMIUM_TITLES = fixture.items.flatMap((record) => (record.sections ?? []).filter((section) => section.access === "premium").map((section) => section.title ?? ""));
+const TITLE_DISCLOSED_CANARIES = PROTECTED_CANARIES.filter((canary) => PREMIUM_TITLES.some((title) => title.includes(canary)));
+const ZERO_TOLERANCE_CANARIES = PROTECTED_CANARIES.filter((canary) => !TITLE_DISCLOSED_CANARIES.includes(canary));
+
 // P4: every Problem served with a spine, with the ids and titles of its premium sections (S-ENT-1b).
 const P4_ROUTES = fixture.items
    .filter(({ id }) => id.startsWith("problem.p4-"))
    .map(({ id }) => {
       const sections = item(id).sections ?? [];
-      return { id, route: canonical(id), withheld: sections.filter(({ access }) => access === "premium"), released: sections.find(({ access }) => access === "free")! };
+      return { id, route: canonical(id), withheld: sections.filter(({ access }) => access === "premium"), released: sections.find(({ access, type }) => access === "free" && type !== "hint")! };
    });
+// Every withheld title of the P4 fixtures, not only the canary-bearing ones: each is an approved disclosure inside
+// the locked-part note and zero-tolerance everywhere else in the visible DOM (integrator, 8087467208). The check is
+// scoped to the owning Problem's own route, and it matches a whole text node exactly: a title is a substring of
+// ordinary prose and even of public chrome ("Evaluation" inside the chapter "Evaluation and scale"), so a substring
+// test cannot tell a leak from a coincidence even in principle — while every structural leak (a heading, a card, the
+// disclosure's own list item) renders the title as its own text node.
+const P4_TITLES_BY_ROUTE = new Map(P4_ROUTES.map(({ route, withheld }) => [route, withheld.map((section) => section.title).filter((title): title is string => typeof title === "string" && title.trim().length > 0)]));
+// Fixture premium section titles are deliberately distinct from approved fixed chapter names, so a title match means the section title leaked rather than public reader chrome.
 // An element id in HTML (id="x") or a prop in an RSC payload ("id":"x", escaped when inlined).
 const idPattern = (id: string) => new RegExp(`id\\\\?"?[=:]\\\\?"${id}\\\\?"`);
 // What a reveal could have left behind (S-PST-1): cookies, storage as sorted key/value pairs, every IndexedDB record, and the address.
@@ -169,7 +190,7 @@ for (const { name, baseURL } of [
                      expect(document.status(), where).toBe(200);
                      const html = await document.text();
                      expect(inlinedRsc(html), `${where}: no inlined RSC payload decoded`).not.toBe("");
-                     expect(format(scanResponse("html", route, html)), where).toEqual([]);
+                     expect(format(scanResponse("html", route, html, ZERO_TOLERANCE_CANARIES)), where).toEqual([]);
                      if (premium) expect(html, `${where}: not served as this identity`).toContain(NOTICE[identity]);
 
                      const flights: Record<string, string>[] = [{ RSC: "1" }, { RSC: "1", "Next-Router-Prefetch": "1" }];
@@ -178,7 +199,7 @@ for (const { name, baseURL } of [
                         expect(flight.headers()["content-type"], where).toContain("text/x-component");
                         const text = await flight.text();
                         expect(text, `${where}: empty RSC payload`).not.toBe("");
-                        expect(format(scanResponse("rsc", route, text)), `${where} ${Object.keys(headers)}`).toEqual([]);
+                        expect(format(scanResponse("rsc", route, text, ZERO_TOLERANCE_CANARIES)), `${where} ${Object.keys(headers)}`).toEqual([]);
                      }
                   }
                });
@@ -203,34 +224,63 @@ for (const { name, baseURL } of [
                      await page.waitForLoadState("networkidle");
                      const received = await traffic.responses();
                      expect(received.some((r) => r.kind === "document" && new URL(r.url).pathname === route), `${route}: no document captured`).toBe(true);
-                     const found = await exposuresMany(page, received, PROTECTED_CANARIES);
-                     for (const canary of PROTECTED_CANARIES) {
+                     const found = await exposuresMany(page, received, ZERO_TOLERANCE_CANARIES);
+                     for (const canary of ZERO_TOLERANCE_CANARIES) {
                         expect(found[canary], `${route} as ${identity}: ${canary}`).toEqual([]);
                      }
+                     // X-3 placement, two checks that join (integrator, 8088544161):
+                     // — the title canaries, as substrings, on every route: the canary strings are unique, so a
+                     //   substring match cannot be a coincidence, and one embedded in a longer sentence or rendering
+                     //   on a page that is not the owning Problem is still found;
+                     // — every withheld title of the owning Problem, as whole text nodes exactly: ordinary titles
+                     //   are substrings of public chrome and prose, where only an exact node is a structural leak.
+                     const outsideDisclosure = await page.evaluate(({ canaries, titles }) => {
+                        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+                        const bad: string[] = [];
+                        let node: Node | null;
+                        while ((node = walker.nextNode())) {
+                           // Inlined RSC scripts serialize the disclosure too; placement is a visible-DOM invariant.
+                           const parent = (node as Text).parentElement;
+                           if (parent?.closest("script")) continue;
+                           if (parent?.closest("[data-locked-parts]")) continue;
+                           for (const canary of canaries) {
+                              if (node.nodeValue?.includes(canary)) bad.push(canary);
+                           }
+                           for (const title of titles) {
+                              if (node.nodeValue?.trim() === title) bad.push(title);
+                           }
+                        }
+                        return [...new Set(bad)];
+                     }, { canaries: TITLE_DISCLOSED_CANARIES, titles: P4_TITLES_BY_ROUTE.get(route) ?? [] });
+                     expect(outsideDisclosure, `${route} as ${identity}: withheld title or title canary outside a locked-part disclosure`).toEqual([]);
                   }
                });
             });
 
-            test("every P4 Problem renders its spine and carries no premium canary, withheld section id or title in HTML or RSC", async ({ page }) => {
+            test("every P4 Problem renders Study chapters and carries no premium canary, withheld section id or title in HTML or RSC", async ({ page }) => {
+               expect(sorted(TITLE_DISCLOSED_CANARIES), "the title-canary exemption is exactly the two known canaries — a new one is a conscious review here").toEqual(
+                  sorted([P4_CLARIFICATION_QUESTION_CANARY, P4_TARGET_TITLE_CANARY]),
+               );
                expect(P4_ROUTES.length).toBeGreaterThanOrEqual(12);
                expect(P4_ROUTES.flatMap(({ withheld }) => withheld).length, "the fixture withholds something").toBeGreaterThan(0);
                for (const { route, withheld, released } of P4_ROUTES) {
                   const where = `${route} as ${identity} on ${name}`;
                   const html = await (await page.request.get(route)).text();
                   const rsc = await (await page.request.get(route, { headers: { RSC: "1" } })).text();
-                  expect(html, `${where}: not rendered as a readable Problem`).toContain('id="problem_interview"');
+                  expect(html, `${where}: not rendered as a readable Problem`).toContain('id="study-problem"');
                   expect(html, `${where}: the id matcher finds a released section`).toMatch(idPattern(released.id));
                   for (const [channel, text] of [
                      ["HTML", html],
                      ["inlined RSC", inlinedRsc(html)],
                      ["fetched RSC", rsc],
                   ] as const) {
-                     for (const canary of P4_CANARIES) expect(text, `${where} ${channel}: ${canary}`).not.toContain(canary);
+                     // The two title-embedded canaries are exempt here for the same X-3 reason; they are not in this list's body duty.
+                     for (const canary of P4_CANARIES.filter((canary) => !TITLE_DISCLOSED_CANARIES.includes(canary))) expect(text, `${where} ${channel}: ${canary}`).not.toContain(canary);
                      for (const section of withheld) {
                         expect(text, `${where} ${channel}: withheld id ${section.id}`).not.toMatch(idPattern(section.id));
-                        // A whole text node or string value: "Prompt" may sit inside the public title "P4 Premium Prompt".
-                        const title = section.title?.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-                        if (title) expect(text, `${where} ${channel}: withheld title`).not.toMatch(new RegExp(`[>"]${title}\\\\?[<"]`));
+                        // X-3: the title itself is the approved disclosure and now renders inside the locked-part
+                        // note — raw text cannot scope by region, so placement is pinned at DOM level in the browser
+                        // scan above; what stays zero-tolerance here is the id and every canary in the channels.
                      }
                   }
                }
@@ -265,17 +315,25 @@ for (const { name, baseURL } of [
                }
             });
 
-            test("the locked Lesson page is the P2 locked composition: public metadata and a notice, nothing from the body", async ({ page }) => {
+            test("the locked Lesson page is public metadata, a notice and public-track orientation, nothing from the body (S-LSN-18 revised 2026-12-25)", async ({ page }) => {
                expect((await page.goto(GATED.locked))?.status()).toBe(200);
                const main = page.getByRole("main");
                await expect(main.getByRole("heading", { level: 1 })).toHaveText(GATED.lockedItem.title);
                await expect(main.getByRole("status")).toContainText(NOTICE[identity]);
-               for (const name of ["Breadcrumb", "Contents", `Next in ${GATED.track.title}`, "Curriculum"]) {
-                  await expect(page.getByRole("navigation", { name }), name).toHaveCount(0);
-               }
+               // The orientation the revision admits, all of it built from the public Track outline: the breadcrumb,
+               // the titled Previous across the sequence, and — the locked Lesson being the Track's last — the end-of-Track way back.
+               await expect(main.getByRole("navigation", { name: "Breadcrumb" })).toContainText(GATED.track.title);
+               await expect(main.getByRole("link", { name: /Previous lesson:/ })).toBeVisible();
+               await expect(main.getByRole("navigation", { name: `End of ${GATED.track.title}` })).toBeVisible();
+               // Nothing from the body: no chapters, no figures, no working surface, no action.
                await expect(main.getByRole("heading", { level: 2 })).toHaveCount(0);
                await expect(main.getByRole("button")).toHaveCount(0);
-               await expect(main.locator("pre, figure, [data-catalog-body], [id]")).toHaveCount(0);
+               await expect(main.locator("pre, figure, [data-catalog-body]")).toHaveCount(0);
+               // The folio's own landmarks by their exact names: a plain "Contents" substring would match the
+               // orientation sidebar's "Track contents", which the revision admits.
+               await expect(page.getByRole("navigation", { name: "In this lesson" })).toHaveCount(0);
+               await expect(page.getByRole("navigation", { name: "Lesson sections" })).toHaveCount(0);
+               await expect(page.getByRole("navigation", { name: "Curriculum" })).toHaveCount(0);
             });
 
             test("client navigation to a premium neighbour fetches RSC that holds no canary", async ({ page, traffic }) => {
@@ -339,36 +397,22 @@ test.describe("every P4 interaction leaves no trace and asks the server for noth
          test.use({ identity });
 
          for (const id of ["problem.p4-ml-complete", "problem.p4-premium-stages", "problem.p4-premium-followups"]) {
-            test(`${id}: opening every reveal, Show everything and Hide everything write nothing and fetch nothing`, async ({ page, traffic, context }) => {
+            test(`${id}: opening every native Study disclosure writes nothing and fetches nothing`, async ({ page, traffic, context }) => {
                await page.goto(canonical(id));
                await page.waitForLoadState("networkidle");
                const before = await remembered(page);
                const cookies = await context.cookies();
                const requested = traffic.requests.length;
 
+               await expect(page.getByRole("navigation", { name: "Problem stages" })).toHaveCount(0);
+               await expect(page.getByRole("button", { name: /^(Show|Hide) everything$/ })).toHaveCount(0);
                const closed = page.locator("main details:not([open]) > summary").filter({ visible: true });
-               // P8-T29: one stage is shown at a time, so every stage is visited through the stage bar, which must itself
-               // write and fetch nothing (S-RVL-10).
-               const stages = page.getByRole("navigation", { name: "Problem stages" }).getByRole("button");
-               const visits = Math.max(await stages.count(), 1);
-               let pressed = 0;
-               for (let visit = 0; visit < visits; visit++) {
-                  if ((await stages.count()) > 0) {
-                     await page.evaluate(() => window.scrollTo(0, 0));
-                     await stages.nth(visit).click();
-                  }
-                  // A hint's next control and a branch exist only inside their parent, so pressing runs until nothing visible is closed.
-                  for (let here = 0; here < 60 && (await closed.count()) > 0; here++, pressed++) await closed.first().click();
-                  await expect(closed).toHaveCount(0);
-               }
-               expect(pressed, "the Problem offers reveals").toBeGreaterThan(0);
-               const everything = page.getByRole("button", { name: /^(Show|Hide) everything$/ });
-               await expect(everything).toHaveCount(1);
-               for (let press = 0; press < 3; press++) await everything.click();
+               for (let pass = 0; pass < 40 && (await closed.count()) > 0; pass++) await closed.first().click();
+               await expect(closed).toHaveCount(0);
 
                expect(await remembered(page), "cookie, storage, database, query or fragment changed").toEqual(before);
                expect(await context.cookies(), "a cookie was set").toEqual(cookies);
-               expect(traffic.requests.slice(requested), "a reveal made a request").toEqual([]);
+               expect(traffic.requests.slice(requested), "a disclosure made a request").toEqual([]);
             });
          }
       });
@@ -378,7 +422,7 @@ test.describe("every P4 interaction leaves no trace and asks the server for noth
 test.describe("positive control: an entitled reader of the production deployment", () => {
    test.use({ identity: "entitled" });
 
-   test("receives each canary exactly where the fixture places it, in HTML, inlined RSC and fetched RSC", async ({ page }) => {
+   test("receives each Study-rendered canary exactly where the fixture places it, in HTML, inlined RSC and fetched RSC", async ({ page }) => {
       const reached = new Set<string>();
       for (const { route, expected } of ROUTES) {
          const html = await (await page.request.get(route)).text();
@@ -392,7 +436,7 @@ test.describe("positive control: an entitled reader of the production deployment
          if (expected.length > 0) expect(format(found), `${route}: the unauthorized check must fail on this`).not.toEqual([]);
          expected.forEach((canary) => reached.add(canary));
       }
-      expect(sorted([...reached]), "every protected canary is reachable by someone").toEqual(sorted(PROTECTED_CANARIES));
+      expect(sorted([...reached]), "every Study-visible canary is reachable by someone").toEqual(sorted([...new Set(ROUTES.flatMap(({ expected }) => expected))]));
    });
 
    test("lists and links the premium Lesson in its Track, as every other reader does", async ({ page }) => {
@@ -402,7 +446,7 @@ test.describe("positive control: an entitled reader of the production deployment
       await expect(row).toContainText("Premium");
    });
 
-   test("every P4 Problem gives the entitled reader each premium section's id and title, and the canaries its fixture places", async ({ page }) => {
+   test("every P4 Problem gives the entitled reader each Study-visible premium section's id and title, including closed transitional material", async ({ page }) => {
       expect(P4_ROUTES.flatMap(({ withheld }) => withheld).length, "the fixture withholds something from others").toBeGreaterThan(0);
       for (const { id, route, withheld } of P4_ROUTES) {
          const html = await (await page.request.get(route)).text();
@@ -413,32 +457,20 @@ test.describe("positive control: an entitled reader of the production deployment
             ["fetched RSC", rsc],
          ] as const) {
             for (const section of withheld) {
-               expect(text, `${route} ${channel}: premium id ${section.id}`).toMatch(idPattern(section.id));
-               // The challenge is shown as "The challenge", not under its authored title (S-CHL-1).
-               const shown = section.id === "prompt" ? "The challenge" : section.title;
-               if (shown) expect(text, `${route} ${channel}: title ${shown}`).toMatch(titlePattern(channel, shown));
+               expect(text, `${route} ${channel}: premium Study id ${section.id}`).toMatch(idPattern(section.id));
+               if (section.title) expect(text, `${route} ${channel}: title ${section.title}`).toMatch(titlePattern(channel, section.title));
             }
          }
-         const placed = holds(item(id));
+         const placed = holds(studyVisible(item(id)));
          for (const canary of placed) {
             for (const [channel, text] of [["HTML", html], ["inlined RSC", inlinedRsc(html)], ["fetched RSC", rsc]] as const) expect(text, `${route} ${channel}: ${canary}`).toContain(canary);
          }
       }
    });
 
-   test("the entitled reader of a Problem whose Design stage is premium sees the stage with no access indication", async ({ page }) => {
+   test("the entitled reader of a Problem whose design sections are premium reads them with no access indication", async ({ page }) => {
       await page.goto(canonical("problem.p4-premium-stages"));
-      // The server document holds every released stage, and the split reader shows one at a time once the page is interactive (P8-T29).
-      // So the stage is selected after hydration, through the stage bar a visitor uses, and only then asserted: the assertion is the same.
-      const stageBar = page.getByRole("navigation", { name: "Problem stages" });
-      const designButton = stageBar.getByRole("button", { name: /^\d*\s*Design$/ });
-      await expect(async () => {
-         await page.evaluate(() => window.scrollTo(0, 0));
-         await designButton.click();
-         await expect(designButton).toHaveAttribute("aria-current", "step", { timeout: 1000 });
-      }).toPass({ timeout: 10_000 });
-      const design = page.getByRole("main").getByRole("region", { name: "Design", exact: true });
-      await expect(design).toBeVisible();
+      await expect(page.getByRole("main").locator("section#study-high-level-design")).toBeVisible();
       await expect(page.getByRole("main").locator("[role=note]:not([data-callout])")).toHaveCount(0);
       await expect(page.getByRole("main").getByText(/included with full access/)).toHaveCount(0);
    });

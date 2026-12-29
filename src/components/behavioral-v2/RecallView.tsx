@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -9,7 +9,7 @@ import { nextRecallSchedule } from "@/lib/behavioral-v2/recallSchedule";
 import type { Graph, RecallOut, RecallOutcome, RehearsalStatus } from "@/lib/behavioral-v2/types";
 import { cn } from "@/lib/utils";
 import { PremiumBadge, PremiumLockedPanel, PricingLink } from "./PremiumGate";
-import { dateLabel, failureText, PANEL, SELECT } from "./ui";
+import { dateLabel, failureText, FOCUS_VISIBLE_RING, PANEL, SELECT, focusSoon } from "./ui";
 import type { GraphActions } from "./useBehavioralGraph";
 
 type Props = {
@@ -48,6 +48,10 @@ export function RecallView({ graph, client, actions }: Props) {
    const [selectedId, setSelectedId] = useState<string | null>(null);
    const [revealed, setRevealed] = useState(false);
    const [confirming, setConfirming] = useState<"card" | "rehearsal" | null>(null);
+   const removeCardButton = useRef<HTMLButtonElement>(null);
+   const resetRehearsalButton = useRef<HTMLButtonElement>(null);
+   const cancelConfirmButton = useRef<HTMLButtonElement>(null);
+   const recallHeading = useRef<HTMLHeadingElement>(null);
 
    const reload = async () => {
       const result = await client.listRecallCards();
@@ -146,6 +150,7 @@ export function RecallView({ graph, client, actions }: Props) {
          setConfirming(null);
          setRevealed(false);
          await reload();
+         focusSoon(() => recallHeading.current);
       }
    };
 
@@ -165,7 +170,7 @@ export function RecallView({ graph, client, actions }: Props) {
          <section className={`${PANEL} space-y-4`} aria-labelledby="bv2-recall-add">
             <div className="space-y-1">
                <div className="flex flex-wrap items-center gap-2">
-                  <h3 id="bv2-recall-add" className="text-h4 font-semibold">
+                  <h3 id="bv2-recall-add" ref={recallHeading} tabIndex={-1} className={`rounded-sm text-h4 font-semibold ${FOCUS_VISIBLE_RING}`}>
                      Recall practice
                   </h3>
                   <PremiumBadge />
@@ -212,7 +217,7 @@ export function RecallView({ graph, client, actions }: Props) {
                               aria-current={current?.card.id === row.card.id}
                               className={cn(
                                  "w-full rounded-xl border p-3 text-left transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
-                                 current?.card.id === row.card.id ? "border-primary bg-primary/5" : "border-border bg-card hover:bg-accent/50",
+                                 current?.card.id === row.card.id ? "border-primary bg-primary/5" : "border-border bg-card hover:bg-muted/50",
                               )}
                            >
                               <span className="block truncate text-sm font-medium">{row.story.title}</span>
@@ -324,17 +329,48 @@ export function RecallView({ graph, client, actions }: Props) {
                               <Button type="button" size="sm" variant="destructive" disabled={actions.busy} onClick={() => void remove(confirming)}>
                                  {confirming === "card" ? "Remove card" : "Reset rehearsal"}
                               </Button>
-                              <Button type="button" size="sm" variant="outline" disabled={actions.busy} onClick={() => setConfirming(null)}>
+                              <Button
+                                 ref={cancelConfirmButton}
+                                 type="button"
+                                 size="sm"
+                                 variant="outline"
+                                 disabled={actions.busy}
+                                 onClick={() => {
+                                    const target = confirming === "card" ? removeCardButton : resetRehearsalButton;
+                                    setConfirming(null);
+                                    focusSoon(() => target.current);
+                                 }}
+                              >
                                  Cancel
                               </Button>
                            </div>
                         ) : (
                            <div className="flex flex-wrap gap-2">
-                              <Button type="button" size="sm" variant="outline" disabled={actions.busy} onClick={() => setConfirming("card")}>
+                              <Button
+                                 ref={removeCardButton}
+                                 type="button"
+                                 size="sm"
+                                 variant="outline"
+                                 disabled={actions.busy}
+                                 onClick={() => {
+                                    setConfirming("card");
+                                    focusSoon(() => cancelConfirmButton.current);
+                                 }}
+                              >
                                  Remove from recall…
                               </Button>
                               {current.rehearsal ? (
-                                 <Button type="button" size="sm" variant="outline" disabled={actions.busy} onClick={() => setConfirming("rehearsal")}>
+                                 <Button
+                                    ref={resetRehearsalButton}
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={actions.busy}
+                                    onClick={() => {
+                                       setConfirming("rehearsal");
+                                       focusSoon(() => cancelConfirmButton.current);
+                                    }}
+                                 >
                                     Reset rehearsal…
                                  </Button>
                               ) : null}

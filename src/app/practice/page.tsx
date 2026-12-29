@@ -1,127 +1,71 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { notFound } from "next/navigation";
-import { CatalogStateNotice } from "@/app/_catalog/CatalogStateNotice";
+import { permanentRedirect } from "next/navigation";
 import { PreviewMarker, withPreviewRobots } from "@/app/_catalog/PreviewMarker";
-import { PracticeFilters } from "@/components/catalog/PracticeFilters";
-import { NoProblems, ProblemCard, ProblemCount, ProblemPager } from "@/components/catalog/ProblemResults";
 import { PageContainer } from "@/components/layout/PageContainer";
-import { listCatalogTracks } from "@/lib/catalog/client";
-import { activeFilterCount, parsePracticeQuery, withKnownTrack } from "@/lib/catalog/practice";
-import { loadProblemIndex, loadProblems } from "@/lib/catalog/problems";
-import { problemTopics } from "@/lib/catalog/practice";
-import { PracticeSearch } from "@/components/practice/PracticeSearch";
+import { PracticeNextStep } from "@/components/next-step/AreaNextStep";
 import { Footer } from "@/components/layout/Footer";
-import { linkableEntries } from "@/lib/catalog/routes";
-import { PRIMARY_NAV, TRACKS_INDEX_HREF } from "@/lib/primary-navigation";
+import { practiceRedirectQuery } from "@/lib/catalog/practice";
+import { practiceBuildOmitsIntro } from "@/lib/practice/practiced";
+import { PracticedSync } from "@/components/practice/PracticedSync";
+import { publicPageMetadata } from "@/lib/seo";
 
-// The Problem list comes from the catalog at request time and is never built or cached statically.
+// The big card resolves in the browser from reads that already exist; the shell is static.
 export const dynamic = "force-dynamic";
 
+const DESCRIPTION = "Practice, one Problem at a time: your next step, your started Problems, mock interviews and the coding roadmap.";
+
 export function generateMetadata(): Metadata {
-   return withPreviewRobots({
-      title: "Practice | InterviewNotes",
-      description: "Interview-style Problems for ML and system design, filterable by topic, difficulty, level, Track and access.",
-   });
+   return withPreviewRobots(publicPageMetadata({ title: "Practice | InterviewNotes", description: DESCRIPTION, path: "/practice" }));
 }
 
 interface PageProps {
    searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-const LINK = "text-[var(--primary-text)] underline underline-offset-4";
-const KNOWLEDGE_HREF = PRIMARY_NAV.find((item) => item.area === "knowledge")!.href;
 
-const NO_FILTERS = {
-   tag: null,
-   difficulty: null,
-   level: null,
-   track: null,
-   access: null,
-   cursor: null,
-} as const;
-
-// Problem metadata is public and never gated, so this route sends no session. Each render reads the Track list, the capped
-// unfiltered scan (Topics, and search when no filter is set), one page of Problems and, only when a filter is set, the capped
-// scan those filters allow (search): list reads only, never an item.
+/**
+ * The Practice area page (owner-approved Design A, 2026-12-27): ONE big card — the single next step — then at
+ * most five quiet rows in short groups. The hub's filters, search and list moved to the public `/problems` page
+ * unchanged: an old filtered or paged `/practice` link redirects there with its query intact.
+ */
 export default async function PracticePage({ searchParams }: PageProps) {
-   const requested = parsePracticeQuery(await searchParams);
-   const [tracks, scan] = await Promise.all([listCatalogTracks(), loadProblemIndex(NO_FILTERS)]);
-   // A Track the catalog does not list is dropped before any request, so it can never reach the API.
-   const query = withKnownTrack(requested, tracks.status === "ok" ? tracks.data.tracks.map(({ slug }) => slug) : []);
-   const filters = activeFilterCount(query);
-   const [problems, index] = await Promise.all([loadProblems(query), filters === 0 ? scan : loadProblemIndex(query)]);
-   if ([tracks, scan, problems, index].some(({ status }) => status === "notFound")) notFound();
-   const topics = scan.status === "ok" ? { status: "ok" as const, data: problemTopics(scan.data.items) } : scan;
-   const searchable =
-      index.status === "ok"
-         ? linkableEntries(index.data.items).map(({ entry, href }) => ({
-              meta: entry,
-              href,
-           }))
-         : [];
+   const query = practiceRedirectQuery(await searchParams);
+   if (query !== null) permanentRedirect(query ? `/problems?${query}` : "/problems");
 
-   const cards = problems.status === "ok" ? linkableEntries(problems.data.items) : [];
-   // An empty first page with no filter means nothing is published at all: there is nothing to filter yet.
-   const emptyCatalog = problems.status === "ok" && cards.length === 0 && filters === 0 && query.cursor === null;
+   // A build without practice omits the intro parts outright (MO-1 v1.1 §4: the server omits them only for the
+   // build flag) — there is nothing to hide, so no hiding is ever needed there.
+   const omitIntro = practiceBuildOmitsIntro();
 
    return (
       <>
          <PreviewMarker />
          <div data-reader data-reader-surface="desk">
-            <PageContainer as="main" className="py-12 md:py-16">
-               <header className="max-w-2xl">
-                  <p className="m-0 mb-3 text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">Practice</p>
-                  <h1 className="m-0 text-title text-balance">Practice, one Problem at a time.</h1>
-                  <p className="mt-4 mb-0 text-body text-pretty text-muted-foreground">
-                     Interview-style Problems for ML and system design, for rehearsing the reasoning an interview asks for. Work each one the way you would in
-                     the room: clarify the requirements, sketch a design, then defend the trade-offs.
-                  </p>
-                  <p className="mt-4 mb-0 text-supporting text-pretty text-muted-foreground">
-                     Want the ground first? Build it in{" "}
-                     <Link href={TRACKS_INDEX_HREF} prefetch={false} className={LINK}>
-                        Tracks
-                     </Link>
-                     , or look up a concept in{" "}
-                     <Link href={KNOWLEDGE_HREF} prefetch={false} className={LINK}>
-                        Knowledge
-                     </Link>
-                     . Problems point back to both.
-                  </p>
-               </header>
-               <section aria-labelledby="problems-heading" className="mt-12 md:mt-16">
-                  <h2 id="problems-heading" className="m-0 mb-6 text-section">
-                     Problems
-                  </h2>
-                  {tracks.status !== "ok" || topics.status !== "ok" || problems.status !== "ok" || index.status !== "ok" ? (
-                     <CatalogStateNotice state="unavailable" />
-                  ) : emptyCatalog ? (
-                     <NoProblems query={query} filtered={false} />
-                  ) : (
-                     <>
-                        <PracticeFilters query={query} topics={topics.data} tracks={tracks.data.tracks} />
-                        <div className="mt-8">
-                           <PracticeSearch index={searchable} complete={index.status === "ok" && index.data.complete}>
-                              {cards.length === 0 ? (
-                                 <NoProblems query={query} filtered={filters > 0} />
-                              ) : (
-                                 <>
-                                    <ProblemCount count={cards.length} />
-                                    <ul role="list" className="m-0 mt-4 grid list-none gap-4 p-0 md:grid-cols-2 lg:grid-cols-3">
-                                       {cards.map(({ entry, href }) => (
-                                          <li key={entry.id}>
-                                             <ProblemCard problem={entry} href={href} />
-                                          </li>
-                                       ))}
-                                    </ul>
-                                 </>
-                              )}
-                              <ProblemPager query={query} next={problems.data.next_cursor} />
-                           </PracticeSearch>
-                        </div>
-                     </>
+            <PageContainer as="main" className="py-10 md:py-14">
+               <div className="mx-auto max-w-3xl">
+                  {/* The first-visit parts are always server-rendered where the build has practice (MO-1 v1.1 §4):
+                      the view is chosen before the first paint from the device flag — the pre-paint script on a
+                      full load, the mount sync on a client navigation — and it never changes while the page is
+                      on screen. Nothing in React's tree is inserted or removed after paint either. */}
+                  <PracticedSync />
+                  {omitIntro ? null : (
+                     <p data-practice-intro="" className="m-0 mb-2 text-supporting font-semibold tracking-wide text-muted-foreground uppercase">
+                        Practice
+                     </p>
                   )}
-               </section>
+                  <h1 className="m-0 text-title text-balance">
+                     Practice
+                     {omitIntro ? null : <span data-practice-intro="">, one Problem at a time.</span>}
+                  </h1>
+                  {omitIntro ? null : (
+                     <p data-practice-intro="" className="mt-4 mb-0 max-w-2xl text-body text-pretty text-muted-foreground">
+                        Interview-style Problems for ML and system design, for rehearsing the reasoning an interview asks for. Work each one the way you would in the room:
+                        clarify the requirements, sketch a design, then defend the trade-offs.
+                     </p>
+                  )}
+                  <div className="mt-8">
+                     <PracticeNextStep />
+                  </div>
+               </div>
             </PageContainer>
             <Footer />
          </div>

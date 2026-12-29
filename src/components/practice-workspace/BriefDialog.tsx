@@ -20,7 +20,7 @@ export function BriefDialog({ challenge }: { challenge: ChallengeOut | null }) {
             <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
             <Dialog.Content className="bg-background fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 gap-4 overflow-auto rounded-lg border p-6 shadow-lg">
                <Dialog.Title className="m-0 font-[family-name:Iowan_Old_Style,Palatino_Linotype,Palatino,Book_Antiqua,Georgia,serif] text-subsection text-foreground">{challenge?.title ?? "The Problem"}</Dialog.Title>
-               <Dialog.Description className="sr-only">The Problem you are practising, as it was given to you.</Dialog.Description>
+               <Dialog.Description className="sr-only">The Problem you are practicing, as it was given to you.</Dialog.Description>
                {challenge ? (
                   <PromptBlocks blocks={challenge.prompt} />
                ) : (

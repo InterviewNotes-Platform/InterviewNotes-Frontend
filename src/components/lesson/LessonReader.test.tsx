@@ -235,31 +235,21 @@ describe("exhibit viewers (R4)", () => {
 });
 
 describe("Read text sizes (R3)", () => {
-   const frame = (mode: ReaderMode) => (
-      <ReaderModeProvider mode={mode}>
+   const frame = (mode: ReaderMode, chosenSize: 21.5 | null) => (
+      <ReaderModeProvider mode={mode} chosenSize={chosenSize}>
          <LessonReaderFrame chapters={2}>
             <p>Body</p>
          </LessonReaderFrame>
       </ReaderModeProvider>
    );
 
-   it("offers 17.5, 19.5 and 21.5 px in Read only, by keyboard, and keeps the choice across Study and back", () => {
-      // From 768 px, as in the probe; jsdom has no matchMedia of its own.
-      vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
-      const view = render(frame("study"));
-      expect(screen.queryByRole("radiogroup", { name: "Text size" })).not.toBeInTheDocument();
-      view.rerender(frame("read"));
-      const group = screen.getByRole("radiogroup", { name: "Text size" });
-      expect(within(group).getAllByRole("radio").map((radio) => radio.getAttribute("data-read-size-option"))).toEqual(["17.5", "19.5", "21.5"]);
-      expect(within(group).getByRole("radio", { name: "Standard text" })).toHaveAttribute("aria-checked", "true");
-      fireEvent.keyDown(within(group).getByRole("radio", { name: "Standard text" }), { key: "ArrowRight" });
-      expect(within(group).getByRole("radio", { name: "Larger text" })).toHaveAttribute("aria-checked", "true");
-      const scope = document.querySelector("[data-lesson-reader]");
-      expect(scope).toHaveAttribute("data-read-size", "21.5");
-      view.rerender(frame("study"));
-      expect(scope).not.toHaveAttribute("data-read-size");
-      view.rerender(frame("read"));
-      expect(document.querySelector("[data-lesson-reader]")).toHaveAttribute("data-read-size", "21.5");
-      vi.unstubAllGlobals();
+   it("sets a size on the column only in Read, and only once one is chosen (the choice itself is the shell's)", () => {
+      const scope = () => document.querySelector("[data-lesson-reader]");
+      const view = render(frame("study", 21.5));
+      expect(scope()).not.toHaveAttribute("data-read-size");
+      view.rerender(frame("read", null));
+      expect(scope()).not.toHaveAttribute("data-read-size");
+      view.rerender(frame("read", 21.5));
+      expect(scope()).toHaveAttribute("data-read-size", "21.5");
    });
 });

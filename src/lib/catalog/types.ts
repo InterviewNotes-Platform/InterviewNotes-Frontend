@@ -11,7 +11,8 @@ export type CatalogCategory =
    | "pattern"
    | "quick_reference"
    | "system_design"
-   | "ml_system_design";
+   | "ml_system_design"
+   | "low_level_design";
 
 export interface CatalogMeta {
    id: string;
@@ -135,6 +136,21 @@ export interface CatalogSection {
    link?: CatalogSectionLink | null;
    /** Absent from an older backend: treat as null. Unknown values are legal. */
    dimension?: string | null;
+   /** Reading-depth amendment §3: `essentials`, `depth` or `reference`, absent on an older backend or where the
+       type default applies. Presentation metadata only — an unknown future value is ignored, never malformed. */
+   depth?: string | null;
+}
+
+/**
+ * One X-3 locked-part disclosure entry (reading-depth amendment §2.2): presence, titles and an approximate size of
+ * the sections withheld from this caller at one spine position — never their text, type or exact count of words.
+ * `section_titles` elements are the authored titles exactly as written, or null where a section has none.
+ */
+export interface CatalogLockedParts {
+   spine_position: string | null;
+   section_count: number;
+   approx_words: number;
+   section_titles: (string | null)[];
 }
 
 /**
@@ -154,10 +170,21 @@ export interface CatalogItem extends CatalogMeta {
    sections: CatalogSection[];
    /** True when premium sections were left out for this caller. */
    sections_withheld: boolean;
+   /** The X-3 disclosure of what was withheld, grouped by spine position. Absent from an older backend: treat as an
+       empty array — the plain withheld note renders exactly as before. */
+   locked_parts?: CatalogLockedParts[];
    /** A Problem's spine. Null for a Lesson or Knowledge item; absent from an older backend: treat as no spine. */
    spine?: CatalogSpineEntry[] | null;
    /** Present only in the bundled reader-page response of a newer backend; absent from the ordinary item endpoint. */
    related?: CatalogRelated;
+   /**
+    * The served interaction payloads of the shared learning contract v0, when a newer backend publishes them:
+    * an ARRAY, one element per figure — at most one for a Problem, up to four for a Lesson/Knowledge item,
+    * ordered by fallback-anchor document order with interaction_id as tie-breaker. Absence or an empty array
+    * means static Markdown only. Untrusted input: read only through the defensive narrowing in
+    * `components/learning/architectureView`, which treats anything unrecognized as absent.
+    */
+   educational_interactions?: unknown;
 }
 
 /**

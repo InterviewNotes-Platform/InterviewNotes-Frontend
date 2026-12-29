@@ -14,13 +14,28 @@ test("a learner completes the Behavioral preparation journey from Prepare", asyn
    await page.goto("/prepare");
    await page.getByRole("link", { name: "Behavioral prep" }).click();
    await expect(page).toHaveURL(/\/prepare\/behavioral$/);
-   await expect(page.getByRole("heading", { level: 1, name: "Behavioral preparation" })).toBeVisible();
+   await expect(page.getByRole("heading", { level: 1, name: "The Interview Room" })).toBeVisible();
+   await expect(page.getByRole("button", { name: "Start session" })).toBeVisible();
+   await expect(page.getByRole("tab", { name: /Text mock/ })).toHaveCount(0);
+   await expect(page.getByRole("button", { name: "Start empty" })).toHaveCount(0);
 
+   await page.getByRole("tab", { name: "Data" }).click();
    await page.getByRole("button", { name: "Start empty" }).click();
    await page.getByRole("button", { name: "Erase and start empty" }).click();
-   await expect(page.getByText("No experiences yet.")).toBeVisible();
+   await expect(page.getByRole("heading", { name: "Start with one experience" })).toBeVisible();
 
-   await page.getByRole("button", { name: "Add an experience" }).click();
+   await page.getByRole("button", { name: "Add an experience" }).press("Enter");
+   const cancelledAddForm = page.getByRole("form", { name: "Add an experience" });
+   await expect(cancelledAddForm).toBeVisible();
+   await expect(cancelledAddForm.getByLabel(/^Title/)).toBeFocused();
+   const cancelAdd = cancelledAddForm.getByRole("button", { name: "Cancel" });
+   await cancelAdd.focus();
+   await page.keyboard.press("Enter");
+   await expect(page.getByRole("button", { name: "Add an experience" })).toBeFocused();
+
+   await page.getByRole("button", { name: "Add an experience" }).press("Enter");
+   await expect(page.getByRole("form", { name: "Add an experience" }).getByLabel(/^Title/)).toBeFocused();
+   await expect(page.getByText("No experiences yet.")).toBeVisible();
    await page.getByLabel(/^Title/).fill("Billing engineer");
    await page.getByLabel(/^Organization/).fill("Northwind");
    await page.getByLabel(/^Started/).fill("2024-01");
@@ -45,6 +60,32 @@ test("a learner completes the Behavioral preparation journey from Prepare", asyn
    await captureSuggestions.getByRole("button", { name: /Save .*selected as unconfirmed/ }).click();
    await page.getByRole("button", { name: /Confirm: I partnered with the payments team/ }).click();
 
+   const experienceCard = page.getByRole("listitem", { name: "Billing engineer" });
+   const correctFact = experienceCard.getByRole("button", { name: /Correct: I owned migration project/ });
+   await expect(correctFact).toBeEnabled();
+   await correctFact.focus();
+   await page.keyboard.press("Enter");
+   await expect(experienceCard.getByLabel(/Fact, in your words/)).toBeFocused();
+   const factCancel = experienceCard.getByRole("button", { name: "Cancel" });
+   await factCancel.focus();
+   await page.keyboard.press("Enter");
+   await expect(correctFact).toBeFocused();
+
+   const editDetails = experienceCard.getByRole("button", { name: "Edit details" });
+   await editDetails.press("Enter");
+   const editForm = experienceCard.getByRole("form", { name: "Edit Billing engineer" });
+   await expect(editForm.getByLabel(/^Title/)).toBeFocused();
+   const cancelEdit = editForm.getByRole("button", { name: "Cancel" });
+   await cancelEdit.focus();
+   await page.keyboard.press("Enter");
+   await expect(editDetails).toBeFocused();
+
+   const deleteExperience = experienceCard.getByRole("button", { name: "Delete experience" });
+   await deleteExperience.press("Enter");
+   await expect(experienceCard.getByRole("button", { name: "Keep" })).toBeFocused();
+   await page.keyboard.press("Enter");
+   await expect(deleteExperience).toBeFocused();
+
    await page.getByRole("tab", { name: /Story map/ }).click();
    await page.getByRole("button", { name: "Draft with AI" }).click();
    const draft = page.getByRole("region", { name: "Draft a story with AI" });
@@ -59,7 +100,18 @@ test("a learner completes the Behavioral preparation journey from Prepare", asyn
    await story.getByRole("button", { name: "Accept mapping: Ownership and accountability" }).click();
    await expect(story.getByText("Accepted").first()).toBeVisible();
 
-   await page.getByRole("tab", { name: /Readiness/ }).click();
+   await page.getByRole("tab", { name: "Evidence Grid" }).click();
+   await page.getByRole("button", { name: "Find stories for Navigating ambiguity" }).press("Enter");
+   await expect(page.getByText("No story is mapped here yet.")).toBeVisible();
+   await page.getByRole("button", { name: "Show all" }).press("Enter");
+   const storiesHeading = page.getByRole("heading", { name: "Stories" });
+   await expect(storiesHeading).toBeFocused();
+   expect(await storiesHeading.evaluate((element) => getComputedStyle(element).boxShadow), "keyboard focus lands on a visibly ringed target").not.toBe("none");
+   await page.getByRole("button", { name: "New story" }).press("Enter");
+   await expect(page.getByRole("heading", { name: "New story" })).toBeVisible();
+   await page.getByRole("button", { name: "Cancel" }).press("Enter");
+   await expect(page.getByRole("button", { name: "New story" })).toBeFocused();
+   await page.getByRole("tab", { name: "Evidence Grid" }).click();
    await page.getByLabel(/^Job description/).fill("You will own production service migrations, partner across cross-functional teams, and mentor engineers.");
    await page.getByRole("button", { name: "Check fit" }).click();
    await expect(page.getByText("Fit against your confirmed stories")).toBeVisible();
@@ -76,13 +128,17 @@ test("a learner completes the Behavioral preparation journey from Prepare", asyn
    await expect(page.getByRole("heading", { name: "Acme" })).toBeVisible();
    await expect(page.getByText("Readiness by competency")).toBeVisible();
 
-   await page.getByRole("tab", { name: /Text mock/ }).click();
+   await page.getByRole("tab", { name: "Room" }).click();
    await page.getByLabel(/^Company plan/).selectOption({ label: "Acme — Senior backend engineer" });
    await page.getByRole("button", { name: "Start session" }).click();
-   await expect(page.getByRole("heading", { name: "Text mock session" })).toBeVisible();
+   await expect(page.getByRole("heading", { name: "Text mock session", exact: true })).toBeVisible();
    await page.getByLabel(/^Prompt shown to you/).fill("Tell me about a time you owned a migration.");
    await page.getByLabel(/^Your answer/).fill("At Northwind the billing migration was behind schedule. I owned the cutover plan and partnered with payments. Delivery improved by 40% after launch.");
    await expect(page).toHaveURL(/practice_session=/);
+   const legacy = new URL(page.url());
+   legacy.searchParams.set("view", "practice");
+   await page.goto(legacy.toString());
+   await expect(page.getByRole("tab", { name: "Room", selected: true })).toBeVisible();
    await page.reload();
    await expect(page.getByLabel(/^Prompt shown to you/)).toHaveValue("Tell me about a time you owned a migration.");
    await expect(page.getByLabel(/^Your answer/)).toHaveValue("At Northwind the billing migration was behind schedule. I owned the cutover plan and partnered with payments. Delivery improved by 40% after launch.");
@@ -95,7 +151,15 @@ test("a learner completes the Behavioral preparation journey from Prepare", asyn
    await page.getByRole("button", { name: "Save as suggestion" }).first().click();
    await expect(page.getByRole("button", { name: "Saved" }).first()).toBeVisible();
 
-   await page.getByRole("tab", { name: /Recall/ }).click();
+   const [discardWarning] = await Promise.all([
+      page.waitForEvent("dialog").then(async (dialog) => {
+         const message = dialog.message();
+         await dialog.accept();
+         return message;
+      }),
+      page.getByRole("tab", { name: /Recall/ }).click(),
+   ]);
+   expect(discardWarning).toContain("discard the unsaved fact suggestions");
    await page.getByLabel(/^Story/).selectOption({ label: "Billing migration" });
    await page.getByRole("button", { name: "Add recall card" }).click();
    await page.getByRole("button", { name: "Show story" }).click();
@@ -107,4 +171,14 @@ test("a learner completes the Behavioral preparation journey from Prepare", asyn
    await expect(page.getByRole("heading", { name: "Next steps" })).toBeVisible();
    await page.getByRole("button", { name: "Billing migration" }).first().click();
    await expect(page.getByRole("article", { name: "Billing migration" })).toBeVisible();
+});
+test("typed delete-all submitted with Enter moves focus out of the field to the Your data heading", async ({ page }) => {
+   await prepApi().attach(page);
+   await page.goto("/prepare/behavioral");
+   await page.getByRole("tab", { name: "Data" }).click();
+   const field = page.getByLabel(/Type "delete" to confirm/);
+   await field.click();
+   await field.pressSequentially("delete");
+   await field.press("Enter");
+   await expect(page.getByRole("heading", { name: "Your data" })).toBeFocused();
 });

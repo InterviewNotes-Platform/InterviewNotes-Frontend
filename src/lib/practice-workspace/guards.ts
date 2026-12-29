@@ -31,6 +31,7 @@ import type {
    TombstoneOut,
    CheckOut,
    CheckQuestionOut,
+   EvaluationBudgetOut,
    EvaluationOut,
    EvaluationResultOut,
    NudgeOut,
@@ -50,7 +51,19 @@ const isNullable = <T>(check: (value: unknown) => value is T) => (value: unknown
 const oneOf = <T extends string>(values: readonly T[]) => (value: unknown): value is T => typeof value === "string" && (values as readonly string[]).includes(value);
 const arrayOf = <T>(check: (value: unknown) => value is T) => (value: unknown): value is T[] => Array.isArray(value) && value.every(check);
 
-export const POSITIONS = ["frame", "requirements", "design", "ml_reasoning", "evaluate_and_scale", "depth_and_trade_offs", "follow_ups"] as const;
+export const POSITIONS = [
+   "frame",
+   "requirements",
+   "design",
+   "ml_reasoning",
+   "evaluate_and_scale",
+   "depth_and_trade_offs",
+   "follow_ups",
+   "object_model",
+   "interfaces_and_contracts",
+   "behavior_and_state",
+   "verification",
+] as const;
 const STAGE_STATUSES = ["not_started", "in_progress", "done", "skipped"] as const;
 const ATTEMPT_STATUSES = ["active", "submitted", "evaluating", "evaluated", "evaluation_failed", "ended_by_reveal", "abandoned"] as const;
 const SENIORITIES = ["junior", "mid", "senior", "staff", "principal"] as const;
@@ -70,7 +83,7 @@ export function isAttempt(body: unknown): body is AttemptOut {
       isRec(body) &&
       isStr(body.id) &&
       isStr(body.content_id) &&
-      (body.category === "system_design" || body.category === "ml_system_design") &&
+      (body.category === "system_design" || body.category === "ml_system_design" || body.category === "low_level_design") &&
       (body.mode === "self" || body.mode === "ai") &&
       oneOf(SENIORITIES)(body.target_seniority) &&
       oneOf(ATTEMPT_STATUSES)(body.status) &&
@@ -227,6 +240,25 @@ export function isEvaluation(body: unknown): body is EvaluationOut {
    );
 }
 
+export function isEvaluationBudget(body: unknown): body is EvaluationBudgetOut {
+   return (
+      isRec(body) &&
+      isNum(body.input_tokens) &&
+      isNum(body.input_limit) &&
+      isBool(body.near_limit) &&
+      isBool(body.split_required) &&
+      isBool(body.can_evaluate) &&
+      (body.input_infeasible === undefined || isBool(body.input_infeasible)) &&
+      (body.attempt_budget_exceeded === undefined || isBool(body.attempt_budget_exceeded)) &&
+      (body.budget_shortening_can_fit === undefined || isBool(body.budget_shortening_can_fit)) &&
+      (body.final_evaluation_monthly_used === undefined || isNum(body.final_evaluation_monthly_used)) &&
+      (body.final_evaluation_monthly_limit === undefined || isNum(body.final_evaluation_monthly_limit)) &&
+      (body.final_evaluation_monthly_resets_at === undefined || isStr(body.final_evaluation_monthly_resets_at)) &&
+      (body.final_evaluation_monthly_exhausted === undefined || isBool(body.final_evaluation_monthly_exhausted)) &&
+      (body.final_evaluation_available === undefined || isBool(body.final_evaluation_available))
+   );
+}
+
 const isEvaluationSignal = oneOf(["present", "partial", "absent", "not_applicable"] as const);
 const isEvaluationLevel = oneOf(["not_yet_shown", "partly_shown", "clearly_shown"] as const);
 
@@ -239,8 +271,25 @@ const isEvaluationReasoning = (value: unknown): value is EvaluationResultOut["di
    isEvaluationSignal(value.addresses_failure_or_operation) &&
    isEvaluationSignal(value.adapts_to_changed_constraint);
 
+/** The flat §6.4 locator exactly as the contract declares it: surface is required, every other field is
+    nullable (an event can have no stage; a diagram source can have no field). Null is absent — whether the
+    locator is complete enough to act on is a presentation decision, not a wire-validity one. */
+function isShowInAnswer(body: unknown): boolean {
+   if (!isRec(body)) return false;
+   if (!oneOf(["stage", "diagram", "conversation"] as const)(body.surface)) return false;
+   return (
+      isNullable(isStr)(body.position) &&
+      isNullable(isStr)(body.field) &&
+      (body.element_kind === null || body.element_kind === undefined || oneOf(["node", "edge", "boundary"] as const)(body.element_kind)) &&
+      isNullable(isStr)(body.element_id) &&
+      isNullable(isStr)(body.event_id)
+   );
+}
+
+
 const isEvaluationEvidence = (value: unknown): value is EvaluationResultOut["dimensions"][number]["evidence"][number] =>
-   isRec(value) && isStr(value.source_id) && isStr(value.quote) && isNullable(isStr)(value.alias);
+   isRec(value) && isStr(value.source_id) && isStr(value.quote) && isNullable(isStr)(value.alias) &&
+   (value.show_in_answer === undefined || value.show_in_answer === null || isShowInAnswer(value.show_in_answer));
 
 const isEvaluationDimension = (value: unknown): value is EvaluationResultOut["dimensions"][number] =>
    isRec(value) &&
@@ -250,7 +299,44 @@ const isEvaluationDimension = (value: unknown): value is EvaluationResultOut["di
    isEvaluationReasoning(value.reasoning) &&
    arrayOf(isEvaluationEvidence)(value.evidence) &&
    arrayOf(isStr)(value.open_questions) &&
-   isStr(value.comment);
+   isStr(value.comment) &&
+   (value.display_label === undefined || isNullable(isStr)(value.display_label)) &&
+   (value.dimension === undefined || isNullable(isStr)(value.dimension));
+
+function isEvaluationReference(body: unknown): boolean {
+   return isRec(body) && isStr(body.content_id) && oneOf(["lesson", "knowledge", "problem"] as const)(body.type) && isStr(body.slug) && isStr(body.title) && oneOf(["free", "premium"] as const)(body.access);
+}
+
+/* Every additive §6.4/§7 field is optional at the boundary: an older backend revision omits them, and a
+   malformed additive entry must not invalidate the validated evaluation it rides on. An invalid present
+   value still fails the read — garbage is not absence. */
+export function isEvaluationHistoryItem(body: unknown): boolean {
+   return (
+      isRec(body) &&
+      isStr(body.feedback_id) &&
+      isNum(body.generation) &&
+      oneOf(["complete", "partial"] as const)(body.completeness) &&
+      isStr(body.rubric_version) &&
+      isStr(body.created_at) &&
+      isBool(body.superseded)
+   );
+}
+
+export function isEvaluationHistory(body: unknown): body is import("./types").EvaluationHistoryOut {
+   return isRec(body) && Array.isArray(body.items) && body.items.every(isEvaluationHistoryItem);
+}
+
+function isAdditiveResultFields(body: Record<string, unknown>): boolean {
+   return (
+      (body.created_at === undefined || isStr(body.created_at)) &&
+      (body.superseded === undefined || isBool(body.superseded)) &&
+      (body.ordered_next_steps === undefined || (Array.isArray(body.ordered_next_steps) && body.ordered_next_steps.every((step) => isRec(step) && isStr(step.dimension_id) && isStr(step.text)))) &&
+      (body.level_counts === undefined || (isRec(body.level_counts) && isNum(body.level_counts.clearly_shown) && isNum(body.level_counts.partly_shown) && isNum(body.level_counts.not_yet_shown) && isNum(body.level_counts.ambiguous) && isNum(body.level_counts.unassessable))) &&
+      (body.seniority_expectation === undefined || body.seniority_expectation === null || (isRec(body.seniority_expectation) && isStr(body.seniority_expectation.seniority) && (body.seniority_expectation.presentation_label === null || isStr(body.seniority_expectation.presentation_label)) && isStr(body.seniority_expectation.text))) &&
+      (body.read_next === undefined || (Array.isArray(body.read_next) && body.read_next.every(isEvaluationReference))) &&
+      (body.practice_next === undefined || (Array.isArray(body.practice_next) && body.practice_next.every(isEvaluationReference)))
+   );
+}
 
 export function isEvaluationResult(body: unknown): body is EvaluationResultOut {
    return (
@@ -262,7 +348,8 @@ export function isEvaluationResult(body: unknown): body is EvaluationResultOut {
       arrayOf(isEvaluationDimension)(body.dimensions) &&
       isRec(body.overall) &&
       arrayOf(isStr)(body.overall.strengths) &&
-      arrayOf(isStr)(body.overall.next_steps)
+      arrayOf(isStr)(body.overall.next_steps) &&
+      isAdditiveResultFields(body)
    );
 }
 

@@ -1,4 +1,4 @@
-import { PRIMARY_NAV } from "@/lib/primary-navigation";
+import { KNOWLEDGE_HREF } from "@/lib/primary-navigation";
 import type { LinkedMeta } from "./lesson";
 import { linkableEntries } from "./routes";
 import type { CatalogCategory, CatalogMeta, CatalogSection } from "./types";
@@ -71,8 +71,6 @@ export function parseExplorerQuery(raw: Record<string, string | string[] | undef
    };
 }
 
-const KNOWLEDGE_HREF = PRIMARY_NAV.find(({ area }) => area === "knowledge")!.href;
-
 export function explorerHref({ group, tag, cursor }: { group?: KnowledgeGroup | null; tag?: string | null; cursor?: string | null } = {}): string {
    const named: [string, string | null | undefined][] = [["group", group?.id], ["tag", tag], ["cursor", cursor]];
    const pairs = named.flatMap(([name, value]) => (value ? [`${name}=${encodeURIComponent(value)}`] : []));
@@ -114,10 +112,22 @@ const SECTION_TYPES = new Map<string, { label: string; band: number }>([
    ["interview_considerations", { label: "Interview considerations", band: REFERENCE }],
 ]);
 
-/** All three reading bands in canonical order, empty ones included, each with its sections in the API's order. */
+/* The reading-depth amendment's server values map onto the bands the hard-coded type map reproduced (§3.3);
+   an unknown future depth is ignored per the contract and the type default speaks. */
+const DEPTH_BAND = new Map<string, number>([
+   ["essentials", FAST],
+   ["depth", EXPLANATION],
+   ["reference", REFERENCE],
+]);
+
+/** All three reading bands in canonical order, empty ones included, each with its sections in the API's order.
+    A section's own `depth` (reading-depth amendment §3) wins over the type's compatibility default. */
 export function readingBands(sections: readonly CatalogSection[]): KnowledgeBand[] {
    const bands = BANDS.map((band, index) => ({ ...band, rank: index + 1, sections: [] as CatalogSection[] }));
-   for (const section of sections) bands[SECTION_TYPES.get(section.type)?.band ?? REFERENCE].sections.push(section);
+   for (const section of sections) {
+      const band = (section.depth ? DEPTH_BAND.get(section.depth) : undefined) ?? SECTION_TYPES.get(section.type)?.band ?? REFERENCE;
+      bands[band].sections.push(section);
+   }
    return bands;
 }
 

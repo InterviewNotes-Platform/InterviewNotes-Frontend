@@ -75,6 +75,19 @@ export type PrepFeatures = { item_state_available: boolean };
 
 export type Page<T> = { items: T[]; total: number; limit: number; offset: number };
 
+/** `GET /me/prep/ai/consent` (P7-T67): the Behavioral Draft/Review consent state. */
+export type ConsentStatus = {
+   document_id: string;
+   required_version: string | null;
+   accepted: boolean;
+   accepted_at: string | null;
+   withdrawn_at: string | null;
+   ai_available: boolean;
+   /** Optional display hints: the server may omit them, and absence means the hint stays hidden. */
+   refine_available?: boolean;
+   engine_choices?: string[];
+};
+
 export type ConsentRecord = {
    document_id: string;
    document_version: string;

@@ -3,7 +3,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import fixture from "./fixture.json";
 import { expect, FAKE_AUTH_ORIGIN, ITEM_API_ORIGIN, READER_ORIGIN, test } from "./harness";
 
-// P7-T46: completion marks in the Track page's leading slot, on the reader build (Prepare flag on, item-state double as API).
+// P7-T46: completion marks on the Track board, on the reader build (Prepare flag on, item-state double as API).
 // Its own Track and items, so no state is shared with readerControls.spec.ts.
 const TRACK = "p2-t4-curriculum";
 const DONE = "lesson.p2-t4-foundations";
@@ -51,7 +51,7 @@ test.describe("signed in, M2 on", () => {
    test("marks the completed Lesson, leaves the others plain, and moves nothing when the mark arrives", async ({ page }) => {
       let release = () => {};
       const held = new Promise<void>((resolve) => (release = resolve));
-      await page.route(`${ITEM_API_ORIGIN}/me/prep/item-state/*`, async (route) => {
+      await page.route(`${ITEM_API_ORIGIN}/me/prep/item-state/**`, async (route) => {
          await held;
          await route.fallback();
       });
@@ -65,13 +65,13 @@ test.describe("signed in, M2 on", () => {
       await expect(slot(page, foundations)).toHaveAttribute("data-state", "completed");
       const after = await Promise.all([boxOf(page, foundations), boxOf(page, /Synthetic Practice Step/)]);
       expect(after).toEqual(before);
-      expect(before[0].slot).toMatchObject({ width: 32, height: 32 });
+      expect(before[0].slot).toMatchObject({ width: 24, height: 24 });
       await expect(row(page, foundations)).toHaveAccessibleName(/^Completed\s*Synthetic Foundations Lesson/);
       await expect(slot(page, /Synthetic Practice Step/)).not.toHaveAttribute("data-state", "completed");
       await expect(row(page, foundations)).toHaveAttribute("href", /\/lessons\//);
    });
 
-   test("asks for the capability, then reads only the open Module's entries, and writes nothing", async ({ page }) => {
+   test("asks for the capability, then reads the completed list once and no item, and writes nothing", async ({ page }) => {
       const sent = own(page);
       const origins = new Set<string>();
       page.on("request", (made) => origins.add(new URL(made.url()).origin));
@@ -80,29 +80,35 @@ test.describe("signed in, M2 on", () => {
       await page.waitForTimeout(500);
       // The browser reaches no catalog origin: beyond the app and its sign-in service, it calls only the item-state API.
       expect([...origins].filter((origin) => origin !== READER_ORIGIN && origin !== FAKE_AUTH_ORIGIN)).toEqual([ITEM_API_ORIGIN]);
-      const made = [...sent];
-      expect(made[0]).toBe("GET /me/prep/features");
-      expect(made.filter((line) => line.includes(DONE))).toEqual([`GET /me/prep/item-state/${DONE}`]);
-      expect(made.filter((line) => line.includes(HIDDEN))).toEqual([]);
-      expect(made.every((line) => line.startsWith("GET "))).toBe(true);
-
-      await page.getByRole("button", { name: /^Module 2 /i }).click();
-      await expect.poll(() => sent.filter((line) => line.includes(HIDDEN)).length).toBe(1);
+      expect(sent[0]).toBe("GET /me/prep/features");
+      // §10.2.1 with B1: the tab bar and the rows share one list read, and no item is read on its own.
+      expect(sent.filter((line) => line.includes("/item-state/"))).toEqual(["GET /me/prep/item-state/completed"]);
+      expect(sent.every((line) => line.startsWith("GET "))).toBe(true);
    });
 
-   test("leaves the mark out of the tab order: the entry links are the only stops, in order", async ({ page }) => {
+   test("counts the Track and its Modules from recorded completions, and names the next step (§2.2.9)", async ({ page }) => {
+      await page.goto(`/tracks/${TRACK}`);
+      const main = page.getByRole("main");
+      await expect(main.getByRole("progressbar", { name: "Track progress" })).toHaveAttribute("aria-valuetext", "1 of 3 steps completed");
+      await expect(main).toContainText("Module 1 · In progress");
+      await expect(main).toContainText("Module 2 · Not started");
+      await expect(main.getByRole("link", { name: "Continue" })).toHaveAttribute("href", `/problems/${OPEN.split(".")[1]}`);
+      await expect(slot(page, /Synthetic Practice Step/)).toHaveAttribute("data-state", "current");
+      await expect(main).not.toContainText(/streak|stars?\b|you've finished|congratulations/i);
+      expect((await new AxeBuilder({ page }).withTags(TAGS).analyze()).violations).toEqual([]);
+      await page.goto(`/tracks/${TRACK}/modules/foundations`);
+      await expect(main).toContainText("Module 1 of 3 · 1 of 2 done");
+      await expect(main.getByRole("button", { name: /^Lessons/ })).toContainText("1 Lesson · 1 done");
+   });
+
+   test("leaves the mark out of the tab order: the links are the only stops, in order", async ({ page }) => {
       await page.goto(`/tracks/${TRACK}`);
       await expect(slot(page, /Synthetic Foundations Lesson/)).toHaveAttribute("data-state", "completed");
-      await page.getByRole("button", { name: /^Module 1 /i }).focus();
-      const stops: string[] = [];
-      for (let press = 0; press < 3; press++) {
-         await page.keyboard.press("Tab");
-         stops.push(await page.evaluate(() => `${document.activeElement?.tagName}:${(document.activeElement?.textContent ?? "").trim().slice(0, 40)}`));
-      }
-      // P8-T30 numbers the Track's items once, so each entry link starts with its numeral.
-      expect(stops[0]).toMatch(/^A:\d*Completed\s*Synthetic Foundations Lesson/);
-      expect(stops[1]).toMatch(/^A:\d*Synthetic Practice Step/);
-      expect(stops[2]).toMatch(/^BUTTON:Module 2/);
+      await row(page, /Synthetic Foundations Lesson/).focus();
+      await page.keyboard.press("Tab");
+      await expect(row(page, /Synthetic Practice Step/)).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole("link", { name: /^Open Module 1:/ })).toBeFocused();
       expect(await page.locator('[data-slot="entry-leading"] :is(a, button, [tabindex])').count()).toBe(0);
    });
 

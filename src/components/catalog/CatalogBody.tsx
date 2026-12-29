@@ -1,4 +1,4 @@
-import { Children, type ComponentPropsWithoutRef, type ElementType, type ReactNode } from "react";
+import { Children, cloneElement, isValidElement, type ComponentPropsWithoutRef, type ElementType, type ReactElement, type ReactNode } from "react";
 import Link from "next/link";
 import { InlineLinkPending } from "@/components/navigation/InlineLinkPending";
 import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
@@ -20,7 +20,10 @@ import type { CatalogBody as CatalogBodyData, CatalogHeading } from "@/lib/catal
 import { cn } from "@/lib/utils";
 import { canonicalParts, headingIds, parseBlocks, partLabel, type Block, type CalloutKind } from "./blocks";
 import { knowledgeCoverage, type KnowledgeCoverage } from "./knowledgeRefs";
-import { sharedParse } from "@/lib/perf/markdownTree";
+import { inlineMathSource, sharedParse } from "@/lib/perf/markdownTree";
+import { InlineMath } from "@/components/mdx/InlineMath";
+import { followupLeadIn } from "@/lib/followup";
+import "katex/dist/katex.min.css";
 
 type HastElement = NonNullable<ExtraProps["node"]>;
 
@@ -31,7 +34,7 @@ const CALLOUTS: Record<CalloutKind, { type: TipType; title: string }> = {
 };
 
 /** `markdown@1` allows only `#anchor`, `https://` and `ref:<id>` links; drop everything else. */
-function safeUrl(url: string): string {
+export function safeUrl(url: string): string {
    if (url.startsWith("#") || /^https:\/\//i.test(url)) return url;
    return url.startsWith("ref:") && catalogHref(url.slice(4)) ? url : "";
 }
@@ -96,7 +99,7 @@ function heading(Tag: HeadingTag, ids?: Map<number, CatalogHeading>, prepare?: P
                <a
                   href={`#${found.id}`}
                   aria-label={`Link to section: ${plainHeading(found.text)}`}
-                  className="ml-2 rounded-sm text-muted-foreground no-underline opacity-0 hover:text-primary focus-visible:opacity-100 group-hover:opacity-100"
+                  className="ml-2 rounded-sm text-muted-foreground no-underline opacity-0 hover:text-primary focus-visible:opacity-100 group-hover:opacity-100 max-lg:-m-4 max-lg:p-4"
                >
                   #
                </a>
@@ -114,10 +117,54 @@ function heading(Tag: HeadingTag, ids?: Map<number, CatalogHeading>, prepare?: P
    };
 }
 
+// RD-1 design amendment (8117133369/5): the summary's authored `-` lines show as a numbered list in the reader
+// serif — 16 px, 15 on a phone, no trailing space after the last line. The element is a real `ol`: the numbers
+// are the content's order, not a decoration.
+const summaryNumberedList = styled("ol", "mb-5 ml-6 list-decimal space-y-2 font-[family-name:var(--font-reader-serif)] text-[16px] max-sm:text-[15px] marker:text-muted-foreground last:mb-0");
+
+
+/** A list item. Evaluation and evidence lines are authored with follow-up ids the learner never sees (the
+    follow-up display rule): a leading "After follow-up <id>[, <id>]:" reads "After a follow-up:", the lead-in
+    weighted 600. The text may sit inside the item's first paragraph — a blank line between items makes markdown
+    wrap every item's text in one (integrator 8123769294/2) — so the first text is looked for in both places. */
+function leadInNodes(children: ReactNode): ReactNode | null {
+   const nodes = Children.toArray(children);
+   const first = nodes[0];
+   const found = typeof first === "string" ? followupLeadIn(first) : null;
+   if (!found) return null;
+   return [
+      <span key="lead" className="font-semibold">
+         {found.leadIn}
+      </span>,
+      found.rest,
+      ...nodes.slice(1),
+   ];
+}
+
+function followupLi({ node, children, ...props }: ComponentPropsWithoutRef<"li"> & ExtraProps) {
+   void node;
+   const direct = leadInNodes(children);
+   if (direct) return <li {...props}>{direct}</li>;
+   // The loose form: markdown wraps the item's text in a paragraph — rendered here by the styled component,
+   // so the type is never the literal tag. The first element child of the item is that paragraph whichever
+   // component renders it; an item beginning with anything else simply never matches.
+   const nodes = Children.toArray(children);
+   let done = false;
+   const rewritten = nodes.map((child) => {
+      if (done || !isValidElement(child)) return child;
+      const inside = leadInNodes((child.props as { children?: ReactNode }).children);
+      if (!inside) return child;
+      done = true;
+      return cloneElement(child as ReactElement<{ children?: ReactNode }>, undefined, inside);
+   });
+   return <li {...props}>{rewritten}</li>;
+}
+
 const components: Components = {
    p: styled("p", "mb-5 text-body text-pretty"),
    ul: styled("ul", "mb-5 ml-6 list-disc space-y-2 text-body marker:text-muted-foreground"),
    ol: styled("ol", "mb-5 ml-6 list-decimal space-y-2 text-body marker:text-muted-foreground"),
+   li: followupLi,
    blockquote: styled("blockquote", "my-6 border-l-2 border-border pl-5 text-body text-muted-foreground"),
    table: ({ node, ...props }) => {
       void node;
@@ -131,6 +178,9 @@ const components: Components = {
    td: styled("td", "border-b border-border px-3 py-2 align-top"),
    code: ({ node, className, children, ...props }) => {
       void node;
+      const text = Children.toArray(children).join("");
+      const math = inlineMathSource(text);
+      if (!className && math !== null) return <InlineMath source={math} />;
       const style = className ?? "rounded-sm bg-code-surface px-1.5 py-0.5 font-mono text-[0.875em]";
       return <code className={style} {...props}>{children}</code>;
    },
@@ -160,21 +210,23 @@ const exhibitTable = (blockPath: string): Components["table"] => function Exhibi
 };
 
 const EYEBROW = "m-0 mb-2 text-supporting font-semibold uppercase tracking-wide text-muted-foreground";
-const LINK_STYLE = "text-primary underline underline-offset-4 decoration-primary/40 transition-micro hover:decoration-primary";
+const LINK_STYLE = "wrap-break-word text-primary underline underline-offset-4 decoration-primary/40 transition-micro hover:decoration-primary";
 // A reference to Knowledge reads as a reference, not a link away: quiet, dotted, and distinct from LINK_STYLE.
 const KNOWLEDGE_REF_STYLE =
-   "text-foreground underline decoration-dotted decoration-muted-foreground underline-offset-4 transition-micro hover:text-primary hover:decoration-primary";
+   "wrap-break-word text-foreground underline decoration-dotted decoration-muted-foreground underline-offset-4 transition-micro hover:text-primary hover:decoration-primary";
 
 /** A prose link wraps across lines, so while its navigation is pending it dims and thickens its underline (InlineLinkPending). */
 const PENDING_STYLE = "has-[[data-nav-pending]]:opacity-60 has-[[data-nav-pending]]:decoration-2"; // no transition: it leaves `transition-micro` alone and is static for reduced motion
 
 /** Intercepted at `pre`: <Mermaid /> emits a <div>, which is invalid inside <pre>. */
-/** `exhibitPath`, set only in the Lesson reader, is the block's place in the body: diagrams become exhibits anchored there. */
-function codeBlock(adaptive: boolean, exhibitPath: string | null = null): Components["pre"] {
+/** `exhibitPath`, set only in the Lesson reader, is the block's place in the body: diagrams become exhibits anchored there.
+    Every catalog diagram renders adaptive (R-05): the readable figure frame with its 11 px label floor, zoom and pan is the
+    design system's one answer at any width — the plain box scaled a wide figure below readability at 375 px. */
+function codeBlock(exhibitPath: string | null = null): Components["pre"] {
    return function Pre({ node, children, ...props }) {
       const fence = fenceOf(node);
       if (fence?.language === "mermaid" && fence.source.trim()) {
-         const diagram = <Mermaid chart={fence.source} adaptive={adaptive} figure={{ caption: fence.caption, alt: fence.alt }} />;
+         const diagram = <Mermaid chart={fence.source} adaptive figure={{ caption: fence.caption, alt: fence.alt, diagramName: fence.diagramName }} />;
          return exhibitPath !== null ? (
             <Exhibit kind="Diagram" anchor={exhibitAnchor(exhibitPath, node?.position?.start.offset)} label={diagramName(fence)}>
                {diagram}
@@ -263,6 +315,8 @@ interface BlocksProps {
    exhibits?: boolean;
    /** This list's place in the body ("" at the top), so every exhibit gets a stable, unique anchor. */
    path?: string;
+   /** RD-1: render every unordered list as the summary's numbered list. */
+   numberedLists?: boolean;
 }
 
 type HeadingTag = keyof typeof HEADING_STYLE;
@@ -297,7 +351,7 @@ function withEvidenceRows(blocks: Block[]): (Block | Block[])[] {
    }, []);
 }
 
-function Blocks({ blocks, stayOnDeployment, reading, ids, knowledge, headingOffset, prepare, exhibits = false, path = "" }: BlocksProps) {
+function Blocks({ blocks, stayOnDeployment, reading, ids, knowledge, headingOffset, prepare, exhibits = false, numberedLists = false, path = "" }: BlocksProps) {
    const view = (block: Block, index: number, base = path) => {
       const at = `${base}${index}`;
       return block.type === "markdown" ? (
@@ -308,8 +362,9 @@ function Blocks({ blocks, stayOnDeployment, reading, ids, knowledge, headingOffs
             components={{
                ...components,
                ...headingComponents(ids?.get(block), headingOffset, prepare),
+               ...(numberedLists ? { ul: summaryNumberedList } : {}),
                ...(exhibits ? { table: exhibitTable(at) } : {}),
-               pre: codeBlock(reading, exhibits ? at : null),
+               pre: codeBlock(exhibits ? at : null),
                a: anchor(stayOnDeployment, reading, aboutIn(block, knowledge)),
             }}
             urlTransform={safeUrl}
@@ -320,7 +375,7 @@ function Blocks({ blocks, stayOnDeployment, reading, ids, knowledge, headingOffs
       ) : block.type === "part" ? (
          <div key={index} data-part={block.name} className="mt-6 first:mt-0">
             {partLabel(block) ? <p className={EYEBROW}>{partLabel(block)}</p> : null}
-            <Blocks blocks={block.children} stayOnDeployment={stayOnDeployment} reading={reading} ids={ids} knowledge={knowledge} headingOffset={headingOffset} prepare={prepare} exhibits={exhibits} path={`${at}-`} />
+            <Blocks blocks={block.children} stayOnDeployment={stayOnDeployment} reading={reading} ids={ids} knowledge={knowledge} headingOffset={headingOffset} prepare={prepare} exhibits={exhibits} numberedLists={numberedLists} path={`${at}-`} />
          </div>
       ) : (
          <div key={index} role="note" data-callout={block.kind} className="[&_p:last-child]:mb-0">
@@ -334,6 +389,7 @@ function Blocks({ blocks, stayOnDeployment, reading, ids, knowledge, headingOffs
                   headingOffset={headingOffset}
                   prepare={prepare}
                   exhibits={exhibits}
+                  numberedLists={numberedLists}
                   path={`${at}-`}
                />
             </Tip>
@@ -374,13 +430,15 @@ interface CatalogBodyProps {
    reading?: ReadingMode;
    /** Renders every authored heading this many levels lower, for a body that sits under a heading of its own. */
    headingOffset?: number;
+   /** RD-1: render every unordered list as the summary's numbered list (the closed summary place only). */
+   numberedLists?: boolean;
 }
 
 /**
  * The one renderer for catalog bodies: a Lesson body and every Knowledge/Problem section.
  * It renders whatever the API already authorized and holds no access logic of its own.
  */
-export function CatalogBody({ body, stayOnDeployment = false, reading, headingOffset = 0 }: CatalogBodyProps) {
+export function CatalogBody({ body, stayOnDeployment = false, reading, headingOffset = 0, numberedLists = false }: CatalogBodyProps) {
    if (body.format !== "markdown@1") return null;
    const blocks = parseBlocks(body.text);
    const ids = reading ? headingIds(blocks, reading.headings) : null;
@@ -396,6 +454,7 @@ export function CatalogBody({ body, stayOnDeployment = false, reading, headingOf
             headingOffset={headingOffset}
             prepare={ids ? reading?.prepare : undefined}
             exhibits={reading?.exhibits}
+            numberedLists={numberedLists}
             path={reading?.exhibitScope ? `${reading.exhibitScope}-` : undefined}
          />
       </div>

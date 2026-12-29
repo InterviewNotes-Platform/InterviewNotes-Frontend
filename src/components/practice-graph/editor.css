@@ -45,7 +45,7 @@
 .pg-trouble { display: grid; gap: 10px; margin: 8px 10px 0; padding: 12px 14px; border: 1px solid var(--destructive); border-radius: 10px; background: var(--card); }
 .pg-review-item { display: grid; gap: 4px; margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
 
-.pg-body { display: grid; flex: 1 1 auto; grid-template-columns: minmax(0, 1fr) 360px; min-height: 0; }
+.pg-body { position: relative; display: grid; flex: 1 1 auto; grid-template-columns: minmax(0, 1fr) 360px; min-height: 0; }
 .pg-canvas { position: relative; min-height: 0; height: 100%; background: var(--pg-desk); }
 .pg-canvas:focus-visible { outline: 2px solid var(--ring); outline-offset: -3px; }
 .pg-side { min-height: 0; overflow: auto; padding: 12px 16px 24px; border-left: 1px solid var(--border); background: var(--card); }
@@ -96,6 +96,11 @@
 
 /* Connections */
 .pg-editor .react-flow__edge-path.pg-edge { stroke: var(--pg-edge); stroke-width: 1.6; }
+.pg-editor .react-flow__edge-path.pg-edge-async_message { stroke-dasharray: 8 5; }
+.pg-editor .react-flow__edge-path.pg-edge-read { stroke-dasharray: 2 5; stroke-linecap: round; }
+.pg-editor .react-flow__edge-path.pg-edge-write { stroke-dasharray: 12 4 2 4; }
+.pg-editor .react-flow__edge-path.pg-edge-stream { stroke-width: 2.4; }
+.pg-editor .react-flow__edge-path.pg-edge-batch { stroke-dasharray: 4 4; }
 .pg-editor .react-flow__edge-path.pg-edge.is-selected { stroke: var(--primary); stroke-width: 2.6; }
 .pg-editor .react-flow__edge:focus-visible .react-flow__edge-path { stroke: var(--ring); stroke-width: 3; }
 .pg-editor .react-flow__edge:focus { outline: none; }

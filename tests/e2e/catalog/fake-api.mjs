@@ -95,7 +95,42 @@ function spineOut(item, withheld) {
    });
 }
 
-function itemOut(item, withheld) {
+/**
+ * The X-3 locked-part disclosure (reading-depth amendment §2.2), computed for the caller exactly as the contract
+ * backend does: one entry per spine position with withheld sections, in spine order, carrying only presence, the
+ * authored titles (null where a section has none) and the approximate size — never text, types or exact counts.
+ * A fixture item without a spine is a pre-P4 backend and discloses nothing, exactly as an older backend would.
+ */
+function lockedPartsOut(item, sections, withheld) {
+   if (withheld.size === 0) return {};
+   // A Problem served without a spine simulates a backend that predates P4 — and that backend predates X-3 too,
+   // so it discloses nothing. Knowledge has no spine by nature and discloses at the null position.
+   if (item.type === "problem" && !Array.isArray(item.spine)) return {};
+   const positions = [];
+   for (const section of sections) {
+      if (!withheld.has(section.id)) continue;
+      const position = section.spine_position ?? null;
+      if (!positions.includes(position)) positions.push(position);
+   }
+   if (positions.length === 0) return {};
+   const words = (text) => {
+      const stripped = String(text ?? "").replace(/```[\s\S]*?```/g, " ");
+      const count = (stripped.match(/[\p{L}\p{N}]+/gu) ?? []).length;
+      return Math.max(100, Math.round(count / 100) * 100);
+   };
+   const entries = positions.map((position) => {
+      const here = sections.filter((section) => (section.spine_position ?? null) === position && withheld.has(section.id));
+      return {
+         spine_position: position,
+         section_count: here.length,
+         approx_words: words(here.map((section) => section.text).join(" ")),
+         section_titles: here.map((section) => section.title ?? null),
+      };
+   });
+   return { locked_parts: entries };
+}
+
+function itemOut(item, withheld, identity) {
    const sections = item.sections ?? [];
    const p4 = Array.isArray(item.spine);
    return {
@@ -112,7 +147,61 @@ function itemOut(item, withheld) {
             body: { format: "markdown@1", text: section.text },
          })),
       sections_withheld: sections.some((section) => withheld.has(section.id)),
+      ...lockedPartsOut(item, sections, withheld),
       ...(p4 ? { spine: spineOut(item, withheld) } : {}),
+      ...(item.architecture_interaction ? { educational_interactions: [interactionOut(item.architecture_interaction, identity)] } : {}),
+   };
+}
+
+/**
+ * The served interaction shape of contract v0: the authored envelope's payload fields at the top level, and the
+ * access values resolved into `capabilities` booleans for this caller — exactly what the frontend's defensive
+ * narrowing reads. Provisional fixture path, clearly synthetic content only.
+ */
+function interactionOut(authored, identity) {
+   // concept_flow (contract v0 §6.1/§15): no access resolution, no capabilities object — access is all-or-nothing
+   // by whether the owning body is served at all, and feature availability is the presence of the data blocks.
+   if (authored.kind === "concept_flow") {
+      return {
+         schema: authored.schema,
+         kind: authored.kind,
+         kind_version: authored.kind_version,
+         interaction_id: authored.interaction_id,
+         title: authored.payload.title,
+         summary: authored.payload.summary,
+         owning_section_id: authored.payload.owning_section_id,
+         fallback: authored.payload.fallback,
+         ...(authored.payload.scene ? { scene: authored.payload.scene } : {}),
+         ...(authored.payload.scenarios ? { scenarios: authored.payload.scenarios } : {}),
+         ...(authored.payload.text_equivalent ? { text_equivalent: authored.payload.text_equivalent } : {}),
+         ...(authored.payload.parameters ? { parameters: authored.payload.parameters } : {}),
+         ...(authored.payload.parameter_outcomes ? { parameter_outcomes: authored.payload.parameter_outcomes } : {}),
+         ...(authored.payload.component_inspector ? { component_inspector: authored.payload.component_inspector } : {}),
+         ...(authored.payload.comparisons ? { comparisons: authored.payload.comparisons } : {}),
+      };
+   }
+   const entitled = identity?.entitled === true;
+   const capabilities = Object.fromEntries(Object.entries(authored.access ?? {}).map(([key, access]) => [key, access === "free" || (access === "premium" && entitled)]));
+   return {
+      schema: authored.schema,
+      kind: authored.kind,
+      kind_version: authored.kind_version,
+      interaction_id: authored.interaction_id,
+      title: authored.payload.title,
+      summary: authored.payload.summary,
+      capabilities,
+      ...(authored.payload.scene ? { scene: authored.payload.scene } : {}),
+      ...(authored.payload.requirement_map ? { requirement_map: authored.payload.requirement_map } : {}),
+      ...(authored.payload.section_focus ? { section_focus: authored.payload.section_focus } : {}),
+      // Disallowed capability blocks are omitted server-side rather than hidden client-side (contract v0 §17
+      // filtering map): walkthrough omits normal flows, what_if omits parameters/outcomes/failure drills.
+      ...(capabilities.walkthrough && authored.payload.scenarios ? { scenarios: authored.payload.scenarios.filter((scenario) => scenario.kind !== "failure_drill" || capabilities.what_if) } : {}),
+      ...(capabilities.walkthrough && authored.payload.text_equivalent ? { text_equivalent: authored.payload.text_equivalent } : {}),
+      ...(capabilities.what_if && authored.payload.parameters ? { parameters: authored.payload.parameters } : {}),
+      ...(capabilities.what_if && authored.payload.parameter_outcomes ? { parameter_outcomes: authored.payload.parameter_outcomes } : {}),
+      ...(capabilities.decision_pins && authored.payload.decisions ? { decisions: authored.payload.decisions } : {}),
+      ...(capabilities.component_inspector && authored.payload.component_inspector ? { component_inspector: authored.payload.component_inspector } : {}),
+      ...(capabilities.comparisons && authored.payload.comparisons ? { comparisons: authored.payload.comparisons } : {}),
    };
 }
 
@@ -135,7 +224,7 @@ function trackOut(track) {
       items: module.items.map((itemId) => {
          const item = items.get(itemId);
          const primary = item.home === track.slug;
-         return { id: item.id, type: item.type, slug: item.slug, title: item.title, access: item.access, primary };
+         return { id: item.id, type: item.type, slug: item.slug, title: item.title, summary: item.summary, access: item.access, primary };
       }),
    }));
    return { id, slug, title, summary, modules };
@@ -166,7 +255,7 @@ const ENUMS = {
 // Backend vocab: a category belongs to exactly one type; Lesson and Track have none (P1 §6.1, §6.4).
 const CATEGORIES = {
    knowledge: ["concept", "term", "technology", "research", "pattern", "quick_reference"],
-   problem: ["system_design", "ml_system_design"],
+   problem: ["system_design", "ml_system_design", "low_level_design"],
 };
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
@@ -249,10 +338,10 @@ function catalog(req, res, path, query) {
    }
    if (match[3] === "/page") {
       const { status, withheld } = authorize(item, identity);
-      return status ? send(res, status, { detail: "Access denied" }) : send(res, 200, { ...itemOut(item, withheld), related: relatedOut(item) });
+      return status ? send(res, status, { detail: "Access denied" }) : send(res, 200, { ...itemOut(item, withheld, identity), related: relatedOut(item) });
    }
    const { status, withheld } = authorize(item, identity);
-   return status ? send(res, status, { detail: "Access denied" }) : send(res, 200, itemOut(item, withheld));
+   return status ? send(res, status, { detail: "Access denied" }) : send(res, 200, itemOut(item, withheld, identity));
 }
 
 /** Backend `PreviewBoundary`: a preview API serves only its trusted server; production refuses any preview credential. */
@@ -317,13 +406,233 @@ const itemStateCallers = [];
 /** `PUT /__item-state?user=<id>&continuity=off` mirrors `CONTINUITY_ENABLED` for that fixture user only, so parallel tests do not meet; `DELETE` turns it back on and, with `content=<id>`, drops that one row. */
 const continuityOff = new Set();
 const itemRows = new Map();
-const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, x-e2e-caller", "access-control-allow-methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS" };
+const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, x-e2e-caller, idempotency-key", "access-control-allow-methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS" };
 const CONTENT_ID = /^(lesson|problem)\.[a-z0-9]+(-[a-z0-9]+)*$/;
 const respond = (res, status, body) => send(res, status, body, { ...CORS, "cache-control": PRIVATE });
+
+/**
+ * Test double of the preparation read surface `/me/prep/preparation/*` (the expanded-preparation contract):
+ * every read answers one small contract-shaped row set — harness data, never pilot content — so the six
+ * screens render honestly in the browser pins. `PUT /__preparation?mode=ok|empty|unavailable` scripts the
+ * shape: empty is the new-learner truth (zeroes and nulls, never invented numbers), unavailable fails every
+ * read with a 503 so the screens' failed state is pinned too.
+ */
+let preparationMode = "ok";
+const PREP_PROFILE = {
+   target_role: "Senior frontend engineer",
+   interview_on: "2027-01-12",
+   timezone: "Europe/Berlin",
+   daily_goal_items: 3,
+   weekly_goal_items: 15,
+   available_minutes_per_day: 45,
+   preferred_categories: ["system_design"],
+   version: 2,
+};
+const PREP_PROFILE_EMPTY = {
+   target_role: null,
+   interview_on: null,
+   timezone: null,
+   daily_goal_items: null,
+   weekly_goal_items: null,
+   available_minutes_per_day: null,
+   preferred_categories: [],
+   version: 0,
+};
+const BREAKDOWN_ZERO = { catalog_item_completion: 0, quiz_attempt: 0, practice_attempt: 0, mistake_revision: 0, external_solution: 0, mock_session: 0 };
+const PREP_GOALS = {
+   date: "2026-12-26",
+   timezone: "Europe/Berlin",
+   day: { goal_items: 3, completed_items: 1, breakdown: { ...BREAKDOWN_ZERO, catalog_item_completion: 1 }, starts_at: "2026-12-26T00:00:00+01:00", ends_at: "2026-12-27T00:00:00+01:00" },
+   week: { goal_items: 15, completed_items: 4, breakdown: { ...BREAKDOWN_ZERO, catalog_item_completion: 3, practice_attempt: 1 }, starts_at: "2026-12-21T00:00:00+01:00", ends_at: "2026-12-28T00:00:00+01:00" },
+};
+const PREP_GOALS_EMPTY = {
+   date: "2026-12-26",
+   timezone: "Europe/Berlin",
+   day: { goal_items: null, completed_items: 0, breakdown: { ...BREAKDOWN_ZERO }, starts_at: "2026-12-26T00:00:00+01:00", ends_at: "2026-12-27T00:00:00+01:00" },
+   week: { goal_items: null, completed_items: 0, breakdown: { ...BREAKDOWN_ZERO }, starts_at: "2026-12-21T00:00:00+01:00", ends_at: "2026-12-28T00:00:00+01:00" },
+};
+const EVIDENCE_NONE = { state: "not_enough_evidence", observation_count: 0, positive_count: 0, negative_count: 0, unclear_count: 0, inputs: [] };
+const ACTIVITY_ZERO = { catalog_item_completions: 0, submitted_practice_attempts: 0, completed_behavioral_sessions: 0, external_submissions: 0 };
+const MOCK_ZERO = { configured: 0, active: 0, completed: 0, abandoned: 0 };
+const prepProgressRow = (category) => ({
+   category,
+   evidence: { ...EVIDENCE_NONE },
+   activity: category === "system_design" ? { ...ACTIVITY_ZERO, catalog_item_completions: 3, submitted_practice_attempts: 1 } : { ...ACTIVITY_ZERO },
+   mock_sessions: { ...MOCK_ZERO },
+});
+const PREP_PROGRESS = {
+   schema_version: "in.prep-progress/1",
+   date: "2026-12-26",
+   timezone: "Europe/Berlin",
+   window: { days: 90, starts_at: "2026-09-27", ends_at: "2026-12-26" },
+   activity: { catalog_item_completions: 3, completed_quiz_attempts: 1, submitted_practice_attempts: 1, completed_behavioral_sessions: 0, revision_completions: 0, external_submissions: 0 },
+   categories: ["system_design", "ml_system_design", "low_level_design", "coding", "behavioral"].map(prepProgressRow),
+   skill_labels: [],
+   topic_keys: [],
+   missing_inputs: [],
+};
+const PREP_PROGRESS_EMPTY = { ...PREP_PROGRESS, activity: { catalog_item_completions: 0, completed_quiz_attempts: 0, submitted_practice_attempts: 0, completed_behavioral_sessions: 0, revision_completions: 0, external_submissions: 0 }, categories: ["system_design", "ml_system_design", "low_level_design", "coding", "behavioral"].map((category) => ({ category, evidence: { ...EVIDENCE_NONE }, activity: { ...ACTIVITY_ZERO }, mock_sessions: { ...MOCK_ZERO } })), missing_inputs: ["profile_target_role", "profile_interview_date", "profile_available_minutes"] };
+const PREP_NEXT = {
+   schema_version: "in.prep-next-problems/1",
+   date: "2026-12-26",
+   evidence_state: "not_enough_evidence",
+   items: [
+      { rank: 1, resource: { kind: "catalog_item", id: "problem.catalog-e2e-interaction", schema_version: "in.prep-resource/1" }, title: "Harness problem: interaction fixture", category: "system_design", difficulty: null, access: "free", reasons: [{ code: "unattempted_in_current_track" }], evidence_inputs: [] },
+   ],
+};
+const PREP_NEXT_EMPTY = { schema_version: "in.prep-next-problems/1", date: "2026-12-26", evidence_state: "not_enough_evidence", items: [] };
+const PREP_PLAN = {
+   schema_version: "in.prep-plan/1",
+   start_date: "2026-12-26",
+   days: 1,
+   timezone: "Europe/Berlin",
+   inputs: { target_role: "Senior frontend engineer", interview_on: "2027-01-12", interview_date_source: "profile", available_minutes_per_day: 45, available_minutes_source: "profile", technical_seniority: null, behavioral_target_level: null },
+   missing_inputs: [],
+   days_out: [
+      { date: "2026-12-26", planned_minutes: 45, entries: [{ action: "practice_problem", resource: { kind: "catalog_item", id: "problem.catalog-e2e-interaction", schema_version: "in.prep-resource/1" }, title: "Harness problem: interaction fixture", planned_minutes: 45, continues: false, reasons: [{ code: "unattempted_in_current_track" }] }] },
+   ],
+};
+const PREP_PLAN_EMPTY = {
+   ...PREP_PLAN,
+   inputs: { target_role: null, interview_on: null, interview_date_source: "missing", available_minutes_per_day: 30, available_minutes_source: "default", technical_seniority: null, behavioral_target_level: null },
+   missing_inputs: ["profile_target_role", "profile_interview_date", "profile_available_minutes"],
+   days_out: [{ date: "2026-12-26", planned_minutes: 30, entries: [] }],
+};
+const PREP_RECENT = { items: [{ resource: { kind: "catalog_item", id: "problem.catalog-e2e-interaction", schema_version: "in.prep-resource/1" }, surface: "problem", display_label: null, viewed_at: "2026-12-25T18:00:00Z" }], total: 1 };
+const PREP_RECENT_EMPTY = { items: [], total: 0 };
+const PREP_MISTAKES = {
+   items: [
+      { id: "mistake-harness-1", title: "Harness mistake: capacity units confused", detail: "Harness detail text.", topic_keys: ["capacity"], resource: null, source_kind: "manual", status: "active", revision_step: 1, next_revision_due_at: "2026-12-27T09:00:00Z", resolved_at: null, created_at: "2026-12-24T09:00:00Z", updated_at: "2026-12-24T09:00:00Z", version: 1 },
+   ],
+   total: 1,
+};
+const PREP_MISTAKES_EMPTY = { items: [], total: 0 };
+const PREP_REVISION = { items: [{ mistake_id: "mistake-harness-1", title: "Harness mistake: capacity units confused", topic_keys: ["capacity"], resource: null, due_at: "2026-12-27T09:00:00Z", interval_days: 3, version: 1 }], total: 1 };
+const PREP_REVISION_EMPTY = { items: [], total: 0 };
+const PREP_EXTERNAL = { items: [{ id: "external-harness-1", url: "https://example.com/harness-problem", title: "Harness external problem", platform_label: "Example", topic_keys: ["graphs"], notes: "", status: "active", created_at: "2026-12-23T09:00:00Z", updated_at: "2026-12-23T09:00:00Z", version: 1 }], total: 1 };
+const PREP_EXTERNAL_EMPTY = { items: [], total: 0 };
+const PREP_MOCKS = {
+   items: [
+      { id: "mock-harness-1", category: "system_design", mode: "text", duration_minutes: 45, status: "configured", mission_id: null, mission_title: null, resource: null, resource_title: null, ended_reason: null, difficulty_input: { source: "default", value: null }, link: null, created_at: "2026-12-25T09:00:00Z", updated_at: "2026-12-25T09:00:00Z", activated_at: null, completed_at: null, abandoned_at: null, version: 1 },
+   ],
+   total: 1,
+   options: [
+      { category: "system_design", activatable: true, modes: ["text"] },
+      { category: "ml_system_design", activatable: true, modes: ["text"] },
+      { category: "low_level_design", activatable: false, modes: [] },
+      { category: "coding", activatable: false, modes: [] },
+      { category: "behavioral", activatable: true, modes: ["text"] },
+   ],
+};
+const PREP_MOCKS_EMPTY = { items: [], total: 0, options: PREP_MOCKS.options };
+
+/** Harness flashcards: three cards over imaginary sections of a synthetic design — never pilot content. */
+const HARNESS_FLASHCARD_TEXTS = [
+   {
+      card_id: "harness-queue-part",
+      kind: "why_part_exists",
+      front: "Why does the harness design place a queue before the worker fleet?",
+      back: "Because the harness traffic arrives in bursts, and the queue absorbs the burst so the fleet scales at its own pace. The harness writes it as `enqueue(job)` in the design.",
+      source: { section_id: "harness-parts", paragraph_index: 2, paragraph_sha256: "harness-parts-p2-sha256" },
+   },
+   {
+      card_id: "harness-read-heavy",
+      kind: "condition_favors_option",
+      front: "Which condition favours the harness read-through option?",
+      back: "A harness workload that reads the same keys many times for every write.",
+      source: { section_id: "harness-trade-offs", paragraph_index: 1, paragraph_sha256: "harness-trade-offs-p1-sha256" },
+   },
+   {
+      card_id: "harness-first-failure",
+      kind: "what_fails_first",
+      front: "Which part of the harness design fails first under a sudden spike?",
+      back: "The harness single writer, because every write funnels through it before any replication.",
+      source: { section_id: "harness-trade-offs", paragraph_index: 3, paragraph_sha256: "harness-trade-offs-p3-sha256" },
+   },
+];
+
+/** The double's owner scheduling rows, in memory only and reset with the mode: owner state is never browser data. */
+let flashcardRows = {};
+
+function flashcardDueDate(from, days) {
+   const [year, month, day] = from.split("-").map(Number);
+   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+}
+
+function preparationApi(req, res, path, body) {
+   itemStateLog.push(`${req.method} ${path}`);
+   itemStateCallers.push(req.headers["x-e2e-caller"] ?? "untagged");
+   const user = identityOf(req)?.user.id;
+   if (!user) return respond(res, 401, { code: "unauthenticated" });
+   if (preparationMode === "unavailable") return respond(res, 503, { code: "preparation_unavailable" });
+   const empty = preparationMode === "empty";
+   const route = path.slice("/me/prep/preparation".length).split("?")[0];
+
+   // The flashcard surface (the expanded-preparation flashcards contract): harness cards over imaginary
+   // sections, never pilot content; the fixed ladder 1, 3, 7, 14, 30 computed exactly as the contract rules.
+   if (route === "/flashcards/due" && req.method === "GET") {
+      const query = new URLSearchParams((path.split("?")[1] ?? ""));
+      const limit = Math.min(Number(query.get("limit") ?? 25) || 25, 100);
+      const offset = Number(query.get("offset") ?? 0) || 0;
+      const all = empty ? [] : HARNESS_FLASHCARD_TEXTS.slice(0, 2).map((text) => {
+         const key = `knowledge.harness-flashcards/${text.card_id}`;
+         const row = flashcardRows[key];
+         const scheduling = row ? { step: row.step, due_on: row.due_on, version: row.version } : { step: 1, due_on: "2026-12-26", version: 1 };
+         return { item_id: "knowledge.harness-flashcards", ...text, ...scheduling };
+      });
+      return respond(res, 200, { schema_version: "in.prep-flashcard-due/1", items: all.slice(offset, offset + limit), total: all.length });
+   }
+   const deckMatch = route.match(/^\/flashcards\/items\/(.+)$/);
+   if (deckMatch && req.method === "GET") {
+      const itemId = decodeURIComponent(deckMatch[1]);
+      const cards = empty
+         ? []
+         : HARNESS_FLASHCARD_TEXTS.map((text) => {
+              const key = `${itemId}/${text.card_id}`;
+              const row = flashcardRows[key];
+              return { ...text, state: row ? { step: row.step, due_on: row.due_on, version: row.version } : null };
+           });
+      return respond(res, 200, { schema_version: "in.prep-flashcard-deck/1", item_id: itemId, total: cards.length, locked_card_count: empty ? 0 : 2, items: cards });
+   }
+   const reviewMatch = route.match(/^\/flashcards\/items\/(.+)\/cards\/(.+)\/reviews$/);
+   if (reviewMatch && req.method === "POST") {
+      const itemId = decodeURIComponent(reviewMatch[1]);
+      const cardId = decodeURIComponent(reviewMatch[2]);
+      const outcome = body?.outcome;
+      const expected = body?.expected_version;
+      if (!["again", "almost", "knew_it"].includes(outcome) || typeof expected !== "number") return respond(res, 400, { code: "bad_request" });
+      const key = `${itemId}/${cardId}`;
+      const existing = flashcardRows[key];
+      if ((existing?.version ?? 0) !== expected) return respond(res, 409, { code: "version_conflict" });
+      const idempotencyKey = req.headers["idempotency-key"];
+      if (typeof idempotencyKey !== "string" || !/^[A-Za-z0-9_-]{16,64}$/.test(idempotencyKey)) return respond(res, 422, { code: "invalid_idempotency_key" });
+      const step = outcome === "again" ? 1 : (existing?.step ?? 0) === 0 ? (outcome === "knew_it" ? 2 : 1) : outcome === "almost" ? existing.step : Math.min(existing.step + 1, 5);
+      flashcardRows[key] = { step, due_on: flashcardDueDate(new Date().toISOString().slice(0, 10), [1, 3, 7, 14, 30][step - 1]), version: (existing?.version ?? 0) + 1 };
+      res.writeHead(204, CORS);
+      res.end();
+      return undefined;
+   }
+
+   const table = {
+      "/profile": empty ? PREP_PROFILE_EMPTY : PREP_PROFILE,
+      "/progress/goals": empty ? PREP_GOALS_EMPTY : PREP_GOALS,
+      "/progress": empty ? PREP_PROGRESS_EMPTY : PREP_PROGRESS,
+      "/recommendations/next-problems": empty ? PREP_NEXT_EMPTY : PREP_NEXT,
+      "/plan": empty ? PREP_PLAN_EMPTY : PREP_PLAN,
+      "/recent-resources": empty ? PREP_RECENT_EMPTY : PREP_RECENT,
+      "/mistakes": empty ? PREP_MISTAKES_EMPTY : PREP_MISTAKES,
+      "/revision-schedule": empty ? PREP_REVISION_EMPTY : PREP_REVISION,
+      "/external-coding/problems": empty ? PREP_EXTERNAL_EMPTY : PREP_EXTERNAL,
+      "/mock-sessions": empty ? PREP_MOCKS_EMPTY : PREP_MOCKS,
+   };
+   if (req.method !== "GET" || !(route in table)) return respond(res, 404, { code: "not_found" });
+   return respond(res, 200, table[route]);
+}
 
 /** Test double of api-contract §15.3, §15.4 and §15.9: version 0 for no row, 409 on a mismatch, a visit that never bumps the version. */
 function itemStateApi(req, res, path, body) {
    const [head, contentId, tail] = path.slice("/me/prep/".length).split("/");
+   if (head === "preparation") return preparationApi(req, res, path, body);
    itemStateLog.push(`${req.method} ${path}`);
    itemStateCallers.push(req.headers["x-e2e-caller"] ?? "untagged");
    // A browser call that skipped the tag (a page route that used `continue()`, say) would be missing from its test's log, so it is refused and the page fails loudly.
@@ -332,6 +641,20 @@ function itemStateApi(req, res, path, body) {
    if (head === "features" && req.method === "GET") return user ? respond(res, 200, { item_state_available: !continuityOff.has(user) }) : respond(res, 401, { code: "unauthenticated" });
    if (head !== "item-state" || (user && continuityOff.has(user))) return respond(res, 404, { code: "not_found" });
    if (!user) return respond(res, 401, { code: "unauthenticated" });
+   // FE-3 §10.3 B1: the caller's completed rows. The fixtures hold far fewer than one page.
+   if (contentId === "completed" && req.method === "GET" && !tail) {
+      const items = [...itemRows].filter(([key, row]) => key.startsWith(`${user}|`) && row.completed_at).map(([, row]) => row);
+      return respond(res, 200, { items, total: items.length, limit: 100, offset: 0 });
+   }
+   // The recent list (api-contract §15.5, backend `list_recent`): the caller's rows with a last visit, newest
+   // first, the same page shape as completed. The next-step reads need it exactly as the backend serves it.
+   if (contentId === "recent" && req.method === "GET" && !tail) {
+      const items = [...itemRows]
+         .filter(([key, row]) => key.startsWith(`${user}|`) && row.last_visited_at)
+         .map(([, row]) => row)
+         .sort((a, b) => (b.last_visited_at < a.last_visited_at ? -1 : 1));
+      return respond(res, 200, { items, total: items.length, limit: 100, offset: 0 });
+   }
    if (!CONTENT_ID.test(contentId ?? "")) return respond(res, 422, { code: "validation_error", fields: [{ field: "content_id", reason: "invalid_format" }] });
    const key = `${user}|${contentId}`;
    const row = itemRows.get(key);
@@ -354,12 +677,12 @@ function itemStateApi(req, res, path, body) {
 }
 
 /**
- * Test double of payment-spec §6.1, §9.1 and §9.2 for `/me/billing`. `PUT /__billing?checkout=<mode>&status=a,b,c&scope=<identity>`
+ * Test double of payment-spec §6.1, §9.1 and §9.2 for `/me/billing`. `PUT /__billing?checkout=<mode>&status=a,b,c&scope=<identity>&dispute=open|lost&cancellation_pending=true`
  * scripts one fixture identity, so parallel purchase/billing specs do not reset each other: checkout modes ok | disabled | entitled |
  * subscription | unavailable | slow | badurl | loopback | malformed; `status` is the state sequence the confirm call and each status
  * read take in turn (the last repeats). It grants nothing: Premium is only what a status says.
  */
-const newBillingScope = () => ({ checkout: "ok", states: ["none"], plan: "annual", reads: 0, log: [] });
+const newBillingScope = () => ({ checkout: "ok", states: ["none"], plan: "annual", dispute: null, cancellationPending: false, renews: null, reads: 0, log: [] });
 const billingScopes = new Map();
 const billingKey = (identity) => identity?.user.id ?? "anonymous";
 function billingScope(identity) {
@@ -374,7 +697,7 @@ function billingControlKey(query) {
 const SESSION = /^cs_(test|live)_[A-Za-z0-9]+$/;
 function billingBody(state, billing) {
    const premium = ["active", "canceling", "past_due"].includes(state);
-   return { premium, source: state === "none" ? "none" : "stripe", plan: premium ? billing.plan : null, state, active_until: premium && billing.plan !== "lifetime" ? "2027-11-10T09:30:00Z" : null, grace_until: null, renews: state === "active" && billing.plan === "annual", purchase_enabled: true };
+   return { premium, source: state === "none" ? "none" : "stripe", plan: premium ? billing.plan : null, state, active_until: premium && billing.plan !== "lifetime" ? (state === "past_due" ? "2026-11-10T09:30:00Z" : "2027-11-10T09:30:00Z") : null, grace_until: state === "past_due" ? "2027-11-17T09:30:00Z" : null, renews: billing.renews ?? (state === "active" && billing.plan === "annual"), dispute: billing.dispute, cancellation_pending: billing.cancellationPending, purchase_enabled: true };
 }
 function billingApi(req, res, path, body) {
    const identity = identityOf(req);
@@ -394,7 +717,7 @@ function billingApi(req, res, path, body) {
          format_version: 1,
          exported_at: "2026-12-07T00:00:00Z",
          access: { source: "stripe", plan: "annual", premium: true, active_until: "2027-11-10T09:30:00Z", grace_until: null },
-         purchases: [{ plan: "annual", status: "fulfilled", livemode: false, created_at: "2026-11-10T09:30:00Z", updated_at: "2026-11-10T09:30:00Z", paid_at: "2026-11-10T09:30:00Z", access_until: "2027-11-10T09:30:00Z", grace_until: null, subscription_status: "active", cancel_at_period_end: false, refund_state: "none", dispute_state: "none" }],
+         purchases: [{ plan: "annual", status: "fulfilled", livemode: false, created_at: "2026-11-10T09:30:00Z", updated_at: "2026-11-10T09:30:00Z", paid_at: "2026-11-10T09:30:00Z", access_until: "2027-11-10T09:30:00Z", grace_until: null, subscription_status: "active", cancel_at_period_end: false, refund_state: "none", dispute_state: billing.dispute ?? "none" }],
       });
    }
    if (req.method === "POST" && path === "/me/billing/checkout/confirm") {
@@ -410,10 +733,11 @@ function billingApi(req, res, path, body) {
    if (req.method !== "POST" || path !== "/me/billing/checkout") return respond(res, 404, { detail: "Not found", code: "not_found" });
    const checkoutKeys = Object.keys(body).sort().join(",");
    if ((checkoutKeys !== "plan" && checkoutKeys !== "intent,plan") || !["annual", "three_year", "lifetime"].includes(body.plan) || (body.intent !== undefined && !["purchase", "upgrade", "renewal"].includes(body.intent))) return respond(res, 422, { detail: "Invalid", code: "validation_error" });
+   if (billing.dispute === "open") return respond(res, 409, { detail: "Refused", code: "payment_disputed" });
    const refusals = { disabled: [403, "billing_disabled"], entitled: [409, "already_entitled"], subscription: [409, "subscription_active"], unavailable: [503, "billing_unavailable"] };
    if (refusals[billing.checkout]) {
       const [status, code] = refusals[billing.checkout];
-      return respond(res, status, { detail: "Refused", code });
+      return respond(res, status, { detail: "Refused", code, ...(code === "already_entitled" ? { current: billing.plan } : {}) });
    }
    // "ok" answers a Stripe-shaped URL; a browser test intercepts that host, so nothing reaches Stripe.
    const url = { badurl: "https://evil.example/pay", loopback: `http://${req.headers.host}/__test-checkout`, malformed: false }[billing.checkout] ?? `https://checkout.stripe.com/c/pay/cs_test_fake?plan=${body.plan}`;
@@ -437,6 +761,11 @@ const api = createServer((req, res) => {
       }
       return respond(res, 200, { off: [...continuityOff] });
    }
+   if (path === "/__preparation" && req.method === "PUT") {
+      preparationMode = ["ok", "empty", "unavailable"].includes(query.get("mode")) ? query.get("mode") : "ok";
+      flashcardRows = {};
+      return respond(res, 200, { mode: preparationMode });
+   }
    if (path.startsWith("/me/prep/")) {
       let raw = "";
       req.on("data", (chunk) => (raw += chunk));
@@ -445,7 +774,7 @@ const api = createServer((req, res) => {
    if (path === "/__billing" && req.method === "PUT") {
       const key = billingControlKey(query);
       const billing = newBillingScope();
-      Object.assign(billing, { checkout: query.get("checkout") ?? "ok", states: (query.get("status") ?? "none").split(","), plan: query.get("plan") ?? "annual" });
+      Object.assign(billing, { checkout: query.get("checkout") ?? "ok", states: (query.get("status") ?? "none").split(","), plan: query.get("plan") ?? "annual", dispute: ["open", "lost"].includes(query.get("dispute")) ? query.get("dispute") : null, cancellationPending: query.get("cancellation_pending") === "true", renews: query.has("renews") ? query.get("renews") === "true" : null });
       billingScopes.set(key, billing);
       return respond(res, 200, billing);
    }

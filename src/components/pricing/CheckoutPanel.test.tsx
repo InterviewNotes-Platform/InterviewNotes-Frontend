@@ -1,17 +1,43 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CheckoutPanel } from "./CheckoutPanel";
+
+// These tests exercise the purchase-open paths, so the Lifetime gate reads open here: the allowance
+// terms are readable exactly as they will be once the document is approved. The closed gate is pinned
+// end-to-end on the pricing page tests (the Lifetime control disabled while the document is incomplete).
+vi.mock("@/lib/legal/legalDocuments", async (importOriginal) => {
+   const mod = await importOriginal<typeof import("@/lib/legal/legalDocuments")>();
+   return { ...mod, lifetimePurchaseOpen: () => true };
+});
 import type { BillingClient } from "@/lib/billing/client";
 import { CHECKOUT_COPY } from "@/lib/billing/copy";
-import type { BillingResult } from "@/lib/billing/types";
+import type { BillingResult, BillingStatus } from "@/lib/billing/types";
 
 type Start = BillingResult<{ checkoutUrl: string }>;
 const OK: Start = { status: "ok", data: { checkoutUrl: "https://checkout.stripe.com/c/pay/cs_test_1" } };
 
+const FREE_STATUS: BillingStatus = {
+   premium: false,
+   source: "none",
+   plan: null,
+   state: "none",
+   active_until: null,
+   grace_until: null,
+   renews: false,
+   dispute: null,
+   cancellation_pending: false,
+   purchase_enabled: true,
+   lifetime_purchase_enabled: true,
+};
+
 function setup(...replies: (Start | Promise<Start>)[]) {
+   return setupWithStatus({ status: "ok", data: FREE_STATUS }, ...replies);
+}
+
+function setupWithStatus(statusReply: BillingResult<BillingStatus>, ...replies: (Start | Promise<Start>)[]) {
    const startCheckout = vi.fn();
    for (const reply of replies) startCheckout.mockImplementationOnce(() => Promise.resolve(reply));
-   const client = { startCheckout, confirm: vi.fn(), getStatus: vi.fn() } as unknown as BillingClient;
+   const client = { startCheckout, confirm: vi.fn(), getStatus: vi.fn(async () => statusReply) } as unknown as BillingClient;
    const navigate = vi.fn();
    render(<CheckoutPanel apiUrl="https://api.example.com" client={client} navigate={navigate} />);
    return { startCheckout, navigate };
@@ -24,6 +50,26 @@ beforeEach(() => window.history.replaceState({}, "", "/pricing"));
 afterEach(() => vi.restoreAllMocks());
 
 describe("CheckoutPanel", () => {
+   it("a server-closed Lifetime disables only the Lifetime control once the status answers", async () => {
+      const closed = { status: "ok" as const, data: { ...FREE_STATUS, lifetime_purchase_enabled: false } };
+      const { startCheckout } = setupWithStatus(closed);
+      // The read has not answered yet: the control is as the local gate leaves it.
+      expect(buy(/Buy Lifetime/)).toHaveAttribute("aria-disabled", "false");
+      await waitFor(() => expect(buy(/Buy Lifetime/)).toHaveAttribute("aria-disabled", "true"));
+      fireEvent.click(buy(/Buy Lifetime/));
+      expect(startCheckout).not.toHaveBeenCalled();
+      expect(buy(/Buy Annual/)).toHaveAttribute("aria-disabled", "false");
+      expect(buy(/Buy 3-year/)).toHaveAttribute("aria-disabled", "false");
+   });
+
+   it("the server's lifetime_purchase_closed refusal reads in words and starts nothing", async () => {
+      const { startCheckout, navigate } = setup({ status: "refused", code: "lifetime_purchase_closed" });
+      fireEvent.click(buy(/Buy Lifetime/));
+      await waitFor(() => expect(status()).toHaveTextContent(CHECKOUT_COPY.lifetimeClosed));
+      expect(navigate).not.toHaveBeenCalled();
+      expect(startCheckout).toHaveBeenCalledTimes(1);
+   });
+
    it("makes no request until a plan is chosen", () => {
       const { startCheckout, navigate } = setup();
       expect(screen.getAllByRole("button")).toHaveLength(3);
@@ -100,6 +146,14 @@ describe("CheckoutPanel", () => {
       expect(startCheckout).toHaveBeenCalledTimes(2);
    });
 
+   it("explains a payment dispute refusal and gives the support route without redirecting", async () => {
+      const { navigate } = setup({ status: "refused", code: "payment_disputed" });
+      fireEvent.click(buy(/Buy Annual/));
+      await waitFor(() => expect(status()).toHaveTextContent(CHECKOUT_COPY.disputed));
+      expect(screen.getByRole("link", { name: "Contact billing support" })).toHaveAttribute("href", "mailto:support@interviewnotes.io");
+      expect(navigate).not.toHaveBeenCalled();
+   });
+
    it.each(["timeout", "transport"] as const)("a %s is ambiguous: no automatic retry, no claim that nothing was created, and a way to check status", async (cause) => {
       const { startCheckout, navigate } = setup({ status: "unavailable", cause });
       fireEvent.click(buy(/Buy Annual/));
@@ -140,5 +194,53 @@ describe("CheckoutPanel", () => {
       await waitFor(() => expect(status()).toHaveTextContent(CHECKOUT_COPY.redirecting));
       expect(set).not.toHaveBeenCalled();
       expect(document.body.textContent).not.toMatch(/discount|coupon|promo|trial|refund|tax|discord|priority|stripe/i);
+   });
+
+   it("disables Buy Annual while paid Annual access runs on the account and keeps the upgrades enabled", async () => {
+      const annual: BillingStatus = { ...FREE_STATUS, premium: true, source: "stripe", plan: "annual", state: "active", active_until: "2027-11-10T09:30:00Z", renews: false };
+      const { startCheckout, navigate } = setupWithStatus({ status: "ok", data: annual }, OK, OK);
+      await waitFor(() => expect(buy(/Buy Annual/)).toHaveAttribute("aria-disabled", "true"));
+      expect(buy(/Buy 3-year/)).toHaveAttribute("aria-disabled", "false");
+      expect(buy(/Buy Lifetime/)).toHaveAttribute("aria-disabled", "false");
+      expect(screen.getByText(/already runs on this account/)).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Account Billing" })).toHaveAttribute("href", "/account/billing");
+      fireEvent.click(buy(/Buy Annual/));
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(startCheckout).not.toHaveBeenCalled();
+      fireEvent.click(buy(/Buy 3-year/));
+      await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
+      expect(startCheckout).toHaveBeenCalledExactlyOnceWith("three_year");
+   });
+
+   it("a renewing Annual subscription disables Buy Annual the same way", async () => {
+      const annual: BillingStatus = { ...FREE_STATUS, premium: true, source: "stripe", plan: "annual", state: "active", active_until: "2027-11-10T09:30:00Z", renews: true };
+      setupWithStatus({ status: "ok", data: annual });
+      await waitFor(() => expect(buy(/Buy Annual/)).toHaveAttribute("aria-disabled", "true"));
+      expect(buy(/Buy Lifetime/)).toHaveAttribute("aria-disabled", "false");
+   });
+
+   it("an already_entitled refusal carrying current annual explains the running access and routes to Billing", async () => {
+      const { navigate } = setup({ status: "refused", code: "already_entitled", current: "annual" });
+      fireEvent.click(buy(/Buy Annual/));
+      await waitFor(() => expect(status()).toHaveTextContent(CHECKOUT_COPY.entitledAnnual));
+      expect(screen.getByRole("link", { name: "Go to Billing" })).toHaveAttribute("href", "/account/billing");
+      expect(status().textContent).not.toMatch(/nothing to buy/);
+      expect(navigate).not.toHaveBeenCalled();
+   });
+
+   it("keeps Buy Annual enabled during the failed-renewal grace period, when paid access is no longer paid-through", async () => {
+      const grace: BillingStatus = { ...FREE_STATUS, premium: true, source: "stripe", plan: "annual", state: "past_due", active_until: "2026-01-05T00:00:00Z", grace_until: "2027-01-12T00:00:00Z", renews: false };
+      const { startCheckout, navigate } = setupWithStatus({ status: "ok", data: grace }, OK);
+      await waitFor(() => expect(screen.queryByText(/already runs on this account/)).not.toBeInTheDocument());
+      expect(buy(/Buy Annual/)).toHaveAttribute("aria-disabled", "false");
+      fireEvent.click(buy(/Buy Annual/));
+      await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
+      expect(startCheckout).toHaveBeenCalledExactlyOnceWith("annual");
+   });
+
+   it("disables Buy Annual only while active_until is later than now", async () => {
+      const paidThrough: BillingStatus = { ...FREE_STATUS, premium: true, source: "stripe", plan: "annual", state: "active", active_until: new Date(Date.now() + 86400000).toISOString(), renews: false };
+      setupWithStatus({ status: "ok", data: paidThrough });
+      await waitFor(() => expect(buy(/Buy Annual/)).toHaveAttribute("aria-disabled", "true"));
    });
 });

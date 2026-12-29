@@ -12,6 +12,18 @@
         "user_metadata": {}
       }
     },
+    "unentitled_billing": {
+      "token": "e2e-unentitled-billing-access-token",
+      "entitled": false,
+      "user": {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "aud": "authenticated",
+        "role": "authenticated",
+        "email": "unentitled-billing@e2e.invalid",
+        "app_metadata": {},
+        "user_metadata": {}
+      }
+    },
     "entitled": {
       "token": "e2e-entitled-access-token",
       "entitled": true,
@@ -20,6 +32,30 @@
         "aud": "authenticated",
         "role": "authenticated",
         "email": "entitled@e2e.invalid",
+        "app_metadata": {},
+        "user_metadata": {}
+      }
+    },
+    "isolation_first": {
+      "token": "e2e-isolation-first-access-token",
+      "entitled": false,
+      "user": {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "aud": "authenticated",
+        "role": "authenticated",
+        "email": "isolation-first@e2e.invalid",
+        "app_metadata": {},
+        "user_metadata": {}
+      }
+    },
+    "isolation_second": {
+      "token": "e2e-isolation-second-access-token",
+      "entitled": true,
+      "user": {
+        "id": "00000000-0000-4000-8000-000000000005",
+        "aud": "authenticated",
+        "role": "authenticated",
+        "email": "isolation-second@e2e.invalid",
         "app_metadata": {},
         "user_metadata": {}
       }
@@ -119,8 +155,8 @@
       "difficulty": null,
       "level": "foundational",
       "access": "free",
-      "home": "",
-      "body": "Authored links marker.\n\n[production problem](https://interviewnotes.io/problems/catalog-e2e-related), [beta track](https://dev.interviewnotes.io/tracks/catalog-e2e-home#top), [legacy index](https://www.interviewnotes.io/learn), [elsewhere](https://example.com/lessons/catalog-e2e-free).\n",
+      "home": "catalog-e2e-home",
+      "body": "Authored links marker.\n\n[production problem](https://interviewnotes.io/problems/catalog-e2e-related), [beta track](https://dev.interviewnotes.io/tracks/catalog-e2e-home#top), [legacy index](https://www.interviewnotes.io/learn), [elsewhere](https://example.com/lessons/catalog-e2e-free).\n\n[https://example.com/reference/this-is-a-very-long-bare-address-that-keeps-going-and-going-without-any-dashes-or-breaks-in-it-at-all](https://example.com/reference/this-is-a-very-long-bare-address-that-keeps-going-and-going-without-any-dashes-or-breaks-in-it-at-all) for reference.\n\n| Part | Reference | Note |\n| --- | --- | --- |\n| Alpha | [https://example.com/table-reference/another-very-long-unbroken-address-for-the-table-column-pin-that-also-keeps-going-without-breaks](https://example.com/table-reference/another-very-long-unbroken-address-for-the-table-column-pin-that-also-keeps-going-without-breaks) | tail |\n",
       "headings": [],
       "relations": {}
     },
@@ -263,7 +299,7 @@
       "level": "intermediate",
       "access": "free",
       "home": "p2-t5-reading",
-      "body": "Synthetic long-form lesson marker. This lesson exists only to exercise the reading layout: it is long enough to need contents, and it carries every kind of technical block the renderer supports.\n\n## Why batching changes the economics\n\nA model server that handles one request at a time leaves most of the accelerator idle. Batching groups requests so one pass over the weights serves many of them, which is how a fixed hardware budget turns into more completed requests. The first idea to hold on to is that the weights are read once per pass, however many requests ride along. A reader who already knows [the failure modes](ref:knowledge.catalog-e2e-sections) of a cache can skim the next paragraph.\n\nMemory traffic, not arithmetic, usually sets the pace. Each decode step reads every weight to produce a single token for each request in the batch, so the cost of a step barely grows as the batch grows, until the batch becomes large enough that arithmetic starts to matter. That crossover is where throughput stops improving and latency starts to suffer.\n\n::: callout kind=note\nEverything in this lesson is synthetic and invented for layout testing. The numbers are placeholders, not measurements of any real system.\n:::\n\n### The latency budget\n\nInteractive use sets a latency budget before any batching decision is made. If a reader expects the first token within a fraction of a second and subsequent tokens at reading speed, then the scheduler may only wait so long to fill a batch. The longer it waits, the larger the batch, and the later the first request in that batch gets its answer.\n\nTwo numbers describe the budget. The queueing delay is how long a request waits before it joins a batch. The step time is how long one pass takes once it has. The sum of the first and a handful of the second is what a user feels.\n\n### Throughput versus tail latency\n\nRaising the batch size raises throughput and, past some point, raises the slowest requests' latency faster than the average. Tail latency is what breaks a service level objective, so tuning for the average hides the problem. The table below compares three synthetic operating points; the identifiers are deliberately long so the table is wider than a phone.\n\n| `synthetic_operating_point` | `synthetic_batch_size_limit` | `synthetic_p50_latency_ms` | `synthetic_p99_latency_ms` | `synthetic_tokens_per_second` | `synthetic_cost_per_million_tokens` |\n|---|---|---|---|---|---|\n| `value_conservative_operating_point` | `value_batch_size_limit_8` | `value_p50_latency_ms_120` | `value_p99_latency_ms_210` | `value_tokens_per_second_900` | `value_cost_per_million_tokens_high` |\n| `value_balanced_operating_point` | `value_batch_size_limit_32` | `value_p50_latency_ms_180` | `value_p99_latency_ms_420` | `value_tokens_per_second_2600` | `value_cost_per_million_tokens_medium` |\n| `value_aggressive_operating_point` | `value_batch_size_limit_128` | `value_p50_latency_ms_340` | `value_p99_latency_ms_1500` | `value_tokens_per_second_4100` | `value_cost_per_million_tokens_low` |\n\nRead down a column to see the trade. Read across a row to see what one setting costs elsewhere.\n\n## Sizing the `kv_cache` budget\n\nEach request in flight keeps a cache of the keys and values it has produced so far, so that a new token does not recompute the whole history. The cache grows with every token, and it lives in the same scarce memory as the weights. How many requests fit in a batch is therefore decided by memory long before arithmetic.\n\n::: callout kind=tip\nBudget the cache for the longest context you intend to serve, then check how many such requests fit. A scheduler that admits more than that will evict, and eviction is a latency spike nobody planned for.\n:::\n\n### A back-of-the-envelope estimate\n\nWork the estimate per token first, then multiply. The per-token cost is two tensors, for keys and for values, across every layer, at the numeric width in use. Multiply by the context length for one request, then by the batch size for the whole batch.\n\n```python\ndef synthetic_kv_cache_bytes(layers, kv_heads, head_dim, dtype_bytes, context_tokens, batch_size):\n    per_token = 2 * layers * kv_heads * head_dim * dtype_bytes  # keys and values for every layer\n    return per_token * context_tokens * batch_size\n\n\ndef synthetic_max_batch_for_budget(budget_bytes, layers, kv_heads, head_dim, dtype_bytes, context_tokens):\n    one_request = synthetic_kv_cache_bytes(layers, kv_heads, head_dim, dtype_bytes, context_tokens, batch_size=1)\n    return int(budget_bytes // one_request)\n\n\nclass SyntheticAdmissionController:\n    def __init__(self, budget_bytes, layers, kv_heads, head_dim, dtype_bytes, max_context_tokens, reserve_fraction=0.1):\n        self.budget_bytes = int(budget_bytes * (1.0 - reserve_fraction))\n        self.limit = synthetic_max_batch_for_budget(self.budget_bytes, layers, kv_heads, head_dim, dtype_bytes, max_context_tokens)\n        self.running = 0\n\n    def try_admit(self, request_id, prompt_tokens, requested_new_tokens):\n        if self.running >= self.limit:\n            return {\"admitted\": False, \"reason\": \"kv_cache_budget_exhausted\", \"request_id\": request_id, \"retry_after_ms\": 50}\n        self.running += 1\n        return {\"admitted\": True, \"request_id\": request_id, \"prompt_tokens\": prompt_tokens, \"reserved_new_tokens\": requested_new_tokens}\n\n    def release(self, request_id):\n        self.running = max(0, self.running - 1)\n        return {\"released\": request_id, \"running\": self.running}\n```\n\nThe estimate ignores paging overhead and fragmentation, which is why a real system reserves a margin. The reserve fraction above is that margin.\n\n### Example\n\nTake a deployment with a fixed cache budget and a target context length. Divide the budget by the cost of one request at that length. The result is the number of requests that can be in flight at once, and it is a ceiling, not a target.\n\n## Where the pipeline spends its time\n\nBefore a request reaches the accelerator it passes through several stages, and each can become the bottleneck. A diagram of the shortest useful path makes the ordering concrete.\n\n```mermaid\ngraph LR\n  Client[Client] --> Gateway[Gateway] --> Server[Model server]\n```\n\nReal deployments add stages, and the diagram grows with them. The next diagram shows a fuller path with long stage names, and it is wider than any column of text, so it must scroll instead of shrinking until the labels cannot be read.\n\n```mermaid\ngraph LR\n  A[Client request arrives at the edge gateway] --> B[Admission control and quota check]\n  B --> C[Prompt tokenization and prefix cache lookup]\n  C --> D[Scheduler assigns a continuous batch slot]\n  D --> E[Prefill on the prompt processing pool]\n  E --> F[Decode on the token generation pool]\n  F --> G[Streaming response assembly and filtering]\n  G --> H[Usage metering and audit logging]\n```\n\n### Prefill and decode\n\nPrefill processes the whole prompt at once and is limited by arithmetic. Decode produces one token at a time and is limited by memory traffic. Serving them on the same accelerator makes them interfere, which is why some systems split them across pools and ship the cache between them. Whether that split pays for itself depends on how long the prompts are and how much the transfer costs. A reader comparing designs can practise exactly this reasoning on [a design problem](ref:problem.p2-t4-practice), and the [earlier lesson](ref:lesson.catalog-e2e-second) covers the arithmetic.\n\n::: callout kind=warning\nDo not tune the batch size on average latency alone. A change that improves the average can quietly push the slowest requests past the objective.\n:::\n\n### Example\n\nA second worked case, kept short so the duplicate heading above gets its own anchor. Suppose prompts are long and answers are short. Prefill dominates, the decode pool idles, and splitting the two pools raises utilisation. Suppose instead that prompts are short and answers are long. Decode dominates and the split buys little.\n\n## Why [batching](ref:knowledge.t24-premium-deep-dive) is not the whole story\n\nBatching is one lever among several. Quantisation shrinks the weights and the cache, which raises the batch limit directly. Speculative decoding spends spare arithmetic to produce several tokens per pass. Prefix caching avoids recomputing a shared prompt. Each interacts with the others, and each moves the point where the trade-offs bite.\n\n### Putting it together\n\nChoose the latency budget first, because it is a requirement, then the cache budget, because it is a constraint, and only then the batch size, because it is a consequence. Reversing that order is the most common way to build a system that benchmarks well and serves badly.\n\n#### A short checklist\n\n- State the latency objective for the first token and for later tokens.\n- Compute the cache cost of one request at the longest supported context.\n- Divide the memory budget by that cost and keep a reserve.\n- Measure tail latency, not only the average, at the chosen limit.\n\n## Summary\n\nBatching trades latency for throughput, memory decides how far that trade can go, and the order in which you fix the budgets decides whether the result is a service or a benchmark. The practice problems that follow ask you to make exactly these choices.\n",
+      "body": "Synthetic long-form lesson marker. This lesson exists only to exercise the reading layout: it is long enough to need contents, and it carries every kind of technical block the renderer supports. Inline arithmetic \\(x_i^2 + y_i^2\\) must remain part of the sentence.\n\n## Why batching changes the economics\n\nA model server that handles one request at a time leaves most of the accelerator idle. Batching groups requests so one pass over the weights serves many of them, which is how a fixed hardware budget turns into more completed requests. The first idea to hold on to is that the weights are read once per pass, however many requests ride along. A reader who already knows [the failure modes](ref:knowledge.catalog-e2e-sections) of a cache can skim the next paragraph.\n\nMemory traffic, not arithmetic, usually sets the pace. Each decode step reads every weight to produce a single token for each request in the batch, so the cost of a step barely grows as the batch grows, until the batch becomes large enough that arithmetic starts to matter. That crossover is where throughput stops improving and latency starts to suffer.\n\n::: callout kind=note\nEverything in this lesson is synthetic and invented for layout testing. The numbers are placeholders, not measurements of any real system.\n:::\n\n### The latency budget\n\nInteractive use sets a latency budget before any batching decision is made. If a reader expects the first token within a fraction of a second and subsequent tokens at reading speed, then the scheduler may only wait so long to fill a batch. The longer it waits, the larger the batch, and the later the first request in that batch gets its answer.\n\nTwo numbers describe the budget. The queueing delay is how long a request waits before it joins a batch. The step time is how long one pass takes once it has. The sum of the first and a handful of the second is what a user feels.\n\n### Throughput versus tail latency\n\nRaising the batch size raises throughput and, past some point, raises the slowest requests' latency faster than the average. Tail latency is what breaks a service level objective, so tuning for the average hides the problem. The table below compares three synthetic operating points; the identifiers are deliberately long so the table is wider than a phone.\n\n| `synthetic_operating_point` | `synthetic_batch_size_limit` | `synthetic_p50_latency_ms` | `synthetic_p99_latency_ms` | `synthetic_tokens_per_second` | `synthetic_cost_per_million_tokens` |\n|---|---|---|---|---|---|\n| `value_conservative_operating_point` | `value_batch_size_limit_8` | `value_p50_latency_ms_120` | `value_p99_latency_ms_210` | `value_tokens_per_second_900` | `value_cost_per_million_tokens_high` |\n| `value_balanced_operating_point` | `value_batch_size_limit_32` | `value_p50_latency_ms_180` | `value_p99_latency_ms_420` | `value_tokens_per_second_2600` | `value_cost_per_million_tokens_medium` |\n| `value_aggressive_operating_point` | `value_batch_size_limit_128` | `value_p50_latency_ms_340` | `value_p99_latency_ms_1500` | `value_tokens_per_second_4100` | `value_cost_per_million_tokens_low` |\n\nRead down a column to see the trade. Read across a row to see what one setting costs elsewhere.\n\n## Sizing the `kv_cache` budget\n\nEach request in flight keeps a cache of the keys and values it has produced so far, so that a new token does not recompute the whole history. The cache grows with every token, and it lives in the same scarce memory as the weights. How many requests fit in a batch is therefore decided by memory long before arithmetic.\n\n::: callout kind=tip\nBudget the cache for the longest context you intend to serve, then check how many such requests fit. A scheduler that admits more than that will evict, and eviction is a latency spike nobody planned for.\n:::\n\n### A back-of-the-envelope estimate\n\nWork the estimate per token first, then multiply. The per-token cost is two tensors, for keys and for values, across every layer, at the numeric width in use. Multiply by the context length for one request, then by the batch size for the whole batch.\n\n```python\ndef synthetic_kv_cache_bytes(layers, kv_heads, head_dim, dtype_bytes, context_tokens, batch_size):\n    per_token = 2 * layers * kv_heads * head_dim * dtype_bytes  # keys and values for every layer\n    return per_token * context_tokens * batch_size\n\n\ndef synthetic_max_batch_for_budget(budget_bytes, layers, kv_heads, head_dim, dtype_bytes, context_tokens):\n    one_request = synthetic_kv_cache_bytes(layers, kv_heads, head_dim, dtype_bytes, context_tokens, batch_size=1)\n    return int(budget_bytes // one_request)\n\n\nclass SyntheticAdmissionController:\n    def __init__(self, budget_bytes, layers, kv_heads, head_dim, dtype_bytes, max_context_tokens, reserve_fraction=0.1):\n        self.budget_bytes = int(budget_bytes * (1.0 - reserve_fraction))\n        self.limit = synthetic_max_batch_for_budget(self.budget_bytes, layers, kv_heads, head_dim, dtype_bytes, max_context_tokens)\n        self.running = 0\n\n    def try_admit(self, request_id, prompt_tokens, requested_new_tokens):\n        if self.running >= self.limit:\n            return {\"admitted\": False, \"reason\": \"kv_cache_budget_exhausted\", \"request_id\": request_id, \"retry_after_ms\": 50}\n        self.running += 1\n        return {\"admitted\": True, \"request_id\": request_id, \"prompt_tokens\": prompt_tokens, \"reserved_new_tokens\": requested_new_tokens}\n\n    def release(self, request_id):\n        self.running = max(0, self.running - 1)\n        return {\"released\": request_id, \"running\": self.running}\n```\n\nThe estimate ignores paging overhead and fragmentation, which is why a real system reserves a margin. The reserve fraction above is that margin.\n\n### Example\n\nTake a deployment with a fixed cache budget and a target context length. Divide the budget by the cost of one request at that length. The result is the number of requests that can be in flight at once, and it is a ceiling, not a target.\n\n## Where the pipeline spends its time\n\nBefore a request reaches the accelerator it passes through several stages, and each can become the bottleneck. A diagram of the shortest useful path makes the ordering concrete.\n\n```mermaid\ngraph LR\n  Client[Client] --> Gateway[Gateway] --> Server[Model server]\n```\n\nReal deployments add stages, and the diagram grows with them. The next diagram shows a fuller path with long stage names, and it is wider than any column of text, so it must scroll instead of shrinking until the labels cannot be read.\n\n```mermaid\ngraph LR\n  A[Client request arrives at the edge gateway] --> B[Admission control and quota check]\n  B --> C[Prompt tokenization and prefix cache lookup]\n  C --> D[Scheduler assigns a continuous batch slot]\n  D --> E[Prefill on the prompt processing pool]\n  E --> F[Decode on the token generation pool]\n  F --> G[Streaming response assembly and filtering]\n  G --> H[Usage metering and audit logging]\n```\n\nThe widest path adds the fleets and the control plane, and at about three thousand pixels it never fits any window inline.\n\n```mermaid caption=\"The full token-serving path across every stage a request crosses, drawn wide on purpose so the ordering reads left to right\" alt=\"The full synthetic token-serving path, twelve stages wide\"\ngraph LR\n  A[Client request arrives at the edge gateway] --> B[Admission control and quota check]\n  B --> C[Prompt tokenization and prefix cache lookup]\n  C --> D[Scheduler assigns a continuous batch slot]\n  D --> E[Prefill on the prompt processing pool]\n  E --> F[Decode on the token generation pool]\n  F --> G[Streaming response assembly and filtering]\n  G --> H[Usage metering and audit logging]\n  H --> I[Billing reconciliation and invoice export pipeline]\n  I --> J[Capacity planner and fleet autoscaler controller]\n  J --> K[Regional failover orchestrator and health probes]\n  K --> L[Tenant isolation enforcement and key rotation]\n```\n\n### Prefill and decode\n\nPrefill processes the whole prompt at once and is limited by arithmetic. Decode produces one token at a time and is limited by memory traffic. Serving them on the same accelerator makes them interfere, which is why some systems split them across pools and ship the cache between them. Whether that split pays for itself depends on how long the prompts are and how much the transfer costs. A reader comparing designs can practice exactly this reasoning on [a design problem](ref:problem.p2-t4-practice), and the [earlier lesson](ref:lesson.catalog-e2e-second) covers the arithmetic.\n\n::: callout kind=warning\nDo not tune the batch size on average latency alone. A change that improves the average can quietly push the slowest requests past the objective.\n:::\n\n### Example\n\nA second worked case, kept short so the duplicate heading above gets its own anchor. Suppose prompts are long and answers are short. Prefill dominates, the decode pool idles, and splitting the two pools raises utilisation. Suppose instead that prompts are short and answers are long. Decode dominates and the split buys little.\n\n## Why [batching](ref:knowledge.t24-premium-deep-dive) is not the whole story\n\nBatching is one lever among several. Quantisation shrinks the weights and the cache, which raises the batch limit directly. Speculative decoding spends spare arithmetic to produce several tokens per pass. Prefix caching avoids recomputing a shared prompt. Each interacts with the others, and each moves the point where the trade-offs bite.\n\n### Putting it together\n\nChoose the latency budget first, because it is a requirement, then the cache budget, because it is a constraint, and only then the batch size, because it is a consequence. Reversing that order is the most common way to build a system that benchmarks well and serves badly.\n\n#### A short checklist\n\n- State the latency objective for the first token and for later tokens.\n- Compute the cache cost of one request at the longest supported context.\n- Divide the memory budget by that cost and keep a reserve.\n- Measure tail latency, not only the average, at the chosen limit.\n\n## Summary\n\nBatching trades latency for throughput, memory decides how far that trade can go, and the order in which you fix the budgets decides whether the result is a service or a benchmark. The practice problems that follow ask you to make exactly these choices.\n",
       "headings": [
         { "id": "why-batching-changes-the-economics", "level": 2, "text": "Why batching changes the economics" },
         { "id": "the-latency-budget", "level": 3, "text": "The latency budget" },
@@ -285,6 +321,21 @@
         "prerequisite_of": ["problem.p2-t4-practice", "problem.p2-t5-premium-practice", "problem.catalog-e2e-related"],
         "related": ["problem.t24-premium-solution", "lesson.catalog-e2e-second", "knowledge.t24-premium-deep-dive"]
       }
+    },
+    {
+      "id": "lesson.p2-t5-talldiagram",
+      "type": "lesson",
+      "slug": "p2-t5-talldiagram",
+      "title": "The tall drawing lesson",
+      "summary": "A short lesson whose one drawing is tall.",
+      "tags": ["e2e"],
+      "difficulty": "medium",
+      "level": "intermediate",
+      "access": "free",
+      "home": "",
+      "body": "A short lesson whose one drawing is tall, so the phone enlarge tests can turn it.\n\n```mermaid\ngraph TB\n    ta[Client calls] --> tb[Gateway checks the token]\n    tb --> tc[Router picks a shard]\n    tc --> td[Leader accepts the write]\n    td --> te[Followers copy it]\n    te --> tf[Indexes rebuild]\n    tf --> tg[Cache warms]\n    tg --> th[Answer renders]\n    th --> ti[Reader scrolls on]\n```\n\nThe end.\n",
+      "headings": [],
+      "relations": {}
     },
     {
       "id": "lesson.p2-t5-premium",
@@ -1032,8 +1083,8 @@
       "sections": [
         {"id": "prompt", "type": "prompt", "title": "Prompt", "access": "free", "text": "T8 prompt marker. Design a synthetic system that orders items for a reader. Original placeholder text, not curriculum."},
         {"id": "scope", "type": "scope_clarification", "title": "Scope", "access": "free", "text": "T8 scope marker. State what is in and out of scope before designing.\n\n- Which surfaces use the ordering?\n- How many items are scored per request?\n- Who owns the fallback?\n\n::: callout kind=note\nEvery number in this Problem is synthetic and exists only to exercise the layout.\n:::"},
-        {"id": "functional", "type": "functional_requirements", "title": "Functional requirements", "access": "free", "text": "T8 functional marker.\n\n1. Return an ordered list for a reader and a surface.\n2. Accept a candidate list from retrieval.\n3. Record each decision for later evaluation."},
-        {"id": "non-functional", "type": "non_functional_requirements", "title": "Non-functional requirements", "access": "free", "text": "T8 non-functional marker. The synthetic budget is a response within a fixed latency, with a safe fallback when a dependency is slow."},
+        {"id": "functional", "type": "functional_requirements", "title": "Functional requirements", "access": "free", "text": "1. **FR-1: ordered results.** T8 functional marker. Return an ordered list for a reader and a surface.\n2. **FR-2: candidate intake.** Accept a `candidate list` from retrieval.\n3. **FR-3: decision records.** Record each decision for later evaluation."},
+        {"id": "non-functional", "type": "non_functional_requirements", "title": "Non-functional requirements", "access": "free", "text": "- **NFR-LAT: serving latency.** T8 non-functional marker. The synthetic budget is a response within a fixed latency, with a safe fallback when a dependency is slow."},
         {"id": "constraints", "type": "constraints", "title": "Constraints", "access": "free", "text": "T8 constraints marker. Candidate lists are bounded and features may be stale by a few minutes."},
         {"id": "entities", "type": "core_entities", "title": "Core entities", "access": "free", "text": "T8 entities marker.\n\n| Entity | Role |\n|---|---|\n| Reader | Receives the ordering |\n| Candidate | One item that may be shown |\n| Decision | The recorded order and its inputs |"},
         {"id": "interfaces", "type": "interfaces", "title": "Interfaces", "access": "free", "text": "T8 interfaces marker.\n\n```json\n{ \"reader\": \"r-synthetic\", \"surface\": \"home_feed\", \"candidates\": [\"c-1\", \"c-2\"] }\n```"},
@@ -1726,6 +1777,14 @@
         {"position": "self_review", "kind": "review_surface"}
       ],
       "sections": [
+      {
+              "id": "p4sd-summary",
+              "type": "summary",
+              "title": null,
+              "access": "free",
+              "text": "- One primary index per feed entity, fanned out at write time and read back ranked in one pass.\n- Candidate retrieval and ranking split at the fanout boundary; heavy features join only the shortlist.",
+              "spine_position": "reference_solution"
+            },
         {"id": "prompt", "type": "prompt", "title": "Prompt", "access": "free", "text": "P4 sd prompt marker. Design a synthetic notification service.", "spine_position": "frame"},
         {"id": "scope", "type": "scope_clarification", "title": "Scope", "access": "free", "text": "P4 sd scope marker. Delivery only; templates are out of scope.", "spine_position": "frame"},
         {"id": "clarify-rate", "type": "clarification", "title": "How many notifications per second must it handle?", "access": "free", "text": "::: part name=answer\nP4 sd answer marker. Ten thousand per second at peak.\n:::\n\n::: part name=why_it_matters\nSizing drives the queue design.\n:::\n\n::: part name=if_different\nA hundred times more would need partitioned queues.\n:::", "spine_position": "frame"},
@@ -1741,6 +1800,7 @@
         {"id": "high-level-design", "type": "high_level_design", "title": "High-level design", "access": "free", "text": "P4 sd design marker. API, queue, workers.", "spine_position": "design"},
         {"id": "hint-design-1", "type": "hint", "title": null, "access": "free", "text": "P4 sd design hint one marker. Where does ordering matter?", "link": "high-level-design", "spine_position": "design"},
         {"id": "hint-design-2", "type": "hint", "title": null, "access": "free", "text": "P4 sd design hint two marker. What retries?", "link": "high-level-design", "spine_position": "design"},
+        {"id": "walkthrough", "type": "interaction_walkthrough", "title": "Walkthrough of a request", "access": "free", "text": "P4 sd walkthrough marker. A synthetic request enters at the edge, is queued and then stored.", "spine_position": "depth_and_trade_offs"},
         {"id": "evaluation", "type": "evaluation", "title": "Evaluation", "access": "free", "text": "P4 sd evaluation marker. Delivery success rate.", "spine_position": "evaluate_and_scale"},
         {"id": "integration", "type": "integration", "title": "Integration", "access": "free", "text": "P4 sd integration marker. Provider adapters.", "spine_position": "evaluate_and_scale"},
         {"id": "scaling", "type": "production_scaling", "title": "Production scaling", "access": "free", "text": "P4 sd scaling marker. Partition by user.", "spine_position": "evaluate_and_scale"},
@@ -1753,8 +1813,10 @@
         {"id": "follow-up-lag-branch", "type": "follow_ups", "title": "The provider returns after an hour. What is replayed?", "access": "free", "text": "P4 sd follow-up branch marker.", "link": "follow-up-lag", "dimension": "trade_off_reasoning", "spine_position": "follow_ups"},
         {"id": "follow-up-ordering", "type": "follow_ups", "title": "Two events race. Which wins?", "access": "free", "text": "P4 sd follow-up ordering marker.", "link": "deep-dive-ordering", "spine_position": "follow_ups"},
         {"id": "follow-up-plain", "type": "follow_ups", "title": "How would you test this?", "access": "free", "text": "P4 sd follow-up plain marker.", "spine_position": "follow_ups"},
-        {"id": "hint-follow-up", "type": "hint", "title": null, "access": "free", "text": "P4 sd follow-up hint marker. What state survives a restart?", "link": "follow-up-lag", "spine_position": "follow_ups"},
+        {"id": "hint-follow-up", "type": "hint", "title": null, "access": "free", "text": "P4 sd follow-up hint marker. What state survives a restart?", "link": "follow-up-lag-branch", "spine_position": "follow_ups"},
         {"id": "reference-design", "type": "reference_design", "title": "Reference design", "access": "free", "text": "P4 sd reference marker. A queue with idempotent workers.", "spine_position": "reference_solution"},
+        {"id": "sources", "type": "evidence_references", "title": "Sources and evidence", "access": "free", "text": "P4 sd sources marker. Synthetic capacity notes and benchmark references.", "spine_position": "depth_and_trade_offs"},
+        {"id": "quiz", "type": "design_quiz", "title": "Check the design", "access": "free", "text": "P4 sd quiz marker. Synthetic self-check questions on the design.", "spine_position": "self_review"},
         {"id": "alt-direct", "type": "alternative", "title": "Direct send", "access": "free", "text": "P4 sd alternative decision marker.", "link": "decision-queue", "spine_position": "reference_solution"},
         {"id": "alt-whole", "type": "alternative", "title": "Event log", "access": "free", "text": "P4 sd alternative reference marker.", "link": "reference-design", "spine_position": "reference_solution"},
         {"id": "level-expectations", "type": "level_expectations", "title": "Expectations by seniority", "access": "free", "text": "::: part name=bar seniority=senior\nP4 sd senior bar marker.\n:::\n\n::: part name=bar seniority=staff\nP4 sd staff bar marker.\n:::", "spine_position": "self_review"},
@@ -1788,8 +1850,16 @@
         {"position": "self_review", "kind": "review_surface"}
       ],
       "sections": [
+      {
+              "id": "p4ml-summary",
+              "type": "summary",
+              "title": null,
+              "access": "free",
+              "text": "- One ranking model over retrieval candidates, trained on implicit labels with a position-bias correction.\n- Features join offline; serving reads them back from one store at the fanout boundary.",
+              "spine_position": "reference_solution"
+            },
         {"id": "prompt", "type": "prompt", "title": "Prompt", "access": "free", "text": "P4 ml prompt marker. Design a synthetic ranking system.", "spine_position": "frame"},
-        {"id": "scope", "type": "scope_clarification", "title": "Scope", "access": "free", "text": "P4 ml scope marker.", "spine_position": "frame"},
+        {"id": "scope", "type": "scope_clarification", "title": "Scope", "access": "free", "text": "**In scope.** P4 ml scope marker, feature engineering, model serving.\n\n**Out of scope.** Auction design, budget pacing.", "spine_position": "frame"},
         {"id": "clarify-freshness", "type": "clarification", "title": "How fresh must the features be?", "access": "free", "text": "::: part name=answer\nP4 ml answer marker. Minutes.\n:::\n\n::: part name=why_it_matters\nFreshness sets the compute path.\n:::", "spine_position": "frame"},
         {"id": "assume-labels", "type": "assumption", "title": "Clicks are a usable label", "access": "free", "text": "P4 ml assumption marker.", "link": "deep-dive-labels", "spine_position": "frame"},
         {"id": "hint-frame", "type": "hint", "title": null, "access": "free", "text": "P4 ml frame hint marker.", "link": "prompt", "spine_position": "frame"},
@@ -1856,6 +1926,28 @@
       "relations": {}
     },
     {
+      "id": "problem.p4-locked-summary",
+      "type": "problem",
+      "slug": "p4-locked-summary",
+      "title": "P4 Locked Summary",
+      "summary": "Synthetic P4 Problem whose short answer is premium.",
+      "tags": ["e2e", "p4"],
+      "difficulty": "medium",
+      "level": "intermediate",
+      "access": "free",
+      "home": "",
+      "category": "system_design",
+      "spine": [
+        {"position": "frame", "kind": "interview_stage"},
+        {"position": "reference_solution", "kind": "review_surface"}
+      ],
+      "sections": [
+        {"id": "p4ls-summary", "type": "summary", "title": null, "access": "premium", "text": "- P4_SENTINEL_SUMMARY. P4 locked summary marker: one primary index per feed entity.", "spine_position": "reference_solution"},
+        {"id": "prompt", "type": "prompt", "title": "Prompt", "access": "free", "text": "P4 locked summary prompt marker.", "spine_position": "frame"}
+      ],
+      "relations": {}
+    },
+    {
       "id": "problem.p4-premium-stages",
       "type": "problem",
       "slug": "p4-premium-stages",
@@ -1883,7 +1975,7 @@
         {"id": "non-functional", "type": "non_functional_requirements", "title": "Non-functional requirements", "access": "premium", "text": "P4_SENTINEL_STAGE_REFERENCE premium requirements body.", "spine_position": "requirements"},
         {"id": "entities", "type": "core_entities", "title": "Core entities", "access": "premium", "text": "P4_SENTINEL_STAGE_REFERENCE premium entities body.", "spine_position": "design"},
         {"id": "interfaces", "type": "interfaces", "title": "Interfaces", "access": "premium", "text": "P4_SENTINEL_STAGE_REFERENCE premium interfaces body.", "spine_position": "design"},
-        {"id": "high-level-design", "type": "high_level_design", "title": "High-level design", "access": "premium", "text": "P4_SENTINEL_STAGE_REFERENCE premium design body.", "spine_position": "design"},
+        {"id": "high-level-design", "type": "high_level_design", "title": "P4 private high-level design heading", "access": "premium", "text": "P4_SENTINEL_STAGE_REFERENCE premium design body.", "spine_position": "design"},
         {"id": "hint-design-1", "type": "hint", "title": null, "access": "free", "text": "P4 stages design hint one marker. Start from the read path.", "link": "high-level-design", "spine_position": "design"},
         {"id": "hint-design-2", "type": "hint", "title": null, "access": "free", "text": "P4 stages design hint two marker. Then the write path.", "link": "interfaces", "spine_position": "design"},
         {"id": "evaluation", "type": "evaluation", "title": "Evaluation", "access": "premium", "text": "P4_SENTINEL_STAGE_REFERENCE premium evaluation body.", "spine_position": "evaluate_and_scale"},
@@ -2169,6 +2261,1760 @@
       "body": "## P6 Level Four heading\n\nP6 Level Four body marker.\n",
       "headings": [{ "id": "p6-level-four-heading", "level": 2, "text": "P6 Level Four heading" }],
       "relations": {}
+    },
+    {
+      "id": "lesson.zz-fe3r-retrieval-support",
+      "type": "lesson",
+      "slug": "zz-fe3r-retrieval-support",
+      "title": "Synthetic Retrieval Support Lesson",
+      "summary": "Synthetic supporting lesson for retrieval designs.",
+      "tags": ["e2e", "fe3r"],
+      "difficulty": null,
+      "level": "foundational",
+      "access": "free",
+      "home": "genai-system-design",
+      "body": "## Retrieval support heading\n\nSynthetic retrieval support marker.\n",
+      "headings": [{ "id": "retrieval-support-heading", "level": 2, "text": "Retrieval support heading" }],
+      "relations": {}
+    },
+    {
+      "id": "lesson.zz-fe3r-operations-support",
+      "type": "lesson",
+      "slug": "zz-fe3r-operations-support",
+      "title": "Synthetic Operations Support Lesson",
+      "summary": "Synthetic supporting lesson for operating model systems.",
+      "tags": ["e2e", "fe3r"],
+      "difficulty": null,
+      "level": "intermediate",
+      "access": "premium",
+      "home": "genai-system-design",
+      "body": "## Operations support heading\n\nSynthetic operations support marker.\n",
+      "headings": [{ "id": "operations-support-heading", "level": 2, "text": "Operations support heading" }],
+      "relations": {}
+    },
+    {
+      "id": "problem.zz-fe3r-document-assistant",
+      "type": "problem",
+      "slug": "zz-fe3r-document-assistant",
+      "title": "Synthetic Document Assistant Design",
+      "summary": "Synthetic prompt: answer questions from a private document set, with sources.",
+      "tags": ["e2e", "fe3r", "retrieval"],
+      "difficulty": "medium",
+      "level": "intermediate",
+      "access": "free",
+      "home": "genai-system-design",
+      "category": "system_design",
+      "sections": [{ "id": "prompt", "type": "prompt", "title": "Prompt", "access": "free", "text": "Synthetic document assistant prompt marker." }],
+      "relations": {}
+    },
+    {
+      "id": "problem.zz-fe3r-semantic-search",
+      "type": "problem",
+      "slug": "zz-fe3r-semantic-search",
+      "title": "Synthetic Semantic Search Design",
+      "summary": "Synthetic prompt: search support tickets by meaning rather than exact words.",
+      "tags": ["e2e", "fe3r", "retrieval"],
+      "difficulty": "easy",
+      "level": "foundational",
+      "access": "premium",
+      "home": "genai-system-design",
+      "category": "system_design",
+      "sections": [{ "id": "prompt", "type": "prompt", "title": "Prompt", "access": "free", "text": "Synthetic semantic search prompt marker." }],
+      "relations": {}
+    },
+    {
+      "id": "problem.zz-fe3r-model-gateway",
+      "type": "problem",
+      "slug": "zz-fe3r-model-gateway",
+      "title": "Synthetic Model Gateway Design",
+      "summary": "Synthetic prompt: put one governed front door in front of many model versions.",
+      "tags": ["e2e", "fe3r", "serving"],
+      "difficulty": "medium",
+      "level": "intermediate",
+      "access": "free",
+      "home": "genai-system-design",
+      "category": "system_design",
+      "sections": [{ "id": "prompt", "type": "prompt", "title": "Prompt", "access": "free", "text": "Synthetic model gateway prompt marker." }],
+      "relations": {}
+    },
+    {
+      "id": "problem.zz-fe3r-model-routing",
+      "type": "problem",
+      "slug": "zz-fe3r-model-routing",
+      "title": "Synthetic Model Routing Design",
+      "summary": "Synthetic prompt: send each request to the cheapest model that can answer it.",
+      "tags": ["e2e", "fe3r", "serving"],
+      "difficulty": "hard",
+      "level": "advanced",
+      "access": "free",
+      "home": "genai-system-design",
+      "category": "system_design",
+      "sections": [{ "id": "prompt", "type": "prompt", "title": "Prompt", "access": "free", "text": "Synthetic model routing prompt marker." }],
+      "relations": {}
+    },
+    {
+      "id": "problem.catalog-e2e-interaction",
+      "type": "problem",
+      "slug": "catalog-e2e-interaction",
+      "title": "Interaction Fixture Problem",
+      "summary": "Synthetic Problem carrying the interaction payload, end to end.",
+      "tags": [
+        "e2e"
+      ],
+      "difficulty": "medium",
+      "level": "intermediate",
+      "access": "free",
+      "home": "",
+      "category": "system_design",
+      "relations": {},
+      "sections": [
+        {
+          "id": "problem-statement",
+          "type": "prompt",
+          "title": "Problem",
+          "access": "free",
+          "text": "Synthetic interaction fixture prompt."
+        },
+        {
+          "id": "functional-requirements",
+          "type": "functional_requirements",
+          "title": "Functional requirements",
+          "access": "free",
+          "text": "- **FR-1: Ingests requests.** The synthetic alpha client sends synthetic requests.\n- **FR-2: Stores outcomes.** The synthetic gamma store keeps synthetic outcomes."
+        },
+        {
+          "id": "non-functional-requirements",
+          "type": "non_functional_requirements",
+          "title": "Non-functional requirements",
+          "access": "free",
+          "text": "- **NFR-1: Fast.** Synthetic responses stay fast."
+        },
+        {
+          "id": "high-level-design",
+          "type": "high_level_design",
+          "title": "High-level design",
+          "access": "free",
+          "text": "Synthetic design prose before the figure.\n\n```mermaid\ngraph LR\n  alpha --> beta\n  beta --> gamma\n```\n\nSynthetic design prose after the figure."
+        },
+        {
+                  "id": "section-interfaces-e2e",
+                  "type": "interfaces",
+                  "title": null,
+                  "access": "free",
+                  "text": "Alpha admission exposes a submission interface. Beta admission exposes a review interface. The store exposes a durable write interface."
+                },
+        {
+          "id": "trade-offs",
+          "type": "trade_offs",
+          "title": "Trade-offs",
+          "access": "free",
+          "text": "Synthetic trade-off prose."
+        }
+      ],
+      "architecture_interaction": {
+        "schema": "educational-interaction@1",
+        "kind": "architecture_flow",
+        "kind_version": 1,
+        "owner": {
+          "owner_type": "problem",
+          "owner_id": "problem.catalog-e2e-interaction"
+        },
+        "access": {
+          "static_diagram": "free",
+          "requirement_highlighting": "free",
+          "walkthrough": "free",
+          "what_if": "free",
+          "decision_pins": "free",
+          "component_inspector": "free",
+          "comparisons": "free",
+          "keep_in_view": "free",
+          "depth_notes": "free"
+        },
+        "payload": {
+          "title": "Synthetic interaction architecture",
+          "summary": "A synthetic three-node fixture architecture for end-to-end evidence only.",
+          "scene": {
+            "lanes": [
+              {
+                "lane_id": "client",
+                "label": "Client",
+                "order": 1
+              },
+              {
+                "lane_id": "serving",
+                "label": "Serving",
+                "order": 2
+              }
+            ],
+            "nodes": [
+              {
+                "node_id": "alpha",
+                "label": "Alpha client",
+                "lane_id": "client",
+                "kind": "actor",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "beta",
+                "label": "Beta admission",
+                "lane_id": "serving",
+                "kind": "component",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "gamma",
+                "label": "Gamma store",
+                "lane_id": "serving",
+                "kind": "data_store",
+                "initial_state": "normal"
+              }
+            ],
+            "edges": [
+              {
+                "edge_id": "alpha-beta",
+                "source": "alpha",
+                "target": "beta",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "synthetic request"
+              },
+              {
+                "edge_id": "beta-gamma",
+                "source": "beta",
+                "target": "gamma",
+                "direction": "forward",
+                "semantics": "control",
+                "label": "synthetic lookup"
+              }
+            ]
+          },
+          "requirement_map": [
+            {
+              "requirement_id": "FR-1",
+              "component_ids": [
+                "alpha",
+                "beta"
+              ],
+              "trace_note": "Synthetic trace for FR-1."
+            },
+            {
+              "requirement_id": "FR-2",
+              "component_ids": [
+                "gamma"
+              ],
+              "trace_note": "Synthetic trace for FR-2."
+            }
+          ],
+          "section_focus": {
+            "requirements": {
+              "component_ids": [
+                "beta"
+              ],
+              "caption": "Beta admission is central to the synthetic requirements."
+            },
+            "low_level_design": {
+              "component_ids": [
+                "gamma"
+              ],
+              "caption": "Gamma store carries the synthetic depth section."
+            },
+            "trade_offs": {
+              "component_ids": [
+                "beta",
+                "gamma"
+              ],
+              "caption": "The synthetic trade-off involves beta and gamma."
+            }
+          },
+          "scenarios": [
+            {
+              "scenario_id": "synthetic-normal-flow",
+              "kind": "normal_flow",
+              "title": "Synthetic request path",
+              "purpose": "Show synthetic admission and storage.",
+              "steps": [
+                {
+                  "step_id": "synthetic-step-1",
+                  "title": "Synthetic request admitted",
+                  "explanation": "The synthetic alpha client sends a request the beta admission accepts.",
+                  "active_node_ids": [
+                    "alpha",
+                    "beta"
+                  ],
+                  "active_edge_ids": [
+                    "alpha-beta"
+                  ],
+                  "node_states": {
+                    "beta": "taking_traffic"
+                  },
+                  "focus_node_ids": [
+                    "beta"
+                  ]
+                },
+                {
+                  "step_id": "synthetic-step-2",
+                  "title": "Synthetic outcome stored",
+                  "explanation": "The beta admission writes the synthetic outcome to the gamma store.",
+                  "active_node_ids": [
+                    "beta",
+                    "gamma"
+                  ],
+                  "active_edge_ids": [
+                    "beta-gamma"
+                  ],
+                  "focus_node_ids": [
+                    "gamma"
+                  ]
+                }
+              ]
+            },
+            {
+              "scenario_id": "synthetic-failure-drill",
+              "kind": "failure_drill",
+              "title": "Gamma store is unavailable",
+              "purpose": "Show synthetic degradation.",
+              "failure_or_recovery": "The synthetic drill makes the gamma store unavailable and then recovers it.",
+              "steps": [
+                {
+                  "step_id": "synthetic-drill-step-1",
+                  "title": "Synthetic store unavailable",
+                  "explanation": "The gamma store stops accepting synthetic writes.",
+                  "active_node_ids": [
+                    "gamma"
+                  ],
+                  "active_edge_ids": [
+                    "beta-gamma"
+                  ],
+                  "node_states": {
+                    "gamma": "unavailable"
+                  },
+                  "focus_node_ids": [
+                    "gamma"
+                  ]
+                },
+                {
+                  "step_id": "synthetic-drill-step-2",
+                  "title": "Synthetic recovery",
+                  "explanation": "The gamma store recovers and synthetic writes resume.",
+                  "active_node_ids": [
+                    "gamma",
+                    "beta"
+                  ],
+                  "active_edge_ids": [
+                    "beta-gamma"
+                  ],
+                  "node_states": {
+                    "gamma": "recovering"
+                  },
+                  "focus_node_ids": [
+                    "gamma"
+                  ]
+                }
+              ]
+            }
+          ],
+          "text_equivalent": [
+            {
+              "scenario_id": "synthetic-normal-flow",
+              "step_id": "synthetic-step-1",
+              "title": "Synthetic request admitted",
+              "body": "The synthetic alpha client sends a request the beta admission accepts."
+            },
+            {
+              "scenario_id": "synthetic-normal-flow",
+              "step_id": "synthetic-step-2",
+              "title": "Synthetic outcome stored",
+              "body": "The beta admission writes the synthetic outcome to the gamma store."
+            },
+            {
+              "scenario_id": "synthetic-failure-drill",
+              "step_id": "synthetic-drill-step-1",
+              "title": "Synthetic store unavailable",
+              "body": "The gamma store stops accepting synthetic writes."
+            },
+            {
+              "scenario_id": "synthetic-failure-drill",
+              "step_id": "synthetic-drill-step-2",
+              "title": "Synthetic recovery",
+              "body": "The gamma store recovers and synthetic writes resume."
+            }
+          ],
+          "parameters": [
+            {
+              "parameter_id": "synthetic-traffic-class",
+              "label": "Synthetic traffic class",
+              "description": "Bounded synthetic traffic volume.",
+              "default_stop_id": "normal",
+              "badge_node_ids": [
+                "beta"
+              ],
+              "stops": [
+                {
+                  "stop_id": "small",
+                  "label": "Small",
+                  "question": "What if the synthetic traffic volume were small?"
+                },
+                {
+                  "stop_id": "normal",
+                  "label": "Normal"
+                },
+                {
+                  "stop_id": "large",
+                  "label": "Large",
+                  "question": "What if the synthetic traffic volume were large?"
+                }
+              ]
+            }
+          ],
+          "parameter_outcomes": [
+            {
+              "combination": {
+                "synthetic-traffic-class": "small"
+              },
+              "outcome": "Synthetic pressure falls.",
+              "deltas": [
+                {
+                  "label": "Synthetic queue depth",
+                  "direction": "decreases",
+                  "magnitude": "small"
+                }
+              ]
+            },
+            {
+              "combination": {
+                "synthetic-traffic-class": "normal"
+              },
+              "outcome": "Synthetic baseline.",
+              "deltas": [
+                {
+                  "label": "Synthetic queue depth",
+                  "direction": "stays_flat"
+                }
+              ]
+            },
+            {
+              "combination": {
+                "synthetic-traffic-class": "large"
+              },
+              "outcome": "Synthetic pressure rises.",
+              "deltas": [
+                {
+                  "label": "Synthetic queue depth",
+                  "direction": "increases",
+                  "magnitude": "large"
+                }
+              ]
+            }
+          ],
+          "component_inspector": [
+            {
+              "node_id": "alpha",
+              "responsibility": "Sends synthetic requests at the synthetic cadence and records nothing.",
+              "interfaces": [
+                "Sends synthetic requests to beta."
+              ],
+              "failure_modes": [
+                "Synthetic retry storms."
+              ],
+              "linked_decision_ids": [
+                "synthetic-decision-admission"
+              ]
+            },
+            {
+              "node_id": "beta",
+              "responsibility": "Admits only synthetic work the gamma store can durably keep.",
+              "interfaces": [
+                "Receives synthetic requests.",
+                "Returns synthetic admit or degrade decisions."
+              ],
+              "failure_modes": [
+                "Synthetic over-admission."
+              ],
+              "linked_decision_ids": [
+                "synthetic-decision-admission"
+              ]
+            },
+            {
+              "node_id": "gamma",
+              "responsibility": "Keeps synthetic outcomes durable across synthetic restarts.",
+              "interfaces": [
+                "Accepts synthetic writes from beta."
+              ],
+              "failure_modes": [
+                "Synthetic unavailability drops writes."
+              ],
+              "linked_decision_ids": [
+                "synthetic-decision-admission"
+              ]
+            }
+          ],
+          "decisions": [
+            {
+              "decision_id": "synthetic-decision-admission",
+              "title": "Synthetic admission control",
+              "component_ids": [
+                "beta"
+              ],
+              "section_key": "high_level_design"
+            }
+          ],
+          "comparisons": [
+            {
+              "comparison_id": "synthetic-compare-admission",
+              "decision_id": "synthetic-decision-admission",
+              "chosen": "Admit only feasible synthetic work.",
+              "alternative": "Queue every synthetic request.",
+              "serves": "Protects synthetic latency.",
+              "costs": "Some synthetic requests are declined.",
+              "better_when": "Queueing is better only when every synthetic request must complete."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "problem.catalog-e2e-flowscale",
+      "type": "problem",
+      "slug": "catalog-e2e-flowscale",
+      "title": "Flow Scale Fixture Problem",
+      "summary": "Synthetic Problem carrying the interaction payload, end to end.",
+      "tags": [
+        "e2e"
+      ],
+      "difficulty": "medium",
+      "level": "intermediate",
+      "access": "free",
+      "home": "",
+      "category": "system_design",
+      "relations": {},
+      "sections": [
+        {
+          "id": "problem-statement",
+          "type": "prompt",
+          "title": "Problem",
+          "access": "free",
+          "text": "Synthetic interaction fixture prompt."
+        },
+        {
+          "id": "functional-requirements",
+          "type": "functional_requirements",
+          "title": "Functional requirements",
+          "access": "free",
+          "text": "- **FR-1: Ingests requests.** The synthetic alpha client sends synthetic requests.\n- **FR-2: Stores outcomes.** The synthetic gamma store keeps synthetic outcomes."
+        },
+        {
+          "id": "non-functional-requirements",
+          "type": "non_functional_requirements",
+          "title": "Non-functional requirements",
+          "access": "free",
+          "text": "- **NFR-1: Fast.** Synthetic responses stay fast."
+        },
+        {
+          "id": "high-level-design",
+          "type": "high_level_design",
+          "title": "High-level design",
+          "access": "free",
+          "text": "Synthetic design prose before the figure.\n\n```mermaid\ngraph LR\n  alpha --> beta\n  beta --> gamma\n```\n\nSynthetic design prose after the figure."
+        },
+        {
+          "id": "section-interfaces-e2e",
+          "type": "interfaces",
+          "title": null,
+          "access": "free",
+          "text": "Alpha admission exposes a submission interface. Beta admission exposes a review interface. The store exposes a durable write interface."
+        },
+        {
+          "id": "trade-offs",
+          "type": "trade_offs",
+          "title": "Trade-offs",
+          "access": "free",
+          "text": "Synthetic trade-off prose."
+        }
+      ],
+      "architecture_interaction": {
+        "schema": "educational-interaction@1",
+        "kind": "architecture_flow",
+        "kind_version": 1,
+        "owner": {
+          "owner_type": "problem",
+          "owner_id": "problem.catalog-e2e-interaction"
+        },
+        "access": {
+          "static_diagram": "free",
+          "requirement_highlighting": "free",
+          "walkthrough": "free",
+          "what_if": "free",
+          "decision_pins": "free",
+          "component_inspector": "free",
+          "comparisons": "free",
+          "keep_in_view": "free",
+          "depth_notes": "free"
+        },
+        "payload": {
+          "title": "Synthetic interaction architecture",
+          "summary": "A synthetic three-node fixture architecture for end-to-end evidence only.",
+          "scene": {
+            "lanes": [
+              {
+                "lane_id": "client",
+                "label": "Client",
+                "order": 1
+              },
+              {
+                "lane_id": "serving",
+                "label": "Serving",
+                "order": 2
+              }
+            ],
+            "nodes": [
+              {
+                "node_id": "alpha",
+                "label": "Alpha client",
+                "lane_id": "client",
+                "kind": "actor",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "beta",
+                "label": "Beta admission",
+                "lane_id": "serving",
+                "kind": "component",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "gamma",
+                "label": "Gamma store",
+                "lane_id": "client",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part4",
+                "label": "Scale part part4",
+                "lane_id": "serving",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part5",
+                "label": "Scale part part5",
+                "lane_id": "client",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part6",
+                "label": "Scale part part6",
+                "lane_id": "serving",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part7",
+                "label": "Scale part part7",
+                "lane_id": "client",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part8",
+                "label": "Scale part part8",
+                "lane_id": "serving",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part9",
+                "label": "Scale part part9",
+                "lane_id": "client",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part10",
+                "label": "Scale part part10",
+                "lane_id": "serving",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part11",
+                "label": "Scale part part11",
+                "lane_id": "client",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part12",
+                "label": "Scale part part12",
+                "lane_id": "serving",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part13",
+                "label": "Scale part part13",
+                "lane_id": "client",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part14",
+                "label": "Scale part part14",
+                "lane_id": "serving",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part15",
+                "label": "Scale part part15",
+                "lane_id": "client",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part16",
+                "label": "Scale part part16",
+                "lane_id": "serving",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part17",
+                "label": "Scale part part17",
+                "lane_id": "client",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part18",
+                "label": "Scale part part18",
+                "lane_id": "serving",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part19",
+                "label": "Scale part part19",
+                "lane_id": "client",
+                "kind": "data_store",
+                "initial_state": "normal"
+              },
+              {
+                "node_id": "part20",
+                "label": "Scale part part20",
+                "lane_id": "serving",
+                "kind": "data_store",
+                "initial_state": "normal"
+              }
+            ],
+            "edges": [
+              {
+                "edge_id": "se-0",
+                "source": "alpha",
+                "target": "beta",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 0"
+              },
+              {
+                "edge_id": "se-1",
+                "source": "beta",
+                "target": "gamma",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 1"
+              },
+              {
+                "edge_id": "se-2",
+                "source": "gamma",
+                "target": "part4",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 2"
+              },
+              {
+                "edge_id": "se-3",
+                "source": "part4",
+                "target": "part5",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 3"
+              },
+              {
+                "edge_id": "se-4",
+                "source": "part5",
+                "target": "part6",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 4"
+              },
+              {
+                "edge_id": "se-5",
+                "source": "part6",
+                "target": "part7",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 5"
+              },
+              {
+                "edge_id": "se-6",
+                "source": "part7",
+                "target": "part8",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 6"
+              },
+              {
+                "edge_id": "se-7",
+                "source": "part8",
+                "target": "part9",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 7"
+              },
+              {
+                "edge_id": "se-8",
+                "source": "part9",
+                "target": "part10",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 8"
+              },
+              {
+                "edge_id": "se-9",
+                "source": "part10",
+                "target": "part11",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 9"
+              },
+              {
+                "edge_id": "se-10",
+                "source": "part11",
+                "target": "part12",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 10"
+              },
+              {
+                "edge_id": "se-11",
+                "source": "part12",
+                "target": "part13",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 11"
+              },
+              {
+                "edge_id": "se-12",
+                "source": "part13",
+                "target": "part14",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 12"
+              },
+              {
+                "edge_id": "se-13",
+                "source": "part14",
+                "target": "part15",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 13"
+              },
+              {
+                "edge_id": "se-14",
+                "source": "part15",
+                "target": "part16",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 14"
+              },
+              {
+                "edge_id": "se-15",
+                "source": "part16",
+                "target": "part17",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 15"
+              },
+              {
+                "edge_id": "se-16",
+                "source": "part17",
+                "target": "part18",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 16"
+              },
+              {
+                "edge_id": "se-17",
+                "source": "part18",
+                "target": "part19",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 17"
+              },
+              {
+                "edge_id": "se-18",
+                "source": "part19",
+                "target": "part20",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 18"
+              },
+              {
+                "edge_id": "se-19",
+                "source": "alpha",
+                "target": "beta",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 19"
+              },
+              {
+                "edge_id": "se-20",
+                "source": "beta",
+                "target": "gamma",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 20"
+              },
+              {
+                "edge_id": "se-21",
+                "source": "gamma",
+                "target": "part4",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 21"
+              },
+              {
+                "edge_id": "se-22",
+                "source": "part4",
+                "target": "part5",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 22"
+              },
+              {
+                "edge_id": "se-23",
+                "source": "part5",
+                "target": "part6",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 23"
+              },
+              {
+                "edge_id": "se-24",
+                "source": "part6",
+                "target": "part7",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 24"
+              },
+              {
+                "edge_id": "se-25",
+                "source": "part7",
+                "target": "part8",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 25"
+              },
+              {
+                "edge_id": "se-26",
+                "source": "part8",
+                "target": "part9",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 26"
+              },
+              {
+                "edge_id": "se-27",
+                "source": "part9",
+                "target": "part10",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 27"
+              },
+              {
+                "edge_id": "se-28",
+                "source": "part10",
+                "target": "part11",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 28"
+              },
+              {
+                "edge_id": "se-29",
+                "source": "part11",
+                "target": "part12",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 29"
+              },
+              {
+                "edge_id": "se-30",
+                "source": "part12",
+                "target": "part13",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 30"
+              },
+              {
+                "edge_id": "se-31",
+                "source": "part13",
+                "target": "part14",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 31"
+              },
+              {
+                "edge_id": "se-32",
+                "source": "part14",
+                "target": "part15",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 32"
+              },
+              {
+                "edge_id": "se-33",
+                "source": "part15",
+                "target": "part16",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 33"
+              },
+              {
+                "edge_id": "se-34",
+                "source": "part16",
+                "target": "part17",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 34"
+              },
+              {
+                "edge_id": "se-35",
+                "source": "part17",
+                "target": "part18",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 35"
+              },
+              {
+                "edge_id": "se-36",
+                "source": "part18",
+                "target": "part19",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 36"
+              },
+              {
+                "edge_id": "se-37",
+                "source": "part19",
+                "target": "part20",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 37"
+              },
+              {
+                "edge_id": "se-38",
+                "source": "alpha",
+                "target": "beta",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 38"
+              },
+              {
+                "edge_id": "se-39",
+                "source": "beta",
+                "target": "gamma",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 39"
+              },
+              {
+                "edge_id": "se-40",
+                "source": "gamma",
+                "target": "part4",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 40"
+              },
+              {
+                "edge_id": "se-41",
+                "source": "part4",
+                "target": "part5",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 41"
+              },
+              {
+                "edge_id": "se-42",
+                "source": "part5",
+                "target": "part6",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 42"
+              },
+              {
+                "edge_id": "se-43",
+                "source": "part6",
+                "target": "part7",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 43"
+              },
+              {
+                "edge_id": "se-44",
+                "source": "part7",
+                "target": "part8",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 44"
+              },
+              {
+                "edge_id": "se-45",
+                "source": "part8",
+                "target": "part9",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 45"
+              },
+              {
+                "edge_id": "se-46",
+                "source": "part9",
+                "target": "part10",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 46"
+              },
+              {
+                "edge_id": "se-47",
+                "source": "part10",
+                "target": "part11",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 47"
+              },
+              {
+                "edge_id": "se-48",
+                "source": "part11",
+                "target": "part12",
+                "direction": "forward",
+                "semantics": "data",
+                "label": "scale link 48"
+              }
+            ]
+          },
+          "requirement_map": [
+            {
+              "requirement_id": "FR-1",
+              "component_ids": [
+                "alpha",
+                "beta"
+              ],
+              "trace_note": "Synthetic trace for FR-1."
+            },
+            {
+              "requirement_id": "FR-2",
+              "component_ids": [
+                "gamma"
+              ],
+              "trace_note": "Synthetic trace for FR-2."
+            }
+          ],
+          "section_focus": {
+            "requirements": {
+              "component_ids": [
+                "beta"
+              ],
+              "caption": "Beta admission is central to the synthetic requirements."
+            },
+            "low_level_design": {
+              "component_ids": [
+                "gamma"
+              ],
+              "caption": "Gamma store carries the synthetic depth section."
+            },
+            "trade_offs": {
+              "component_ids": [
+                "beta",
+                "gamma"
+              ],
+              "caption": "The synthetic trade-off involves beta and gamma."
+            }
+          },
+          "scenarios": [
+            {
+              "scenario_id": "synthetic-normal-flow",
+              "kind": "normal_flow",
+              "title": "Synthetic request path",
+              "purpose": "Show synthetic admission and storage.",
+              "steps": [
+                {
+                  "step_id": "synthetic-step-1",
+                  "title": "Synthetic request admitted",
+                  "explanation": "The synthetic alpha client sends a request the beta admission accepts.",
+                  "active_node_ids": [
+                    "alpha",
+                    "beta"
+                  ],
+                  "active_edge_ids": [
+                    "alpha-beta"
+                  ],
+                  "node_states": {
+                    "beta": "taking_traffic"
+                  },
+                  "focus_node_ids": [
+                    "beta"
+                  ]
+                },
+                {
+                  "step_id": "synthetic-step-2",
+                  "title": "Synthetic outcome stored",
+                  "explanation": "The beta admission writes the synthetic outcome to the gamma store.",
+                  "active_node_ids": [
+                    "beta",
+                    "gamma"
+                  ],
+                  "active_edge_ids": [
+                    "beta-gamma"
+                  ],
+                  "focus_node_ids": [
+                    "gamma"
+                  ]
+                }
+              ]
+            },
+            {
+              "scenario_id": "synthetic-failure-drill",
+              "kind": "failure_drill",
+              "title": "Gamma store is unavailable",
+              "purpose": "Show synthetic degradation.",
+              "failure_or_recovery": "The synthetic drill makes the gamma store unavailable and then recovers it.",
+              "steps": [
+                {
+                  "step_id": "synthetic-drill-step-1",
+                  "title": "Synthetic store unavailable",
+                  "explanation": "The gamma store stops accepting synthetic writes.",
+                  "active_node_ids": [
+                    "gamma"
+                  ],
+                  "active_edge_ids": [
+                    "beta-gamma"
+                  ],
+                  "node_states": {
+                    "gamma": "unavailable"
+                  },
+                  "focus_node_ids": [
+                    "gamma"
+                  ]
+                },
+                {
+                  "step_id": "synthetic-drill-step-2",
+                  "title": "Synthetic recovery",
+                  "explanation": "The gamma store recovers and synthetic writes resume.",
+                  "active_node_ids": [
+                    "gamma",
+                    "beta"
+                  ],
+                  "active_edge_ids": [
+                    "beta-gamma"
+                  ],
+                  "node_states": {
+                    "gamma": "recovering"
+                  },
+                  "focus_node_ids": [
+                    "gamma"
+                  ]
+                }
+              ]
+            }
+          ],
+          "text_equivalent": [
+            {
+              "scenario_id": "synthetic-normal-flow",
+              "step_id": "synthetic-step-1",
+              "title": "Synthetic request admitted",
+              "body": "The synthetic alpha client sends a request the beta admission accepts."
+            },
+            {
+              "scenario_id": "synthetic-normal-flow",
+              "step_id": "synthetic-step-2",
+              "title": "Synthetic outcome stored",
+              "body": "The beta admission writes the synthetic outcome to the gamma store."
+            },
+            {
+              "scenario_id": "synthetic-failure-drill",
+              "step_id": "synthetic-drill-step-1",
+              "title": "Synthetic store unavailable",
+              "body": "The gamma store stops accepting synthetic writes."
+            },
+            {
+              "scenario_id": "synthetic-failure-drill",
+              "step_id": "synthetic-drill-step-2",
+              "title": "Synthetic recovery",
+              "body": "The gamma store recovers and synthetic writes resume."
+            }
+          ],
+          "parameters": [
+            {
+              "parameter_id": "synthetic-traffic-class",
+              "label": "Synthetic traffic class",
+              "description": "Bounded synthetic traffic volume.",
+              "default_stop_id": "normal",
+              "badge_node_ids": [
+                "beta"
+              ],
+              "stops": [
+                {
+                  "stop_id": "small",
+                  "label": "Small",
+                  "question": "What if the synthetic traffic volume were small?"
+                },
+                {
+                  "stop_id": "normal",
+                  "label": "Normal"
+                },
+                {
+                  "stop_id": "large",
+                  "label": "Large",
+                  "question": "What if the synthetic traffic volume were large?"
+                }
+              ]
+            }
+          ],
+          "parameter_outcomes": [
+            {
+              "combination": {
+                "synthetic-traffic-class": "small"
+              },
+              "outcome": "Synthetic pressure falls.",
+              "deltas": [
+                {
+                  "label": "Synthetic queue depth",
+                  "direction": "decreases",
+                  "magnitude": "small"
+                }
+              ]
+            },
+            {
+              "combination": {
+                "synthetic-traffic-class": "normal"
+              },
+              "outcome": "Synthetic baseline.",
+              "deltas": [
+                {
+                  "label": "Synthetic queue depth",
+                  "direction": "stays_flat"
+                }
+              ]
+            },
+            {
+              "combination": {
+                "synthetic-traffic-class": "large"
+              },
+              "outcome": "Synthetic pressure rises.",
+              "deltas": [
+                {
+                  "label": "Synthetic queue depth",
+                  "direction": "increases",
+                  "magnitude": "large"
+                }
+              ]
+            }
+          ],
+          "component_inspector": [
+            {
+              "node_id": "alpha",
+              "responsibility": "Sends synthetic requests at the synthetic cadence and records nothing.",
+              "interfaces": [
+                "Sends synthetic requests to beta."
+              ],
+              "failure_modes": [
+                "Synthetic retry storms."
+              ],
+              "linked_decision_ids": [
+                "synthetic-decision-admission"
+              ]
+            },
+            {
+              "node_id": "beta",
+              "responsibility": "Admits only synthetic work the gamma store can durably keep.",
+              "interfaces": [
+                "Receives synthetic requests.",
+                "Returns synthetic admit or degrade decisions."
+              ],
+              "failure_modes": [
+                "Synthetic over-admission."
+              ],
+              "linked_decision_ids": [
+                "synthetic-decision-admission"
+              ]
+            },
+            {
+              "node_id": "gamma",
+              "responsibility": "Keeps synthetic outcomes durable across synthetic restarts.",
+              "interfaces": [
+                "Accepts synthetic writes from beta."
+              ],
+              "failure_modes": [
+                "Synthetic unavailability drops writes."
+              ],
+              "linked_decision_ids": [
+                "synthetic-decision-admission"
+              ]
+            }
+          ],
+          "decisions": [
+            {
+              "decision_id": "synthetic-decision-admission",
+              "title": "Synthetic admission control",
+              "component_ids": [
+                "beta"
+              ],
+              "section_key": "high_level_design"
+            }
+          ],
+          "comparisons": [
+            {
+              "comparison_id": "synthetic-compare-admission",
+              "decision_id": "synthetic-decision-admission",
+              "chosen": "Admit only feasible synthetic work.",
+              "alternative": "Queue every synthetic request.",
+              "serves": "Protects synthetic latency.",
+              "costs": "Some synthetic requests are declined.",
+              "better_when": "Queueing is better only when every synthetic request must complete."
+            }
+          ]
+        }
+      }
+    },
+    {
+        "id": "lesson.catalog-e2e-conceptflow",
+        "type": "lesson",
+        "slug": "catalog-e2e-conceptflow",
+        "title": "Synthetic Concept-Flow Lesson",
+        "summary": "Synthetic lesson carrying one concept_flow figure for end-to-end tests.",
+        "tags": [
+            "e2e"
+        ],
+        "difficulty": null,
+        "level": "foundational",
+        "access": "free",
+        "home": "",
+        "headings": [
+            {
+                "id": "the-synthetic-loop",
+                "level": 2,
+                "text": "The synthetic loop"
+            },
+            {
+                "id": "after-the-loop",
+                "level": 2,
+                "text": "After the loop"
+            }
+        ],
+        "body": "Opening prose of the synthetic concept-flow lesson.\n\n## The synthetic loop\n\nProse before the figure.\n\n```mermaid\ngraph LR\n  client-->server\n```\n\nProse after the figure.\n\n## After the loop\n\nClosing prose of the synthetic lesson.\n",
+        "relations": {},
+        "architecture_interaction": {
+            "schema": "educational-interaction@1",
+            "kind": "concept_flow",
+            "kind_version": 1,
+            "interaction_id": "interaction.lesson.catalog-e2e-conceptflow.figure-a",
+            "owner": {
+                "owner_type": "lesson",
+                "owner_id": "lesson.catalog-e2e-conceptflow"
+            },
+            "payload": {
+                "title": "The synthetic request loop",
+                "summary": "A tiny two-node loop for harness verification.",
+                "owning_section_id": "the-synthetic-loop",
+                "fallback": {
+                    "section_id": "the-synthetic-loop",
+                    "mermaid_index": 0
+                },
+                "scene": {
+            "layout": "graph",
+                    "lanes": [
+                        {
+                            "lane_id": "lane-main",
+                            "label": "Synthetic lane",
+                            "order": 1
+                        }
+                    ],
+                    "nodes": [
+                        {
+                            "node_id": "client",
+                            "label": "Synthetic client",
+                            "lane_id": "lane-main"
+                        },
+                        {
+                            "node_id": "server",
+                            "label": "Synthetic server",
+                            "lane_id": "lane-main"
+                        }
+                    ],
+                    "edges": [
+                        {
+                            "edge_id": "edge-call",
+                            "source": "client",
+                            "target": "server"
+                        }
+                    ]
+                },
+                "scenarios": [
+                    {
+                        "scenario_id": "scenario-loop",
+                        "kind": "normal_flow",
+                        "title": "One synthetic round trip",
+                        "purpose": "Show the loop end to end.",
+                        "steps": [
+                            {
+                                "step_id": "step-ask",
+                                "title": "The client asks",
+                                "explanation": "The synthetic client sends its request.",
+                                "active_node_ids": [
+                                    "client"
+                                ],
+                                "active_edge_ids": [
+                                    "edge-call"
+                                ],
+                                "focus_node_ids": [
+                                    "client"
+                                ]
+                            },
+                            {
+                                "step_id": "step-answer",
+                                "title": "The server answers",
+                                "explanation": "The synthetic server replies.",
+                                "active_node_ids": [
+                                    "server"
+                                ],
+                                "active_edge_ids": [],
+                                "focus_node_ids": [
+                                    "server"
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "scenario_id": "scenario-jam",
+                        "kind": "failure_drill",
+                        "title": "the loop jams",
+                        "purpose": "Show the synthetic failure.",
+                        "failure_or_recovery": "The synthetic server can stop answering.",
+                        "steps": [
+                            {
+                                "step_id": "step-jam",
+                                "title": "The server jams",
+                                "explanation": "The synthetic server stops answering.",
+                                "active_node_ids": ["server"],
+                                "active_edge_ids": [],
+                                "focus_node_ids": ["server"],
+                                "node_states": { "server": "overloaded" },
+                                "state_labels": { "server": "jammed solid" }
+                            }
+                        ]
+                    },
+                    {
+                        "scenario_id": "scenario-recovery",
+                        "kind": "recovery",
+                        "title": "Recovery: the loop clears",
+                        "purpose": "Show the synthetic recovery.",
+                        "steps": [
+                            {
+                                "step_id": "step-clear",
+                                "title": "The jam clears",
+                                "explanation": "The synthetic server answers again.",
+                                "active_node_ids": ["server"],
+                                "active_edge_ids": [],
+                                "focus_node_ids": ["server"],
+                                "node_states": { "server": "normal" }
+                            }
+                        ]
+                    }
+                ],
+                "component_inspector": [
+               {
+                  "node_id": "client",
+                  "responsibility": "Asks the synthetic question.",
+                  "scales_with": ["synthetic request rate"],
+                  "failure_modes": ["asking the wrong synthetic question"]
+               },
+               {
+                  "node_id": "server",
+                  "responsibility": "Answers it.",
+                  "scales_with": ["synthetic concurrency"],
+                  "failure_modes": ["synthetic overload", "synthetic misrouting"]
+               }
+            ],
+            "text_equivalent": [
+                    {
+                        "scenario_id": "scenario-loop",
+                        "step_id": "step-ask",
+                        "title": "The client asks",
+                        "body": "The synthetic client sends its request."
+                    },
+                    {
+                        "scenario_id": "scenario-loop",
+                        "step_id": "step-answer",
+                        "title": "The server answers",
+                        "body": "The synthetic server replies."
+                    },
+                            {
+                                "scenario_id": "scenario-jam",
+                                "step_id": "step-jam",
+                                "title": "The server jams",
+                                "body": "The synthetic server stops answering."
+                            },
+                            {
+                                "scenario_id": "scenario-recovery",
+                                "step_id": "step-clear",
+                                "title": "The jam clears",
+                                "body": "The synthetic server answers again."
+                            }
+                ]
+            }
+        }
+    }
+  ,
+    {
+      "id": "problem.p4-lld-complete",
+      "type": "problem",
+      "slug": "p4-lld-complete",
+      "title": "Synthetic LLD acceptance fixture",
+      "summary": "A synthetic low-level design problem proving the frontend accepts the category, the new types and the new stages.",
+      "tags": [
+        "lld-acceptance"
+      ],
+      "difficulty": "medium",
+      "level": "intermediate",
+      "access": "free",
+      "home": "",
+      "category": "low_level_design",
+      "relations": {},
+      "spine": [
+        {
+          "position": "frame",
+          "kind": "interview_stage"
+        },
+        {
+          "position": "requirements",
+          "kind": "interview_stage"
+        },
+        {
+          "position": "object_model",
+          "kind": "interview_stage"
+        },
+        {
+          "position": "interfaces_and_contracts",
+          "kind": "interview_stage"
+        },
+        {
+          "position": "behavior_and_state",
+          "kind": "interview_stage"
+        },
+        {
+          "position": "verification",
+          "kind": "interview_stage"
+        },
+        {
+          "position": "depth_and_trade_offs",
+          "kind": "interview_stage"
+        },
+        {
+          "position": "follow_ups",
+          "kind": "interview_stage"
+        },
+        {
+          "position": "reference_solution",
+          "kind": "review_surface"
+        },
+        {
+          "position": "self_review",
+          "kind": "review_surface"
+        }
+      ],
+      "sections": [
+        {
+          "id": "lld-prompt",
+          "type": "prompt",
+          "title": "Prompt",
+          "access": "free",
+          "text": "Synthetic LLD prompt marker. Design a synthetic library circulation system.",
+          "spine_position": "frame"
+        },
+        {
+          "id": "lld-fr",
+          "type": "functional_requirements",
+          "title": "Functional requirements",
+          "access": "free",
+          "text": "Synthetic functional_requirements marker for the low-level design acceptance fixture.",
+          "spine_position": "requirements"
+        },
+        {
+          "id": "lld-om",
+          "type": "object_model",
+          "title": "Object model",
+          "access": "free",
+          "text": "Synthetic object_model marker for the low-level design acceptance fixture.",
+          "spine_position": "object_model"
+        },
+        {
+          "id": "lld-ic",
+          "type": "interface_contracts",
+          "title": "Interfaces and contracts",
+          "access": "free",
+          "text": "Synthetic interface_contracts marker for the low-level design acceptance fixture.",
+          "spine_position": "interfaces_and_contracts"
+        },
+        {
+          "id": "lld-bs",
+          "type": "behavior_and_state",
+          "title": "Behavior and state",
+          "access": "free",
+          "text": "Synthetic behavior_and_state marker for the low-level design acceptance fixture.",
+          "spine_position": "behavior_and_state"
+        },
+        {
+          "id": "lld-vf",
+          "type": "verification",
+          "title": "Verification",
+          "access": "free",
+          "text": "Synthetic verification marker for the low-level design acceptance fixture.",
+          "spine_position": "verification"
+        },
+        {
+          "id": "lld-dd",
+          "type": "deep_dive",
+          "title": "Deep dive",
+          "access": "free",
+          "text": "Synthetic deep_dive marker for the low-level design acceptance fixture.",
+          "spine_position": "depth_and_trade_offs"
+        },
+        {
+          "id": "lld-fu",
+          "type": "follow_ups",
+          "title": "Follow-up",
+          "access": "free",
+          "text": "Synthetic follow_ups marker for the low-level design acceptance fixture.",
+          "spine_position": "follow_ups"
+        },
+        {
+          "id": "lld-rd",
+          "type": "reference_design",
+          "title": "Reference design",
+          "access": "free",
+          "text": "Synthetic reference_design marker for the low-level design acceptance fixture.",
+          "spine_position": "reference_solution"
+        },
+        {
+          "id": "lld-le",
+          "type": "level_expectations",
+          "title": "Level expectations",
+          "access": "free",
+          "text": "Synthetic level_expectations marker for the low-level design acceptance fixture.",
+          "spine_position": "self_review"
+        }
+      ]
     }
   ],
   "tracks": [
@@ -2178,8 +4024,10 @@
       "title": "E2E Home Track",
       "summary": "Home Track marker.",
       "modules": [
-        { "key": "orientation", "title": "Orientation", "items": ["lesson.catalog-e2e-free", "lesson.catalog-e2e-second"] },
-        { "key": "applied-practice", "title": "Applied Practice", "items": ["problem.catalog-e2e-related", "lesson.catalog-e2e-premium"] }
+        { "key": "orientation", "title": "Orientation", "items": ["lesson.catalog-e2e-free", "lesson.catalog-e2e-second",
+          "problem.catalog-e2e-interaction",
+          "problem.catalog-e2e-flowscale"] },
+        { "key": "applied-practice", "title": "Applied Practice", "items": ["lesson.catalog-e2e-links", "problem.catalog-e2e-related", "lesson.catalog-e2e-premium"] }
       ]
     },
     {
@@ -2381,6 +4229,24 @@
           "key": "choose-your-level",
           "title": "Choose Your Level",
           "items": ["lesson.p6-level-one", "lesson.p6-level-two", "lesson.p6-level-three", "lesson.p6-level-four"]
+        }
+      ]
+    },
+    {
+      "id": "track.genai-system-design",
+      "slug": "genai-system-design",
+      "title": "Synthetic Design-First Track",
+      "summary": "Synthetic design-first Track marker.",
+      "modules": [
+        {
+          "key": "retrieval-and-generation",
+          "title": "Retrieval and Generation",
+          "items": ["lesson.zz-fe3r-retrieval-support", "problem.zz-fe3r-document-assistant", "problem.zz-fe3r-semantic-search"]
+        },
+        {
+          "key": "serving-and-operations",
+          "title": "Serving and Operations",
+          "items": ["problem.zz-fe3r-model-gateway", "problem.zz-fe3r-model-routing", "lesson.zz-fe3r-operations-support"]
         }
       ]
     }

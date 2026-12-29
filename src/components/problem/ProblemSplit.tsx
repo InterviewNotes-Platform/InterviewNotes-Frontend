@@ -7,6 +7,7 @@ import { NO_PINS, PINS_KEY, type Pin } from "@/components/lesson/pins";
 import { usePeekReaderTool } from "@/components/reader/readerState";
 import { cn } from "@/lib/utils";
 import { Everything } from "./ProblemOutline";
+import { watchFragment } from "@/lib/fragment-watch";
 
 export interface SplitStage {
    id: string;
@@ -184,18 +185,7 @@ export function ProblemSplit({
       };
       // Deferred like the reveal owner's: the router writes history inside an insertion effect, where no update may be
       // scheduled. Both timers keep their registration order, so the stage is shown before the reveal focuses its target.
-      let pending = window.setTimeout(follow, 0);
-      const later = () => {
-         window.clearTimeout(pending);
-         pending = window.setTimeout(follow, 0);
-      };
-      const navigation = (window as { navigation?: EventTarget }).navigation;
-      const [source, event] = navigation ? [navigation, "currententrychange"] : [window, "hashchange"];
-      source.addEventListener(event, later);
-      return () => {
-         window.clearTimeout(pending);
-         source.removeEventListener(event, later);
-      };
+      return watchFragment(follow);
    }, []);
 
    const choose = (id: string) => {

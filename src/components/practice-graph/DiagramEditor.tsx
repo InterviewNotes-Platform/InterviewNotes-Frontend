@@ -2,7 +2,7 @@
 
 import "@xyflow/react/dist/style.css";
 import "./editor.css";
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import { Link2, Redo2, Undo2 } from "lucide-react";
 import type { DiagramEngine, Refusal } from "@/lib/practice-graph/diagramSave";
@@ -26,6 +26,8 @@ export interface DiagramEditorProps {
    refusal: Refusal | null;
    /** "design": the canvas-first Design stage. "split": beside a later stage's written work. */
    variant: "design" | "split";
+   /** A small workspace-specific control layer on the canvas itself; never part of the graph or its saved state. */
+   canvasOverlay?: ReactNode;
 }
 
 const PHONE = "(max-width: 767px)";
@@ -45,7 +47,7 @@ const isTyping = (el: Element | null) => !!el && (el.matches("input, textarea, s
 
 type Focus = { kind: "node" | "edge"; id: string } | { kind: "field"; name: "label" | "explanation" } | { kind: "canvas" } | null;
 
-function Editor({ engine, readOnly, refusal, variant }: DiagramEditorProps) {
+function Editor({ engine, readOnly, refusal, variant, canvasOverlay }: DiagramEditorProps) {
    const ids = useId();
    const editor = useGraphEditor(engine, readOnly);
    const flow = useReactFlow();
@@ -258,6 +260,7 @@ function Editor({ engine, readOnly, refusal, variant }: DiagramEditorProps) {
          <DiagramTrouble editor={editor} refusal={refusal} />
 
          <div className="pg-body">
+            {canvasOverlay}
             <section
                ref={canvasRef}
                className="pg-canvas"

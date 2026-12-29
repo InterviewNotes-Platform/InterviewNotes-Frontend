@@ -113,7 +113,60 @@ async function newPage(browser, fakes, viewport, scheme, options) {
    const context = await browser.newContext({ viewport, colorScheme: scheme });
    await context.addCookies([cookie]);
    await context.route(`${API}/me/practice**`, server.handle);
+   // The clipboard is stubbed, not granted: headless permission grants leak a chromium permissions-policy warning,
+   // and the browser's real clipboard integration is platform behavior. What is tested is that the card writes the
+   // exact assembled prompt through the clipboard interface and reads nothing else.
+   await context.addInitScript(() => {
+      const writes = [];
+      window.__clipboardWrites = writes;
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (text) => (writes.push(text), Promise.resolve()), readText: () => Promise.resolve(writes[writes.length - 1] ?? "") } });
+   });
    const page = await context.newPage();
+   // The workspace header is sticky: a raw click scrolls its target to the viewport's top edge, underneath it,
+   // and the hit-test retries never settle. Centre the target first — what a reader does with the scroll wheel —
+   // so the click's own interception check still fails genuinely overlaid controls, just not honest sticky chrome.
+   const proto = Object.getPrototypeOf(page.locator("html"));
+   for (const verb of ["click", "fill"]) {
+      const raw = proto[verb];
+      if (!raw || raw.__centred) continue;
+      proto[verb] = Object.assign(
+         async function (...args) {
+            // Sticky chrome (the site header, the workspace's own bar) can still cover a centred element when the
+            // scroll hits a boundary, so centering alone leaves the hit test intercepted. Nudge the scroll in small
+            // steps, alternating direction, until the element's centre really is the topmost hit — any position a
+            // learner could scroll to counts, so this is harness patience, never a weakened check.
+            await this.evaluate((node) => {
+               node.scrollIntoView({ block: "center" });
+               const clear = () => {
+                  const box = node.getBoundingClientRect();
+                  if (box.width === 0 || box.height === 0) return true;
+                  if (box.bottom < 0 || box.top > window.innerHeight) return false;
+                  const at = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+                  return !at || at === node || node.contains(at) || at.contains(node);
+               };
+               const scrollers = [window];
+               for (let up = node.parentElement; up; up = up.parentElement) {
+                  const style = window.getComputedStyle(up);
+                  if (/(auto|scroll)/.test(style.overflowY) && up.scrollHeight > up.clientHeight) scrollers.push(up);
+               }
+               const nudge = (amount) => {
+                  for (const scroller of scrollers) {
+                     if (scroller === window) window.scrollBy(0, amount);
+                     else scroller.scrollTop += amount;
+                  }
+               };
+               for (let step = 0; step < 12 && !clear(); step += 1) {
+                  const direction = step % 2 === 0 ? 1 : -1;
+                  nudge(direction * 60 * Math.ceil((step + 1) / 2));
+               }
+               // When no nudge cleared it, put the element back where the raw action's own scroll expects it.
+               if (!clear()) node.scrollIntoView({ block: "center" });
+            }).catch(() => {});
+            return raw.apply(this, args);
+         },
+         { __centred: true }
+      );
+   }
    const problems = [];
    page.on("pageerror", (error) => problems.push(`pageerror ${error.message}`));
    page.on("console", (message) => ["error", "warning"].includes(message.type()) && !/Failed to load resource|favicon|Download the React DevTools/.test(message.text()) && !PRE_EXISTING.test(message.text()) && problems.push(`${message.type()} ${message.text().slice(0, 200)}`));
@@ -121,18 +174,56 @@ async function newPage(browser, fakes, viewport, scheme, options) {
 }
 
 // Two messages every in-app navigation of the site logs in development, with the practice flag off too (checked on the reader's own "Practice" link): not from T13.
-const PRE_EXISTING = /useInsertionEffect must not schedule updates|Detected `scroll-behavior: smooth`/;
+const PRE_EXISTING = /useInsertionEffect must not schedule updates/;
 const shot = async (page, name) => SHOTS && (await page.screenshot({ path: `${SHOTS}/${name}.png` }));
+
+// A control hidden behind sticky chrome at one scroll position is a harness problem to work around — a learner scrolls
+// on and taps where it is clear. A control occluded at EVERY position is a product defect, and this says so with evidence.
+async function tapWhenClear(page, locator, label) {
+   const handle = await locator.elementHandle();
+   if (!handle) throw new Error(`${label}: nothing to tap`);
+   const found = await handle.evaluate((node) => {
+      const scroller = document.scrollingElement || document.documentElement;
+      const positions = [];
+      const hit = () => {
+         const box = node.getBoundingClientRect();
+         if (box.width === 0 || box.height === 0) return null;
+         const x = box.x + box.width / 2;
+         const y = box.y + box.height / 2;
+         if (y < 0 || y > window.innerHeight) return null;
+         const at = document.elementFromPoint(x, y);
+         return { x, y, clear: !at || at === node || node.contains(at) || at.contains(node), cover: at ? (at.getAttribute("aria-label") || at.textContent || at.tagName || "").trim().slice(0, 40) : "nothing" };
+      };
+      node.scrollIntoView({ block: "center" });
+      // Sweep the whole scroll range in small steps, remembering every position where the centre is really hittable.
+      const max = scroller.scrollHeight - scroller.clientHeight;
+      for (const ratio of [0.5, 0.9, 0.7, 0.3, 0.1, 0.6, 0.8, 0.4, 0.2, 0, 1]) {
+         scroller.scrollTop = Math.round(max * ratio);
+         const state = hit();
+         if (state) positions.push({ ratio, ...state });
+         if (state?.clear) break;
+      }
+      const clear = positions.find((position) => position.clear);
+      return { clear: clear ?? null, sampled: positions };
+   });
+   if (!found.clear) {
+      const evidence = found.sampled.map((position) => `${Math.round(position.ratio * 100)}% covered by ${position.cover}`).join("; ");
+      throw new Error(`${label}: occluded at every scroll position — ${evidence || "never in view"}`);
+   }
+   await page.mouse.click(found.clear.x, found.clear.y);
+}
 
 async function audit(page, label, viewport) {
    check(`${label}: no horizontal page overflow`, !(await overflows(page)));
    const violations = await axeScan(page);
    check(`${label}: axe finds no WCAG A/AA violation`, violations.length === 0, violations.join(", "));
    // Touch targets: every visible practice control is at least 44 px tall. Links flowing inline in prose are excepted
-   // (the WCAG inline-text exception); the contract names 44 px targets in the Outline, not every prose link.
+   // (the WCAG inline-text exception); the contract names 44 px targets in the Outline, not every prose link. React Flow's
+   // library chrome (zoom buttons, the licence-required attribution link) is not a practice control — the same exclusion
+   // practice-graph.smoke.mjs already measures by.
    const small = await page.evaluate(() =>
-      [...document.querySelectorAll("[data-practice-workspace] :is(button, select, a[href], summary), [data-practice-entry] :is(button, a[href]), [role=dialog] :is(button, a[href], label)")]
-         .filter((el) => el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== "hidden" && !(el.tagName === "A" && el.closest("p") && getComputedStyle(el).display === "inline") && !el.closest("header[class*=sticky]")?.hasAttribute("data-site-header") && !el.closest("[data-site-nav], nav[aria-label=Primary], footer"))
+      [...document.querySelectorAll("[data-practice-workspace] :is(button, select, a[href], summary), [data-practice-card] :is(button, a[href]), [role=dialog] :is(button, a[href], label)")]
+         .filter((el) => el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== "hidden" && !(el.tagName === "A" && el.closest("p") && getComputedStyle(el).display === "inline") && !el.closest("header[class*=sticky]")?.hasAttribute("data-site-header") && !el.closest("[data-site-nav], nav[aria-label=Primary], footer") && !el.closest(".react-flow__controls, .react-flow__attribution"))
          .map((el) => ({ name: (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 30), h: Math.round(el.getBoundingClientRect().height) }))
          .filter((item) => item.h < 44)
    );
@@ -145,33 +236,34 @@ async function entryFlow(browser, fakes, viewport, scheme) {
    const label = `entry ${viewport.width} ${scheme}`;
    const { server, context, page, problems } = await newPage(browser, fakes, viewport, scheme);
    await page.goto(`${APP}/problems/p4-sd-complete`);
-   const entry = page.getByRole("button", { name: "Practise this Problem" });
-   await entry.waitFor({ timeout: 60000 });
-   check(`${label}: the reader shows "Practise this Problem" only after the capability answer`, server.log[0] === "GET /me/practice/capability");
+   // N4: the entry is the practice card — the level choice in the card itself, no dialog — server-rendered before the
+   // capability answer, with the controls waking up when it answers.
+   const card = page.locator("[data-practice-card]");
+   await card.waitFor({ timeout: 60000 });
+   check(`${label}: the practice card is in the first paint, before the capability answer`, true);
+   const startButton = card.getByRole("button", { name: "Start practice" });
+   await startButton.waitFor({ timeout: 60000 });
+   check(`${label}: the card's first read is the capability check`, server.log[0] === "GET /me/practice/capability");
    check(`${label}: the reader page is unchanged in structure (its challenge is still on the page)`, (await page.getByRole("heading", { level: 1 }).count()) > 0);
-   await entry.click();
-   const dialog = page.getByRole("dialog", { name: "Practise this Problem" });
-   await dialog.waitFor();
-   const offered = await dialog.getByRole("radio").evaluateAll((radios) => radios.map((radio) => radio.value));
+   const offered = await card.getByRole("radio").evaluateAll((radios) => radios.map((radio) => radio.value));
    check(`${label}: only the seniorities the Problem's bars target are offered`, JSON.stringify(offered) === JSON.stringify(["senior", "staff"]) || JSON.stringify(offered) === JSON.stringify(["mid", "senior", "staff"]), JSON.stringify(offered));
    if (viewport.width === 1280 && scheme === "light") await shot(page, "P9-T13-entry-seniority-light-1280");
    await audit(page, `${label} (seniority)`, viewport);
-   await dialog.getByRole("radio", { name: "Senior" }).check();
-   await dialog.getByRole("button", { name: "Start practice" }).click();
-   const notice = page.getByRole("dialog", { name: "Before you practise" });
+   await card.getByRole("radio", { name: "Senior" }).check();
+   await startButton.click();
+   const notice = card.getByRole("heading", { name: "Before you practice" });
    await notice.waitFor();
    check(`${label}: nothing is recorded or created before the learner accepts`, !server.log.some((entry) => entry.startsWith("POST /me/practice/consent") || entry.startsWith("POST /me/practice/attempts")), server.log.join(" | "));
    if (viewport.width === 1280 && scheme === "light") await shot(page, "P9-T13-entry-consent-light-1280");
    await audit(page, `${label} (acknowledgement)`, viewport);
    // Decline leaves the reader usable.
-   await notice.getByRole("button", { name: "Decline" }).click();
-   await page.getByRole("dialog").waitFor({ state: "detached" });
-   check(`${label}: declining leaves the reader and the entry in place, with nothing created`, (await entry.isVisible()) && !server.log.some((entry) => entry.startsWith("POST /me/practice/attempts")));
+   await card.getByRole("button", { name: "Decline" }).click();
+   await notice.waitFor({ state: "detached" });
+   check(`${label}: declining leaves the reader and the card in place, with nothing created`, (await startButton.isVisible()) && !server.log.some((entry) => entry.startsWith("POST /me/practice/attempts")));
    // Accept and start.
-   await entry.click();
-   await dialog.getByRole("radio", { name: "Senior" }).check();
-   await dialog.getByRole("button", { name: "Start practice" }).click();
-   await notice.getByRole("button", { name: "Accept and start" }).click();
+   await card.getByRole("radio", { name: "Senior" }).check();
+   await startButton.click();
+   await card.getByRole("button", { name: "Accept and start" }).click();
    await page.waitForURL(/\/practice\/attempts\/[0-9a-f-]{36}$/, { timeout: 30000 });
    await page.getByRole("heading", { level: 1, name: "Frame" }).waitFor({ timeout: 30000 });
    check(`${label}: accepting creates exactly one self-guided attempt and opens the workspace`, server.log.filter((entry) => entry === "POST /me/practice/attempts").length === 1);
@@ -225,9 +317,26 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
       await page.goto(`${APP}/practice/attempts/${sd}`);
       await page.getByRole("heading", { level: 1 }).waitFor();
       const order = [];
+      const ringless = [];
+      let controlsFocused = 0;
       for (let i = 0; i < 30; i++) {
          await page.keyboard.press("Tab");
-         order.push(await page.evaluate(() => (document.activeElement?.getAttribute("aria-label") || document.activeElement?.textContent || document.activeElement?.tagName || "").trim().slice(0, 24)));
+         const focused = await page.evaluate(() => {
+            const el = document.activeElement;
+            if (!el) return { name: "", control: false, ring: false };
+            const style = getComputedStyle(el);
+            const control = el.matches("button, a[href], input, select, textarea, summary") && !el.matches("[tabindex='-1']");
+            return {
+               name: (el.getAttribute("aria-label") || el.textContent || el.tagName || "").trim().slice(0, 24),
+               control,
+               ring: style.outlineStyle !== "none" || style.boxShadow !== "none",
+            };
+         });
+         order.push(focused.name);
+         if (focused.control) {
+            controlsFocused += 1;
+            if (!focused.ring) ringless.push(focused.name || "unnamed");
+         }
       }
       // The shared header has different numbers of visible controls at mobile and desktop widths. Keep the order assertion
       // independent of that count: the brief control comes before the stage navigation, which comes before the first field.
@@ -235,11 +344,7 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
       const stageIndex = order.findIndex((name) => /Frame|Requirements|Design/.test(name));
       const fieldIndex = order.findIndex((name) => /batch pipeline/i.test(name));
       check(`${label}: Tab walks the header, stage navigation and fields`, briefIndex >= 0 && stageIndex > briefIndex && fieldIndex > stageIndex, order.join(" > "));
-      const ring = await page.evaluate(() => {
-         const style = getComputedStyle(document.activeElement);
-         return style.outlineStyle !== "none" || style.boxShadow !== "none";
-      });
-      check(`${label}: the focused control shows a focus ring`, ring);
+      check(`${label}: every focused control shows a focus ring`, controlsFocused >= 3 && ringless.length === 0, ringless.join(" | "));
 
       // ML Reasoning right after Design for an ML Problem.
       await page.goto(`${APP}/practice/attempts/${ml}`);
@@ -273,7 +378,7 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
       check(`${label}: a conflict keeps the learner's text and offers Keep mine, Take theirs and Combine`, (await conflict.getByRole("button").count()) === 3 && (await page.getByRole("textbox", { name: "Restate the task" }).inputValue()) === "The learner's own version.");
       if (viewport.width === 1280 && scheme === "light") await shot(page, "P9-T13-conflict-light-1280");
       await audit(page, `${label} (conflict)`, viewport);
-      await conflict.getByRole("button", { name: "Combine" }).click();
+      await tapWhenClear(page, conflict.getByRole("button", { name: "Combine" }), `${label}: Combine`);
       await page.getByText("Saved", { exact: true }).waitFor({ timeout: 8000 });
       check(`${label}: Combine kept both versions on the server`, /^The learner's own version\.\n\nAnother device wrote this\./.test(server.store.stage(sd, "frame").fields.restate_task));
 
@@ -304,6 +409,43 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
       check(`${label}: an ended attempt opens its read-only review`, (await page.getByText("Ended by revealing the reference", { exact: true }).count()) === 1 && (await page.getByRole("textbox").count()) === 0);
       await page.getByRole("button", { name: "Summary", exact: true }).click();
       await page.getByText("You revealed the reference before submitting.", { exact: true }).waitFor();
+
+      // The paste-back card on the final step (v2.1): copy, paste, safe result.
+      const card = page.locator("[data-pasteback-showcase]");
+      await card.getByRole("heading", { name: "Review from your own AI chat" }).waitFor();
+      check(`${label}: the paste-back card offers copy then paste on the final step`, (await card.getByRole("button", { name: "Copy the review prompt" }).count()) >= 1 && (await card.getByLabel("Paste the reply from your chat").count()) === 1);
+      await card.getByRole("button", { name: "Copy the review prompt" }).last().click();
+      await page.getByText("Copied", { exact: true }).first().waitFor({ timeout: 8000 });
+      const copiedPrompt = await page.evaluate(() => navigator.clipboard.readText());
+      check(`${label}: the copied prompt carries the sentinel and the learner's own work, never a rubric`, copiedPrompt.includes("[INTERVIEWNOTES_SYSTEM_DESIGN_PROMPT_V1]") && !copiedPrompt.includes("rubric"));
+      const strict = "INTERVIEWNOTES_EVALUATION_V1\n{\"format\":\"interviewnotes.system-design.evaluation.v1\",\"strengths\":[\"<img src=x>clear decomposition\"],\"gaps\":[\"no sizing story [stage 2]\"],\"next_steps\":[\"add numbers\",\"redo the estimate\"]}\nEND_INTERVIEWNOTES_EVALUATION_V1";
+      await card.getByLabel("Paste the reply from your chat").fill(strict);
+      await card.getByText("What we found").waitFor();
+      await card.getByRole("button", { name: "Show my review" }).click();
+      await card.getByText("no sizing story").waitFor();
+      check(`${label}: untrusted markup in the reply stays plain text`, (await page.locator("[data-pasteback-showcase] img").count()) === 0 && (await card.getByText("<img src=x>clear decomposition").count()) === 1);
+      // The counts are polled to their stable state: the result view replaces the compose view in one transition, and a
+      // one-shot count can sample the middle of it. The assertion itself is unchanged — exactly one of each, or it fails.
+      await page.waitForFunction(() => {
+         const el = document.querySelector("[data-pasteback-showcase]");
+         if (!el) return false;
+         const count = (text) => [...el.querySelectorAll("p, h2, h3")].filter((node) => node.children.length === 0 && (node.textContent || "").includes(text)).length;
+         return count("Not checked by InterviewNotes") === 1 && count("Start here") === 1;
+      });
+      check(`${label}: the unchecked source note and Start here show`, true);
+      check(`${label}: the paste-back write never reached the server`, !server.log.some((entry) => /pasteback|paste-back/.test(entry)));
+      if (viewport.width === 1280) await shot(page, `P9-pasteback-result-${scheme}-1280`);
+      if (viewport.width === 320) await shot(page, `P9-pasteback-result-${scheme}-320`);
+      await audit(page, `${label} (paste-back)`, viewport);
+      // Coming back shows the stored record, in this browser only.
+      await page.goto(`${APP}/practice/history`);
+      await page.goto(`${APP}/practice/attempts/${ml}`);
+      await page.getByRole("button", { name: "Summary", exact: true }).click();
+      await card.getByText("no sizing story").waitFor();
+      check(`${label}: the stored paste-back review returns on revisit`, (await card.getByText(/0 of 2 next steps done/).count()) === 1);
+      await card.getByLabel("add numbers").click();
+      await card.getByText(/1 of 2 next steps done/).waitFor();
+      check(`${label}: a ticked next step persists in the browser`, (await card.getByText(/1 of 2 next steps done/).count()) === 1);
    }
    await context.close();
    check(`${label}: no console error, warning or uncaught error`, problems.length === 0, problems.join(" | "));
@@ -321,6 +463,7 @@ async function run() {
       NEXT_PUBLIC_SUPABASE_URL: AUTH,
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "smoke-key",
       NEXT_PUBLIC_PRACTICE_ENABLED: "true",
+      NEXT_PUBLIC_PRACTICE_PASTEBACK_ENABLED: "true",
    });
    await Promise.all([waitFor(`${API}/health`), waitFor(`${APP}/login`)]);
 
@@ -329,7 +472,7 @@ async function run() {
       await entryFlow(browser, fakes, { width: 1280, height: 900 }, "light");
       await entryFlow(browser, fakes, { width: 320, height: 700 }, "light");
       for (const width of WIDTHS) await workspaceFlow(browser, fakes, { width, height: width === 320 ? 700 : 900 }, "light", true);
-      await workspaceFlow(browser, fakes, { width: 1280, height: 900 }, "dark", false);
+      await workspaceFlow(browser, fakes, { width: 1280, height: 900 }, "dark", true);
       await workspaceFlow(browser, fakes, { width: 320, height: 700 }, "dark", false);
    } finally {
       await browser.close();

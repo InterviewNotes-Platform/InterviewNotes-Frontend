@@ -1,4 +1,5 @@
 import type { BillingStatus, PlanKey } from "@/lib/billing/types";
+import { lifetimePurchaseOpen } from "@/lib/legal/legalDocuments";
 import { PLANS } from "@/lib/pricing";
 
 export type PremiumConceptId = "product-value" | "comparison" | "personalized" | "interview-prep";
@@ -64,13 +65,24 @@ export interface PlanDetail {
    terms: readonly [string, string];
 }
 
+/** While the Lifetime purchase path is closed, plan and upgrade text must not offer an upgrade to
+    Lifetime — 3-year only (owner decision, 2026-12-26). The gate is deployment-static, so the copy is
+    chosen once here; wherever Lifetime is still described the finite AI allowance line stays. */
+const lifetimeOpen = lifetimePurchaseOpen();
+const annualUpgrade = lifetimeOpen
+   ? "Eligible for separate full-price upgrades to 3-year or Lifetime from Account Billing."
+   : "Eligible for a separate full-price upgrade to 3-year from Account Billing.";
+const threeYearUpgrade = lifetimeOpen
+   ? "Eligible for a manual 3-year renewal (+36 months) or a full-price upgrade to Lifetime from Account Billing."
+   : "Eligible for a manual 3-year renewal (+36 months) from Account Billing.";
+
 export const PLAN_DETAILS: readonly PlanDetail[] = [
    {
       ...PLANS[0],
       duration: "12 months per paid period",
       renewal: "Renews automatically every year unless canceled before period end.",
       cancellation: "Cancel anytime in the billing portal; access continues until the paid period ends, and you can resume before then.",
-      upgradePath: "Eligible for separate full-price upgrades to 3-year or Lifetime from Account Billing.",
+      upgradePath: annualUpgrade,
       bestFor: "Active interview loops over the next few months to one year.",
    },
    {
@@ -78,7 +90,7 @@ export const PLAN_DETAILS: readonly PlanDetail[] = [
       duration: "36 months from payment confirmation",
       renewal: "One-time payment. Does not renew automatically.",
       cancellation: "No automatic renewal to cancel.",
-      upgradePath: "Eligible for a manual 3-year renewal (+36 months) or a full-price upgrade to Lifetime from Account Billing.",
+      upgradePath: threeYearUpgrade,
       bestFor: "Multi-cycle career progression, role switches, and steady reference.",
    },
    {
@@ -147,7 +159,7 @@ export const COMPARISON_ROWS: readonly ComparisonRow[] = [
       id: "duplicate-protection",
       category: "billing",
       label: "Duplicate-purchase protection",
-      detail: "Checkout refuses overlapping purchases when Premium is active, pending, or manually granted.",
+      detail: "Checkout refuses overlapping purchases when Premium is active, pending, manually granted, or a payment dispute is unresolved.",
       free: "N/A",
       premium: "Enforced server-side",
    },
@@ -186,7 +198,9 @@ export const COMMERCIAL_POLICY_FAQ: readonly PolicyFaqItem[] = [
    {
       id: "upgrades-cancellation",
       question: "How do upgrades and cancellation work?",
-      answer: "Upgrades (Annual to 3-year or Lifetime, or 3-year to Lifetime) and 3-year renewals are separate full-price payments initiated from Account Billing — no proration, credit, or automatic plan switch is applied. Canceling an Annual plan stops the next renewal while keeping Premium active until the current paid period ends, and you can resume renewal before that date.",
+      answer: lifetimeOpen
+         ? "Upgrades (Annual to 3-year or Lifetime, or 3-year to Lifetime) and 3-year renewals are separate full-price payments initiated from Account Billing — no proration, credit, or automatic plan switch is applied. Canceling an Annual plan stops the next renewal while keeping Premium active until the current paid period ends, and you can resume renewal before that date."
+         : "Upgrades (Annual to 3-year) and 3-year renewals are separate full-price payments initiated from Account Billing — no proration, credit, or automatic plan switch is applied. Canceling an Annual plan stops the next renewal while keeping Premium active until the current paid period ends, and you can resume renewal before that date.",
    },
    {
       id: "refunds-support",
@@ -196,7 +210,7 @@ export const COMMERCIAL_POLICY_FAQ: readonly PolicyFaqItem[] = [
    {
       id: "duplicate-blocked",
       question: "Why is a duplicate purchase blocked?",
-      answer: "To prevent accidental double billing, Pricing checkout refuses new purchase requests when your account already has active Premium, an active Annual subscription, a manual Premium grant, or a payment still being confirmed. Existing Premium holders should use Account Billing for eligible upgrades, renewals, or portal management.",
+      answer: "To prevent accidental double billing, Pricing checkout refuses new purchase requests when your account already has active Premium, an active Annual subscription, a manual Premium grant, a payment still being confirmed, or an unresolved payment dispute. Existing Premium holders should use Account Billing for eligible upgrades, renewals, or portal management.",
    },
 ] as const;
 
@@ -212,11 +226,21 @@ export interface PlanRecommendation {
 
 export function recommendPlan(timeline: LearnerTimeline, focus: LearnerFocus): PlanRecommendation {
    if (timeline === "career_long" || focus === "reference") {
+      if (lifetimeOpen) {
+         return {
+            plan: "lifetime",
+            headline: "Lifetime ($150 USD, one payment)",
+            rationale: "Fits long-term technical and interview reference across multiple career stages without tracking renewal dates.",
+            durationNote: "One-time payment. Permanent access. Does not renew.",
+         };
+      }
+      // While the Lifetime purchase path is closed the longest available duration takes its place —
+      // never an unavailable plan, and never a fall-through to Annual for a career-long fit.
       return {
-         plan: "lifetime",
-         headline: "Lifetime ($150 USD, one payment)",
-         rationale: "Fits long-term technical and interview reference across multiple career stages without tracking renewal dates.",
-         durationNote: "One-time payment. Permanent access. Does not renew.",
+         plan: "three_year",
+         headline: "3-year ($100 USD, one payment)",
+         rationale: "The longest available duration for long-term technical and interview reference, extendable by 36 months in Account Billing.",
+         durationNote: "One-time payment for 36 months. Can be extended by 36 months in Account Billing.",
       };
    }
    if (timeline === "multi_season") {
@@ -224,7 +248,9 @@ export function recommendPlan(timeline: LearnerTimeline, focus: LearnerFocus): P
          plan: "three_year",
          headline: "3-year ($100 USD, one payment)",
          rationale: "Covers multi-year preparation or more than one recruiting cycle with a single fixed payment and no automatic renewal.",
-         durationNote: "One-time payment for 36 months. Can be extended by 36 months or upgraded to Lifetime later in Account Billing.",
+         durationNote: lifetimeOpen
+            ? "One-time payment for 36 months. Can be extended by 36 months or upgraded to Lifetime later in Account Billing."
+            : "One-time payment for 36 months. Can be extended by 36 months in Account Billing.",
       };
    }
    return {
@@ -233,6 +259,13 @@ export function recommendPlan(timeline: LearnerTimeline, focus: LearnerFocus): P
       rationale: "Fits an active interview cycle over the next few months to one year, with the lowest upfront payment and portal cancellation anytime.",
       durationNote: "Renews automatically each year unless canceled; access lasts through the end of the paid period.",
    };
+}
+
+function formatBillingDate(value: string | null): string | null {
+   if (!value) return null;
+   const date = new Date(value);
+   if (Number.isNaN(date.getTime())) return null;
+   return new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: "UTC" }).format(date);
 }
 
 export function duplicatePurchaseExplanation(status: BillingStatus): string {
@@ -246,10 +279,14 @@ export function duplicatePurchaseExplanation(status: BillingStatus): string {
       return "Your account already has permanent Lifetime Premium, so no further purchase is needed and duplicate checkout is blocked.";
    }
    if (status.plan === "annual" && status.premium) {
-      return "You already have an active Annual subscription. Pricing blocks duplicate purchases; use Account Billing if you want an explicit full-price upgrade to 3-year or Lifetime.";
+      if (!status.renews && status.state === "active") {
+         const end = formatBillingDate(status.active_until);
+         return `Your paid Annual access${end ? ` runs until ${end}` : " is running"}, and no active subscription renews it. Pricing blocks duplicate purchases; use Account Billing if you want an explicit full-price upgrade to 3-year${lifetimeOpen ? " or Lifetime" : ""}.`;
+      }
+      return `You already have an active Annual subscription. Pricing blocks duplicate purchases; use Account Billing if you want an explicit full-price upgrade to 3-year${lifetimeOpen ? " or Lifetime" : ""}.`;
    }
    if (status.plan === "three_year" && status.premium) {
-      return "You already have active 3-year Premium access. Pricing blocks duplicate purchases; use Account Billing to add a 3-year renewal (+36 months) or upgrade to Lifetime.";
+      return `You already have active 3-year Premium access. Pricing blocks duplicate purchases; use Account Billing to add a 3-year renewal (+36 months)${lifetimeOpen ? " or upgrade to Lifetime" : ""}.`;
    }
    return "Duplicate purchases are blocked whenever an account already has active or pending Premium access.";
 }

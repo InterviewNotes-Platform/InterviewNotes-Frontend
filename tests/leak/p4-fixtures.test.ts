@@ -11,6 +11,10 @@ const POSITION_KIND: Record<string, "interview_stage" | "review_surface"> = {
    evaluate_and_scale: "interview_stage",
    depth_and_trade_offs: "interview_stage",
    follow_ups: "interview_stage",
+   object_model: "interview_stage",
+   interfaces_and_contracts: "interview_stage",
+   behavior_and_state: "interview_stage",
+   verification: "interview_stage",
    reference_solution: "review_surface",
    self_review: "review_surface",
 };
@@ -18,6 +22,7 @@ const POSITION_KIND: Record<string, "interview_stage" | "review_surface"> = {
 const SPINES: Record<string, string[]> = {
    system_design: ["frame", "requirements", "design", "evaluate_and_scale", "depth_and_trade_offs", "follow_ups", "reference_solution", "self_review"],
    ml_system_design: ["frame", "requirements", "design", "ml_reasoning", "evaluate_and_scale", "depth_and_trade_offs", "follow_ups", "reference_solution", "self_review"],
+   low_level_design: ["frame", "requirements", "object_model", "interfaces_and_contracts", "behavior_and_state", "verification", "depth_and_trade_offs", "follow_ups", "reference_solution", "self_review"],
 };
 
 const ML_ONLY = ["ml_objective", "data", "features", "labels", "model", "training", "inference"];
@@ -48,9 +53,24 @@ const TYPE_POSITION: Record<string, string> = {
    follow_ups: "follow_ups",
    reference_design: "reference_solution",
    alternative: "reference_solution",
+   summary: "reference_solution",
    level_expectations: "self_review",
    rubric_dimension: "self_review",
    common_mistakes: "self_review",
+   object_model: "object_model",
+   interface_contracts: "interfaces_and_contracts",
+   behavior_and_state: "behavior_and_state",
+   verification: "verification",
+};
+
+/* The reading-depth amendment's reference types (X-3/R-03, owner decision 25 Dec) are category-independent. Positions
+   follow the D2/D4 alignment transcribed in design-first/diagram-quiz-source-contracts.md §4: the walkthrough and the
+   evidence references sit in depth_and_trade_offs, the design quiz in self_review. They join the vocabulary the
+   fixture may use without entering the core per-category completeness table. */
+const REFERENCE_TYPE_POSITION: Record<string, string> = {
+   interaction_walkthrough: "depth_and_trade_offs",
+   evidence_references: "depth_and_trade_offs",
+   design_quiz: "self_review",
 };
 const DIMENSIONS = [
    "problem_framing",
@@ -110,7 +130,8 @@ interface Item {
 }
 const items: Item[] = fixture.items as unknown as Item[];
 const p4 = items.filter((item) => item.id.startsWith("problem.p4-"));
-const allowedIn = (category: string) => Object.keys(TYPE_POSITION).filter((type) => category === "ml_system_design" || !ML_ONLY.includes(type));
+const allowedIn = (category: string) =>
+   Object.keys(TYPE_POSITION).filter((type) => (SPINES[category] ?? []).includes(TYPE_POSITION[type]) && (category === "ml_system_design" || !ML_ONLY.includes(type)));
 
 describe("P4 fixtures are present and complete", () => {
    it("carry a spine and use the p4- prefix, and no other Problem carries a P4 field", () => {
@@ -131,8 +152,16 @@ describe("P4 fixtures are present and complete", () => {
    ])("%s carries every unit its category allows, and a hint", (id, category) => {
       const item = items.find((candidate) => candidate.id === id);
       expect(item?.category).toBe(category);
-      const types = new Set(item?.sections?.map((section) => section.type));
+      // Reference types sit outside the core per-category table by design; their coverage is pinned separately below.
+      const types = new Set(item?.sections?.map((section) => section.type).filter((type) => !(type in REFERENCE_TYPE_POSITION)));
       expect([...types].sort()).toEqual([...allowedIn(category), "hint"].sort());
+   });
+
+   it("the complete fixture carries the amendment's reference types in their aligned positions", () => {
+      const types = new Map((items.find((candidate) => candidate.id === "problem.p4-sd-complete")?.sections ?? []).map((section) => [section.id, [section.type, section.spine_position]]));
+      expect(types.get("walkthrough")).toEqual(["interaction_walkthrough", "depth_and_trade_offs"]);
+      expect(types.get("sources")).toEqual(["evidence_references", "depth_and_trade_offs"]);
+      expect(types.get("quiz")).toEqual(["design_quiz", "self_review"]);
    });
 
    it("holds the shapes the cases need: structured and legacy expectations, a branch, a withheld parent, authored disorder, unknowns", () => {
@@ -162,7 +191,7 @@ describe.each(p4.map((item) => [item.id, item] as const))("%s fixture values mat
    const expectedPosition = (section: Section): string | null => {
       if (Object.hasOwn(unknown, section.id)) return unknown[section.id];
       if (section.type === "hint") return expectedPosition(byId.get(section.link as string) as Section);
-      return TYPE_POSITION[section.type];
+      return TYPE_POSITION[section.type] ?? REFERENCE_TYPE_POSITION[section.type];
    };
 
    it("positions every section by its type, and a hint by its target", () => {
@@ -180,7 +209,7 @@ describe.each(p4.map((item) => [item.id, item] as const))("%s fixture values mat
    it("uses only types the category allows, except the deliberate unknowns", () => {
       for (const section of sections) {
          if (Object.hasOwn(unknown, section.id) && !(section.type in TYPE_POSITION) && section.type !== "hint") continue;
-         expect(section.type === "hint" || allowedIn(category).includes(section.type), `${section.id} (${section.type})`).toBe(true);
+         expect(section.type === "hint" || allowedIn(category).includes(section.type) || section.type in REFERENCE_TYPE_POSITION, `${section.id} (${section.type})`).toBe(true);
       }
    });
 

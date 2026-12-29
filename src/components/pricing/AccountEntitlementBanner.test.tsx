@@ -29,7 +29,10 @@ function ok(overrides: Partial<BillingStatus>): StatusResult {
          active_until: null,
          grace_until: null,
          renews: false,
+         dispute: null,
+         cancellation_pending: false,
          purchase_enabled: true,
+      lifetime_purchase_enabled: false,
          ...overrides,
       },
    };
@@ -94,6 +97,26 @@ describe("AccountEntitlementBanner", () => {
       }
    });
 
+   it("explains an open dispute without inviting another purchase", async () => {
+      render(<AccountEntitlementBanner apiUrl="http://api.test" client={makeClient(ok({ source: "stripe", plan: "annual", state: "expired", dispute: "open" }))} />);
+      await waitFor(() => expect(screen.getByText("Payment under review")).toBeInTheDocument());
+      expect(screen.getByText(/checkout is unavailable while the review is unresolved/)).toBeInTheDocument();
+      expect(document.body.textContent).not.toMatch(/Choose any plan below/);
+      expect(screen.getByRole("link", { name: "Account Billing" })).toHaveAttribute("href", "/account/billing");
+   });
+
+   it("shows unconfirmed renewal-stop recovery without claiming billing stopped", async () => {
+      render(
+         <AccountEntitlementBanner
+            apiUrl="http://api.test"
+            client={makeClient(ok({ premium: true, source: "stripe", plan: "annual", state: "active", active_until: "2027-11-10T00:00:00Z", renews: true, cancellation_pending: true }))}
+         />,
+      );
+      await waitFor(() => expect(screen.getByText("Renewal stop pending")).toBeInTheDocument());
+      expect(screen.getByText(/may still renew until confirmation/)).toBeInTheDocument();
+      expect(document.body.textContent).not.toMatch(/billing has stopped|does not renew/i);
+   });
+
    it("shows the grace-period end date as the access cutoff for past_due accounts", async () => {
       render(
          <AccountEntitlementBanner
@@ -138,5 +161,13 @@ describe("AccountEntitlementBanner", () => {
       expect(screen.getByText(/Update your payment method in Account Billing/)).toBeInTheDocument();
       expect(screen.queryByText(/Current period ends/i)).toBeNull();
       expect(screen.queryByText(/January 5, 2027/)).toBeNull();
+   });
+
+   it("describes paid Annual access without a live subscription as running access, not an active subscription", async () => {
+      render(<AccountEntitlementBanner apiUrl="http://api.test" client={makeClient(ok({ premium: true, source: "stripe", plan: "annual", state: "active", active_until: "2027-11-10T00:00:00Z", renews: false }))} />);
+      await waitFor(() => expect(screen.getByText(/paid Annual access/)).toBeInTheDocument());
+      expect(screen.getByText(/paid Annual access/).textContent).toContain("November 10, 2027");
+      expect(screen.getByText(/paid Annual access/).textContent).toContain("no active subscription renews it");
+      expect(screen.getByText(/paid Annual access/).textContent).not.toContain("active Annual subscription");
    });
 });

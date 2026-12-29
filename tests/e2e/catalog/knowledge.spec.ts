@@ -218,7 +218,14 @@ test.describe("the explorer in a preview deployment", () => {
       await page.goto("/knowledge");
       await expect(marker(page)).toBeVisible();
       await expect(robots(page)).toHaveAttribute("content", "noindex, nofollow");
-      for (const href of await main(page).locator("a[href]").evaluateAll((links) => links.map((link) => link.getAttribute("href")))) {
+      // Every explorer link stays in /knowledge on this deployment; the one exception is the design check's
+      // Tracks | Knowledge switch (2026-12-27), whose own two links top the page by decision and stay on it too.
+      const scan = await main(page)
+         .locator("a[href]")
+         .evaluateAll((links) => links.map((link) => ({ href: link.getAttribute("href"), inSwitch: link.closest('nav[aria-label="Learn"]') !== null })));
+      expect(scan.filter(({ inSwitch }) => inSwitch).map(({ href }) => href)).toEqual(["/tracks", "/knowledge"]);
+      for (const { href, inSwitch } of scan) {
+         if (inSwitch) continue;
          expect(href, "a link left this deployment").toMatch(/^\/(knowledge|login)/);
       }
    });
@@ -409,6 +416,22 @@ test.describe("a Knowledge topic", () => {
          // The code line is wider than a phone, so its box (not the page) is what scrolls.
          await expect(main(page).locator('[data-slot="technical-scroll"][data-scrolls="true"]')).not.toHaveCount(0);
       });
+
+      // R-05: the architecture figure of the Attention topic is wide in natural units. At 375 px a fitted render would
+      // shrink its labels far below the 11 px floor, so it holds the floor and pans inside its own scroll container —
+      // the page itself never gains sideways scroll.
+      test("at 375 px a wide diagram renders at its 11 px label floor and pans inside its own scroll container", async ({ page }) => {
+         await page.setViewportSize({ width: 375, height: 812 });
+         await page.goto(route);
+         const figure = main(page).locator("figure").first();
+         await figure.scrollIntoViewIfNeeded(); // figures draw lazily as they approach the viewport
+         await expect(figure.locator("svg")).toBeVisible();
+         await expect(figure.getByRole("group", { name: "Zoom" })).toBeVisible();
+         const scale = await figure.locator("svg").evaluate((svg) => svg.getBoundingClientRect().width / Number(svg.getAttribute("viewBox")!.split(/\s+/)[2]));
+         expect(scale, "labels never shrink below the 11 px floor").toBeGreaterThanOrEqual(11 / 16 - 0.01);
+         await expect(figure.getByRole("button", { name: "Zoom in" })).toBeVisible();
+         expect(await overflows(page)).toBe(false);
+      });
    });
 
    test("a quick reference is its quick facts alone: no empty band, heading or contents", async ({ page }) => {
@@ -455,13 +478,21 @@ test.describe("premium Knowledge, access decided by the API alone", () => {
       test.describe(identity, () => {
          test.use({ identity });
 
-         test("a free topic with premium sections shows the free ones, one generic note, and never the premium text", async ({ page, traffic }) => {
+         test("a free topic with premium sections shows the free ones, the locked-part disclosure at the null position, and never the premium text", async ({ page, traffic }) => {
             await page.goto(withheld);
             await page.waitForLoadState("networkidle");
             await expectNoCanary(page, traffic, withheld, identity);
             expect(await main(page).locator("section h3").allTextContents()).toEqual(free.map((section) => section.title));
             for (const section of gated) await expect(page.getByRole("heading", { name: section.title! })).toHaveCount(0);
-            await expect(main(page).getByRole("note")).toHaveText("Some sections of this content are premium and are not included in your access.");
+            // X-3 (R-04): Knowledge has no spine, so its one locked-parts entry sits at the null position and
+            // discloses in place of the generic note — the count and approximate size, the authored titles as an
+            // ordered list, and the one link to the plans, never any text (integrator, 8087467208).
+            const disclosure = main(page).locator("[data-locked-parts]");
+            await expect(disclosure).toHaveCount(1);
+            await expect(disclosure).toHaveText(/2 parts · about \d+ words/);
+            await expect(disclosure.getByRole("listitem")).toHaveText(gated.map((section) => section.title!));
+            await expect(disclosure.getByRole("link", { name: "See Premium plans" })).toHaveAttribute("href", "/pricing");
+            await expect(main(page).getByText("Some sections of this content are premium and are not included in your access.")).toHaveCount(0);
             await expect(bands(page)).toHaveText(["Fast understanding", "Explanation"]);
          });
 

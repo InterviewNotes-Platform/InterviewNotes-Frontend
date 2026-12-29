@@ -1,6 +1,7 @@
 import type {
    Answer,
    ConsentRecord,
+   ConsentStatus,
    DeleteAllSummary,
    FieldIssue,
    ItemState,
@@ -142,6 +143,23 @@ export function isExport(value: unknown): value is PrepExport {
       every(value.answers, isAnswer) &&
       every(value.links, isLink) &&
       every(value.ai_consent, isConsent)
+   );
+}
+
+/** The consent answer carries exactly the server's fields; a missing or mistyped one fails the read. */
+export function isConsentStatus(value: unknown): value is ConsentStatus {
+   return (
+      isRecord(value) &&
+      typeof value.document_id === "string" &&
+      (value.required_version === null || typeof value.required_version === "string") &&
+      typeof value.accepted === "boolean" &&
+      (value.accepted_at === null || typeof value.accepted_at === "string") &&
+      (value.withdrawn_at === null || typeof value.withdrawn_at === "string") &&
+      // `ai_available` is required, as in the prepare client for the same endpoint; the refine hint
+      // and engine choices are optional display hints the server may omit, and absence means hidden.
+      typeof value.ai_available === "boolean" &&
+      (value.refine_available === undefined || typeof value.refine_available === "boolean") &&
+      (value.engine_choices === undefined || Array.isArray(value.engine_choices))
    );
 }
 

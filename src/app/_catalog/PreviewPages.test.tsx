@@ -7,11 +7,13 @@ const { getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack }
    getCatalogRelated: vi.fn(),
    getCatalogTrack: vi.fn(),
 }));
-vi.mock("@/lib/catalog/client", () => ({ getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock("@/lib/catalog/client", () => ({ getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack, listCatalogTracks: () => Promise.resolve({ status: "ok", data: { tracks: [] } }) }));
 vi.mock("next/navigation", () => ({
    notFound: () => {
       throw new Error("NEXT_NOT_FOUND");
    },
+   usePathname: () => "/tracks",
 }));
 vi.mock("@/components/mdx/Mermaid", () => ({ Mermaid: () => null }));
 
@@ -19,6 +21,7 @@ import KnowledgePage, * as knowledgeModule from "../knowledge/[slug]/page";
 import LessonPage, * as lessonModule from "../lessons/[slug]/page";
 import ProblemPage, * as problemModule from "../problems/[slug]/page";
 import TrackPage, * as trackModule from "../tracks/[slug]/page";
+import { itemImage } from "@/lib/seo";
 
 const TOKEN = "unit-synthetic-preview-token-0123456789abcdef";
 const NOINDEX = { index: false, follow: false };
@@ -75,7 +78,7 @@ describe("a preview deployment", () => {
       expect(marker()).toHaveTextContent("Preview");
       expect(screen.getByText("Synthetic body.")).toBeInTheDocument();
       expect(await module.generateMetadata(params("foo"))).toEqual({
-         title: "Synthetic Title",
+         title: "Synthetic Title | InterviewNotes",
          description: "Synthetic summary",
          robots: NOINDEX,
       });
@@ -86,7 +89,7 @@ describe("a preview deployment", () => {
       expect(marker()).toHaveTextContent("Preview");
       expect(screen.getByRole("heading", { level: 1, name: "Synthetic Track" })).toBeInTheDocument();
       expect(await trackModule.generateMetadata(params("foo"))).toEqual({
-         title: "Synthetic Track",
+         title: "Synthetic Track | InterviewNotes",
          description: "Track summary",
          robots: NOINDEX,
       });
@@ -158,10 +161,14 @@ describe("a production deployment", () => {
    it.each(pages)("%s has no Preview marker and its metadata is untouched", async (_route, Page, module) => {
       await renderItem(Page);
       expect(marker()).not.toBeInTheDocument();
-      expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+      // The practice card's aside is the Problem page's own chrome since N4, never preview markup; the preview
+      // invariant itself is the marker above.
       expect(await module.generateMetadata(params("foo"))).toEqual({
-         title: "Synthetic Title",
+         title: "Synthetic Title | InterviewNotes",
          description: "Synthetic summary",
+         alternates: { canonical: `https://interviewnotes.io${_route.replace("{slug}", "foo")}` },
+         openGraph: { title: "Synthetic Title | InterviewNotes", description: "Synthetic summary", url: `https://interviewnotes.io${_route.replace("{slug}", "foo")}`, siteName: "InterviewNotes", type: "website", images: [itemImage(_route.split("/")[1].replace(/s$/, "") as "lesson", "foo", "Synthetic Title")] },
+         twitter: { card: "summary_large_image", title: "Synthetic Title | InterviewNotes", description: "Synthetic summary", images: [itemImage(_route.split("/")[1].replace(/s$/, "") as "lesson", "foo", "Synthetic Title").url] },
       });
    });
 
@@ -169,8 +176,11 @@ describe("a production deployment", () => {
       render(await TrackPage(params("foo")));
       expect(marker()).not.toBeInTheDocument();
       expect(await trackModule.generateMetadata(params("foo"))).toEqual({
-         title: "Synthetic Track",
+         title: "Synthetic Track | InterviewNotes",
          description: "Track summary",
+         alternates: { canonical: `https://interviewnotes.io/tracks/foo` },
+         openGraph: { title: "Synthetic Track | InterviewNotes", description: "Track summary", url: `https://interviewnotes.io/tracks/foo`, siteName: "InterviewNotes", type: "website", images: [itemImage("track", "foo", "Synthetic Track")] },
+         twitter: { card: "summary_large_image", title: "Synthetic Track | InterviewNotes", description: "Track summary", images: [itemImage("track", "foo", "Synthetic Track").url] },
       });
    });
 

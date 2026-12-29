@@ -13,6 +13,7 @@ import {
    track,
    tracksOf,
    type Identity,
+   type Traffic,
 } from "./harness";
 
 const FREE_LESSON = item("lesson.catalog-e2e-free");
@@ -44,13 +45,12 @@ const premiumMark = { name: "Premium", exact: true } as const;
 test.describe("type-based routes", () => {
    const routes = [
       { route: canonical(FREE_LESSON.id), heading: FREE_LESSON.title, marker: "Free lesson body marker." },
-      // A Problem with no spine (P4 S-SPN-13) reads behind one closed reveal.
-      { route: canonical(PROBLEM.id), heading: PROBLEM.title, marker: "Problem prompt marker.", reveal: "Show more material" },
+      { route: canonical(PROBLEM.id), heading: PROBLEM.title, marker: "Problem prompt marker." },
       { route: canonical(SECTIONED.id), heading: SECTIONED.title, marker: "Public section marker." },
       { route: canonical(HOME.id), heading: HOME.title, marker: HOME.summary },
    ];
 
-   for (const { route, heading, marker, reveal } of routes) {
+   for (const { route, heading, marker } of routes) {
       test(`${route} is server-rendered at its canonical URL`, async ({ page }) => {
          const response = await page.goto(route);
          expect(response?.status(), route).toBe(200);
@@ -58,7 +58,6 @@ test.describe("type-based routes", () => {
          expect(html, `${route}: title missing from the server HTML`).toContain(heading);
          expect(html, `${route}: content missing from the server HTML`).toContain(marker);
          await expect(title(page)).toHaveText(heading);
-         if (reveal) await main(page).locator("summary", { hasText: reveal }).click();
          await expect(main(page).getByText(marker)).toBeVisible();
       });
    }
@@ -94,9 +93,12 @@ test.describe("premium lesson", () => {
             } else {
                await expect(signIn).toHaveCount(0);
             }
-            // Track and related context are loaded only for a body the API released.
+            // S-LSN-18 (revised 2026-12-25): the locked Lesson carries the public-track orientation — the
+            // breadcrumb naming the Track, the titled Previous and the end-of-Track way back — all of it built
+            // from the public outline reads. Related context is still loaded only for a body the API released.
+            await expect(breadcrumb(page)).toContainText(HOME.title);
+            await expect(main(page).getByRole("link", { name: /Previous lesson:/ })).toBeVisible();
             await expect(trackContext(page)).toHaveCount(0);
-            await expect(breadcrumb(page)).toHaveCount(0);
             await expect(related(page)).toHaveCount(0);
             await expect(main(page).getByRole("region", { name: LESSON_RELATED })).toHaveCount(0);
          });
@@ -162,9 +164,14 @@ test.describe("section-level access", () => {
 
             await expect(sectionTitled(page, publicSection.title!)).toContainText(publicSection.text);
             await expect(page.getByRole("heading", { name: premiumSection.title! })).toHaveCount(0);
-            await expect(main(page).getByRole("note")).toHaveText(
-               "Some sections of this content are premium and are not included in your access."
-            );
+            // X-3: the locked-parts disclosure carries the page — it names the withheld part itself, so the
+            // plain note it replaced stays away (integrator 8088657852). Exactly one note renders, the
+            // disclosure, and its one action is the plans link; the withheld signal the pin protects is
+            // stronger now, never weaker.
+            const notes = main(page).getByRole("note");
+            await expect(notes).toHaveCount(1);
+            await expect(notes.first()).toContainText(premiumSection.title!);
+            await expect(notes.first().getByRole("link", { name: "See Premium plans" })).toHaveAttribute("href", "/pricing");
          });
       });
    }
@@ -218,8 +225,9 @@ test.describe("related content", () => {
          const paths = () => traffic.requests.map((url) => new URL(url).pathname);
 
          await page.goto(canonical(PROBLEM.id));
-         // P8-T26: the reader shell's Track sidebar starts collapsed below 1440 px; expand it so its links are in view too.
-         await page.getByRole("button", { name: "Expand Track sidebar" }).click();
+         // N2: one fold state across page types — at 1280 px in the default study mode the shell auto-expands the
+         // Track sidebar on a Problem exactly as on a Lesson, so its links are already in view.
+         await expect(page.getByRole("navigation", { name: "Track contents" })).toBeVisible();
          // P8-T26: the sidebar now sits in the shell's "Track navigation" aside beside <main>, so both are page content here.
          const content = main(page).or(page.getByRole("complementary", { name: "Track navigation" }));
          const inView = content.locator('a[href^="/"]').filter({ visible: true }); // page content; header links are not under test
@@ -247,16 +255,44 @@ test.describe("Track navigation", () => {
       return undefined;
    };
 
+   test("track contents rows and entry links meet the 44 px target at desktop and phone widths", async ({ page }) => {
+      // The Track-contents sidebar rows and the shared entry rows are the FE-3 target-size surfaces.
+      const first = item(HOME.modules[0].items[0]);
+      for (const width of [1440, 390]) {
+         await page.setViewportSize({ width, height: 900 });
+         await page.goto(canonical(first.id));
+         // Below lg the same rows live in the Track-contents drawer; open it first.
+         const trigger = page.getByRole("button", { name: "Track contents" });
+         if (await trigger.isVisible()) await trigger.click();
+         const sidebar = page.getByRole("navigation", { name: "Track contents" }).first();
+         await expect(sidebar).toBeVisible();
+         // Module rows are disclosures: open them so their step links render before measuring.
+         for (const summary of await sidebar.locator("summary").all()) await summary.click();
+         // Rows only: the track title is inline heading text, exempt like breadcrumb links.
+         const sidebarLinks = sidebar.getByRole("listitem").getByRole("link");
+         const sidebarCount = await sidebarLinks.count();
+         expect(sidebarCount).toBeGreaterThan(0);
+         for (let index = 0; index < sidebarCount; index += 1) {
+            const box = await sidebarLinks.nth(index).boundingBox();
+            expect(box, `sidebar link ${index} at ${width}px`).toBeTruthy();
+            expect(box!.height, `sidebar link ${index} at ${width}px`).toBeGreaterThanOrEqual(44);
+         }
+         for (const summary of await sidebar.locator("summary").all()) {
+            const box = await summary.boundingBox();
+            expect(box, `module row at ${width}px`).toBeTruthy();
+            expect(box!.height, `module row at ${width}px`).toBeGreaterThanOrEqual(44);
+         }
+      }
+   });
+
    test("the Track page renders the API outline in its order", async ({ page }) => {
       await page.goto(canonical(HOME.id));
       const outline = page.getByRole("navigation", { name: `${HOME.title} outline` });
       await expect(outline.getByRole("heading", { level: 2 })).toContainText(HOME.modules.map((m) => m.title));
 
-      // Every module is a collapsible section; open each one so that its rows can be read.
-      for (const [index, group] of HOME.modules.entries()) {
-         const control = outline.getByRole("button", { name: new RegExp(`^Module ${index + 1} ${group.title}`) });
-         if ((await control.getAttribute("aria-expanded")) === "false") await control.click();
-         const rows = page.locator(`[id="${await control.getAttribute("aria-controls")}"]`).getByRole("listitem");
+      // Every Module is a column whose rows are all on the page (FE-3 §6.2).
+      for (const group of HOME.modules) {
+         const rows = outline.getByRole("group", { name: group.title }).getByRole("listitem");
          await expect(rows.getByRole("link")).toContainText(group.items.map((id) => item(id).title));
          for (const [position, id] of group.items.entries()) {
             await expect(rows.nth(position).getByRole("link")).toHaveAttribute("href", canonical(id));
@@ -283,7 +319,7 @@ test.describe("Track navigation", () => {
          await expect(page.getByRole("navigation", { name: `Module: ${module.title}` })).toHaveCount(0);
          await expect(page.getByRole("navigation", { name: "Curriculum" }).getByRole("link", { name: `Back to module: ${module.title}` })).toHaveAttribute(
             "href",
-            `${canonical(HOME.id)}#${module.key}`
+            `${canonical(HOME.id)}/modules/${module.key}`
          );
       } else {
          await expect(page.getByRole("navigation", { name: `Module: ${module.title}` }).locator('[aria-current="page"]')).toHaveText(entry.title);
@@ -307,18 +343,36 @@ test.describe("Track navigation", () => {
    }
 
    test("previous and next lessons follow the API order across module boundaries, skipping Problems", async ({ page }) => {
-      expect(sequence[1].module, "the walk must cross a module boundary").not.toBe(sequence[3].module);
-      expect(sequence[2].entry.type, "a Problem must sit between the two Lessons").toBe("problem");
+      // Never assume positions: the fixture track grows as lanes link their items into it. Find the
+      // structure the pin needs in the served sequence — a lesson whose next lesson (skipping Problems)
+      // sits in a different module, with a Problem between them — and walk exactly that pair. The pin's
+      // strength is unchanged: the same placements, the same links, the same boundary crossing.
+      let first = -1;
+      let second = -1;
+      let between = -1;
+      for (let index = 0; index < sequence.length; index += 1) {
+         if (sequence[index].entry.type !== "lesson") continue;
+         const nextIndex = sequence.findIndex((candidate, at) => at > index && candidate.entry.type === "lesson");
+         if (nextIndex === -1) break;
+         const problemBetween = sequence.findIndex((candidate, at) => at > index && at < nextIndex && candidate.entry.type === "problem");
+         if (sequence[index].module !== sequence[nextIndex].module && problemBetween !== -1) {
+            first = index;
+            second = nextIndex;
+            between = problemBetween;
+            break;
+         }
+      }
+      expect(first, "the walk needs a lesson whose next lesson crosses a module boundary").not.toBe(-1);
 
-      await page.goto(canonical(sequence[0].entry.id));
-      await expectPlacement(page, 0);
+      await page.goto(canonical(sequence[first].entry.id));
+      await expectPlacement(page, first);
       await neighbours(page, "lesson", "Next lesson").getByRole("link", { name: /^Next lesson/ }).click();
-      await expectPlacement(page, 1);
+      await expectPlacement(page, second);
 
-      await page.goto(canonical(sequence[2].entry.id));
-      await expectPlacement(page, 2);
+      await page.goto(canonical(sequence[between].entry.id));
+      await expectPlacement(page, between);
       await steps(page).getByRole("link", { name: /^Previous lesson/ }).click();
-      await expectPlacement(page, 1);
+      await expectPlacement(page, first);
    });
 
    test("alternate Track placements link to canonical Track routes", async ({ page }) => {
@@ -339,7 +393,7 @@ test.describe("Track navigation", () => {
       await expect(page).toHaveURL(canonical(first.id));
       await expect(title(page)).toHaveText(first.title);
       const outline = page.getByRole("navigation", { name: `${first.title} outline` });
-      await expect(outline.getByRole("link")).toContainText(first.modules.flatMap((m) => m.items.map((id) => item(id).title)));
+      await expect(outline.getByRole("listitem").getByRole("link")).toContainText(first.modules.flatMap((m) => m.items.map((id) => item(id).title)));
    });
 });
 
@@ -355,6 +409,12 @@ test.describe("failing reads", () => {
    const UNAVAILABLE = "This content is temporarily unavailable. Please try again later.";
 
    test("a failed read keeps the state notice, not the error boundary, and recovers on reload", async ({ page, request }) => {
+      // The premise is the cold instance: this server holds no snapshot of the read. The pending-line tests
+      // read this item's page successfully through this server, so a copy is held — and serving it on a failure
+      // is the feature working, not the failure state. An authoritative 404 deletes the copy by contract, so
+      // one faulted read first puts this server back in the cold state the test is about.
+      await inject(request, "/catalog/items/knowledge/catalog-e2e-sections/page", { status: 404 });
+      await page.goto(canonical(SECTIONED.id));
       await inject(request, "/catalog/items/knowledge/catalog-e2e-sections/page", { status: 500 });
       await page.goto(canonical(SECTIONED.id));
       await expect(page.getByRole("status")).toHaveText(UNAVAILABLE);
@@ -369,6 +429,10 @@ test.describe("failing reads", () => {
    test("a failed Track read removes only the sidebar, never the Lesson, when the backend does not embed Track outlines", async ({ page, request }) => {
       const lesson = item("lesson.p3-seq-one");
       const sidebar = page.getByRole("navigation", { name: "Track contents" });
+      // The cold-instance premise, exactly as above: any earlier successful read of this outline through
+      // this server leaves a copy the injected failure would honestly serve. One authoritative 404 first.
+      await inject(request, "/catalog/tracks/p3-sequence", { status: 404 });
+      await page.goto(canonical(lesson.id));
       await inject(request, "/catalog/tracks/p3-sequence", { status: 500 });
       await page.goto(canonical(lesson.id));
       await expect(title(page)).toHaveText(lesson.title);
@@ -381,8 +445,7 @@ test.describe("failing reads", () => {
       await request.delete(`${FAULT_API_ORIGIN}/__fault`);
       await page.reload();
       await expect(title(page)).toHaveText(lesson.title);
-      // P8-T26: the sidebar is back as a collapsed rail below 1440 px; one click shows it.
-      await page.getByRole("button", { name: "Expand Track sidebar" }).click();
+      // FE-3 §7.1: the sidebar is back, open at 1280 px.
       await expect(sidebar.first()).toBeVisible();
    });
 });
@@ -400,6 +463,15 @@ test.describe("a slow Track list on the homepage", () => {
    const tracksRegion = (page: Page) => page.getByRole("region", { name: "Choose Your Track" });
    const trackLinks = (page: Page) => tracksRegion(page).getByRole("list").last().getByRole("link");
    const hero = (page: Page) => page.getByRole("region", { name: /Crack Your Next/ });
+
+   const acknowledgeSlowPageData = (traffic: Traffic) =>
+      traffic.acknowledgeIncomplete({
+         reason: "the slow-fault test intentionally finishes while the 12-second catalog fault leaves these page-data responses pending",
+         matches: ({ url }) => {
+            const parsed = new URL(url);
+            return parsed.origin === FAULT_ORIGIN && (parsed.pathname === "/" || parsed.pathname === "/tracks") && parsed.searchParams.has("_rsc");
+         },
+      });
 
    test("shows the hero and the primary action at once, says the Tracks are loading with no card, then shows them without a reload", async ({ page, request }) => {
       await slow(request);
@@ -427,7 +499,7 @@ test.describe("a slow Track list on the homepage", () => {
       await expect(tracksRegion(page).getByRole("status")).toHaveCount(0);
    });
 
-   test("explains a long wait in text, keeps the whole page usable meanwhile, and acknowledges a click on a link whose destination is also slow", async ({ page, request }) => {
+   test("explains a long wait in text, keeps the whole page usable meanwhile, and acknowledges a click on a link whose destination is also slow", async ({ page, request, traffic }) => {
       await slow(request);
       await page.goto("/");
       await expect(tracksRegion(page).getByRole("status")).toContainText("The server may be starting", { timeout: 10_000 });
@@ -435,6 +507,7 @@ test.describe("a slow Track list on the homepage", () => {
       await expect(page.locator("#knowledge")).toBeVisible();
       await expect(page.locator("#pricing")).toBeVisible();
       // /tracks reads the same slow list, so its destination waits too: the click is acknowledged at once, in the link itself.
+      acknowledgeSlowPageData(traffic);
       const action = hero(page).getByRole("link", { name: "Browse Tracks" });
       await action.click();
       await expect(action.locator('[data-nav-pending="link"]')).toBeAttached({ timeout: 1000 });
@@ -496,6 +569,12 @@ test.describe("a slow Track list on the homepage", () => {
    });
 
    test("a failed Track list says so, offers Try again and Knowledge, and recovers on Try again; the cards are never made up", async ({ page, request }) => {
+      // The premise is the cold instance: this server holds no snapshot of the list. The earlier slow-read
+      // tests end with the list successfully read, so a copy is held now — and serving it on a failure is the
+      // feature working, not the failure state. An authoritative 404 deletes the copy by contract, so one
+      // faulted read first puts this server back in the cold state the test is about.
+      await request.put(`${FAULT_API_ORIGIN}/__fault`, { params: { path: "/catalog/tracks", status: 404 } });
+      await page.goto("/");
       await request.put(`${FAULT_API_ORIGIN}/__fault`, { params: { path: "/catalog/tracks", status: 500 } });
       const response = await page.goto("/");
       expect(response?.status()).toBe(200);
@@ -509,9 +588,10 @@ test.describe("a slow Track list on the homepage", () => {
       await expect(tracksRegion(page).getByText("Tracks could not be loaded right now.")).toHaveCount(0);
    });
 
-   test("honours reduced motion: the skeleton does not animate", async ({ page, request }) => {
+   test("honours reduced motion: the skeleton does not animate", async ({ page, request, traffic }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await slow(request);
+      acknowledgeSlowPageData(traffic);
       await page.goto("/");
       const bars = tracksRegion(page).locator("[data-tracks-skeleton] [class*='motion-safe:animate-pulse']");
       await expect(bars.first()).toBeAttached();
@@ -581,10 +661,11 @@ test.describe("a slow Track list on the homepage", () => {
 
    for (const width of [1280, 390]) {
       for (const motion of ["default", "reduced"] as const) {
-         test(`the pending state has no WCAG A or AA violation and no horizontal overflow at ${width}px${motion === "reduced" ? " with reduced motion" : ""}`, async ({ page, request }) => {
+         test(`the pending state has no WCAG A or AA violation and no horizontal overflow at ${width}px${motion === "reduced" ? " with reduced motion" : ""}`, async ({ page, request, traffic }) => {
             if (motion === "reduced") await page.emulateMedia({ reducedMotion: "reduce" });
             await page.setViewportSize({ width, height: 900 });
             await slow(request);
+            acknowledgeSlowPageData(traffic);
             await page.goto("/");
             await expect(tracksRegion(page).getByRole("status")).toBeVisible();
             await atRest(page, motion);
@@ -593,9 +674,10 @@ test.describe("a slow Track list on the homepage", () => {
          });
       }
 
-      test(`the hero's entrance keeps readable text opaque and sharp, with no WCAG A or AA violation at any instant, at ${width}px`, async ({ page, request }) => {
+      test(`the hero's entrance keeps readable text opaque and sharp, with no WCAG A or AA violation at any instant, at ${width}px`, async ({ page, request, traffic }) => {
          await page.setViewportSize({ width, height: 900 });
          await slow(request);
+         acknowledgeSlowPageData(traffic);
          await holdEntrance(page);
          await page.goto("/");
          await expect(tracksRegion(page).getByRole("status")).toBeVisible();

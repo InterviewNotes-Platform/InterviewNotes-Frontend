@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeFilterCount, parsePracticeQuery, practiceHref, problemListParams, problemTopics, withKnownTrack, type PracticeQuery } from "./practice";
+import { activeFilterCount, parsePracticeQuery, practiceHref, practiceRedirectQuery, problemListParams, problemTopics, withKnownTrack, type PracticeQuery } from "./practice";
 import type { CatalogMeta } from "./types";
 
 const NONE: PracticeQuery = { tag: null, difficulty: null, level: null, track: null, access: null, cursor: null };
@@ -74,19 +74,19 @@ describe("activeFilterCount", () => {
 
 describe("practiceHref", () => {
    it("is the bare route with nothing to carry", () => {
-      expect(practiceHref()).toBe("/practice");
-      expect(practiceHref(NONE)).toBe("/practice");
+      expect(practiceHref()).toBe("/problems");
+      expect(practiceHref(NONE)).toBe("/problems");
    });
 
    it("carries each filter and the cursor in a fixed order, encoded", () => {
       expect(practiceHref({ cursor: "problem.p2-t7-12-x", access: "free", track: "ranking", level: "advanced", difficulty: "hard", tag: "latency" })).toBe(
-         "/practice?tag=latency&difficulty=hard&level=advanced&track=ranking&access=free&cursor=problem.p2-t7-12-x"
+         "/problems?tag=latency&difficulty=hard&level=advanced&track=ranking&access=free&cursor=problem.p2-t7-12-x"
       );
-      expect(practiceHref({ cursor: "a b&c" })).toBe("/practice?cursor=a%20b%26c");
+      expect(practiceHref({ cursor: "a b&c" })).toBe("/problems?cursor=a%20b%26c");
    });
 
    it("drops what is overridden to null, so a link cannot carry stale state", () => {
-      expect(practiceHref({ ...NONE, difficulty: "easy", cursor: null })).toBe("/practice?difficulty=easy");
+      expect(practiceHref({ ...NONE, difficulty: "easy", cursor: null })).toBe("/problems?difficulty=easy");
    });
 });
 
@@ -130,5 +130,24 @@ describe("problemTopics", () => {
    it("is empty for no Problems, or Problems with no tags", () => {
       expect(problemTopics([])).toEqual([]);
       expect(problemTopics([meta({ tags: [] })])).toEqual([]);
+   });
+});
+
+describe("practiceRedirectQuery", () => {
+   it("is null where no legacy filter key is present, so the bare area page renders", () => {
+      expect(practiceRedirectQuery({})).toBeNull();
+      expect(practiceRedirectQuery({ other: "x" })).toBeNull();
+   });
+
+   it("redirects a legacy filter URL with its values carried", () => {
+      expect(practiceRedirectQuery({ tag: "latency", difficulty: "hard" })).toBe("tag=latency&difficulty=hard");
+   });
+
+   it("redirects even the all-default submission a native form sends (Devin Review 0004): the keys alone make it a list URL", () => {
+      expect(practiceRedirectQuery({ tag: "", difficulty: "", level: "", track: "", access: "" })).toBe("");
+   });
+
+   it("drops empty values from what is carried", () => {
+      expect(practiceRedirectQuery({ tag: "", difficulty: "easy" })).toBe("difficulty=easy");
    });
 });

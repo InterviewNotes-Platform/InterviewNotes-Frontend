@@ -1,0 +1,155 @@
+import "server-only";
+
+import { createHash } from "node:crypto";
+
+import { isPreview } from "./preview";
+import { netlifyBlobsSnapshotStore } from "./snapshot-netlify";
+
+/**
+ * The public-content snapshot store (specs contract `content-platform/public-content-snapshot-contract-2026-12-29.md`).
+ *
+ * A server-side copy of signed-out, public, shared catalog reads, written whole after one successful response and
+ * served only when a fresh read fails or times out. It exists so a sleeping backend does not leave the first
+ * visitor of a cold instance with the retry screen. The store never holds a session-carrying read, a filtered or
+ * cursor-shaped list, Premium material, or anything personalised: the whitelist lives in the caller
+ * (`copyablePublicPath`), the write-time canary scan here is the second belt (M2).
+ *
+ * This module is the store interface plus binding selection. On Netlify the binding is the owner's chosen hosted
+ * store (`snapshot-netlify.ts`): one site-scoped blob store shared by the deployment's instances, so a cold
+ * instance reads what warm ones wrote. Everywhere else — local development, tests, any other host — it is the
+ * in-memory binding, a per-instance resilience exactly as before. The interface is async so the bindings are
+ * interchangeable for every caller.
+ */
+
+/** Serve-on-failure age: how old a copy may be when it is the only answer left (contract §4.2). */
+export const SNAPSHOT_SERVE_ON_FAILURE_MS = 72 * 3_600_000;
+/** Entry bound, exactly as the in-memory copy before it (M5). */
+export const SNAPSHOT_MAX_ENTRIES = 64;
+
+/** Keys of body content a whitelisted metadata response must never carry (M2 canary scan). */
+const BODY_CONTENT_KEYS = ["body", "sections", "content", "markdown"];
+
+export interface SnapshotEntry {
+   body: unknown;
+   storedAt: number;
+}
+
+export interface SnapshotStore {
+   read(key: string): Promise<SnapshotEntry | undefined>;
+   write(key: string, entry: SnapshotEntry): Promise<void>;
+   delete(key: string): Promise<void>;
+   clear(): Promise<void>;
+}
+
+/** The deployment environment namespace (M4): preview, production and local entries never mix. */
+export function snapshotEnvironment(apiBase: string): string {
+   if (isPreview()) return "preview";
+   try {
+      const { hostname } = new URL(apiBase);
+      if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]") return "local";
+   } catch {
+      // a malformed base is nobody's snapshot
+   }
+   return "production";
+}
+
+/**
+ * The store key: environment namespace plus a digest of the API origin and the exact read path, so no raw
+ * query ever names an entry. The origin is inside the digest because the namespace alone does not separate
+ * two non-local APIs: a site-wide store is shared across deploys, and a deploy built against another API
+ * must never write entries its sibling reads — different backends are different content.
+ */
+export function snapshotKey(apiBase: string, path: string): string {
+   let origin = apiBase;
+   try {
+      origin = new URL(apiBase).origin;
+   } catch {
+      // a malformed base digests as given: still nobody else's key
+   }
+   const digest = createHash("sha256").update(`${origin}\n${path}`).digest("hex").slice(0, 24);
+   return `snap:v1:${snapshotEnvironment(apiBase)}:${digest}`;
+}
+
+/**
+ * The write-time canary scan (M2): a response carrying body-content keys anywhere in its shape is not a public
+ * metadata answer, whatever path it arrived on. Returns true when the body is clean enough to store.
+ */
+export function passesSnapshotScan(body: unknown, depth = 0): boolean {
+   if (body === null || typeof body !== "object") return true;
+   if (depth > 12) return false;
+   if (Array.isArray(body)) return body.every((item) => passesSnapshotScan(item, depth + 1));
+   for (const [key, value] of Object.entries(body)) {
+      if (BODY_CONTENT_KEYS.includes(key)) return false;
+      if (!passesSnapshotScan(value, depth + 1)) return false;
+   }
+   return true;
+}
+
+/**
+ * The write-time canary scan for item bodies (M2, extended set): body content is exactly what an item read
+ * carries, so the belt here is the withholding marker instead. A signed-out public answer never contains
+ * Premium material by construction — a withheld section arrives as a marker, never its text — so a response
+ * that carries a truthy withholding marker (`withheld`, `sections_withheld`) anywhere is a caller-shaped answer and is not stored: better a public
+ * item with Premium sections unsnapshotted than one withheld line in the store. Returns true when the body
+ * is clean enough to store.
+ */
+export function passesItemSnapshotScan(body: unknown, depth = 0): boolean {
+   if (body === null || typeof body !== "object") return true;
+   if (depth > 12) return false;
+   if (Array.isArray(body)) return body.every((item) => passesItemSnapshotScan(item, depth + 1));
+   for (const [key, value] of Object.entries(body)) {
+      if (key.includes("withheld") && value) return false;
+      if (!passesItemSnapshotScan(value, depth + 1)) return false;
+   }
+   return true;
+}
+
+class MemorySnapshotStore implements SnapshotStore {
+   private entries = new Map<string, SnapshotEntry>();
+
+   async read(key: string): Promise<SnapshotEntry | undefined> {
+      return this.entries.get(key);
+   }
+
+   async write(key: string, entry: SnapshotEntry): Promise<void> {
+      // Writing refreshes recency: a copy in use is rewritten on every successful read, so the entries a
+      // cold instance is least likely to need are the ones evicted — never the shared reads every visitor
+      // makes, however many single-visit items pass through the store.
+      this.entries.delete(key);
+      if (this.entries.size >= SNAPSHOT_MAX_ENTRIES) {
+         const oldest = this.entries.keys().next().value;
+         if (oldest !== undefined) this.entries.delete(oldest);
+      }
+      this.entries.set(key, entry);
+   }
+
+   async delete(key: string): Promise<void> {
+      this.entries.delete(key);
+   }
+
+   async clear(): Promise<void> {
+      this.entries.clear();
+   }
+}
+
+const memory: SnapshotStore = new MemorySnapshotStore();
+
+let resolved: SnapshotStore | undefined;
+
+/**
+ * The active binding, decided once per instance by trying the hosted store itself rather than by guessing an
+ * environment variable. Constructing it outside the Netlify runtime throws (there is no site context) — which is
+ * exactly the guarantee that no local run, test or validation may write to the hosted store — and the memory
+ * binding is the answer everywhere the construction fails. An instance never changes platforms mid-life, so the
+ * first answer stands for the process.
+ */
+export function snapshotStore(): SnapshotStore {
+   if (!resolved) {
+      try {
+         resolved = netlifyBlobsSnapshotStore();
+      } catch {
+         resolved = memory;
+      }
+   }
+   return resolved;
+}

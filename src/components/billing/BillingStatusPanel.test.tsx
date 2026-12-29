@@ -1,6 +1,15 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BillingStatusPanel } from "./BillingStatusPanel";
+
+// Most tests exercise the purchase-open paths, so the Lifetime gate reads open here exactly as it will once
+// the document is approved; the closed-gate pin flips it off for itself. The gate's end-to-end closed wiring
+// is also pinned on the pricing page tests.
+const lifetimeGate = vi.hoisted(() => ({ open: true }));
+vi.mock("@/lib/legal/legalDocuments", async (importOriginal) => {
+   const mod = await importOriginal<typeof import("@/lib/legal/legalDocuments")>();
+   return { ...mod, lifetimePurchaseOpen: () => lifetimeGate.open };
+});
 import type { BillingClient } from "@/lib/billing/client";
 import type { BillingExport, BillingResult, BillingStatus } from "@/lib/billing/types";
 
@@ -12,7 +21,10 @@ const base: BillingStatus = {
    active_until: null,
    grace_until: null,
    renews: false,
+   dispute: null,
+   cancellation_pending: false,
    purchase_enabled: true,
+      lifetime_purchase_enabled: false,
 };
 
 function setup(result: BillingResult<BillingStatus>, portalResult: BillingResult<{ portalUrl: string }> = { status: "unavailable", cause: "upstream" }) {
@@ -31,7 +43,9 @@ const ok = (changes: Partial<BillingStatus>): BillingResult<BillingStatus> => ({
 const heading = () => screen.getByRole("heading", { level: 1 });
 
 afterEach(() => {
+   vi.useRealTimers();
    vi.unstubAllEnvs();
+   lifetimeGate.open = true;
 });
 
 describe("BillingStatusPanel", () => {
@@ -48,7 +62,8 @@ describe("BillingStatusPanel", () => {
    });
 
    it("shows a support route rather than portal claims when billing management is stopped", async () => {
-      setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true, purchase_enabled: false }));
+      setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true, purchase_enabled: false,
+      lifetime_purchase_enabled: false }));
       await waitFor(() => expect(screen.getByText(/Billing management is temporarily stopped/)).toBeInTheDocument());
       expect(screen.getByRole("link", { name: "Contact billing support" })).toHaveAttribute("href", "mailto:support@interviewnotes.io");
       expect(screen.queryByRole("button", { name: "Manage billing" })).toBeNull();
@@ -102,7 +117,7 @@ describe("BillingStatusPanel", () => {
 
    it("offers explicit full-price upgrades from active Annual and sends the upgrade intent", async () => {
       vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
-      const { startCheckout, navigate } = setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true }));
+      const { startCheckout, navigate } = setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true, lifetime_purchase_enabled: true }));
       await waitFor(() => expect(screen.getByRole("heading", { name: "Upgrade or renew" })).toBeInTheDocument());
       expect(screen.getByText(/separate full-price payments/)).toBeInTheDocument();
       expect(screen.getByText(/No proration, credit or plan switch/)).toBeInTheDocument();
@@ -111,6 +126,23 @@ describe("BillingStatusPanel", () => {
       fireEvent.click(screen.getByRole("button", { name: "Upgrade to Lifetime" }));
       await waitFor(() => expect(navigate).toHaveBeenCalledWith("https://checkout.stripe.com/c/pay/cs_test_upgrade"));
       expect(startCheckout).toHaveBeenCalledExactlyOnceWith("lifetime", "upgrade");
+   });
+
+   it("keeps the Lifetime upgrade out when the server field closes it, even with the legal gate open", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
+      // The legal gate is open here (the suite default), so only the server's lifetime_purchase_enabled can be
+      // what hides the upgrade: the same double gate as the Pricing button, a missing field closed (Devin Review).
+      setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true, lifetime_purchase_enabled: false }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Upgrade to 3-year" })).toBeInTheDocument());
+      expect(screen.queryByRole("button", { name: "Upgrade to Lifetime" })).not.toBeInTheDocument();
+   });
+
+   it("keeps the Lifetime upgrade out while its allowance terms are unreadable, leaving the other transitions", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
+      lifetimeGate.open = false;
+      setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Upgrade to 3-year" })).toBeInTheDocument());
+      expect(screen.queryByRole("button", { name: "Upgrade to Lifetime" })).not.toBeInTheDocument();
    });
 
    it("offers explicit renewal and Lifetime upgrade from active 3-year access", async () => {
@@ -147,7 +179,7 @@ describe("BillingStatusPanel", () => {
 
    it("reports a refused transition without claiming checkout started", async () => {
       vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
-      const { startCheckout, navigate } = setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true }));
+      const { startCheckout, navigate } = setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true, lifetime_purchase_enabled: true }));
       await waitFor(() => expect(screen.getByRole("button", { name: "Upgrade to Lifetime" })).toBeInTheDocument());
       startCheckout.mockResolvedValueOnce({ status: "refused", code: "transition_not_available", required: "purchase" });
       fireEvent.click(screen.getByRole("button", { name: "Upgrade to Lifetime" }));
@@ -228,10 +260,96 @@ describe("BillingStatusPanel", () => {
       }
    });
 
+   it("gives a refunded account a truthful repurchase and support path", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
+      setup(ok({ state: "refunded", source: "stripe", plan: "three_year" }));
+      await waitFor(() => expect(screen.getByText(/processed refund ended this billing grant/)).toBeInTheDocument());
+      expect(document.body.textContent).toMatch(/choose a plan again from Pricing/);
+      expect(document.body.textContent).toContain("support@interviewnotes.io");
+      expect(screen.getByRole("link", { name: "Contact billing support" })).toHaveAttribute("href", "mailto:support@interviewnotes.io");
+      expect(screen.getByRole("link", { name: "See plans" })).toHaveAttribute("href", "/pricing");
+   });
+
+   it("does not invite repurchase while purchases are stopped after a refund", async () => {
+      setup(ok({ state: "refunded", source: "stripe", plan: "three_year", purchase_enabled: false,
+      lifetime_purchase_enabled: false }));
+      await waitFor(() => expect(screen.getByText(/processed refund ended this billing grant/)).toBeInTheDocument());
+      expect(document.body.textContent).not.toMatch(/choose a plan again/i);
+      expect(document.body.textContent).toContain("support@interviewnotes.io");
+      expect(screen.getByRole("link", { name: "Contact billing support" })).toHaveAttribute("href", "mailto:support@interviewnotes.io");
+      expect(screen.queryByRole("link", { name: "See plans" })).toBeNull();
+   });
+
    it("hides the purchase action when the backend says purchase is off", async () => {
-      setup(ok({ purchase_enabled: false }));
+      setup(ok({ purchase_enabled: false,
+      lifetime_purchase_enabled: false }));
       await waitFor(() => expect(screen.getByText(/Nothing is for sale/)).toBeInTheDocument());
       expect(screen.queryByRole("link", { name: "See plans" })).toBeNull();
+   });
+
+   it("explains an open dispute as paused access and blocks repurchase", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
+      setup(ok({ state: "expired", source: "stripe", plan: "annual", dispute: "open" }));
+      await waitFor(() => expect(screen.getAllByText("Payment under review").length).toBeGreaterThan(0));
+      expect(screen.getByText(/affected Premium access is paused/)).toBeInTheDocument();
+      expect(screen.getByText(/checkout is unavailable/)).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "See plans" })).toBeNull();
+      expect(screen.getByRole("link", { name: "Contact billing support" })).toHaveAttribute("href", "mailto:support@interviewnotes.io");
+   });
+
+   it("keeps unaffected current access visible while an earlier dispute remains open and hides transitions", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
+      setup(ok({ premium: true, state: "active", source: "stripe", plan: "annual", active_until: "2027-11-10T09:30:00Z", renews: true, dispute: "open" }));
+      await waitFor(() => expect(screen.getByText("Premium is active")).toBeInTheDocument());
+      expect(screen.getByText(/current Premium access is shown above/)).toBeInTheDocument();
+      expect(screen.getByText(/checkout is unavailable/)).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Upgrade or renew" })).toBeNull();
+      expect(screen.getByRole("link", { name: "Continue reading" })).toHaveAttribute("href", "/tracks");
+   });
+
+   it("explains a lost dispute without calling it a refund", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
+      setup(ok({ state: "expired", source: "stripe", plan: "three_year", dispute: "lost" }));
+      await waitFor(() => expect(screen.getByText("Payment dispute closed")).toBeInTheDocument());
+      expect(screen.getByText(/dispute closed against this payment/)).toBeInTheDocument();
+      expect(document.body.textContent).not.toMatch(/processed refund/i);
+      expect(screen.getByRole("link", { name: "See plans" })).toHaveAttribute("href", "/pricing");
+   });
+
+   it.each([
+      ["pending", "A payment is being confirmed"],
+      ["failed", "The payment did not complete"],
+   ] as const)("keeps the current %s payment state ahead of a lost older dispute", async (state, title) => {
+      setup(ok({ state, source: "stripe", plan: "three_year", dispute: "lost" }));
+      await waitFor(() => expect(screen.getByText(title)).toBeInTheDocument());
+      expect(screen.queryByText(/The dispute outcome ended this billing grant/)).toBeNull();
+      if (state === "pending") expect(document.body.textContent).not.toMatch(/You can choose a plan again from Pricing/);
+   });
+
+   it("does not describe unconfirmed cancellation or renewal-stop recovery as stopped billing", async () => {
+      setup(ok({ premium: true, state: "active", source: "stripe", plan: "annual", active_until: "2027-11-10T09:30:00Z", renews: true, cancellation_pending: true }));
+      await waitFor(() => expect(screen.getAllByText(/cancellation or renewal-stop recovery is still being confirmed/i).length).toBeGreaterThan(0));
+      expect(screen.getByText(/may still renew until the payment provider confirms it/)).toBeInTheDocument();
+      expect(screen.getByText("Renewal stop unconfirmed")).toBeInTheDocument();
+      expect(document.body.textContent).not.toMatch(/renews automatically|does not renew after that date/);
+      expect(screen.getByRole("link", { name: "Contact billing support" })).toHaveAttribute("href", "mailto:support@interviewnotes.io");
+   });
+
+   it("does not offer resume while cancellation recovery is pending", async () => {
+      setup(ok({ premium: true, state: "canceling", source: "stripe", plan: "annual", active_until: "2027-01-05T00:00:00Z", cancellation_pending: true }));
+      await waitFor(() => expect(screen.getByText(/cancellation or renewal-stop recovery is still being confirmed/i)).toBeInTheDocument());
+      expect(screen.queryByRole("button", { name: "Resume Annual renewal" })).toBeNull();
+   });
+
+   it("reports a payment dispute checkout refusal with a support route", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
+      const { startCheckout, navigate } = setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", renews: true, lifetime_purchase_enabled: true }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Upgrade to Lifetime" })).toBeInTheDocument());
+      startCheckout.mockResolvedValueOnce({ status: "refused", code: "payment_disputed" });
+      fireEvent.click(screen.getByRole("button", { name: "Upgrade to Lifetime" }));
+      await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("A payment dispute is under review"));
+      expect(screen.getByRole("alert")).toHaveTextContent("support@interviewnotes.io");
+      expect(navigate).not.toHaveBeenCalled();
    });
 
    it("asks a signed-out reader to sign in", async () => {
@@ -248,9 +366,40 @@ describe("BillingStatusPanel", () => {
       render(<BillingStatusPanel apiUrl="https://api.example.com" client={client} />);
       await waitFor(() => expect(heading()).toHaveTextContent("temporarily unavailable"));
       expect(document.body.textContent).not.toMatch(/payment did not complete|Premium is active/i);
-      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
       await waitFor(() => expect(screen.getByText("Premium is active")).toBeInTheDocument());
       expect(getStatus).toHaveBeenCalledTimes(2);
+   });
+
+   it("shows the cold-start waking message after eight seconds and still accepts a slow success", async () => {
+      vi.useFakeTimers();
+      let finish!: (result: BillingResult<BillingStatus>) => void;
+      const getStatus = vi.fn(() => new Promise<BillingResult<BillingStatus>>((resolve) => {
+         finish = resolve;
+      }));
+      const client = { getStatus, confirm: vi.fn(), startCheckout: vi.fn() } as unknown as BillingClient;
+      render(<BillingStatusPanel apiUrl="https://api.example.com" client={client} />);
+
+      expect(screen.getByRole("status")).toHaveTextContent("Reading your billing status…");
+      act(() => vi.advanceTimersByTime(8_000));
+      expect(screen.getByRole("status")).toHaveTextContent("Waking the billing service; the first read can take up to a minute…");
+      act(() => vi.advanceTimersByTime(28_000));
+      vi.useRealTimers();
+      finish(ok({ premium: true, source: "stripe", plan: "lifetime", state: "active" }));
+      await waitFor(() => expect(screen.getByText("Premium is active")).toBeInTheDocument());
+      expect(screen.queryByText(/temporarily unavailable/)).toBeNull();
+      expect(getStatus).toHaveBeenCalledTimes(1);
+   });
+
+   it("clears the cold-start timer when it unmounts", () => {
+      vi.useFakeTimers();
+      const getStatus = vi.fn(() => new Promise<BillingResult<BillingStatus>>(() => undefined));
+      const client = { getStatus, confirm: vi.fn(), startCheckout: vi.fn() } as unknown as BillingClient;
+      const { unmount } = render(<BillingStatusPanel apiUrl="https://api.example.com" client={client} />);
+      expect(vi.getTimerCount()).toBe(1);
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+      expect(getStatus).toHaveBeenCalledTimes(1);
    });
 
    it("without a public API URL it makes no request", () => {
@@ -311,6 +460,7 @@ describe("BillingStatusPanel", () => {
             active_until: "2027-01-05T00:00:00Z",
             grace_until: "2027-01-12T00:00:00Z",
             purchase_enabled: false,
+      lifetime_purchase_enabled: false,
          }),
       );
       await waitFor(() => expect(screen.getByRole("heading", { name: "Failed-payment recovery" })).toBeInTheDocument());
@@ -370,6 +520,8 @@ describe("BillingStatusPanel", () => {
       expect(rows[0].textContent).not.toContain("Permanent");
       expect(rows[1].textContent).toContain("Permanent");
       expect(rows[1].textContent).toContain("Refund: partial · Dispute: open");
+      expect(table.textContent).toContain("For refund, dispute or renewal questions, email support@interviewnotes.io");
+      expect(table.textContent).toContain("never include card details");
 
       // Refresh status clears cached inline history so reopening re-fetches
       fireEvent.click(screen.getByRole("button", { name: "Refresh status" }));
@@ -377,5 +529,17 @@ describe("BillingStatusPanel", () => {
       expect(screen.queryByText("Account billing history")).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "View billing history" }));
       await waitFor(() => expect(getExport).toHaveBeenCalledTimes(2));
+   });
+
+   it("paid Annual access without a live subscription shows the access end and no renewal claim", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PURCHASE_ENABLED", "true");
+      setup(ok({ premium: true, source: "stripe", plan: "annual", state: "active", active_until: "2027-11-10T09:30:00Z", renews: false, lifetime_purchase_enabled: true }));
+      await waitFor(() => expect(heading()).toHaveTextContent("Billing"));
+      const accessLine = screen.getAllByText(/paid Annual access runs until/)[0];
+      expect(accessLine).toHaveTextContent("November 10, 2027");
+      expect(accessLine).toHaveTextContent("No active subscription renews it");
+      expect(screen.queryByText(/renews automatically/)).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Upgrade to 3-year" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Upgrade to Lifetime" })).toBeInTheDocument();
    });
 });

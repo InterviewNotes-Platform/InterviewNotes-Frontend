@@ -17,6 +17,7 @@ interface Props {
 export function Dock({ chosen, prompt, canSubmit, children }: Props) {
    return (
       <div
+         data-prepare-dock=""
          className={
             "sticky bottom-4 z-10 rounded-2xl border border-border bg-background p-3 pl-5 shadow-[0_6px_24px_rgba(28,25,21,0.10)] " +
             "max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:rounded-none max-md:border-x-0 max-md:border-b-0 max-md:px-4 max-md:pt-3 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-md:shadow-none"

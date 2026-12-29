@@ -28,8 +28,8 @@ export function countExhibits(markdown: string): Pick<LessonCounts, "tables" | "
 export function LessonOpening({ meta, kicker, counts }: { meta: CatalogMeta; kicker?: string | null; counts: LessonCounts }) {
    type Fact = { label: string | null; value: string };
    const facts = ([
-      meta.level && { label: "Level", value: LEVEL_LABEL[meta.level] },
-      meta.difficulty && { label: "Difficulty", value: DIFFICULTY_LABEL[meta.difficulty] },
+      // FE-3L R3: the level already derives from difficulty, so the line shows the level only; difficulty is the legacy fallback when level is absent.
+      meta.level ? { label: "Level", value: LEVEL_LABEL[meta.level] } : meta.difficulty && { label: "Level", value: DIFFICULTY_LABEL[meta.difficulty] },
       counts.chapters > 0 && { label: null, value: plural(counts.chapters, "chapter") },
       counts.tables > 0 && { label: null, value: plural(counts.tables, "table") },
       counts.diagrams > 0 && { label: null, value: plural(counts.diagrams, "diagram") },

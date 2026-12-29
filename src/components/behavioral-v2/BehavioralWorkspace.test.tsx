@@ -108,7 +108,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
 
    it("creates a P7 story from an experience, links evidence, accepts a mapping and links a question; readiness updates", async () => {
       const api = mount(sampleGraph());
-      await click(await screen.findByRole("tab", { name: /Readiness/ }));
+      await click(await screen.findByRole("tab", { name: "Evidence Grid" }));
       expect(screen.getByText(/1 thin · 13 gaps/)).toBeInTheDocument();
 
       await click(screen.getByRole("tab", { name: /Timeline/ }));
@@ -122,6 +122,14 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(story).toMatchObject({ framework: "star", answer_ids: [] });
 
       const article = await screen.findByRole("article", { name: "Second migration story" });
+      const deleteStory = within(article).getByRole("button", { name: "Delete story" });
+      deleteStory.focus();
+      await click(deleteStory);
+      const keepStory = within(article).getByRole("button", { name: "Keep" });
+      keepStory.focus();
+      await click(keepStory);
+      await vi.waitFor(() => expect(within(article).getByRole("button", { name: "Delete story" })).toHaveFocus());
+
       type(within(article).getByLabelText("Link a fact"), "clm-s2");
       await click(within(article).getByRole("button", { name: "Link fact" }));
       expect(await within(article).findByText("Grounded", { selector: "[data-slot=badge]" })).toBeInTheDocument();
@@ -137,8 +145,190 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(within(article).getByRole("button", { name: "Link question" }));
       expect(api.snapshot().story_questions[0]).toMatchObject({ question_id: "alp-ownership-01", question_snapshot: "Tell me about a time you took on something outside your role." });
 
-      await click(screen.getByRole("tab", { name: /Readiness/ }));
+      await click(screen.getByRole("tab", { name: "Evidence Grid" }));
       expect(screen.getByText(/1 covered · 0 thin · 13 gaps/)).toBeInTheDocument();
+
+      await click(screen.getByRole("tab", { name: "Story map" }));
+      const selectedArticle = await screen.findByRole("article", { name: "Second migration story" });
+      await click(within(selectedArticle).getByRole("button", { name: "Delete story" }));
+      await click(within(selectedArticle).getByRole("button", { name: "Delete story" }));
+      await vi.waitFor(() => expect(screen.getByRole("heading", { name: "Stories" })).toHaveFocus());
+   });
+
+   it("keeps keyboard focus in Story map when clearing a competency filter", async () => {
+      mount(sampleGraph());
+      await click(await screen.findByRole("tab", { name: "Evidence Grid" }));
+      await click(screen.getByRole("button", { name: "Find stories for Navigating ambiguity" }));
+      expect(await screen.findByText("No story is mapped here yet.")).toBeInTheDocument();
+
+      await click(screen.getByRole("button", { name: "Show all" }));
+
+      expect(screen.queryByText("No story is mapped here yet.")).not.toBeInTheDocument();
+      await vi.waitFor(() => expect(screen.getByRole("heading", { name: "Stories" })).toHaveFocus());
+   });
+
+   it("returns focus when cancelling inline story creation or AI drafting", async () => {
+      mount(sampleGraph());
+      await click(await screen.findByRole("tab", { name: "Story map" }));
+
+      await click(await screen.findByRole("button", { name: "New story" }));
+      expect(screen.getByRole("form", { name: "New story" })).toBeInTheDocument();
+      await click(screen.getByRole("button", { name: "Cancel" }));
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "New story" })).toHaveFocus());
+
+      await click(screen.getByRole("button", { name: "Draft with AI" }));
+      expect(await screen.findByRole("heading", { name: "Draft a story with AI" })).toBeInTheDocument();
+      fireEvent.click(screen.getAllByRole("checkbox")[0]);
+      const preview = screen.getByRole("button", { name: "Preview draft" });
+      preview.focus();
+      await click(preview);
+      const discardDraft = await screen.findByRole("button", { name: "Discard draft" });
+      discardDraft.focus();
+      await click(discardDraft);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Preview draft" })).toHaveFocus());
+
+      const firstFact = screen.getAllByRole("checkbox")[0];
+      await click(preview);
+      const discardWithoutPickedFacts = await screen.findByRole("button", { name: "Discard draft" });
+      fireEvent.click(firstFact);
+      discardWithoutPickedFacts.focus();
+      await click(discardWithoutPickedFacts);
+      await vi.waitFor(() => expect(firstFact).toHaveFocus());
+
+      await click(screen.getByRole("button", { name: "Cancel" }));
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Draft with AI" })).toHaveFocus());
+   });
+
+   it("returns focus when cancelling Timeline add, edit and delete-confirmation controls", async () => {
+      mount(sampleGraph());
+      await click(await screen.findByRole("tab", { name: /Timeline/ }));
+
+      const add = await screen.findByRole("button", { name: "Add an experience" });
+      add.focus();
+      await click(add);
+      const addForm = screen.getByRole("form", { name: "Add an experience" });
+      const cancelAdd = within(addForm).getByRole("button", { name: "Cancel" });
+      cancelAdd.focus();
+      await click(cancelAdd);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Add an experience" })).toHaveFocus());
+
+      const card = screen.getByRole("listitem", { name: "Sample: Queue migration" });
+      const edit = within(card).getByRole("button", { name: "Edit details" });
+      edit.focus();
+      await click(edit);
+      const editForm = within(card).getByRole("form", { name: "Edit Sample: Queue migration" });
+      const cancelEdit = within(editForm).getByRole("button", { name: "Cancel" });
+      cancelEdit.focus();
+      await click(cancelEdit);
+      await vi.waitFor(() => expect(within(card).getByRole("button", { name: "Edit details" })).toHaveFocus());
+
+      const deleteExperience = within(card).getByRole("button", { name: "Delete experience" });
+      deleteExperience.focus();
+      await click(deleteExperience);
+      const keep = within(card).getByRole("button", { name: "Keep" });
+      keep.focus();
+      await click(keep);
+      await vi.waitFor(() => expect(within(card).getByRole("button", { name: "Delete experience" })).toHaveFocus());
+
+      await click(within(card).getByRole("button", { name: "Delete experience" }));
+      await click(within(card).getByRole("button", { name: "Delete" }));
+      await vi.waitFor(() => expect(screen.getByRole("listitem", { name: "Sample: Backend engineer, payments platform" })).toHaveFocus());
+   });
+
+   it("keeps focus on the visible add form when deleting the final experience", async () => {
+      const base = sampleGraph();
+      mount({ ...base, experiences: [base.experiences[1]], claims: [], stories: [], story_experiences: [], story_claims: [], mappings: [], story_questions: [], missions: [] });
+      await click(await screen.findByRole("tab", { name: /Timeline/ }));
+      await click(screen.getByRole("button", { name: "Add an experience" }));
+      expect(screen.getByRole("form", { name: "Add an experience" })).toBeInTheDocument();
+
+      // Let the form-open focus settle first: a real user cannot open the form and click delete within
+      // the two-frame focus window, and browsers move focus on click in a way jsdom does not model.
+      await vi.waitFor(() => expect(screen.getByRole("form", { name: "Add an experience" }).querySelector("input")).toHaveFocus());
+
+      const card = screen.getByRole("listitem", { name: "Sample: Queue migration" });
+      const deleteLauncher = within(card).getByRole("button", { name: "Delete experience" });
+      deleteLauncher.focus();
+      await click(deleteLauncher);
+      const confirm = within(card).getByRole("button", { name: "Delete" });
+      confirm.focus();
+      await click(confirm);
+
+      await vi.waitFor(() => expect(screen.getByRole("form", { name: "Add an experience" })).toHaveFocus());
+   });
+
+   it("returns focus to a fact when cancelling its correction", async () => {
+      mount(sampleGraph());
+      await click(await screen.findByRole("tab", { name: /Timeline/ }));
+
+      const correct = screen.getByRole("button", { name: "Correct: I owned the cut-over plan and ran the dual-write rollout." });
+      correct.focus();
+      await click(correct);
+      const cancel = screen.getByRole("button", { name: "Cancel" });
+      cancel.focus();
+      await click(cancel);
+
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Correct: I owned the cut-over plan and ran the dual-write rollout." })).toHaveFocus());
+   });
+
+   it("returns focus when discarding AI capture suggestions", async () => {
+      mount(sampleGraph());
+      const facts = await screen.findByRole("region", { name: "Facts for Sample: Backend engineer, payments platform" });
+      fireEvent.click(within(facts).getByText("Paste notes and split them into facts"));
+      type(within(facts).getByLabelText("Your notes"), "I owned the migration plan. Checkout latency dropped by 40 percent.");
+
+      const suggest = within(facts).getByRole("button", { name: "Suggest facts with AI" });
+      suggest.focus();
+      await click(suggest);
+      const suggestions = await screen.findByRole("region", { name: /AI suggestions from your notes/ });
+      const discard = within(suggestions).getByRole("button", { name: "Discard suggestions" });
+      discard.focus();
+      await click(discard);
+
+      await vi.waitFor(() => expect(within(facts).getByRole("button", { name: "Suggest facts with AI" })).toHaveFocus());
+
+      await click(within(facts).getByRole("button", { name: "Suggest facts with AI" }));
+      expect(await screen.findByRole("region", { name: /AI suggestions from your notes/ })).toBeInTheDocument();
+      type(within(facts).getByLabelText("Your notes"), "");
+      const discardEmptyNotes = within(screen.getByRole("region", { name: /AI suggestions from your notes/ })).getByRole("button", { name: "Discard suggestions" });
+      discardEmptyNotes.focus();
+      await click(discardEmptyNotes);
+      await vi.waitFor(() => expect(within(facts).getByLabelText("Your notes")).toHaveFocus());
+   });
+
+   it("opens a counting Evidence Grid cell, corrects a pinned fact, and excludes it until reviewed", async () => {
+      const api = mount(sampleGraph());
+      const grid = await screen.findByRole("tab", { name: /Evidence Grid/ });
+      const reviewCell = () => screen.getByRole("button", { name: /Review Sample: Migrating checkout.* for Ownership/ });
+      await click(grid);
+      expect(within(screen.getByRole("table")).getByText("Counts")).toBeInTheDocument();
+      expect(within(screen.getByRole("table")).getByText("Mapping pending")).toBeInTheDocument();
+      await click(reviewCell());
+      const detail = () => screen.getByRole("region", { name: "Cell evidence" });
+      expect(within(detail()).getByText(/Counts: accepted mapping/)).toBeInTheDocument();
+      await vi.waitFor(() => expect(detail()).toHaveFocus());
+      await click(within(detail()).getByRole("button", { name: "Back to cell" }));
+      expect(reviewCell()).toHaveFocus();
+      await click(within(detail()).getByRole("button", { name: "Open story evidence" }));
+      const evidence = screen.getByRole("region", { name: "Evidence" });
+      await click(within(evidence).getByRole("button", { name: /Correct: Checkout p99/ }));
+      expect(within(evidence).getByText(/All stories that use this fact will need review/)).toBeInTheDocument();
+      type(within(evidence).getByLabelText(/Fact, in your words/), "Checkout p99 latency dropped from 900 ms to 320 ms.");
+      await click(within(evidence).getByRole("button", { name: "Save correction" }));
+      expect(within(evidence).getByText(/Pinned v1 · current v2/)).toBeInTheDocument();
+      expect(api.snapshot().story_claims.find((claim) => claim.claim_id === "clm-s2")?.claim_version).toBe(1);
+      await click(screen.getByRole("tab", { name: "Room" }));
+      expect(screen.getByText(/0 current, grounded stories; 1 needs review/)).toBeInTheDocument();
+      await click(grid);
+      expect(within(screen.getByRole("table")).queryByText("Counts")).not.toBeInTheDocument();
+      expect(screen.getByRole("columnheader", { name: /Migrating checkout.*Needs review/ })).toBeInTheDocument();
+      expect(screen.getByRole("columnheader", { name: /Confidential evidence/ })).toBeInTheDocument();
+      await click(reviewCell());
+      expect(within(detail()).getByText("Review the corrected fact versions.")).toBeInTheDocument();
+      await click(within(detail()).getByRole("button", { name: "Open story evidence" }));
+      await click(screen.getByRole("button", { name: "Mark reviewed" }));
+      await click(grid);
+      expect(within(screen.getByRole("table")).getByText("Counts")).toBeInTheDocument();
    });
 
    it("accepts a suggested mapping only on click, and hides confidential facts from the prep sheet by default", async () => {
@@ -164,7 +354,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       type(within(vendor).getByLabelText("Competency"), "ownership");
       await click(within(vendor).getByRole("button", { name: "Map" }));
 
-      await click(screen.getByRole("tab", { name: /Readiness/ }));
+      await click(screen.getByRole("tab", { name: "Evidence Grid" }));
       const sheet = screen.getByRole("region", { name: "Prep sheet" });
       expect(within(sheet).queryByText(/Negotiated the vendor contract/)).toBeNull();
       expect(within(sheet).getByText("1 confidential fact hidden")).toBeInTheDocument();
@@ -227,6 +417,14 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(await screen.findByRole("tab", { name: /Company plans/ }));
       expect(screen.getByText("No company plans yet")).toBeInTheDocument();
 
+      const addPlan = screen.getByRole("button", { name: "Add a company plan" });
+      addPlan.focus();
+      await click(addPlan);
+      const cancelAdd = within(screen.getByRole("form", { name: "Add a company plan" })).getByRole("button", { name: "Cancel" });
+      cancelAdd.focus();
+      await click(cancelAdd);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Add a company plan" })).toHaveFocus());
+
       await click(screen.getByRole("button", { name: "Add a company plan" }));
       const form = screen.getByRole("form", { name: "Add a company plan" });
       type(within(form).getByLabelText(/^Company/), "Acme Robotics");
@@ -243,6 +441,14 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       const mission = api.snapshot().missions.find((m) => m.company === "Acme Robotics");
       expect(mission).toMatchObject({ role: "Senior backend engineer", framework: "general", status: "active", version: 1 });
 
+      const editLauncher = screen.getByRole("button", { name: "Edit" });
+      editLauncher.focus();
+      await click(editLauncher);
+      const cancelEdit = within(screen.getByRole("form", { name: "Edit Acme Robotics" })).getByRole("button", { name: "Cancel" });
+      cancelEdit.focus();
+      await click(cancelEdit);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Edit" })).toHaveFocus());
+
       await click(screen.getByRole("button", { name: "Edit" }));
       const edit = screen.getByRole("form", { name: "Edit Acme Robotics" });
       type(within(edit).getByLabelText(/^Role/), "Staff backend engineer");
@@ -251,10 +457,19 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(await screen.findByText("Staff backend engineer")).toBeInTheDocument();
       expect(api.snapshot().missions.find((m) => m.id === mission?.id)).toMatchObject({ role: "Staff backend engineer", status: "done", version: 2 });
 
+      const deletePlan = screen.getByRole("button", { name: "Delete" });
+      deletePlan.focus();
+      await click(deletePlan);
+      const keepPlan = screen.getByRole("button", { name: "Keep plan" });
+      keepPlan.focus();
+      await click(keepPlan);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Delete" })).toHaveFocus());
+
       await click(screen.getByRole("button", { name: "Delete" }));
       await click(screen.getByRole("button", { name: "Confirm delete" }));
       expect(await screen.findByText("No company plans yet")).toBeInTheDocument();
       expect(api.snapshot().missions.some((m) => m.id === mission?.id)).toBe(false);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Add a company plan" })).toHaveFocus());
    });
 
    it("does not silently overwrite a newer company plan after a version conflict", async () => {
@@ -319,14 +534,124 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(map).toHaveAttribute("aria-selected", "true");
       expect(map).toHaveFocus();
       expect(screen.getAllByRole("tab").filter((t) => t.tabIndex === 0)).toEqual([map]);
-      fireEvent.keyDown(map, { key: "End" });
-      expect(screen.getByRole("tab", { name: /Readiness/ })).toHaveFocus();
-      expect(window.location.search).toBe("?view=readiness");
+      fireEvent.keyDown(map, { key: "Home" });
+      expect(screen.getByRole("tab", { name: "Room" })).toHaveFocus();
+      expect(window.location.search).toBe("?view=room");
+   });
+
+   it("asks before a debrief shortcut discards unsaved fact suggestions", async () => {
+      mount(sampleGraph(), "fake", false, { textMockEnabled: true, recallEnabled: true });
+      await click(await screen.findByRole("tab", { name: "Room" }));
+      await click(screen.getByRole("button", { name: "Start session" }));
+      type(await screen.findByLabelText(/^Prompt shown to you/), "Tell me about the migration.");
+      type(screen.getByLabelText(/Your answer/), "I owned the migration plan. Checkout latency dropped by 40 percent.");
+      await click(screen.getByRole("button", { name: "Add answer" }));
+      await click(screen.getByRole("button", { name: "Get feedback" }));
+      expect(await screen.findByRole("heading", { name: "Suggested facts" })).toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: "Save as suggestion" }).length).toBeGreaterThan(0);
+
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      try {
+         for (const name of ["Review facts in timeline", "Open recall and rehearsal", "Check Evidence Grid"]) {
+            await click(screen.getByRole("button", { name }));
+            expect(screen.getByRole("heading", { name: "Suggested facts" })).toBeInTheDocument();
+         }
+         expect(confirm).toHaveBeenCalledTimes(3);
+         expect(confirm).toHaveBeenLastCalledWith(expect.stringMatching(/unsaved fact suggestions/i));
+
+         confirm.mockReturnValue(true);
+         await click(screen.getByRole("button", { name: "Check Evidence Grid" }));
+         expect(screen.getByRole("tab", { name: "Evidence Grid" })).toHaveAttribute("aria-selected", "true");
+         await click(screen.getByRole("tab", { name: "Room" }));
+         expect(await screen.findByText("Saved feedback")).toBeInTheDocument();
+         expect(screen.getByRole("button", { name: "Feedback up to date" })).toBeDisabled();
+         expect(screen.queryByRole("heading", { name: "Suggested facts" })).not.toBeInTheDocument();
+         await click(screen.getByRole("button", { name: "Check Evidence Grid" }));
+         expect(confirm).toHaveBeenCalledTimes(4);
+      } finally {
+         confirm.mockRestore();
+      }
+   });
+
+   it("keeps pending debrief suggestions when Room navigation is cancelled", async () => {
+      mount(sampleGraph(), "fake", false, { textMockEnabled: true });
+      const room = await screen.findByRole("tab", { name: "Room" });
+      await click(room);
+      await click(await screen.findByRole("button", { name: "Start session" }));
+      type(await screen.findByLabelText(/^Prompt shown to you/), "Tell me about the migration.");
+      type(screen.getByLabelText(/Your answer/), "I owned the migration plan.");
+      await click(screen.getByRole("button", { name: "Add answer" }));
+      await click(screen.getByRole("button", { name: "Get feedback" }));
+      expect(await screen.findByRole("button", { name: "Save as suggestion" })).toBeInTheDocument();
+
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      try {
+         const grid = screen.getByRole("tab", { name: "Evidence Grid" });
+         await click(screen.getByRole("button", { name: "Open Evidence Grid" }));
+         expect(confirm).toHaveBeenCalledTimes(1);
+         expect(room).toHaveAttribute("aria-selected", "true");
+         await click(grid);
+         expect(confirm).toHaveBeenCalledTimes(2);
+         room.focus();
+         fireEvent.keyDown(room, { key: "ArrowRight" });
+         expect(confirm).toHaveBeenCalledTimes(3);
+         expect(room).toHaveFocus();
+         expect(room).toHaveAttribute("aria-selected", "true");
+         expect(screen.getByRole("heading", { name: "Suggested facts" })).toBeInTheDocument();
+
+         confirm.mockReturnValue(true);
+         fireEvent.keyDown(room, { key: "ArrowRight" });
+         expect(confirm).toHaveBeenCalledTimes(4);
+         expect(grid).toHaveAttribute("aria-selected", "true");
+         expect(grid).toHaveFocus();
+         await click(room);
+         expect(await screen.findByText("Saved feedback")).toBeInTheDocument();
+         expect(screen.queryByRole("heading", { name: "Suggested facts" })).not.toBeInTheDocument();
+      } finally {
+         confirm.mockRestore();
+      }
+   });
+
+   it("warns when debrief suggestions lack a selected target or are saved only to a different one", async () => {
+      mount(sampleGraph(), "fake", false, { textMockEnabled: true });
+      await click(await screen.findByRole("tab", { name: "Room" }));
+      await click(await screen.findByRole("button", { name: "Start session" }));
+      type(await screen.findByLabelText(/^Prompt shown to you/), "Tell me about the migration.");
+      type(screen.getByLabelText(/Your answer/), "I owned the migration plan.");
+      await click(screen.getByRole("button", { name: "Add answer" }));
+      await click(screen.getByRole("button", { name: "Get feedback" }));
+      const target = await screen.findByLabelText("Experience for saved facts");
+      type(target, "exp-sample-migration");
+      await click(screen.getByRole("button", { name: "Save as suggestion" }));
+      expect(screen.getByRole("button", { name: "Saved" })).toBeDisabled();
+
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      try {
+         type(target, "exp-sample-platform");
+         expect(screen.getByRole("button", { name: "Save as suggestion" })).toBeEnabled();
+         await click(screen.getByRole("button", { name: "All sessions" }));
+         expect(confirm).toHaveBeenCalledTimes(1);
+         expect(target).toBeInTheDocument();
+
+         type(target, "");
+         expect(screen.getByRole("button", { name: "Save as suggestion" })).toBeDisabled();
+         await click(screen.getByRole("button", { name: "All sessions" }));
+         expect(confirm).toHaveBeenCalledTimes(2);
+         expect(target).toBeInTheDocument();
+
+         type(target, "exp-sample-migration");
+         expect(screen.getByRole("button", { name: "Saved" })).toBeDisabled();
+         await click(screen.getByRole("button", { name: "All sessions" }));
+         expect(confirm).toHaveBeenCalledTimes(2);
+         expect(await screen.findByRole("button", { name: "Start session" })).toBeInTheDocument();
+      } finally {
+         confirm.mockRestore();
+      }
    });
 
    it("practices a text mock, persists debrief feedback and posts a debrief fact only as a suggestion", async () => {
       const api = mount(sampleGraph(), "fake", false, { textMockEnabled: true });
-      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(await screen.findByRole("tab", { name: "Room" }));
       expect(screen.getByText("No mock sessions yet")).toBeInTheDocument();
 
       await click(screen.getByRole("button", { name: "Start session" }));
@@ -370,9 +695,18 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(replayed.status).toBe("ok");
       if (replayed.status === "ok") expect(replayed.data.version).toBe(persistedVersion);
 
+      const deleteSession = screen.getByRole("button", { name: "Delete…" });
+      deleteSession.focus();
+      await click(deleteSession);
+      const cancelDelete = screen.getByRole("button", { name: "Cancel" });
+      cancelDelete.focus();
+      await click(cancelDelete);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Delete…" })).toHaveFocus());
+
       await click(screen.getByRole("button", { name: "Delete…" }));
       await click(screen.getByRole("button", { name: "Delete session" }));
       expect(await screen.findByText("No mock sessions yet")).toBeInTheDocument();
+      await vi.waitFor(() => expect(screen.getByRole("heading", { name: "Start a mock session" })).toHaveFocus());
    });
 
    it("restores an unsubmitted text-mock draft after the workspace unmounts", async () => {
@@ -391,7 +725,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
          );
 
       const first = renderWorkspace();
-      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(await screen.findByRole("tab", { name: "Room" }));
       await click(screen.getByRole("button", { name: "Start session" }));
       expect(await screen.findByRole("heading", { name: "Text mock session" })).toBeInTheDocument();
       type(screen.getByLabelText(/^Prompt shown to you/), "Draft prompt");
@@ -405,7 +739,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       first.unmount();
 
       const second = renderWorkspace();
-      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(await screen.findByRole("tab", { name: "Room" }));
       expect(await screen.findByLabelText(/^Prompt shown to you/)).toHaveValue("Draft prompt");
       expect(screen.getByLabelText(/Your answer/)).toHaveValue("Draft answer.");
 
@@ -432,7 +766,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
                competencies={competencies}
                questions={questions}
                textMockEnabled
-               initialView="practice"
+               initialView="room"
                initialPracticeSessionId={sessionId}
                fetch={api.fetch}
                getAccessToken={async () => "t"}
@@ -482,7 +816,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
             competencies={competencies}
             questions={questions}
             textMockEnabled
-            initialView="practice"
+            initialView="room"
             initialPracticeSessionId={firstSession.data.id}
             fetch={api.fetch}
             getAccessToken={async () => "t"}
@@ -491,19 +825,19 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
 
       expect(await screen.findByRole("heading", { name: "Text mock session" })).toBeInTheDocument();
       await click(screen.getByRole("button", { name: "All sessions" }));
-      await click((await screen.findAllByRole("button", { name: /Open/ }))[0]);
+      await click((await screen.findAllByRole("button", { name: /Resume/ }))[0]);
       expect(new URLSearchParams(window.location.search).get("practice_session")).toBe(secondSession.data.id);
       expect(await screen.findByText("Second transcript")).toBeInTheDocument();
 
       await click(screen.getByRole("tab", { name: /Timeline/ }));
-      await click(screen.getByRole("tab", { name: /Text mock/ }));
+      await click(screen.getByRole("tab", { name: "Room" }));
       expect(await screen.findByText("Second transcript")).toBeInTheDocument();
       expect(new URLSearchParams(window.location.search).get("practice_session")).toBe(secondSession.data.id);
 
       await click(screen.getByRole("button", { name: "All sessions" }));
       await click(screen.getByRole("tab", { name: /Timeline/ }));
-      await click(screen.getByRole("tab", { name: /Text mock/ }));
-      expect(await screen.findByLabelText("Text mock sessions")).toBeInTheDocument();
+      await click(screen.getByRole("tab", { name: "Room" }));
+      expect(await screen.findByRole("list", { name: "Text mock sessions" })).toBeInTheDocument();
       expect(screen.queryByText("Second transcript")).toBeNull();
    });
 
@@ -518,7 +852,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
             competencies={competencies}
             questions={questions}
             textMockEnabled
-            initialView="practice"
+            initialView="room"
             initialPracticeSessionId="00000000-0000-4000-8000-000000000000"
             fetch={api.fetch}
             getAccessToken={async () => "t"}
@@ -551,7 +885,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
             competencies={competencies}
             questions={questions}
             textMockEnabled
-            initialView="practice"
+            initialView="room"
             fetch={droppingFetch}
             getAccessToken={async () => "t"}
          />,
@@ -595,7 +929,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
          );
 
       const first = renderWorkspace();
-      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(await screen.findByRole("tab", { name: "Room" }));
       fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
       await click(screen.getByRole("button", { name: "Start session" }));
       expect(await screen.findByRole("heading", { name: "Voice mock session" })).toBeInTheDocument();
@@ -615,7 +949,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       first.unmount();
 
       const second = renderWorkspace();
-      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(await screen.findByRole("tab", { name: "Room" }));
       expect(await screen.findByLabelText(/^Prompt shown to you/)).toHaveValue("");
       expect(screen.getByLabelText(/Your answer/)).toHaveValue("");
       second.unmount();
@@ -627,17 +961,34 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       window.sessionStorage.clear();
       render(<BehavioralWorkspace source="fake" apiUrl={null} competencies={competencies} questions={questions} textMockEnabled />);
 
-      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(await screen.findByRole("tab", { name: "Room" }));
       await click(screen.getByRole("button", { name: "Start session" }));
       type(screen.getByLabelText(/^Prompt shown to you/), "Reset-sensitive prompt");
       type(screen.getByLabelText(/Your answer/), "Reset-sensitive answer.");
       await vi.waitFor(() => expect(practiceDraftKeys()).not.toEqual([]));
 
+      await click(screen.getByRole("tab", { name: "Data" }));
+      const resetSample = screen.getByRole("button", { name: "Reset sample" });
+      resetSample.focus();
+      await click(resetSample);
+      let cancelReset = screen.getByRole("button", { name: "Cancel" });
+      cancelReset.focus();
+      await click(cancelReset);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Reset sample" })).toHaveFocus());
+
+      const startEmpty = screen.getByRole("button", { name: "Start empty" });
+      startEmpty.focus();
+      await click(startEmpty);
+      cancelReset = screen.getByRole("button", { name: "Cancel" });
+      cancelReset.focus();
+      await click(cancelReset);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Start empty" })).toHaveFocus());
+
       await click(screen.getByRole("button", { name: "Start empty" }));
       await click(screen.getByRole("button", { name: "Erase and start empty" }));
       expect(practiceDraftKeys()).toEqual([]);
 
-      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(await screen.findByRole("tab", { name: "Room" }));
       await click(screen.getByRole("button", { name: "Start session" }));
       expect(screen.getByLabelText(/^Prompt shown to you/)).toHaveValue("");
       expect(screen.getByLabelText(/Your answer/)).toHaveValue("");
@@ -658,7 +1009,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
          return response;
       };
       mount(sampleGraph(), "fake", false, { textMockEnabled: true }, wrapFetch);
-      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(await screen.findByRole("tab", { name: "Room" }));
       await click(screen.getByRole("button", { name: "Start session" }));
       type(screen.getByLabelText(/^Prompt shown to you/), "Tell me about the migration.");
       type(screen.getByLabelText(/Your answer/), "When the queue was retired, I owned the migration plan. Checkout latency dropped by 40 percent.");
@@ -697,15 +1048,24 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       vi.stubGlobal("MediaRecorder", FakeRecorder);
 
       const api = mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: true });
-      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(await screen.findByRole("tab", { name: "Room" }));
       fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
       await click(screen.getByRole("button", { name: "Start session" }));
       expect(await screen.findByRole("heading", { name: "Voice mock session" })).toBeInTheDocument();
       expect(screen.getByText(/Separate voice consent/)).toBeInTheDocument();
       expect(screen.getByLabelText(/Your answer/)).toBeEnabled();
 
+      const typeInstead = screen.getByRole("button", { name: "Type instead" });
+      typeInstead.focus();
+      await click(typeInstead);
+      const reviewConsent = await screen.findByRole("button", { name: "Review voice consent" });
+      await vi.waitFor(() => expect(reviewConsent).toHaveFocus());
+      await click(reviewConsent);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Accept voice consent" })).toHaveFocus());
+
       await click(screen.getByRole("button", { name: "Accept voice consent" }));
       expect(await screen.findByRole("button", { name: "Record answer" })).toBeEnabled();
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Record answer" })).toHaveFocus());
       fireEvent.click(screen.getByRole("button", { name: "Record answer" }));
       expect(await screen.findByText("Recording…")).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Stop recording" }));
@@ -722,8 +1082,11 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       if (listed.status !== "ok") throw new Error("practice session listing failed");
       expect(JSON.stringify(listed.data[0].turns)).not.toContain("incident response");
 
-      await click(screen.getByRole("button", { name: "Withdraw voice consent" }));
+      const withdraw = screen.getByRole("button", { name: "Withdraw voice consent" });
+      withdraw.focus();
+      await click(withdraw);
       expect(await screen.findByText(/Voice consent was not accepted|Separate voice consent/)).toBeInTheDocument();
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Accept voice consent" })).toHaveFocus());
       expect(screen.getByLabelText(/Your answer/)).toBeEnabled();
    });
 
@@ -749,7 +1112,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       vi.stubGlobal("MediaRecorder", DraftRecorder);
 
       mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: true });
-      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(await screen.findByRole("tab", { name: "Room" }));
       fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
       await click(screen.getByRole("button", { name: "Start session" }));
       await click(await screen.findByRole("button", { name: "Accept voice consent" }));
@@ -766,7 +1129,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
 
    it("keeps voice consent withdrawal available when a voice session is full", async () => {
       mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: true });
-      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(await screen.findByRole("tab", { name: "Room" }));
       fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
       await click(screen.getByRole("button", { name: "Start session" }));
       await click(await screen.findByRole("button", { name: "Accept voice consent" }));
@@ -785,6 +1148,29 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await vi.waitFor(() => expect(screen.queryByRole("button", { name: "Withdraw voice consent" })).toBeNull());
    });
 
+   it("moves focus to the session heading when withdrawal leaves voice unavailable", async () => {
+      const wrapFetch = (base: typeof fetch): typeof fetch => async (input, init) => {
+         const response = await base(input, init);
+         if (String(input).includes("/voice-consent/withdraw") && init?.method === "POST") {
+            const body = (await response.clone().json()) as Record<string, unknown>;
+            return new Response(JSON.stringify({ ...body, voice_available: false }), { status: response.status, headers: response.headers });
+         }
+         return response;
+      };
+      mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: true }, wrapFetch);
+      await click(await screen.findByRole("tab", { name: "Room" }));
+      fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
+      await click(screen.getByRole("button", { name: "Start session" }));
+      await click(await screen.findByRole("button", { name: "Accept voice consent" }));
+
+      const withdraw = await screen.findByRole("button", { name: "Withdraw voice consent" });
+      withdraw.focus();
+      await click(withdraw);
+
+      expect(await screen.findByRole("button", { name: "Accept voice consent" })).toBeDisabled();
+      await vi.waitFor(() => expect(screen.getByRole("heading", { name: "Voice mock session" })).toHaveFocus());
+   });
+
    it("keeps the typed fallback usable when microphone permission is denied", async () => {
       Object.defineProperty(navigator, "mediaDevices", {
          configurable: true,
@@ -792,7 +1178,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       });
       vi.stubGlobal("MediaRecorder", class {});
       mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: true });
-      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(await screen.findByRole("tab", { name: "Room" }));
       fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
       await click(screen.getByRole("button", { name: "Start session" }));
       await click(await screen.findByRole("button", { name: "Accept voice consent" }));
@@ -826,7 +1212,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       vi.stubGlobal("MediaRecorder", PendingRecorder);
 
       mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: true });
-      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(await screen.findByRole("tab", { name: "Room" }));
       fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
       await click(screen.getByRole("button", { name: "Start session" }));
       await click(await screen.findByRole("button", { name: "Accept voice consent" }));
@@ -860,7 +1246,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       vi.stubGlobal("MediaRecorder", NeverStartedRecorder);
 
       mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: true });
-      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(await screen.findByRole("tab", { name: "Room" }));
       fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
       await click(screen.getByRole("button", { name: "Start session" }));
       await click(await screen.findByRole("button", { name: "Accept voice consent" }));
@@ -906,7 +1292,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
          if (url.includes("/transcribe")) await new Promise<void>((resolve) => { releaseTranscription = resolve; });
          return response;
       });
-      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(await screen.findByRole("tab", { name: "Room" }));
       fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
       await click(screen.getByRole("button", { name: "Start session" }));
       await click(await screen.findByRole("button", { name: "Accept voice consent" }));
@@ -937,7 +1323,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       vi.stubGlobal("MediaRecorder", NeverStartedRecorder);
 
       mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: true });
-      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(await screen.findByRole("tab", { name: "Room" }));
       fireEvent.change(screen.getByLabelText("Answer mode"), { target: { value: "voice" } });
       await click(screen.getByRole("button", { name: "Start session" }));
       await click(await screen.findByRole("button", { name: "Accept voice consent" }));
@@ -951,7 +1337,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
 
    it("reloads a text mock session after a version conflict so the next save uses the latest version", async () => {
       const api = mount(sampleGraph(), "fake", false, { textMockEnabled: true });
-      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(await screen.findByRole("tab", { name: "Room" }));
       await click(screen.getByRole("button", { name: "Start session" }));
       type(screen.getByLabelText(/^Prompt shown to you/), "Prompt one");
       type(screen.getByLabelText(/Your answer/), "First answer.");
@@ -1002,7 +1388,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
             getAccessToken={async () => "t"}
          />,
       );
-      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(await screen.findByRole("tab", { name: "Room" }));
       await click(screen.getByRole("button", { name: "Start session" }));
       type(screen.getByLabelText(/^Prompt shown to you/), "Prompt one");
       type(screen.getByLabelText(/Your answer/), "First answer.");
@@ -1022,13 +1408,15 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
 
    it("keeps text mock behind its own flag", async () => {
       mount(sampleGraph());
-      await screen.findByRole("tab", { name: /Timeline/ });
-      expect(screen.queryByRole("tab", { name: /Text mock/ })).toBeNull();
+      await click(await screen.findByRole("tab", { name: "Room" }));
+      expect(screen.queryByRole("button", { name: "Start session" })).not.toBeInTheDocument();
    });
 
    it("against the API: export and delete-all go to the Prepare data page; backup copy reflects API mode", async () => {
       mount(sampleGraph(), "api");
+      await click(await screen.findByRole("tab", { name: "Data" }));
       expect(await screen.findByRole("link", { name: "your preparation data" })).toHaveAttribute("href", "/prepare/data");
+      expect(screen.getByRole("link", { name: "Privacy & AI Use" })).toHaveAttribute("href", "/privacy");
       expect(screen.getByRole("link", { name: "the preparation data page" })).toHaveAttribute("href", "/prepare/data");
       expect(screen.queryByRole("button", { name: "Delete all" })).toBeNull();
       expect(screen.queryByRole("button", { name: /Deletion journal/i })).toBeNull();
@@ -1041,6 +1429,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
 
    it("deletes everything on the fake after typed confirmation", async () => {
       const api = mount(sampleGraph());
+      await click(await screen.findByRole("tab", { name: "Data" }));
       const button = await screen.findByRole("button", { name: "Delete all" });
       expect(button).toBeDisabled();
       type(screen.getByLabelText(/Type "delete" to confirm/), "delete");
@@ -1048,6 +1437,8 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(button);
       expect(api.snapshot().experiences).toEqual([]);
       expect(practiceDraftKeys()).toEqual([]);
+      await vi.waitFor(() => expect(screen.getByRole("heading", { name: "Your data" })).toHaveFocus());
+      await click(screen.getByRole("tab", { name: "Timeline" }));
       expect(await screen.findByText(/No experiences yet/)).toBeInTheDocument();
    });
 
@@ -1068,12 +1459,23 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(rows.every((claim) => claim.status === "suggested" && claim.confirmed_at === null)).toBe(true);
       expect(window.localStorage.getItem("interviewnotes.behavioral-v2.fake-graph.v1") ?? "").not.toContain(pasted);
 
+      expect(screen.queryByRole("region", { name: "Import batch metadata" })).not.toBeInTheDocument();
+      await click(screen.getByRole("tab", { name: "Data" }));
       const metadata = screen.getByRole("region", { name: "Import batch metadata" });
       expect(await within(metadata).findByText(/Résumé text/)).toBeInTheDocument();
+      const deleteMetadata = within(metadata).getByRole("button", { name: "Delete metadata…" });
+      deleteMetadata.focus();
+      await click(deleteMetadata);
+      const cancelDelete = within(metadata).getByRole("button", { name: "Cancel" });
+      cancelDelete.focus();
+      await click(cancelDelete);
+      await vi.waitFor(() => expect(within(metadata).getByRole("button", { name: "Delete metadata…" })).toHaveFocus());
+
       await click(within(metadata).getByRole("button", { name: "Delete metadata…" }));
       await click(within(metadata).getByRole("button", { name: "Delete metadata" }));
       expect(await within(metadata).findByText("No import batches yet.")).toBeInTheDocument();
       expect(api.snapshot().claims.filter((claim) => claim.provenance === "resume_import")).toHaveLength(2);
+      await vi.waitFor(() => expect(within(metadata).getByRole("heading", { name: "Import batch metadata" })).toHaveFocus());
    });
 
    it("shows Premium entitlement messaging for import metadata instead of a generic read failure", async () => {
@@ -1085,6 +1487,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
          return base(input, init);
       });
 
+      await click(await screen.findByRole("tab", { name: "Data" }));
       const metadata = await screen.findByRole("region", { name: "Import batch metadata" });
       expect(await within(metadata).findByText(/This feature needs Premium/)).toBeInTheDocument();
       expect(within(metadata).queryByText(/could not be read/i)).toBeNull();
@@ -1098,7 +1501,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
 
    it("checks pasted job text against confirmed stories without storing the input", async () => {
       const api = mount(sampleGraph(), "fake", false, { jdFitEnabled: true });
-      await click(await screen.findByRole("tab", { name: /Readiness/ }));
+      await click(await screen.findByRole("tab", { name: "Evidence Grid" }));
       const panel = screen.getByRole("region", { name: "Check a job description" });
       const pasted = "This role has ownership of critical production services. You have partnered with cross-functional teams.";
       type(within(panel).getByLabelText(/^Job description/), pasted);
@@ -1118,7 +1521,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
 
    it("keeps pasted job fit hidden unless its capability flag is enabled", async () => {
       mount(sampleGraph());
-      await click(await screen.findByRole("tab", { name: /Readiness/ }));
+      await click(await screen.findByRole("tab", { name: "Evidence Grid" }));
       expect(screen.queryByRole("region", { name: "Check a job description" })).toBeNull();
    });
 
@@ -1142,6 +1545,24 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
 
       const answer = "I reduced the retry backlog. Errors dropped by 30% after the fix.";
       type(screen.getByLabelText("Your answer"), answer);
+      const suggest = screen.getByRole("button", { name: "Suggest facts from answer" });
+      suggest.focus();
+      await click(suggest);
+      expect(await screen.findByText("Choose what is accurate")).toBeInTheDocument();
+      const discard = screen.getByRole("button", { name: "Discard suggestions" });
+      discard.focus();
+      await click(discard);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Suggest facts from answer" })).toHaveFocus());
+
+      await click(screen.getByRole("button", { name: "Suggest facts from answer" }));
+      expect(await screen.findByText("Choose what is accurate")).toBeInTheDocument();
+      type(screen.getByLabelText("Your answer"), "");
+      const discardEmptyAnswer = screen.getByRole("button", { name: "Discard suggestions" });
+      discardEmptyAnswer.focus();
+      await click(discardEmptyAnswer);
+      await vi.waitFor(() => expect(screen.getByLabelText("Your answer")).toHaveFocus());
+
+      type(screen.getByLabelText("Your answer"), answer);
       await click(screen.getByRole("button", { name: "Suggest facts from answer" }));
       expect(await screen.findByText("Choose what is accurate")).toBeInTheDocument();
       fireEvent.click(screen.getAllByRole("checkbox")[0]);
@@ -1155,6 +1576,19 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(await screen.findByText("This week is settled")).toBeInTheDocument();
       expect(screen.queryByLabelText("Your answer")).toBeNull();
       expect(api.snapshotCheckIn()?.snoozed_until).not.toBeNull();
+
+      const reset = screen.getByRole("button", { name: "Reset check-in…" });
+      reset.focus();
+      await click(reset);
+      const cancelReset = screen.getByRole("button", { name: "Cancel" });
+      cancelReset.focus();
+      await click(cancelReset);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Reset check-in…" })).toHaveFocus());
+
+      await click(screen.getByRole("button", { name: "Reset check-in…" }));
+      await click(screen.getByRole("button", { name: "Remove preference" }));
+      expect(await screen.findByRole("heading", { name: "Weekly check-in" })).toBeInTheDocument();
+      await vi.waitFor(() => expect(screen.getByRole("heading", { name: "Weekly check-in" })).toHaveFocus());
    });
 
    it("posts a check-in fact back with the capture attestation it received", async () => {
@@ -1308,6 +1742,14 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       await click(screen.getByRole("button", { name: "Link evidence" }));
       expect(await screen.findByText(/Covered: 2 confirmed evidence facts/)).toBeInTheDocument();
 
+      const editCriterion = screen.getByRole("button", { name: "Edit criterion" });
+      editCriterion.focus();
+      await click(editCriterion);
+      const cancelEdit = screen.getByRole("button", { name: "Cancel edit" });
+      cancelEdit.focus();
+      await click(cancelEdit);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Edit criterion" })).toHaveFocus());
+
       await click(screen.getByRole("button", { name: "Generate packet" }));
       expect((await screen.findAllByText(/Generated/)).length).toBeGreaterThan(0);
       const packetText = document.querySelector("pre")?.textContent ?? "";
@@ -1322,16 +1764,34 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(screen.getAllByText(/Checkout p99 latency dropped from 900 ms to 300 ms/).length).toBeGreaterThan(0);
       expect(screen.getByText(/never posts, sends or updates an account/)).toBeInTheDocument();
 
+      const removeLink = screen.getAllByRole("button", { name: "Remove link" })[0];
+      removeLink.focus();
+      await click(removeLink);
+      const cancelRemove = screen.getByRole("button", { name: "Cancel" });
+      cancelRemove.focus();
+      await click(cancelRemove);
+      await vi.waitFor(() => expect(screen.getAllByRole("button", { name: "Remove link" })[0]).toHaveFocus());
+
       await click(screen.getAllByRole("button", { name: "Remove link" })[0]);
       await click(screen.getByRole("button", { name: "Confirm remove" }));
       expect(await screen.findByText(/Thin: 1 confirmed evidence fact/)).toBeInTheDocument();
       expect(api.snapshot().claims.some((claim) => claim.id === "clm-s1")).toBe(true);
+      await vi.waitFor(() => expect(screen.getByRole("heading", { name: "Mentors engineers" })).toHaveFocus());
+
+      const deleteCriterion = screen.getByRole("button", { name: "Delete criterion" });
+      deleteCriterion.focus();
+      await click(deleteCriterion);
+      const cancelDelete = screen.getByRole("button", { name: "Cancel" });
+      cancelDelete.focus();
+      await click(cancelDelete);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Delete criterion" })).toHaveFocus());
 
       await click(screen.getByRole("button", { name: "Delete criterion" }));
       await click(screen.getByRole("button", { name: "Confirm delete" }));
       expect(await screen.findByText("No criteria yet")).toBeInTheDocument();
       expect(api.snapshot().claims.length).toBeGreaterThan(0);
       expect(window.localStorage.getItem(`${STORAGE_KEY}:promotion`)).toBeNull();
+      await vi.waitFor(() => expect(screen.getByRole("heading", { name: "Promotion readiness" })).toHaveFocus());
    });
 
    it("defaults a new promotion criterion after the highest existing position", async () => {
@@ -1403,6 +1863,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(await screen.findByText(/Promotion evidence packet/)).toBeInTheDocument();
       expect(document.querySelector("pre")?.textContent).toContain("I owned the cut-over plan");
 
+      await click(screen.getByRole("tab", { name: "Data" }));
       type(screen.getByLabelText('Type "delete" to confirm'), "delete");
       await click(screen.getByRole("button", { name: "Delete all" }));
       expect(await screen.findByText("Everything in this local preview was deleted.")).toBeInTheDocument();
@@ -1440,12 +1901,29 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(await screen.findByDisplayValue("Ready")).toBeInTheDocument();
       expect(api.snapshotRecall().rehearsals[0]).toMatchObject({ status: "ready", version: 3 });
 
+      const resetRehearsal = screen.getByRole("button", { name: "Reset rehearsal…" });
+      resetRehearsal.focus();
+      await click(resetRehearsal);
+      let cancel = screen.getByRole("button", { name: "Cancel" });
+      cancel.focus();
+      await click(cancel);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Reset rehearsal…" })).toHaveFocus());
+
+      const removeCard = screen.getByRole("button", { name: "Remove from recall…" });
+      removeCard.focus();
+      await click(removeCard);
+      cancel = screen.getByRole("button", { name: "Cancel" });
+      cancel.focus();
+      await click(cancel);
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Remove from recall…" })).toHaveFocus());
+
       await click(screen.getByRole("button", { name: "Remove from recall…" }));
       await click(screen.getByRole("button", { name: "Remove card" }));
       expect(await screen.findByText("No recall cards yet")).toBeInTheDocument();
       expect(api.snapshotRecall().cards).toEqual([]);
       expect(api.snapshotRecall().rehearsals).toHaveLength(1);
       expect(api.snapshot().stories.some((story) => story.id === "sty-sample-migration")).toBe(true);
+      await vi.waitFor(() => expect(screen.getByRole("heading", { name: "Recall practice" })).toHaveFocus());
    });
 
    it("D1: opens inline ConsentDialog before sending AI data in API mode and never checks consent on load", async () => {
@@ -1541,8 +2019,9 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(screen.getByRole("tab", { name: /Check-in.*Premium/ })).toBeInTheDocument();
       expect(screen.getByRole("tab", { name: /Recall.*Premium/ })).toBeInTheDocument();
       expect(screen.getByRole("tab", { name: /Promotion.*Premium/ })).toBeInTheDocument();
-      expect(screen.getByRole("tab", { name: /Text mock.*Premium/ })).toBeInTheDocument();
+      expect(screen.queryByRole("tab", { name: /Text mock/ })).not.toBeInTheDocument();
 
+      await click(screen.getByRole("tab", { name: "Data" }));
       // DataPanel import metadata preload returns ai_not_entitled -> calm notice with /pricing link, zero role="alert"
       expect(await screen.findByText(/Résumé and profile import metadata is available on Premium/)).toBeInTheDocument();
       expect(screen.queryAllByRole("alert")).toHaveLength(0);
@@ -1557,8 +2036,12 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
       expect(await screen.findByRole("region", { name: "Promotion readiness requires Premium" })).toBeInTheDocument();
       expect(screen.queryAllByRole("alert")).toHaveLength(0);
 
-      await click(screen.getByRole("tab", { name: /Text mock/ }));
+      await click(screen.getByRole("tab", { name: "Room" }));
       expect(await screen.findByRole("region", { name: "Text mock practice requires Premium" })).toBeInTheDocument();
+      const manual = screen.getByRole("region", { name: "Manual preparation" });
+      expect(within(manual).getByText(/Manual prep is available on Free/)).toBeInTheDocument();
+      await click(within(manual).getByRole("button", { name: "Review stories" }));
+      expect(screen.getByRole("tab", { name: "Story map" })).toHaveAttribute("aria-selected", "true");
       expect(screen.queryAllByRole("alert")).toHaveLength(0);
 
       await click(screen.getByRole("tab", { name: /Check-in/ }));
@@ -1568,7 +2051,7 @@ describe("BehavioralWorkspace (Level 1 slice over the fake)", () => {
 
    it("D5: hides all voice and fake-transcript copy in PracticeView when voiceEnabled is false", async () => {
       mount(sampleGraph(), "fake", false, { textMockEnabled: true, voiceEnabled: false });
-      await click(await screen.findByRole("tab", { name: /Text mock/ }));
+      await click(await screen.findByRole("tab", { name: "Room" }));
       expect(await screen.findByRole("heading", { name: "Start a mock session" })).toBeInTheDocument();
       expect(document.body.textContent).not.toMatch(/voice|fake transcript|raw audio/i);
       expect(document.body.textContent).not.toMatch(/transcripts stay readable/i);

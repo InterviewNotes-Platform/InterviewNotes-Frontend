@@ -10,30 +10,32 @@ test("plain links show a visible keyboard focus outline", async ({ page }) => {
     await expect(logo).not.toHaveCSS("outline-style", "none");
 });
 
-test.describe("mobile menu", () => {
+test.describe("the phone Account sheet", () => {
     test.use({ viewport: { width: 375, height: 812 } });
 
+    // Below 768 px the header's menu button is hidden and the Account sheet takes over everything only the
+    // menu held (owner decision 2026-12-27): the keyboard operability this suite pins moves with it.
     test("opens, closes and restores focus from the keyboard", async ({ page }) => {
         await page.goto("/login");
-        const trigger = page.getByRole("button", { name: "Menu" });
+        const trigger = page.getByRole("button", { name: "Account" }).first();
 
-        await page.keyboard.press("Tab");
-        await page.keyboard.press("Tab");
-        await page.keyboard.press("Tab");
-        await expect(trigger).toBeFocused();
-        await expect(trigger).toHaveAttribute("aria-expanded", "false");
+        // The bar sits in the tab order at the document's end: tab round the page until the Account tab
+        // has focus, exactly as a keyboard reader reaches it.
+        let reached = false;
+        for (let stop = 0; stop < 160 && !reached; stop++) {
+            await page.keyboard.press("Tab");
+            reached = await trigger.evaluate((element) => element === document.activeElement);
+        }
+        expect(reached, "the Account tab is reachable by keyboard").toBe(true);
 
         await page.keyboard.press("Enter");
-        // An open modal hides the rest of the page from the role tree, trigger included.
-        await expect(page.locator('button[aria-label="Menu"]')).toHaveAttribute("aria-expanded", "true");
-        const menu = page.getByRole("dialog", { name: "Menu" });
-        await expect(menu.getByRole("link", { name: "Tracks" })).toBeFocused();
-
-        await page.keyboard.press("Tab");
-        await expect(menu.getByRole("link", { name: "Knowledge" })).toBeFocused();
+        const sheet = page.getByRole("dialog", { name: "Account" });
+        await expect(sheet).toBeVisible();
+        // Focus moves inside the open sheet.
+        await expect.poll(async () => page.evaluate(() => document.activeElement?.closest("[role='dialog']") !== null)).toBe(true);
 
         await page.keyboard.press("Escape");
-        await expect(trigger).toHaveAttribute("aria-expanded", "false");
+        await expect(sheet).toHaveCount(0);
         await expect(trigger).toBeFocused();
     });
 });

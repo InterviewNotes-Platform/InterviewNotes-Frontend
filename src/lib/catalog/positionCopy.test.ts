@@ -22,7 +22,21 @@ import {
 } from "./positionCopy";
 
 // Transcribed from spec §4.1 (contract position ids) and §9.3 / §9.7 (working copy).
-const POSITION_IDS = ["frame", "requirements", "design", "ml_reasoning", "evaluate_and_scale", "depth_and_trade_offs", "follow_ups", "reference_solution", "self_review"];
+const POSITION_IDS = [
+   "frame",
+   "requirements",
+   "design",
+   "ml_reasoning",
+   "evaluate_and_scale",
+   "depth_and_trade_offs",
+   "follow_ups",
+   "reference_solution",
+   "self_review",
+   "object_model",
+   "interfaces_and_contracts",
+   "behavior_and_state",
+   "verification",
+];
 const LABELS: Record<string, string> = {
    frame: "Frame",
    requirements: "Requirements",
@@ -33,6 +47,10 @@ const LABELS: Record<string, string> = {
    follow_ups: "Follow-ups",
    reference_solution: "Reference Solution",
    self_review: "Self-review",
+   object_model: "Object Model",
+   interfaces_and_contracts: "Interfaces & Contracts",
+   behavior_and_state: "Behavior & State",
+   verification: "Verification",
 };
 
 describe("position copy", () => {

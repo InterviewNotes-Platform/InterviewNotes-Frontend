@@ -21,7 +21,7 @@ describe("Privacy & AI Use page", () => {
          "Who runs InterviewNotes",
          "What InterviewNotes stores",
          "Where your data is kept, and backups",
-         "AI features",
+         "AI processing",
          "Your controls",
          "Changes to this page",
       ]);

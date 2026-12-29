@@ -4,7 +4,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import fixture from "../e2e/catalog/fixture.json";
-import { P4_CANARIES, PROTECTED_CANARIES, P4_TARGET_ID_CANARY, P4_TARGET_TITLE_CANARY } from "./canaries";
+import { P4_CANARIES, P4_UNIT_CANARIES, PROTECTED_CANARIES, P4_TARGET_ID_CANARY, P4_TARGET_TITLE_CANARY } from "./canaries";
 
 // The fake API's withholding is a security test surface (S-API-9): it must not be looser than the backend (S-API-4, S-API-5).
 interface Section {
@@ -21,10 +21,17 @@ interface Spine {
    kind: string;
    withheld: boolean | null;
 }
+interface LockedPart {
+   spine_position: string | null;
+   section_count: number;
+   approx_words: number;
+   section_titles: (string | null)[];
+}
 interface ItemOut {
    sections: Section[];
    sections_withheld: boolean;
    spine?: Spine[] | null;
+   locked_parts?: LockedPart[];
 }
 interface FixtureSection {
    id: string;
@@ -85,7 +92,23 @@ const premiumOf = (id: string) => (items.find((item) => item.id === id)?.section
 describe("an unentitled caller never receives withheld identity or content", () => {
    it.each(p4.flatMap((item) => (["signed-out", "unentitled"] as const).map((caller) => [item.id, caller] as const)))("%s, %s", async (id, caller) => {
       const { text, body } = await read(id, caller);
-      for (const canary of PROTECTED_CANARIES) expect(text, canary).not.toContain(canary);
+      // X-3 (reading-depth amendment §2): authored titles of withheld sections are deliberately disclosed inside
+      // `locked_parts` — the owner accepted exactly that, and several sentinel titles are themselves canary strings.
+      // The scan's strength is unchanged for everything the exception never approves: it runs on the answer with the
+      // disclosure field removed, so a body, an id, a type or an exact count still fails here wherever it hides.
+      const undisclosed = JSON.stringify({ ...body, locked_parts: [] });
+      for (const canary of PROTECTED_CANARIES) expect(undisclosed, canary).not.toContain(canary);
+      // §2.3: an entry carries only the four approved fields — never an id, a type, a body or a link target — and a
+      // title inside it is the authored title or null, with the count exact and the size rounded.
+      for (const entry of body.locked_parts ?? []) {
+         expect(Object.keys(entry).sort()).toEqual(["approx_words", "section_count", "section_titles", "spine_position"]);
+         expect(entry.section_count).toBe(entry.section_titles.length);
+         expect(entry.approx_words).toBeGreaterThanOrEqual(100);
+         expect(entry.approx_words % 100).toBe(0);
+         // Titles are the approved disclosure, so they are not scanned; everything else in the entry is.
+         const entryText = JSON.stringify({ ...entry, section_titles: [] });
+         for (const canary of [...P4_UNIT_CANARIES, P4_TARGET_ID_CANARY]) expect(entryText, canary).not.toContain(canary);
+      }
       const withheld = premiumOf(id);
       for (const { id: sectionId, title } of withheld) {
          expect(body.sections.map((released) => released.id), sectionId).not.toContain(sectionId);
@@ -101,7 +124,9 @@ describe("an unentitled caller never receives withheld identity or content", () 
    it("holds back the identity canaries of the withheld target and still names the released branch's link as withheld", async () => {
       const { text, body } = await read("problem.p4-premium-followups", "unentitled");
       expect(text).not.toContain(P4_TARGET_ID_CANARY);
-      expect(text).not.toContain(P4_TARGET_TITLE_CANARY);
+      // X-3: the target's authored title is disclosed inside `locked_parts` — but only there, never anywhere else.
+      expect(JSON.stringify({ ...body, locked_parts: [] })).not.toContain(P4_TARGET_TITLE_CANARY);
+      expect(JSON.stringify(body.locked_parts)).toContain(P4_TARGET_TITLE_CANARY);
       expect(section(body, "branch-of-withheld")?.link).toEqual({ target: null, withheld: true });
    });
 });

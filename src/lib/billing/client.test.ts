@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { createBillingClient, isBillingExport, isBillingStatus, isSessionId } from "./client";
+import { BILLING_TIMEOUT_MS, createBillingClient, isBillingExport, isBillingStatus, isSessionId } from "./client";
 import type { BillingExport, BillingStatus } from "./types";
 
-const STATUS: BillingStatus = { premium: false, source: "none", plan: null, state: "none", active_until: null, grace_until: null, renews: false, purchase_enabled: true };
+const STATUS: BillingStatus = { premium: false, source: "none", plan: null, state: "none", active_until: null, grace_until: null, renews: false, dispute: null, cancellation_pending: false, purchase_enabled: true,
+      lifetime_purchase_enabled: false };
 const EXPORT: BillingExport = {
    format_version: 1,
    exported_at: "2026-12-07T00:00:00Z",
@@ -25,6 +26,20 @@ describe("billing client", () => {
       expect(url).toBe("https://api.example.com/me/billing/checkout");
       expect(init).toMatchObject({ method: "POST", cache: "no-store", credentials: "omit", body: '{"plan":"three_year"}' });
       expect(init?.headers).toEqual({ Authorization: "Bearer tok", Accept: "application/json", "Content-Type": "application/json" });
+   });
+
+   it("a missing lifetime_purchase_enabled reads as closed, a served one survives, a wrong-typed one is malformed", async () => {
+      // Older backend: the field is absent, and the answer still parses — normalized to false, never malformed.
+      const absent = { ...STATUS } as Record<string, unknown>;
+      delete absent.lifetime_purchase_enabled;
+      const first = setup(() => json(200, absent));
+      expect(await first.client.getStatus()).toEqual({ status: "ok", data: { ...STATUS, lifetime_purchase_enabled: false } });
+      // Newer backend: the served true survives.
+      const second = setup(() => json(200, { ...STATUS, lifetime_purchase_enabled: true }));
+      expect(await second.client.getStatus()).toEqual({ status: "ok", data: { ...STATUS, lifetime_purchase_enabled: true } });
+      // Present but wrong-typed is a malformed answer, exactly like any other wrong-typed field.
+      const third = setup(() => json(200, { ...STATUS, lifetime_purchase_enabled: "yes" }));
+      expect(await third.client.getStatus()).toEqual({ status: "unavailable", cause: "malformed" });
    });
 
    it("makes no request without a session", async () => {
@@ -50,10 +65,13 @@ describe("billing client", () => {
       const cases: [number, unknown, unknown][] = [
          [401, { code: "unauthenticated" }, { status: "unauthenticated" }],
          [403, { code: "billing_disabled" }, { status: "refused", code: "billing_disabled" }],
-         [409, { code: "already_entitled", current: "lifetime" }, { status: "refused", code: "already_entitled" }],
+         [409, { code: "already_entitled", current: "lifetime" }, { status: "refused", code: "already_entitled", current: "lifetime" }],
+         [409, { code: "already_entitled", current: "annual" }, { status: "refused", code: "already_entitled", current: "annual" }],
+         [409, { code: "already_entitled", current: "garbage" }, { status: "refused", code: "already_entitled" }],
          [409, { code: "subscription_active" }, { status: "refused", code: "subscription_active" }],
          [409, { code: "manual_grant_exists" }, { status: "refused", code: "manual_grant_exists" }],
          [409, { code: "payment_pending" }, { status: "refused", code: "payment_pending" }],
+         [409, { code: "payment_disputed" }, { status: "refused", code: "payment_disputed" }],
          [409, { code: "transition_not_available", required: "upgrade" }, { status: "refused", code: "transition_not_available", required: "upgrade" }],
          [409, { code: "subscription_not_resumable" }, { status: "refused", code: "subscription_not_resumable" }],
          [422, { code: "validation_error" }, { status: "refused", code: "validation_error" }],
@@ -66,19 +84,70 @@ describe("billing client", () => {
       for (const [status, body, expected] of cases) expect(await setup(() => json(status, body)).client.startCheckout("annual")).toEqual(expected);
    });
 
-   it("reports a transport failure and a timeout as ambiguous causes, without retrying", async () => {
-      const failing = setup(() => Promise.reject(new TypeError("network")));
-      expect(await failing.client.startCheckout("annual")).toEqual({ status: "unavailable", cause: "transport" });
-      expect(failing.fetchMock).toHaveBeenCalledTimes(1);
-      const hanging = setup(() => new Promise<Response>(() => undefined));
+   it("uses a timeout that covers a cold start", () => {
+      expect(BILLING_TIMEOUT_MS).toBeGreaterThanOrEqual(60_000);
+   });
+
+   it("never retries mutations after transport failure or timeout", async () => {
+      const mutations: [string, (client: ReturnType<typeof createBillingClient>) => Promise<unknown>][] = [
+         ["startCheckout", (client) => client.startCheckout("annual")],
+         ["startPortal", (client) => client.startPortal()],
+         ["confirm", (client) => client.confirm("cs_test_abc")],
+         ["resumeRenewal", (client) => client.resumeRenewal()],
+      ];
+      for (const [name, mutate] of mutations) {
+         const failing = setup(() => Promise.reject(new TypeError("network")));
+         expect(await mutate(failing.client), name).toEqual({ status: "unavailable", cause: "transport" });
+         expect(failing.fetchMock, name).toHaveBeenCalledTimes(1);
+      }
+
+      const hangingFetch = vi.fn<typeof fetch>((_input, init) => new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted")))));
       const slow = createBillingClient({
          baseUrl: "https://api.example.com",
          getAccessToken: async () => "tok",
-         fetch: ((_url: string, init: RequestInit) => new Promise((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(new Error("aborted"))))) as unknown as typeof fetch,
+         fetch: hangingFetch,
+         timeoutMs: 20,
+      });
+      expect(await slow.confirm("cs_test_abc")).toEqual({ status: "unavailable", cause: "timeout" });
+      expect(hangingFetch).toHaveBeenCalledTimes(1);
+   });
+
+   it("retries a status or export read once after transport failure, never more", async () => {
+      const failingThenOk = setup(() => Promise.reject(new TypeError("network")));
+      failingThenOk.fetchMock.mockRejectedValueOnce(new TypeError("network")).mockResolvedValueOnce(json(200, STATUS));
+      expect(await failingThenOk.client.getStatus()).toEqual({ status: "ok", data: STATUS });
+      expect(failingThenOk.fetchMock).toHaveBeenCalledTimes(2);
+
+      const failingTwice = setup(() => Promise.reject(new TypeError("network")));
+      expect(await failingTwice.client.getExport()).toEqual({ status: "unavailable", cause: "transport" });
+      expect(failingTwice.fetchMock).toHaveBeenCalledTimes(2);
+   });
+
+   it("retries a status read once after a timeout", async () => {
+      const hangingThenOk = vi.fn<typeof fetch>();
+      hangingThenOk
+         .mockImplementationOnce((_input, init) => new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted")))))
+         .mockResolvedValueOnce(json(200, STATUS));
+      const slow = createBillingClient({
+         baseUrl: "https://api.example.com",
+         getAccessToken: async () => "tok",
+         fetch: hangingThenOk,
+         timeoutMs: 20,
+      });
+      expect(await slow.getStatus()).toEqual({ status: "ok", data: STATUS });
+      expect(hangingThenOk).toHaveBeenCalledTimes(2);
+   });
+
+   it("returns a genuine read timeout after exactly one retry", async () => {
+      const hanging = vi.fn<typeof fetch>((_input, init) => new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted")))));
+      const slow = createBillingClient({
+         baseUrl: "https://api.example.com",
+         getAccessToken: async () => "tok",
+         fetch: hanging,
          timeoutMs: 20,
       });
       expect(await slow.getStatus()).toEqual({ status: "unavailable", cause: "timeout" });
-      expect(hanging.fetchMock).not.toHaveBeenCalled();
+      expect(hanging).toHaveBeenCalledTimes(2);
    });
 
    it("confirm sends only the session id; status is a GET without a body", async () => {
@@ -93,7 +162,7 @@ describe("billing client", () => {
    });
 
    it("treats an unknown or incomplete status as malformed, never as a state", async () => {
-      for (const body of [{ ...STATUS, state: "paid" }, { ...STATUS, premium: "true" }, { ...STATUS, source: "card" }, { ...STATUS, plan: "monthly" }, { premium: true }, [], null]) {
+      for (const body of [{ ...STATUS, state: "paid" }, { ...STATUS, premium: "true" }, { ...STATUS, source: "card" }, { ...STATUS, plan: "monthly" }, { ...STATUS, dispute: "won" }, { ...STATUS, cancellation_pending: "true" }, { premium: true }, [], null]) {
          expect(await setup(() => json(200, body)).client.getStatus()).toEqual({ status: "unavailable", cause: "malformed" });
       }
    });
@@ -138,6 +207,8 @@ describe("guards", () => {
    it("accepts every documented state and plan", () => {
       for (const state of ["none", "pending", "failed", "active", "canceling", "past_due", "expired", "refunded", "manual"]) expect(isBillingStatus({ ...STATUS, state })).toBe(true);
       for (const plan of [null, "manual", "annual", "three_year", "lifetime"]) expect(isBillingStatus({ ...STATUS, plan })).toBe(true);
+      for (const dispute of [null, "open", "lost"]) expect(isBillingStatus({ ...STATUS, dispute })).toBe(true);
+      expect(isBillingStatus({ ...STATUS, cancellation_pending: true })).toBe(true);
    });
 
    it("matches the session id pattern the backend uses", () => {

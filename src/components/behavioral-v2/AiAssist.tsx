@@ -12,7 +12,7 @@ import type { Claim, Experience, Framework, Graph } from "@/lib/behavioral-v2/ty
 import type { GraphActions } from "./useBehavioralGraph";
 import { consentOutcomeMessage, useBehavioralConsent } from "./BehavioralConsentContext";
 import { PricingLink } from "./PremiumGate";
-import { CLAIM_KIND_LABEL, PANEL } from "./ui";
+import { CLAIM_KIND_LABEL, PANEL, focusSoon } from "./ui";
 
 type Action = Parameters<typeof aiFailureMessage>[1];
 const MAX_CONTEXT = 20;
@@ -105,12 +105,14 @@ export function CaptureAssist({
    actions,
    notes,
    confidential,
+   fallbackFocus,
 }: {
    experience: Experience;
    client: BehavioralClient;
    actions: GraphActions;
    notes: string;
    confidential: boolean;
+   fallbackFocus?: { current: HTMLElement | null };
 }) {
    const ai = useAiCall();
    const [result, setResult] = useState<CaptureResult | null>(null);
@@ -210,7 +212,14 @@ export function CaptureAssist({
                         Save {picked.size || ""} selected as unconfirmed
                      </Button>
                   ) : null}
-                  <Button size="sm" variant="ghost" onClick={() => setResult(null)}>
+                  <Button
+                     size="sm"
+                     variant="ghost"
+                     onClick={() => {
+                        setResult(null);
+                        focusSoon(() => (suggestButton.current?.disabled ? (fallbackFocus?.current ?? null) : suggestButton.current));
+                     }}
+                  >
                      Discard suggestions
                   </Button>
                </div>
@@ -232,8 +241,11 @@ export function StoryDraftAssist({ graph, client, actions, onCreated, onCancel }
    const [picked, setPicked] = useState<Set<string>>(new Set());
    const [title, setTitle] = useState("");
    const [draft, setDraft] = useState<{ sent: ClaimContext[]; result: StoryDraft } | null>(null);
+   const previewButton = useRef<HTMLButtonElement>(null);
+   const panel = useRef<HTMLElement>(null);
    const all = groups.flatMap((g) => g.facts);
    const heading = "ai-story-draft";
+   const firstFact = () => panel.current?.querySelector<HTMLInputElement>('input[type="checkbox"]:not(:disabled)') ?? null;
 
    const save = async () => {
       if (!draft) return;
@@ -247,7 +259,7 @@ export function StoryDraftAssist({ graph, client, actions, onCreated, onCancel }
    };
 
    return (
-      <section aria-labelledby={heading} className={`${PANEL} space-y-4`}>
+      <section ref={panel} aria-labelledby={heading} className={`${PANEL} space-y-4`}>
          <h4 id={heading} className="font-semibold">
             Draft a story with AI
          </h4>
@@ -287,6 +299,7 @@ export function StoryDraftAssist({ graph, client, actions, onCreated, onCancel }
                </Field>
                <div className="flex flex-wrap gap-2">
                   <Button
+                     ref={previewButton}
                      size="sm"
                      variant="outline"
                      disabled={ai.pending || !picked.size}
@@ -334,7 +347,14 @@ export function StoryDraftAssist({ graph, client, actions, onCreated, onCancel }
                   <Button size="sm" disabled={actions.busy} onClick={() => void save()}>
                      Save as story
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
+                  <Button
+                     size="sm"
+                     variant="ghost"
+                     onClick={() => {
+                        setDraft(null);
+                        focusSoon(() => (previewButton.current?.disabled ? firstFact() : previewButton.current));
+                     }}
+                  >
                      Discard draft
                   </Button>
                </div>

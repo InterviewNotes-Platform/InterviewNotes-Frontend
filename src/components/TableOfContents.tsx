@@ -64,7 +64,6 @@ export function TableOfContents({ headings }: TableOfContentsProps) {
                                     onClick={(e) => {
                                         e.preventDefault();
                                         document.getElementById(heading.id)?.scrollIntoView({
-                                            behavior: "smooth",
                                             block: "start"
                                         });
                                         setActiveId(heading.id);

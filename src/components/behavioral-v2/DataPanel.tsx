@@ -1,17 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import type { GraphSource } from "@/lib/behavioral-v2/flag";
 import type { ImportBatch } from "@/lib/behavioral-v2/types";
+import { PRIVACY_HREF } from "@/lib/privacy";
 import { clearAllAnswerDrafts } from "./practiceDrafts";
 import { EntitlementNotice, PremiumBadge } from "./PremiumGate";
 import type { GraphActions } from "./useBehavioralGraph";
-import { failureText, PANEL } from "./ui";
+import { failureText, FOCUS_VISIBLE_RING, PANEL, focusSoon } from "./ui";
 
 type Props = { client: BehavioralClient; actions: GraphActions; source: GraphSource; importEnabled?: boolean; refreshKey?: unknown; onReset?: (sample: boolean) => void };
 
@@ -23,6 +24,11 @@ type Props = { client: BehavioralClient; actions: GraphActions; source: GraphSou
 export function DataPanel({ client, actions, source, importEnabled = false, refreshKey, onReset }: Props) {
    const [typed, setTyped] = useState("");
    const [resetTo, setResetTo] = useState<"sample" | "empty" | null>(null);
+   const resetSampleButton = useRef<HTMLButtonElement>(null);
+   const startEmptyButton = useRef<HTMLButtonElement>(null);
+   const cancelResetButton = useRef<HTMLButtonElement>(null);
+   const dataHeading = useRef<HTMLHeadingElement>(null);
+   const confirmInput = useRef<HTMLInputElement>(null);
    const journalNote = useId();
 
    const exportJson = async () => {
@@ -38,9 +44,13 @@ export function DataPanel({ client, actions, source, importEnabled = false, refr
 
    return (
       <section aria-labelledby="bv2-data" className={`${PANEL} space-y-5`}>
-         <h2 id="bv2-data" className="text-h4 font-semibold">
+         <h2 id="bv2-data" ref={dataHeading} tabIndex={-1} className={`rounded-sm text-h4 font-semibold ${FOCUS_VISIBLE_RING}`}>
             Your data
          </h2>
+         <p className="text-sm">
+            {source === "api" ? "Check whether AI consent is active or withdraw it in " : "The local preview does not send data to an AI provider. Read more in "}
+            <Link href={PRIVACY_HREF} className="underline underline-offset-4">Privacy &amp; AI Use</Link>.
+         </p>
          {source === "api" ? (
             <p className="text-sm">
                Export and delete everything, including this page, from{" "}
@@ -67,12 +77,16 @@ export function DataPanel({ client, actions, source, importEnabled = false, refr
                      if (r.status === "ok") {
                         clearAllAnswerDrafts();
                         setTyped("");
+                        // Submitted with Enter, focus is still inside the confirmation field whose job just
+                        // finished; release it explicitly so the completion move is not a steal out of editing.
+                        confirmInput.current?.blur();
+                        focusSoon(() => dataHeading.current);
                      }
                   }}
                >
                   <h3 className="text-sm font-semibold">Delete everything</h3>
                   <Field label='Type "delete" to confirm' className="max-w-xs" description="Removes every experience, fact, story and mapping in this preview.">
-                     <Input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
+                     <Input ref={confirmInput} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
                   </Field>
                   <Button type="submit" size="sm" variant="destructive" disabled={actions.busy || typed !== "delete"}>
                      Delete all
@@ -113,17 +127,42 @@ export function DataPanel({ client, actions, source, importEnabled = false, refr
                         <Button size="sm" variant="outline" onClick={() => onReset(resetTo === "sample")}>
                            {resetTo === "sample" ? "Replace with sample" : "Erase and start empty"}
                         </Button>
-                        <Button size="sm" variant="ghost" onClick={() => setResetTo(null)}>
+                        <Button
+                           ref={cancelResetButton}
+                           size="sm"
+                           variant="ghost"
+                           onClick={() => {
+                              const target = resetTo === "sample" ? resetSampleButton : startEmptyButton;
+                              setResetTo(null);
+                              focusSoon(() => target.current);
+                           }}
+                        >
                            Cancel
                         </Button>
                      </div>
                   </div>
                ) : (
                   <div className="flex flex-wrap gap-2">
-                     <Button size="sm" variant="outline" onClick={() => setResetTo("sample")}>
+                     <Button
+                        ref={resetSampleButton}
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                           setResetTo("sample");
+                           focusSoon(() => cancelResetButton.current);
+                        }}
+                     >
                         Reset sample
                      </Button>
-                     <Button size="sm" variant="ghost" onClick={() => setResetTo("empty")}>
+                     <Button
+                        ref={startEmptyButton}
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                           setResetTo("empty");
+                           focusSoon(() => cancelResetButton.current);
+                        }}
+                     >
                         Start empty
                      </Button>
                   </div>
@@ -139,6 +178,9 @@ function ImportMetadata({ client, actions, refreshKey }: { client: BehavioralCli
    const [locked, setLocked] = useState(false);
    const [error, setError] = useState<string | null>(null);
    const [confirming, setConfirming] = useState<string | null>(null);
+   const deleteButtons = useRef(new Map<string, HTMLButtonElement>());
+   const cancelDeleteButton = useRef<HTMLButtonElement>(null);
+   const importHeading = useRef<HTMLHeadingElement>(null);
 
    const load = async () => {
       const result = await client.listImports();
@@ -183,6 +225,7 @@ function ImportMetadata({ client, actions, refreshKey }: { client: BehavioralCli
       if (result.status === "ok") {
          setRows((current) => current?.filter((item) => item.id !== row.id) ?? null);
          setConfirming(null);
+         focusSoon(() => importHeading.current);
       }
    };
 
@@ -190,7 +233,7 @@ function ImportMetadata({ client, actions, refreshKey }: { client: BehavioralCli
       <section aria-label="Import batch metadata" className="space-y-2">
          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-               <h3 className="text-sm font-semibold">Import batch metadata</h3>
+               <h3 ref={importHeading} tabIndex={-1} className={`rounded-sm text-sm font-semibold ${FOCUS_VISIBLE_RING}`}>Import batch metadata</h3>
                <PremiumBadge />
             </div>
             {!locked ? (
@@ -219,12 +262,33 @@ function ImportMetadata({ client, actions, refreshKey }: { client: BehavioralCli
                            <Button size="sm" variant="destructive" disabled={actions.busy} onClick={() => void remove(row)}>
                               Delete metadata
                            </Button>
-                           <Button size="sm" variant="ghost" disabled={actions.busy} onClick={() => setConfirming(null)}>
+                           <Button
+                              ref={cancelDeleteButton}
+                              size="sm"
+                              variant="ghost"
+                              disabled={actions.busy}
+                              onClick={() => {
+                                 setConfirming(null);
+                                 focusSoon(() => deleteButtons.current.get(row.id) ?? null);
+                              }}
+                           >
                               Cancel
                            </Button>
                         </span>
                      ) : (
-                        <Button size="sm" variant="outline" disabled={actions.busy} onClick={() => setConfirming(row.id)}>
+                        <Button
+                           ref={(element) => {
+                              if (element) deleteButtons.current.set(row.id, element);
+                              else deleteButtons.current.delete(row.id);
+                           }}
+                           size="sm"
+                           variant="outline"
+                           disabled={actions.busy}
+                           onClick={() => {
+                              setConfirming(row.id);
+                              focusSoon(() => cancelDeleteButton.current);
+                           }}
+                        >
                            Delete metadata…
                         </Button>
                      )}

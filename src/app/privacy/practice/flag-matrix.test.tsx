@@ -19,7 +19,7 @@ vi.mock("@/components/practice-workspace/PracticeDataPrivacyControls", () => ({
 import PracticeAttemptsLayout from "@/app/practice/attempts/layout";
 import PracticeHistoryLayout from "@/app/practice/history/layout";
 import PrivacyPage from "@/app/privacy/page";
-import { PracticeEntry } from "@/components/practice-workspace/PracticeEntry";
+import { PracticeCard } from "@/components/practice-workspace/PracticeCard";
 import PracticeTermsPage from "./page";
 
 afterEach(() => {
@@ -57,9 +57,9 @@ async function entryShown() {
    installFakeAttempts(api, { consent: { requiredVersion: PRACTICE_TERMS_VERSION, accepted: false } });
    const token = api.signIn("ada");
    render(
-      <PracticeEntry contentId="problem.llm-attribute-extraction-pipeline" apiUrl="https://api.example.test" seniorities={["senior"]} owner="ada" getAccessToken={async () => token} fetch={api.fetch} />,
+      <PracticeCard contentId="problem.llm-attribute-extraction-pipeline" apiUrl="https://api.example.test" seniorities={["senior"]} owner="ada" getAccessToken={async () => token} fetch={api.fetch} />,
    );
-   const shown = await screen.findByRole("button", { name: "Practise this Problem" }).then(
+   const shown = await screen.findByRole("button", { name: "Start practice" }).then(
       () => true,
       () => false,
    );

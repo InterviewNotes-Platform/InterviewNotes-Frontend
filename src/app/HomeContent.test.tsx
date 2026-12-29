@@ -6,7 +6,7 @@ import { HomeContent } from "./HomeContent";
 import { FREE_CHAPTER_LESSON_SLUG, HOME_READ_BUDGET_MS } from "@/lib/catalog/home";
 import { explorerHref, parseGroup } from "@/lib/catalog/knowledge";
 import { TRACKS_ENTRY } from "@/lib/primary-navigation";
-import { CLOSING, FAQ, HERO, HERO_AREAS, HERO_TOPICS, KNOWLEDGE, PRICING, STAGE, STATS, STATS_DISCLOSURE, TESTIMONIALS, TESTIMONIALS_SECTION, TRACKS } from "./home-copy";
+import { CLOSING, FAQ, HERO, HERO_AREAS, HERO_TOPICS, KNOWLEDGE, PRICING, STAGE, STATS, STATS_DISCLOSURE, TESTIMONIALS, TESTIMONIALS_SECTION, TRACKS, tracksFaqAnswer } from "./home-copy";
 import HomePage, * as homeModule from "./page";
 import { TOPIC_STEP_MS } from "./RotatingTopic";
 
@@ -65,7 +65,7 @@ describe("structure", () => {
     it("has one h1 and a heading outline that runs hero, Tracks, Knowledge, testimonials, pricing, FAQ", () => {
         renderHome();
         const headings = within(screen.getByRole("main")).getAllByRole("heading");
-        expect(headings.map((h) => h.tagName)).toEqual([1, 2, 3, 3, 3, 2, 3, 3, 3, 3, 2, 2, 3, 2, 3, 3, 3, 3, 3, 2].map(H));
+        expect(headings.map((h) => h.tagName)).toEqual([1, 2, 3, 3, 3, 2, 3, 3, 3, 2, 2, 3, 2, 3, 3, 3, 3, 3, 2].map(H));
         expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1); // page-wide, footer included
         expect(headings.filter((h) => h.tagName === "H2").map((h) => h.textContent)).toEqual([
             TRACKS.heading,
@@ -124,7 +124,10 @@ describe("hero", () => {
         renderHome();
         const h1 = screen.getByRole("heading", { level: 1 });
         expect(h1).toHaveAccessibleName(`${HERO.lead} ${HERO.subject} ${HERO.tail}`);
-        for (const topic of HERO_TOPICS) expect(within(h1).getByText(topic, { selector: "[aria-hidden='true'] > span" })).toBeInTheDocument();
+        // At most the active phrase is present initially, hidden from assistive technology; the rest enter the
+        // document only as the rotation reaches them, so a crawler never reads them concatenated.
+        expect(within(h1).getByText(HERO_TOPICS[0], { selector: "[aria-hidden='true'] > span" })).toBeInTheDocument();
+        for (const topic of HERO_TOPICS.slice(1)) expect(within(h1).queryByText(topic)).toBeNull();
         expect(within(h1).getByText(HERO.subject, { selector: ".sr-only" })).toBeInTheDocument();
     });
 
@@ -368,7 +371,10 @@ describe("historical provenance", () => {
 
 describe("rotating subject", () => {
     const active = () =>
-        HERO_TOPICS.filter((topic) => within(screen.getByRole("heading", { level: 1 })).getByText(topic, { selector: "[aria-hidden='true'] > span" }).className.includes("opacity-100"));
+        HERO_TOPICS.filter((topic) => {
+            const node = within(screen.getByRole("heading", { level: 1 })).queryByText(topic, { selector: "[aria-hidden='true'] > span" });
+            return node?.className.includes("opacity-100");
+        });
 
     it("includes ML and AI engineering, with every phrase fitting the sentence and one capitalisation style", () => {
         expect(HERO_TOPICS).toContain("ML and AI engineering");
@@ -385,6 +391,21 @@ describe("rotating subject", () => {
             act(() => void vi.advanceTimersByTime(TOPIC_STEP_MS));
             expect(active(), `step ${step}`).toEqual([HERO_TOPICS[step % HERO_TOPICS.length]]);
         }
+    });
+
+    it("mounts the incoming phrase with an enter state, so it never overlaps the outgoing one at full opacity", () => {
+        vi.useFakeTimers();
+        renderHome();
+        act(() => void vi.advanceTimersByTime(TOPIC_STEP_MS));
+        const incoming = within(screen.getByRole("heading", { level: 1 })).getByText(HERO_TOPICS[1], { selector: "[aria-hidden='true'] > span" });
+        // Without a starting state the entering phrase would render at opacity-100 from its first frame, sitting
+        // readable on top of the outgoing phrase for the whole fade; the starting: classes are the enter state.
+        expect(incoming.className).toContain("starting:opacity-0");
+        expect(incoming.className).toContain("starting:translate-y-2");
+        expect(incoming.className).toContain("starting:blur-[6px]");
+        // At most two phrases are ever in the h1: the one entering and the one leaving.
+        const present = HERO_TOPICS.filter((topic) => within(screen.getByRole("heading", { level: 1 })).queryByText(topic, { selector: "[aria-hidden='true'] > span" }));
+        expect(present.length).toBeLessThanOrEqual(2);
     });
 
     it("keeps one heading name throughout: the animated phrases are hidden from assistive technology", () => {
@@ -509,14 +530,9 @@ describe("tracks", () => {
 });
 
 describe("knowledge", () => {
-    it("presents the four editorial groups, each opening the explorer on its group, and one link into the explorer", () => {
+    it("presents the editorial groups, each opening the explorer on its group, and one link into the explorer", () => {
         renderHome();
-        expect(within(knowledge()).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
-            "Core Concepts",
-            "Technologies & Research",
-            "Patterns",
-            "Quick References",
-        ]);
+        expect(within(knowledge()).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Core Concepts", "Patterns", "Quick References"]);
         const links = within(knowledge()).getAllByRole("link");
         expect(links.map((l) => l.getAttribute("href"))).toEqual([...KNOWLEDGE.groups.map((group) => group.href), "/knowledge"]);
         expect(links.at(-1)).toHaveAccessibleName(KNOWLEDGE.action.label);
@@ -535,6 +551,14 @@ describe("knowledge", () => {
         renderHome();
         expect(tracks().compareDocumentPosition(knowledge()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(KNOWLEDGE.lead).toMatch(/every track/i);
+    });
+
+    it("lays the groups out in as many columns as there are groups, so the row never leans left", () => {
+        renderHome();
+        expect(KNOWLEDGE.groups).toHaveLength(3);
+        const list = within(knowledge()).getAllByRole("list")[0];
+        expect(list).toHaveClass("md:grid-cols-3");
+        expect(list).not.toHaveClass("lg:grid-cols-4");
     });
 });
 
@@ -656,7 +680,7 @@ describe("FAQ", () => {
         renderHome();
         disclosures().forEach((details, i) => {
             expect(details.querySelector("summary h3")).toHaveTextContent(FAQ.items[i].q);
-            expect(details.querySelector("summary + p")).toHaveTextContent(FAQ.items[i].a);
+            expect(details.querySelector("summary + p")).toHaveTextContent(i === 0 ? tracksFaqAnswer(CARDS.map((card) => card.title)) : FAQ.items[i].a);
         });
         expect(section(FAQ.heading).querySelector("button, [aria-expanded], [inert]")).toBeNull();
     });
@@ -682,13 +706,22 @@ describe("FAQ", () => {
         expect(FAQ.items[3].a).toMatch(/planned, not available yet/i);
     });
 
-    it("names exactly the published Tracks in answer 1, including Behavioral, by their catalog titles", () => {
-        // Titles as published in the catalog (track.genai-system-design, track.behavioral-interview-preparation).
-        const answer = FAQ.items[0].a;
-        expect(answer).toContain("GenAI System Design");
-        expect(answer).toContain("Behavioral Interview Preparation");
-        expect(answer).toMatch(/SDE-1, SDE-2, SDE-3 and first-line engineering manager/);
-        expect(answer).not.toMatch(/ML system design|LLM platform|MLOps/i);
+    it("names exactly the Tracks the catalog publishes in answer 1, so a new Track needs no deploy", () => {
+        renderHome();
+        const answer = disclosures()[0].querySelector("summary + p")!.textContent!;
+        expect(answer).toBe("The published Tracks are Alpha Track, Beta Track and Gamma Track. Each Track shows what is published.");
+        // No completeness claim: only what is published is stated (Integrator correction).
+        expect(answer).not.toMatch(/end[- ]to[- ]end|complete coverage|everything you need|comprehensive/i);
+    });
+
+    it("describes the Behavioral levels only while that Track is published", () => {
+        expect(tracksFaqAnswer(["Behavioral Interview Preparation"])).toMatch(/SDE-1, SDE-2, SDE-3 and first-line engineering manager/);
+        expect(tracksFaqAnswer(["GenAI System Design"])).not.toMatch(/SDE-1/);
+    });
+
+    it("names no Track when the catalog has not answered", () => {
+        renderHome({ tracks: { status: "unavailable" } });
+        expect(disclosures()[0].querySelector("summary + p")).toHaveTextContent("The Tracks section lists what is published. Each Track shows what is published.");
     });
 });
 
@@ -796,14 +829,14 @@ describe("catalog reads", () => {
         vi.stubEnv("CATALOG_PREVIEW_TOKEN", TOKEN);
         await page();
         expect(screen.getByRole("complementary", { name: "Preview" })).toBeInTheDocument();
-        expect(homeModule.generateMetadata().robots).toEqual({ index: false, follow: false });
+        expect((await homeModule.generateMetadata()).robots).toEqual({ index: false, follow: false });
     });
 
     it("carries no preview marker and no robots rule in production", async () => {
         vi.stubEnv("CATALOG_PREVIEW_TOKEN", "");
         await page();
         expect(screen.queryByRole("complementary", { name: "Preview" })).toBeNull();
-        expect(homeModule.generateMetadata().robots).toBeUndefined();
+        expect((await homeModule.generateMetadata()).robots).toBeUndefined();
     });
 
     it("is rendered per request, so a build cannot freeze an unavailable catalog into it", () => {
@@ -975,20 +1008,24 @@ describe("a slow API", () => {
 });
 
 describe("footer", () => {
-    it("sits outside the main landmark and sends Tracks to /tracks, never into /learn", () => {
+    it("sits outside the main landmark and carries the four destinations plus Pricing and FAQ (owner decision 2026-12-26, spec §5.6)", () => {
         renderHome();
         const footer = screen.getByRole("contentinfo");
-        expect(within(footer).getByRole("link", { name: "Tracks" })).toHaveAttribute("href", "/tracks");
-        for (const a of footer.querySelectorAll("a")) expect(a.getAttribute("href")).not.toMatch(/^\/learn/);
+        for (const [name, href] of [["Home", "/"], ["Learn", "/tracks"], ["Practice", "/practice"], ["Progress", "/progress"], ["Pricing", "/pricing"]] as const) {
+            expect(within(footer).getByRole("link", { name }), name).toHaveAttribute("href", href);
+        }
+        expect(within(footer).queryByRole("link", { name: "Tracks" })).toBeNull();
         expect(screen.getByRole("main")).not.toContainElement(footer);
     });
 });
 
 describe("product positioning", () => {
-    it("offers Tracks and Knowledge only: no standalone Practice product or unbuilt AI practice capability", () => {
-        const { container } = renderHome();
+    it("offers Tracks and Knowledge only in its own content: no practice section or unbuilt AI practice capability", () => {
+        // spec §5.4: the navigation chrome (header, footer) legitimately carries the Practice destination;
+        // the homepage's own sections still present no practice product and claim nothing unbuilt.
+        renderHome();
         const main = screen.getByRole("main");
-        const hrefs = [...container.querySelectorAll("a[href]")].map((a) => a.getAttribute("href")!);
+        const hrefs = [...main.querySelectorAll("a[href]")].map((a) => a.getAttribute("href")!);
         expect(hrefs.filter((href) => href.startsWith("/practice") || href.startsWith("/problems"))).toEqual([]);
         expect(within(main).queryByRole("heading", { name: /^practice$/i })).toBeNull();
         expect(main.textContent).not.toMatch(/mock interview|AI interviewer|whiteboard|AI scoring|voice practice|AI-powered/i);
@@ -1018,8 +1055,8 @@ describe("public claims", () => {
 });
 
 describe("metadata", () => {
-    it("describes the product without numbers, rankings or outcome promises", () => {
-        const metadata = homeModule.generateMetadata();
+    it("describes the product without numbers, rankings or outcome promises", async () => {
+        const metadata = await homeModule.generateMetadata();
         expect(metadata.title).toEqual(expect.stringContaining("InterviewNotes"));
         expect(typeof metadata.description).toBe("string");
         expect(metadata.description).not.toMatch(/\d|guarantee|best|#1|trusted|ranked/i);

@@ -42,7 +42,18 @@ describe("the attempt history", () => {
       render(r.ui(r.ada, "ada"));
       await screen.findByText("Loading your attempts…");
       await screen.findByText(/You have not started a practice attempt yet/);
-      expect(screen.getByRole("link", { name: "Browse Problems" })).toHaveAttribute("href", "/practice");
+      expect(screen.getByRole("link", { name: "Browse Problems" })).toHaveAttribute("href", "/problems");
+   });
+
+   it("trails Practice / My attempts, the last crumb current (§7)", async () => {
+      const r = await rig();
+      render(r.ui(r.ada, "ada"));
+      await screen.findByText(/You have not started a practice attempt yet/);
+      const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" });
+      expect(within(breadcrumb).getByRole("link", { name: "Practice" })).toHaveAttribute("href", "/practice");
+      const items = within(breadcrumb).getAllByRole("listitem");
+      expect(items[items.length - 1]).toHaveTextContent("My attempts");
+      expect(items[items.length - 1]).toHaveAttribute("aria-current", "page");
    });
 
    it("lists active attempts to resume and ended ones to open, each link without prefetch", async () => {

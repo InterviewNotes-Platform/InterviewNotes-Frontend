@@ -108,7 +108,7 @@ export function CourseDetail({ course }: CourseDetailProps) {
                                                 <Link
                                                     key={chapter.id}
                                                     href={`/learn/${course.slug}/${chapter.slug}`}
-                                                    className="group relative flex items-center gap-5 p-5 rounded-xl border border-border bg-card hover:bg-accent/5 hover:border-sidebar-primary/50 hover:shadow-md transition-all duration-200"
+                                                    className="group relative flex items-center gap-5 p-5 rounded-xl border border-border bg-card hover:bg-muted/50 hover:border-sidebar-primary/50 hover:shadow-md transition-all duration-200"
                                                 >
                                                     {/* Lecture Number */}
                                                     {completedChapters.has(chapter.id) ? (

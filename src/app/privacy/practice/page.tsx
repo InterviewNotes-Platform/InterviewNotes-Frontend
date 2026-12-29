@@ -86,7 +86,7 @@ export default function PracticeTermsPage() {
                </section>
 
                <Section title="What practice stores">
-                  <p>When you practise a Problem, we store, for each attempt:</p>
+                  <p>When you practice a Problem, we store, for each attempt:</p>
                   <ul>
                      <li>the Problem, the level you chose and when you started, submitted or ended the attempt;</li>
                      <li>your answer for each stage;</li>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -9,7 +9,7 @@ import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import type { Claim } from "@/lib/behavioral-v2/types";
 import { cn } from "@/lib/utils";
 import type { GraphActions } from "./useBehavioralGraph";
-import { CLAIM_KIND_LABEL } from "./ui";
+import { CLAIM_KIND_LABEL, focusSoon } from "./ui";
 
 const STATUS_LABEL: Record<Claim["status"], string> = { suggested: "Unconfirmed", confirmed: "Confirmed", rejected: "Not accurate" };
 
@@ -40,11 +40,17 @@ export function ConfidentialBadge() {
  * One fact with its controls. A suggestion offers Confirm, Edit and confirm, and Not accurate (`/decision`); a confirmed
  * fact offers Correct and one-step Undo (`/correct`, `/undo`: a new version, so linked stories are flagged for review).
  */
-export function FactRow({ claim, client, actions }: { claim: Claim; client: BehavioralClient; actions: GraphActions }) {
+export function FactRow({ claim, client, actions, pinnedVersion, storyActions }: { claim: Claim; client: BehavioralClient; actions: GraphActions; pinnedVersion?: number; storyActions?: ReactNode }) {
    const [editing, setEditing] = useState(false);
    const [text, setText] = useState(claim.text);
+   const editButton = useRef<HTMLButtonElement>(null);
+   const textInput = useRef<HTMLTextAreaElement>(null);
    const suggested = claim.status === "suggested";
    const rejected = claim.status === "rejected";
+
+   useEffect(() => {
+      if (editing) focusSoon(() => textInput.current);
+   }, [editing]);
 
    const done = () => {
       setEditing(false);
@@ -86,8 +92,8 @@ export function FactRow({ claim, client, actions }: { claim: Claim; client: Beha
                   void (suggested ? decide("confirm", { text: text.trim() }) : correct({ text: text.trim() }));
                }}
             >
-               <Field label="Fact, in your words" required>
-                  <Textarea value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} className="min-h-20" />
+               <Field label="Fact, in your words" required description={pinnedVersion === undefined ? undefined : "Saving creates a new version. All stories that use this fact will need review."}>
+                  <Textarea ref={textInput} value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} className="min-h-20" />
                </Field>
                <div className="flex flex-wrap gap-2">
                   <Button type="submit" size="sm" disabled={actions.busy || !text.trim()}>
@@ -98,8 +104,9 @@ export function FactRow({ claim, client, actions }: { claim: Claim; client: Beha
                      size="sm"
                      variant="ghost"
                      onClick={() => {
-                        setEditing(false);
                         setText(claim.text);
+                        setEditing(false);
+                        focusSoon(() => editButton.current);
                      }}
                   >
                      Cancel
@@ -115,6 +122,11 @@ export function FactRow({ claim, client, actions }: { claim: Claim; client: Beha
                   {claim.sensitivity === "confidential" ? <ConfidentialBadge /> : null}
                   <span className="text-muted-foreground text-xs">{provenanceLabel(claim.provenance, suggested)}</span>
                </div>
+               {pinnedVersion !== undefined ? (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                     Pinned v{pinnedVersion} · current v{claim.version}{claim.version > pinnedVersion ? " · Changed since this story used it" : ""}
+                  </p>
+               ) : null}
                {claim.source_excerpt ? (
                   <blockquote className="text-muted-foreground mt-2 border-l-2 border-border pl-3 text-sm">
                      <span className="sr-only">From your notes: </span>“{claim.source_excerpt}”
@@ -122,17 +134,17 @@ export function FactRow({ claim, client, actions }: { claim: Claim; client: Beha
                ) : null}
                {rejected ? (
                   <p className="text-muted-foreground mt-2 text-xs">Not used anywhere. Removed for good after 30 days.</p>
-               ) : (
+               ) : !suggested || pinnedVersion === undefined ? (
                   <div className="mt-3 flex flex-wrap gap-2">
-                     {suggested ? (
+                     {suggested && pinnedVersion === undefined ? (
                         <Button size="sm" disabled={actions.busy} onClick={() => void decide("confirm")} aria-label={`Confirm: ${claim.text}`}>
                            Confirm
                         </Button>
                      ) : null}
-                     <Button size="sm" variant="outline" disabled={actions.busy} onClick={() => setEditing(true)} aria-label={`${suggested ? "Edit" : "Correct"}: ${claim.text}`}>
+                     {!suggested || pinnedVersion === undefined ? <Button ref={editButton} size="sm" variant="outline" disabled={actions.busy} onClick={() => setEditing(true)} aria-label={`${suggested ? "Edit" : "Correct"}: ${claim.text}`}>
                         {suggested ? "Edit and confirm" : "Correct"}
-                     </Button>
-                     {suggested ? (
+                     </Button> : null}
+                     {pinnedVersion !== undefined ? null : suggested ? (
                         <Button size="sm" variant="ghost" disabled={actions.busy} onClick={() => void decide("reject")} aria-label={`Not accurate: ${claim.text}`}>
                            Not accurate
                         </Button>
@@ -142,7 +154,8 @@ export function FactRow({ claim, client, actions }: { claim: Claim; client: Beha
                         </Button>
                      )}
                   </div>
-               )}
+               ) : null}
+               {storyActions}
             </>
          )}
       </li>

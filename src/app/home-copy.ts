@@ -8,6 +8,19 @@ export const HOME_METADATA: Metadata = {
    title: "InterviewNotes: ML interview preparation",
    description:
       "Structured learning tracks and reusable technical knowledge for ML and AI engineering interviews, in one connected library.",
+   openGraph: {
+      title: "InterviewNotes: ML interview preparation",
+      description: "Structured learning tracks and reusable technical knowledge for ML and AI engineering interviews, in one connected library.",
+      siteName: "InterviewNotes",
+      type: "website",
+      images: [{ url: "https://interviewnotes.io/og-image.png", width: 1200, height: 630, alt: "InterviewNotes — structured learning for ML and AI engineering interviews" }],
+   },
+   twitter: {
+      card: "summary_large_image",
+      title: "InterviewNotes: ML interview preparation",
+      description: "Structured learning tracks and reusable technical knowledge for ML and AI engineering interviews, in one connected library.",
+      images: ["https://interviewnotes.io/og-image.png"],
+   },
 };
 
 export const HERO = {
@@ -127,10 +140,10 @@ export const KNOWLEDGE = {
    label: "Knowledge",
    heading: "Build the Foundations",
    lead: "Reusable technical knowledge behind every track. Each topic stands on its own and links to the lessons that rely on it.",
-   /** The four editorial groups of the Knowledge explorer (P2 spec §2.3). */
+   /** The editorial groups of the Knowledge explorer (P2 spec §2.3). Technologies & Research is
+       omitted while the group has no published entries; restore it here when it does. */
    groups: [
       { key: "core-concepts", href: "/knowledge?group=core-concepts", title: "Core Concepts", description: "The concepts and key terms behind ML and GenAI systems, explained one at a time." },
-      { key: "technologies-research", href: "/knowledge?group=technologies-research", title: "Technologies & Research", description: "The technologies and research that real systems are built on." },
       { key: "patterns", href: "/knowledge?group=patterns", title: "Patterns", description: "Reusable design patterns you can apply across interview problems." },
       { key: "quick-references", href: "/knowledge?group=quick-references", title: "Quick References", description: "Short references to scan before an interview." },
    ],
@@ -182,17 +195,27 @@ export const PRICING = {
    },
 };
 
+const BEHAVIORAL_LEVELS = "The Behavioral Track has a Lesson for each of four levels: SDE-1, SDE-2, SDE-3 and first-line engineering manager.";
+const TRACKS_QUESTION = "What interview types does InterviewNotes cover?";
+
+/** FAQ answer 1 from the catalog, so a newly published Track is named without a deploy; no completeness claim. */
+export function tracksFaqAnswer(titles: readonly string[]): string {
+   const named = titles.length ? `The published Tracks are ${new Intl.ListFormat("en-GB").format(titles)}.` : "The Tracks section lists what is published.";
+   const behavioral = titles.includes("Behavioral Interview Preparation") ? ` ${BEHAVIORAL_LEVELS}` : "";
+   return `${named}${behavioral} Each Track shows what is published.`;
+}
+
 export const FAQ = {
    label: "FAQ",
    heading: "Frequently Asked Questions",
    items: [
       {
-         q: "What interview types does InterviewNotes cover?",
-         a: "Two Tracks are published today: GenAI System Design and Behavioral Interview Preparation. The Behavioral Track has a Lesson for each of four levels: SDE-1, SDE-2, SDE-3 and first-line engineering manager. Each Track shows what is published.",
+         q: TRACKS_QUESTION,
+         a: tracksFaqAnswer([]),
       },
       {
          q: "How is the content structured?",
-         a: "Each track is broken into modules and lessons that build on each other, from foundational concepts to real interview problems. Knowledge topics stand on their own and link to the lessons that rely on them.",
+         a: "Each track is broken into modules and lessons that build on each other, from foundational concepts to interview-style problems. Knowledge topics stand on their own and link to the lessons that rely on them.",
       },
       {
          q: "Can I try it for free?",

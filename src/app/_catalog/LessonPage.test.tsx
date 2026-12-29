@@ -8,7 +8,7 @@ const { getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack }
    getCatalogRelated: vi.fn(),
    getCatalogTrack: vi.fn(),
 }));
-vi.mock("@/lib/catalog/client", () => ({ getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack }));
+vi.mock("@/lib/catalog/client", () => ({ getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack, listCatalogTracks: () => Promise.resolve({ status: "ok", data: { tracks: [] } }) }));
 vi.mock("next/navigation", () => ({
    notFound: () => {
       throw new Error("NEXT_NOT_FOUND");
@@ -95,7 +95,9 @@ describe("a readable Lesson", () => {
       const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
       expect(crumbs).toHaveTextContent(/Tracks\s*\/\s*Home Track\s*\/\s*First Module/);
       expect(screen.getByText("Synthetic summary.")).toBeInTheDocument();
-      expect(screen.getByText("Intermediate").closest("p")).toHaveTextContent(/Level: Intermediate\s*·\s*Difficulty: Easy/);
+      // FE-3L R3: the level already derives from difficulty, so the line shows the level only.
+      expect(screen.getByText("Intermediate").closest("p")).toHaveTextContent(/Level: Intermediate/);
+      expect(screen.getByText("Intermediate").closest("p")).not.toHaveTextContent(/Difficulty/);
       before(crumbs, heading("Synthetic Lesson", 1));
    });
 
@@ -148,11 +150,12 @@ describe("a Lesson's orientation", () => {
    it("links the Module to its location on the Track page and states the position within the home Track", async () => {
       await show();
       const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
-      expect(within(crumbs).getByRole("link", { name: "First Module" })).toHaveAttribute("href", "/tracks/home#m1");
+      expect(within(crumbs).getByRole("link", { name: "First Module" })).toHaveAttribute("href", "/tracks/home/modules/m1");
       expect(within(crumbs).getByRole("link", { name: "First Module" })).toHaveAttribute("data-prefetch", "false");
       const position = screen.getByText("Module 1 of 1 · Lesson 2 of 3");
       expect(position).not.toHaveTextContent(/complet|continue|resume|progress/i);
       expect(position.previousElementSibling).toBe(crumbs);
+      expect(document.querySelector('[data-slot="place-chip"]')).toHaveTextContent(/^Home.* · Module 1( · chapter 1 of \d+)?$/);
       expect(document.querySelector(".lesson-kicker")).toBeNull();
    });
 
@@ -179,7 +182,7 @@ describe("the Track sidebar (A-5, S6-RDR)", () => {
       await show();
       expect(within(sidebar()).getByRole("link", { name: "Home Track" })).toHaveAttribute("href", "/tracks/home");
       const links = within(sidebar()).getAllByRole("link").slice(1);
-      expect(links.map((link) => link.getAttribute("href"))).toEqual(["/lessons/before", "/lessons/item", "/lessons/after"]);
+      expect(links.map((link) => link.getAttribute("href"))).toEqual(["/lessons/before", "/lessons/item", "/lessons/after", "/tracks/home"]);
       expect(links.filter((link) => link.getAttribute("aria-current") === "page").map((link) => link.getAttribute("href"))).toEqual(["/lessons/item"]);
       expect(within(sidebar()).getByRole("link", { name: /Title after/ })).toHaveTextContent("Premium");
       expect(sidebar().querySelector("details")).toHaveAttribute("open");
@@ -191,18 +194,18 @@ describe("the Track sidebar (A-5, S6-RDR)", () => {
       await show();
       before(sidebar(), screen.getByRole("main"));
       expect(sidebar().closest("#reader-track-sidebar")).not.toBeNull();
-      expect(screen.getByText("Full outline of Home Track").closest("details")).toHaveClass("md:hidden");
+      expect(screen.getByText("Full outline of Home Track").closest("details")).toHaveClass("lg:hidden");
    });
 
    // P8-T26: the drawer's control is in the shell's top bar, before the page, and shows below md.
    it("opens the same outline in a drawer from the shell's Track contents control below md", async () => {
       await show();
       const control = screen.getByRole("button", { name: "Track contents" });
-      expect(control.parentElement).toHaveClass("md:hidden");
+      expect(control.parentElement).toHaveClass("lg:hidden");
       before(control, screen.getByRole("navigation", { name: "Breadcrumb" }));
       fireEvent.click(control);
       const drawer = screen.getByRole("dialog", { name: "Home Track" });
-      expect(within(drawer).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/tracks/home", "/lessons/before", "/lessons/item", "/lessons/after"]);
+      expect(within(drawer).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/tracks/home", "/lessons/before", "/lessons/item", "/lessons/after", "/tracks/home"]);
       expect(getCatalogTrack).toHaveBeenCalledTimes(1);
    });
 
@@ -453,7 +456,7 @@ describe("a Lesson's close", () => {
       const block = screen.getByRole("navigation", { name: "Curriculum" });
       expect(block).toHaveTextContent("Module 1 of 1");
       const back = within(block).getByRole("link", { name: "Back to module: First Module" });
-      expect(back).toHaveAttribute("href", "/tracks/home#m1");
+      expect(back).toHaveAttribute("href", "/tracks/home/modules/m1");
       expect(back).toHaveAttribute("data-prefetch", "false");
       // P8-T27: Previous moved from this block to the "Previous in the Track" card (§4.2): type, access and Module, public outline only.
       expect(within(block).queryByRole("link", { name: /^Previous lesson/ })).not.toBeInTheDocument();
@@ -521,7 +524,7 @@ describe("a Lesson's close", () => {
    it("is a type-based route for every link except the Tracks index", async () => {
       await show();
       // The site footer (P8-T26) holds the header's site-wide destinations, not catalog links.
-      for (const href of screen.getAllByRole("link").filter((link) => !link.closest("footer")).map((link) => link.getAttribute("href")!).filter((href) => !href.startsWith("#") && href !== "/tracks" && href !== "/tracks/home#m1")) {
+      for (const href of screen.getAllByRole("link").filter((link) => !link.closest("footer")).map((link) => link.getAttribute("href")!).filter((href) => !href.startsWith("#") && href !== "/tracks" && href !== "/tracks/home/modules/m1")) {
          expect(href).toMatch(/^\/(lessons|problems|knowledge|tracks)\/[a-z0-9]+(-[a-z0-9]+)*$/);
       }
    });
@@ -540,7 +543,8 @@ describe("a Lesson's close", () => {
       await show();
       expect(heading("First section", 2)).toBeInTheDocument();
       expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("link", { name: /Previous|Next/ })).not.toBeInTheDocument();
+      // The phone's step bar outside `main` still steps between the body's own chapters; no neighbour is invented.
+      expect(within(screen.getByRole("main")).queryByRole("link", { name: /Previous|Next/ })).not.toBeInTheDocument();
       expect(document.body).not.toHaveTextContent(/upstream|unavailable/i);
    });
 });
@@ -576,6 +580,45 @@ describe("contents are only offered when they can work", () => {
    });
 });
 
+// N5 (specs#479): the chapter total counts the level-2 headings themselves, never the contents list — the list is
+// suppressed below two entries, but the numbering is the headings' own. Anchoring guarantees the metadata and the
+// rendered headings are one set, so the total is exactly the count of headings that render.
+describe("the chapter count counts the headings, not the suppressed contents list (N5)", () => {
+   const readerTotal = () => {
+      const frame = document.querySelector("[data-lesson-reader]");
+      const style = frame?.getAttribute("style") ?? "";
+      return /lesson-chapters-total\s+(\d+)/.exec(style)?.[1] ?? null;
+   };
+
+   it("a one-chapter Lesson counts 1 — the folio suppression never zeroes the total", async () => {
+      getCatalogItem.mockResolvedValue({
+         status: "ok",
+         data: { ...LESSON, body: { format: "markdown@1", text: "Intro.\n\n## Only chapter\n\nText." }, headings: [{ id: "only-chapter", level: 2, text: "Only chapter" }] },
+      });
+      await show();
+      // The folio is suppressed for a single entry, exactly as before.
+      expect(screen.queryByRole("navigation", { name: "In this lesson" })).not.toBeInTheDocument();
+      // But the chapter opens with its own number out of its own total: 1 of 1, never 1 of 0.
+      expect(readerTotal()).toBe("1");
+      expect(bodyHeadingIds()).toEqual(["only-chapter"]);
+   });
+
+   it("a two-chapter Lesson counts 2, and section-level headings never enter the total", async () => {
+      await show();
+      expect(readerTotal()).toBe("2");
+   });
+
+   it("a Lesson without chapters keeps a zero total and renders no numbered heading at all", async () => {
+      getCatalogItem.mockResolvedValue({
+         status: "ok",
+         data: { ...LESSON, body: { format: "markdown@1", text: "Intro prose only, no headings." }, headings: [] },
+      });
+      await show();
+      expect(readerTotal()).toBe("0");
+      expect(bodyHeadingIds()).toEqual([]);
+   });
+});
+
 describe("a locked Lesson", () => {
    it.each(["unauthenticated", "unentitled"] as const)("shows only public metadata and a notice to a %s reader", async (status) => {
       getCatalogItem.mockResolvedValue({ status });
@@ -607,17 +650,21 @@ describe("other item pages keep their own contract", () => {
       await show(item.slug, type);
    };
 
-   it("a problem page has its own Practice breadcrumb and phases, and no Lesson breadcrumb, contents or Practice transition", async () => {
+   it("a problem page has its own Design breadcrumb and worked-design chrome, and no Lesson breadcrumb, contents or Practice transition", async () => {
+      // The body section is Depth material by type (RD-1 §2): the reference choice shows it, exactly as a
+      // reader who chose everything sees it — the stored preference is what the controller adopts.
+      window.localStorage.setItem("in-depth", "reference");
       await open("problem", { ...KNOWLEDGE, ...meta("problem.rag"), category: "system_design" });
+      window.localStorage.removeItem("in-depth");
 
-      expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent("Practice");
+      expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent("Design");
       expect(screen.getByRole("navigation", { name: "Breadcrumb" })).not.toHaveTextContent("Learn");
       expect(screen.queryByRole("navigation", { name: "Track context" })).not.toBeInTheDocument();
       expect(screen.queryByRole("region", { name: "Related content" })).not.toBeInTheDocument();
       expect(screen.queryByRole("navigation", { name: "In this lesson" })).not.toBeInTheDocument();
       expect(screen.queryByRole("heading", { name: "Practice" })).not.toBeInTheDocument();
       expect(screen.getByRole("link", { name: "Lesson" })).not.toHaveAttribute("data-reference");
-      expect(document.querySelector("section#definition")!.querySelectorAll("[id], [tabindex]")).toHaveLength(0);
+      expect(document.querySelector("#definition")!.querySelectorAll("[id], [tabindex]")).toHaveLength(0);
    });
 
    it("a knowledge page has its own Knowledge breadcrumb and no Lesson or Track chrome, Practice transition or reading mode", async () => {
@@ -628,7 +675,7 @@ describe("other item pages keep their own contract", () => {
       expect(screen.queryByRole("region", { name: "Related content" })).not.toBeInTheDocument();
       expect(screen.queryByRole("heading", { name: "Practice" })).not.toBeInTheDocument();
       expect(screen.getByRole("link", { name: "Lesson" })).not.toHaveAttribute("data-reference");
-      expect(document.querySelector("section#definition")!.querySelectorAll("[id], [tabindex]")).toHaveLength(0);
+      expect(document.querySelector("#definition")!.querySelectorAll("[id], [tabindex]")).toHaveLength(0);
    });
 });
 

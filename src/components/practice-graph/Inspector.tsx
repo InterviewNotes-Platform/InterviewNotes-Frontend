@@ -18,6 +18,16 @@ interface Props {
 function Summary({ editor }: { editor: GraphEditor }) {
    const { nodes, edges } = editor.draft.graph;
    const unexplained = nodes.filter((n) => !n.explanation.trim()).length + edges.filter((e) => !e.explanation.trim()).length;
+   if (nodes.length === 0 && edges.length === 0) {
+      // On an empty canvas there is nothing to select: the summary directs the learner to the
+      // palette instead of telling them to select elements that do not exist.
+      return (
+         <div className="grid gap-2">
+            <p className="m-0">Your canvas is empty.</p>
+            <p className="m-0 text-sm text-muted-foreground">Add a component from the design tools — click to place it at the centre, or drag it where you want it. Then select it to name it and explain it here.</p>
+         </div>
+      );
+   }
    return (
       <div className="grid gap-2">
          <p className="m-0">

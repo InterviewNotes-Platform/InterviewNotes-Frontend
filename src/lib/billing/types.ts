@@ -14,11 +14,16 @@ export interface BillingStatus {
    active_until: string | null;
    grace_until: string | null;
    renews: boolean;
+   dispute: "open" | "lost" | null;
+   cancellation_pending: boolean;
    purchase_enabled: boolean;
+   /** `true` only when billing is on and the server allows a Lifetime purchase (payment-spec §9.1). Additive: an older
+       backend omits it, and the client normalizes the absence to `false` — closed is the safe reading. */
+   lifetime_purchase_enabled: boolean;
 }
 
 /** The refusal codes the billing actions can return; anything else is "unknown". */
-export type CheckoutRefusal = "billing_disabled" | "already_entitled" | "subscription_active" | "subscription_not_resumable" | "transition_not_available" | "validation_error" | "billing_unavailable" | "manual_grant_exists" | "payment_pending" | "billing_rate_limited" | "unknown";
+export type CheckoutRefusal = "billing_disabled" | "already_entitled" | "subscription_active" | "subscription_not_resumable" | "transition_not_available" | "validation_error" | "billing_unavailable" | "manual_grant_exists" | "payment_pending" | "payment_disputed" | "billing_rate_limited" | "lifetime_purchase_closed" | "unknown";
 
 /** `GET /me/billing/export`: minimal local billing history. It carries no Stripe object ID, card, amount, email, name or address. */
 export interface BillingPurchaseHistory {
@@ -53,5 +58,5 @@ export type BillingResult<T> =
    | { status: "ok"; data: T }
    | { status: "unauthenticated" }
    | { status: "notFound" }
-   | { status: "refused"; code: CheckoutRefusal; retryAfterSeconds?: number; required?: CheckoutIntent }
+   | { status: "refused"; code: CheckoutRefusal; retryAfterSeconds?: number; required?: CheckoutIntent; current?: "manual" | PlanKey }
    | { status: "unavailable"; cause: "timeout" | "transport" | "upstream" | "malformed" };

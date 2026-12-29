@@ -29,7 +29,7 @@ export function chapterNumbers(entries: readonly ContentsEntry[]): Map<string, n
 }
 
 /** The chapter an entry belongs to: itself, or the last h2 before it. */
-function chapterOf(entries: readonly ContentsEntry[], id: string | null): ContentsEntry | null {
+export function chapterOf(entries: readonly ContentsEntry[], id: string | null): ContentsEntry | null {
    let chapter: ContentsEntry | null = null;
    for (const entry of entries) {
       if (entry.level === 2) chapter = entry;
@@ -39,7 +39,7 @@ function chapterOf(entries: readonly ContentsEntry[], id: string | null): Conten
 }
 
 /** A real fragment link (history entry, deep link, back/forward); focus follows to the heading without a second scroll. */
-function jumpProps(id: string, choose: (id: string) => void, after?: () => void) {
+export function jumpProps(id: string, choose: (id: string) => void, after?: () => void) {
    return {
       href: `#${id}`,
       onClick: (event: MouseEvent) => {
@@ -103,7 +103,7 @@ export function LessonOutline({ entries, previous, next, title = "In this lesson
          {entries.map((entry) => (
             <li key={entry.id} className={entry.level === 3 ? "pl-8" : undefined}>
                {entry.note ? (
-                  <span className={cn("lesson-outline-link flex items-baseline gap-3 py-1.5 text-muted-foreground", touch && "min-h-11 items-center")}>
+                  <span className={cn("lesson-outline-link flex items-baseline gap-3 py-1.5 text-muted-foreground max-lg:min-h-11 max-lg:items-center", touch && "min-h-11 items-center")}>
                      {entry.level === 2 ? <span className="lesson-numeral w-6 shrink-0 text-right">{numbers.get(entry.id)}</span> : null}
                      <span className="min-w-0">
                         {entry.text} <em className="lesson-outline-note">— {entry.note}</em>
@@ -113,7 +113,7 @@ export function LessonOutline({ entries, previous, next, title = "In this lesson
                   <a
                      {...jumpProps(entry.id, choose, after)}
                      aria-current={entry.id === active ? "location" : undefined}
-                     className={cn("lesson-outline-link flex items-baseline gap-3 py-1.5 text-foreground no-underline", touch && "min-h-11 items-center")}
+                     className={cn("lesson-outline-link flex items-baseline gap-3 py-1.5 text-foreground no-underline max-lg:min-h-11 max-lg:items-center", touch && "min-h-11 items-center")}
                   >
                      {entry.level === 2 ? <span className="lesson-numeral w-6 shrink-0 text-right">{numbers.get(entry.id)}</span> : null}
                      <span className="min-w-0">{entry.text}</span>
@@ -145,7 +145,7 @@ export function LessonOutline({ entries, previous, next, title = "In this lesson
                   <NeighbourLink neighbour={next} direction="next" />
                </nav>
                <div className="lesson-dock-progress" aria-hidden="true">
-                  <span style={{ width: `${numbers.size ? (current / numbers.size) * 100 : 0}%` }} />
+                  <span data-progress-fill="" style={{ transform: `scaleX(${numbers.size ? current / numbers.size : 0})` }} />
                </div>
                {open ? (
                   <div id="lesson-dock-list" className="mx-auto max-h-[60vh] max-w-reading overflow-y-auto px-4 pb-3">

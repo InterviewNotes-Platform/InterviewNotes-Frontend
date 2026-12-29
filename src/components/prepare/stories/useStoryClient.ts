@@ -12,7 +12,7 @@ export interface StoryApiProps {
    fetch?: typeof fetch;
 }
 
-async function sessionToken(): Promise<string | null> {
+export async function sessionToken(): Promise<string | null> {
    const { data } = await createClient().auth.getSession();
    return data.session?.access_token ?? null;
 }

@@ -2,7 +2,7 @@ import { ArrowRight, ChevronLeft, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { LessonPosition } from "@/lib/catalog/curriculum";
 import { levelsOf } from "@/lib/catalog/levelChoice";
-import { moduleLocation } from "@/lib/catalog/moduleLocation";
+import { moduleHref } from "@/lib/catalog/moduleLocation";
 import type { TrackPlacement } from "@/lib/catalog/navigation";
 import { catalogEntryHref } from "@/lib/catalog/routes";
 import { PremiumMark } from "./EntryRow";
@@ -119,12 +119,12 @@ export function OtherLevels({ placement, currentId }: { placement: TrackPlacemen
 
 const LINK = "inline-flex min-h-11 items-center gap-x-3 font-medium text-foreground transition-micro hover:text-primary";
 
-/** Where the Lesson sits in its Module, the way back to the Module's location, and a quiet Previous lesson. */
+/** Where the Lesson sits in its Module, the way back to the Module's page, and a quiet Previous lesson. */
 export function CurriculumBlock({ placement, position }: { placement: TrackPlacement; position: LessonPosition | null }) {
-   const moduleHref = moduleLocation(placement.track, placement.module);
+   const toModule = moduleHref(placement.track, placement.module);
    const previous = placement.previousLesson;
    const previousHref = previous && catalogEntryHref(previous);
-   if (!position && !moduleHref && !previousHref) return null;
+   if (!position && !toModule && !previousHref) return null;
    return (
       <nav aria-label="Curriculum" className="space-y-1">
          {position ? (
@@ -132,9 +132,9 @@ export function CurriculumBlock({ placement, position }: { placement: TrackPlace
                Module {position.module.index} of {position.module.count}
             </p>
          ) : null}
-         {moduleHref ? (
+         {toModule ? (
             <div>
-               <PendingLink href={moduleHref} className={LINK}>
+               <PendingLink href={toModule} className={LINK}>
                   Back to module: {placement.module.title}
                </PendingLink>
             </div>
@@ -161,7 +161,7 @@ const CARD =
 /**
  * The end-of-page "Previous in the Track" card (§4.2): the previous Lesson's type, access and Module from the Track's public
  * outline (the same entries the shell's sidebar shows), or, at the start of the Track, the way to its overview. "Next" stays the
- * one Next lesson action above (S-LSN-16). Readable pages only, like every other piece of Track orientation (S-LSN-18).
+ * one Next lesson action above (S-LSN-16). Pure presentation over the public outline, so the locked-Lesson wiring reuses it unchanged (S-LSN-18, revised 2026-12-25).
  */
 export function PreviousInTrack({ placement }: { placement: TrackPlacement }) {
    const previous = placement.previousLesson;

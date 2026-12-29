@@ -29,20 +29,27 @@ describe("catalog browser/Git boundary", () => {
          "components/catalog/LessonClose.tsx",
          "components/catalog/LessonHeader.tsx",
          "components/catalog/LessonRelated.tsx",
+         "components/catalog/LockedParts.tsx",
+         "components/catalog/ModuleView.tsx",
          "components/catalog/PracticeFilters.tsx",
          "components/catalog/ProblemHeader.tsx",
          "components/catalog/ProblemPreparation.tsx",
          "components/catalog/ProblemResults.tsx",
          "components/catalog/ProblemStages.tsx",
          "components/catalog/RelatedContent.tsx",
+         "components/catalog/SummaryPlace.tsx",
          "components/catalog/TrackCard.tsx",
          "components/catalog/TrackContext.tsx",
          "components/catalog/TrackCurriculum.tsx",
          "components/catalog/TrackOutline.tsx",
+         "components/catalog/WorkedDesignReader.tsx",
          "components/catalog/blocks.ts",
          "components/catalog/knowledgeRefs.ts",
+         "lib/catalog/all.ts",
          "lib/catalog/client.ts",
       "lib/catalog/curriculum.ts",
+         "lib/catalog/deadline.ts",
+         "lib/catalog/designFirst.ts",
          "lib/catalog/followUpTree.ts",
          "lib/catalog/hintSequences.ts",
          "lib/catalog/home.ts",
@@ -52,6 +59,7 @@ describe("catalog browser/Git boundary", () => {
          "lib/catalog/linkDisplay.ts",
          "lib/catalog/moduleLocation.ts",
          "lib/catalog/navigation.ts",
+         "lib/catalog/orientation.ts",
          "lib/catalog/outline.ts",
          "lib/catalog/positionCopy.ts",
          "lib/catalog/practice.ts",
@@ -62,11 +70,17 @@ describe("catalog browser/Git boundary", () => {
          "lib/catalog/problem.ts",
          "lib/catalog/problemSpine.ts",
          "lib/catalog/problems.ts",
+         "lib/catalog/requirementRows.ts",
          "lib/catalog/roles.ts",
          "lib/catalog/routes.ts",
+         "lib/catalog/scopeGroups.ts",
+         "lib/catalog/snapshot-netlify.ts",
+         "lib/catalog/snapshot.ts",
+         "lib/catalog/studyChapters.ts",
          "lib/catalog/summaries.ts",
          "lib/catalog/topics.ts",
          "lib/catalog/track.ts",
+         "lib/catalog/trackFamily.ts",
          "lib/catalog/trackIndex.ts",
          "lib/catalog/types.ts",
       ]);
@@ -98,6 +112,12 @@ describe("catalog browser/Git boundary", () => {
          const text = read(file);
          if (/^\s*["']use client["']/.test(text)) expect(text, file).not.toMatch(/lib\/catalog\/client/);
       }
+   });
+
+   it("keeps search, which runs in the browser, away from the catalog client", () => {
+      const files = [...sources(join(SRC, "lib", "search")), ...sources(join(SRC, "components", "search"))];
+      expect(files.length).toBeGreaterThan(4);
+      for (const file of files) expect(read(file), file).not.toMatch(/catalog\/client/);
    });
 
    it("keeps every presentation component free of the client, fetching and effects", () => {

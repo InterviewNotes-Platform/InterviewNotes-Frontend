@@ -128,7 +128,7 @@ export const markdownBlocks = (blocks: Block[]): MarkdownBlock[] =>
    blocks.flatMap((block) => (block.type === "markdown" ? [block] : markdownBlocks(block.children)));
 
 /** Heading lines of one markdown block, 1-based within it, found by the backend's rule. */
-function headingLines(text: string): { line: number; level: number; title: string }[] {
+export function headingLines(text: string): { line: number; level: number; title: string }[] {
    const found: { line: number; level: number; title: string }[] = [];
    let fence: string | null = null;
    text.split("\n").forEach((content, index) => {

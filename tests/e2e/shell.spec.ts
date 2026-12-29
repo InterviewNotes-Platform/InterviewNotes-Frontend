@@ -1,16 +1,81 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { canonical, expect, FAKE_AUTH_ORIGIN, legacyCourse, test, track } from "./catalog/harness";
+import { BILLING_API_ORIGIN, canonical, expect, FAKE_API_ORIGIN, FAKE_AUTH_ORIGIN, legacyCourse, READER_ORIGIN, test, track } from "./catalog/harness";
 
 // P2-T2 application shell: structure, active area, skip link, account states, mobile menu and legacy reachability.
 const [freeChapter] = legacyCourse.chapters;
 const LESSON = canonical("lesson.catalog-e2e-free");
-const NAMES = ["Tracks", "Knowledge", "Pricing", "FAQ"];
-const HREFS = ["/tracks", "/knowledge", "/pricing", "/#faq"];
+const NAMES = ["Home", "Learn", "Practice", "Progress"];
+const HREFS = ["/", "/tracks", "/practice", "/progress"];
 
 const banner = (page: Page) => page.getByRole("banner");
+
+/** Visible header controls that overlap each other, as "name / name" pairs. */
+const headerOverlaps = (page: Page) =>
+   banner(page).evaluate((root) => {
+      const boxes = [...root.querySelectorAll<HTMLElement>("a, button")]
+         .filter((element) => {
+            const rect = element.getBoundingClientRect();
+            const style = getComputedStyle(element);
+            return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden";
+         })
+         .map((element) => ({ name: element.textContent?.trim() || element.getAttribute("aria-label") || "control", rect: element.getBoundingClientRect() }));
+      const collisions: string[] = [];
+      for (const [index, left] of boxes.entries()) {
+         for (const right of boxes.slice(index + 1)) {
+            const overlap = Math.min(left.rect.right, right.rect.right) - Math.max(left.rect.left, right.rect.left);
+            if (overlap > 1) collisions.push(`${left.name} / ${right.name}`);
+         }
+      }
+      return collisions;
+   });
+
+
 const primary = (page: Page) => banner(page).getByRole("navigation", { name: "Primary" });
 const noHorizontalOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+
+test.describe("security response contract", () => {
+   test("sends baseline protections on every response and report-only CSP on HTML and prefetch/RSC", async ({ request }) => {
+      const response = await request.get("/login");
+      expect(response.status()).toBe(200);
+      for (const headers of [response.headers()]) {
+         expect(headers["strict-transport-security"]).toBe("max-age=31536000");
+         expect(headers["x-content-type-options"]).toBe("nosniff");
+         expect(headers["x-frame-options"]).toBe("DENY");
+         expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+         expect(headers["permissions-policy"]).toContain("microphone=()");
+         expect(headers["content-security-policy"]).toBeUndefined();
+         expect(headers["content-security-policy-report-only"]).toContain("default-src 'self'");
+      }
+
+      const csp = response.headers()["content-security-policy-report-only"];
+      expect(csp).toContain(`connect-src 'self' ${FAKE_AUTH_ORIGIN} ${BILLING_API_ORIGIN}`);
+      expect(csp).not.toContain(FAKE_API_ORIGIN);
+      expect(csp).toContain("object-src 'none'");
+      expect(csp).toContain("frame-ancestors 'none'");
+
+      const html = await response.text();
+      const script = html.match(/src="(\/_next\/static\/[^"?]+\.js)/)?.[1];
+      expect(script, "the production HTML names a static script").toBeTruthy();
+      const asset = await request.get(script!);
+      expect(asset.status()).toBe(200);
+      expect(asset.headers()["strict-transport-security"]).toBe("max-age=31536000");
+      expect(asset.headers()["x-content-type-options"]).toBe("nosniff");
+      expect(asset.headers()["x-frame-options"]).toBe("DENY");
+      expect(asset.headers()["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+      expect(asset.headers()["permissions-policy"]).toContain("microphone=()");
+      expect(asset.headers()["cache-control"]).toContain("immutable");
+
+      const prefetch = await request.get("/login", { headers: { RSC: "1", "Next-Router-Prefetch": "1" } });
+      expect(prefetch.headers()["x-content-type-options"]).toBe("nosniff");
+      expect(prefetch.headers()["content-security-policy-report-only"]).toContain("connect-src");
+
+      const practice = await request.get("/practice/history");
+      expect(practice.headers()["cache-control"]).toBe("private, no-store");
+      expect(practice.headers()["x-frame-options"]).toBe("DENY");
+   });
+});
+
 const focusedName = (page: Page) =>
    page.evaluate(() => {
       const element = document.activeElement as HTMLElement;
@@ -18,7 +83,7 @@ const focusedName = (page: Page) =>
    });
 
 test.describe("desktop shell", () => {
-   test("shows the logo, Tracks / Knowledge / Pricing / FAQ, Premium, Sign in and the theme control", async ({ page }) => {
+   test("shows the logo, Home / Learn / Practice / Progress, Premium, Sign in and the theme control", async ({ page }) => {
       await page.goto("/login");
       await expect(banner(page).getByRole("link", { name: "InterviewNotes" })).toHaveAttribute("href", "/");
 
@@ -29,22 +94,22 @@ test.describe("desktop shell", () => {
       await expect(banner(page).getByRole("link", { name: "Premium" })).toHaveAttribute("href", "/pricing");
       await expect(banner(page).getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
       await expect(banner(page).getByRole("button", { name: "Toggle theme" })).toBeVisible();
-      await expect(banner(page).getByRole("button", { name: "Menu" })).toBeHidden();
+      await expect(banner(page).getByRole("button", { name: "Menu", exact: true })).toBeHidden();
    });
 
-   test("Tracks opens the /tracks page from another page, the same place as the Browse Tracks actions", async ({ page }) => {
+   test("Learn opens the Tracks page from another page, and Knowledge stays one step away through the switch", async ({ page }) => {
       await page.goto("/login");
-      await primary(page).getByRole("link", { name: "Tracks" }).click();
+      await primary(page).getByRole("link", { name: "Learn" }).click();
       await expect(page).toHaveURL("/tracks");
-      await page.goto("/");
-      await page.getByRole("main").getByRole("link", { name: "Browse Tracks" }).first().click();
-      await expect(page).toHaveURL("/tracks");
+      // The design check of 2026-12-27: Learn opens /tracks directly; the Tracks | Knowledge switch tops both pages.
+      await page.getByRole("main").getByRole("navigation", { name: "Learn" }).getByRole("link", { name: "Knowledge" }).click();
+      await expect(page).toHaveURL("/knowledge");
    });
 
-   test("has no Practice entry, Subscribe, Upgrade, search or Sign up affordance", async ({ page }) => {
+   test("has no Subscribe, Upgrade or Sign up affordance in the header", async ({ page }) => {
       await page.goto("/login");
       await expect(banner(page).getByRole("link", { name: "Sign in" })).toBeVisible();
-      await expect(banner(page).getByRole("link", { name: /subscribe|upgrade|practice|sign up|log in/i })).toHaveCount(0);
+      await expect(banner(page).getByRole("link", { name: /subscribe|upgrade|sign up|log in/i })).toHaveCount(0);
       await expect(page.getByRole("search")).toHaveCount(0);
       await expect(page.getByRole("searchbox")).toHaveCount(0);
    });
@@ -59,10 +124,12 @@ test.describe("desktop shell", () => {
 
 test.describe("active area", () => {
    const routes: [string, string | null][] = [
-      [`/tracks/${track("catalog-e2e-home").slug}`, "Tracks"],
-      [LESSON, "Tracks"],
-      [canonical("problem.catalog-e2e-related"), "Tracks"],
-      [canonical("knowledge.catalog-e2e-sections"), "Knowledge"],
+      [`/tracks/${track("catalog-e2e-home").slug}`, "Learn"],
+      [LESSON, "Learn"],
+      [canonical("problem.catalog-e2e-related"), "Learn"],
+      [canonical("knowledge.catalog-e2e-sections"), "Learn"],
+      ["/practice", "Practice"],
+      ["/progress", "Progress"],
       ["/login", null],
    ];
 
@@ -78,7 +145,7 @@ test.describe("active area", () => {
 });
 
 test.describe("keyboard", () => {
-   test("the skip link is the first Tab stop, becomes visible and focuses the content wrapper", async ({ page }) => {
+   test("the skip link is the first Tab stop, becomes visible and focuses the content past the Track bar", async ({ page }) => {
       await page.goto(LESSON);
       await page.keyboard.press("Tab");
 
@@ -87,20 +154,20 @@ test.describe("keyboard", () => {
       expect((await skip.boundingBox())!.width).toBeGreaterThan(80);
 
       await page.keyboard.press("Enter");
-      await expect(page.locator("#main-content")).toBeFocused();
+      await expect(page.getByRole("main")).toBeFocused();
       await expect(page.getByRole("main")).toHaveCount(1);
    });
 
-   test("tab order runs skip link, logo, destinations, Premium, theme, account", async ({ page }) => {
+   test("tab order runs skip link, logo, destinations, search, Premium, theme, account", async ({ page }) => {
       await page.goto("/login");
       await expect(banner(page).getByRole("link", { name: "Sign in" })).toBeVisible();
 
       const order: (string | undefined)[] = [];
-      for (let stop = 0; stop < 9; stop++) {
+      for (let stop = 0; stop < 10; stop++) {
          await page.keyboard.press("Tab");
          order.push(await focusedName(page));
       }
-      expect(order).toEqual(["Skip to content", "InterviewNotes", ...NAMES, "Premium", "Toggle theme", "Sign in"]);
+      expect(order).toEqual(["Skip to content", "InterviewNotes", ...NAMES, "Search the library", "Premium", "Toggle theme", "Sign in"]);
    });
 
    test.describe("theme control", () => {
@@ -112,9 +179,12 @@ test.describe("keyboard", () => {
          await banner(page).getByRole("button", { name: "Toggle theme" }).focus();
 
          await page.keyboard.press("Enter");
-         await expect(page.getByRole("menuitem", { name: "Light" })).toBeFocused();
+         await expect(page.getByRole("menuitemradio", { name: "Light" })).toBeFocused();
+         await expect(page.getByRole("menuitemradio", { name: "Light" })).toHaveAttribute("aria-checked", "false");
+         await expect(page.getByRole("menuitemradio", { name: "Dark" })).toHaveAttribute("aria-checked", "false");
+         await expect(page.getByRole("menuitemradio", { name: "System" })).toHaveAttribute("aria-checked", "true");
          await page.keyboard.press("ArrowDown");
-         await expect(page.getByRole("menuitem", { name: "Dark" })).toBeFocused();
+         await expect(page.getByRole("menuitemradio", { name: "Dark" })).toBeFocused();
          await page.keyboard.press("Enter");
          await expect(page.locator("html")).toHaveClass(/dark/);
       });
@@ -161,6 +231,61 @@ test.describe("signed in", () => {
    });
 });
 
+test.describe("tablet shell at 768px", () => {
+   test.use({ viewport: { width: 768, height: 900 }, identity: "entitled" });
+
+   test("collapses navigation into the menu instead of overlapping header controls", async ({ page }) => {
+      await page.goto(LESSON);
+      await expect(primary(page)).toBeHidden();
+      await expect(banner(page).getByRole("link", { name: "Premium" })).toBeHidden();
+      await expect(banner(page).getByRole("button", { name: "Account menu" })).toBeHidden();
+
+      const trigger = banner(page).getByRole("button", { name: "Menu", exact: true });
+      await expect(trigger).toBeVisible();
+      await trigger.click();
+      const menu = page.getByRole("dialog", { name: "Menu" });
+      await expect(menu.getByRole("navigation", { name: "Primary" }).getByRole("link")).toHaveText(NAMES);
+      await expect(menu.getByText("entitled@e2e.invalid")).toBeVisible();
+      await page.keyboard.press("Escape");
+      expect(await noHorizontalOverflow(page)).toBe(true);
+   });
+});
+
+test.describe("desktop shell boundary at 1024px", () => {
+   test.use({ viewport: { width: 1024, height: 900 }, identity: "entitled" });
+
+   test("shows the full desktop navigation without overlapping visible controls", async ({ page }) => {
+      await page.goto(LESSON);
+      await expect(primary(page)).toBeVisible();
+      await expect(banner(page).getByRole("button", { name: "Menu", exact: true })).toBeHidden();
+
+      expect(await headerOverlaps(page)).toEqual([]);
+      expect(await noHorizontalOverflow(page)).toBe(true);
+   });
+});
+
+
+// At the lg boundary the search control must collapse to its icon-only form instead of spilling over the
+// controls beside it. The Prepare-enabled reader build exercises the same four-entry header as every build:
+// Prepare is reached from inside Practice, never the header (design check 2026-12-27).
+for (const width of [1024, 1100]) {
+   for (const [label, identity] of [
+      ["signed out", "signed-out"],
+      ["signed in on Free", "unentitled"],
+   ] as const) {
+      test.describe(`header at ${width}px, ${label}`, () => {
+         test.use({ viewport: { width, height: 900 }, identity });
+
+         test("no control overlaps and nothing scrolls sideways", async ({ page }) => {
+            await page.goto(`${READER_ORIGIN}${LESSON}`);
+            await expect(primary(page)).toBeVisible();
+            expect(await headerOverlaps(page)).toEqual([]);
+            expect(await noHorizontalOverflow(page)).toBe(true);
+         });
+      });
+   }
+}
+
 test.describe("retired /learn", () => {
    test("/login still renders under the new header", async ({ page }) => {
       await page.goto("/login");
@@ -169,8 +294,9 @@ test.describe("retired /learn", () => {
       await expect(primary(page).getByRole("link")).toHaveText(NAMES);
    });
 
-   // P8-T30 (P8 spec §5): /tracks is a page, and /learn/* redirects to it.
-   test("/learn and a legacy chapter end on the /tracks page, which is a page of its own", async ({ page }) => {
+   // The design check of 2026-12-27 restored the retirement: /learn itself redirects to /tracks, exactly as
+   // on dev, and the legacy chapter deep links keep their conservation redirect with it.
+   test("/learn and a legacy chapter end on /tracks, and /tracks is a page of its own", async ({ page }) => {
       for (const route of ["/learn", `/learn/${legacyCourse.slug}/${freeChapter.slug}`, "/tracks"]) {
          await page.goto(route);
          await expect(page, route).toHaveURL("/tracks");
@@ -178,23 +304,25 @@ test.describe("retired /learn", () => {
       }
    });
 
-   test("the footer's Tracks link opens the /tracks page, and no footer link enters /learn", async ({ page }) => {
+   test("the footer carries the four destinations and Pricing and FAQ, and its Learn link opens /tracks", async ({ page }) => {
       await page.goto("/");
       const footer = page.locator("footer");
       const hrefs = await footer.getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href")));
-      expect(hrefs.filter((href) => href?.startsWith("/learn"))).toEqual([]);
-      await footer.getByRole("link", { name: "Tracks" }).click();
+      for (const href of ["/", "/tracks", "/practice", "/progress", "/pricing", "/#faq"]) expect(hrefs).toContain(href);
+      await footer.getByRole("link", { name: "Learn" }).click();
       await expect(page).toHaveURL("/tracks");
    });
 });
 
-test.describe("mobile menu at 390px", () => {
-   test.use({ viewport: { width: 390, height: 844 } });
+test.describe("mobile menu at 768px", () => {
+   // Below 768 px the header's menu button is hidden and the bottom tab bar carries the navigation (owner
+   // decision 2026-12-27); the drawer itself is unchanged where it exists, so its suite runs at 768.
+   test.use({ viewport: { width: 768, height: 844 } });
 
-   test("Tracks opens the same page as the desktop navigation", async ({ page }) => {
+   test("Learn opens the same page as the desktop navigation", async ({ page }) => {
       await page.goto("/login");
-      await page.getByRole("button", { name: "Menu" }).click();
-      await page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Tracks" }).click();
+      await page.getByRole("button", { name: "Menu", exact: true }).click();
+      await page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Learn" }).click();
       await expect(page).toHaveURL("/tracks");
    });
 
@@ -204,19 +332,22 @@ test.describe("mobile menu at 390px", () => {
       const logo = await banner(page).getByRole("link", { name: "InterviewNotes" }).boundingBox();
       expect(logo!.height).toBeLessThan(40);
       expect(await noHorizontalOverflow(page)).toBe(true);
-      expect(await page.locator("nav").evaluateAll((navs) => navs.some((nav) => getComputedStyle(nav).position === "fixed"))).toBe(false);
+      // The reader's own step bar (FE-3 §7) is the one fixed navigation here.
+      // A fixed nav hidden by a media query — the phone tab bar above its width — still computes position:
+      // fixed, so only visible ones count.
+      expect(await page.locator("nav:not([data-step-bar])").evaluateAll((navs) => navs.some((nav) => getComputedStyle(nav).position === "fixed" && nav.getBoundingClientRect().height > 0))).toBe(false);
    });
 
    test("opens onto the first destination and offers destinations, account and theme in 44px targets", async ({ page }) => {
       await page.goto(LESSON);
-      const trigger = page.getByRole("button", { name: "Menu" });
+      const trigger = page.getByRole("button", { name: "Menu", exact: true });
       expect(await trigger.boundingBox()).toMatchObject({ width: 44, height: 44 });
 
       await trigger.click();
       const menu = page.getByRole("dialog", { name: "Menu" });
-      await expect(menu.getByRole("link", { name: "Tracks" })).toBeFocused();
+      await expect(menu.getByRole("link", { name: "Home" })).toBeFocused();
       await expect(menu.getByRole("navigation", { name: "Primary" }).getByRole("link")).toHaveText(NAMES);
-      await expect(menu.getByRole("link", { name: "Tracks" })).toHaveAttribute("aria-current", "page");
+      await expect(menu.getByRole("link", { name: "Learn" })).toHaveAttribute("aria-current", "page");
       await expect(menu.getByRole("link", { name: "Premium" })).toHaveAttribute("href", "/pricing");
       await expect(menu.getByRole("link", { name: "Sign in" })).toBeVisible();
       await expect(menu.getByRole("button", { name: "Toggle theme" })).toBeVisible();
@@ -229,7 +360,7 @@ test.describe("mobile menu at 390px", () => {
 
    test("traps focus, closes on Escape or Close, and gives focus back to the trigger", async ({ page }) => {
       await page.goto(LESSON);
-      const trigger = page.getByRole("button", { name: "Menu" });
+      const trigger = page.getByRole("button", { name: "Menu", exact: true });
       const menu = page.getByRole("dialog", { name: "Menu" });
 
       await trigger.click();
@@ -250,7 +381,7 @@ test.describe("mobile menu at 390px", () => {
 
    test("keeps the page behind inert while open, has no WCAG A or AA violation, and restores focus on close (X-12)", async ({ page }) => {
       await page.goto(LESSON);
-      const trigger = page.getByRole("button", { name: "Menu" });
+      const trigger = page.getByRole("button", { name: "Menu", exact: true });
       const menu = page.getByRole("dialog", { name: "Menu" });
 
       await trigger.click();
@@ -269,19 +400,31 @@ test.describe("mobile menu at 390px", () => {
 
    test("closes after a destination is chosen", async ({ page }) => {
       await page.goto(LESSON);
-      await page.getByRole("button", { name: "Menu" }).click();
+      await page.getByRole("button", { name: "Menu", exact: true }).click();
       await page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Sign in" }).click();
       await expect(page).toHaveURL(/\/login$/);
       await expect(page.getByRole("dialog")).toHaveCount(0);
    });
 
-   test.describe("signed in with a very long email", () => {
+   test.describe("signed in", () => {
       test.use({ identity: "entitled" });
+
+      test("short landscape windows scroll to account and theme actions", async ({ page }) => {
+         await page.setViewportSize({ width: 812, height: 375 });
+         await page.goto(LESSON);
+         await page.getByRole("button", { name: "Menu", exact: true }).click();
+         const menu = page.getByRole("dialog", { name: "Menu" });
+         const logout = menu.getByRole("button", { name: "Log out" });
+         const theme = menu.getByRole("button", { name: "Toggle theme" });
+         await logout.scrollIntoViewIfNeeded();
+         await expect(logout).toBeInViewport();
+         await expect(theme).toBeInViewport();
+      });
 
       test("truncates the email inside the menu without widening the page", async ({ page }) => {
          const email = `${"a-very-long-local-part-".repeat(6)}@a-long-company-name-for-layout-testing.invalid`;
          await page.goto(LESSON);
-         await page.getByRole("button", { name: "Menu" }).click();
+         await page.getByRole("button", { name: "Menu", exact: true }).click();
 
          const menu = page.getByRole("dialog", { name: "Menu" });
          const shown = menu.locator("p.truncate");
@@ -294,7 +437,11 @@ test.describe("mobile menu at 390px", () => {
          const box = (await menu.boundingBox())!;
          expect(clipped).toBe(true);
          expect((await shown.boundingBox())!.x + (await shown.boundingBox())!.width).toBeLessThanOrEqual(box.x + box.width);
-         expect(box.width).toBeLessThan(300);
+         // The sheet is w-3/4 capped at sm (384 px): at 390 the 3/4 rule made it 292, at 768 the cap governs —
+         // the pin follows the design's own cap; the truncation and no-overflow teeth are unchanged.
+         // Integer-pixel granularity: boundingBox is fractional and an exactly-384 sheet measures 384.00003
+         // in some runs — rendering noise, never overflow.
+         expect(Math.round(box.width)).toBeLessThanOrEqual(384);
          expect(await noHorizontalOverflow(page)).toBe(true);
       });
    });
@@ -305,11 +452,11 @@ test.describe("reduced motion", () => {
       page.locator(selector).first().evaluate((element, name) => parseFloat(getComputedStyle(element)[name]), property);
 
    test.describe("preferred", () => {
-      test.use({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+      test.use({ viewport: { width: 768, height: 844 }, reducedMotion: "reduce" });
 
       test("makes the sheet and navigation transitions effectively instant", async ({ page }) => {
          await page.goto(LESSON);
-         await page.getByRole("button", { name: "Menu" }).click();
+         await page.getByRole("button", { name: "Menu", exact: true }).click();
          await expect(page.getByRole("dialog", { name: "Menu" })).toBeVisible();
          expect(await seconds(page, "[role=dialog]", "animationDuration")).toBeLessThan(0.001);
          expect(await seconds(page, "[role=dialog] nav a", "transitionDuration")).toBeLessThan(0.001);
@@ -317,11 +464,11 @@ test.describe("reduced motion", () => {
    });
 
    test.describe("not preferred", () => {
-      test.use({ viewport: { width: 390, height: 844 }, reducedMotion: "no-preference" });
+      test.use({ viewport: { width: 768, height: 844 }, reducedMotion: "no-preference" });
 
       test("keeps the quick sheet and link transitions, so the measurement above is meaningful", async ({ page }) => {
          await page.goto(LESSON);
-         await page.getByRole("button", { name: "Menu" }).click();
+         await page.getByRole("button", { name: "Menu", exact: true }).click();
          await expect(page.getByRole("dialog", { name: "Menu" })).toBeVisible();
          expect(await seconds(page, "[role=dialog]", "animationDuration")).toBeGreaterThanOrEqual(0.1);
          expect(await seconds(page, "[role=dialog] nav a", "transitionDuration")).toBeGreaterThanOrEqual(0.1);

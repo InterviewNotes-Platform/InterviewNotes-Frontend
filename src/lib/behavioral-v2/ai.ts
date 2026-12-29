@@ -155,7 +155,8 @@ export function createBehavioralAiClient(config: PrepClientConfig) {
             // Handled below: malformed on 2xx, an uncoded failure otherwise.
          }
          if (!response.ok) {
-            const code = isRecord(payload) && typeof payload.code === "string" ? payload.code : null;
+            const upstreamCode = isRecord(payload) && typeof payload.code === "string" ? payload.code : null;
+            const code = upstreamCode === "ai_not_entitled" && response.status !== 403 ? null : upstreamCode;
             const info = isRecord(payload) ? readAiErrorInfo(payload, response.headers.get("Retry-After")) : undefined;
             return { status: "failed", code, cause: "upstream", ...(info && { info }) };
          }

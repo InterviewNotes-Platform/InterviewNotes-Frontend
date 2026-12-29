@@ -10,7 +10,8 @@ const PROBLEM = "problem.p3-seq-drill-1";
 const ME = fixture.identities.unentitled.user.id;
 const TOKEN = fixture.identities.unentitled.token;
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
-const ITEM_STATE_PATH = /^\/me\/prep\/(features|item-state\/(lesson|problem)\.[a-z0-9-]+(\/visit)?)$/;
+// The completed list (FE-3 §10.3 B1) gives the Track tabs their percentages.
+const ITEM_STATE_PATH = /^\/me\/prep\/(features|item-state\/completed|item-state\/(lesson|problem)\.[a-z0-9-]+(\/visit)?)$/;
 
 test.use({ baseURL: READER_ORIGIN });
 test.describe.configure({ mode: "serial" });
@@ -130,7 +131,14 @@ test.describe("signed in, M2 on", () => {
       await write(page, text);
 
       const made = (await log(request, caller)).slice(before);
-      expect(made.every((line) => ITEM_STATE_PATH.test(line.split(" ")[1]))).toBe(true);
+      // The flashcard entry's one deck read is the lesson page's own feature traffic now (JR-1 §3.2), pinned
+      // strictly in flashcards.spec; the gate stays tight: item-state traffic and that read, nothing else.
+      expect(
+         made.every((line) => {
+            const path = line.split(" ")[1].split("?")[0];
+            return ITEM_STATE_PATH.test(path) || /^\/me\/prep\/preparation\/flashcards\/items\/[^/]+$/.test(path);
+         })
+      ).toBe(true);
       expect(made.filter((line) => line.startsWith("PATCH"))).toEqual([`PATCH /me/prep/item-state/${LESSON}`]);
       expect(made.join("\n")).not.toContain(text);
 
@@ -195,6 +203,10 @@ test.describe("the note has no WCAG A or AA violation", () => {
                   };
                   const found = [...(await scan("collapsed"))];
                   await openNote(page);
+                  await page.waitForFunction(() => {
+                     const body = document.querySelector("[data-disclosure-body]");
+                     return body instanceof HTMLElement && Number.parseFloat(getComputedStyle(body).opacity) >= 1;
+                  });
                   found.push(...(await scan("open")));
                   await write(page, "A note to scan.");
                   found.push(...(await scan("saved")));

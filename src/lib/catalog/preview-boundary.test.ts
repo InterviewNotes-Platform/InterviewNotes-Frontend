@@ -26,13 +26,23 @@ describe("preview credential boundary", () => {
       expect(read(readers[0])).toMatch(/^import "server-only";/);
    });
 
-   it("is reached only by the catalog client, the marker and the item page", () => {
+   it("is reached only by the approved server modules", () => {
       const importers = sources.filter((path) => /from "(@\/lib\/catalog\/|\.\/)preview"/.test(read(path)));
       expect(rel(importers)).toEqual([
          "src/app/_catalog/CatalogItemPage.tsx",
          "src/app/_catalog/PreviewMarker.tsx",
+         "src/app/llms.txt/route.ts",
+         "src/app/og/[type]/[slug]/route.tsx",
+         "src/app/sitemap.xml/route.ts",
          "src/lib/catalog/client.ts",
+         "src/lib/catalog/snapshot.ts",
       ]);
+   });
+
+   it.each(["app/sitemap.xml/route.ts", "app/og/[type]/[slug]/route.tsx"])("%s reads only the deployment boolean, never the credential or the delivery", (file) => {
+      const source = read(join(SRC, file));
+      expect(source).toContain("isPreview()");
+      expect(source).not.toMatch(/CATALOG_PREVIEW_TOKEN|previewDelivery|X-Preview-Token/);
    });
 
    it("is never imported, directly or by name, from a client component", () => {
@@ -66,8 +76,10 @@ describe("preview credential boundary", () => {
       expect(client).toMatch(/fetch\(`\$\{base\}\$\{path\}`/);
    });
 
-   it("keeps /learn and the rest of the site free of preview behavior", () => {
-      for (const path of sources.filter((p) => /src\/(app\/learn|lib\/(content|courses)|components\/layout|proxy)/.test(p))) {
+   it("keeps the retired /learn course subtree and the rest of the site free of preview behavior", () => {
+      // Since §5.6 the /learn root is a public landing page and carries the same preview contract as
+      // every public page; what stays free of preview behavior is the retired course subtree beneath it.
+      for (const path of sources.filter((p) => /src\/(app\/learn\/\[course\]|lib\/(content|courses)|components\/layout|proxy)/.test(p))) {
          expect(read(path), path).not.toMatch(/preview|PreviewMarker/i);
       }
    });

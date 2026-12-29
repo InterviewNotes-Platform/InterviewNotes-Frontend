@@ -1,9 +1,12 @@
 import "server-only";
 
+
 import { timeRead } from "@/lib/perf/hotpath";
 import { createClient } from "@/lib/supabase/server";
 import { previewDelivery } from "./preview";
+import { SNAPSHOT_SERVE_ON_FAILURE_MS, passesItemSnapshotScan, passesSnapshotScan, snapshotKey, snapshotStore } from "./snapshot";
 import type {
+   CatalogLockedParts,
    CatalogBody,
    CatalogHeading,
    CatalogItem,
@@ -25,6 +28,53 @@ import type {
 
 /** How long a signed-out (or metadata) response may be cached at the edge. */
 const REVALIDATE_SECONDS = 60;
+
+/**
+ * The server-side read budget (N8). A free-tier API sleeps and takes tens of seconds to wake; a host kills the
+ * invocation at its own limit and serves its bare error page instead of the product. The budget is far below any
+ * such limit and far above a warm read, so a sleeping backend costs the visitor one shell with a retry message —
+ * never the host's page — and the retry machinery wakes it in the background.
+ */
+export const CATALOG_READ_TIMEOUT_MS = 5000;
+
+/**
+ * The public-content snapshot (N8, contract `public-content-snapshot-contract-2026-12-29.md`): when a fresh read
+ * fails or times out, the stored copy of the same signed-out public read is served rather than nothing. Only the
+ * reads every visitor shares are kept — the Track list, each Track outline, the unfiltered first page of items,
+ * and the item body reads exactly as the reader makes them — never a filtered or cursor path, never the metadata
+ * lanes, never a read that carried a session token. The write-time scan is the second belt: body-content keys
+ * disqualify a metadata shape, a truthy withholding marker disqualifies an item body (contract §2, M2). Copies
+ * serve up to the contract's 72-hour serve-on-failure age and are deleted the moment
+ * the API answers authoritatively about access or existence (401, 402, 404, 410): while the API answers at all,
+ * its answer is what the visitor receives. Serverless instances are ephemeral, so the in-memory binding is a
+ * resilience, never a correctness dependency; the hosted binding is the owner's open decision.
+ */
+
+const LIST_FILTER_KEYS = ["type", "tag", "difficulty", "level", "access", "track", "module", "cursor"];
+
+/**
+ * An item body read exactly as the reader makes it: the bundled `/page` shape, or the bare item read of the
+ * older-backend fallback — never `/meta`, never `/related` (public metadata lanes, not snapshotted in this
+ * step), never a query. Item reads send the session whenever one exists, so the store eligibility additionally
+ * depends on the read having carried no token at all.
+ */
+function copyableItemPath(path: string): boolean {
+   return /^\/catalog\/items\/[^/?]+\/[^/?]+(?:\/page)?$/.test(path);
+}
+
+/** Only the reads shared by every visitor may be copied: the Track list, a Track outline, the unfiltered first page. */
+function copyablePublicPath(path: string): boolean {
+   if (path === "/catalog/tracks") return true;
+   if (/^\/catalog\/tracks\/[^/?]+$/.test(path)) return true;
+   if (!/^\/catalog\/items(?:\?|$)/.test(path)) return false;
+   const query = path.includes("?") ? path.slice(path.indexOf("?") + 1) : "";
+   return !query.split("&").some((pair) => LIST_FILTER_KEYS.includes(pair.split("=")[0]));
+}
+
+/** Test seam: drop every snapshot entry this instance holds. */
+export async function forgetLastGoodPublicCopies(): Promise<void> {
+   await snapshotStore().clear();
+}
 
 type Unavailable = Extract<CatalogResult<never>, { status: "unavailable" }>;
 
@@ -75,6 +125,7 @@ const CATEGORIES = [
    "quick_reference",
    "system_design",
    "ml_system_design",
+   "low_level_design",
 ];
 
 function isString(value: unknown): value is string {
@@ -228,6 +279,23 @@ function isRelated(value: unknown): value is CatalogRelated {
    );
 }
 
+/** X-3 entries carry only the four approved fields; a wrong shape anywhere refuses the item rather than guessing. */
+function isLockedParts(value: unknown): value is CatalogLockedParts {
+   return (
+      isRecord(value) &&
+      (typeof value.spine_position === "string" || value.spine_position === null) &&
+      typeof value.section_count === "number" &&
+      Number.isInteger(value.section_count) &&
+      value.section_count >= 1 &&
+      typeof value.approx_words === "number" &&
+      Number.isInteger(value.approx_words) &&
+      value.approx_words >= 100 &&
+      Array.isArray(value.section_titles) &&
+      value.section_titles.length === value.section_count &&
+      value.section_titles.every((title) => typeof title === "string" || title === null)
+   );
+}
+
 function isItem(value: unknown): value is CatalogItem {
    if (!isMeta(value)) return false;
    const item = value as unknown as Record<string, unknown>;
@@ -239,8 +307,37 @@ function isItem(value: unknown): value is CatalogItem {
       item.sections.every(isSection) &&
       typeof item.sections_withheld === "boolean" &&
       (item.spine === undefined || item.spine === null || (Array.isArray(item.spine) && item.spine.every(isSpineEntry))) &&
-      (item.related === undefined || isRelated(item.related))
+      (item.related === undefined || isRelated(item.related)) &&
+      (item.locked_parts === undefined || (Array.isArray(item.locked_parts) && item.locked_parts.every(isLockedParts)))
    );
+}
+
+
+/**
+ * The read budget, enforced by racing the read rather than aborting it: an abort signal on the fetch
+ * itself disables the render-level deduplication that keeps a page's repeated need for the same read to
+ * one server request. The read the race abandons is never cancelled — it finishes in the background and
+ * fills the same cache it always did, exactly as a read abandoned at the render deadline does.
+ */
+function timed<T>(work: Promise<T>, deadlineAt: number): Promise<T> {
+   // Observe the work's failure even when the budget is spent before the race starts: the read finishes
+   // in the background by design, and its rejection must never go unhandled.
+   work.catch(() => {});
+   const ms = deadlineAt - Date.now();
+   if (ms <= 0) return Promise.reject(new Error("the read's budget was already spent"));
+   return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("the read exceeded its budget")), ms);
+      work.then(
+         (value) => {
+            clearTimeout(timer);
+            resolve(value);
+         },
+         (error) => {
+            clearTimeout(timer);
+            reject(error);
+         }
+      );
+   });
 }
 
 async function request<T>(
@@ -264,17 +361,37 @@ async function request<T>(
    const token = withSession ? await getAccessToken() : null;
    timer.session();
    const noStore = withSession || Boolean(token) || !delivery.shareable;
+   // The snapshot this read may fall back to: only the whitelisted signed-out public paths, never a read that
+   // carried a learner credential. Preview deployments take part — the snapshot is server-side, inside the same
+   // privacy boundary the server already holds — while the framework cache above stays no-store exactly as before.
+   const key = snapshotKey(base, path);
+   const itemRead = copyableItemPath(path);
+   const eligible = (copyablePublicPath(path) || itemRead) && !token;
+   const fallback = async (): Promise<{ status: "ok"; data: T } | null> => {
+      if (!eligible) return null;
+      const held = await snapshotStore().read(key);
+      if (!held || Date.now() - held.storedAt > SNAPSHOT_SERVE_ON_FAILURE_MS) return null;
+      return isValid(held.body) ? { status: "ok", data: held.body } : null;
+   };
    let response: Response | null = null;
    let status = 0;
+   const deadlineAt = Date.now() + CATALOG_READ_TIMEOUT_MS;
    try {
       try {
-         response = await fetch(`${base}${path}`, {
-            headers: { ...delivery.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-            // Signed-in, preview and session-path (item body, /related) reads are never cached: a cached 200
-            // would outlive a later 401/404/410 (F-1). Only public metadata and lists keep the 60 s cache.
-            ...(noStore ? { cache: "no-store" as const } : { next: { revalidate: REVALIDATE_SECONDS } }),
-         });
+         response = await timed(
+            fetch(`${base}${path}`, {
+               headers: { ...delivery.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+               // Signed-in, preview and session-path (item body, /related) reads are never cached: a cached
+               // 200 would outlive a later 401/404/410 (F-1). Only public metadata and lists keep the 60 s cache.
+               ...(noStore ? { cache: "no-store" as const } : { next: { revalidate: REVALIDATE_SECONDS } }),
+            }),
+            deadlineAt
+         );
       } catch (error) {
+         // A timeout lands here as a rejection like any other transport failure: the page renders its shell
+         // with a retry message, and where a last good public copy of this read exists it is served instead.
+         const held = await fallback();
+         if (held) return held;
          console.error(`catalog: request to ${path} failed:`, error);
          return unavailable("transport");
       } finally {
@@ -282,24 +399,71 @@ async function request<T>(
       }
 
       status = response.status;
-      if (response.status === 401) return { status: "unauthenticated" };
-      if (response.status === 402) return { status: "unentitled" };
-      if (response.status === 404) return { status: "notFound" };
-      if (response.status === 410) return { status: "retired" };
+      // The access statuses are authoritative — and they retire the stored copy, so a withdrawn item or a
+      // lapsed entitlement never comes back through the fallback on a later failure.
+      if (response.status === 401) {
+         await snapshotStore().delete(key);
+         return { status: "unauthenticated" };
+      }
+      if (response.status === 402) {
+         await snapshotStore().delete(key);
+         return { status: "unentitled" };
+      }
+      if (response.status === 404) {
+         await snapshotStore().delete(key);
+         return { status: "notFound" };
+      }
+      if (response.status === 410) {
+         await snapshotStore().delete(key);
+         return { status: "retired" };
+      }
+      if (response.status === 403) {
+         // A refusal is authoritative in the same way: the API platform denies this server the catalog
+         // itself — on a preview the boundary answers exactly this when the credential is missing, wrong or
+         // no longer valid — so no stored copy may stand in for the denial, and the copy is retired with it.
+         await snapshotStore().delete(key);
+         console.error(`catalog: ${path} returned 403`);
+         return unavailable("upstream");
+      }
       if (!response.ok) {
+         // A waking backend often answers through its platform's error pages before it can serve; the last good
+         // public copy is a better answer than none. The access statuses above are authoritative and never papered over.
+         const held = await fallback();
+         if (held) return held;
          console.error(`catalog: ${path} returned ${response.status}`);
          return unavailable("upstream");
       }
 
       let body: unknown;
       try {
-         body = await response.json();
-      } catch {
+         body = await timed(response.json(), deadlineAt);
+      } catch (error) {
+         // A stalled body fails here exactly like a stalled connection above — aborts included — and the last
+         // good copy answers it the same way. Only the absence of a copy earns "malformed".
+         const held = await fallback();
+         if (held) return held;
+         console.error(`catalog: the body of ${path} could not be read:`, error);
          return unavailable("malformed");
       }
       if (!isValid(body)) {
+         const held = await fallback();
+         if (held) return held;
          console.error(`catalog: ${path} returned an unexpected shape`);
          return unavailable("malformed");
+      }
+      const clean = itemRead ? passesItemSnapshotScan(body) : passesSnapshotScan(body);
+      if (eligible && clean) {
+         // The write is opportunistic persistence, never part of the answer: the answer is already decided
+         // here, and a store that is slow or retrying must not hold the catalog response back with it. The
+         // write never rejects (the binding degrades internally), so the unawaited promise is safe; a copy
+         // lost to a frozen instance is rewritten by the next successful read either way.
+         void snapshotStore().write(key, { body, storedAt: Date.now() });
+      } else if (eligible) {
+         // A scan rejection on a successful answer means the public shape changed — sections are withheld now
+         // that were not before, or the answer is no longer verifiable as every visitor's. The copy written
+         // under the old shape is exactly what the scan exists to keep out, so the rejection retires it like
+         // a withdrawal: what the API no longer serves signed-out, the store must not either.
+         await snapshotStore().delete(key);
       }
       return { status: "ok", data: body };
    } finally {

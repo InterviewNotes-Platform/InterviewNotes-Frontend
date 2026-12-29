@@ -44,7 +44,7 @@ export function Testimonials() {
    const [paused, setPaused] = useState(false);
 
    return (
-      <section aria-labelledby="home-testimonials-heading" data-paused={paused} className="overflow-hidden border-t border-border/50 py-20 md:py-28">
+      <section data-nosnippet aria-labelledby="home-testimonials-heading" data-paused={paused} className="overflow-hidden border-t border-border/50 py-20 md:py-28">
          <PageContainer>
             <SectionIntro id="home-testimonials-heading" label={TESTIMONIALS_SECTION.label} title={TESTIMONIALS_SECTION.heading} lead={TESTIMONIALS_SECTION.lead} />
             <div className="-mt-6 mb-10 flex justify-center motion-reduce:hidden">

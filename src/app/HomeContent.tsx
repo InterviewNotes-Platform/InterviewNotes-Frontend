@@ -8,14 +8,16 @@ import { PendingLink } from "@/components/navigation/PendingLink";
 import { Fragment, type CSSProperties, type ReactNode } from "react";
 import type { HomeTracks } from "@/lib/catalog/home";
 import type { HomeRole } from "@/lib/catalog/roles";
+import { trackIdentityOfHref } from "@/lib/catalog/trackFamily";
 import { PREFETCH_PRIMARY } from "@/lib/primary-navigation";
 import { cn } from "@/lib/utils";
-import { CLOSING, FAQ, HERO, HERO_AREAS, HERO_TOPICS, KNOWLEDGE, PRICING, ROLES, STATS, STATS_DISCLOSURE, TRACKS } from "./home-copy";
+import { CLOSING, FAQ, HERO, HERO_AREAS, HERO_TOPICS, KNOWLEDGE, PRICING, ROLES, STATS, STATS_DISCLOSURE, TRACKS, tracksFaqAnswer } from "./home-copy";
 import { HeroMotion } from "./HeroMotion";
 import { HeroStage } from "./HeroStage";
 import { HOME_FONT_VARIABLES } from "./home-font";
 import { RotatingTopic } from "./RotatingTopic";
 import { SectionIntro } from "./SectionIntro";
+import { TrackCardProgress, TrackCountsProvider } from "./TrackCardProgress";
 import { CARD_GRID } from "./tracksGrid";
 import { Testimonials } from "./Testimonials";
 import { FreeChapterRefresh, TracksPending, TracksRetryButton } from "./TracksRetry";
@@ -150,7 +152,7 @@ function Figure({ value }: { value: string }) {
 /** The four existing stats, in their own band after the Tracks (spec S6-HOME-1); wording is unchanged and the band says they are samples. */
 function StatsBand() {
    return (
-      <div className="bg-background pt-12 pb-6 md:pt-16">
+      <div data-nosnippet className="bg-background pt-12 pb-6 md:pt-16">
          <PageContainer>
             <p className="m-0 mb-8 flex flex-wrap items-center justify-center gap-2 text-center text-sm font-medium text-muted-foreground">
                <span className="rounded-full border border-gold/60 bg-gold/15 px-2.5 py-0.5 text-xs font-bold text-foreground">{STATS_DISCLOSURE.label}</span>
@@ -169,15 +171,15 @@ function StatsBand() {
    );
 }
 
-/** The prototype's track icons, cycled by position: decoration only, they say nothing about a Track. */
+/** The prototype's track icons, cycled by position: decoration only, they say nothing about a Track. The colours are the Track's family. */
 function TrackIcon({ index }: { index: number }) {
-   const line = { fill: "none", stroke: "var(--foreground)", strokeWidth: 1.2 } as const;
-   const accent = { className: "home-accent", fill: "none", stroke: "var(--home-sky)", strokeWidth: 1.2 } as const;
+   const line = { fill: "none", stroke: "var(--track-ink)", strokeWidth: 1.2 } as const;
+   const accent = { className: "home-accent", fill: "none", stroke: "var(--track-mark)", strokeWidth: 1.2 } as const;
    const glyphs: ReactNode[] = [
       <>
          <rect x="12" y="13" width="18" height="24" rx="3" {...line} />
          <path d="M16 20h10M16 25h10M16 30h6" {...accent} strokeLinecap="round" />
-         <circle cx="35" cy="35" r="7" fill="var(--card)" stroke="var(--foreground)" strokeWidth="1.2" />
+         <circle cx="35" cy="35" r="7" fill="var(--card)" stroke="var(--track-ink)" strokeWidth="1.2" />
          <path d="M40 40l5 5" {...line} strokeLinecap="round" />
       </>,
       <>
@@ -185,7 +187,7 @@ function TrackIcon({ index }: { index: number }) {
             <rect key={y} x="13" y={y} width="30" height="8" rx="2.5" {...line} />
          ))}
          {[17, 28, 39].map((cy) => (
-            <circle key={cy} cx="18" cy={cy} r="1.3" fill="var(--foreground)" />
+            <circle key={cy} cx="18" cy={cy} r="1.3" fill="var(--track-ink)" />
          ))}
          <path d="M24 17h14M24 28h14M24 39h8" {...accent} strokeLinecap="round" />
       </>,
@@ -194,7 +196,7 @@ function TrackIcon({ index }: { index: number }) {
          <rect x="35" y="12" width="11" height="11" rx="3" {...line} />
          <rect x="35" y="33" width="11" height="11" rx="3" {...line} />
          <path d="M21 27.5H28V17.5H35M28 27.5V38.5H35" {...accent} />
-         <circle cx="28" cy="27.5" r="2" fill="var(--card)" stroke="var(--foreground)" strokeWidth="1.2" />
+         <circle cx="28" cy="27.5" r="2" fill="var(--card)" stroke="var(--track-ink)" strokeWidth="1.2" />
       </>,
       <>
          <path d="M12 14H44L33 28V40L23 44V28L12 14Z" {...line} strokeLinejoin="round" />
@@ -203,7 +205,7 @@ function TrackIcon({ index }: { index: number }) {
    ];
    return (
       <svg width="48" height="48" viewBox="0 0 56 56" aria-hidden="true" focusable="false" className="shrink-0">
-         <rect x="0.6" y="0.6" width="54.8" height="54.8" rx="14" fill="none" stroke="var(--home-mist)" strokeWidth="1.2" />
+         <rect x="0.6" y="0.6" width="54.8" height="54.8" rx="14" fill="none" stroke="var(--track-mark)" strokeWidth="1.2" />
          {glyphs[index % glyphs.length]}
       </svg>
    );
@@ -214,27 +216,42 @@ function TrackCards({ tracks }: { tracks: HomeTracks }) {
    if (tracks.status === "pending") return <TracksPending />;
    if (tracks.status === "ok") {
       return (
-         <ul className={cn("m-0 mx-auto grid list-none grid-cols-1 gap-5 p-0", CARD_GRID(tracks.cards.length))}>
-            {tracks.cards.map(({ id, title, summary, href }, i) => (
-               <li key={id} className="flex">
-                  <PendingLink
-                     href={href}
-                     style={{ "--s": `${(i % 3) * 4}%` } as CSSProperties}
-                     className="home-lift home-reveal group flex w-full flex-col gap-8 wrap-anywhere rounded-[20px] border border-home-line bg-card p-7"
-                  >
-                     <TrackIcon index={i} />
-                     <span className="flex flex-1 flex-col gap-2.5">
-                        <h3 className="m-0 text-xl/6 font-semibold tracking-[-0.02em]">{title}</h3>
-                        {summary ? <p className="m-0 text-sm/5.5 text-pretty text-muted-foreground">{summary}</p> : null}
-                        <span className="mt-auto flex items-center justify-end gap-2 pt-4 text-sm font-semibold text-foreground">
-                           {TRACKS.cardAction}
-                           <ArrowRight aria-hidden="true" className="size-4 transition-transform group-hover:translate-x-0.5" />
-                        </span>
-                     </span>
-                  </PendingLink>
-               </li>
-            ))}
-         </ul>
+         <TrackCountsProvider>
+            <ul className={cn("m-0 mx-auto grid list-none grid-cols-1 gap-5 p-0", CARD_GRID(tracks.cards.length))}>
+               {tracks.cards.map(({ id, title, summary, href }, i) => {
+                  const { family, shortLabel } = trackIdentityOfHref(href);
+                  return (
+                     <li key={id} className="flex">
+                        <PendingLink
+                           href={href}
+                           data-track={family}
+                           style={{ "--s": `${(i % 3) * 4}%` } as CSSProperties}
+                           className="home-lift home-reveal group flex w-full flex-col overflow-hidden wrap-anywhere rounded-[14px] border border-home-line bg-card"
+                        >
+                           <span className="flex items-center gap-3 bg-[var(--track-tint)] px-6 py-4 text-[var(--track-ink)]">
+                              <TrackIcon index={i} />
+                              {shortLabel ? (
+                                 <span aria-hidden="true" className="text-sm font-semibold">
+                                    {shortLabel}
+                                 </span>
+                              ) : null}
+                           </span>
+                           <span className="flex flex-1 flex-col gap-2.5 p-6">
+                              <h3 className="m-0 text-xl/6 font-semibold tracking-[-0.02em]">{title}</h3>
+                              {summary ? <p className="m-0 text-sm/5.5 text-pretty text-muted-foreground">{summary}</p> : null}
+                              <span className="mt-auto flex items-center justify-end gap-2 pt-4 text-sm font-semibold text-[var(--track-ink)]">
+                                 {/* In the action's own row, so the card does not grow when it arrives. */}
+                                 <TrackCardProgress href={href} />
+                                 {TRACKS.cardAction}
+                                 <ArrowRight aria-hidden="true" className="size-4 transition-transform group-hover:translate-x-0.5" />
+                              </span>
+                           </span>
+                        </PendingLink>
+                     </li>
+                  );
+               })}
+            </ul>
+         </TrackCountsProvider>
       );
    }
 
@@ -325,7 +342,8 @@ function Knowledge() {
       <section id="knowledge" aria-labelledby="home-knowledge-heading" className="scroll-mt-20 border-t border-border/50 bg-surface py-20 md:py-28">
          <PageContainer>
             <SectionIntro id="home-knowledge-heading" label={KNOWLEDGE.label} title={KNOWLEDGE.heading} lead={KNOWLEDGE.lead} />
-            <ul className="m-0 mx-auto grid max-w-6xl list-none gap-5 p-0 sm:grid-cols-2 lg:grid-cols-4">
+            {/* The columns follow the group count: three groups in a four-column grid lean left with an empty column. */}
+            <ul className={cn("m-0 mx-auto grid max-w-6xl list-none gap-5 p-0 sm:grid-cols-2", KNOWLEDGE.groups.length === 3 ? "md:grid-cols-3" : "lg:grid-cols-4")}>
                {KNOWLEDGE.groups.map(({ key, href, title, description }, i) => {
                   const Icon = KNOWLEDGE_ICONS[key];
                   return (
@@ -417,14 +435,16 @@ function Pricing() {
 }
 
 /** Native `details`: Enter and Space work, the state is exposed, and every answer opens with JavaScript off. */
-function Faq() {
+function Faq({ tracks }: { tracks: HomeTracks }) {
+   const answer = tracksFaqAnswer(tracks.status === "ok" ? tracks.cards.map((card) => card.title) : []);
+   const items = FAQ.items.map((item, index) => (index === 0 ? { ...item, a: answer } : item));
    return (
       <section id="faq" aria-labelledby="home-faq-heading" className="scroll-mt-20 border-t border-border/50 py-20 md:py-28">
          <PageContainer>
             <SectionIntro id="home-faq-heading" label={FAQ.label} title={FAQ.heading} />
             <div className="home-reveal mx-auto flex max-w-2xl flex-col gap-3">
-               {FAQ.items.map(({ q, a }) => (
-                  <details key={q} className="group rounded-xl border border-border/60 bg-card px-5">
+               {items.map(({ q, a }) => (
+                  <details data-rise-fade="" key={q} className="group rounded-xl border border-border/60 bg-card px-5">
                      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-4 rounded-md py-3 text-left transition-micro -outline-offset-2 hover:text-primary focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
                         <h3 className="m-0 min-w-0 flex-1 text-body font-semibold text-balance">{q}</h3>
                         <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false" className="shrink-0">
@@ -435,6 +455,11 @@ function Faq() {
                      <p className="m-0 pb-4 text-supporting leading-relaxed text-pretty text-muted-foreground">{a}</p>
                   </details>
                ))}
+               <p className="m-0 mt-2 text-supporting text-muted-foreground">
+                  <PendingLink href="/help" className="font-medium text-foreground underline underline-offset-4 hover:text-primary">
+                     More questions
+                  </PendingLink>
+               </p>
             </div>
          </PageContainer>
       </section>
@@ -478,8 +503,11 @@ export function HomeContent({
    freeChapterHref,
    freeChapterPending = false,
    roles = [],
+   continueCard = null,
 }: {
    tracks: HomeTracks;
+   /** The signed-in way back into a Lesson (FE-3 §5.2), between the hero and the Tracks. */
+   continueCard?: ReactNode;
    /** Roles with at least one published item; empty hides the strip. */
    roles?: HomeRole[];
    freeChapterHref: string | null;
@@ -490,13 +518,14 @@ export function HomeContent({
       <>
          <main data-home className={HOME_FONT_VARIABLES}>
             <Hero freeChapterHref={freeChapterHref} freeChapterPending={freeChapterPending} refreshFreeChapter={tracks.status !== "pending"} />
+            {continueCard}
             <Tracks tracks={tracks} />
             <Roles roles={roles} />
             <StatsBand />
             <Knowledge />
             <Testimonials />
             <Pricing />
-            <Faq />
+            <Faq tracks={tracks} />
             <Closing />
          </main>
          <Footer />

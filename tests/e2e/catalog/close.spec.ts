@@ -75,15 +75,15 @@ test.describe("home Track and placement (AC-6)", () => {
    }
 });
 
-test("Back to module lands on the Module, open and in view (AC-7)", async ({ page }) => {
+test("Back to module opens the Module's own page (AC-7)", async ({ page }) => {
+   const own = `${canonical(sequence.id)}/modules/tail`;
    await page.goto(canonical("lesson.p3-seq-last"));
    const back = curriculum(page).getByRole("link", { name: /^Back to module/ });
-   await expect(back).toHaveAttribute("href", `${canonical(sequence.id)}#tail`);
+   await expect(back).toHaveAttribute("href", own);
    await expect(curriculum(page)).toContainText("Module 3 of 3");
    await back.click();
-   await expect(page).toHaveURL(`${canonical(sequence.id)}#tail`);
-   await expect(page.locator("#tail")).toBeInViewport({ ratio: 1 });
-   await expect(page.getByRole("navigation", { name: `${sequence.title} outline` }).getByRole("button", { name: /^Module 3 / })).toHaveAttribute("aria-expanded", "true");
+   await expect(page).toHaveURL(own);
+   await expect(page.getByRole("region", { name: "Lessons", exact: true }).getByRole("listitem").first()).toBeVisible();
 });
 
 for (const width of [390, 1440]) {
@@ -98,7 +98,7 @@ for (const width of [390, 1440]) {
          const body = page.getByText("P3 Practice Lesson body marker.");
          const next = nextNav(page, practice.title);
          const groups = ["Related Knowledge", "Practice", "Related Problems"].map((name) => page.getByRole("heading", { level: 2, name, exact: true }));
-         const outline = page.getByText(`Full outline of ${practice.title}`);
+         const outline = page.locator("main").getByText(`Full outline of ${practice.title}`);
          const after = [next, ...groups, curriculum(page), ...(sidebar ? [] : [outline])];
          const ys = [await top(body)];
          for (const locator of after) {
@@ -129,10 +129,12 @@ for (const width of [390, 1440]) {
       test("has a primary Next with a tap target of at least 44px and a visible keyboard focus", async ({ page }) => {
          await page.goto(canonical(lesson));
          const next = nextNav(page, practice.title).getByRole("link");
+         await expect(next).toBeVisible();
          expect((await next.boundingBox())!.height).toBeGreaterThanOrEqual(44);
          await next.focus();
          expect(await next.evaluate((node) => getComputedStyle(node).outlineStyle !== "none" || getComputedStyle(node).boxShadow !== "none")).toBe(true);
          const back = curriculum(page).getByRole("link", { name: /^Back to module/ });
+         await expect(back).toBeVisible();
          expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       });
    });

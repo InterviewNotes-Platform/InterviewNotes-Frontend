@@ -2,7 +2,7 @@
 id: lesson.googleyness-and-leadership
 format: markdown@1
 ---
-This Lesson is a set of eighteen practice questions for the part of behavioral interviewing that is about how you work with people, handle uncertainty and lead without a title. The questions are grouped into six themes. Each theme has a short explanation, three questions to practise aloud, and a note under every question on what strong evidence in an answer tends to look like. The title borrows Googleyness, an informal word that appears on Google-authored public pages and is not defined here.
+This Lesson is a set of eighteen practice questions for the part of behavioral interviewing that is about how you work with people, handle uncertainty and lead without a title. The questions are grouped into six themes. Each theme has a short explanation, three questions to practice aloud, and a note under every question on what strong evidence in an answer tends to look like. The title borrows Googleyness, an informal word that appears on Google-authored public pages and is not defined here.
 
 > *InterviewNotes-created practice material; not affiliated with or endorsed by Amazon or Google. Company hiring practices can change; these questions and signals are editorial preparation aids, not official questions or scoring rubrics.*
 

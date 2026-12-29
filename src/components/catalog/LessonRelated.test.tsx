@@ -194,7 +194,7 @@ describe("LessonBreadcrumb", () => {
       expect(within(nav).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
          ["Tracks", "/tracks"],
          ["A Rather Long Home Track Title", "/tracks/home"],
-         ["A Rather Long Module Title", "/tracks/home#m"],
+         ["A Rather Long Module Title", "/tracks/home/modules/m"],
       ]);
       for (const link of within(nav).getAllByRole("link")) expect(link).toHaveAttribute("data-prefetch", "false");
    });
@@ -208,10 +208,10 @@ describe("LessonBreadcrumb", () => {
       expect(nav.querySelector("ol")).toHaveClass("min-w-0");
    });
 
-   it("links a Module whose key is a shell id to the Track page without a fragment", () => {
+   it("links a Module whose key is a shell id to its own page", () => {
       const home = placement(null, null);
       render(<LessonBreadcrumb placement={{ ...home, module: { ...home.module, key: "main-content" } }} />);
-      expect(screen.getByRole("link", { name: "A Rather Long Module Title" })).toHaveAttribute("href", "/tracks/home");
+      expect(screen.getByRole("link", { name: "A Rather Long Module Title" })).toHaveAttribute("href", "/tracks/home/modules/main-content");
    });
 
    it("puts the structural position directly beneath the breadcrumb, and omits it without one", () => {

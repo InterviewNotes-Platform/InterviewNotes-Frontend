@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -8,7 +8,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { aiFailureMessage, type MockDebriefResult } from "@/lib/behavioral-v2/ai";
 import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import type { Graph, PracticeSession, PracticeTurn, QuestionOption } from "@/lib/behavioral-v2/types";
-import { CLAIM_KIND_LABEL, PANEL, SELECT, failureText } from "./ui";
+import { cn } from "@/lib/utils";
+import { CLAIM_KIND_LABEL, FOCUS_VISIBLE_RING, PANEL, SELECT, failureText, focusSoon } from "./ui";
 import { consentOutcomeMessage, useBehavioralConsent } from "./BehavioralConsentContext";
 import { PremiumBadge, PremiumLockedPanel, PricingLink } from "./PremiumGate";
 import { VoiceRecorder } from "./VoiceRecorder";
@@ -22,6 +23,11 @@ type Props = {
    questions: readonly QuestionOption[];
    voiceEnabled?: boolean;
    initialSessionId?: string | null;
+   onUnsavedSuggestionsChange: (unsaved: boolean) => void;
+   confirmLeaveSession: () => boolean;
+   onReviewFacts: (experienceId: string) => void;
+   onReviewEvidence: () => void;
+   onRehearse?: () => void;
 };
 
 const MAX_TURNS = 10;
@@ -35,13 +41,14 @@ function writeSessionParam(id: string | null) {
 }
 
 /** Mock practice: transcript text only, explicit feedback generation, and fact post-back only as suggestions. */
-export function PracticeView({ graph, client, actions, questions, voiceEnabled = false, initialSessionId = null }: Props) {
+export function PracticeView({ graph, client, actions, questions, voiceEnabled = false, initialSessionId = null, onUnsavedSuggestionsChange, confirmLeaveSession, onReviewFacts, onReviewEvidence, onRehearse }: Props) {
    const [sessions, setSessions] = useState<PracticeSession[] | null>(null);
    const [locked, setLocked] = useState(false);
    const [loadError, setLoadError] = useState<string | null>(null);
    const [selectedId, setSelectedId] = useState<string | null>(() => (typeof window === "undefined" ? initialSessionId ?? null : new URLSearchParams(window.location.search).get(SESSION_PARAM)));
    const [missionId, setMissionId] = useState("");
    const [mode, setMode] = useState<"text" | "voice">("text");
+   const startHeading = useRef<HTMLHeadingElement>(null);
    const activeMissions = graph.missions.filter((mission) => mission.status === "active");
 
    useEffect(() => {
@@ -96,25 +103,41 @@ export function PracticeView({ graph, client, actions, questions, voiceEnabled =
       return (
          <PremiumLockedPanel
             title="Text mock practice"
-            description="Starting text mock sessions and requesting AI debriefs require Premium. Your timeline, story map, readiness, company plans, and export/delete remain available on Free."
+            description="Starting text mock sessions and requesting AI debriefs require Premium. You can prepare manually with your timeline, story map, and Evidence Grid on Free. Privacy export and deletion remain available."
          />
       );
    }
    if (loadError) return <p role="alert">{loadError}</p>;
    if (!sessions) return <p role="status">Loading text mock sessions…</p>;
 
-   return (
-      <div className="space-y-6">
-         <section className={`${PANEL} space-y-4`} aria-labelledby="bv2-practice-start">
+   const history = (follow: (navigate: () => void) => void) => (
+      <section aria-labelledby="bv2-history" className={cn("min-w-0 space-y-2 lg:col-start-1 lg:row-start-1", selected && "hidden lg:block")}>
+         <div className="flex flex-wrap items-center gap-2">
+            <h3 id="bv2-history" className="text-sm font-semibold">Text mock sessions</h3>
+            <PremiumBadge compact />
+         </div>
+         {sessions.length ? (
+            <ol className="max-h-80 space-y-1 overflow-y-auto p-1" aria-label="Text mock sessions">
+               {sessions.map((session) => (
+                  <SessionRow key={session.id} session={session} graph={graph} current={session.id === selectedId} onOpen={() => follow(() => selectSession(session.id))} />
+               ))}
+            </ol>
+         ) : <p className="text-sm text-muted-foreground">No mock sessions yet</p>}
+      </section>
+   );
+
+   if (!selected) return (
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(12rem,1fr)_minmax(0,4fr)]">
+         <section className={`${PANEL} space-y-4 lg:col-start-2 lg:row-start-1`} aria-labelledby="bv2-practice-start">
             <div className="space-y-1">
                <div className="flex flex-wrap items-center gap-2">
-                  <h3 id="bv2-practice-start" className="text-h4 font-semibold">
+                  <h3 id="bv2-practice-start" ref={startHeading} tabIndex={-1} className={`rounded-sm text-h4 font-semibold ${FOCUS_VISIBLE_RING}`}>
                      Start a mock session
                   </h3>
                   <PremiumBadge />
                </div>
                <p className="text-muted-foreground text-sm">
-                  Answer one prompt at a time. Only the prompt snapshot and answer text you deliberately add are stored{voiceEnabled ? "; raw audio is never stored" : ""}. Feedback is generated only when you ask. Text mock practice and AI debriefs require Premium; privacy export and deletion stay available on Free. <PricingLink />.
+                  Answer one prompt at a time. Feedback is generated only when you ask. Text mock practice and AI debriefs require Premium; privacy export and deletion stay available on Free.
                </p>
             </div>
             <div className={`grid gap-3 sm:items-end ${voiceEnabled ? "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]" : "sm:grid-cols-[minmax(0,1fr)_auto]"}`}>
@@ -136,13 +159,16 @@ export function PracticeView({ graph, client, actions, questions, voiceEnabled =
                      </select>
                   </Field>
                ) : null}
-               <Button type="button" onClick={() => void create()} disabled={actions.busy || sessions.length >= 100}>
+               <Button type="button" variant="outline" onClick={() => void create()} disabled={actions.busy || sessions.length >= 100}>
                   Start session
                </Button>
             </div>
          </section>
+         {history((navigate) => navigate())}
+      </div>
+   );
 
-         {selected ? (
+   return (
             <SessionDetail
                key={selected.id}
                session={selected}
@@ -151,30 +177,20 @@ export function PracticeView({ graph, client, actions, questions, voiceEnabled =
                actions={actions}
                questions={questions}
                voiceEnabled={voiceEnabled}
+               onUnsavedSuggestionsChange={onUnsavedSuggestionsChange}
+               confirmLeaveSession={confirmLeaveSession}
+               onReviewFacts={onReviewFacts}
+               onReviewEvidence={onReviewEvidence}
+               onRehearse={onRehearse}
+               renderHistory={history}
                onSession={replace}
                onBack={() => selectSession(null)}
                onDelete={(row) => {
                   setSessions((rows) => rows?.filter((session) => session.id !== row.id) ?? []);
                   selectSession(null);
                }}
+               deleteFocus={startHeading}
             />
-         ) : sessions.length ? (
-            <ol className="space-y-3" aria-label="Text mock sessions">
-               {sessions.map((session) => (
-                  <SessionRow key={session.id} session={session} graph={graph} onOpen={() => selectSession(session.id)} />
-               ))}
-            </ol>
-         ) : (
-            <div className={`${PANEL} space-y-2`}>
-               <h3 className="text-h4 font-semibold">No mock sessions yet</h3>
-               <p className="text-muted-foreground text-sm">
-                  {voiceEnabled
-                     ? "Start one above, answer in your own words or—when voice is enabled—record then edit a fake transcript, then ask for a debrief. Facts in the debrief never become confirmed automatically."
-                     : "Start one above, answer in your own words, then ask for a debrief. Facts in the debrief never become confirmed automatically."}
-               </p>
-            </div>
-         )}
-      </div>
    );
 }
 
@@ -187,18 +203,18 @@ function missionLabel(graph: Graph, id: string | null) {
    return mission ? `${mission.company} — ${mission.role}` : "No company plan";
 }
 
-function SessionRow({ session, graph, onOpen }: { session: PracticeSession; graph: Graph; onOpen: () => void }) {
+function SessionRow({ session, graph, current, onOpen }: { session: PracticeSession; graph: Graph; current: boolean; onOpen: () => void }) {
    return (
       <li>
-         <button type="button" onClick={onOpen} className="hover:bg-accent/60 focus-visible:border-ring focus-visible:ring-ring/50 w-full rounded-xl border border-border bg-card p-4 text-left transition-colors focus-visible:ring-[3px] focus-visible:outline-none">
-            <span className="flex flex-wrap items-center justify-between gap-3">
+         <button type="button" aria-current={current ? "true" : undefined} onClick={current ? undefined : onOpen} className={cn("hover:bg-muted/60 focus-visible:border-ring focus-visible:ring-ring/50 min-h-11 w-full rounded-md border border-border bg-card px-3 py-2 text-left text-sm focus-visible:ring-[3px] focus-visible:outline-none", current && "border-primary bg-accent/60")}>
+            <span className="flex flex-wrap items-center justify-between gap-1">
                <span className="min-w-0">
                   <span className="block font-semibold">{session.turns.length ? `${session.turns.length} ${session.turns.length === 1 ? "answer" : "answers"}` : "Not started"}</span>
-                  <span className="text-muted-foreground block text-sm">{missionLabel(graph, session.mission_id)}</span>
+                  <span className="text-muted-foreground block text-xs wrap-anywhere">{missionLabel(graph, session.mission_id)}</span>
                </span>
                <span className="flex items-center gap-2">
                   <Badge variant={session.debrief ? "secondary" : "outline"}>{session.debrief ? "Feedback saved" : "No feedback yet"}</Badge>
-                  <span className="text-sm font-medium text-primary">Open →</span>
+                  {current ? null : <span className="text-xs font-medium text-[var(--primary-text)]">Resume</span>}
                </span>
             </span>
          </button>
@@ -213,9 +229,16 @@ function SessionDetail({
    actions,
    questions,
    voiceEnabled,
+   onUnsavedSuggestionsChange,
+   confirmLeaveSession,
+   onReviewFacts,
+   onReviewEvidence,
+   onRehearse,
+   renderHistory,
    onSession,
    onBack,
    onDelete,
+   deleteFocus,
 }: {
    session: PracticeSession;
    graph: Graph;
@@ -223,9 +246,16 @@ function SessionDetail({
    actions: GraphActions;
    questions: readonly QuestionOption[];
    voiceEnabled: boolean;
+   onUnsavedSuggestionsChange: Props["onUnsavedSuggestionsChange"];
+   confirmLeaveSession: Props["confirmLeaveSession"];
+   onReviewFacts: Props["onReviewFacts"];
+   onReviewEvidence: Props["onReviewEvidence"];
+   onRehearse: Props["onRehearse"];
+   renderHistory: (navigate: (action: () => void) => void) => ReactNode;
    onSession: (row: PracticeSession) => void;
    onBack: () => void;
    onDelete: (row: PracticeSession) => void;
+   deleteFocus: { current: HTMLElement | null };
 }) {
    const [storedDraft] = useState(() => (session.mode === "text" ? readAnswerDraft(session.id, session.turns.length) : null));
    const [questionKey, setQuestionKey] = useState(storedDraft?.questionKey ?? "custom");
@@ -237,6 +267,9 @@ function SessionDetail({
    const [aiPending, setAiPending] = useState(false);
    const [experienceId, setExperienceId] = useState("");
    const [confirmDelete, setConfirmDelete] = useState(false);
+   const deleteButton = useRef<HTMLButtonElement>(null);
+   const cancelDeleteButton = useRef<HTMLButtonElement>(null);
+   const sessionHeading = useRef<HTMLHeadingElement>(null);
    const selectedQuestion = useMemo(() => questions.find((q) => `${q.content_id}/${q.question_id}` === questionKey) ?? null, [questions, questionKey]);
    const draftSaved = Boolean(draft && session.debrief && JSON.stringify(session.debrief.strengths) === JSON.stringify(draft.strengths) && JSON.stringify(session.debrief.missing) === JSON.stringify(draft.missing));
    const debriefCurrent = session.debrief?.turns_covered === session.turns.length;
@@ -244,17 +277,24 @@ function SessionDetail({
    const experiences = graph.experiences.filter((experience) => experience.status === "active");
 
    const factAlreadySaved = (fact: MockDebriefResult["suggested_claims"][number]) =>
-      Boolean(
-         experienceId &&
-            graph.claims.some(
-               (claim) =>
-                  claim.experience_id === experienceId &&
-                  claim.provenance === "debrief" &&
-                  claim.kind === fact.kind &&
-                  claim.text === fact.text &&
-                  (claim.source_excerpt ?? null) === (fact.source_excerpt ?? null),
-            ),
+      graph.claims.some(
+         (claim) =>
+            claim.experience_id === experienceId &&
+            claim.provenance === "debrief" &&
+            claim.kind === fact.kind &&
+            claim.text === fact.text &&
+            (claim.source_excerpt ?? null) === (fact.source_excerpt ?? null),
       );
+
+   const hasUnsavedSuggestions = draft?.suggested_claims.some((fact) => !factAlreadySaved(fact)) ?? false;
+   useLayoutEffect(() => {
+      onUnsavedSuggestionsChange(hasUnsavedSuggestions);
+      return () => onUnsavedSuggestionsChange(false);
+   }, [hasUnsavedSuggestions, onUnsavedSuggestionsChange]);
+
+   const leaveSession = (navigate: () => void) => {
+      if (confirmLeaveSession()) navigate();
+   };
 
    useEffect(() => {
       if (session.mode !== "text") return;
@@ -367,21 +407,25 @@ function SessionDetail({
       if (result.status === "ok") {
          clearAnswerDrafts(session.id);
          onDelete(session);
+         focusSoon(() => deleteFocus.current);
       }
    };
 
    return (
-      <div className="space-y-6">
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(12rem,1fr)_minmax(0,4fr)]">
+         {renderHistory(leaveSession)}
+         <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+         <div className="min-w-0 space-y-4">
          <section className={`${PANEL} space-y-4`} aria-labelledby="bv2-practice-detail">
             <div className="flex flex-wrap items-start justify-between gap-3">
                <div className="space-y-1">
-                  <h3 id="bv2-practice-detail" className="text-h4 font-semibold">
-                     {session.mode === "voice" ? "Voice mock session" : "Text mock session"}
+                  <h3 id="bv2-practice-detail" ref={sessionHeading} tabIndex={-1} className={`rounded-sm text-h4 font-semibold ${FOCUS_VISIBLE_RING}`}>
+                     {session.mode === "voice" ? (voiceEnabled ? "Voice mock session" : "Saved practice transcript") : "Text mock session"}
                   </h3>
                   <p className="text-muted-foreground text-sm">{missionLabel(graph, session.mission_id)}</p>
                </div>
                <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="outline" size="sm" onClick={onBack}>
+                  <Button type="button" variant="outline" size="sm" onClick={() => leaveSession(onBack)}>
                      All sessions
                   </Button>
                   {confirmDelete ? (
@@ -389,12 +433,30 @@ function SessionDetail({
                         <Button type="button" variant="destructive" size="sm" disabled={actions.busy} onClick={() => void remove()}>
                            Delete session
                         </Button>
-                        <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>
+                        <Button
+                           ref={cancelDeleteButton}
+                           type="button"
+                           variant="ghost"
+                           size="sm"
+                           onClick={() => {
+                              setConfirmDelete(false);
+                              focusSoon(() => deleteButton.current);
+                           }}
+                        >
                            Cancel
                         </Button>
                      </>
                   ) : (
-                     <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmDelete(true)}>
+                     <Button
+                        ref={deleteButton}
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                           setConfirmDelete(true);
+                           focusSoon(() => cancelDeleteButton.current);
+                        }}
+                     >
                         Delete…
                      </Button>
                   )}
@@ -404,8 +466,8 @@ function SessionDetail({
                <ol className="space-y-3" aria-label="Transcript">
                   {session.turns.map((turn, index) => (
                      <li key={index} className="rounded-xl border border-border p-3">
-                        <p className="text-sm font-medium">Prompt {index + 1}: {turn.prompt_snapshot}</p>
-                        <p className="mt-2 whitespace-pre-wrap text-sm">{turn.transcript}</p>
+                        <p className="text-sm font-medium wrap-anywhere">Prompt {index + 1}: {turn.prompt_snapshot}</p>
+                        <p className="mt-3 border-l-2 border-primary/30 pl-3 text-sm wrap-anywhere whitespace-pre-wrap">{turn.transcript}</p>
                      </li>
                   ))}
                </ol>
@@ -440,7 +502,7 @@ function SessionDetail({
                   />
                </Field>
                {session.mode === "voice" && voiceEnabled ? (
-                  <VoiceRecorder client={client} sessionId={session.id} disabled={actions.busy || aiPending} onTranscript={(transcript) => setAnswer((current) => (current ? `${current}\n\n${transcript}` : transcript))} />
+                  <VoiceRecorder client={client} sessionId={session.id} disabled={actions.busy || aiPending} fallbackFocus={sessionHeading} onTranscript={(transcript) => setAnswer((current) => (current ? `${current}\n\n${transcript}` : transcript))} />
                ) : null}
                <Field
                   label="Your answer"
@@ -460,16 +522,27 @@ function SessionDetail({
          ) : (
             <div className="space-y-3">
                <p className="text-muted-foreground text-sm">This session has the maximum of {MAX_TURNS} answers.</p>
-               {session.mode === "voice" && voiceEnabled ? <VoiceRecorder client={client} sessionId={session.id} disabled={actions.busy || aiPending} recordingEnabled={false} /> : null}
+               {session.mode === "voice" && voiceEnabled ? <VoiceRecorder client={client} sessionId={session.id} disabled={actions.busy || aiPending} fallbackFocus={sessionHeading} recordingEnabled={false} /> : null}
             </div>
          )}
 
-         <section className={`${PANEL} space-y-4`} aria-labelledby="bv2-debrief">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-               <div className="space-y-1">
+         </div>
+         <section className={`${PANEL} min-w-0 space-y-4`} aria-labelledby="bv2-debrief">
+            <div className="space-y-3">
+               <div className="flex flex-wrap items-center gap-2">
                   <h3 id="bv2-debrief" className="text-h4 font-semibold">Debrief</h3>
-                  <p className="text-muted-foreground text-sm">The AI action reads only these transcripts in this request. Coaching feedback is stored with this session; suggested facts are not stored with it, and replaying saved feedback does not recreate them.</p>
+                  <PremiumBadge compact />
                </div>
+               <div className="space-y-2 border-y border-border py-3 text-sm">
+                  <h4 className="font-medium">What feedback uses</h4>
+                  <p className="text-muted-foreground">Only the submitted prompt and answer text in this session’s transcript. Unsaved answers and facts from your timeline or story map are not sent.</p>
+                  {session.turns.length ? (
+                     <ol className="space-y-1 text-muted-foreground">
+                        {session.turns.map((turn, index) => <li key={index} className="wrap-anywhere">{index + 1}. {turn.prompt_snapshot}</li>)}
+                     </ol>
+                  ) : null}
+               </div>
+               <p className="text-sm text-muted-foreground">Feedback is saved with this session. Suggested facts are not stored with it, and replaying saved feedback does not recreate them.</p>
                <Button type="button" variant="outline" size="sm" disabled={!session.turns.length || debriefCurrent || aiPending || actions.busy} onClick={() => void debrief()}>
                   {aiPending ? "Writing…" : debriefCurrent ? "Feedback up to date" : draft || session.debrief ? "Refresh feedback" : "Get feedback"}
                </Button>
@@ -503,7 +576,7 @@ function SessionDetail({
                   </div>
                   <div className="space-y-3 border-t border-border pt-3">
                      <h4 className="font-semibold">Suggested facts</h4>
-                     <p className="text-muted-foreground text-sm">Choose an experience, then save only the facts you recognize. They enter the timeline as suggestions, never as confirmed facts.</p>
+                     <p className="text-muted-foreground text-sm">These suggestions come from your answers, not from confirmed evidence. Choose an experience and save only what you recognize.</p>
                      <Field label="Experience for saved facts">
                         <select className={SELECT} value={experienceId} onChange={(event) => setExperienceId(event.target.value)}>
                            <option value="">Choose an experience</option>
@@ -517,7 +590,10 @@ function SessionDetail({
                            {draft.suggested_claims.map((fact, index) => (
                               <li key={index} className="flex flex-col gap-2 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:gap-3">
                                  <Badge variant="outline">{CLAIM_KIND_LABEL[fact.kind]}</Badge>
-                                 <span className="min-w-0 flex-1 text-sm">{fact.text}</span>
+                                 <div className="min-w-0 flex-1 space-y-1 text-sm wrap-anywhere">
+                                    <p>{fact.text}</p>
+                                    {fact.source_excerpt && fact.source_excerpt !== fact.text ? <p className="text-xs text-muted-foreground">From your answer: “{fact.source_excerpt}”</p> : null}
+                                 </div>
                                  <Button type="button" size="sm" variant="outline" className="self-start sm:self-auto" disabled={!experienceId || actions.busy || factAlreadySaved(fact)} onClick={() => void saveFact(index)}>
                                     {factAlreadySaved(fact) ? "Saved" : "Save as suggestion"}
                                  </Button>
@@ -530,7 +606,18 @@ function SessionDetail({
                   </div>
                </div>
             ) : null}
+            {session.debrief || draft ? (
+               <div className="space-y-2 border-t border-border pt-3">
+                  <h4 className="font-medium">After the debrief</h4>
+                  <div className="flex flex-wrap gap-2">
+                     <Button size="sm" variant="outline" onClick={() => onReviewFacts(experienceId)}>Review facts in timeline</Button>
+                     <Button size="sm" variant="outline" onClick={onReviewEvidence}>Check Evidence Grid</Button>
+                     {onRehearse ? <Button size="sm" variant="outline" onClick={onRehearse}>Open recall and rehearsal</Button> : null}
+                  </div>
+               </div>
+            ) : null}
          </section>
+         </div>
       </div>
    );
 }

@@ -109,6 +109,14 @@ describe("the review of an ended attempt (T15, Design B)", () => {
       expect(r.calls("get_reference")).toHaveLength(0);
    });
 
+   it("explains the reference wait during evaluation without calling it abandoned", async () => {
+      const r = await rig("evaluating", ok());
+      const copy = await screen.findByText(/Your submission is being evaluated/);
+      expect(copy).toHaveTextContent("This reference panel will update when evaluation finishes.");
+      expect(copy).not.toHaveTextContent(/abandoned/i);
+      expect(r.calls("get_reference")).toHaveLength(0);
+   });
+
    it("saves a mark with compare-and-set and resolves a conflict only by the learner's choice", async () => {
       const r = await rig("submitted", ok({ rubric: [DIM()] }));
       const puts: SelfReviewIn[] = [];
@@ -144,7 +152,7 @@ describe("the review of an ended attempt (T15, Design B)", () => {
       fireEvent.click(await screen.findByRole("button", { name: "Summary" }));
       expect(await screen.findByText("You revealed the reference before submitting.")).toBeInTheDocument();
       expect(screen.getByText(/Target: Senior bar/)).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "Practise again" })).toHaveAttribute("href", "/problems/llm-attribute-extraction-pipeline");
+      expect(screen.getByRole("link", { name: "Practice again" })).toHaveAttribute("href", "/problems/llm-attribute-extraction-pipeline");
    });
 
    describe("guided self-review keeps the learner's notes between steps (v2)", () => {

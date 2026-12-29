@@ -1,0 +1,384 @@
+/**
+ * The wire shapes of the merged expanded-preparation contract (specs#494, merged 2026-12-25 as 57ff696bdc),
+ * `/me/prep/preparation/*`. The backend ships later; every screen reads these shapes through the fixture-backed
+ * repository, so the swap to the real client is one module. Nothing here is a score, grade or model of the person:
+ * missing evidence is unknown, never mastery or failure, and the evidence vocabulary is exactly the contract's.
+ */
+
+/** The closed mock-category vocabulary, in contract order. */
+export const PREP_CATEGORIES = ["system_design", "ml_system_design", "low_level_design", "coding", "behavioral"] as const;
+export type PrepCategory = (typeof PREP_CATEGORIES)[number];
+
+/** A structured resource reference: identifiers only, never titles, private content or learner work text. */
+export type PrepResourceRef = {
+   kind: "catalog_item" | "practice_attempt" | "quiz_attempt" | "external_coding_problem" | "mock_session" | "note" | "mistake" | "plan_item";
+   id: string;
+   schema_version: "in.prep-resource/1";
+};
+
+/** `GET/PATCH /me/prep/preparation/profile`. */
+export type PreparationProfile = {
+   target_role: string | null;
+   /** Learner-entered preparation state, `YYYY-MM-DD`; never synchronized with a Behavioral mission's date. */
+   interview_on: string | null;
+   /** IANA name; the server rejects malformed or unknown values. Null until the learner sets it. */
+   timezone: string | null;
+   daily_goal_items: number | null;
+   weekly_goal_items: number | null;
+   /** A planning budget only — never a measured goal. */
+   available_minutes_per_day: number | null;
+   /** The backend types these as strings with a format rule, not a closed list: unknown values must not fail the read. The screens show only the ones they know. */
+   preferred_categories: string[];
+   version: number;
+};
+
+/** The completion kinds one measured unit can be, as the backend names them in the goal breakdown. Reading time never counts. */
+export const COMPLETION_KINDS = ["catalog_item_completion", "quiz_attempt", "practice_attempt", "mistake_revision", "external_solution", "mock_session"] as const;
+export type CompletionKind = (typeof COMPLETION_KINDS)[number];
+
+/** The goal breakdown: one fixed object, every kind present (the backend defaults a kind to zero). */
+export type GoalBreakdown = Record<CompletionKind, number>;
+
+/** One day or week window of `GET /me/prep/preparation/progress/goals`. */
+export type GoalWindow = {
+   /** Null when the learner has set no goal — the screen invites setting one, never "of null". */
+   goal_items: number | null;
+   completed_items: number;
+   breakdown: GoalBreakdown;
+   starts_at: string;
+   ends_at: string;
+};
+
+export type GoalProgress = {
+   date: string;
+   timezone: string;
+   day: GoalWindow;
+   week: GoalWindow;
+};
+
+/**
+ * The exact evidence-state rule (§3 of the derived contract): `weak` needs at least two independent
+ * positive/negative observations in the trailing 90 days with at least one negative; `observed_no_weak_signal`
+ * is the same minimum with none negative; everything else — no rows, one row, only unclear rows — is exactly
+ * `not_enough_evidence`. There is deliberately no mastery or strength vocabulary.
+ */
+export type EvidenceState = "weak" | "observed_no_weak_signal" | "not_enough_evidence";
+
+/** The closed evidence-input kinds. `ambiguous`/`unrun`/assisted-pass rows count only as unclear. */
+export const EVIDENCE_INPUT_KINDS = ["final_evaluation", "practice_self_review", "mistake", "revision_completion", "external_execution"] as const;
+export type EvidenceInputKind = (typeof EVIDENCE_INPUT_KINDS)[number];
+
+export type EvidenceInput = {
+   kind: EvidenceInputKind;
+   observation_count: number;
+   positive_count: number;
+   negative_count: number;
+   unclear_count: number;
+   /** True for mistake, revision-completion and external-execution rows; false for evaluation and self-review. */
+   self_reported: boolean;
+   /** `not_executed` for external execution — the server never runs learner code — else `not_applicable`. */
+   server_execution: "not_executed" | "not_applicable";
+};
+
+/** The shared evidence summary shape of skill-label and topic-key rows. */
+export type EvidenceSummary = {
+   state: EvidenceState;
+   /** Positive plus negative; unclear rows never count toward the two-observation minimum. */
+   observation_count: number;
+   positive_count: number;
+   negative_count: number;
+   unclear_count: number;
+   inputs: EvidenceInput[];
+};
+
+export type CategoryProgressRow = {
+   category: PrepCategory;
+   evidence: EvidenceSummary;
+   activity: {
+      catalog_item_completions: number;
+      submitted_practice_attempts: number;
+      completed_behavioral_sessions: number;
+      external_submissions: number;
+   };
+   mock_sessions: { configured: number; active: number; completed: number; abandoned: number };
+};
+
+export type SkillLabelRow = EvidenceSummary & {
+   /** The authored skill label resolved from the attempt's pinned Problem version — never a Problem-local block name. */
+   label: string;
+   /** Only the per-label and per-topic rows carry the recency timestamp; the category row does not. */
+   last_observed_at: string | null;
+};
+
+export type TopicKeyRow = EvidenceSummary & {
+   /** An owner-entered lowercase slug — never presented as a canonical catalog taxonomy. */
+   topic_key: string;
+   last_observed_at: string | null;
+};
+
+/** The closed v1 missing-input values (sorted in responses). */
+export const MISSING_INPUTS = [
+   "profile_target_role",
+   "profile_interview_date",
+   "profile_available_minutes",
+   "technical_seniority_preference",
+   "behavioral_target_level_preference",
+] as const;
+export type MissingInput = (typeof MISSING_INPUTS)[number];
+
+/** `GET /me/prep/preparation/progress` — schema `in.prep-progress/1`. */
+export type PrepProgress = {
+   schema_version: "in.prep-progress/1";
+   date: string;
+   timezone: string;
+   window: { days: 90; starts_at: string; ends_at: string };
+   activity: {
+      catalog_item_completions: number;
+      completed_quiz_attempts: number;
+      submitted_practice_attempts: number;
+      completed_behavioral_sessions: number;
+      revision_completions: number;
+      external_submissions: number;
+   };
+   /** Every category appears exactly once, in contract order, even with no evidence. */
+   categories: CategoryProgressRow[];
+   skill_labels: SkillLabelRow[];
+   topic_keys: TopicKeyRow[];
+   missing_inputs: MissingInput[];
+};
+
+/** The closed recommendation-reason vocabulary; a reason object carries machine-readable fields only. */
+export const RECOMMENDATION_REASONS = [
+   "unattempted_in_current_track",
+   "weak_dimension_evidence",
+   "mistake_revision_due",
+   "category_balance",
+   "interview_date_proximity",
+   "low_self_reported_confidence",
+   // The derived-read rulings (specs#498): the fallbacks that keep every row machine-readable.
+   "in_progress",
+   "not_enough_evidence",
+] as const;
+export type RecommendationReasonCode = (typeof RECOMMENDATION_REASONS)[number];
+
+export type RecommendationReason = {
+   code: RecommendationReasonCode;
+   label?: string;
+   topic_key?: string;
+   mistake_id?: string;
+   due_at?: string;
+};
+
+export type NextProblemItem = {
+   /** Contiguous from 1 in returned order. */
+   rank: number;
+   resource: PrepResourceRef;
+   title: string;
+   category: "system_design" | "ml_system_design" | "low_level_design";
+   difficulty: string | null;
+   access: string;
+   reasons: RecommendationReason[];
+   /** The sorted closed set of input kinds behind weak-dimension or mistake reasons; empty when neither applies. */
+   evidence_inputs: EvidenceInputKind[];
+};
+
+/** `GET /me/prep/preparation/recommendations/next-problems` — schema `in.prep-next-problems/1`. Never an upsell surface. */
+export type NextProblems = {
+   schema_version: "in.prep-next-problems/1";
+   date: string;
+   /** `evidence_based` when at least one row carries weak-dimension or mistake-revision evidence, else exactly this. */
+   evidence_state: "evidence_based" | "not_enough_evidence";
+   items: NextProblemItem[];
+};
+
+/** The closed plan-action vocabulary; `review_note` is reserved and never generated in v1. */
+export const PLAN_ACTIONS = ["revise_mistake", "practice_problem", "complete_catalog_item", "external_coding", "mock_session", "review_note", "confidence_check"] as const;
+export type PlanAction = (typeof PLAN_ACTIONS)[number];
+
+/** Plan reasons reuse the recommendation codes plus these. */
+export const PLAN_EXTRA_REASONS = ["due_revision_before_interview", "goal_progress_shortfall", "profile_incomplete_default", "not_enough_evidence"] as const;
+export type PlanReasonCode = RecommendationReasonCode | (typeof PLAN_EXTRA_REASONS)[number];
+
+export type PlanReason = {
+   code: PlanReasonCode;
+   label?: string;
+   topic_key?: string;
+   mistake_id?: string;
+   due_at?: string;
+};
+
+export type PlanEntryOut = {
+   action: PlanAction;
+   resource: PrepResourceRef | null;
+   /** Filled at response time from the current visible target; null when unavailable — never stored, never evidence. */
+   title: string | null;
+   planned_minutes: number;
+   /** False for a full entry; true only for a shortened practice/mock continuation. */
+   continues: boolean;
+   reasons: PlanReason[];
+};
+
+export type PlanDay = {
+   date: string;
+   planned_minutes: number;
+   entries: PlanEntryOut[];
+};
+
+/** `GET /me/prep/preparation/plan` — schema `in.prep-plan/1`, derived at read time, never stored truth. */
+export type PreparationPlan = {
+   schema_version: "in.prep-plan/1";
+   start_date: string;
+   days: number;
+   timezone: string;
+   inputs: {
+      target_role: string | null;
+      interview_on: string | null;
+      interview_date_source: "profile" | "mission" | "missing";
+      available_minutes_per_day: number;
+      available_minutes_source: "profile" | "default";
+      technical_seniority: string | null;
+      behavioral_target_level: string | null;
+   };
+   missing_inputs: MissingInput[];
+   days_out: PlanDay[];
+};
+
+/** One row of `GET /me/prep/preparation/recent-resources`: references, surface, timestamps, owner-stored labels only. */
+export type RecentResource = {
+   resource: PrepResourceRef;
+   surface: string | null;
+   display_label: string | null;
+   viewed_at: string;
+};
+
+/** `GET /me/prep/preparation/recent-resources` — `{items,total}` like every list read. */
+export type RecentResourceList = {
+   items: RecentResource[];
+   total: number;
+};
+
+/** The closed mistake source kinds, as the backend admits them. */
+export const MISTAKE_SOURCE_KINDS = ["manual", "quiz_attempt", "practice_attempt", "external_coding_problem", "mock_session", "other"] as const;
+export type MistakeSourceKind = (typeof MISTAKE_SOURCE_KINDS)[number];
+
+/** One mistake notebook row. Detail/topic keys are owner-entered text; never merged with skill labels. */
+export type PrepMistake = {
+   id: string;
+   title: string;
+   detail: string;
+   /** Owner-entered lowercase slugs — never presented as a canonical catalog taxonomy. */
+   topic_keys: string[];
+   resource: PrepResourceRef | null;
+   source_kind: MistakeSourceKind;
+   status: "active" | "resolved";
+   /** The deterministic spacing step reached (0–4 for 1, 3, 7, 14, 30 days). */
+   revision_step: number;
+   /** The next due revision, null once resolved or deleted. */
+   next_revision_due_at: string | null;
+   resolved_at: string | null;
+   created_at: string;
+   updated_at: string;
+   version: number;
+};
+
+/** `GET /me/prep/preparation/mistakes` — newest first by creation, `{items,total}`. */
+export type MistakeList = {
+   items: PrepMistake[];
+   total: number;
+};
+
+/** One row of `GET /me/prep/preparation/revision-schedule`: deterministic v1 spacing (1, 3, 7, 14, 30 days). */
+export type RevisionScheduleEntry = {
+   mistake_id: string;
+   title: string;
+   topic_keys: string[];
+   resource: PrepResourceRef | null;
+   due_at: string;
+   /** The schedule step this revision belongs to, in days. */
+   interval_days: number;
+   version: number;
+};
+
+/** The revision-schedule read is `{items,total}`; lateness is computed from `due_at`, never stored. */
+export type RevisionScheduleList = {
+   items: RevisionScheduleEntry[];
+   total: number;
+};
+
+/** The closed external-execution self-report results (§11). Every one is self-reported; the server never runs learner code. */
+export const EXTERNAL_RESULTS = ["unrun", "passed", "failed", "partial"] as const;
+export type ExternalResult = (typeof EXTERNAL_RESULTS)[number];
+
+/** The closed assistance kinds (§11). Assisted work is reported separately from independent work. */
+export const ASSISTANCE_KINDS = ["hint", "editorial", "solution_view", "ai_assistance", "discussion", "other"] as const;
+export type AssistanceKind = (typeof ASSISTANCE_KINDS)[number];
+
+/** One external coding-problem row. The URL is owner-entered; the server never crawls, validates or fetches it. The list row carries no submission counts or result — those come only from the submissions read of one problem. */
+export type ExternalCodingProblem = {
+   id: string;
+   url: string;
+   title: string | null;
+   platform_label: string | null;
+   topic_keys: string[];
+   notes: string;
+   status: "active" | "solved" | "abandoned";
+   created_at: string;
+   updated_at: string;
+   version: number;
+};
+
+/** `GET /me/prep/preparation/external-coding/problems` — newest first, `{items,total}`. */
+export type ExternalProblemList = {
+   items: ExternalCodingProblem[];
+   total: number;
+};
+
+/** The mock-session modes (§12). Voice is separately gated; where not enabled it is not offered. */
+export const MOCK_MODES = ["text", "voice"] as const;
+export type MockMode = (typeof MOCK_MODES)[number];
+
+/** The closed wrapper statuses; an abandoned wrapper is never counted as completed. */
+export const MOCK_STATUSES = ["configured", "active", "completed", "abandoned"] as const;
+export type MockStatus = (typeof MOCK_STATUSES)[number];
+
+/**
+ * One mock-session wrapper (§12). The wrapper copies no practice text: transcripts, answers, diagrams and
+ * provider output live only in the authoritative attempt or Behavioral session it links to. `activatable`
+ * is false where no authoritative session type exists yet — low-level design and coding in v1.
+ */
+export type MockSession = {
+   id: string;
+   category: PrepCategory;
+   mode: MockMode;
+   duration_minutes: number;
+   status: MockStatus;
+   mission_id: string | null;
+   /** Response-time hydration, never stored truth. */
+   mission_title: string | null;
+   resource: PrepResourceRef | null;
+   resource_title: string | null;
+   ended_reason: string | null;
+   difficulty_input: { source: string; value: string | null };
+   /** The linked authoritative record, once created from the mock; `available` false crosses deletion boundaries without distinction. */
+   link: { kind: "technical_practice_attempt" | "behavioral_practice_session"; id: string; created_at: string; available: boolean } | null;
+   created_at: string;
+   updated_at: string;
+   activated_at: string | null;
+   completed_at: string | null;
+   abandoned_at: string | null;
+   version: number;
+};
+
+/** Per-category activation options, carried on the list read: low-level design and coding cannot activate in v1. */
+export type MockCategoryOption = {
+   category: PrepCategory;
+   activatable: boolean;
+   modes: MockMode[];
+};
+
+/** `GET /me/prep/preparation/mock-sessions` — newest first. */
+export type MockSessionList = {
+   items: MockSession[];
+   total: number;
+   options: MockCategoryOption[];
+};

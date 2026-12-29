@@ -1,12 +1,20 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getCatalogItem, getCatalogItemMeta, getCatalogRelated } = vi.hoisted(() => ({
+const { getCatalogItem, getCatalogItemMeta, getCatalogRelated, listCatalogTracks } = vi.hoisted(() => ({
    getCatalogItem: vi.fn(),
+   listCatalogTracks: vi.fn(),
    getCatalogItemMeta: vi.fn(),
    getCatalogRelated: vi.fn(),
 }));
-vi.mock("@/lib/catalog/client", () => ({ getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack: vi.fn() }));
+vi.mock("@/lib/catalog/client", () => ({ getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack: vi.fn(), listCatalogTracks }));
+
+const { orientationTrack } = vi.hoisted(() => ({ orientationTrack: vi.fn() }));
+vi.mock("@/lib/catalog/orientation", async (importOriginal) => {
+   const original = await importOriginal<typeof import("@/lib/catalog/orientation")>();
+   // The reads are the page's to arrange; the module's own cutoff behaviour is pinned in its own suite.
+   return { ...original, orientationTrack, ORIENTATION_WAIT_MS: 5 };
+});
 vi.mock("next/navigation", () => ({
    notFound: () => {
       throw new Error("NEXT_NOT_FOUND");
@@ -15,6 +23,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/mdx/Mermaid", () => ({ Mermaid: () => null }));
 
 import { CatalogItemPage, catalogItemMetadata } from "./CatalogItemPage";
+import { itemImage } from "@/lib/seo";
 
 const META = {
    id: "lesson.dynamic-batching",
@@ -55,6 +64,7 @@ async function show(type: "lesson" | "problem" | "knowledge", slug: string) {
 beforeEach(() => {
    vi.clearAllMocks();
    getCatalogItemMeta.mockResolvedValue({ status: "ok", data: META });
+   listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [] } });
    getCatalogRelated.mockResolvedValue({ status: "unavailable", cause: "upstream" });
 });
 
@@ -104,8 +114,91 @@ describe("CatalogItemPage states", () => {
 
    it("keeps a locked page teaser to public metadata only", async () => {
       getCatalogItem.mockResolvedValue({ status: "unentitled" });
+      orientationTrack.mockResolvedValue(null);
       await show("lesson", "dynamic-batching");
       expect(getCatalogItemMeta).toHaveBeenCalledWith("lesson", "dynamic-batching");
+      // No Track bar on a locked page; the orientation lookup is its own read, and it found no placement here.
+      expect(orientationTrack).toHaveBeenCalledWith("lesson.dynamic-batching");
+      expect(screen.queryByRole("navigation", { name: "Tracks" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).not.toBeInTheDocument();
+   });
+
+   it("a locked Lesson in one Track carries the public orientation: sidebar titles, breadcrumb, titled Previous and Next", async () => {
+      getCatalogItem.mockResolvedValue({ status: "unentitled" });
+      orientationTrack.mockResolvedValue({
+         id: "track.systems",
+         slug: "systems",
+         title: "Public Track Title",
+         summary: "Synthetic track",
+         modules: [
+            {
+               key: "m1",
+               title: "Public Module Title",
+               position: 1,
+               items: [
+                  { id: "lesson.before", type: "lesson", slug: "before", title: "The Lesson Before", access: "free", primary: false },
+                  { id: "lesson.dynamic-batching", type: "lesson", slug: "dynamic-batching", title: "Synthetic Lesson", access: "premium", primary: false },
+                  { id: "lesson.after", type: "lesson", slug: "after", title: "The Lesson After", access: "free", primary: false },
+               ],
+            },
+         ],
+      });
+      await show("lesson", "dynamic-batching");
+      // The breadcrumb for the Track and Module, as a readable Lesson presents it.
+      const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
+      expect(crumbs).toHaveTextContent("Public Track Title");
+      expect(crumbs).toHaveTextContent("Public Module Title");
+      // Previous and Next, titled, across the public sequence.
+      expect(screen.getByRole("link", { name: /Previous lesson: The Lesson Before/ })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: /Next lesson: The Lesson After/ })).toBeInTheDocument();
+      // The sidebar lists the outline's titles with the locked Lesson the current entry.
+      expect(screen.getAllByText("The Lesson Before").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("The Lesson After").length).toBeGreaterThan(0);
+   });
+
+   it("no withheld text reaches a locked page's markup: no body sentinel, no neighbour summaries, no learner state", async () => {
+      getCatalogItem.mockResolvedValue({ status: "unentitled" });
+      orientationTrack.mockResolvedValue({
+         id: "track.systems",
+         slug: "systems",
+         title: "Public Track Title",
+         summary: "Synthetic track",
+         modules: [
+            {
+               key: "m1",
+               title: "Public Module Title",
+               position: 1,
+               items: [
+                  { id: "lesson.dynamic-batching", type: "lesson", slug: "dynamic-batching", title: "Synthetic Lesson", access: "premium", primary: false },
+                  { id: "lesson.after", type: "lesson", slug: "after", title: "The Lesson After", summary: "NEIGHBOUR-SUMMARY-SENTINEL", access: "free", primary: false },
+               ],
+            },
+         ],
+      });
+      const { container } = render(await CatalogItemPage({ type: "lesson", slug: "dynamic-batching" }));
+      const html = container.innerHTML;
+      expect(html).not.toContain("Synthetic premium prose.");
+      expect(html).not.toContain("NEIGHBOUR-SUMMARY-SENTINEL");
+      expect(html).not.toContain("sections_withheld");
+      // No completion or learner state, and no reading controls.
+      expect(screen.queryByRole("radiogroup", { name: "Reading mode" })).not.toBeInTheDocument();
+      expect(screen.queryByText(/completed|bookmark/i)).not.toBeInTheDocument();
+   });
+
+   it.each(["problem", "knowledge"] as const)("a locked %s never starts the orientation lookup, which is Lessons only", async (type) => {
+      getCatalogItem.mockResolvedValue({ status: "unentitled" });
+      orientationTrack.mockResolvedValue(null);
+      await show(type, "dynamic-batching");
+      expect(orientationTrack).not.toHaveBeenCalled();
+   });
+
+   it("a locked Lesson in no Track, or a failed lookup, is the access notice alone", async () => {
+      getCatalogItem.mockResolvedValue({ status: "unentitled" });
+      orientationTrack.mockResolvedValue(null);
+      await show("lesson", "dynamic-batching");
+      expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /Next lesson:/ })).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toBeInTheDocument();
    });
 
    it("shows the not-found page for an unknown item", async () => {
@@ -133,11 +226,21 @@ describe("CatalogItemPage states", () => {
 
 describe("catalogItemMetadata", () => {
    it("uses public metadata for the title and description", async () => {
+      getCatalogItemMeta.mockResolvedValue({ status: "ok", data: { ...META, access: "free" as const } });
       expect(await catalogItemMetadata("lesson", "dynamic-batching")).toEqual({
-         title: "Synthetic Lesson",
+         title: "Synthetic Lesson | InterviewNotes",
          description: "Synthetic summary",
+         alternates: { canonical: `https://interviewnotes.io/lessons/dynamic-batching` },
+         openGraph: { title: "Synthetic Lesson | InterviewNotes", description: "Synthetic summary", url: `https://interviewnotes.io/lessons/dynamic-batching`, siteName: "InterviewNotes", type: "website", images: [itemImage("lesson", "dynamic-batching", "Synthetic Lesson")] },
+         twitter: { card: "summary_large_image", title: "Synthetic Lesson | InterviewNotes", description: "Synthetic summary", images: [itemImage("lesson", "dynamic-batching", "Synthetic Lesson").url] },
       });
       expect(getCatalogItem).not.toHaveBeenCalled();
+   });
+
+   it("keeps a premium item out of the index, since a crawler reads only the locked teaser", async () => {
+      const metadata = await catalogItemMetadata("lesson", "dynamic-batching");
+      expect(metadata.robots).toEqual({ index: false, follow: true });
+      expect(metadata.alternates).toEqual({ canonical: "https://interviewnotes.io/lessons/dynamic-batching" });
    });
 
    it("falls back to the site default when metadata is unavailable", async () => {

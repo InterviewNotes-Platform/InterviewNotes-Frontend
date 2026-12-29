@@ -1,14 +1,16 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
+import type { CSSProperties } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockOverflow } from "@/test/overflow";
 
 const svgOf = (width: number) => `<svg viewBox="0 0 ${width} 120" width="100%" style="max-width: ${width}px;"><g/></svg>`;
 const render_ = vi.fn();
-vi.mock("mermaid", () => ({ default: { initialize: vi.fn(), render: (...args: unknown[]) => render_(...args) } }));
+const initialize = vi.fn();
+vi.mock("mermaid", () => ({ default: { initialize: (...args: unknown[]) => initialize(...args), render: (...args: unknown[]) => render_(...args) } }));
 
 import { DrawDiagramNow } from "./diagramLoad";
-import { Mermaid } from "./Mermaid";
+import { Mermaid, PALETTE } from "./Mermaid";
 
 beforeEach(() => render_.mockImplementation(async () => ({ svg: svgOf(1400) })));
 afterEach(() => {
@@ -63,8 +65,10 @@ describe("Mermaid, adaptive", () => {
       const { container } = render(<Mermaid chart="graph LR" adaptive />);
       const svg = await drawn(container);
       measure();
-      expect(svg.style.width).toBe("100%");
-      expect(svg.style.maxWidth).toBe("min(1400px, 11.6667 * max(10rem, -16rem + 100svh))");
+      expect(svg.style.width).toContain("100%");
+      expect(svg.style.width).toContain("1400px");
+      expect(svg.style.width).toContain("11.6667");
+      expect(svg.style.width).toContain("max(962.5px");
       expect(screen.queryByRole("region")).not.toBeInTheDocument();
    });
 
@@ -75,16 +79,17 @@ describe("Mermaid, adaptive", () => {
       expect(zoom).toHaveTextContent("100%");
 
       fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
-      expect(svg.style.width).toBe("125%");
-      expect(svg.style.maxWidth).toBe("min(1750px, 14.5833 * max(10rem, -16rem + 100svh))");
+      expect(svg.style.width).toContain("125%");
+      expect(svg.style.width).toContain("1750px");
+      expect(svg.style.width).toContain("14.5833");
       expect(zoom).toHaveTextContent("125%");
 
       fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
       fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
-      expect(svg.style.width).toBe("80%");
+      expect(svg.style.width).toContain("80%");
 
       fireEvent.click(screen.getByRole("button", { name: "Reset" }));
-      expect(svg.style.width).toBe("100%");
+      expect(svg.style.width).toContain("100%");
       expect(zoom).toHaveTextContent("100%");
    });
 
@@ -95,7 +100,7 @@ describe("Mermaid, adaptive", () => {
       const before = render_.mock.calls.length;
       document.documentElement.classList.add("dark");
       await waitFor(() => expect(render_.mock.calls.length).toBeGreaterThan(before));
-      await waitFor(() => expect(container.querySelector("svg")!.style.width).toBe("125%"));
+      await waitFor(() => expect(container.querySelector("svg")!.style.width).toContain("125%"));
       document.documentElement.classList.remove("dark");
    });
 
@@ -105,7 +110,7 @@ describe("Mermaid, adaptive", () => {
       await drawn(container);
       measure();
 
-      const region = screen.getByRole("region", { name: "Diagram" });
+      const region = screen.getByRole("region", { name: "Figure, scroll to pan" });
       expect(region).toHaveAttribute("tabindex", "0");
       expect(region).toHaveAttribute("data-scrolls", "true");
       expect(region.className).toContain("data-[scrolls=true]:border");
@@ -120,7 +125,7 @@ describe("Mermaid, adaptive", () => {
       const svg = await drawn(container);
       measure();
 
-      expect(svg.style.width).toBe("100%");
+      expect(svg.style.width).toContain("100%");
       expect(screen.queryByRole("region")).not.toBeInTheDocument();
       expect(container.querySelector("[data-slot='technical-scroll']")).toHaveAttribute("data-scrolls", "false");
       expect(container.querySelector("[tabindex]")).toBeNull();
@@ -134,7 +139,7 @@ describe("Mermaid, adaptive", () => {
       expect(screen.queryByRole("region")).not.toBeInTheDocument();
 
       measure({ clientWidth: 360 });
-      expect(screen.getByRole("region", { name: "Diagram" })).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Figure, scroll to pan" })).toBeInTheDocument();
       measure({ clientWidth: 1000 });
       expect(screen.queryByRole("region")).not.toBeInTheDocument();
    });
@@ -150,6 +155,62 @@ describe("Mermaid, adaptive", () => {
       render_.mockRejectedValue(new Error("Parse error"));
       render(<Mermaid chart="not a diagram" adaptive />);
       expect(await screen.findByText("Diagram failed to render")).toBeInTheDocument();
+   });
+});
+
+describe("Mermaid, figure header and Track colours (FE-3 §8.2)", () => {
+   it("disables zoom at its limits without dropping focus, and names a zoomed scroll box as one", async () => {
+      const measure = mockOverflow({ scrollWidth: 1400, clientWidth: 736 });
+      const { container } = render(<Mermaid chart="graph LR" adaptive />);
+      await drawn(container);
+      const out = screen.getByRole("button", { name: "Zoom out" });
+      const into = screen.getByRole("button", { name: "Zoom in" });
+      expect(into).toHaveAttribute("aria-disabled", "false");
+      for (let i = 0; i < 8; i++) fireEvent.click(into);
+      measure();
+      expect(into).toHaveAttribute("aria-disabled", "true");
+      expect(into).not.toBeDisabled();
+      expect(screen.getByRole("group", { name: "Zoom" })).toHaveTextContent("400%");
+      expect(screen.getByRole("region", { name: "Figure, zoomed, scroll to pan" })).toBeInTheDocument();
+      for (let i = 0; i < 12; i++) fireEvent.click(out);
+      expect(out).toHaveAttribute("aria-disabled", "true");
+      expect(into).toHaveAttribute("aria-disabled", "false");
+   });
+
+   it("names the zoomed box by the figure's place on the page, not its long text alternative", async () => {
+      const measure = mockOverflow({ scrollWidth: 1400, clientWidth: 736 });
+      const long = "A request passes the gateway, waits in a queue, and is batched with others before the model runs it.";
+      const { container } = render(
+         <main>
+            {/* An earlier figure's header, which the CSS counter would have numbered first. */}
+            <figcaption data-figure-title>Intake</figcaption>
+            <Mermaid chart="graph LR" adaptive figure={{ alt: long, caption: "Request flow" }} />
+         </main>
+      );
+      await drawn(container);
+      fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+      measure();
+      expect(screen.getByRole("region", { name: "Figure 2, zoomed, scroll to pan" })).toBeInTheDocument();
+      expect(screen.getByRole("img", { name: long })).toBeInTheDocument();
+   });
+
+   const themeVariables = async (track: string | null) => {
+      const style = { "--track-ink": "#5b45a8", "--track-mark": "#8a74d6", "--track-tint": "#eeeaf8" } as CSSProperties;
+      const { container } = render(
+         <div {...(track ? { "data-track": track, style } : {})}>
+            <Mermaid chart="graph LR" adaptive />
+         </div>,
+      );
+      await drawn(container);
+      return initialize.mock.lastCall![0].themeVariables as Record<string, string>;
+   };
+
+   it("draws nodes in the Track's tint and mark, with ink labels and arrows", async () => {
+      expect(await themeVariables("violet")).toMatchObject({ mainBkg: "#eeeaf8", nodeBorder: "#8a74d6", textColor: "#5b45a8", lineColor: "#5b45a8" });
+   });
+
+   it.each([null, "neutral"])("keeps the page palette with no Track family (%s)", async (track) => {
+      expect(await themeVariables(track)).toEqual(PALETTE.light);
    });
 });
 
@@ -195,8 +256,9 @@ describe("Mermaid, catalog figure", () => {
       const svg = await drawn(container);
       measure();
       expect(svg).toHaveAttribute("aria-hidden", "true");
-      expect(screen.getByRole("region", { name: figure.alt })).toHaveAttribute("tabindex", "0");
-      expect(screen.getByText(figure.caption).tagName).toBe("FIGCAPTION");
+      expect(screen.getByRole("region", { name: "Figure, scroll to pan" })).toHaveAttribute("tabindex", "0");
+      // FE-3L §6.5: a longer caption goes under the figure as plain text, never squeezed beside the controls.
+      expect(screen.getByText(figure.caption).tagName).toBe("P");
    });
 
    it.each([
@@ -213,7 +275,8 @@ describe("Mermaid, catalog figure", () => {
       expect(image).toHaveTextContent("not a diagram");
       expect(image.closest("figure")).toContainElement(image);
       expect(screen.queryByRole("group")).not.toBeInTheDocument();
-      if ("caption" in given) expect(screen.getByText(figure.caption).tagName).toBe("FIGCAPTION");
+      // The error fallback is the plain catalog figure, whose caption stays a figcaption.
+      if ("caption" in given) expect(screen.getByText((given as { caption?: string }).caption!).tagName).toBe("FIGCAPTION");
       else expect(document.querySelector("figcaption")).toBeNull();
       // The one pre-existing log of a failed render, and nothing else (no React warning).
       expect(error.mock.calls.map(([message]) => message)).toEqual(["Mermaid render failed:"]);

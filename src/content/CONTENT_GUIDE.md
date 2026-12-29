@@ -30,7 +30,6 @@ companies:
     fallback: "M"
   - name: "Google"
     fallback: "G"
-author: "Evan King"
 publishedDate: "Jul 25, 2024"
 ---
 ```

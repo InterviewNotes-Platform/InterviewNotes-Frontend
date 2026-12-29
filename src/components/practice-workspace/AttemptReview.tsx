@@ -9,6 +9,7 @@ import { STAGE_COPY, isKnownPosition, stageFields, withSavedFields } from "@/lib
 import type { AttemptDetailOut, AttemptStatus, Position, PromptCalloutBlock, PromptMarkdownBlock, ReferenceRubricOut } from "@/lib/practice-workspace/types";
 import { SENIORITY_NAME } from "./HistoryRoute";
 import { EvaluationPanel } from "./EvaluationPanel";
+import { PastebackCardLoader } from "./PastebackCardLoader";
 import { AttemptDataControls } from "./PracticeDataControls";
 import { PromptBlocks } from "./PromptBlocks";
 import { usePracticeSession } from "./practiceSession";
@@ -26,7 +27,7 @@ const ENDING: Readonly<Partial<Record<AttemptStatus, string>>> = {
 };
 const REVIEWABLE: readonly AttemptStatus[] = ["submitted", "evaluated", "evaluation_failed", "ended_by_reveal"];
 
-/** The Problem's reader page from its content ID; null for anything else (no link is invented). Practising again starts there, as a NEW attempt. */
+/** The Problem's reader page from its content ID; null for anything else (no link is invented). Practicing again starts there, as a NEW attempt. */
 export const readerHref = (contentId: string) => (/^problem\.[a-z0-9][a-z0-9._-]*$/.test(contentId) ? `/problems/${contentId.slice("problem.".length)}` : null);
 
 function Blocks({ blocks }: { blocks: (PromptMarkdownBlock | PromptCalloutBlock)[] }) {
@@ -102,6 +103,12 @@ function ReferencePanel({ load, retry }: { load: ReferenceLoad; retry: () => voi
    );
 }
 
+function referenceUnavailableCopy(status: AttemptStatus) {
+   if (status === "evaluating") return "Your submission is being evaluated. This reference panel will update when evaluation finishes.";
+   if (status === "abandoned") return "An abandoned attempt has no reference comparison. Practice again to submit a new attempt.";
+   return "Submit this attempt to compare your work with the reference.";
+}
+
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
    return (
       <section aria-label={title} className="min-w-0 rounded-lg border border-border bg-background p-4">
@@ -138,6 +145,25 @@ function History({ detail }: { detail: AttemptDetailOut }) {
  * The read-only review of an ended attempt (Design B, guided): compare your work with the reference, then each rubric dimension
  * one at a time with your own mark, then a summary. Nothing here can edit the attempt's work; only self-review is saved.
  */
+/** After a jump into the submitted work, the way back: focus returns to the evidence control in the
+    evaluation the jump started from, so keyboard readers never re-walk the page. */
+function BackToEvaluation({ controlId, done }: { controlId: string; done: () => void }) {
+   return (
+      <button
+         type="button"
+         className="mt-2 inline-flex min-h-11 items-center text-supporting text-primary underline underline-offset-2"
+         onClick={() => {
+            const control = document.getElementById(controlId);
+            control?.scrollIntoView({ block: "center" });
+            control?.focus();
+            done();
+         }}
+      >
+         Back to evaluation
+      </button>
+   );
+}
+
 export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut; onChanged?: () => void }) {
    const session = usePracticeSession();
    const router = useRouter();
@@ -148,10 +174,12 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
    const reviews = useSelfReviews(detail.id, retry);
    const rubric: ReferenceRubricOut[] = load.kind === "ready" ? load.data.rubric : [];
    const steps = reviewable ? ["compare", ...rubric.map((d) => d.dimension_id), "summary"] : ["compare", "summary"];
+   const [jumpReturn, setJumpReturn] = useState<{ targetId: string; controlId: string } | null>(null);
    const [at, setAt] = useState(0);
    const step = steps[Math.min(at, steps.length - 1)];
    const heading = useRef<HTMLHeadingElement>(null);
    const moved = useRef(false);
+   const pendingJump = useRef<string | null>(null);
    const positions = detail.spine.filter(isKnownPosition);
    const back = readerHref(detail.content_id);
    const markOf = (d: ReferenceRubricOut) => reviews.entry(d).saved;
@@ -165,6 +193,16 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
       return () => window.removeEventListener("beforeunload", warn);
    }, [anyUnsaved]);
    useEffect(() => {
+      // A jump into the submitted work is a deliberate target; it must win over the step change's own
+      // heading focus, or keyboard focus would land on the heading instead of the evidence's subject.
+      if (pendingJump.current) {
+         const id = pendingJump.current;
+         pendingJump.current = null;
+         const target = document.getElementById(id);
+         target?.scrollIntoView();
+         target?.focus();
+         return;
+      }
       if (moved.current) heading.current?.focus();
    }, [at]);
    const go = (index: number) => {
@@ -184,7 +222,29 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
             </p>
          </header>
 
-         {detail.mode === "ai" ? <EvaluationPanel attemptId={detail.id} initial={detail.evaluation} onChanged={onChanged} /> : null}
+         {detail.mode === "ai" ? (
+            <EvaluationPanel
+               attemptId={detail.id}
+               initial={detail.evaluation}
+               onChanged={onChanged}
+               onShowInAnswer={(locator, controlId) => {
+                  // Both resolved surfaces live in the compare view; the diagram sits above the stage sections there.
+                  const targetId = locator.surface === "diagram" ? "review-diagram" : `review-stage-${locator.position}`;
+                  setJumpReturn({ targetId, controlId });
+                  if (at === 0) {
+                     // Already in the compare view: nothing else moves focus, so the jump can take it directly.
+                     requestAnimationFrame(() => {
+                        const target = document.getElementById(targetId);
+                        target?.scrollIntoView();
+                        target?.focus?.();
+                     });
+                  } else {
+                     pendingJump.current = targetId;
+                     go(0);
+                  }
+               }}
+            />
+         ) : null}
 
          <nav aria-label="Review steps" className="relative mt-4 overflow-x-auto">
             <ol className="m-0 flex list-none gap-2 p-0">
@@ -213,16 +273,20 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
                   <div className="grid gap-6 lg:grid-cols-2">
                      <Card title="Your submitted work">
                         <div className="grid gap-6">
-                           <ReadOnlyDiagram attemptId={detail.id} />
+                           <div id="review-diagram" tabIndex={-1} className="scroll-mt-20 outline-none">
+                              <ReadOnlyDiagram attemptId={detail.id} />
+                           </div>
+                           {jumpReturn?.targetId === "review-diagram" ? <BackToEvaluation controlId={jumpReturn.controlId} done={() => setJumpReturn(null)} /> : null}
                            {positions.map((position) => (
-                              <section key={position} aria-label={STAGE_COPY[position].label}>
+                              <section key={position} id={`review-stage-${position}`} tabIndex={-1} aria-label={STAGE_COPY[position].label} className="scroll-mt-20 outline-none">
                                  <h3 className={`m-0 mb-2 ${SERIF} text-body font-semibold`}>{STAGE_COPY[position].label}</h3>
                                  <StageText detail={detail} position={position} />
+                                 {jumpReturn?.targetId === `review-stage-${position}` ? <BackToEvaluation controlId={jumpReturn.controlId} done={() => setJumpReturn(null)} /> : null}
                               </section>
                            ))}
                         </div>
                      </Card>
-                     <Card title="Reference">{reviewable ? <ReferencePanel load={load} retry={retry} /> : <p className="m-0 text-body text-muted-foreground">An abandoned attempt has no reference comparison. Practise again to submit a new attempt.</p>}</Card>
+                     <Card title="Reference">{reviewable ? <ReferencePanel load={load} retry={retry} /> : <p className="m-0 text-body text-muted-foreground">{referenceUnavailableCopy(detail.status)}</p>}</Card>
                   </div>
                </>
             ) : null}
@@ -293,17 +357,24 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
                         </ul>
                      </Card>
                   ) : null}
+                  <PastebackCardLoader
+                     detail={detail}
+                     onGoToStage={(position) => {
+                        go(0);
+                        requestAnimationFrame(() => document.getElementById(`review-stage-${position}`)?.scrollIntoView());
+                     }}
+                  />
                   <Card title="Hints and reveals">
                      <History detail={detail} />
                   </Card>
                   <Card title="This attempt">
                      <div className="grid gap-4">
-                        <p className="m-0 text-body">Target: {seniority} bar. Practising again starts a new attempt; this one stays as it is.</p>
+                        <p className="m-0 text-body">Target: {seniority} bar. Practicing again starts a new attempt; this one stays as it is.</p>
                         <div className="flex flex-wrap gap-3">
                            {back ? (
                               <Button asChild className="min-h-11">
                                  <Link href={back} prefetch={false}>
-                                    Practise again
+                                    Practice again
                                  </Link>
                               </Button>
                            ) : null}

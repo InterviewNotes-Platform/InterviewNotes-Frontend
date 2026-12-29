@@ -1,5 +1,8 @@
+import { BottomTabBar } from "@/components/layout/BottomTabBar";
 import { Header } from "@/components/layout/Header";
+import { SkipLink } from "@/components/layout/SkipLink";
 import { ReaderToolStoreProvider } from "@/components/reader/readerState";
+import { MainEnter } from "@/components/layout/MainEnter";
 
 export const MAIN_CONTENT_ID = "main-content";
 
@@ -7,16 +10,14 @@ export const MAIN_CONTENT_ID = "main-content";
 export function AppShell({ children }: { children: React.ReactNode }) {
     return (
         <>
-            <a
-                href={`#${MAIN_CONTENT_ID}`}
-                className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-4 focus:z-[60] focus:rounded-md focus:border focus:bg-background focus:px-4 focus:py-2 focus:text-supporting focus:font-medium"
-            >
-                Skip to content
-            </a>
+            <SkipLink target={MAIN_CONTENT_ID} />
             <Header />
-            <div id={MAIN_CONTENT_ID} tabIndex={-1} className="scroll-mt-16 outline-none">
+            {/* MainEnter renders the focus-target wrapper: the page-change settle (P8) lands on it, so the
+                server HTML stays exactly as rendered and only a client navigation ever carries the attribute. */}
+            <MainEnter id={MAIN_CONTENT_ID}>
                 <ReaderToolStoreProvider>{children}</ReaderToolStoreProvider>
-            </div>
+            </MainEnter>
+            <BottomTabBar />
         </>
     );
 }

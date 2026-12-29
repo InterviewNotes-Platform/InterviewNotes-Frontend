@@ -39,12 +39,12 @@ interface EntryRowProps {
 export function EntryRow({ entry, href, current = false, currentLabel, prefetch }: EntryRowProps) {
    return (
       <li>
-         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+         <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1">
             <Link
                href={href}
                prefetch={entry.access === "premium" ? false : prefetch}
                aria-current={current ? "page" : undefined}
-               className={cn("relative text-body font-medium transition-micro hover:text-[var(--primary-text)]", current ? "text-[var(--primary-text)]" : "text-foreground")}
+               className={cn("relative inline-flex min-h-11 items-center text-body font-medium transition-micro hover:text-[var(--primary-text)]", current ? "text-[var(--primary-text)]" : "text-foreground")}
             >
                {entry.title}
                <LinkPending />

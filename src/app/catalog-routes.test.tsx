@@ -15,7 +15,9 @@ vi.mock("next/navigation", () => ({
    notFound: () => {
       throw new Error("NEXT_NOT_FOUND");
    },
+   usePathname: () => "/tracks",
 }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 vi.mock("@/components/mdx/Mermaid", () => ({ Mermaid: () => null }));
 
 import KnowledgePage, * as knowledgeModule from "./knowledge/[slug]/page";
@@ -23,6 +25,10 @@ import LessonPage, * as lessonModule from "./lessons/[slug]/page";
 import ProblemPage, * as problemModule from "./problems/[slug]/page";
 import TrackPage, * as trackModule from "./tracks/[slug]/page";
 import TracksPage, * as tracksModule from "./tracks/page";
+import AllTracksPage from "./tracks/all/page";
+import TrackMapPage from "./tracks/[slug]/map/page";
+import ModulePage from "./tracks/[slug]/modules/[moduleKey]/page";
+import { itemImage } from "@/lib/seo";
 
 const params = (slug: string) => ({ params: Promise.resolve({ slug }) });
 const ITEM = {
@@ -48,6 +54,7 @@ beforeEach(() => {
    getCatalogItem.mockResolvedValue({ status: "ok", data: ITEM });
    getCatalogItemMeta.mockResolvedValue({ status: "ok", data: ITEM });
    getCatalogTrack.mockResolvedValue({ status: "ok", data: TRACK });
+   listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [] } });
    getCatalogRelated.mockResolvedValue({ status: "unavailable", cause: "upstream" });
 });
 
@@ -63,8 +70,11 @@ describe("type-based route mapping", () => {
       expect(getCatalogItem).toHaveBeenCalledExactlyOnceWith(type, "foo", { includeRelated: true });
 
       expect(await module.generateMetadata(params("foo"))).toEqual({
-         title: "Synthetic Title",
+         title: "Synthetic Title | InterviewNotes",
          description: "Synthetic summary",
+         alternates: { canonical: `https://interviewnotes.io${_route.replace("{slug}", "foo")}` },
+         openGraph: { title: "Synthetic Title | InterviewNotes", description: "Synthetic summary", url: `https://interviewnotes.io${_route.replace("{slug}", "foo")}`, siteName: "InterviewNotes", type: "website", images: [itemImage(type, "foo", "Synthetic Title")] },
+         twitter: { card: "summary_large_image", title: "Synthetic Title | InterviewNotes", description: "Synthetic summary", images: [itemImage(type, "foo", "Synthetic Title").url] },
       });
       expect(getCatalogItemMeta).toHaveBeenCalledExactlyOnceWith(type, "foo");
       expect(getCatalogTrack).not.toHaveBeenCalled();
@@ -76,17 +86,20 @@ describe("type-based route mapping", () => {
       expect(getCatalogTrack).toHaveBeenCalledExactlyOnceWith("foo");
       expect(getCatalogItem).not.toHaveBeenCalled();
       expect(await trackModule.generateMetadata(params("foo"))).toEqual({
-         title: "Synthetic Track",
+         title: "Synthetic Track | InterviewNotes",
          description: "Track summary",
+         alternates: { canonical: `https://interviewnotes.io/tracks/foo` },
+         openGraph: { title: "Synthetic Track | InterviewNotes", description: "Track summary", url: `https://interviewnotes.io/tracks/foo`, siteName: "InterviewNotes", type: "website", images: [itemImage("track", "foo", "Synthetic Track")] },
+         twitter: { card: "summary_large_image", title: "Synthetic Track | InterviewNotes", description: "Track summary", images: [itemImage("track", "foo", "Synthetic Track").url] },
       });
    });
 });
 
-describe("/tracks (P8-NAV-01)", () => {
+describe("/tracks and /tracks/all (P8-NAV-01, split by integrator 8120822891)", () => {
    const summary = (slug: string) => ({ id: `track.${slug}`, slug, title: `Track ${slug}`, summary: `About ${slug}` });
    const outlineEntry = (type: string, slug: string, access = "free") => ({ id: `${type}.${slug}`, type, slug, title: `Item ${slug}`, access, primary: true });
 
-   it("lists every published Track with its modules, access and entry links, reading only public Track metadata", async () => {
+   it("lists every published Track with concise scope, access summary, and Track links, reading only public Track metadata", async () => {
       listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [summary("one"), summary("two")] } });
       getCatalogTrack.mockImplementation(async (slug: string) => ({
          status: "ok",
@@ -95,13 +108,14 @@ describe("/tracks (P8-NAV-01)", () => {
             modules: [{ key: "m", title: `Module of ${slug}`, position: 1, items: [outlineEntry("lesson", `${slug}-a`), outlineEntry("problem", `${slug}-b`, "premium")] }],
          },
       }));
-      render(await TracksPage());
+      render(await AllTracksPage());
       expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
       expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Track one", "Track two"]);
       expect(screen.getByRole("link", { name: "Open Track one" })).toHaveAttribute("href", "/tracks/one");
-      expect(screen.getByRole("link", { name: "Item one-a" })).toHaveAttribute("href", "/lessons/one-a");
-      expect(screen.getByRole("list", { name: "Track two modules" })).toHaveTextContent("Module of two1 lesson · 1 practice problem");
-      expect(screen.getAllByText("1 free item")).toHaveLength(2);
+      expect(screen.getByRole("link", { name: "Open Track two" })).toHaveAttribute("href", "/tracks/two");
+      expect(screen.getAllByText("1 module · 2 items")).toHaveLength(2);
+      expect(screen.getAllByText("1 free · 1 Premium")).toHaveLength(2);
+      expect(screen.queryByRole("list", { name: /modules/i })).not.toBeInTheDocument();
       expect(listCatalogTracks).toHaveBeenCalledExactlyOnceWith();
       expect(getCatalogTrack.mock.calls).toEqual([["one"], ["two"]]);
       expect(getCatalogItem).not.toHaveBeenCalled();
@@ -111,18 +125,18 @@ describe("/tracks (P8-NAV-01)", () => {
    it("leaves out a Track that is no longer published and shows no Track the list did not return", async () => {
       listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [summary("gone"), summary("live")] } });
       getCatalogTrack.mockImplementation(async (slug: string) => (slug === "gone" ? { status: "notFound" } : { status: "ok", data: { ...summary(slug), modules: [] } }));
-      render(await TracksPage());
+      render(await AllTracksPage());
       expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Track live"]);
       expect(screen.queryByText(/Track gone/)).not.toBeInTheDocument();
    });
 
    it("says unavailable or empty truthfully, without inventing a Track", async () => {
       listCatalogTracks.mockResolvedValue({ status: "unavailable", cause: "upstream" });
-      render(await TracksPage());
-      expect(screen.getByRole("status")).toHaveTextContent("temporarily unavailable");
+      render(await AllTracksPage());
+      expect(screen.getByText(/temporarily unavailable/)).toBeInTheDocument();
       expect(getCatalogTrack).not.toHaveBeenCalled();
       listCatalogTracks.mockResolvedValue({ status: "ok", data: { tracks: [] } });
-      render(await TracksPage());
+      render(await AllTracksPage());
       expect(screen.getAllByRole("status").at(-1)).toHaveTextContent("No Tracks are published yet.");
    });
 
@@ -187,13 +201,20 @@ describe("catalog route security boundary", () => {
          "lessons/[slug]/error.tsx",
          "lessons/[slug]/layout.tsx",
          "lessons/[slug]/page.tsx",
+         "practice/coding/page.tsx",
+         "practice/mocks/page.tsx",
          "practice/page.tsx",
          "problems/[slug]/error.tsx",
          "problems/[slug]/layout.tsx",
          "problems/[slug]/page.tsx",
+         "problems/page.tsx",
          "tracks/[slug]/error.tsx",
          "tracks/[slug]/layout.tsx",
+         "tracks/[slug]/map/page.tsx",
+         "tracks/[slug]/modules/[moduleKey]/layout.tsx",
+         "tracks/[slug]/modules/[moduleKey]/page.tsx",
          "tracks/[slug]/page.tsx",
+         "tracks/all/page.tsx",
          "tracks/page.tsx",
       ]);
    });
@@ -212,7 +233,7 @@ describe("catalog route security boundary", () => {
    });
 
    // The Knowledge explorer and Practice are the routes with URL state, so they alone may name Next's `searchParams` prop.
-   const URL_STATE = { "knowledge/page.tsx": "parseExplorerQuery", "practice/page.tsx": "parsePracticeQuery" };
+   const URL_STATE = { "knowledge/page.tsx": "parseExplorerQuery", "practice/page.tsx": "practiceRedirectQuery", "problems/page.tsx": "parsePracticeQuery" };
    it("accepts no branch, commit or other selector from the URL", () => {
       for (const file of routeFiles) {
          const banned = relative(APP, file) in URL_STATE ? /useSearchParams|branch|commit|[?&](sha|rev|release|ref)=/i : /searchParams|useSearchParams|branch|commit|[?&](sha|rev|release|ref)=/i;
@@ -233,21 +254,50 @@ describe("catalog route security boundary", () => {
    });
 
    it("keeps Track and module context out of the canonical route tree", () => {
-      const routes = ROUTE_DIRS.flatMap(guarded).map((f) => relative(APP, f));
+      // The one Module route (FE-3 §6.4) lives under its Track; no item route takes Track or Module context.
+      const routes = ROUTE_DIRS.flatMap(guarded).map((f) => relative(APP, f)).filter((route) => !route.startsWith("tracks/[slug]/modules/"));
       expect(routes.filter((route) => /\/\[(?!slug\])[^/]+\]/.test(route))).toEqual([]);
    });
 });
 
-describe("retired /learn; /tracks is a page (P8-NAV-01)", () => {
-   it("serves no page or route handler under /learn, and serves /tracks and /tracks/{slug}", () => {
+describe("the retired /learn routes (P8-NAV-01, restored by the design check of 2026-12-27)", () => {
+   it("serves exactly the Track, module and curriculum-map pages — no /learn page or legacy chapter route returns", () => {
+      // The design check of 2026-12-27 removed the one-day /learn landing and restored its redirect to
+      // /tracks: nothing under /learn serves at all. The pin lists everything served, so a resurrected
+      // landing or chapter page fails it either way.
       const served = [...files(join(APP, "learn")), ...files(join(APP, "tracks"))]
          .map((f) => relative(APP, f))
          .filter((f) => /(^|\/)(page|route)\.tsx?$/.test(f));
-      expect(served.sort()).toEqual(["tracks/[slug]/page.tsx", "tracks/page.tsx"]);
+      expect(served.sort()).toEqual(["tracks/[slug]/map/page.tsx", "tracks/[slug]/modules/[moduleKey]/page.tsx", "tracks/[slug]/page.tsx", "tracks/all/page.tsx", "tracks/page.tsx"]);
    });
 
    it("keeps the legacy components and data, which are retired from serving but not deleted", () => {
       const learn = files(join(APP, "learn")).map((f) => relative(join(APP, "learn"), f)).sort();
       expect(learn).toEqual(["[course]/CourseDetail.tsx", "[course]/story-bank/StoryBankContent.tsx"]);
+   });
+});
+
+describe("unavailable never becomes not found (N8)", () => {
+   beforeEach(() => {
+      // Every catalog read fails: the pages render their unavailable shells, and none may answer 404 —
+      // a search engine reads 404 as "this page does not exist" and can drop a real page from its results.
+      getCatalogItem.mockResolvedValue({ status: "unavailable", cause: "transport" });
+      getCatalogItemMeta.mockResolvedValue({ status: "unavailable", cause: "transport" });
+      getCatalogTrack.mockResolvedValue({ status: "unavailable", cause: "transport" });
+      listCatalogTracks.mockResolvedValue({ status: "unavailable", cause: "transport" });
+      getCatalogRelated.mockResolvedValue({ status: "unavailable", cause: "transport" });
+   });
+
+   it.each([
+      ["Lesson", () => LessonPage(params("foo"))],
+      ["Problem", () => ProblemPage(params("foo"))],
+      ["Knowledge", () => KnowledgePage(params("foo"))],
+      ["Track", () => TrackPage(params("foo"))],
+      ["Module", () => ModulePage({ params: Promise.resolve({ slug: "foo", moduleKey: "m1" }) })],
+      ["map", () => TrackMapPage(params("foo"))],
+   ])("%s renders its shell rather than answering 404", async (_name, page) => {
+      // The notFound mock throws NEXT_NOT_FOUND; a page that answered 404 would surface it here.
+      const rendered = (await page()) as Parameters<typeof render>[0];
+      render(rendered);
    });
 });

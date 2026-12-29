@@ -12,3 +12,14 @@
 
 [[plugins]]
   package = "@netlify/plugin-nextjs"
+
+# Netlify serves `_next/static` from its backing store rather than the Next function/proxy path.
+# Keep these backing-store baseline headers in the deployment layer; document CSP remains application-owned.
+[[headers]]
+  for = "/_next/static/*"
+  [headers.values]
+    Strict-Transport-Security = "max-age=31536000"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "accelerometer=(), bluetooth=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"

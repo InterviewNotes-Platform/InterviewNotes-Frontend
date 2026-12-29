@@ -1,8 +1,37 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, configure } from "@testing-library/react";
-import { afterEach } from "vitest";
+import { afterEach, vi } from "vitest";
+import { forgetCompletions } from "@/components/track/completionCache";
 
-afterEach(cleanup);
+// Radix FocusScope (and similar libraries) schedule their unmount work on a zero-delay timer rather than running it
+// inside the unmount itself. Plain `afterEach(cleanup)` can therefore end the last test of a file with that timer
+// still pending: it then fires after the jsdom environment is torn down, where dispatching its CustomEvent throws
+// outside any test and fails the whole run. Draining one macrotask after every cleanup lets the timer fire while
+// the environment is still alive; the timer is scheduled during the unmount above, so it is always ahead of ours.
+afterEach(async () => {
+   cleanup();
+   // A test that leaves fake timers installed would make the drain itself a fake timer that never fires, so restore
+   // real timers first. Unmount work scheduled under fake timers is discarded with the environment and cannot race.
+   vi.useRealTimers();
+   await new Promise((resolve) => setTimeout(resolve, 0));
+});
+// The completion cache is module memory for the tab; a test is its own tab.
+afterEach(forgetCompletions);
+
+// The last good public copies are module memory for the instance; a test is its own instance, or a failure test
+// would be answered by an earlier test's success. Imported lazily inside the hook: a static import here would
+// evaluate the catalog client before a test file's own module mocks are installed, and the real module would win.
+afterEach(async () => {
+   try {
+      // A file that mocks the client wholesale may not define the seam; nothing is stored there anyway.
+      const mod: unknown = await import("@/lib/catalog/client");
+      if (mod && typeof (mod as Record<string, unknown>).forgetLastGoodPublicCopies === "function") {
+         ((mod as Record<string, unknown>).forgetLastGoodPublicCopies as () => void)();
+      }
+   } catch {
+      // No seam, nothing to forget.
+   }
+});
 
 // The full suite runs many jsdom workers at once; on a loaded machine a correct render can need longer than the
 // one-second default before waitFor/findBy give up. Only the deadline moves: every assertion is unchanged.
@@ -15,3 +44,11 @@ class NoopResizeObserver implements ResizeObserver {
   disconnect() {}
 }
 globalThis.ResizeObserver ??= NoopResizeObserver;
+
+// jsdom implements scrollIntoView on no element: the depth control's hash-reveal scroll is a no-op in unit tests.
+if (typeof Element !== "undefined" && !Element.prototype.scrollIntoView) {
+   Element.prototype.scrollIntoView = () => {};
+}
+
+// jsdom has no canvas: the completion confetti is a no-op spy in unit tests.
+vi.mock("canvas-confetti", () => ({ default: vi.fn(async () => undefined) }));

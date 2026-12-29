@@ -12,7 +12,10 @@ const FREE_STATUS: BillingStatus = {
    active_until: null,
    grace_until: null,
    renews: false,
+   dispute: null,
+   cancellation_pending: false,
    purchase_enabled: true,
+      lifetime_purchase_enabled: false,
 };
 
 const PREMIUM_ANNUAL: BillingStatus = {
@@ -23,7 +26,10 @@ const PREMIUM_ANNUAL: BillingStatus = {
    active_until: "2027-11-10T00:00:00Z",
    grace_until: null,
    renews: true,
+   dispute: null,
+   cancellation_pending: false,
    purchase_enabled: true,
+      lifetime_purchase_enabled: false,
 };
 
 function mockClient(statusReply: BillingResult<BillingStatus>) {
@@ -66,7 +72,11 @@ describe("PremiumConceptsShowcase", () => {
       fireEvent.click(screen.getByRole("button", { name: /Multi-year progression/ }));
       expect(document.querySelector('[data-recommended-plan="three_year"]')).not.toBeNull();
       fireEvent.click(screen.getByRole("button", { name: /Long-term Engineering Reference/ }));
-      expect(document.querySelector('[data-recommended-plan="lifetime"]')).not.toBeNull();
+      // The Lifetime purchase path is closed in this build, so a career-long fit recommends the
+      // longest available duration — 3-year — never Lifetime (owner decision 2026-12-26; the
+      // open-gate wording is pinned in lib/billing/presentation.test.ts).
+      expect(document.querySelector('[data-recommended-plan="three_year"]')).not.toBeNull();
+      expect(document.querySelector('[data-recommended-plan="lifetime"]')).toBeNull();
 
       // Click -> Concept 4: Technical & Behavioral prep + contextual prompt preview
       fireEvent.click(screen.getByRole("tab", { name: "4. Technical & Behavioral prep" }));

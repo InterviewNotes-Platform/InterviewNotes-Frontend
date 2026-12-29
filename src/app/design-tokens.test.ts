@@ -146,10 +146,8 @@ describe("focus and reduced-motion foundation", () => {
       expect(css).toMatch(/:focus-visible\s*{\s*outline:\s*2px solid var\(--ring\);/);
    });
 
-   it("smooth-scrolls only when motion is not reduced", () => {
-      const smooth = [...css.matchAll(/scroll-behavior:\s*smooth/g)];
-      expect(smooth).toHaveLength(1);
-      expect(css.slice(0, smooth[0].index)).toMatch(/@media \(prefers-reduced-motion: no-preference\)\s*{\s*html\s*{\s*$/);
+   it("never opts the page into smooth scrolling", () => {
+      expect(css).not.toMatch(/scroll-behavior:\s*smooth/);
    });
 
    it("keeps the browser's own fragment scroll instant on a page with reveals, which scrolls to its fragment itself", () => {
@@ -157,17 +155,55 @@ describe("focus and reduced-motion foundation", () => {
    });
 
    it("collapses animation and transition time under reduced motion", () => {
-      const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+      // The universal rule is not the first reduce block in the file — the flow diagram's small pulse
+      // rule precedes it — so locate the reduce block that actually carries the universal selector.
+      const reduced = css.slice(css.lastIndexOf("@media (prefers-reduced-motion: reduce)", css.indexOf("*:not([data-diagram-scratch]")));
       expect(reduced).toMatch(/animation-duration:\s*0\.01ms !important/);
       expect(reduced).toMatch(/transition-duration:\s*0\.01ms !important/);
       expect(reduced).toMatch(/scroll-behavior:\s*auto !important/);
    });
 
    it("leaves Mermaid's scratch box out of that rule, because a transition makes it measure labels wrongly", () => {
-      const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+      // Same extraction as above: the general block is the one carrying the universal selector.
+      const reduced = css.slice(css.lastIndexOf("@media (prefers-reduced-motion: reduce)", css.indexOf("*:not([data-diagram-scratch]")));
       const selector = reduced.slice(0, reduced.indexOf("{", reduced.indexOf("{") + 1));
       for (const pseudo of ["", "::before", "::after"]) {
          expect(selector).toContain(`*:not([data-diagram-scratch], [data-diagram-scratch] *)${pseudo}`);
+      }
+   });
+});
+
+describe("Track colour families (FE-3R §6.1)", () => {
+   const families = ["violet", "teal", "coral", "green", "blue", "olive", "rose"];
+
+   it.each(families)("%s: ink is AA on its tint and on the page, and the page colour is AA on ink, in both themes", (family) => {
+      for (const [theme, page] of [["", light.background], [".dark ", dark.background]] as const) {
+         const t = declarations(block(`${theme}[data-track="${family}"]`));
+         expect(Object.keys(t).sort()).toEqual(["track-ink", "track-mark", "track-on", "track-tint"]);
+         expect(contrast(t["track-ink"], t["track-tint"]), `${theme}ink on tint`).toBeGreaterThanOrEqual(4.5);
+         expect(contrast(t["track-on"], t["track-mark"]), `${theme}on-colour on active mark`).toBeGreaterThanOrEqual(4.5);
+         expect(contrast(t["track-ink"], page), `${theme}ink on page, and page on ink`).toBeGreaterThanOrEqual(4.5);
+      }
+   });
+
+   it("gives an unmapped Track the theme's own text and surface colours", () => {
+      expect(declarations(block('[data-track="neutral"]'))).toEqual({
+         "track-ink": "var(--foreground)",
+         "track-mark": "var(--muted-foreground)",
+         "track-tint": "var(--surface)",
+         "track-on": "#ffffff",
+      });
+      expect(declarations(block('.dark [data-track="neutral"]'))).toEqual({ "track-on": "#12100d" });
+      expect(contrast("#ffffff", light["muted-foreground"])).toBeGreaterThanOrEqual(4.5);
+      expect(contrast("#12100d", dark["muted-foreground"])).toBeGreaterThanOrEqual(4.5);
+   });
+
+   it("never uses the Premium gold", () => {
+      const golds = [light.gold, light.premium, dark.gold, dark.premium];
+      for (const family of families) {
+         for (const theme of ["", ".dark "]) {
+            expect(Object.values(declarations(block(`${theme}[data-track="${family}"]`))).filter((v) => golds.includes(v))).toEqual([]);
+         }
       }
    });
 });

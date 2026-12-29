@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { BrandMark } from "@/components/layout/BrandMark";
-import { PRIMARY_NAV } from "@/lib/primary-navigation";
+import { FOOTER_ONLY_NAV, PRIMARY_NAV } from "@/lib/primary-navigation";
 import { PRIVACY_HREF } from "@/lib/privacy";
 
 export function Footer() {
@@ -26,7 +26,14 @@ export function Footer() {
                         <ul className="space-y-2.5 text-sm text-muted-foreground">
                             {PRIMARY_NAV.map(({ label, href }) => (
                                 <li key={href}>
-                                    <Link href={href} prefetch={false} className="-my-1 inline-flex min-h-6 items-center py-1 hover:text-[var(--gold)] transition-colors">
+                                    <Link href={href} prefetch={false} className="-my-1 inline-flex min-h-11 items-center py-1 hover:text-[var(--gold)] transition-colors">
+                                        {label}
+                                    </Link>
+                                </li>
+                            ))}
+                            {FOOTER_ONLY_NAV.map(({ label, href }) => (
+                                <li key={href}>
+                                    <Link href={href} prefetch={false} className="-my-1 inline-flex min-h-11 items-center py-1 hover:text-[var(--gold)] transition-colors">
                                         {label}
                                     </Link>
                                 </li>
@@ -39,7 +46,16 @@ export function Footer() {
                     <p className="text-sm text-muted-foreground">
                         © {new Date().getFullYear()} InterviewNotes. All rights reserved.
                     </p>
-                    <Link href={PRIVACY_HREF} prefetch={false} className="inline-flex min-h-6 items-center text-sm text-muted-foreground hover:text-[var(--gold)] transition-colors md:ml-auto">
+                    <Link href="/help" prefetch={false} className="inline-flex min-h-11 items-center text-sm text-muted-foreground hover:text-[var(--gold)] transition-colors md:ml-auto">
+                        Help
+                    </Link>
+                    <Link href="/about" prefetch={false} className="inline-flex min-h-11 items-center text-sm text-muted-foreground hover:text-[var(--gold)] transition-colors">
+                        About
+                    </Link>
+                    <Link href="/how-ai-works" prefetch={false} className="inline-flex min-h-11 items-center text-sm text-muted-foreground hover:text-[var(--gold)] transition-colors">
+                        How AI works
+                    </Link>
+                    <Link href={PRIVACY_HREF} prefetch={false} className="inline-flex min-h-11 items-center text-sm text-muted-foreground hover:text-[var(--gold)] transition-colors">
                         Privacy &amp; AI Use
                     </Link>
                 </div>

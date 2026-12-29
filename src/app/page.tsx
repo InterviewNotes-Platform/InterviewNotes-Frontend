@@ -13,7 +13,11 @@ import {
 } from "@/lib/catalog/home";
 import { homeRoles, ROLE_LIST_LIMIT } from "@/lib/catalog/roles";
 import { reportHomeLate, reportRender } from "@/lib/perf/hotpath";
-import { PreviewMarker, withPreviewRobots } from "./_catalog/PreviewMarker";
+import { prepApiUrl, prepEnabled } from "@/lib/prep-flag";
+import { publicPageMetadata } from "@/lib/seo";
+import { siteSchema } from "@/lib/structured-data";
+import { ContinueCard } from "@/components/home/ContinueCard";
+import { JsonLd, PreviewMarker, withPreviewRobots } from "./_catalog/PreviewMarker";
 import { HomeContent } from "./HomeContent";
 import { HOME_METADATA } from "./home-copy";
 
@@ -21,7 +25,8 @@ import { HOME_METADATA } from "./home-copy";
 export const dynamic = "force-dynamic";
 
 export function generateMetadata(): Metadata {
-   return withPreviewRobots(HOME_METADATA);
+   const { title, description } = HOME_METADATA;
+   return withPreviewRobots(publicPageMetadata({ title: title as string, description: description!, path: "/" }));
 }
 
 /**
@@ -40,6 +45,7 @@ export function generateMetadata(): Metadata {
  * Tracks are required content without script. With script off, a pending page says so and links on.
  */
 export default async function HomePage() {
+   const prepUrl = prepEnabled() ? prepApiUrl() : null;
    const requestHeaders = await headers();
    const agent = userAgent({ headers: requestHeaders });
    const wholePage = wantsWholePage(requestHeaders.get("user-agent"), agent.isBot, requestHeaders.get("sec-fetch-mode"));
@@ -66,8 +72,10 @@ export default async function HomePage() {
    return (
       <>
          <PreviewMarker />
+         <JsonLd data={siteSchema()} />
          <HomeContent
             tracks={tracks}
+            continueCard={prepUrl ? <ContinueCard apiUrl={prepUrl} /> : null}
             freeChapterHref={freeAnswer.settled ? freeChapterHref(freeAnswer.value) : null}
             freeChapterPending={!freeAnswer.settled}
             roles={rolesAnswer.settled ? homeRoles(rolesAnswer.value) : []}

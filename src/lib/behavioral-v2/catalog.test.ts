@@ -36,4 +36,25 @@ describe("behavioralCatalog", () => {
       expect(catalog.questions).toEqual([]);
       expect(catalog.competencies.length).toBeGreaterThan(20);
    });
+   it("starts company collection reads together and applies results in registry order", async () => {
+      type LoaderResult = Awaited<ReturnType<NonNullable<Parameters<typeof behavioralCatalog>[0]>>>;
+      const started: string[] = [];
+      const resolvers = new Map<string, (result: LoaderResult) => void>();
+      const load = vi.fn((collection: Collection) => {
+         started.push(collection.id);
+         return new Promise<LoaderResult>((resolve) => resolvers.set(collection.id, resolve));
+      });
+      const pendingCatalog = behavioralCatalog(load);
+      expect(started).toEqual(["amazon", "google"]);
+
+      resolvers.get("google")!({ status: "ok", data: [question("lesson.googleyness-and-leadership", "googleyness-ambiguity-clarification-01", "Tell me about a time you asked questions in ambiguity.")] });
+      resolvers.get("amazon")!({ status: "ok", data: [question("lesson.amazon-leadership-principles", "alp-ownership-01", "Tell me about a time you took ownership.")] });
+      const catalog = await pendingCatalog;
+
+      expect(catalog.questionsReadable).toBe(true);
+      expect(catalog.questions.map(({ framework, question_id }) => `${framework}:${question_id}`)).toEqual([
+         "amazon_lp:alp-ownership-01",
+         "google:googleyness-ambiguity-clarification-01",
+      ]);
+   });
 });

@@ -2,6 +2,7 @@ import { mkdir, rm, stat } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { STAGE } from "../../src/app/home-copy";
+import { trackIdentity } from "../../src/lib/catalog/trackFamily";
 import fixture from "./catalog/fixture.json";
 import { COLD_API_ORIGIN, COLD_ORIGIN, EMPTY_ORIGIN, expect, ISOLATED_API_ORIGIN, ISOLATED_ORIGIN, PREVIEW_ORIGIN, REJECTED_ORIGIN, test } from "./catalog/harness";
 
@@ -15,7 +16,8 @@ const READ_FREE_CHAPTER = "Read a free chapter";
 /** The role strip's single public item page (`ROLE_LIST_LIMIT`). */
 const ROLE_ITEMS_READ = "/catalog/items?limit=100";
 
-const KNOWLEDGE_HREFS = ["/knowledge?group=core-concepts", "/knowledge?group=technologies-research", "/knowledge?group=patterns", "/knowledge?group=quick-references", "/knowledge"];
+// Technologies & Research stays unlinked while the group has no published entries (SEO audit 2026-12-25); restore it here when it does.
+const KNOWLEDGE_HREFS = ["/knowledge?group=core-concepts", "/knowledge?group=patterns", "/knowledge?group=quick-references", "/knowledge"];
 
 const hero = (page: Page) => page.getByRole("region", { name: /Crack Your Next/ });
 const tracks = (page: Page) => page.getByRole("region", { name: "Choose Your Track" });
@@ -127,18 +129,22 @@ test("offers one h1, a card for every published Track in the API's order, and Kn
       await expect(card).toContainText("Explore");
    }
    const knowledgeLinks = page.locator("#knowledge").getByRole("link");
-   await expect(knowledgeLinks).toHaveCount(5);
+   await expect(knowledgeLinks).toHaveCount(4);
    expect(await knowledgeLinks.evaluateAll((links) => links.map((l) => l.getAttribute("href")))).toEqual(KNOWLEDGE_HREFS);
-   const hrefs = await page.locator("a").evaluateAll((links) => links.map((l) => l.getAttribute("href")));
+   // Scoped to main: the navigation chrome carries Practice on every page since spec §5.4 restored it
+   // (owner direction 2026-12-25); the pin's meaning is that the homepage's own sections still present no
+   // practice product, unchanged from §5.3.
+   const hrefs = await page.getByRole("main").locator("a").evaluateAll((links) => links.map((l) => l.getAttribute("href")));
    expect(hrefs.filter((href) => href?.startsWith("/practice") || href?.startsWith("/problems"))).toEqual([]);
 });
 
 test("shows no count, duration or badge on a Track card, and no card the catalog did not list", async ({ page }) => {
    await page.goto("/");
    await expect(tracks(page).getByText(/\b\d+\s*(chapters?|lessons?|modules?|problems?|hours?|h)\b/i)).toHaveCount(0);
-   // A card holds its Track's title, its summary and the Explore cue, and nothing else: no badge, count or access claim.
+   // A card holds its family's short label if it has one, its title, its summary and the Explore cue: no badge, count or access claim.
    for (const [index, catalogTrack] of CATALOG_TRACKS.entries()) {
-      await expect(trackCards(page).nth(index)).toHaveText(`${catalogTrack.title}${catalogTrack.summary}Explore`);
+      const label = trackIdentity(catalogTrack.slug).shortLabel ?? "";
+      await expect(trackCards(page).nth(index)).toHaveText(`${label}${catalogTrack.title}${catalogTrack.summary}Explore`);
    }
    await expect(tracks(page).getByText("Gen AI Native Design")).toHaveCount(0); // a retired static card
    await expect(tracks(page).getByRole("link", { name: /explore tracks/i })).toHaveCount(0);
@@ -182,10 +188,13 @@ test.describe("Browse Tracks", () => {
       await expect(page).toHaveURL(/\/tracks$/);
    });
 
-   test("the header's Tracks link opens the /tracks page from another page", async ({ page }) => {
+   test("the header's Learn link opens the /tracks page, and the switch carries Knowledge one step away", async ({ page }) => {
       await page.goto("/knowledge");
-      await page.getByRole("banner").getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Tracks" }).click();
+      await page.getByRole("banner").getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Learn" }).click();
       await expect(page).toHaveURL(/\/tracks$/);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await page.getByRole("main").getByRole("navigation", { name: "Learn" }).getByRole("link", { name: "Knowledge" }).click();
+      await expect(page).toHaveURL(/\/knowledge$/);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
    });
 
@@ -288,7 +297,8 @@ test.describe("FAQ without JavaScript", () => {
       await expect(answer).toBeHidden();
       await faq.locator("summary").first().click();
       await expect(answer).toBeVisible();
-      await expect(answer).toContainText("Two Tracks are published today");
+      // The answer is built from the catalog, so it names every Track the page lists.
+      for (const catalogTrack of CATALOG_TRACKS) await expect(answer).toContainText(catalogTrack.title);
    });
 });
 
@@ -332,15 +342,30 @@ test("the hero's headline loops through every phrase, in order, for more than tw
    const errors: string[] = [];
    page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
    page.on("pageerror", (error) => errors.push(error.message));
+   const clockStart = Date.UTC(2024, 0, 1);
+   await page.clock.install({ time: clockStart });
+   await page.clock.pauseAt(clockStart + 1);
    await page.goto("/");
    const h1 = hero(page).getByRole("heading", { level: 1 });
    await expect(h1).toHaveAccessibleName("Crack Your Next ML and AI engineering Interview");
    const visibleTopic = () => h1.locator("[aria-hidden='true'] > span").evaluateAll((spans) => spans.filter((s) => getComputedStyle(s).opacity === "1").map((s) => s.textContent));
    await expect.poll(visibleTopic).toEqual([TOPICS[0]]);
+   // Hydration normally finishes well inside one topic step. Fake time is paused, so these small pumps can run React's
+   // timer/rAF work without letting the headline rotate before the measured sequence begins. The pointer parallax custom
+   // property is a harmless hydration signal: HeroMotion's passive effects are registered once it appears.
+   const motion = page.locator("[data-hero-grid]").locator("xpath=..");
+   for (let pump = 0; pump < 40; pump++) {
+      await page.mouse.move(100 + pump, 120);
+      await page.clock.runFor(25);
+      await page.waitForTimeout(10);
+      if (await motion.evaluate((el) => el.style.getPropertyValue("--mx") !== "")) break;
+   }
+   expect(await motion.evaluate((el) => el.style.getPropertyValue("--mx") !== ""), "hero hydration installs its pointer effects").toBe(true);
    const seen: string[] = [];
    for (let step = 1; step <= TOPICS.length * 2 + 1; step++) {
       const next = TOPICS[step % TOPICS.length];
-      await expect.poll(visibleTopic, { timeout: topicStep * 2 }).toEqual([next]);
+      await page.clock.runFor(topicStep + 1);
+      await expect.poll(visibleTopic, { timeout: 1000 }).toEqual([next]);
       seen.push(next);
    }
    expect(seen.slice(TOPICS.length - 1, TOPICS.length + 1), "wraps from the last phrase back to the first").toEqual([TOPICS[0], TOPICS[1]]);
@@ -491,6 +516,7 @@ test.describe("when the catalog has no Track", () => {
 
 const html = (page: Page) => page.locator("html");
 const header = (page: Page) => page.getByRole("banner");
+const footer = (page: Page) => page.getByRole("contentinfo");
 /** Distance from the viewport top to the section, less its scroll margin: 0 when the section sits exactly where an anchor should leave it. */
 const offBy = (page: Page, selector: string) =>
    page.locator(selector).evaluate((el) => Math.round(el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).scrollMarginTop)));
@@ -511,66 +537,56 @@ test("the homepage self-hosts Inter only, sets its headings in the reader's syst
    expect(requests.filter((url) => /\.woff2/.test(url))).toEqual([]);
 });
 
-test.describe("smooth scrolling (Lenis, homepage only; it animates in-page anchors)", () => {
-   test("is the homepage's alone: a client navigation away removes it, and coming back restores one instance", async ({ page }) => {
+test.describe("native scrolling", () => {
+   test("the homepage and client navigation away and back use no custom scroll instance", async ({ page }) => {
       const errors: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));
       page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
+      const instances = () => page.evaluate(() => document.querySelectorAll("html.lenis").length);
       await page.goto("/");
-      await expect(html(page)).toHaveClass(/\blenis\b/);
-      await header(page).getByRole("link", { name: "Knowledge", exact: true }).first().click();
-      await expect(page).toHaveURL(/\/knowledge$/);
+      await expect(html(page)).not.toHaveClass(/lenis/);
+      await expect(html(page)).toHaveCSS("scroll-behavior", "auto");
+      expect(await instances()).toBe(0);
+      await header(page).getByRole("link", { name: "Learn", exact: true }).first().click();
+      await expect(page).toHaveURL(/\/tracks$/);
       await expect(html(page)).not.toHaveClass(/lenis/);
       await page.goBack();
-      await expect(html(page)).toHaveClass(/\blenis\b/);
-      expect(await page.evaluate(() => document.querySelectorAll("html.lenis").length)).toBe(1);
+      await expect(page).toHaveURL(/\/$/);
+      await expect(html(page)).not.toHaveClass(/lenis/);
+      expect(await instances()).toBe(0);
       expect(errors).toEqual([]);
    });
 
-   for (const [name, selector] of [["FAQ", "#faq"]] as const) {
-      test(`the header's ${name} link scrolls with easing, lands the section at its scroll margin, and keeps #${selector.slice(1)} in the URL`, async ({ page }) => {
-         await page.goto("/");
-         await expect(html(page)).toHaveClass(/\blenis\b/);
-         await header(page).getByRole("link", { name, exact: true }).first().click();
-         const seen = await page.evaluate(
-            () =>
-               new Promise<number[]>((resolve) => {
-                  const values: number[] = [];
-                  const end = performance.now() + 1200;
-                  const tick = () => (values.push(Math.round(scrollY)), performance.now() < end ? requestAnimationFrame(tick) : resolve(values));
-                  tick();
-               }),
-         );
-         const final = seen.at(-1)!;
-         expect(final).toBeGreaterThan(900);
-         expect(seen.some((y) => y > 0 && y < final - 50), "an intermediate position was drawn").toBe(true);
-         await expect.poll(() => offBy(page, selector)).toBeLessThanOrEqual(2);
-         expect(Math.abs(await offBy(page, selector))).toBeLessThanOrEqual(2);
-         await expect(page).toHaveURL(new RegExp(`${selector}$`));
-      });
-   }
+   test("the header's FAQ link lands the section at its scroll margin and keeps #faq in the URL", async ({ page }) => {
+      await page.goto("/");
+      await expect(html(page)).toHaveCSS("scroll-behavior", "auto");
+      await footer(page).getByRole("link", { name: "FAQ", exact: true }).first().click();
+      await expect(page).toHaveURL(/#faq$/);
+      await expect.poll(async () => Math.abs(await offBy(page, "#faq"))).toBeLessThanOrEqual(2);
+   });
 
    test("a direct load with a fragment lands on the section", async ({ page }) => {
       await page.goto("/#pricing");
-      await expect(html(page)).toHaveClass(/\blenis\b/);
-      await expect.poll(() => offBy(page, "#pricing")).toBeLessThanOrEqual(2);
+      await expect(html(page)).not.toHaveClass(/lenis/);
+      await expect.poll(async () => Math.abs(await offBy(page, "#pricing"))).toBeLessThanOrEqual(2);
    });
 
    test("a link from another route lands on the fragment, and back and forward move through the history", async ({ page }) => {
-      await page.goto("/knowledge");
-      await header(page).getByRole("link", { name: "FAQ", exact: true }).first().click();
+      // /tracks carries the shared footer; /knowledge renders no footer at all (pre-existing structure).
+      await page.goto("/tracks");
+      await footer(page).getByRole("link", { name: "FAQ", exact: true }).first().click();
       await expect(page).toHaveURL(/\/#faq$/);
       await expect(page.locator("#faq")).toBeInViewport();
       await page.goBack();
-      await expect(page).toHaveURL(/\/knowledge$/);
+      await expect(page).toHaveURL(/\/tracks$/);
       await page.goForward();
       await expect(page).toHaveURL(/\/#faq$/);
-      await expect(html(page)).toHaveClass(/\blenis\b/);
+      await expect(html(page)).not.toHaveClass(/lenis/);
    });
 
    test("keyboard scrolling and focus are native: Tab reaches the skip link first, and End and Home move the page", async ({ page }) => {
       await page.goto("/");
-      await expect(html(page)).toHaveClass(/\blenis\b/);
+      await expect(html(page)).not.toHaveClass(/lenis/);
       await page.keyboard.press("Tab");
       await expect(page.getByRole("link", { name: /skip to/i })).toBeFocused();
       await page.locator("body").click({ position: { x: 5, y: 300 } });
@@ -590,16 +606,6 @@ test.describe("smooth scrolling (Lenis, homepage only; it animates in-page ancho
          .toBe(true);
       await page.keyboard.press("Home");
       await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
-   });
-
-   test("a keyboard scroll interrupts a running wheel glide", async ({ page }) => {
-      await page.goto("/");
-      await expect(html(page)).toHaveClass(/\blenis\b/);
-      await page.mouse.move(100, 100);
-      await page.mouse.wheel(0, 2400);
-      await expect.poll(() => page.evaluate(() => scrollY), { timeout: 2000 }).toBeGreaterThan(20);
-      await page.keyboard.press("Home");
-      await expect.poll(() => page.evaluate(() => scrollY), { timeout: 1500 }).toBe(0);
    });
 });
 
@@ -643,10 +649,10 @@ test.describe("reduced motion", () => {
       await expect(row.getByRole("figure")).toHaveCount(4);
    });
 
-   test("creates no Lenis instance, so anchors, keyboard and touch scroll natively and the statistics show their final values at once", async ({ page }) => {
+   test("uses native scrolling, so anchors, keyboard and touch scroll natively and the statistics show their final values at once", async ({ page }) => {
       await page.goto("/");
       await expect(html(page)).not.toHaveClass(/lenis/);
-      await header(page).getByRole("link", { name: "FAQ", exact: true }).first().click();
+      await footer(page).getByRole("link", { name: "FAQ", exact: true }).first().click();
       await expect(page).toHaveURL(/#faq$/);
       await expect.poll(() => offBy(page, "#faq")).toBeLessThanOrEqual(2);
       const shown = await page.locator(".home-count").evaluateAll((els) => els.map((el) => getComputedStyle(el).getPropertyValue("--n")));

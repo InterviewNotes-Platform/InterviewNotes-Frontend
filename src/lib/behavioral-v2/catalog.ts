@@ -15,13 +15,14 @@ export type BehavioralCatalog = {
 
 /**
  * Competencies from the P7 registry (a group's stable ID is its question-ID stem, spec §3, OB-11; its label the group
- * title) and their questions from the catalog: one read per company Lesson, as the P7 picker does. The stored snapshot
- * is the exact question text shown (P7 `CatalogQuestion.text`).
+ * title) and their questions from the catalog: company collection reads start together, while their results are applied in
+ * registry order. The stored snapshot is the exact question text shown (P7 `CatalogQuestion.text`).
  */
 export async function behavioralCatalog(load = loadCollectionQuestions): Promise<BehavioralCatalog> {
    const competencies: Competency[] = [...GENERAL_COMPETENCIES];
    const questions: QuestionOption[] = [];
    let questionsReadable = true;
+   const pending = [];
    for (const collection of COLLECTIONS) {
       const framework = FRAMEWORK_OF[collection.id];
       if (!framework) continue;
@@ -34,7 +35,11 @@ export async function behavioralCatalog(load = loadCollectionQuestions): Promise
             for (const question_id of group.questions) competencyOf.set(`${lesson.content_id}#${question_id}`, id);
          }
       }
-      const read = await load(collection);
+      pending.push({ framework, competencyOf, read: load(collection) });
+   }
+   const reads = await Promise.all(pending.map(({ read }) => read));
+   for (const [index, { framework, competencyOf }] of pending.entries()) {
+      const read = reads[index];
       if (read.status !== "ok") {
          questionsReadable = false;
          continue;

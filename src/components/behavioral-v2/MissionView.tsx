@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -17,7 +17,7 @@ import {
    type MissionDetail,
    type MissionStatus,
 } from "@/lib/behavioral-v2/types";
-import { failureText, PANEL, SELECT, dateLabel } from "./ui";
+import { failureText, PANEL, SELECT, dateLabel, focusSoon } from "./ui";
 import type { GraphActions } from "./useBehavioralGraph";
 
 type Props = {
@@ -35,6 +35,7 @@ const ACTION_LABEL = { capture_story: "Capture a story", strengthen: "Strengthen
 /** Company plans: a small list of targets, each with deterministic coverage, next steps and a printable prep sheet. */
 export function MissionView({ graph, client, actions, competencies, onOpenStory, onOpenStories }: Props) {
    const [selectedId, setSelectedId] = useState<string | null>(null);
+   const addMissionButton = useRef<HTMLButtonElement>(null);
    const selected = graph.missions.find((mission) => mission.id === selectedId) ?? null;
    const ordered = useMemo(
       () =>
@@ -55,12 +56,13 @@ export function MissionView({ graph, client, actions, competencies, onOpenStory,
                actions={actions}
                competencies={competencies}
                onBack={() => setSelectedId(null)}
+               deleteFocus={addMissionButton}
                onOpenStory={onOpenStory}
                onOpenStories={onOpenStories}
             />
          ) : (
             <>
-               <MissionForm client={client} actions={actions} competencies={competencies} onCreated={setSelectedId} />
+               <MissionForm client={client} actions={actions} competencies={competencies} launcherRef={addMissionButton} onCreated={setSelectedId} />
                {ordered.length === 0 ? (
                   <div className={`${PANEL} space-y-2`}>
                      <h3 className="text-h4 font-semibold">No company plans yet</h3>
@@ -94,7 +96,7 @@ function MissionRow({ mission, competencies, onOpen }: { mission: Mission; compe
          <button
             type="button"
             onClick={onOpen}
-            className="hover:bg-accent/60 focus-visible:border-ring focus-visible:ring-ring/50 w-full rounded-xl border border-border bg-card p-4 text-left transition-colors focus-visible:ring-[3px] focus-visible:outline-none md:p-5"
+            className="hover:bg-muted/60 focus-visible:border-ring focus-visible:ring-ring/50 w-full rounded-xl border border-border bg-card p-4 text-left transition-colors focus-visible:ring-[3px] focus-visible:outline-none md:p-5"
          >
             <span className="flex flex-wrap items-start justify-between gap-3">
                <span className="min-w-0 space-y-1">
@@ -131,6 +133,7 @@ function MissionForm({
    actions,
    competencies,
    existing,
+   launcherRef,
    onCreated,
    onDone,
 }: {
@@ -138,10 +141,14 @@ function MissionForm({
    actions: GraphActions;
    competencies: readonly Competency[];
    existing?: Mission;
+   launcherRef?: { current: HTMLButtonElement | null };
    onCreated?: (id: string) => void;
    onDone?: () => void;
 }) {
    const [open, setOpen] = useState(Boolean(existing));
+   const ownLauncher = useRef<HTMLButtonElement>(null);
+   const launcher = launcherRef ?? ownLauncher;
+   const companyInput = useRef<HTMLInputElement>(null);
    const [company, setCompany] = useState(existing?.company ?? "");
    const [role, setRole] = useState(existing?.role ?? "");
    const [interviewOn, setInterviewOn] = useState(existing?.interview_on ?? "");
@@ -159,9 +166,13 @@ function MissionForm({
       competencies: selectedValid.length ? undefined : "Choose at least one competency.",
    };
 
+   useEffect(() => {
+      if (open) focusSoon(() => companyInput.current);
+   }, [open]);
+
    if (!open) {
       return (
-         <Button variant="outline" onClick={() => setOpen(true)}>
+         <Button ref={launcher} variant="outline" onClick={() => setOpen(true)}>
             Add a company plan
          </Button>
       );
@@ -256,7 +267,7 @@ function MissionForm({
          ) : null}
          <div className="grid gap-4 md:grid-cols-2">
             <Field label="Company" required error={tried ? problems.company : undefined}>
-               <Input value={company} maxLength={200} onChange={(e) => setCompany(e.target.value)} placeholder="e.g. Acme" />
+               <Input ref={companyInput} value={company} maxLength={200} onChange={(e) => setCompany(e.target.value)} placeholder="e.g. Acme" />
             </Field>
             <Field label="Role" required error={tried ? problems.role : undefined}>
                <Input value={role} maxLength={200} onChange={(e) => setRole(e.target.value)} placeholder="e.g. Senior backend engineer" />
@@ -295,7 +306,7 @@ function MissionForm({
             <p className="text-muted-foreground text-sm">Choose the competencies this loop is likely to test. Readiness counts grounded, current stories only.</p>
             <div className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-2">
                {frameworkCompetencies.map((competency) => (
-                  <label key={competency.id} className="flex min-h-9 items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-accent/60">
+                  <label key={competency.id} className="flex min-h-9 items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted/60">
                      <input
                         type="checkbox"
                         className="size-4 accent-current"
@@ -321,6 +332,7 @@ function MissionForm({
                variant="ghost"
                onClick={() => {
                   setOpen(false);
+                  if (!existing) focusSoon(() => launcher.current);
                   onDone?.();
                }}
             >
@@ -338,13 +350,17 @@ function MissionDetailPanel({
    actions,
    competencies,
    onBack,
+   deleteFocus,
    onOpenStory,
    onOpenStories,
-}: Props & { mission: Mission; onBack: () => void }) {
+}: Props & { mission: Mission; onBack: () => void; deleteFocus: { current: HTMLElement | null } }) {
    const [includeConfidential, setIncludeConfidential] = useState(false);
    const [read, setRead] = useState<{ key: string; detail?: MissionDetail; error?: string } | null>(null);
    const [editing, setEditing] = useState(false);
    const [confirmDelete, setConfirmDelete] = useState(false);
+   const editButton = useRef<HTMLButtonElement>(null);
+   const deleteButton = useRef<HTMLButtonElement>(null);
+   const keepButton = useRef<HTMLButtonElement>(null);
 
    const graphKey = useMemo(
       () => JSON.stringify([graph.claims, graph.stories, graph.story_claims, graph.mappings, graph.missions]),
@@ -372,7 +388,10 @@ function MissionDetailPanel({
 
    const remove = async () => {
       const result = await actions.run(() => client.deleteMission(mission.id), "Company plan deleted. Stories and facts stay in your workspace.");
-      if (result.status === "ok") onBack();
+      if (result.status === "ok") {
+         onBack();
+         focusSoon(() => deleteFocus.current);
+      }
    };
 
    return (
@@ -382,7 +401,7 @@ function MissionDetailPanel({
                ← All company plans
             </Button>
             <div className="ml-auto flex flex-wrap gap-2">
-               <Button type="button" variant="outline" size="sm" onClick={() => setEditing((v) => !v)}>
+               <Button ref={editButton} type="button" variant="outline" size="sm" onClick={() => setEditing((v) => !v)}>
                   {editing ? "Close editor" : "Edit"}
                </Button>
                {confirmDelete ? (
@@ -391,12 +410,30 @@ function MissionDetailPanel({
                      <Button type="button" variant="destructive" size="sm" disabled={actions.busy} onClick={() => void remove()}>
                         Confirm delete
                      </Button>
-                     <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>
+                     <Button
+                        ref={keepButton}
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                           setConfirmDelete(false);
+                           focusSoon(() => deleteButton.current);
+                        }}
+                     >
                         Keep plan
                      </Button>
                   </>
                ) : (
-                  <Button type="button" variant="outline" size="sm" onClick={() => setConfirmDelete(true)}>
+                  <Button
+                     ref={deleteButton}
+                     type="button"
+                     variant="outline"
+                     size="sm"
+                     onClick={() => {
+                        setConfirmDelete(true);
+                        focusSoon(() => keepButton.current);
+                     }}
+                  >
                      Delete
                   </Button>
                )}
@@ -425,7 +462,16 @@ function MissionDetailPanel({
          </header>
          {editing ? (
             <div className={PANEL}>
-               <MissionForm client={client} actions={actions} competencies={competencies} existing={mission} onDone={() => setEditing(false)} />
+               <MissionForm
+                  client={client}
+                  actions={actions}
+                  competencies={competencies}
+                  existing={mission}
+                  onDone={() => {
+                     setEditing(false);
+                     focusSoon(() => editButton.current);
+                  }}
+               />
             </div>
          ) : null}
          {loading ? <p className={PANEL}>Loading the readiness plan…</p> : null}

@@ -89,6 +89,13 @@
 
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --duration-fast: 120ms;
+
+  /* The motion scale (site-wide motion, owner-approved): fast feedback, base opens, slow arrivals. */
+  --ease-arrive: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-leave: cubic-bezier(0.4, 0, 1, 1);
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
 }
 
 /* The one micro-interaction: a quick colour change on interactive text and boundaries. */
@@ -96,6 +103,11 @@
   transition-property: color, background-color, border-color, text-decoration-color;
   transition-duration: var(--duration-fast);
   transition-timing-function: var(--ease-standard);
+}
+
+@keyframes flashcard-choice-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 /* One warm-paper palette for every route (the reader values, P8-D-072 widened site-wide); slate blue is the interactive
@@ -111,6 +123,8 @@
   --home-sky: #9fb3c8;
   --home-sky-2: #b9ccdd;
   --font-geist-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+  /* The reader serif is one stack for the whole document — the flashcard review is not inside the reader scope. */
+  --font-reader-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
   --font-geist-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 
   --background: #fbf8f1;
@@ -243,6 +257,104 @@
   --sidebar-accent-foreground: #a9bccf;
   --sidebar-border: #342c24;
   --sidebar-ring: #a9bccf;
+}
+
+/*
+ * Track colour families (FE-3 §3): put `data-track` on the nearest wrapper and read only the generic names.
+ * Ink is for text and icons, mark for bars and dots that also have text, tint for surfaces and on for text on a mark. Gold is never a family.
+ */
+[data-track="neutral"] {
+  --track-ink: var(--foreground);
+  --track-mark: var(--muted-foreground);
+  --track-tint: var(--surface);
+  --track-on: #ffffff;
+}
+[data-track="violet"] {
+  --track-ink: #5b45a8;
+  --track-mark: #8a74d6;
+  --track-tint: #eeeaf8;
+  --track-on: #1c1915;
+}
+[data-track="teal"] {
+  --track-ink: #0b6b63;
+  --track-mark: #2aa198;
+  --track-tint: #e1f2ef;
+  --track-on: #1c1915;
+}
+[data-track="coral"] {
+  --track-ink: #a5432a;
+  --track-mark: #e0754f;
+  --track-tint: #fbe8e1;
+  --track-on: #1c1915;
+}
+[data-track="green"] {
+  --track-ink: #256a3c;
+  --track-mark: #3fae68;
+  --track-tint: #e2f3e8;
+  --track-on: #1c1915;
+}
+[data-track="blue"] {
+  --track-ink: #2c5aa8;
+  --track-mark: #5b8ae0;
+  --track-tint: #e4ecfa;
+  --track-on: #1c1915;
+}
+[data-track="olive"] {
+  --track-ink: #5f6716;
+  --track-mark: #9aa33a;
+  --track-tint: #eef0d9;
+  --track-on: #1c1915;
+}
+[data-track="rose"] {
+  --track-ink: #a03564;
+  --track-mark: #d9679a;
+  --track-tint: #f8e4ee;
+  --track-on: #1c1915;
+}
+.dark [data-track="violet"] {
+  --track-ink: #b8a8ef;
+  --track-mark: #8f7ad9;
+  --track-tint: #2a2238;
+  --track-on: #12100d;
+}
+.dark [data-track="teal"] {
+  --track-ink: #7fd3c8;
+  --track-mark: #2aa198;
+  --track-tint: #15302c;
+  --track-on: #12100d;
+}
+.dark [data-track="coral"] {
+  --track-ink: #f2a58a;
+  --track-mark: #e0754f;
+  --track-tint: #3a211a;
+  --track-on: #12100d;
+}
+.dark [data-track="green"] {
+  --track-ink: #93dcab;
+  --track-mark: #3fae68;
+  --track-tint: #16301f;
+  --track-on: #12100d;
+}
+.dark [data-track="blue"] {
+  --track-ink: #9cbcf5;
+  --track-mark: #5b8ae0;
+  --track-tint: #1b2638;
+  --track-on: #12100d;
+}
+.dark [data-track="olive"] {
+  --track-ink: #cdd27a;
+  --track-mark: #9aa33a;
+  --track-tint: #2a2c15;
+  --track-on: #12100d;
+}
+.dark [data-track="rose"] {
+  --track-ink: #f0a3c6;
+  --track-mark: #d9679a;
+  --track-tint: #35192a;
+  --track-on: #12100d;
+}
+.dark [data-track="neutral"] {
+  --track-on: #12100d;
 }
 
 /*
@@ -462,15 +574,153 @@
 [data-reader][data-reader-surface="desk"] .reader-rail { background: var(--reader-desk); }
 [data-reader] .reader-rail a[aria-current="page"] { background: var(--reader-brand-soft); border-color: var(--primary-text); color: var(--foreground); }
 
-/* Rail 76 px, sidebar 272 px: open on a click, or by default on the Lesson from 1440 px ("auto"). */
+/* Rail 76 px, sidebar 272 px: open on a click, or by default from 1280 px ("auto") — one responsive default
+   for every reader page, never by page type (N2). */
+/* The Track panel carries its family: the current entry takes the family tint (FE-3 §7.2). */
+[data-reader] .reader-rail [data-track] a[aria-current="page"] { background: var(--track-tint); border-color: var(--track-mark); }
+@media (min-width: 768px) {
+  html[data-reader-focus] [data-track-tabs] { display: none; }
+}
+/* On this page replaces the Lesson's opening contents and docked bar from 1280 px (FE-3 §7.4). */
+@media (min-width: 1280px) {
+  [data-reader][data-reader-toc] [data-lesson-reader] :is(.lesson-contents, .lesson-dock) { display: none; }
+}
+/* The phone reader: the chapter bar and the bottom step bar stand in for the docked section bar (FE-3 §7.6). */
+/* The phone tab bar's composition (owner decision 2026-12-27): scroll-into-view — including the browser's own
+   scroll to a focused field — never lands content beneath the bar, and every bottom-fixed surface sits above the
+   bar while it is present, returning to the edge when a registered exception (Read mode, a full-screen diagram,
+   the practice workspace during an attempt) suppresses it. 4rem + the safe area is the bar's height. */
+html { scroll-padding-bottom: calc(4rem + env(safe-area-inset-bottom)); }
+@media (min-width: 768px) {
+  html { scroll-padding-bottom: 0; }
+}
+@media (max-width: 767px) {
+  html:not([data-tab-bar-suppressed]) [data-step-bar],
+  html:not([data-tab-bar-suppressed]) [data-prepare-dock] { bottom: calc(4rem + env(safe-area-inset-bottom)); }
+  html:not([data-tab-bar-suppressed]) [data-diagram-dock] { bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+
+  /* No double safe area on the stacked bottom bars (design review, item 3): while the tab bar is present it
+     already carries the safe area, so the surfaces above it drop their own. Suppressed, they keep it. */
+  html:not([data-tab-bar-suppressed]) [data-step-bar] { height: 72px; padding-bottom: 0; }
+  html:not([data-tab-bar-suppressed]) [data-reader][data-reader-layout="columns"]:has([data-step-bar]) { padding-bottom: 72px; }
+  html:not([data-tab-bar-suppressed]) [data-prepare-dock] { padding-bottom: 0.75rem; }
+
+  /* No stripe under the footer (design review, item 4): the spacer keeps the bar's bottom space, so the
+     footer ends above the bar, and takes the footer's own closing ground in both themes — the footer's
+     gradient ends at primary over 3%, which the spacer continues flatly. */
+  html:not([data-tab-bar-suppressed]) body:has(footer) [data-bottom-tabs-spacer] { background-color: color-mix(in oklab, var(--primary) 3%, var(--background)); }
+
+  [data-reader][data-reader-layout="columns"] [data-lesson-reader] .lesson-dock { display: none; }
+  [data-reader][data-reader-layout="columns"]:has([data-step-bar]) { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+  [data-reader][data-reader-layout="columns"] [data-lesson-reader] [data-catalog-body] :is(h2, h3)[id] { scroll-margin-top: 128px; }
+}
+[data-step-bar] { height: calc(72px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); }
+/* A Lesson's title page reads from the left edge of its column (FE-3 §7.3). */
+[data-reader][data-reader-layout="columns"] [data-lesson-reader] :is(.lesson-opening, .lesson-orientation, .lesson-kicker) { text-align: left; justify-content: flex-start; }
+[data-reader][data-reader-layout="columns"] [data-lesson-reader] .lesson-standfirst { margin-inline: 0; }
+[data-reader][data-reader-layout="columns"] [data-lesson-reader] .lesson-meta { justify-content: flex-start; }
+[data-reader][data-reader-layout="columns"] [data-lesson-reader] .lesson-orientation [aria-label="Breadcrumb"] ol { justify-content: flex-start; }
+[data-reader][data-reader-layout="columns"] [data-lesson-reader] .lesson-kicker::before { display: none; }
 [data-reader] .reader-sidebar { display: none; }
 [data-reader][data-reader-sidebar-state="open"] { --reader-rail-width: var(--reader-sidebar-width); }
 [data-reader][data-reader-sidebar-state="open"] .reader-sidebar { display: block; }
 [data-reader][data-reader-sidebar-state="open"] [data-reader-rail-icon] { display: none; }
-@media (min-width: 1440px) {
+@media (min-width: 1280px) {
   [data-reader][data-reader-sidebar-state="auto"] { --reader-rail-width: var(--reader-sidebar-width); }
   [data-reader][data-reader-sidebar-state="auto"] .reader-sidebar { display: block; }
   [data-reader][data-reader-sidebar-state="auto"] [data-reader-rail-icon] { display: none; }
+}
+
+/* The stored fold on statically rendered reader pages (N2): the root layout's inline script records it on <html> before
+   the first paint, and these rules mirror exactly what the open and collapsed states do, outranking the responsive
+   default above. Once hydrated, the shell adopts the value and the state attribute takes over. */
+html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] { --reader-rail-width: var(--reader-sidebar-width); }
+html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] .reader-sidebar { display: block; }
+html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] [data-reader-rail-icon] { display: none; }
+html[data-reader-sidebar-override="closed"] [data-reader][data-reader-sidebar-state="auto"] { --reader-rail-width: 76px; }
+html[data-reader-sidebar-override="closed"] [data-reader][data-reader-sidebar-state="auto"] .reader-sidebar { display: none; }
+
+/* Flow diagram ink (RD-1 §6b items 2-3, owner amendment 2026-12-26): boxes and lines darken in light mode
+   only. Every value is a mix of the foreground, the mechanism the reader already uses — no new colours.
+   Lit parts keep the track mark/tint in both themes. */
+:root {
+  --flow-box-outline: color-mix(in srgb, var(--foreground) 46%, transparent);
+  --flow-box-outline-off: color-mix(in srgb, var(--foreground) 30%, transparent);
+  --flow-box-text-off: color-mix(in srgb, var(--foreground) 70%, transparent);
+  --flow-line: color-mix(in srgb, var(--foreground) 58%, transparent);
+  --flow-line-inactive: color-mix(in srgb, var(--foreground) 30%, transparent);
+  /* Drill state tags (RD-1 §6c item 2): down rides --destructive; these two are the spec's ambers and emeralds. */
+  --flow-tag-overloaded: #d97706;
+  --flow-tag-recovering: #059669;
+}
+.dark {
+  --flow-box-outline: color-mix(in srgb, var(--foreground) 30%, transparent);
+  --flow-box-outline-off: var(--border);
+  --flow-box-text-off: var(--muted-foreground);
+  --flow-line: color-mix(in srgb, var(--foreground) 42%, transparent);
+  --flow-line-inactive: color-mix(in srgb, var(--foreground) 16%, transparent);
+  --flow-tag-overloaded: #fbbf24;
+  --flow-tag-recovering: #34d399;
+}
+
+/* The flow diagram (RD-1 §6b): below 640 px of frame width the SVG is hidden and the ordered lit-parts
+   list shows instead; the pulse overlay is a slow dotted drift, off under reduced motion. Both are pure
+   CSS so they hold identically before and after hydration. */
+[data-flow-narrow] { display: none; }
+@container (max-width: 639.98px) {
+  [data-flow-wide] { display: none; }
+  [data-flow-narrow] { display: block; }
+}
+@keyframes flow-pulse-drift {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -23; }
+}
+[data-flow-pulse] { animation: flow-pulse-drift 1.6s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  [data-flow-pulse] { display: none; }
+}
+[data-flow-box]:focus-visible > path {
+  outline: none;
+  stroke-width: 3;
+  --flow-focus-stroke: var(--ring);
+}
+
+/* While the Track sidebar is open from 1024 to 1279 px the reading column is too narrow for the practice
+   card rail beside it (design review, #243): the card then sits under the title exactly as it does below
+   1024 px — the grid collapses to one flow and the rail loses its sticky scroll shell. Both the adopted
+   state and the pre-paint mirror of a stored explicit fold select the same layout. */
+@media (min-width: 1024px) and (max-width: 1279.98px) {
+  [data-reader][data-reader-sidebar-state="open"] [data-practice-grid],
+  html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] [data-practice-grid] {
+    display: block;
+  }
+  [data-reader][data-reader-sidebar-state="open"] [data-practice-grid] > [data-practice-rail],
+  html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] [data-practice-grid] > [data-practice-rail] {
+    margin-top: 2rem;
+    max-width: var(--container-reading);
+    margin-left: auto;
+    margin-right: auto;
+  }
+  [data-reader][data-reader-sidebar-state="open"] [data-practice-grid] > [data-practice-rail] > div,
+  html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] [data-practice-grid] > [data-practice-rail] > div {
+    position: static;
+  }
+  [data-reader][data-reader-sidebar-state="open"] [data-practice-grid] > [data-practice-rail] > div > div,
+  html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] [data-practice-grid] > [data-practice-rail] > div > div {
+    max-height: none;
+    overflow-y: visible;
+  }
+}
+
+/* The rail under the title — below 1024 px always, in the collapse band by the rule above — aligns to the
+   reading column rather than spanning the wider container (design lane nit): at phone widths the column is
+   the container anyway, so the rule only narrows the in-between widths. */
+@media (max-width: 1023.98px) {
+  [data-practice-rail] {
+    max-width: var(--container-reading);
+    margin-left: auto;
+    margin-right: auto;
+  }
 }
 
 /* Faces inside <main data-home> only (P8-D-073): Inter for text, the reader's system serif (P8-D-071) for h1-h3, and the
@@ -633,6 +883,9 @@ main[data-home] a.home-btn.bg-foreground,
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* The Progress interview line's arrival: opacity only, 200 ms, never with reduced motion. */
+  @keyframes progress-profile-in { from { opacity: 0; } to { opacity: 1; } }
+
   @keyframes home-fade-up { from { opacity: 0; translate: 0 var(--fy, 14px); } }
   @keyframes home-fade { from { opacity: 0; } }
   /* The hero's readable text never fades or blurs in: it is uncovered top-down while it moves, so it keeps its colour (WCAG 1.4.3). The text block uses a mask, which leaves hit-testing alone; the pointer-less stage and cards use a clip. */
@@ -837,11 +1090,12 @@ main[data-home] a.home-btn.bg-foreground,
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  html {
-    scroll-behavior: smooth;
+  /* Inside the diagram views scroller the outward ring clips against the scrollport — the container
+     hides overflow in both directions, so the 2 px offset loses the ring's outer half at 1440 and 390
+     alike. The inset ring draws inside the button's own box, which always lies inside the scroller
+     (design re-check of a7514bb). */
+  [data-flow-extras] [role="group"] button:focus-visible {
+    outline-offset: -2px;
   }
 }
 
@@ -870,6 +1124,9 @@ html:has([data-reveal]) {
       transition-delay: 0s !important;
       scroll-behavior: auto !important;
     }
+    /* The flow walkthrough's pulse is motion by definition (RD-1 §6b item 4): under reduced motion it is
+       removed, not slowed, so the active line reads as an ordinary solid line. */
+    [data-flow-pulse] { display: none !important; }
   }
 }
 
@@ -923,4 +1180,414 @@ html:has([data-reveal]) {
 .scrollbar-thin::-webkit-scrollbar {
   width: 8px;
   height: 8px;
+}
+/* The Track pages' phone section bar (FE-3 §8.4) never covers the end of the page. */
+/* The bottom reserve lives in the tab bar's own spacer (or inside the footer where the page has one):
+   the older body padding duplicated it. */
+
+/* Reading diagrams are numbered in page order (FE-3 §8.2): the header reads "Figure 1 · caption", or "Figure 1" alone. */
+main {
+  counter-reset: diagram;
+}
+
+[data-figure-title]::before {
+  counter-increment: diagram;
+  content: "Figure " counter(diagram);
+}
+
+[data-figure-title]:not(:empty)::before {
+  content: "Figure " counter(diagram) "\00a0\00b7\00a0";
+}
+
+/* The figure header's Expand mark: four corners, drawn in the button's text colour. */
+.expand-icon {
+  width: 1rem;
+  height: 1rem;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+@media (forced-colors: active) {
+  .expand-icon {
+    background: ButtonText;
+    forced-color-adjust: none;
+  }
+}
+
+/* The flow diagram's frame area (RD-1 §6b, design answer (a) of 8081359859): the reading cell is the
+   measuring container — 100cqi is exactly the area right of the Track sidebar — and the rail reserve
+   subtracts whatever sits beside the reading flow, so the frame never overlaps the practice card on a
+   Problem (20.5 rem from 1024 px) or the contents/tools column on a Lesson (21 rem from 1280 px, only
+   when that column exists and focus mode is off). The margin correction recentres the frame in the
+   remaining area. */
+[data-flow-root] {
+   --flow-reserve: 0px;
+   --flow-frame: min(1440px, calc(100cqi - 64px - var(--flow-reserve)));
+}
+@media (min-width: 1024px) {
+   [data-practice-grid] [data-flow-root] { --flow-reserve: 20.5rem; }
+}
+
+/* From 1024 to 1279 px with the sidebar open the practice card sits under the title (the rule below), so
+   nothing is beside the diagram and no reserve is owed — without this the frame shrinks to 360 px at 1024
+   while the space beside it lies empty. The conditions mirror the collapse rule exactly. */
+@media (min-width: 1024px) and (max-width: 1279.98px) {
+   [data-reader][data-reader-sidebar-state="open"] [data-practice-grid] [data-flow-root],
+   html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] [data-practice-grid] [data-flow-root] {
+      --flow-reserve: 0px;
+   }
+}
+/* No reserve for the contents column: the frame's measuring cell is the inner grid column, which already
+   excludes the contents column — subtracting 21 rem here counted the same space twice (Devin Review on
+   e7572ed). The arithmetic is decisive at 1440 with the sidebar open: the cell measures about 736 px, so
+   the double count pushed the frame to 336 px — below the narrow-list floor — on a desktop Lesson whose
+   drawing had 672 px of room. Problems are unaffected: the rail's 20.5 rem reserve above already covers
+   the only real overlap, on toc and tocless pages alike. */
+[data-flow-root] {
+   width: var(--flow-frame);
+   margin-left: 50%;
+   transform: translateX(-50%);
+}
+
+/* The practice card steps aside for a broad diagram (owner answer 8088605922, "Card steps aside"): while
+   the frame is on screen the card fades out over 150 ms and leaves the tree; it returns the moment the
+   frame leaves the viewport, while focus is inside it, or while full screen is open. The hidden state is
+   the default whenever a broad frame exists — a direct link that opens at the diagram never overlaps the
+   card before the observer runs — and JavaScript only ever reveals it. Where the card already sits under
+   the title (the collapse band) nothing hides. Without JavaScript the reserve is kept instead, so the
+   card and the diagram never overlap (integrator points 2 and 3 of 8088644959). */
+@media (min-width: 1024px) and (scripting: enabled) {
+   [data-practice-grid] > [data-practice-rail] {
+      transition: opacity 150ms ease;
+   }
+   /* Two hiding channels, one look. The first-paint channel is the per-diagram container query the server
+      writes with the drawing: broad is exactly 'the full width + 46 does not fit the space really beside the
+      card' — the same cell that measures 100cqi, the reserve counted (owner rule of 26 December, ruling on
+      frontend#253) — and it hides the card for the arrivals that can open at the diagram, correct before
+      hydration. After mount the observer effect drives data-flow-card-hidden on the grid directly, reading
+      the custom property the same query sets, so channel, frame width and centre correction never disagree.
+      Focus inside always wins. */
+   [data-practice-grid][data-flow-card-hidden] > [data-practice-rail]:not(:focus-within) {
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 150ms ease, visibility 0s linear 150ms;
+   }
+}
+@media (min-width: 1024px) and (scripting: enabled) and (prefers-reduced-motion: reduce) {
+   [data-practice-grid] > [data-practice-rail],
+   [data-practice-grid][data-flow-card-hidden] > [data-practice-rail]:not(:focus-within) {
+      transition: none;
+   }
+}
+/* The collapse band exception: from 1024 to 1279 px with the sidebar open the card already sits under the
+   title — nothing is beside the diagram, so nothing hides (case 3 of the design answer). The conditions
+   mirror the collapse rule exactly. */
+@media (min-width: 1024px) and (max-width: 1279.98px) and (scripting: enabled) {
+   [data-reader][data-reader-sidebar-state="open"] [data-practice-grid] > [data-practice-rail],
+   html[data-reader-sidebar-override="open"] [data-reader][data-reader-sidebar-state="auto"] [data-practice-grid] > [data-practice-rail] {
+      opacity: 1;
+      visibility: visible;
+   }
+}
+
+/* The build-up lane's one motion (RD-1 §4): the parts added in this step arrive over 160 ms — the only
+   motion the lane carries, and nothing at all with reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+   [data-flow-box][data-flow-step-new] {
+      animation: flow-step-new-arrive 160ms ease-out;
+   }
+   @keyframes flow-step-new-arrive {
+      from { opacity: 0; }
+      to { opacity: 1; }
+   }
+}
+
+/* Full screen on a touch phone whose rotation was refused (design text 8088591667): the dialog's content
+   box takes the window's height as its width and the width as its height, rotated a quarter turn clockwise
+   around the centre — the drawing reads sideways while the phone stays upright. The rotation drops out in
+   real landscape, where the box is already wide, and nothing animates: the layout is a static state, not
+   a motion. */
+/* The full-screen dialog measures itself for the header wrap: below 480 px of dialog width the toolbar
+   would push Close outside the window (integrator P3 — measured x 331–397 at 320), so it wraps under
+   the title instead. The dialog is a portal under <body>, so it carries its own container. */
+[data-flow-dialog] { container-type: inline-size; }
+@container (max-width: 479.98px) {
+   [data-flow-dialog] > div:first-child {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0;
+   }
+   [data-flow-dialog] > div:first-child > div {
+      justify-content: flex-end;
+   }
+}
+
+@media (orientation: portrait) {
+   [data-flow-sideways] {
+      top: 50%;
+      left: 50%;
+      right: auto;
+      bottom: auto;
+      width: 100dvh;
+      height: 100dvw;
+      transform: translate(-50%, -50%) rotate(90deg);
+   }
+}
+
+/* The same quarter turn for an enlarged Mermaid drawing on a phone whose rotation was refused (owner decision
+   2026-12-27): the drawings share the one sideways rule. */
+@media (orientation: portrait) {
+   [data-diagram-expand][data-sideways] {
+      top: 50%;
+      left: 50%;
+      right: auto;
+      bottom: auto;
+      width: 100dvh;
+      height: 100dvw;
+      transform: translate(-50%, -50%) rotate(90deg);
+   }
+}
+
+/* RD-1 design amendment (8117133369/3): the Practice-first line and the closed summary place are one unit —
+   14 px between them, not the 32 px that separates the box from anything else above it. */
+[data-practice-first-line] + [data-summary-place] {
+  margin-top: 14px;
+}
+
+/* The reading-depth control (RD-1 §1–3): the pre-paint script always sets data-depth on <html> — the stored
+   choice, Essentials when nothing valid is stored — and only then does anything hide; without JavaScript nothing
+   is set and every section renders, print and search engines included. Before the controller mounts the
+   stylesheet itself hides the deeper bands; once it is up (data-depth-js) hiding moves to hidden=until-found so
+   find-in-page still reaches the text. Chapters carry the same band as their parts, so a chapter whose sections
+   all hide collapses with them — heading included. */
+html[data-depth="essentials"]:not([data-depth-js]) [data-depth="depth"],
+html[data-depth="essentials"]:not([data-depth-js]) [data-depth="reference"],
+html[data-depth="depth"]:not([data-depth-js]) [data-depth="reference"] {
+   display: none;
+}
+/* The dashed rows are server-rendered in place and static: hiding never reorders, so the band rule alone decides
+   which rows a depth shows, the first paint already carries them and nothing ever moves at mount. Without the
+   script's record nothing shows a row — the page is whole. */
+[data-depth-row] {
+   display: none;
+}
+html[data-depth="essentials"] [data-depth-row],
+html[data-depth="depth"] [data-depth-row="reference"] {
+   display: block;
+}
+/* hidden=until-found keeps the element's own box — contents skipped but margins and borders still paint —
+   so on screen a hidden part's spacing and rules collapse with it; the run's row carries the separation instead. */
+@media screen {
+   html [data-depth][hidden] {
+      margin-top: 0 !important;
+      margin-bottom: 0 !important;
+      border-width: 0 !important;
+   }
+}
+
+/* Print shows every section and no row (RD-1 §3): the stylesheet's hiding, the attribute's content-visibility —
+   which display alone does not undo — and the rows all yield. */
+/* The steps-as-text disclosure (RD-1 §5): closed by default only where scripting runs — without JavaScript
+   the media query does not apply and the text simply renders; the print block below re-opens it on paper.
+   The client button never moves content before first paint because the closed state is the stylesheet's own. */
+@media (scripting:enabled) {
+  [data-buildup-text]:not([data-buildup-open]) [data-buildup-text-body] {
+    display: none;
+  }
+}
+
+@media print {
+   html[data-depth] [data-depth] {
+      display: block !important;
+   }
+   html [data-depth][hidden] {
+      display: block !important;
+      content-visibility: visible !important;
+   }
+   [data-depth-row] {
+      display: none !important;
+   }
+   [data-buildup-text] [data-buildup-text-body] {
+      display: block !important;
+   }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-progress-profile] { animation: progress-profile-in 200ms ease-out; }
+}
+
+/* The next-step card's Track colour (the launch-layout decision): the 4 px mark border on top, the family's
+   tint fading out over the top half — never on a Practice or Problem card, and the primary button untouched. */
+[data-track-card] {
+  border-top-width: 4px;
+  border-top-color: var(--track-mark);
+}
+[data-track-card]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 48% 0;
+  background: linear-gradient(180deg, var(--track-tint), transparent);
+  pointer-events: none;
+}
+[data-track-card] > * {
+  position: relative;
+}
+
+/* Practice's first visit (the launch-layout decision): the intro parts are always server-rendered; only the
+   practiced record hides them, before the first paint, so the page height never changes after load. */
+html[data-practiced] [data-practice-intro] {
+  display: none;
+}
+
+/* The page-change settle (MO-1 v1.1 §6, P8) and the pending line (L8): opacity and transform only, and only
+   where motion is allowed. The enter attribute can never appear in server HTML — only a client navigation
+   commit adds it — so nothing server-rendered ever starts hidden or off its place. Reduced motion reads the
+   line as a static 40 % segment and the page without the rise. */
+@keyframes main-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pending-line-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-main-enter] {
+    animation: main-enter 320ms var(--ease-standard) both;
+  }
+  [data-pending-line-segment] {
+    animation: pending-line-slide 1100ms linear infinite;
+  }
+}
+
+/* The interview line's slot (MO-1 v1.1 F4): reserved only where the device flag exists — one line from 640 px,
+   the flag's own count below. Without the attribute the slot takes no height at all, so a signed-out reader
+   never sees an empty band. */
+html[data-interview="1"] [data-progress-profile-slot] {
+  min-height: 1.75rem;
+}
+html[data-interview="2"] [data-progress-profile-slot] {
+  min-height: 3.5rem;
+}
+@media (min-width: 640px) {
+  html[data-interview] [data-progress-profile-slot] {
+    min-height: 1.75rem;
+  }
+}
+
+/*
+ * Site-wide motion (owner-approved, the launch set): press and hover feedback, open and close, progress fills
+ * and the loading sweep. Everything animates only opacity and transform, everything sits behind motion-safe;
+ * the states themselves still apply with reduced motion, just without the transition.
+ */
+
+/* Press and hover: buttons brighten, press down a touch, a trailing arrow nudges. */
+[data-slot="button"]:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+[data-slot="button"]:active:not(:disabled) {
+  transform: scale(0.97);
+}
+[data-slot="button"]:hover .lucide-arrow-right {
+  transform: translateX(3px);
+}
+
+/* Rows and row links: one quiet wash, deepened on press; the trailing chevron nudges. */
+a[class*="hover:bg-surface"]:hover,
+a[class*="hover:bg-muted"]:hover {
+  background-color: color-mix(in srgb, var(--foreground) 5%, transparent);
+}
+a[class*="hover:bg-surface"]:active,
+a[class*="hover:bg-muted"]:active {
+  background-color: color-mix(in srgb, var(--foreground) 9%, transparent);
+}
+a:hover .lucide-chevron-right,
+a:hover .lucide-arrow-right {
+  transform: translateX(3px);
+}
+
+@keyframes open-close-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes skeleton-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+
+@keyframes content-replaces-skeleton {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="button"] {
+    transition-duration: var(--dur-fast);
+    transition-timing-function: var(--ease-standard);
+  }
+  [data-slot="button"] .lucide-arrow-right,
+  a .lucide-chevron-right,
+  a .lucide-arrow-right {
+    transition: transform var(--dur-fast) var(--ease-standard);
+  }
+
+  /* Open: the panel's own content fades and rises while the height change is instant. A disclosure carries
+     data-toggled only after its state first changes, so a server-open panel never animates the first paint;
+     the details that opt in are the ones that start closed (summary box, hints, what moves, the questions). */
+  [data-slot="disclosure"][data-state="open"][data-toggled] [data-disclosure-body] {
+    animation: open-close-in var(--dur-base) var(--ease-standard);
+  }
+  details[data-rise-fade][open] > *:not(summary) {
+    animation: open-close-in var(--dur-base) var(--ease-standard);
+  }
+
+  /* The loading sweep over every skeleton block: light moving across, nothing else. */
+  [class*="animate-pulse"] {
+    position: relative;
+    overflow: hidden;
+  }
+  [class*="animate-pulse"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--foreground) 9%, transparent), transparent);
+    animation: skeleton-sweep 1.4s linear infinite;
+  }
+
+  /* Progress fills: the value glides when it changes on screen. First render draws at the value, since a
+     transition needs a change to run. */
+  [data-progress-fill] {
+    transition: transform 600ms var(--ease-arrive);
+  }
+
+  /* Content replacing a skeleton fades in in place; nothing moves, the box is the same. */
+  [data-replaced-skeleton] {
+    animation: content-replaces-skeleton var(--dur-base) var(--ease-standard);
+  }
+}
+
+/* The depth control's labels reserve their bold width, so checking one never shifts the others. */
+.depth-label {
+  display: inline-block;
+}
+.depth-label::before {
+  content: attr(data-depth-bold);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 700;
 }

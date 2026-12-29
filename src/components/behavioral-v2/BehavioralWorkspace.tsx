@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { createConsentClient } from "@/components/prepare/ai/consent/consentClient";
+import { Button } from "@/components/ui/button";
 import { createBehavioralClient, type BehavioralClient } from "@/lib/behavioral-v2/client";
-import { EMPTY_GRAPH, isGrounded, pendingClaims, readiness } from "@/lib/behavioral-v2/derive";
+import { EMPTY_GRAPH, isGrounded, isStale, pendingClaims } from "@/lib/behavioral-v2/derive";
 import { createFakeBehavioralApi, type ClaimRevision } from "@/lib/behavioral-v2/fake";
 import { sampleGraph } from "@/lib/behavioral-v2/fixture";
 import type { GraphSource } from "@/lib/behavioral-v2/flag";
@@ -27,7 +28,7 @@ import { useBehavioralGraph } from "./useBehavioralGraph";
 import { VIEWS, type View } from "./views";
 
 
-const PREMIUM_VIEWS: ReadonlySet<View> = new Set(["checkin", "recall", "promotion", "practice"]);
+const PREMIUM_VIEWS: ReadonlySet<View> = new Set(["checkin", "recall", "promotion"]);
 
 export const STORAGE_KEY = "interviewnotes.behavioral-v2.fake-graph.v1";
 
@@ -285,34 +286,47 @@ export function BehavioralWorkspace(props: Props) {
 function Workspace({ client, source, competencies, questions, questionsReadable = true, jdFitEnabled = false, importEnabled = false, recallEnabled = false, checkInEnabled = false, promotionEnabled = false, initialView = "timeline", initialPracticeSessionId = null, missionsEnabled = false, textMockEnabled = false, voiceEnabled = false, onReset }: Props & { client: BehavioralClient; onReset?: (sample: boolean) => void }) {
    const { graph, loadError, notice, busy, run, announce, revision } = useBehavioralGraph(client);
    const actions = useMemo(() => ({ run, busy, announce }), [run, busy, announce]);
-   const views = VIEWS.filter((v) => (missionsEnabled || v !== "missions") && (recallEnabled || v !== "recall") && (textMockEnabled || v !== "practice") && (checkInEnabled || v !== "checkin") && (promotionEnabled || v !== "promotion")) as View[];
-   const initialAllowed = (initialView !== "missions" || missionsEnabled) && (initialView !== "recall" || recallEnabled) && (initialView !== "practice" || textMockEnabled) && (initialView !== "checkin" || checkInEnabled) && (initialView !== "promotion" || promotionEnabled);
-   const [view, setView] = useState<View>(initialAllowed ? initialView : "timeline");
+   const views: View[] = VIEWS.filter((v) => (missionsEnabled || v !== "missions") && (recallEnabled || v !== "recall") && (checkInEnabled || v !== "checkin") && (promotionEnabled || v !== "promotion"));
+   const [view, setView] = useState<View>(views.includes(initialView) ? initialView : "timeline");
    const [storyId, setStoryId] = useState<string | null>(null);
    const [experienceId, setExperienceId] = useState<string | null>(null);
+   const [startExperience, setStartExperience] = useState(false);
    const [draftExperienceId, setDraftExperienceId] = useState<string | null>(null);
    const [filter, setFilter] = useState<Competency | null>(null);
    const [framework, setFramework] = useState<Framework>("general");
    const [checkInAnswer, setCheckInAnswer] = useState("");
    const [checkInTarget, setCheckInTarget] = useState("");
-   const tabs = useRef<Record<View, HTMLButtonElement | null>>({ timeline: null, checkin: null, stories: null, recall: null, readiness: null, promotion: null, missions: null, practice: null });
+   const [hasUnsavedSuggestions, setHasUnsavedSuggestions] = useState(false);
+   const tabs = useRef<Partial<Record<View, HTMLButtonElement | null>>>({});
 
-   const go = useCallback((next: View) => {
+   const confirmLeaveSession = () =>
+      !hasUnsavedSuggestions || window.confirm("Leave this session and discard the unsaved fact suggestions? Your saved feedback will still be available.");
+
+   const go = (next: View) => {
+      if (view === "room" && next !== "room" && !confirmLeaveSession()) return false;
       setView(next);
+      if (next !== "timeline") setStartExperience(false);
       const url = new URL(window.location.href);
       url.searchParams.set("view", next);
       window.history.replaceState(window.history.state, "", url);
-   }, []);
+      return true;
+   };
+
+   const openView = (next: View) => {
+      if (!go(next)) return false;
+      tabs.current[next]?.focus();
+      return true;
+   };
 
    const openStory = (id: string) => {
       setStoryId(id);
       setFilter(null);
       setDraftExperienceId(null);
-      go("stories");
+      openView("stories");
    };
    const openExperience = (id: string) => {
+      if (!go("timeline")) return;
       setExperienceId(id);
-      go("timeline");
       requestAnimationFrame(() => document.getElementById(`exp-${id}-card`)?.focus());
    };
 
@@ -320,21 +334,18 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
    if (!graph) return <p role="status">Loading your experience graph…</p>;
 
    const pending = pendingClaims(graph).length;
-   const grounded = graph.stories.filter((s) => isGrounded(graph, s.id)).length;
-   const ready = readiness(graph, competencies, framework);
-   const LABELS: Record<View, { label: string; hint: string; count: string }> = {
-      timeline: { label: "Timeline", hint: "Your experiences and facts", count: pending ? `${pending} to confirm` : `${graph.experiences.length}` },
-      stories: { label: "Story map", hint: "Stories, evidence, mappings", count: `${grounded}/${graph.stories.length} grounded` },
-      checkin: { label: "Check-in", hint: "Weekly reflection", count: "In-app only" },
-      recall: { label: "Recall", hint: "Flashcards and rehearsal", count: "Spaced practice" },
-      readiness: { label: "Readiness", hint: "Coverage and next steps", count: `${ready.gap} gaps` },
-      promotion: { label: "Promotion", hint: "Evidence and packet", count: "Inside lens" },
-      missions: {
-         label: "Company plans",
-         hint: "Targets, coverage, prep sheet",
-         count: graph.missions.length ? `${graph.missions.filter((m) => m.status === "active").length} active` : "None yet",
-      },
-      practice: { label: "Text mock", hint: "Answer, feedback, facts", count: "Transcript only" },
+   const staleStories = graph.stories.filter((s) => isStale(graph, s.id)).length;
+   const grounded = graph.stories.filter((s) => !isStale(graph, s.id) && isGrounded(graph, s.id)).length;
+   const labels: Record<View, string> = {
+      room: "Room",
+      timeline: "Timeline",
+      stories: "Story map",
+      checkin: "Check-in",
+      recall: "Recall",
+      readiness: "Evidence Grid",
+      promotion: "Promotion",
+      missions: "Company plans",
+      data: "Data",
    };
 
    const onTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {
@@ -343,15 +354,12 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
          event.key === "ArrowRight" ? views[(i + 1) % views.length] : event.key === "ArrowLeft" ? views[(i + views.length - 1) % views.length] : event.key === "Home" ? views[0] : event.key === "End" ? views[views.length - 1] : null;
       if (!next) return;
       event.preventDefault();
-      go(next);
-      tabs.current[next]?.focus();
+      openView(next);
    };
 
-   const tabColumns = views.length >= 8 ? "grid-cols-2 sm:grid-cols-4 xl:grid-cols-8" : views.length === 7 ? "grid-cols-2 sm:grid-cols-4 xl:grid-cols-7" : views.length === 6 ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6" : views.length === 5 ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5" : views.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3";
-
    return (
-      <div className="space-y-6">
-         <div role="tablist" aria-label="Behavioral preparation views" className={cn("grid gap-1 rounded-xl border border-border bg-muted/40 p-1", tabColumns)}>
+      <div className="min-w-0 space-y-5">
+         <div role="tablist" aria-label="Behavioral preparation views" className="flex max-w-full gap-x-1 overflow-x-auto border-y border-border">
             {views.map((v) => (
                <button
                   key={v}
@@ -362,26 +370,24 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
                   role="tab"
                   id={`bv2-tab-${v}`}
                   aria-selected={view === v}
-                  aria-controls={`bv2-panel-${v}`}
+                  aria-controls={view === v ? `bv2-panel-${v}` : undefined}
                   tabIndex={view === v ? 0 : -1}
-                  onClick={() => go(v)}
+                  onClick={() => {
+                     if (!go(v)) tabs.current[view]?.focus();
+                  }}
                   onKeyDown={onTabKey}
                   className={cn(
-                     "flex min-h-11 flex-col items-start rounded-lg px-2 py-2 text-left transition-micro focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none sm:px-3",
-                     view === v ? "bg-card shadow-xs" : "text-muted-foreground hover:text-foreground",
+                     "flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 px-3 text-sm font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                     view === v ? "border-primary bg-card text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
                   )}
                >
-                  <span className="flex w-full flex-wrap items-center justify-between gap-1">
-                     <span className="text-sm font-semibold whitespace-nowrap">{LABELS[v].label}</span>
-                     {PREMIUM_VIEWS.has(v) ? <PremiumBadge compact /> : null}
-                  </span>
-                  <span className="hidden text-xs sm:block">{LABELS[v].hint}</span>
-                  <span className="text-xs">{LABELS[v].count}</span>
+                  {labels[v]}
+                  {PREMIUM_VIEWS.has(v) ? <PremiumBadge compact /> : null}
                </button>
             ))}
          </div>
 
-         <div aria-live="polite" role="status" className={cn("min-h-6 text-sm", notice?.tone === "error" && "sr-only")}>
+         <div aria-live="polite" role="status" className={cn("text-sm", notice?.tone !== "status" && "sr-only")}>
             {notice?.tone === "status" ? notice.text : ""}
          </div>
          {notice?.tone === "error" ? (
@@ -403,21 +409,44 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
             </p>
          ) : null}
 
-         <section role="tabpanel" id={`bv2-panel-${view}`} aria-labelledby={`bv2-tab-${view}`} tabIndex={0} className="outline-none">
-            <h2 className="sr-only">{LABELS[view].label}</h2>
-            {view === "timeline" ? (
+         <section role="tabpanel" id={`bv2-panel-${view}`} aria-labelledby={`bv2-tab-${view}`} tabIndex={0} className="min-w-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
+            <h2 className="sr-only">{labels[view]}</h2>
+            {view === "room" ? (
+               <div className="space-y-5">
+                  <section aria-label="Manual preparation" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
+                     <div className="space-y-1">
+                        <h3 className="text-h4 font-semibold">{graph.experiences.length ? "Prepare with your own evidence" : "Start with one experience"}</h3>
+                        <p className="max-w-prose text-sm text-muted-foreground">
+                           {graph.experiences.length
+                              ? `Manual prep is available on Free. ${grounded} current, grounded ${grounded === 1 ? "story" : "stories"}${staleStories ? `; ${staleStories} ${staleStories === 1 ? "needs" : "need"} review` : ""}.`
+                              : "Free: capture a role, project, or incident, then build a story from confirmed facts."}
+                        </p>
+                        {importEnabled && !graph.experiences.length ? <p className="text-sm text-muted-foreground">You can paste résumé or profile text after adding an experience.</p> : null}
+                     </div>
+                     <div className="flex flex-wrap gap-2">
+                        {graph.experiences.length ? <Button onClick={() => openView("stories")}>Review stories</Button> : <Button onClick={() => {
+                           if (openView("timeline")) setStartExperience(true);
+                        }}>Add an experience</Button>}
+                        <Button variant="outline" onClick={() => openView("readiness")}>Open Evidence Grid</Button>
+                        {pending ? <Button variant="ghost" onClick={() => openView("timeline")}>Review {pending} {pending === 1 ? "fact" : "facts"}</Button> : null}
+                     </div>
+                  </section>
+                  {textMockEnabled ? <PracticeView graph={graph} client={client} actions={actions} questions={questions} voiceEnabled={voiceEnabled} initialSessionId={initialPracticeSessionId} onUnsavedSuggestionsChange={setHasUnsavedSuggestions} confirmLeaveSession={confirmLeaveSession} onReviewFacts={(id) => id ? openExperience(id) : openView("timeline")} onReviewEvidence={() => openView("readiness")} onRehearse={recallEnabled ? () => openView("recall") : undefined} /> : null}
+               </div>
+            ) : view === "timeline" ? (
                <TimelineView
                   graph={graph}
                   client={client}
                   actions={actions}
                   importEnabled={importEnabled}
+                  startExperience={startExperience}
                   focusExperienceId={experienceId}
                   onOpenStory={openStory}
                   onStartStory={(id) => {
                      setStoryId(null);
                      setFilter(null);
                      setDraftExperienceId(id);
-                     go("stories");
+                     openView("stories");
                   }}
                />
             ) : view === "stories" ? (
@@ -454,9 +483,9 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
                      setFilter(c);
                      setStoryId(null);
                      setDraftExperienceId(null);
-                     go("stories");
+                     openView("stories");
                   }}
-                  onReviewFacts={() => go("timeline")}
+                  onReviewFacts={() => openView("timeline")}
                   onOpenStory={openStory}
                />
             ) : view === "missions" ? (
@@ -466,14 +495,13 @@ function Workspace({ client, source, competencies, questions, questionsReadable 
                   actions={actions}
                   competencies={competencies}
                   onOpenStory={openStory}
-                  onOpenStories={() => go("stories")}
+                  onOpenStories={() => openView("stories")}
                />
             ) : (
-               <PracticeView graph={graph} client={client} actions={actions} questions={questions} voiceEnabled={voiceEnabled} initialSessionId={initialPracticeSessionId} />
+               <DataPanel client={client} actions={actions} source={source} importEnabled={importEnabled} refreshKey={graph} onReset={onReset} />
             )}
          </section>
 
-         <DataPanel client={client} actions={actions} source={source} importEnabled={importEnabled} refreshKey={graph} onReset={onReset} />
       </div>
    );
 }

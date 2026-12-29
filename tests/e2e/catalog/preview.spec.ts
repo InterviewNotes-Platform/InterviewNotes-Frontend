@@ -30,8 +30,7 @@ const HOME = track(PROBLEM.home);
 // One page of every catalog type, with its heading and a string that appears only in its authorized content.
 const PAGES = [
    { route: canonical(FREE_LESSON.id), heading: FREE_LESSON.title, content: "Free lesson body marker." },
-   // A Problem with no spine (P4 S-SPN-13) reads behind one closed reveal.
-   { route: canonical(PROBLEM.id), heading: PROBLEM.title, content: "Problem prompt marker.", reveal: "Show more material" },
+   { route: canonical(PROBLEM.id), heading: PROBLEM.title, content: "Problem prompt marker." },
    { route: canonical(SECTIONED.id), heading: SECTIONED.title, content: "Public section marker." },
    { route: canonical(HOME.id), heading: HOME.title, content: HOME.summary },
 ];
@@ -49,11 +48,10 @@ const hrefs = (page: Page, selector: string) =>
 test.describe("preview deployment", () => {
    test.use({ baseURL: PREVIEW_ORIGIN });
 
-   for (const { route, heading: title, content, reveal } of PAGES) {
+   for (const { route, heading: title, content } of PAGES) {
       test(`${route} renders authorized content with a Preview marker and noindex`, async ({ page }) => {
          expect((await page.goto(route))?.status()).toBe(200);
          await expect(heading(page)).toHaveText(title);
-         if (reveal) await page.getByRole("main").locator("summary", { hasText: reveal }).click();
          await expect(page.getByRole("main").getByText(content)).toBeVisible();
          await expect(marker(page)).toBeVisible();
          await expect(marker(page)).toHaveText(MARKER_TEXT);
@@ -117,9 +115,11 @@ test.describe("preview deployment", () => {
          // `/tracks` is the Track discovery page (a Lesson's first breadcrumb step, P8-T30); `/knowledge` and `/knowledge?group=<id>` are the
          // Knowledge index and a category group (a topic's breadcrumb); `/practice` is the Practice index (a Problem's breadcrumb);
          // `#id` is a heading anchor on this page; `/tracks/<slug>#<module-key>` is a Lesson's Module location (S-MOD-4).
+         // `/tracks/<slug>/modules/<module-key>` is a Module's own page (FE-3 §6.4).
+         // `/pricing` is the X-3 disclosure's one action (integrator 8088657852).
          for (const href of await hrefs(page, "main a[href]")) {
             expect(href, `${route}: ${href} is not a canonical catalog route`).toMatch(
-               /^(\/tracks|\/practice|\/knowledge(\?group=[a-z-]+)?|#[a-z0-9_-]+|\/(lessons|problems|knowledge|tracks)\/[a-z0-9-]+|\/tracks\/[a-z0-9-]+#[a-z0-9-]+|\/login\?redirect=%2F(lessons|problems|knowledge|tracks)%2F[a-z0-9-]+)$/
+               /^(\/pricing|\/tracks|\/practice|\/knowledge(\?group=[a-z-]+)?|#[a-z0-9_-]+|\/(lessons|problems|knowledge|tracks)\/[a-z0-9-]+|\/tracks\/[a-z0-9-]+#[a-z0-9-]+|\/tracks\/[a-z0-9-]+\/modules\/[a-z0-9-]+|\/login\?redirect=%2F(lessons|problems|knowledge|tracks)%2F[a-z0-9-]+)$/
             );
          }
       }
@@ -206,11 +206,10 @@ test.describe("preview deployment", () => {
 });
 
 test.describe("production deployment", () => {
-   for (const { route, heading: title, content, reveal } of PAGES) {
+   for (const { route, heading: title, content } of PAGES) {
       test(`${route} has no Preview marker and is not noindex`, async ({ page, request }) => {
          expect((await page.goto(route))?.status()).toBe(200);
          await expect(heading(page)).toHaveText(title);
-         if (reveal) await page.getByRole("main").locator("summary", { hasText: reveal }).click();
          await expect(page.getByRole("main").getByText(content)).toBeVisible();
          // The P8-T26 reader shell has its own landmarks (Track navigation, Study tools); only the Preview marker must be absent.
          await expect(page.getByRole("complementary", { name: "Preview" })).toHaveCount(0);

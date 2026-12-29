@@ -53,27 +53,32 @@ test.describe("on a desktop", () => {
       await hero(page).getByRole("link", { name: "Browse Tracks" }).click();
       await expect(page).toHaveURL("/tracks");
 
+      // Design A (owner decision 2026-12-27): /tracks is the Learn area page; the Track grid is one row away
+      // at /tracks/all.
+      await main(page).getByRole("link", { name: "See all" }).first().click();
+      await expect(page).toHaveURL("/tracks/all");
       await page.getByRole("link", { name: `Open ${SEQUENCE.title}` }).click();
       await expect(page).toHaveURL(canonical(SEQUENCE.id));
-      await main(page).getByRole("link", { name: `Start with ${FIRST.title}`, exact: true }).click();
+      await main(page).getByRole("link", { name: "Start the Track" }).click();
       await expect(page).toHaveURL(canonical(FIRST.id));
       await expect(h1(page)).toHaveText(FIRST.title);
 
       const sidebar = page.getByRole("navigation", { name: "Track contents" });
-      // P8-T26: at 1280 px the reader shell's Track sidebar starts as a collapsed rail; one click expands it.
-      await page.getByRole("button", { name: "Expand Track sidebar" }).click();
+      // FE-3 §7.1: at 1280 px the Lesson's Track sidebar is open.
       await expect(sidebar.locator('[aria-current="page"]')).toHaveAttribute("href", canonical(FIRST.id));
       await sidebar.getByRole("link", { name: SECOND.title }).click();
       await expect(page).toHaveURL(canonical(SECOND.id));
       await expect(h1(page)).toHaveText(SECOND.title);
-      // P8-T26: the next page's shell starts collapsed again at 1280 px.
-      await page.getByRole("button", { name: "Expand Track sidebar" }).click();
       await expect(sidebar.locator('[aria-current="page"]')).toHaveAttribute("href", canonical(SECOND.id));
    });
 
    test("UJ-7: Knowledge by group and topic, with no curriculum sidebar on the explorer or the entry", async ({ page }) => {
       await page.goto("/");
-      await banner(page).getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Knowledge" }).click();
+      // Since §5.6 the journey runs through Learn, which the design check of 2026-12-27 opens on /tracks
+      // directly: Knowledge keeps its page and URL, one step away through the switch.
+      await banner(page).getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Learn" }).click();
+      await expect(page).toHaveURL("/tracks");
+      await main(page).getByRole("navigation", { name: "Learn" }).getByRole("link", { name: "Knowledge" }).click();
       await expect(page).toHaveURL("/knowledge");
       await page.getByRole("navigation", { name: "Knowledge categories" }).getByRole("link", { name: /^Core Concepts/ }).click();
       await expect(page).toHaveURL("/knowledge?group=core-concepts");
@@ -188,9 +193,41 @@ test.describe("signing in with a stubbed provider", () => {
 test("UJ-5: an old /learn chapter link arrives at /tracks, one click from a Track", async ({ page }) => {
    await page.goto(`/learn/${legacyCourse.slug}/${legacyCourse.chapters[0].slug}`);
    await expect(page).toHaveURL("/tracks");
+   // The grid moved to /tracks/all with Design A; the area page carries the row to it.
+   await main(page).getByRole("link", { name: "See all" }).first().click();
+   await expect(page).toHaveURL("/tracks/all");
    await page.getByRole("link", { name: `Open ${SEQUENCE.title}` }).click();
    await expect(page).toHaveURL(canonical(SEQUENCE.id));
    await expect(h1(page)).toHaveText(SEQUENCE.title);
+});
+
+test.describe("practice discovery (spec §5.4)", () => {
+   test("UJ-9: a visitor reaches the Practice problem index from the primary navigation and opens a Problem", async ({ page }) => {
+      await page.goto("/");
+      await banner(page).getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Practice" }).click();
+      await expect(page).toHaveURL("/practice");
+      // The Practice area, not Tracks, reads as the current page.
+      await expect(banner(page).getByRole("navigation", { name: "Primary" }).locator('[aria-current="page"]')).toHaveText("Practice");
+
+      // The problem index lives at /problems (owner decision 2026-12-27): the area page's See all row leads there.
+      await main(page).getByRole("link", { name: "See all" }).first().click();
+      await expect(page).toHaveURL("/problems");
+      // Practice stays the current area on the index (owner rule: the menu marks Practice on /problems).
+      await expect(banner(page).getByRole("navigation", { name: "Primary" }).locator('[aria-current="page"]')).toHaveText("Practice");
+
+      // The first Problem card on the index, whatever the fixture ordering, opens its Problem page.
+      const card = main(page).locator("article").first();
+      const title = (await card.getByRole("heading", { level: 3 }).textContent())!.trim();
+      await card.getByRole("link", { name: title }).first().click();
+      await expect(page).toHaveURL(/\/problems\/[a-z0-9-]+$/);
+      await expect(h1(page)).toHaveText(title);
+   });
+
+   test("UJ-10: the footer carries the same Practice destination", async ({ page }) => {
+      await page.goto("/");
+      await page.getByRole("contentinfo").getByRole("link", { name: "Practice" }).click();
+      await expect(page).toHaveURL("/practice");
+   });
 });
 
 test.describe("on a phone", () => {

@@ -23,7 +23,7 @@ describe("Your practice data: the privacy-only access path (P9-T17)", () => {
       render(r.ui());
       await screen.findByRole("button", { name: PRACTICE_WITHDRAW_COPY.action });
       expect(r.api.requests.map((request) => request.route)).toEqual(["get_consent"]);
-      expect(screen.queryByRole("button", { name: /start|practise|submit|reveal|hint|AI/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /start|practice|submit|reveal|hint|AI/i })).not.toBeInTheDocument();
       expect(screen.getByText("Export or delete one attempt, or all of them, below.")).toBeInTheDocument();
       expect(screen.queryByRole("link")).not.toBeInTheDocument();
    });

@@ -17,7 +17,7 @@ A few habits make the practice worth the time:
 - Keep the structure simple: the situation and what was at stake, the decisions you personally made, what happened, and what you would do differently. If you want a refresher on that structure, the Behavioral Track's guidance on structuring answers applies to every question below.
 - Say what you did, and be precise about what others did. Teams ship most engineering work, and credit stated accurately makes your own part easier to believe.
 
-The Behavioral Track's Lessons are organised by seniority level and ask what scope of work a story should show. This Lesson is organised by principle instead, so it suits practising one experience from several angles. The two sets of questions are separate, and nothing here replaces the level-based Lessons.
+The Behavioral Track's Lessons are organised by seniority level and ask what scope of work a story should show. This Lesson is organised by principle instead, so it suits practicing one experience from several angles. The two sets of questions are separate, and nothing here replaces the level-based Lessons.
 
 ## Customer Obsession
 

@@ -5,7 +5,8 @@ import type { BillingClient } from "@/lib/billing/client";
 import { RETURN_COPY } from "@/lib/billing/copy";
 import type { BillingResult, BillingStatus } from "@/lib/billing/types";
 
-const base: BillingStatus = { premium: false, source: "none", plan: null, state: "none", active_until: null, grace_until: null, renews: false, purchase_enabled: true };
+const base: BillingStatus = { premium: false, source: "none", plan: null, state: "none", active_until: null, grace_until: null, renews: false, dispute: null, cancellation_pending: false, purchase_enabled: true,
+      lifetime_purchase_enabled: false };
 const status = (state: BillingStatus["state"], premium = false): BillingResult<BillingStatus> => ({ status: "ok", data: { ...base, state, premium, source: "stripe" } });
 const SESSION = "cs_test_a1B2c3";
 
@@ -70,6 +71,7 @@ describe("CheckoutReturn", () => {
       expect(getStatus).toHaveBeenCalled();
       expect(document.body.textContent).not.toMatch(/premium is active/i);
       expect(screen.getByRole("button", { name: "Check again" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Contact billing support" })).toHaveAttribute("href", "mailto:support@interviewnotes.io");
       expect(screen.getByRole("link", { name: "Back to Pricing" })).toHaveAttribute("href", "/pricing");
    });
 
@@ -130,7 +132,7 @@ describe("CheckoutReturn", () => {
    });
 
    it("stops polling when it unmounts", async () => {
-      const { getStatus, unmount } = setup(status("pending"));
+      const { getStatus, unmount } = setupWithWindow(5_000, status("pending"));
       await waitFor(() => expect(getStatus).toHaveBeenCalled());
       unmount();
       const calls = getStatus.mock.calls.length;
