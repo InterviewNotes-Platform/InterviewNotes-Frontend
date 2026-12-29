@@ -684,6 +684,26 @@ describe("the server read budget and the last good public copy (N8)", () => {
       expect(await getCatalogTrack("llm-platform")).toEqual({ status: "ok", data: fresher });
    });
 
+   it("a 403 purges the whole store, not one entry: a dead credential ends every copy at once", async () => {
+      // Two copies stand. The refusal answers for the deployment, so both must go — or the second would serve
+      // once more against the rotation that was meant to end them all.
+      fetchMock.mockResolvedValueOnce(reply(200, TRACK));
+      expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
+      fetchMock.mockResolvedValueOnce(reply(200, TRACK));
+      expect((await getCatalogTrack("ml-system-design")).status).toBe("ok");
+      await settle();
+      // The serve-first order is the point: the visitor still gets the standing copy once, and the refresh
+      // behind that serve is what meets the refusal — the purge lands behind the page, exactly as in production.
+      fetchMock.mockResolvedValueOnce(reply(403, {}));
+      expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
+      await settle();
+      // Neither copy stands now: a failure meets no fallback for either.
+      fetchMock.mockRejectedValueOnce(new Error("timeout"));
+      expect(await getCatalogTrack("llm-platform")).toEqual({ status: "unavailable", cause: "transport" });
+      fetchMock.mockRejectedValueOnce(new Error("timeout"));
+      expect(await getCatalogTrack("ml-system-design")).toEqual({ status: "unavailable", cause: "transport" });
+   });
+
    it("a purge while the read is in flight keeps the answer but drops the write: nothing resurrected", async () => {
       // The first read establishes nothing — the store starts empty here. A slow successful read begins, the
       // operator purge lands mid-flight, and the answer still reaches its reader; but the copy is never written,

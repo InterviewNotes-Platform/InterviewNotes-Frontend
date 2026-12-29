@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { timeRead } from "@/lib/perf/hotpath";
 import { createClient } from "@/lib/supabase/server";
 import { previewDelivery } from "./preview";
-import { SNAPSHOT_SERVE_ON_FAILURE_MS, passesItemSnapshotScan, passesSnapshotScan, snapshotKey, snapshotStore, snapshotPurgeGeneration } from "./snapshot";
+import { SNAPSHOT_SERVE_ON_FAILURE_MS, passesItemSnapshotScan, passesSnapshotScan, purgeSnapshotStore, snapshotKey, snapshotStore, snapshotPurgeGeneration } from "./snapshot";
 import type {
    CatalogLockedParts,
    CatalogBody,
@@ -432,10 +432,12 @@ async function request<T>(
          return { status: "retired" };
       }
       if (response.status === 403) {
-         // A refusal is authoritative in the same way: the API platform denies this server the catalog
-         // itself — on a preview the boundary answers exactly this when the credential is missing, wrong or
-         // no longer valid — so no stored copy may stand in for the denial, and the copy is retired with it.
-         await snapshotStore().delete(key);
+         // A refusal is authoritative in the same way — and it is deployment-wide, not this entry's: the API
+         // platform denies this server the catalog itself — on a preview the boundary answers exactly this when
+         // the credential is missing, wrong or no longer valid — so every stored copy stands on a credential
+         // that does not work, not only this one. The whole store is purged, or each entry would serve once
+         // against the rotation that was meant to end them all; a spurious refusal costs re-reads, never more.
+         await purgeSnapshotStore();
          console.error(`catalog: ${path} returned 403`);
          return unavailable("upstream");
       }
@@ -473,7 +475,9 @@ async function request<T>(
          // lost to a frozen instance is rewritten by the next successful read either way.
          // …but only when no purge landed while the read was in flight: a purge invalidates exactly what this
          // answer was written from, and a write that arrives after it would resurrect the invalidated copy.
-         if (snapshotPurgeGeneration() === writeGeneration) void snapshotStore().write(key, { body, storedAt: Date.now() });
+         if (snapshotPurgeGeneration() === writeGeneration) {
+            void snapshotStore().write(key, { body, storedAt: Date.now() });
+         }
       } else if (eligible) {
          // A scan rejection on a successful answer means the public shape changed — sections are withheld now
          // that were not before, or the answer is no longer verifiable as every visitor's. The copy written
