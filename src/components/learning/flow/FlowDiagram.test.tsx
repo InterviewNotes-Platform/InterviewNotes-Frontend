@@ -26,9 +26,9 @@ function makeModel(): FlowDiagramModel {
    nodeCount: 3,
       stepCount: 2,
       boxes: [
-         { nodeId: "a", label: "Client", labelLines: ["Client"], kind: "actor", x: 0, y: 60, width: 156, height: 70 },
-         { nodeId: "b", label: "Service", labelLines: ["Service"], kind: "component", x: 300, y: 60, width: 156, height: 70 },
-         { nodeId: "c", label: "Store", labelLines: ["Store"], kind: "data_store", x: 600, y: 60, width: 156, height: 70 },
+         { nodeId: "a", label: "Client", labelLines: ["Client"], labelLineCaps: [null], kind: "actor", x: 0, y: 60, width: 156, height: 70 },
+         { nodeId: "b", label: "Service", labelLines: ["Service"], labelLineCaps: [null], kind: "component", x: 300, y: 60, width: 156, height: 70 },
+         { nodeId: "c", label: "Store", labelLines: ["Store"], labelLineCaps: [null], kind: "data_store", x: 600, y: 60, width: 156, height: 70 },
       ],
       edges: [
          {

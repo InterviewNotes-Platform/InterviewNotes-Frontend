@@ -1,6 +1,7 @@
 import "server-only";
 import type { FlowDiagramModel } from "./model";
 import type { LayoutPoint } from "./layout";
+import { estimateLineWidth, horizontalInset, LINE_PITCH, TEXT_SIZE } from "./labels";
 
 /**
  * The acceptance measurement of §6b: no line may pass through a box. Every display path is sampled every
@@ -86,39 +87,10 @@ export function chipOverlaps(model: FlowDiagramModel): string[] {
  * end caps curve in. A cylinder's body has straight sides.
  */
 
-function charWidth(line: string): number {
-   let width = 0;
-   for (const char of line) {
-      if (char === " ") width += 3.7;
-      else if (char === "-" || char === "/") width += 4.5;
-      else if (char >= "A" && char <= "Z") width += 8.8;
-      else if (char >= "a" && char <= "z") width += 7.0;
-      else if (char >= "0" && char <= "9") width += 7.0;
-      else width += 4.0;
-   }
-   return width;
-}
-
-const LINE_PITCH = 17;
-const TEXT_SIZE = 13.5;
-
 export interface LabelOverflow {
    nodeId: string;
    label: string;
    reason: string;
-}
-
-/** The horizontal inset of the shape's outline at vertical distance `d` from the box centre. */
-function horizontalInset(kind: "component" | "data_store" | "actor" | "outside", boxHeight: number, d: number): number {
-   if (kind === "actor" || kind === "outside") {
-      // A stadium: semicircular ends of radius h/2. At the centre the inset is zero; it grows towards
-      // the top and bottom edges exactly as the circle curves in.
-      const r = boxHeight / 2;
-      const clamped = Math.min(Math.abs(d), r);
-      return r - Math.sqrt(r * r - clamped * clamped);
-   }
-   // Rounded boxes and cylinder bodies have straight sides for any practical corner radius.
-   return 0;
 }
 
 export function labelOverflows(model: FlowDiagramModel): LabelOverflow[] {
@@ -146,9 +118,9 @@ export function labelOverflows(model: FlowDiagramModel): LabelOverflow[] {
          const d = centreY - (box.y + box.height / 2);
          const inset = horizontalInset(box.kind, box.height, d);
          const halfRoom = box.width / 2 - inset - 4;
-         const halfText = charWidth(line) / 2;
+         const halfText = estimateLineWidth(line) / 2;
          if (halfText > halfRoom) {
-            problems.push({ nodeId: box.nodeId, label: box.label, reason: `line "${line}" (~${Math.round(charWidth(line))} px) line ${index + 1} crosses the outline (room ${Math.round(halfRoom * 2)} px)` });
+            problems.push({ nodeId: box.nodeId, label: box.label, reason: `line "${line}" (~${Math.round(estimateLineWidth(line))} px) line ${index + 1} crosses the outline (room ${Math.round(halfRoom * 2)} px)` });
             break;
          }
       }
