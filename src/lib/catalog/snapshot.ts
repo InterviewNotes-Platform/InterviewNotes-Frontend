@@ -141,16 +141,18 @@ let resolved: SnapshotStore | undefined;
 // the purge just invalidated, or the operator's withdrawal would stand defeated by whichever reads happened to be
 // in the air. What one instance cannot see is another's in-flight read; on the shared store that residue is one
 // serve wide at most, and the refresh behind it retires it again — bounded, never silent.
-let purgeGeneration = 0;
+// It lives on globalThis because the framework may load this module once per server bundle — a page render and a
+// route handler are not one module graph — and the guard is worth exactly the shared memory it is written in.
+const generationSlot = globalThis as { __catalogSnapshotPurgeGeneration?: number };
 
 /** The generation of the last purge on this instance; a read captures it at its start and writes only if it stands. */
 export function snapshotPurgeGeneration(): number {
-   return purgeGeneration;
+   return generationSlot.__catalogSnapshotPurgeGeneration ?? 0;
 }
 
 /** Empty the store and invalidate every in-flight read's write in one act: the bump lands before the emptying. */
 export async function purgeSnapshotStore(): Promise<void> {
-   purgeGeneration += 1;
+   generationSlot.__catalogSnapshotPurgeGeneration = snapshotPurgeGeneration() + 1;
    await snapshotStore().clear();
 }
 
