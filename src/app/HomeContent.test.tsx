@@ -581,6 +581,12 @@ describe("testimonials", () => {
         expect(testimonials().textContent).not.toMatch(/Priya S\.|Marcus T\.|Ananya R\.|Jake L\.|Sarah K\.|Ravi M\.|Emily C\.|David W\.|Google|Meta|Amazon|Netflix|Microsoft|Apple/);
     });
 
+    it("keeps the detailed inventory claims exact and free of efficacy claims", () => {
+        const quotes = TESTIMONIALS.map(({ quote }) => quote).join("\n");
+        for (const fact of ["108 decks", "201 final questions", "116 section checks", "25 architecture flows", "15 concept flows"]) expect(quotes).toContain(fact);
+        expect(quotes).not.toMatch(/needed|proven|trusted|satisfaction|offer rate|outcome/i);
+    });
+
     it("keeps every card visibly a product fact and adds no logo or image implying an endorsement", () => {
         const { container } = renderHome();
         expect(TESTIMONIALS_SECTION.cardLabel).toBe("Product fact");
