@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { passesSnapshotScan, snapshotKey, snapshotStore, SNAPSHOT_MAX_ENTRIES } from "./snapshot";
+import { passesItemSnapshotScan, passesSnapshotScan, snapshotKey, snapshotStore, SNAPSHOT_MAX_ENTRIES } from "./snapshot";
 
 describe("the snapshot key and environment namespace (M4)", () => {
    it("namespaces preview, local and production apart for the same path", () => {
@@ -40,6 +40,22 @@ describe("the write-time canary scan (M2)", () => {
       const nest = (depth: number): unknown => (depth === 0 ? { leaf: "clean" } : { child: nest(depth - 1) });
       expect(passesSnapshotScan(nest(20))).toBe(false);
       expect(passesSnapshotScan(nest(9))).toBe(true);
+   });
+});
+
+describe("the write-time canary scan for item bodies (M2, extended set)", () => {
+   it("accepts a plain signed-out item shape, withheld false markers included", () => {
+      expect(passesItemSnapshotScan({ sections: [{ id: "s", links: [{ withheld: false, target: "t" }] }], sections_withheld: false })).toBe(true);
+   });
+
+   it.each(["withheld", "sections_withheld"])("rejects a truthy %s marker at any depth", (marker) => {
+      expect(passesItemSnapshotScan({ sections: [{ id: "s", deep: [{ links: [{ [marker]: true }] }] }] })).toBe(false);
+   });
+
+   it("rejects an item shape nested beyond the scan depth: unverifiable is not clean", () => {
+      const nest = (depth: number): unknown => (depth === 0 ? { leaf: "clean" } : { child: nest(depth - 1) });
+      expect(passesItemSnapshotScan(nest(20))).toBe(false);
+      expect(passesItemSnapshotScan(nest(9))).toBe(true);
    });
 });
 

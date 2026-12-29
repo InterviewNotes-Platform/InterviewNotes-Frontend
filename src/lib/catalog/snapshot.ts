@@ -80,7 +80,8 @@ export function passesSnapshotScan(body: unknown, depth = 0): boolean {
  * is clean enough to store.
  */
 export function passesItemSnapshotScan(body: unknown, depth = 0): boolean {
-   if (depth > 12 || body === null || typeof body !== "object") return true;
+   if (body === null || typeof body !== "object") return true;
+   if (depth > 12) return false;
    if (Array.isArray(body)) return body.every((item) => passesItemSnapshotScan(item, depth + 1));
    for (const [key, value] of Object.entries(body)) {
       if (key.includes("withheld") && value) return false;
