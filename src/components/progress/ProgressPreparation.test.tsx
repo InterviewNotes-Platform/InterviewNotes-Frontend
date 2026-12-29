@@ -90,6 +90,107 @@ describe("the merged progress home (design ruling 8104874391)", () => {
       expect(screen.queryByText(/catalog item/)).toBeNull();
    });
 
+   it("saves daily and weekly completion goals through the profile write and re-reads the cards", async () => {
+      const repository = fixturePreparationRepository();
+      render(<ProgressPreparation repository={repository} />);
+      const { fireEvent } = await import("@testing-library/react");
+      await waitFor(() => expect(screen.getByRole("button", { name: "Change goals" })).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: "Change goals" }));
+      await waitFor(() => expect(screen.getByLabelText("Daily goal")).toHaveFocus());
+      fireEvent.change(screen.getByLabelText("Daily goal"), { target: { value: "4" } });
+      fireEvent.change(screen.getByLabelText("Weekly goal"), { target: { value: "12" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save goals" }));
+      await waitFor(() => expect(screen.getByText(/of 4/)).toBeTruthy());
+      expect(screen.getByText(/of 12/)).toBeTruthy();
+      const profile = await repository.readProfile();
+      expect(profile.daily_goal_items).toBe(4);
+      expect(profile.weekly_goal_items).toBe(12);
+      await waitFor(() => expect(screen.getByRole("button", { name: "Change goals" })).toHaveFocus());
+   });
+
+   it("a goal conflict keeps the editor, its entries and its alert while the current profile re-reads", async () => {
+      const repository = fixturePreparationRepository();
+      const realRead = repository.readProfile.bind(repository);
+      let profileReads = 0;
+      repository.readProfile = async () => {
+         profileReads += 1;
+         return realRead();
+      };
+      repository.updateProfile = async () => {
+         throw new PreparationReadError("write failed: 409", { conflict: true });
+      };
+      render(<ProgressPreparation repository={repository} />);
+      const { fireEvent } = await import("@testing-library/react");
+      await waitFor(() => expect(screen.getByRole("button", { name: "Change goals" })).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: "Change goals" }));
+      fireEvent.change(screen.getByLabelText("Daily goal"), { target: { value: "4" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save goals" }));
+      await waitFor(() => expect(profileReads).toBe(2));
+      expect((screen.getByLabelText("Daily goal") as HTMLInputElement).value).toBe("4");
+      expect(screen.getByText(/These goals changed somewhere else/)).toBeTruthy();
+   });
+
+   it("a retry after a goal conflict sends only the edited goal, not the untouched stale one", async () => {
+      const repository = fixturePreparationRepository();
+      const real = repository.updateProfile.bind(repository);
+      const realRead = repository.readProfile.bind(repository);
+      const patches: Parameters<typeof repository.updateProfile>[0][] = [];
+      let calls = 0;
+      let profileReads = 0;
+      repository.readProfile = async () => {
+         profileReads += 1;
+         return realRead();
+      };
+      repository.updateProfile = async (patch) => {
+         calls += 1;
+         patches.push(patch);
+         if (calls === 1) {
+            await real({ weekly_goal_items: 12, version: 4 });
+            throw new PreparationReadError("write failed: 409", { conflict: true, code: "version_conflict" });
+         }
+         return real(patch);
+      };
+      render(<ProgressPreparation repository={repository} />);
+      const { fireEvent } = await import("@testing-library/react");
+      await waitFor(() => expect(screen.getByRole("button", { name: "Change goals" })).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: "Change goals" }));
+      fireEvent.change(screen.getByLabelText("Daily goal"), { target: { value: "4" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save goals" }));
+      await waitFor(() => expect(screen.getByText(/These goals changed somewhere else/)).toBeTruthy());
+      await waitFor(() => expect(profileReads).toBe(2));
+      await waitFor(() => expect(screen.getByText(/of 12/)).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: "Save goals" }));
+      await waitFor(() => expect(screen.getByText(/of 4/)).toBeTruthy());
+      expect(screen.getByText(/of 12/)).toBeTruthy();
+      expect(patches).toHaveLength(2);
+      expect(patches[1]).toEqual({ daily_goal_items: 4, version: 5 });
+      expect("weekly_goal_items" in patches[1]).toBe(false);
+   });
+
+   it("rejects an out-of-contract goal in the form without firing the write", async () => {
+      const repository = fixturePreparationRepository();
+      let writes = 0;
+      const real = repository.updateProfile.bind(repository);
+      repository.updateProfile = async (patch) => {
+         writes += 1;
+         return real(patch);
+      };
+      render(<ProgressPreparation repository={repository} />);
+      const { fireEvent } = await import("@testing-library/react");
+      await waitFor(() => expect(screen.getByRole("button", { name: "Change goals" })).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: "Change goals" }));
+      fireEvent.change(screen.getByLabelText("Daily goal"), { target: { value: "21" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save goals" }));
+      await waitFor(() => expect(screen.getByText(/whole number from 1 to 20/)).toBeTruthy());
+      expect(writes).toBe(0);
+      fireEvent.change(screen.getByLabelText("Daily goal"), { target: { value: "1e" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save goals" }));
+      await waitFor(() => expect(screen.getAllByText(/whole number from 1 to 20/).length).toBeGreaterThan(0));
+      expect(writes).toBe(0);
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Change goals" })).toHaveFocus());
+   });
+
    it("a failed read retries its own section", async () => {
       const repository = fixturePreparationRepository();
       let calls = 0;

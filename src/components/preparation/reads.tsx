@@ -14,13 +14,14 @@ import type { PreparationRepository } from "@/lib/preparation/repository";
  * fix: the state is `unauthenticated` and the surface shows its sign-in state instead.
  *
  * The state settles only asynchronously: nothing is written synchronously in the effect body, so a fresh
- * attempt reads as "loading" simply because nothing has settled for it yet.
+ * attempt reads as "loading" simply because nothing has settled for it yet. A caller that is holding write
+ * state open may opt into the last ready answer during the re-read; failure and unauthenticated still replace it.
  */
 export type ReadState<T> = { kind: "loading" } | { kind: "failed" } | { kind: "unauthenticated" } | { kind: "ready"; value: T };
 
 type Settled<T> = { attempt: number; state: Exclude<ReadState<T>, { kind: "loading" }> };
 
-export function usePreparationRead<T>(repository: PreparationRepository | null, read: (repository: PreparationRepository) => Promise<T>, attempt: number): ReadState<T> {
+export function usePreparationRead<T>(repository: PreparationRepository | null, read: (repository: PreparationRepository) => Promise<T>, attempt: number, retainReadyWhileLoading = false): ReadState<T> {
    const [settled, setSettled] = useState<Settled<T> | null>(null);
    useEffect(() => {
       if (!repository) return;
@@ -37,7 +38,10 @@ export function usePreparationRead<T>(repository: PreparationRepository | null, 
       // decides whether a settlement still counts as current.
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [repository, attempt]);
-   if (!repository || !settled || settled.attempt !== attempt) return { kind: "loading" };
+   if (!repository || !settled || settled.attempt !== attempt) {
+      if (retainReadyWhileLoading && settled?.state.kind === "ready") return settled.state;
+      return { kind: "loading" };
+   }
    return settled.state;
 }
 
