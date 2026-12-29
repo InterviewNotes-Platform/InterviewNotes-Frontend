@@ -40,9 +40,11 @@ export const CATALOG_READ_TIMEOUT_MS = 5000;
 /**
  * The public-content snapshot (N8, contract `public-content-snapshot-contract-2026-12-29.md`): when a fresh read
  * fails or times out, the stored copy of the same signed-out public read is served rather than nothing. Only the
- * reads every visitor shares are kept — the Track list, each Track outline and the unfiltered first page of items —
- * never a filtered or cursor path, never a session-carrying read, never a body-content shape (the write-time scan
- * is the second belt). Copies serve up to the contract's 72-hour serve-on-failure age and are deleted the moment
+ * reads every visitor shares are kept — the Track list, each Track outline, the unfiltered first page of items,
+ * and the item body reads exactly as the reader makes them — never a filtered or cursor path, never the metadata
+ * lanes, never a read that carried a session token. The write-time scan is the second belt: body-content keys
+ * disqualify a metadata shape, a truthy withholding marker disqualifies an item body (contract §2, M2). Copies
+ * serve up to the contract's 72-hour serve-on-failure age and are deleted the moment
  * the API answers authoritatively about access or existence (401, 402, 404, 410): while the API answers at all,
  * its answer is what the visitor receives. Serverless instances are ephemeral, so the in-memory binding is a
  * resilience, never a correctness dependency; the hosted binding is the owner's open decision.
