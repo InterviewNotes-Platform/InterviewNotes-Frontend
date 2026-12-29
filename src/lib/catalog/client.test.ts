@@ -659,14 +659,32 @@ describe("the server read budget and the last good public copy (N8)", () => {
       expect(await getCatalogTrack("llm-platform")).toEqual({ status: "unavailable", cause: "transport" });
    });
 
-   it("lets a copy age out after an hour, so a warm instance never serves last week's outline", async () => {
+   it("serves a copy aged past an hour: the serve-on-failure age, not warm freshness, bounds a sleeping-backend answer (contract §4.2)", async () => {
       fetchMock.mockResolvedValueOnce(reply(200, TRACK));
       expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
       const now = Date.now();
       vi.spyOn(Date, "now").mockReturnValue(now + 3_600_001);
       fetchMock.mockRejectedValueOnce(new Error("timeout"));
+      expect(await getCatalogTrack("llm-platform")).toEqual({ status: "ok", data: TRACK });
+      vi.restoreAllMocks();
+   });
+
+   it("lets a copy age out after the 72-hour serve-on-failure age, so an ancient answer never stands in", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, TRACK));
+      expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
+      const now = Date.now();
+      vi.spyOn(Date, "now").mockReturnValue(now + 72 * 3_600_000 + 1);
+      fetchMock.mockRejectedValueOnce(new Error("timeout"));
       expect(await getCatalogTrack("llm-platform")).toEqual({ status: "unavailable", cause: "transport" });
       vi.restoreAllMocks();
+   });
+
+   it("never stores a response carrying body-content keys, whatever shape guard it passed (M2 canary scan)", async () => {
+      const dirty = { ...TRACK, modules: [], content: "the Premium body text that must never be stored" };
+      fetchMock.mockResolvedValueOnce(reply(200, dirty));
+      expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
+      fetchMock.mockRejectedValueOnce(new Error("timeout"));
+      expect(await getCatalogTrack("llm-platform")).toEqual({ status: "unavailable", cause: "transport" });
    });
 
    it("serves a copy aged under an hour", async () => {

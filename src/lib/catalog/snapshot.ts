@@ -1,0 +1,104 @@
+import "server-only";
+
+import { createHash } from "node:crypto";
+
+import { isPreview } from "./preview";
+
+/**
+ * The public-content snapshot store (specs contract `content-platform/public-content-snapshot-contract-2026-12-29.md`).
+ *
+ * A server-side copy of signed-out, public, shared catalog reads, written whole after one successful response and
+ * served only when a fresh read fails or times out. It exists so a sleeping backend does not leave the first
+ * visitor of a cold instance with the retry screen. The store never holds a session-carrying read, a filtered or
+ * cursor-shaped list, Premium material, or anything personalised: the whitelist lives in the caller
+ * (`copyablePublicPath`), the write-time canary scan here is the second belt (M2).
+ *
+ * This module is the store interface plus the non-hosted binding (in-memory, per instance). The hosted binding —
+ * Netlify Blobs, build-time or none — is the owner's open decision and lands separately; the interface is async so
+ * that binding does not change a caller.
+ */
+
+/** Warm freshness: how long a copy counts as a good answer for the instance that wrote it. */
+export const SNAPSHOT_WARM_MS = 3_600_000;
+/** Serve-on-failure age: how old a copy may be when it is the only answer left (contract §4.2). */
+export const SNAPSHOT_SERVE_ON_FAILURE_MS = 72 * 3_600_000;
+/** Entry bound, exactly as the in-memory copy before it (M5). */
+export const SNAPSHOT_MAX_ENTRIES = 64;
+
+/** Keys of body content a whitelisted metadata response must never carry (M2 canary scan). */
+const BODY_CONTENT_KEYS = ["body", "sections", "content", "markdown"];
+
+export interface SnapshotEntry {
+   body: unknown;
+   storedAt: number;
+}
+
+export interface SnapshotStore {
+   read(key: string): Promise<SnapshotEntry | undefined>;
+   write(key: string, entry: SnapshotEntry): Promise<void>;
+   delete(key: string): Promise<void>;
+   clear(): Promise<void>;
+}
+
+/** The deployment environment namespace (M4): preview, production and local entries never mix. */
+export function snapshotEnvironment(apiBase: string): string {
+   if (isPreview()) return "preview";
+   try {
+      const { hostname } = new URL(apiBase);
+      if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]") return "local";
+   } catch {
+      // a malformed base is nobody's snapshot
+   }
+   return "production";
+}
+
+/** The store key: environment namespace plus a digest of the exact read path, so no raw query ever names an entry. */
+export function snapshotKey(apiBase: string, path: string): string {
+   const digest = createHash("sha256").update(path).digest("hex").slice(0, 24);
+   return `snap:v1:${snapshotEnvironment(apiBase)}:${digest}`;
+}
+
+/**
+ * The write-time canary scan (M2): a response carrying body-content keys anywhere in its shape is not a public
+ * metadata answer, whatever path it arrived on. Returns true when the body is clean enough to store.
+ */
+export function passesSnapshotScan(body: unknown, depth = 0): boolean {
+   if (depth > 12 || body === null || typeof body !== "object") return true;
+   if (Array.isArray(body)) return body.every((item) => passesSnapshotScan(item, depth + 1));
+   for (const [key, value] of Object.entries(body)) {
+      if (BODY_CONTENT_KEYS.includes(key)) return false;
+      if (!passesSnapshotScan(value, depth + 1)) return false;
+   }
+   return true;
+}
+
+class MemorySnapshotStore implements SnapshotStore {
+   private entries = new Map<string, SnapshotEntry>();
+
+   async read(key: string): Promise<SnapshotEntry | undefined> {
+      return this.entries.get(key);
+   }
+
+   async write(key: string, entry: SnapshotEntry): Promise<void> {
+      if (!this.entries.has(key) && this.entries.size >= SNAPSHOT_MAX_ENTRIES) {
+         const oldest = this.entries.keys().next().value;
+         if (oldest !== undefined) this.entries.delete(oldest);
+      }
+      this.entries.set(key, entry);
+   }
+
+   async delete(key: string): Promise<void> {
+      this.entries.delete(key);
+   }
+
+   async clear(): Promise<void> {
+      this.entries.clear();
+   }
+}
+
+const store: SnapshotStore = new MemorySnapshotStore();
+
+/** The active binding. The hosted choice replaces this one object; callers never change. */
+export function snapshotStore(): SnapshotStore {
+   return store;
+}

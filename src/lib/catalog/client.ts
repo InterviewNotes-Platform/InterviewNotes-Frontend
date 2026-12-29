@@ -4,6 +4,7 @@ import "server-only";
 import { timeRead } from "@/lib/perf/hotpath";
 import { createClient } from "@/lib/supabase/server";
 import { previewDelivery } from "./preview";
+import { SNAPSHOT_SERVE_ON_FAILURE_MS, passesSnapshotScan, snapshotKey, snapshotStore } from "./snapshot";
 import type {
    CatalogLockedParts,
    CatalogBody,
@@ -37,27 +38,15 @@ const REVALIDATE_SECONDS = 60;
 export const CATALOG_READ_TIMEOUT_MS = 5000;
 
 /**
- * The last good public copy of a shareable read, in this instance's memory (N8): when a fresh read fails or
- * times out, a copy the cache already holds is served rather than nothing. Session-carrying reads are never
- * stored here — exactly the reads the edge cache may keep, no others. Serverless instances are ephemeral, so this
- * is a resilience for a warm instance, never a correctness dependency.
- *
- * Three bounds keep the store honest. Only the reads every visitor shares are kept — the Track list, each Track
- * outline and the unfiltered first page of items — never a filtered or cursor path, so a crafted URL cannot grow
- * the map. Copies expire after an hour: a warm instance must not serve last week's outline. And a copy is deleted
- * the moment the API gives an authoritative answer about access or existence (401, 402, 404, 410): a withdrawn
- * item never comes back through this door.
+ * The public-content snapshot (N8, contract `public-content-snapshot-contract-2026-12-29.md`): when a fresh read
+ * fails or times out, the stored copy of the same signed-out public read is served rather than nothing. Only the
+ * reads every visitor shares are kept — the Track list, each Track outline and the unfiltered first page of items —
+ * never a filtered or cursor path, never a session-carrying read, never a body-content shape (the write-time scan
+ * is the second belt). Copies serve up to the contract's 72-hour serve-on-failure age and are deleted the moment
+ * the API answers authoritatively about access or existence (401, 402, 404, 410): while the API answers at all,
+ * its answer is what the visitor receives. Serverless instances are ephemeral, so the in-memory binding is a
+ * resilience, never a correctness dependency; the hosted binding is the owner's open decision.
  */
-const LAST_GOOD_TTL_MS = 3_600_000;
-const LAST_GOOD_MAX_ENTRIES = 64;
-
-type LastGoodCopy = { body: unknown; storedAt: number };
-const lastGoodPublicCopy = new Map<string, LastGoodCopy>();
-
-/** Test seam. */
-export function forgetLastGoodPublicCopies(): void {
-   lastGoodPublicCopy.clear();
-}
 
 const LIST_FILTER_KEYS = ["type", "tag", "difficulty", "level", "access", "track", "module", "cursor"];
 
@@ -70,23 +59,9 @@ function copyablePublicPath(path: string): boolean {
    return !query.split("&").some((pair) => LIST_FILTER_KEYS.includes(pair.split("=")[0]));
 }
 
-function heldFreshCopy(path: string): unknown {
-   const held = lastGoodPublicCopy.get(path);
-   if (!held) return undefined;
-   if (Date.now() - held.storedAt > LAST_GOOD_TTL_MS) {
-      lastGoodPublicCopy.delete(path);
-      return undefined;
-   }
-   return held.body;
-}
-
-function storeCopy(path: string, body: unknown): void {
-   if (!copyablePublicPath(path)) return;
-   if (!lastGoodPublicCopy.has(path) && lastGoodPublicCopy.size >= LAST_GOOD_MAX_ENTRIES) {
-      const oldest = lastGoodPublicCopy.keys().next().value;
-      if (oldest !== undefined) lastGoodPublicCopy.delete(oldest);
-   }
-   lastGoodPublicCopy.set(path, { body, storedAt: Date.now() });
+/** Test seam: drop every snapshot entry this instance holds. */
+export async function forgetLastGoodPublicCopies(): Promise<void> {
+   await snapshotStore().clear();
 }
 
 type Unavailable = Extract<CatalogResult<never>, { status: "unavailable" }>;
@@ -374,11 +349,16 @@ async function request<T>(
    const token = withSession ? await getAccessToken() : null;
    timer.session();
    const noStore = withSession || Boolean(token) || !delivery.shareable;
-   // The copy this read may fall back to: never for a session-carrying read, only the shared public paths.
-   const fallback = (): { status: "ok"; data: T } | null => {
-      if (noStore) return null;
-      const held = heldFreshCopy(path);
-      return held !== undefined && isValid(held) ? { status: "ok", data: held } : null;
+   // The snapshot this read may fall back to: only the whitelisted signed-out public paths, never a read that
+   // carried a learner credential. Preview deployments take part — the snapshot is server-side, inside the same
+   // privacy boundary the server already holds — while the framework cache above stays no-store exactly as before.
+   const key = snapshotKey(base, path);
+   const eligible = copyablePublicPath(path) && !token;
+   const fallback = async (): Promise<{ status: "ok"; data: T } | null> => {
+      if (!eligible) return null;
+      const held = await snapshotStore().read(key);
+      if (!held || Date.now() - held.storedAt > SNAPSHOT_SERVE_ON_FAILURE_MS) return null;
+      return isValid(held.body) ? { status: "ok", data: held.body } : null;
    };
    let response: Response | null = null;
    let status = 0;
@@ -397,7 +377,7 @@ async function request<T>(
       } catch (error) {
          // A timeout lands here as a rejection like any other transport failure: the page renders its shell
          // with a retry message, and where a last good public copy of this read exists it is served instead.
-         const held = fallback();
+         const held = await fallback();
          if (held) return held;
          console.error(`catalog: request to ${path} failed:`, error);
          return unavailable("transport");
@@ -409,25 +389,25 @@ async function request<T>(
       // The access statuses are authoritative — and they retire the stored copy, so a withdrawn item or a
       // lapsed entitlement never comes back through the fallback on a later failure.
       if (response.status === 401) {
-         lastGoodPublicCopy.delete(path);
+         await snapshotStore().delete(key);
          return { status: "unauthenticated" };
       }
       if (response.status === 402) {
-         lastGoodPublicCopy.delete(path);
+         await snapshotStore().delete(key);
          return { status: "unentitled" };
       }
       if (response.status === 404) {
-         lastGoodPublicCopy.delete(path);
+         await snapshotStore().delete(key);
          return { status: "notFound" };
       }
       if (response.status === 410) {
-         lastGoodPublicCopy.delete(path);
+         await snapshotStore().delete(key);
          return { status: "retired" };
       }
       if (!response.ok) {
          // A waking backend often answers through its platform's error pages before it can serve; the last good
          // public copy is a better answer than none. The access statuses above are authoritative and never papered over.
-         const held = fallback();
+         const held = await fallback();
          if (held) return held;
          console.error(`catalog: ${path} returned ${response.status}`);
          return unavailable("upstream");
@@ -439,18 +419,18 @@ async function request<T>(
       } catch (error) {
          // A stalled body fails here exactly like a stalled connection above — aborts included — and the last
          // good copy answers it the same way. Only the absence of a copy earns "malformed".
-         const held = fallback();
+         const held = await fallback();
          if (held) return held;
          console.error(`catalog: the body of ${path} could not be read:`, error);
          return unavailable("malformed");
       }
       if (!isValid(body)) {
-         const held = fallback();
+         const held = await fallback();
          if (held) return held;
          console.error(`catalog: ${path} returned an unexpected shape`);
          return unavailable("malformed");
       }
-      if (!noStore) storeCopy(path, body);
+      if (eligible && passesSnapshotScan(body)) await snapshotStore().write(key, { body, storedAt: Date.now() });
       return { status: "ok", data: body };
    } finally {
       timer.end(status);

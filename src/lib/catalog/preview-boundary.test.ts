@@ -35,6 +35,7 @@ describe("preview credential boundary", () => {
          "src/app/og/[type]/[slug]/route.tsx",
          "src/app/sitemap.xml/route.ts",
          "src/lib/catalog/client.ts",
+         "src/lib/catalog/snapshot.ts",
       ]);
    });
 
