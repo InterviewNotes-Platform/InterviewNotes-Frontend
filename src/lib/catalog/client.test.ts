@@ -677,6 +677,18 @@ describe("the server read budget and the last good public copy (N8)", () => {
       expect(await getCatalogItem("lesson", "dynamic-batching")).toEqual({ status: "unavailable", cause: "transport" });
    });
 
+   it("a scan rejection retires the older copy: sections withheld now must not leak the fully public answer stored before", async () => {
+      const open = { ...LESSON, access: "free", sections_withheld: false };
+      fetchMock.mockResolvedValueOnce(reply(200, open));
+      expect((await getCatalogItem("lesson", "dynamic-batching")).status).toBe("ok");
+      // The item is republished with sections now withheld from signed-out readers: the answer is scan-rejected.
+      fetchMock.mockResolvedValueOnce(reply(200, { ...open, sections_withheld: true }));
+      expect((await getCatalogItem("lesson", "dynamic-batching")).status).toBe("ok");
+      // A later failure must not serve the older, fuller copy.
+      fetchMock.mockRejectedValueOnce(new Error("timeout"));
+      expect(await getCatalogItem("lesson", "dynamic-batching")).toEqual({ status: "unavailable", cause: "transport" });
+   });
+
    it("keeps no copy of the metadata lanes: neither the meta read nor the related read is snapshotted in this step", async () => {
       fetchMock.mockResolvedValueOnce(reply(200, META));
       expect((await getCatalogItemMeta("lesson", "dynamic-batching")).status).toBe("ok");

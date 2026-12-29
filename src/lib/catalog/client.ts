@@ -452,7 +452,15 @@ async function request<T>(
          return unavailable("malformed");
       }
       const clean = itemRead ? passesItemSnapshotScan(body) : passesSnapshotScan(body);
-      if (eligible && clean) await snapshotStore().write(key, { body, storedAt: Date.now() });
+      if (eligible && clean) {
+         await snapshotStore().write(key, { body, storedAt: Date.now() });
+      } else if (eligible) {
+         // A scan rejection on a successful answer means the public shape changed — sections are withheld now
+         // that were not before, or the answer is no longer verifiable as every visitor's. The copy written
+         // under the old shape is exactly what the scan exists to keep out, so the rejection retires it like
+         // a withdrawal: what the API no longer serves signed-out, the store must not either.
+         await snapshotStore().delete(key);
+      }
       return { status: "ok", data: body };
    } finally {
       timer.end(status);
