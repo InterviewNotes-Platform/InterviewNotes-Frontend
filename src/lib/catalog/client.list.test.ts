@@ -60,7 +60,7 @@ describe("listCatalogTracks", () => {
       expect(getSession).not.toHaveBeenCalled();
       const [, init] = fetchMock.mock.calls[0];
       expect(init.headers).toEqual({});
-      expect(init.next).toEqual({ revalidate: 60 });
+      expect(init.next).toEqual({ revalidate: 60, tags: ["catalog-shareable-public"] });
    });
 
    it("returns an empty list as ok, leaving the empty state to the page", async () => {
@@ -175,7 +175,7 @@ describe("listCatalogItems request", () => {
       expect(getSession).not.toHaveBeenCalled();
       const [, init] = fetchMock.mock.calls[0];
       expect(init.headers).toEqual({});
-      expect(init.next).toEqual({ revalidate: 60 });
+      expect(init.next).toEqual({ revalidate: 60, tags: ["catalog-shareable-public"] });
    });
 });
 
@@ -291,6 +291,6 @@ describe("listing in production", () => {
       await listCatalogTracks();
       const [, init] = fetchMock.mock.calls[0];
       expect(Object.keys(init.headers).map((name) => name.toLowerCase())).not.toContain("x-preview-token");
-      expect(init.next).toEqual({ revalidate: 60 });
+      expect(init.next).toEqual({ revalidate: 60, tags: ["catalog-shareable-public"] });
    });
 });
