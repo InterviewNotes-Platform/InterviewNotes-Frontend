@@ -1,7 +1,7 @@
 /**
  * The wire shapes of the merged expanded-preparation contract (specs#494, merged 2026-12-25 as 57ff696bdc),
- * `/me/prep/preparation/*`. The backend ships later; every screen reads these shapes through the fixture-backed
- * repository, so the swap to the real client is one module. Nothing here is a score, grade or model of the person:
+ * `/me/prep/preparation/*`. Every screen reads these shapes through the repository seam, so contract drift fails
+ * in tests rather than in the browser. Nothing here is a score, grade or model of the person:
  * missing evidence is unknown, never mastery or failure, and the evidence vocabulary is exactly the contract's.
  */
 
@@ -29,6 +29,13 @@ export type PreparationProfile = {
    available_minutes_per_day: number | null;
    /** The backend types these as strings with a format rule, not a closed list: unknown values must not fail the read. The screens show only the ones they know. */
    preferred_categories: string[];
+   version: number;
+};
+
+/** The goal-only profile patch the existing Today cards support. Null clears the goal; omission leaves it unchanged. */
+export type PreparationGoalPatch = {
+   daily_goal_items?: number | null;
+   weekly_goal_items?: number | null;
    version: number;
 };
 
@@ -279,6 +286,41 @@ export type PrepMistake = {
    created_at: string;
    updated_at: string;
    version: number;
+};
+
+/** The manual mistake write the notebook supports in v1. Resource pickers are outside this slice. */
+export type MistakeCreateInput = {
+   title: string;
+   detail?: string;
+   topic_keys?: string[];
+   source_kind?: MistakeSourceKind;
+   status?: "active" | "resolved";
+};
+
+/** The status-only mistake patch the notebook supports. */
+export type MistakeStatusPatch = {
+   status: "active" | "resolved";
+   version: number;
+};
+
+export const REVISION_OUTCOMES = ["successful", "unsuccessful"] as const;
+export type RevisionOutcome = (typeof REVISION_OUTCOMES)[number];
+
+export type RevisionCompletionInput = {
+   outcome: RevisionOutcome;
+   /** Optional self-reported 1–5 confidence after this revision; it is scheduling input, never a score. */
+   confidence?: number;
+};
+
+export type RevisionCompletion = {
+   id: string;
+   mistake_id: string;
+   outcome: RevisionOutcome;
+   confidence: number | null;
+   completed_at: string;
+   interval_days: number;
+   next_revision_due_at: string;
+   mistake_version: number;
 };
 
 /** `GET /me/prep/preparation/mistakes` — newest first by creation, `{items,total}`. */

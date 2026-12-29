@@ -90,6 +90,40 @@ describe("the merged progress home (design ruling 8104874391)", () => {
       expect(screen.queryByText(/catalog item/)).toBeNull();
    });
 
+   it("saves daily and weekly completion goals through the profile write and re-reads the cards", async () => {
+      const repository = fixturePreparationRepository();
+      render(<ProgressPreparation repository={repository} />);
+      const { fireEvent } = await import("@testing-library/react");
+      await waitFor(() => expect(screen.getByRole("button", { name: "Change goals" })).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: "Change goals" }));
+      fireEvent.change(screen.getByLabelText("Daily goal"), { target: { value: "4" } });
+      fireEvent.change(screen.getByLabelText("Weekly goal"), { target: { value: "12" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save goals" }));
+      await waitFor(() => expect(screen.getByText(/of 4/)).toBeTruthy());
+      expect(screen.getByText(/of 12/)).toBeTruthy();
+      const profile = await repository.readProfile();
+      expect(profile.daily_goal_items).toBe(4);
+      expect(profile.weekly_goal_items).toBe(12);
+   });
+
+   it("rejects an out-of-contract goal in the form without firing the write", async () => {
+      const repository = fixturePreparationRepository();
+      let writes = 0;
+      const real = repository.updateProfile.bind(repository);
+      repository.updateProfile = async (patch) => {
+         writes += 1;
+         return real(patch);
+      };
+      render(<ProgressPreparation repository={repository} />);
+      const { fireEvent } = await import("@testing-library/react");
+      await waitFor(() => expect(screen.getByRole("button", { name: "Change goals" })).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: "Change goals" }));
+      fireEvent.change(screen.getByLabelText("Daily goal"), { target: { value: "21" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save goals" }));
+      await waitFor(() => expect(screen.getByText(/whole number from 1 to 20/)).toBeTruthy());
+      expect(writes).toBe(0);
+   });
+
    it("a failed read retries its own section", async () => {
       const repository = fixturePreparationRepository();
       let calls = 0;

@@ -8,7 +8,7 @@
 
 import { flashcardDueOn, flashcardIntervalDays, nextFlashcardStep, type FlashcardCardOut, type FlashcardDeck, type FlashcardDueItem, type FlashcardScheduling } from "./flashcards";
 import type { PreparationRepository } from "./repository";
-import type { EvidenceSummary, ExternalProblemList, GoalProgress, MistakeList, MockSessionList, NextProblems, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResourceList, RevisionScheduleList } from "./types";
+import type { EvidenceSummary, ExternalProblemList, GoalProgress, MistakeList, MockSessionList, NextProblems, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResourceList, RevisionCompletion, RevisionScheduleList, RevisionOutcome } from "./types";
 
 const ref = (kind: "catalog_item" | "mistake" | "mock_session", id: string) => ({ kind, id, schema_version: "in.prep-resource/1" as const });
 
@@ -518,21 +518,123 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
    const rows: Record<string, FixtureRow> = isNew
       ? {}
       : { "synthetic-seed/synthetic-queue-part": { item_id: "synthetic-seed", card_id: "synthetic-queue-part", step: 2, due_on: "2026-12-24", version: 1 } };
+   const profile = { ...(isNew ? NEW_LEARNER.profile : FIXTURE_PROFILE) };
+   const goals = {
+      ...(isNew ? NEW_LEARNER.goals : FIXTURE_GOALS),
+      day: { ...(isNew ? NEW_LEARNER.goals : FIXTURE_GOALS).day, breakdown: { ...(isNew ? NEW_LEARNER.goals : FIXTURE_GOALS).day.breakdown } },
+      week: { ...(isNew ? NEW_LEARNER.goals : FIXTURE_GOALS).week, breakdown: { ...(isNew ? NEW_LEARNER.goals : FIXTURE_GOALS).week.breakdown } },
+   };
+   const mistakeRows: PrepMistake[] = (isNew ? NEW_LEARNER.mistakes.items : FIXTURE_MISTAKES).map((mistake) => ({ ...mistake, topic_keys: [...mistake.topic_keys] }));
+   let writeCounter = 0;
+   const scheduleItems = () => ({
+      items: mistakeRows
+         .filter((mistake) => mistake.status === "active" && mistake.next_revision_due_at !== null)
+         .map((mistake) => ({
+            mistake_id: mistake.id,
+            title: mistake.title,
+            topic_keys: [...mistake.topic_keys],
+            resource: mistake.resource,
+            due_at: mistake.next_revision_due_at as string,
+            interval_days: [1, 3, 7, 14, 30][mistake.revision_step] ?? 30,
+            version: mistake.version,
+         }))
+         .sort((a, b) => (a.due_at === b.due_at ? a.mistake_id.localeCompare(b.mistake_id) : a.due_at < b.due_at ? -1 : 1)),
+      total: 0,
+   });
+   const readSchedule = () => {
+      const list = scheduleItems();
+      return { ...list, total: list.items.length };
+   };
    return {
-      readProfile: async () => (isNew ? NEW_LEARNER.profile : FIXTURE_PROFILE),
-      readGoalProgress: async () => (isNew ? NEW_LEARNER.goals : FIXTURE_GOALS),
+      readProfile: async () => ({ ...profile, preferred_categories: [...profile.preferred_categories] }),
+      updateProfile: async (patch) => {
+         if (patch.version !== profile.version) throw new Error("version_conflict");
+         if ("daily_goal_items" in patch) {
+            profile.daily_goal_items = patch.daily_goal_items ?? null;
+            goals.day.goal_items = profile.daily_goal_items;
+         }
+         if ("weekly_goal_items" in patch) {
+            profile.weekly_goal_items = patch.weekly_goal_items ?? null;
+            goals.week.goal_items = profile.weekly_goal_items;
+         }
+         profile.version += 1;
+         return { ...profile, preferred_categories: [...profile.preferred_categories] };
+      },
+      readGoalProgress: async () => goals,
       readProgress: async () => (isNew ? NEW_LEARNER.progress : FIXTURE_PROGRESS),
       readNextProblems: async () => (isNew ? NEW_LEARNER.nextProblems : FIXTURE_NEXT_PROBLEMS),
       readPlan: async () => (isNew ? NEW_LEARNER.plan : FIXTURE_PLAN),
       readRecentResources: async () => (isNew ? NEW_LEARNER.recent : FIXTURE_RECENT),
       listMistakes: async (options) => {
-         const list = isNew ? NEW_LEARNER.mistakes : FIXTURE_MISTAKE_LIST;
-         // Honour the status filter as the real service does — a read that ignores it double-renders every row.
-         if (!options?.status) return list;
-         const items = list.items.filter((mistake) => mistake.status === options.status);
-         return { items, total: items.length };
+         const filtered = options?.status ? mistakeRows.filter((mistake) => mistake.status === options.status) : mistakeRows;
+         const start = options?.offset ?? 0;
+         const limit = options?.limit ?? 25;
+         const items = filtered.slice(start, start + limit).map((mistake) => ({ ...mistake, topic_keys: [...mistake.topic_keys] }));
+         return { items, total: filtered.length };
       },
-      readRevisionSchedule: async () => (isNew ? NEW_LEARNER.revisionSchedule : FIXTURE_REVISION_SCHEDULE),
+      createMistake: async (input) => {
+         writeCounter += 1;
+         const id = `5f9a0a2e-0000-4000-8000-${String(writeCounter + 100).padStart(12, "0")}`;
+         const active = input.status !== "resolved";
+         const mistake: PrepMistake = {
+            id,
+            title: input.title,
+            detail: input.detail ?? "",
+            topic_keys: [...(input.topic_keys ?? [])],
+            resource: null,
+            source_kind: input.source_kind ?? "manual",
+            status: active ? "active" : "resolved",
+            revision_step: 0,
+            next_revision_due_at: active ? "2026-12-26T09:00:00Z" : null,
+            resolved_at: active ? null : "2026-12-25T10:00:00Z",
+            created_at: "2026-12-25T10:00:00Z",
+            updated_at: "2026-12-25T10:00:00Z",
+            version: 1,
+         };
+         mistakeRows.unshift(mistake);
+         return { ...mistake, topic_keys: [...mistake.topic_keys] };
+      },
+      patchMistake: async (mistakeId, patch) => {
+         const mistake = mistakeRows.find((row) => row.id === mistakeId);
+         if (!mistake || mistake.version !== patch.version) throw new Error("version_conflict");
+         if (patch.status !== mistake.status) {
+            mistake.status = patch.status;
+            if (patch.status === "resolved") {
+               mistake.next_revision_due_at = null;
+               mistake.resolved_at = "2026-12-25T11:00:00Z";
+            } else {
+               mistake.revision_step = 0;
+               mistake.next_revision_due_at = "2026-12-26T09:00:00Z";
+               mistake.resolved_at = null;
+            }
+         }
+         mistake.version += 1;
+         mistake.updated_at = "2026-12-25T11:00:00Z";
+         return { ...mistake, topic_keys: [...mistake.topic_keys] };
+      },
+      completeRevision: async (mistakeId, input) => {
+         const mistake = mistakeRows.find((row) => row.id === mistakeId && row.status === "active");
+         if (!mistake) throw new Error("not_found");
+         const nextStep = input.outcome === "unsuccessful" || input.confidence === 1 || input.confidence === 2 ? 0 : input.confidence === 4 || input.confidence === 5 ? Math.min(mistake.revision_step + 1, 4) : mistake.revision_step;
+         const intervalDays = [1, 3, 7, 14, 30][nextStep];
+         mistake.revision_step = nextStep;
+         mistake.version += 1;
+         mistake.updated_at = "2026-12-25T12:00:00Z";
+         mistake.next_revision_due_at = nextStep === 0 ? "2026-12-26T09:00:00Z" : nextStep === 1 ? "2026-12-28T09:00:00Z" : "2027-01-24T09:00:00Z";
+         writeCounter += 1;
+         const completion: RevisionCompletion = {
+            id: `8a1b2c3d-0000-4000-8000-${String(writeCounter + 100).padStart(12, "0")}`,
+            mistake_id: mistakeId,
+            outcome: input.outcome as RevisionOutcome,
+            confidence: input.confidence ?? null,
+            completed_at: "2026-12-25T12:00:00Z",
+            interval_days: intervalDays,
+            next_revision_due_at: mistake.next_revision_due_at,
+            mistake_version: mistake.version,
+         };
+         return completion;
+      },
+      readRevisionSchedule: async () => readSchedule(),
       listExternalProblems: async () => (isNew ? NEW_LEARNER.externalProblems : FIXTURE_EXTERNAL_LIST),
       listMockSessions: async () => (isNew ? NEW_LEARNER.mockSessions : FIXTURE_MOCK_LIST),
       readFlashcardDeck: async (itemId) => flashcardDeckFor(itemId, rows, isNew),

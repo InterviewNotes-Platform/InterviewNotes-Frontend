@@ -46,6 +46,37 @@ test.describe("signed in", () => {
       await expect(main.getByText("Harness mistake: capacity units confused").first()).toBeVisible();
    });
 
+   test("the goal editor saves through the preparation profile and the cards re-read", async ({ page }) => {
+      await page.goto("/progress");
+      const main = page.getByRole("main");
+      await main.getByRole("button", { name: "Change goals" }).click();
+      await main.getByLabel("Daily goal").fill("4");
+      await main.getByLabel("Weekly goal").fill("12");
+      await main.getByRole("button", { name: "Save goals" }).click();
+      await expect(main.getByText(/of 4/).first()).toBeVisible();
+      await expect(main.getByText(/of 12/).first()).toBeVisible();
+   });
+
+   test("the mistake notebook saves a manual mistake, resolves it and records a revision outcome", async ({ page }) => {
+      await page.goto("/progress/mistakes");
+      const main = page.getByRole("main");
+      await main.getByRole("button", { name: "Record a mistake" }).click();
+      await main.getByLabel("Title").fill("Harness mistake: forgot backpressure");
+      await main.getByLabel(/Detail/).fill("Harness write detail.");
+      await main.getByLabel(/Topics/).fill("scaling, capacity");
+      await main.getByRole("button", { name: "Save mistake" }).click();
+      const written = main.locator('section[aria-labelledby="mistakes-active"] li', { hasText: "Harness mistake: forgot backpressure" }).first();
+      await expect(written).toBeVisible();
+      await expect(written.getByText("Topics: scaling, capacity")).toBeVisible();
+
+      await written.getByRole("button", { name: "Mark resolved" }).click();
+      await expect(main.locator("li", { hasText: "Harness mistake: forgot backpressure" }).getByRole("button", { name: "Make active again" }).first()).toBeVisible();
+
+      await main.getByLabel(/Confidence \(1–5, optional\)/).first().selectOption("5");
+      await main.getByRole("button", { name: /revision as remembered/ }).first().click();
+      await expect(main.getByText(/due 2027-01-03/).first()).toBeVisible();
+   });
+
    test("the mock screen renders the real configured session and the honest availability of the categories", async ({ page }) => {
       await page.goto("/practice/mocks");
       const main = page.getByRole("main");

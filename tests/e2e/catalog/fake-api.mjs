@@ -526,6 +526,47 @@ const PREP_MOCKS = {
 };
 const PREP_MOCKS_EMPTY = { items: [], total: 0, options: PREP_MOCKS.options };
 
+/** Mutable preparation owner state for the write surface. It resets whenever a test scripts the mode. */
+let prepProfileState;
+let prepGoalState;
+let prepMistakeRows;
+let preparationWriteCounter = 0;
+
+function clone(value) {
+   return JSON.parse(JSON.stringify(value));
+}
+
+function resetPreparationState() {
+   const empty = preparationMode === "empty";
+   prepProfileState = clone(empty ? PREP_PROFILE_EMPTY : PREP_PROFILE);
+   prepGoalState = clone(empty ? PREP_GOALS_EMPTY : PREP_GOALS);
+   prepMistakeRows = clone(empty ? PREP_MISTAKES_EMPTY.items : PREP_MISTAKES.items);
+   preparationWriteCounter = 0;
+}
+resetPreparationState();
+
+function mistakeList(query) {
+   const status = query.get("status");
+   const limit = Math.min(Number(query.get("limit") ?? 25) || 25, 100);
+   const offset = Number(query.get("offset") ?? 0) || 0;
+   const filtered = status ? prepMistakeRows.filter((mistake) => mistake.status === status) : prepMistakeRows;
+   return { items: filtered.slice(offset, offset + limit), total: filtered.length };
+}
+
+function revisionList() {
+   const intervalDays = [1, 3, 7, 14, 30];
+   const items = prepMistakeRows
+      .filter((mistake) => mistake.status === "active" && mistake.next_revision_due_at !== null)
+      .map((mistake) => ({ mistake_id: mistake.id, title: mistake.title, topic_keys: mistake.topic_keys, resource: mistake.resource, due_at: mistake.next_revision_due_at, interval_days: intervalDays[mistake.revision_step] ?? 30, version: mistake.version }))
+      .sort((a, b) => (a.due_at === b.due_at ? a.mistake_id.localeCompare(b.mistake_id) : a.due_at < b.due_at ? -1 : 1));
+   return { items, total: items.length };
+}
+
+function validWriteKey(req) {
+   const key = req.headers["idempotency-key"];
+   return typeof key === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(key);
+}
+
 /** Harness flashcards: three cards over imaginary sections of a synthetic design — never pilot content. */
 const HARNESS_FLASHCARD_TEXTS = [
    {
@@ -613,15 +654,91 @@ function preparationApi(req, res, path, body) {
       return undefined;
    }
 
+   const query = new URLSearchParams(path.split("?")[1] ?? "");
+
+   if (route === "/profile" && req.method === "PATCH") {
+      if (typeof body?.version !== "number" || body.version !== prepProfileState.version) return respond(res, 409, { code: "version_conflict", current_version: prepProfileState.version });
+      for (const key of ["target_role", "interview_on", "timezone", "daily_goal_items", "weekly_goal_items", "available_minutes_per_day", "preferred_categories"]) {
+         if (key in body) prepProfileState[key] = body[key];
+      }
+      if ("daily_goal_items" in body) prepGoalState.day.goal_items = body.daily_goal_items;
+      if ("weekly_goal_items" in body) prepGoalState.week.goal_items = body.weekly_goal_items;
+      prepProfileState.version += 1;
+      return respond(res, 200, prepProfileState);
+   }
+
+   if (route === "/mistakes" && req.method === "POST") {
+      if (!validWriteKey(req)) return respond(res, 422, { code: "invalid_idempotency_key" });
+      if (typeof body?.title !== "string" || body.title.trim() === "") return respond(res, 400, { code: "bad_request" });
+      preparationWriteCounter += 1;
+      const active = body.status !== "resolved";
+      const mistake = {
+         id: `mistake-harness-write-${preparationWriteCounter}`,
+         title: body.title.trim(),
+         detail: typeof body.detail === "string" ? body.detail : "",
+         topic_keys: Array.isArray(body.topic_keys) ? body.topic_keys.filter((topic) => typeof topic === "string") : [],
+         resource: null,
+         source_kind: typeof body.source_kind === "string" ? body.source_kind : "manual",
+         status: active ? "active" : "resolved",
+         revision_step: 0,
+         next_revision_due_at: active ? "2026-12-28T09:00:00Z" : null,
+         resolved_at: active ? null : "2026-12-26T10:00:00Z",
+         created_at: "2026-12-26T10:00:00Z",
+         updated_at: "2026-12-26T10:00:00Z",
+         version: 1,
+      };
+      prepMistakeRows.unshift(mistake);
+      return respond(res, 201, mistake);
+   }
+
+   const mistakeMatch = route.match(/^\/mistakes\/([^/]+)$/);
+   if (mistakeMatch && req.method === "PATCH") {
+      const mistake = prepMistakeRows.find((row) => row.id === decodeURIComponent(mistakeMatch[1]));
+      if (!mistake) return respond(res, 404, { code: "not_found" });
+      if (typeof body?.version !== "number" || body.version !== mistake.version) return respond(res, 409, { code: "version_conflict", current_version: mistake.version });
+      if ("status" in body && body.status !== mistake.status) {
+         mistake.status = body.status;
+         if (body.status === "resolved") {
+            mistake.next_revision_due_at = null;
+            mistake.resolved_at = "2026-12-26T11:00:00Z";
+         } else {
+            mistake.revision_step = 0;
+            mistake.next_revision_due_at = "2026-12-28T09:00:00Z";
+            mistake.resolved_at = null;
+         }
+      }
+      mistake.version += 1;
+      mistake.updated_at = "2026-12-26T11:00:00Z";
+      return respond(res, 200, mistake);
+   }
+
+   const completionMatch = route.match(/^\/mistakes\/([^/]+)\/revision-completions$/);
+   if (completionMatch && req.method === "POST") {
+      if (!validWriteKey(req)) return respond(res, 422, { code: "invalid_idempotency_key" });
+      const mistake = prepMistakeRows.find((row) => row.id === decodeURIComponent(completionMatch[1]) && row.status === "active");
+      if (!mistake) return respond(res, 404, { code: "not_found" });
+      if (!["successful", "unsuccessful"].includes(body?.outcome)) return respond(res, 400, { code: "bad_request" });
+      const confidence = typeof body.confidence === "number" ? body.confidence : null;
+      const nextStep = body.outcome === "unsuccessful" || confidence === 1 || confidence === 2 ? 0 : confidence === 4 || confidence === 5 ? Math.min(mistake.revision_step + 1, 4) : mistake.revision_step;
+      const intervalDays = [1, 3, 7, 14, 30][nextStep];
+      const nextDue = nextStep === 0 ? "2026-12-27T09:00:00Z" : nextStep === 1 ? "2026-12-29T09:00:00Z" : nextStep === 2 ? "2027-01-03T09:00:00Z" : nextStep === 3 ? "2027-01-10T09:00:00Z" : "2027-01-26T09:00:00Z";
+      mistake.revision_step = nextStep;
+      mistake.next_revision_due_at = nextDue;
+      mistake.version += 1;
+      mistake.updated_at = "2026-12-26T12:00:00Z";
+      preparationWriteCounter += 1;
+      return respond(res, 201, { id: `revision-harness-write-${preparationWriteCounter}`, mistake_id: mistake.id, outcome: body.outcome, confidence, completed_at: "2026-12-26T12:00:00Z", interval_days: intervalDays, next_revision_due_at: nextDue, mistake_version: mistake.version });
+   }
+
    const table = {
-      "/profile": empty ? PREP_PROFILE_EMPTY : PREP_PROFILE,
-      "/progress/goals": empty ? PREP_GOALS_EMPTY : PREP_GOALS,
+      "/profile": prepProfileState,
+      "/progress/goals": prepGoalState,
       "/progress": empty ? PREP_PROGRESS_EMPTY : PREP_PROGRESS,
       "/recommendations/next-problems": empty ? PREP_NEXT_EMPTY : PREP_NEXT,
       "/plan": empty ? PREP_PLAN_EMPTY : PREP_PLAN,
       "/recent-resources": empty ? PREP_RECENT_EMPTY : PREP_RECENT,
-      "/mistakes": empty ? PREP_MISTAKES_EMPTY : PREP_MISTAKES,
-      "/revision-schedule": empty ? PREP_REVISION_EMPTY : PREP_REVISION,
+      "/mistakes": mistakeList(query),
+      "/revision-schedule": revisionList(),
       "/external-coding/problems": empty ? PREP_EXTERNAL_EMPTY : PREP_EXTERNAL,
       "/mock-sessions": empty ? PREP_MOCKS_EMPTY : PREP_MOCKS,
    };
@@ -764,6 +881,7 @@ const api = createServer((req, res) => {
    if (path === "/__preparation" && req.method === "PUT") {
       preparationMode = ["ok", "empty", "unavailable"].includes(query.get("mode")) ? query.get("mode") : "ok";
       flashcardRows = {};
+      resetPreparationState();
       return respond(res, 200, { mode: preparationMode });
    }
    if (path.startsWith("/me/prep/")) {

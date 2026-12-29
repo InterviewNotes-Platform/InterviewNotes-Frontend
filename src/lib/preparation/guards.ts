@@ -22,11 +22,14 @@ import {
    type MistakeList,
    type MockSessionList,
    type PreparationProfile,
+   type PrepMistake,
    type PrepProgress,
    type PrepResourceRef,
    type RecentResource,
    type RecentResourceList,
+   type RevisionCompletion,
    type RevisionScheduleList,
+   REVISION_OUTCOMES,
    type SkillLabelRow,
    type TopicKeyRow,
    COMPLETION_KINDS,
@@ -227,25 +230,42 @@ export function isRecentResourceList(value: unknown): value is RecentResourceLis
 /* The guards below close the four reads the first iteration missed: mistakes, the revision schedule, external
    problems and mock sessions. Same rule as everywhere else: a wrong shape rejects the whole answer. */
 
+export function isPrepMistake(item: unknown): item is PrepMistake {
+   return (
+      isObj(item) &&
+      isStr(item.id) &&
+      isStr(item.title) &&
+      isStr(item.detail) &&
+      Array.isArray(item.topic_keys) &&
+      item.topic_keys.every(isStr) &&
+      (item.resource === null || isPrepResourceRef(item.resource)) &&
+      MISTAKE_SOURCE_KINDS.includes(item.source_kind as never) &&
+      (item.status === "active" || item.status === "resolved") &&
+      isNum(item.revision_step) &&
+      isNullableStr(item.next_revision_due_at) &&
+      isNullableStr(item.resolved_at) &&
+      isStr(item.created_at) &&
+      isStr(item.updated_at) &&
+      isNum(item.version)
+   );
+}
+
 export function isMistakeList(value: unknown): value is MistakeList {
    if (!isObj(value) || !Array.isArray(value.items) || !isNum(value.total)) return false;
-   return value.items.every(
-      (item) =>
-         isObj(item) &&
-         isStr(item.id) &&
-         isStr(item.title) &&
-         isStr(item.detail) &&
-         Array.isArray(item.topic_keys) &&
-         item.topic_keys.every(isStr) &&
-         (item.resource === null || isPrepResourceRef(item.resource)) &&
-         MISTAKE_SOURCE_KINDS.includes(item.source_kind as never) &&
-         (item.status === "active" || item.status === "resolved") &&
-         isNum(item.revision_step) &&
-         isNullableStr(item.next_revision_due_at) &&
-         isNullableStr(item.resolved_at) &&
-         isStr(item.created_at) &&
-         isStr(item.updated_at) &&
-         isNum(item.version)
+   return value.items.every(isPrepMistake);
+}
+
+export function isRevisionCompletion(value: unknown): value is RevisionCompletion {
+   return (
+      isObj(value) &&
+      isStr(value.id) &&
+      isStr(value.mistake_id) &&
+      REVISION_OUTCOMES.includes(value.outcome as never) &&
+      (value.confidence === null || (isNum(value.confidence) && value.confidence >= 1 && value.confidence <= 5)) &&
+      isStr(value.completed_at) &&
+      isNum(value.interval_days) &&
+      isStr(value.next_revision_due_at) &&
+      isNum(value.mistake_version)
    );
 }
 

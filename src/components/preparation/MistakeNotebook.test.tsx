@@ -43,6 +43,39 @@ describe("the mistake notebook", () => {
       expect(screen.getByText(/Nothing resolved yet/)).toBeTruthy();
    });
 
+   it("records a manual mistake and shows it with its first revision", async () => {
+      render(<MistakeNotebook repository={fixturePreparationRepository("new")} />);
+      const { fireEvent } = await import("@testing-library/react");
+      await waitFor(() => expect(screen.getByRole("button", { name: "Record a mistake" })).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: "Record a mistake" }));
+      fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Synthetic note: forgot invalidation" } });
+      fireEvent.change(screen.getByLabelText(/Detail/), { target: { value: "Synthetic detail." } });
+      fireEvent.change(screen.getByLabelText(/Topics/), { target: { value: "Caching, scaling" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
+      await waitFor(() => expect(screen.getAllByText("Synthetic note: forgot invalidation").length).toBeGreaterThan(0));
+      expect(screen.getByText("Topics: caching, scaling")).toBeTruthy();
+      expect(screen.getAllByText(/due 2026-12-26/).length).toBeGreaterThan(0);
+   });
+
+   it("resolving an active mistake moves it into history without deleting it", async () => {
+      render(<MistakeNotebook repository={fixturePreparationRepository()} />);
+      const { fireEvent } = await import("@testing-library/react");
+      await waitFor(() => expect(screen.getAllByRole("button", { name: "Mark resolved" })).toHaveLength(2));
+      fireEvent.click(screen.getAllByRole("button", { name: "Mark resolved" })[0]);
+      await waitFor(() => expect(screen.getAllByRole("button", { name: "Mark resolved" })).toHaveLength(1));
+      await waitFor(() => expect(screen.getAllByText("Synthetic fixture mistake: cache invalidation").length).toBeGreaterThan(0));
+      await waitFor(() => expect(screen.getAllByRole("button", { name: "Make active again" }).length).toBeGreaterThan(0));
+   });
+
+   it("saves a revision outcome with optional confidence and re-reads the deterministic schedule", async () => {
+      render(<MistakeNotebook repository={fixturePreparationRepository()} />);
+      const { fireEvent } = await import("@testing-library/react");
+      await waitFor(() => expect(screen.getByRole("button", { name: /Mark Synthetic fixture mistake: cache invalidation revision as remembered/ })).toBeTruthy());
+      fireEvent.change(screen.getAllByLabelText(/Confidence \(1–5, optional\)/)[0], { target: { value: "5" } });
+      fireEvent.click(screen.getByRole("button", { name: /Mark Synthetic fixture mistake: cache invalidation revision as remembered/ }));
+      await waitFor(() => expect(screen.getByText(/due 2027-01-24/)).toBeTruthy());
+   });
+
    it("a failed read fails its own section only, and that section's retry re-reads it (integrator review 8104847773 point 4)", async () => {
       const repository = fixturePreparationRepository();
       repository.listMistakes = () => Promise.reject(new Error("synthetic failure"));

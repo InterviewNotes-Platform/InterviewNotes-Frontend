@@ -15,8 +15,10 @@ import {
    isNextProblems,
    isPreparationPlan,
    isPreparationProfile,
+   isPrepMistake,
    isPrepProgress,
    isRecentResourceList,
+   isRevisionCompletion,
    isRevisionScheduleList,
 } from "./guards";
 import type { PreparationRepository } from "./repository";
@@ -77,8 +79,35 @@ export function createPreparationClient(config: PreparationClientConfig): Prepar
       }
    }
 
+   async function write<T>(method: "POST" | "PATCH", path: string, body: unknown, validate: (body: unknown) => body is T, idempotencyKey?: string): Promise<T> {
+      const token = await config.getAccessToken();
+      if (!token) throw new PreparationReadError("not signed in", { unauthenticated: true });
+      const url = `${base}/me/prep/preparation${path}`;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+         const headers: Record<string, string> = {
+            authorization: `Bearer ${token}`,
+            accept: "application/json",
+            "content-type": "application/json",
+         };
+         if (idempotencyKey) headers["idempotency-key"] = idempotencyKey;
+         const response = await fetcher(url, { method, headers, body: JSON.stringify(body), signal: controller.signal });
+         if (!response.ok) throw new PreparationReadError(`write failed: ${response.status}`, { unauthenticated: response.status === 401, conflict: response.status === 409 });
+         const parsed: unknown = await response.json();
+         if (!validate(parsed)) throw new PreparationReadError("malformed answer");
+         return parsed;
+      } catch (error) {
+         if (error instanceof PreparationReadError) throw error;
+         throw new PreparationReadError(error instanceof Error ? error.message : "write failed");
+      } finally {
+         clearTimeout(timer);
+      }
+   }
+
    return {
       readProfile: () => read("/profile", isPreparationProfile),
+      updateProfile: (patch) => write("PATCH", "/profile", patch, isPreparationProfile),
       readGoalProgress: (date) => read("/progress/goals", isGoalProgress, { date }),
       readProgress: (date) => read("/progress", isPrepProgress, { date }),
       readNextProblems: (options) =>
@@ -86,6 +115,10 @@ export function createPreparationClient(config: PreparationClientConfig): Prepar
       readPlan: (options) => read("/plan", isPreparationPlan, { start_date: options?.startDate, days: options?.days }),
       readRecentResources: () => read("/recent-resources", isRecentResourceList),
       listMistakes: (options) => read("/mistakes", isMistakeList, { status: options?.status, limit: options?.limit, offset: options?.offset }),
+      createMistake: (input, options) => write("POST", "/mistakes", input, isPrepMistake, options?.idempotencyKey ?? newPreparationWriteKey("mc")),
+      patchMistake: (mistakeId, patch) => write("PATCH", `/mistakes/${encodeURIComponent(mistakeId)}`, patch, isPrepMistake),
+      completeRevision: (mistakeId, input, options) =>
+         write("POST", `/mistakes/${encodeURIComponent(mistakeId)}/revision-completions`, input, isRevisionCompletion, options?.idempotencyKey ?? newPreparationWriteKey("rc")),
       readRevisionSchedule: () => read("/revision-schedule", isRevisionScheduleList),
       listExternalProblems: (options) => read("/external-coding/problems", isExternalProblemList, { limit: options?.limit, offset: options?.offset }),
       listMockSessions: (options) => read("/mock-sessions", isMockSessionList, { limit: options?.limit, offset: options?.offset }),
@@ -153,4 +186,18 @@ export function flashcardIdempotencyKey(itemId: string, cardId: string, expected
       second = ((second << 5) + second + code + index) >>> 0;
    }
    return `fc${first.toString(16).padStart(8, "0")}${second.toString(16).padStart(8, "0")}`;
+}
+
+/**
+ * A fresh write key inside the backend's `^[A-Za-z0-9_-]{16,64}$` rule. The caller keeps one key for every retry
+ * of the same user action, so an uncertain network answer can be retried without becoming a second record.
+ */
+export function newPreparationWriteKey(prefix: "mc" | "rc"): string {
+   const bytes = new Uint8Array(16);
+   if (globalThis.crypto?.getRandomValues) {
+      globalThis.crypto.getRandomValues(bytes);
+   } else {
+      for (let index = 0; index < bytes.length; index += 1) bytes[index] = Math.floor(Math.random() * 256);
+   }
+   return `${prefix}${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
 }

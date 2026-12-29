@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { preparationRepository } from "@/lib/preparation/client";
+import { PreparationReadError } from "@/lib/preparation/real-client";
 import type { PreparationRepository } from "@/lib/preparation/repository";
-import type { GoalProgress, NextProblems, PreparationPlan, PrepProgress, RecentResourceList } from "@/lib/preparation/types";
+import type { GoalProgress, NextProblems, PreparationPlan, PreparationProfile, PrepProgress, RecentResourceList } from "@/lib/preparation/types";
 import { preparationResourceHref } from "@/lib/preparation/href";
 import { usePreparationRead, useSignin, SignInState, SectionFailed } from "@/components/preparation/reads";
 import { ACTION_TEXT, REASON_TEXT, EVIDENCE_STATE_TEXT } from "@/components/preparation/copy";
@@ -116,6 +117,7 @@ function Sections({ repository }: { repository: PreparationRepository }) {
 function TodaySection({ repository }: { repository: PreparationRepository }) {
    const [attempt, retry] = useRetry();
    const state = usePreparationRead(repository, (repo) => repo.readGoalProgress(), attempt);
+   const profile = usePreparationRead(repository, (repo) => repo.readProfile(), attempt);
    return (
       <section aria-labelledby="progress-today-heading">
          <h2 id="progress-today-heading" className="m-0 text-lg font-semibold">
@@ -128,32 +130,161 @@ function TodaySection({ repository }: { repository: PreparationRepository }) {
          ) : null}
          {state.kind === "failed" ? <SectionFailed label="Your goals" onRetry={retry} /> : null}
          {state.kind === "unauthenticated" ? <SignInState path="/progress" holds="Your goals are part of your preparation." /> : null}
-         {state.kind === "ready" ? <GoalCards goals={state.value} /> : null}
+         {state.kind === "ready" ? <GoalCards goals={state.value} profile={profile.kind === "ready" ? profile.value : null} repository={repository} onRefresh={retry} /> : null}
+         {state.kind === "ready" && profile.kind === "failed" ? (
+            <div className="mt-4">
+               <p className="m-0 text-sm text-muted-foreground">Goal settings could not be read right now.</p>
+               <button type="button" onClick={retry} className="mt-2 inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent/60">
+                  Try again
+               </button>
+            </div>
+         ) : null}
       </section>
    );
 }
 
-function GoalCards({ goals }: { goals: GoalProgress }) {
+function GoalCards({ goals, profile, repository, onRefresh }: { goals: GoalProgress; profile: PreparationProfile | null; repository: PreparationRepository; onRefresh: () => void }) {
    const { day, week } = goals;
    return (
-      <div className="mt-4 grid gap-5 sm:grid-cols-2">
-         <div className="rounded-2xl border border-border/60 bg-background p-6">
-            <p className="m-0 text-supporting text-muted-foreground">Items completed today</p>
-            <p className="m-0 mt-2 text-2xl font-semibold text-foreground">
-               {day.completed_items}
-               {day.goal_items !== null ? <span className="text-base font-normal text-muted-foreground"> of {day.goal_items}</span> : null}
-            </p>
-            {/* Until the write slice exists there is no way to set one here, so the empty state says what is — never an action the screen does not have (integrator review 8104847773 point 7). */}
-            {day.goal_items === null ? <p className="m-0 mt-1 text-supporting text-muted-foreground">No daily goal set.</p> : null}
+      <>
+         <div className="mt-4 grid gap-5 sm:grid-cols-2">
+            <div className="rounded-2xl border border-border/60 bg-background p-6">
+               <p className="m-0 text-supporting text-muted-foreground">Items completed today</p>
+               <p className="m-0 mt-2 text-2xl font-semibold text-foreground">
+                  {day.completed_items}
+                  {day.goal_items !== null ? <span className="text-base font-normal text-muted-foreground"> of {day.goal_items}</span> : null}
+               </p>
+               {day.goal_items === null ? <p className="m-0 mt-1 text-supporting text-muted-foreground">No daily goal set.</p> : null}
+            </div>
+            <div className="rounded-2xl border border-border/60 bg-background p-6">
+               <p className="m-0 text-supporting text-muted-foreground">Items completed this week</p>
+               <p className="m-0 mt-2 text-2xl font-semibold text-foreground">
+                  {week.completed_items}
+                  {week.goal_items !== null ? <span className="text-base font-normal text-muted-foreground"> of {week.goal_items}</span> : null}
+               </p>
+            </div>
          </div>
-         <div className="rounded-2xl border border-border/60 bg-background p-6">
-            <p className="m-0 text-supporting text-muted-foreground">Items completed this week</p>
-            <p className="m-0 mt-2 text-2xl font-semibold text-foreground">
-               {week.completed_items}
-               {week.goal_items !== null ? <span className="text-base font-normal text-muted-foreground"> of {week.goal_items}</span> : null}
-            </p>
+         {profile ? <GoalEditor profile={profile} repository={repository} onRefresh={onRefresh} /> : null}
+      </>
+   );
+}
+
+function goalValue(raw: string, label: string, maximum: number): number | null {
+   if (raw.trim() === "") return null;
+   const value = Number(raw);
+   if (!Number.isInteger(value) || value < 1 || value > maximum) throw new Error(`${label} must be a whole number from 1 to ${maximum}, or blank for no goal.`);
+   return value;
+}
+
+function GoalEditor({ profile, repository, onRefresh }: { profile: PreparationProfile; repository: PreparationRepository; onRefresh: () => void }) {
+   const [open, setOpen] = useState(false);
+   const [daily, setDaily] = useState(profile.daily_goal_items?.toString() ?? "");
+   const [weekly, setWeekly] = useState(profile.weekly_goal_items?.toString() ?? "");
+   const [busy, setBusy] = useState(false);
+   const [error, setError] = useState<string | null>(null);
+
+   function openForm() {
+      setDaily(profile.daily_goal_items?.toString() ?? "");
+      setWeekly(profile.weekly_goal_items?.toString() ?? "");
+      setError(null);
+      setOpen(true);
+   }
+
+   function closeForm() {
+      setDaily(profile.daily_goal_items?.toString() ?? "");
+      setWeekly(profile.weekly_goal_items?.toString() ?? "");
+      setError(null);
+      setOpen(false);
+   }
+
+   async function save() {
+      let patch;
+      try {
+         patch = {
+            daily_goal_items: goalValue(daily, "The daily goal", 20),
+            weekly_goal_items: goalValue(weekly, "The weekly goal", 100),
+            version: profile.version,
+         };
+      } catch (validation) {
+         setError(validation instanceof Error ? validation.message : "Check the goal values.");
+         return;
+      }
+      setBusy(true);
+      setError(null);
+      try {
+         await repository.updateProfile(patch);
+         setOpen(false);
+         onRefresh();
+      } catch (write) {
+         const conflict = write instanceof PreparationReadError && write.conflict;
+         if (conflict) onRefresh();
+         setError(conflict ? "These goals changed somewhere else. Close this form, read the current goals, and try again." : "The goals could not be saved. Your entries are still here; try again.");
+      } finally {
+         setBusy(false);
+      }
+   }
+
+   if (!open) {
+      return (
+         <button type="button" onClick={openForm} className="mt-4 inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent/60">
+            {profile.daily_goal_items === null && profile.weekly_goal_items === null ? "Set goals" : "Change goals"}
+         </button>
+      );
+   }
+
+   return (
+      <form
+         noValidate
+         className="mt-4 rounded-2xl border border-border/60 bg-background p-5"
+         onSubmit={(event) => {
+            event.preventDefault();
+            void save();
+         }}
+      >
+         <p className="m-0 text-sm font-medium text-foreground">Completion goals</p>
+         <p className="m-0 mt-1 text-supporting text-muted-foreground">Goals count completed units, not reading time or streaks.</p>
+         <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <label className="block text-sm text-foreground">
+               Daily goal <span className="text-muted-foreground">(blank for no goal)</span>
+               <input
+                  type="number"
+                  aria-label="Daily goal"
+                  inputMode="numeric"
+                  min={1}
+                  max={20}
+                  value={daily}
+                  onChange={(event) => setDaily(event.target.value)}
+                  className="mt-1.5 h-11 w-full rounded-md border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+               />
+            </label>
+            <label className="block text-sm text-foreground">
+               Weekly goal <span className="text-muted-foreground">(blank for no goal)</span>
+               <input
+                  type="number"
+                  aria-label="Weekly goal"
+                  inputMode="numeric"
+                  min={1}
+                  max={100}
+                  value={weekly}
+                  onChange={(event) => setWeekly(event.target.value)}
+                  className="mt-1.5 h-11 w-full rounded-md border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+               />
+            </label>
          </div>
-      </div>
+         {error ? (
+            <p role="alert" className="m-0 mt-3 text-sm text-destructive">
+               {error}
+            </p>
+         ) : null}
+         <div className="mt-4 flex flex-wrap gap-3">
+            <button type="submit" disabled={busy} className="inline-flex min-h-11 items-center rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-60">
+               {busy ? "Saving…" : "Save goals"}
+            </button>
+            <button type="button" disabled={busy} onClick={closeForm} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-medium text-foreground disabled:opacity-60">
+               Cancel
+            </button>
+         </div>
+      </form>
    );
 }
 
