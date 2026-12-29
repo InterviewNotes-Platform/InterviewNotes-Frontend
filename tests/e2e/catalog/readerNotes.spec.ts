@@ -7,11 +7,12 @@ import { canonical, exposures, expect, ITEM_API_ORIGIN, itemStateCalls, itemStat
 // It uses its own items, so it never shares a row with readerControls.spec.ts.
 const LESSON = "lesson.p3-seq-two";
 const PROBLEM = "problem.p3-seq-drill-1";
+const KNOWLEDGE = "knowledge.catalog-e2e-sections";
 const ME = fixture.identities.unentitled.user.id;
 const TOKEN = fixture.identities.unentitled.token;
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 // The completed list (FE-3 §10.3 B1) gives the Track tabs their percentages.
-const ITEM_STATE_PATH = /^\/me\/prep\/(features|item-state\/completed|item-state\/(lesson|problem)\.[a-z0-9-]+(\/visit)?)$/;
+const ITEM_STATE_PATH = /^\/me\/prep\/(features|item-state\/completed|item-state\/(knowledge|lesson|problem)\.[a-z0-9-]+(\/visit)?)$/;
 
 test.use({ baseURL: READER_ORIGIN });
 test.describe.configure({ mode: "serial" });
@@ -158,20 +159,23 @@ test.describe("signed in, M2 on", () => {
       expect(served).toEqual([]);
    });
 
-   test("a Knowledge page has no note and makes no item-state request", async ({ page, request, caller }) => {
+   // CT-02: no note still — but the open itself is recorded, exactly once. The pin predating the contract asserted
+   // no item-state traffic at all, which is the defect "Recently viewed stays empty" was filed on.
+   test("a Knowledge page has no note and records exactly its own visit", async ({ page, request, caller }) => {
       const before = (await log(request, caller)).length;
-      await page.goto(canonical("knowledge.catalog-e2e-sections"));
+      await page.goto(canonical(KNOWLEDGE));
       await expect(page.locator("h1").first()).toBeVisible();
+      await expect.poll(async () => itemStateCalls((await log(request, caller)).slice(before)).length).toBe(1);
       await page.waitForTimeout(500);
       await expect(toggle(page)).toHaveCount(0);
-      expect(itemStateCalls((await log(request, caller)).slice(before))).toEqual([]);
+      expect(itemStateCalls((await log(request, caller)).slice(before))).toEqual([`POST /me/prep/item-state/${KNOWLEDGE}/visit`]);
    });
 });
 
 test.describe("signed out", () => {
    test.use({ identity: "signed-out" });
 
-   for (const id of [LESSON, PROBLEM]) {
+   for (const id of [LESSON, PROBLEM, KNOWLEDGE]) {
       test(`${id}: no note, no note text in the page, no request to the item-state API`, async ({ page, request, caller }) => {
          const before = (await log(request, caller)).length;
          await page.goto(canonical(id));
