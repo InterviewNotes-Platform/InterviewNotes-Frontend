@@ -526,6 +526,7 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
    };
    const mistakeRows: PrepMistake[] = (isNew ? NEW_LEARNER.mistakes.items : FIXTURE_MISTAKES).map((mistake) => ({ ...mistake, topic_keys: [...mistake.topic_keys] }));
    let writeCounter = 0;
+   const dueAfter = (iso: string, days: number) => new Date(Date.parse(iso) + days * 86_400_000).toISOString().replace(".000Z", "Z");
    const scheduleItems = () => ({
       items: mistakeRows
          .filter((mistake) => mistake.status === "active" && mistake.next_revision_due_at !== null)
@@ -585,7 +586,7 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
             source_kind: input.source_kind ?? "manual",
             status: active ? "active" : "resolved",
             revision_step: 0,
-            next_revision_due_at: active ? "2026-12-26T09:00:00Z" : null,
+            next_revision_due_at: active ? "2026-12-26T10:00:00Z" : null,
             resolved_at: active ? null : "2026-12-25T10:00:00Z",
             created_at: "2026-12-25T10:00:00Z",
             updated_at: "2026-12-25T10:00:00Z",
@@ -604,7 +605,7 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
                mistake.resolved_at = "2026-12-25T11:00:00Z";
             } else {
                mistake.revision_step = 0;
-               mistake.next_revision_due_at = "2026-12-26T09:00:00Z";
+               mistake.next_revision_due_at = "2026-12-26T11:00:00Z";
                mistake.resolved_at = null;
             }
          }
@@ -620,7 +621,7 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
          mistake.revision_step = nextStep;
          mistake.version += 1;
          mistake.updated_at = "2026-12-25T12:00:00Z";
-         mistake.next_revision_due_at = nextStep === 0 ? "2026-12-26T09:00:00Z" : nextStep === 1 ? "2026-12-28T09:00:00Z" : "2027-01-24T09:00:00Z";
+         mistake.next_revision_due_at = dueAfter("2026-12-25T12:00:00Z", intervalDays);
          writeCounter += 1;
          const completion: RevisionCompletion = {
             id: `8a1b2c3d-0000-4000-8000-${String(writeCounter + 100).padStart(12, "0")}`,

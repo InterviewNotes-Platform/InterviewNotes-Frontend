@@ -74,7 +74,36 @@ test.describe("signed in", () => {
 
       await main.getByLabel(/Confidence \(1–5, optional\)/).first().selectOption("5");
       await main.getByRole("button", { name: /revision as remembered/ }).first().click();
-      await expect(main.getByText(/due 2027-01-03/).first()).toBeVisible();
+      await expect(main.getByText(/due 2027-01-02/).first()).toBeVisible();
+   });
+
+
+   test("the preparation write double replays the same key and refuses a changed body under it", async ({ page }) => {
+      const token = "e2e-unentitled-access-token";
+      const mistakeBody = { title: "Harness idempotent mistake", detail: "", topic_keys: ["caching"], source_kind: "manual", status: "active" };
+      const mistakeKey = "mc0123456789abcdef";
+      const mistakeHeaders = { authorization: `Bearer ${token}`, "idempotency-key": mistakeKey };
+      const firstMistake = await page.request.post(`${ITEM_API_ORIGIN}/me/prep/preparation/mistakes`, { headers: mistakeHeaders, data: mistakeBody });
+      expect(firstMistake.status()).toBe(201);
+      const replayedMistake = await page.request.post(`${ITEM_API_ORIGIN}/me/prep/preparation/mistakes`, { headers: mistakeHeaders, data: mistakeBody });
+      expect(replayedMistake.status()).toBe(200);
+      expect((await replayedMistake.json()).id).toBe((await firstMistake.json()).id);
+      const changedMistake = await page.request.post(`${ITEM_API_ORIGIN}/me/prep/preparation/mistakes`, { headers: mistakeHeaders, data: { ...mistakeBody, title: "Changed under the same key" } });
+      expect(changedMistake.status()).toBe(409);
+      const mistakes = await page.request.get(`${ITEM_API_ORIGIN}/me/prep/preparation/mistakes?status=active`, { headers: { authorization: `Bearer ${token}` } });
+      expect((await mistakes.json()).items.filter((row: { title: string }) => row.title === "Harness idempotent mistake")).toHaveLength(1);
+
+      const revisionBody = { outcome: "successful", confidence: 5 };
+      const revisionKey = "rc0123456789abcdef";
+      const revisionHeaders = { authorization: `Bearer ${token}`, "idempotency-key": revisionKey };
+      const revisionPath = `${ITEM_API_ORIGIN}/me/prep/preparation/mistakes/mistake-harness-1/revision-completions`;
+      const firstRevision = await page.request.post(revisionPath, { headers: revisionHeaders, data: revisionBody });
+      expect(firstRevision.status()).toBe(201);
+      const replayedRevision = await page.request.post(revisionPath, { headers: revisionHeaders, data: revisionBody });
+      expect(replayedRevision.status()).toBe(200);
+      expect((await replayedRevision.json()).id).toBe((await firstRevision.json()).id);
+      const changedRevision = await page.request.post(revisionPath, { headers: revisionHeaders, data: { ...revisionBody, confidence: 4 } });
+      expect(changedRevision.status()).toBe(409);
    });
 
    test("the mock screen renders the real configured session and the honest availability of the categories", async ({ page }) => {

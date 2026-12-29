@@ -127,7 +127,7 @@ describe("the mistake notebook", () => {
       await waitFor(() => expect(screen.getByRole("button", { name: /Mark Synthetic fixture mistake: cache invalidation revision as remembered/ })).toBeTruthy());
       fireEvent.change(screen.getAllByLabelText(/Confidence \(1–5, optional\)/)[0], { target: { value: "5" } });
       fireEvent.click(screen.getByRole("button", { name: /Mark Synthetic fixture mistake: cache invalidation revision as remembered/ }));
-      await waitFor(() => expect(screen.getByText(/due 2027-01-24/)).toBeTruthy());
+      await waitFor(() => expect(screen.getByText(/due 2027-01-01/)).toBeTruthy());
    });
 
    it("a failed read fails its own section only, and that section's retry re-reads it (integrator review 8104847773 point 4)", async () => {

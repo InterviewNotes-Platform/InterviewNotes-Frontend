@@ -507,8 +507,6 @@ const PREP_MISTAKES = {
    total: 1,
 };
 const PREP_MISTAKES_EMPTY = { items: [], total: 0 };
-const PREP_REVISION = { items: [{ mistake_id: "mistake-harness-1", title: "Harness mistake: capacity units confused", topic_keys: ["capacity"], resource: null, due_at: "2026-12-27T09:00:00Z", interval_days: 3, version: 1 }], total: 1 };
-const PREP_REVISION_EMPTY = { items: [], total: 0 };
 const PREP_EXTERNAL = { items: [{ id: "external-harness-1", url: "https://example.com/harness-problem", title: "Harness external problem", platform_label: "Example", topic_keys: ["graphs"], notes: "", status: "active", created_at: "2026-12-23T09:00:00Z", updated_at: "2026-12-23T09:00:00Z", version: 1 }], total: 1 };
 const PREP_EXTERNAL_EMPTY = { items: [], total: 0 };
 const PREP_MOCKS = {
@@ -531,6 +529,7 @@ let prepProfileState;
 let prepGoalState;
 let prepMistakeRows;
 let preparationWriteCounter = 0;
+let preparationWriteLedger = new Map();
 
 function clone(value) {
    return JSON.parse(JSON.stringify(value));
@@ -542,8 +541,29 @@ function resetPreparationState() {
    prepGoalState = clone(empty ? PREP_GOALS_EMPTY : PREP_GOALS);
    prepMistakeRows = clone(empty ? PREP_MISTAKES_EMPTY.items : PREP_MISTAKES.items);
    preparationWriteCounter = 0;
+   preparationWriteLedger = new Map();
 }
 resetPreparationState();
+
+function stableWrite(value) {
+   if (Array.isArray(value)) return `[${value.map(stableWrite).join(",")}]`;
+   if (value !== null && typeof value === "object") return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableWrite(value[key])}`).join(",")}}`;
+   return JSON.stringify(value);
+}
+
+function replayPreparationWrite(req, route, body) {
+   const key = req.headers["idempotency-key"];
+   const fingerprint = stableWrite({ route, body });
+   const ledgerKey = `${route}|${key}`;
+   const row = preparationWriteLedger.get(ledgerKey);
+   if (!row) return null;
+   if (row.fingerprint !== fingerprint) return { conflict: true };
+   return { status: 200, body: clone(row.body) };
+}
+
+function rememberPreparationWrite(req, route, body, responseBody) {
+   preparationWriteLedger.set(`${route}|${req.headers["idempotency-key"]}`, { fingerprint: stableWrite({ route, body }), body: clone(responseBody) });
+}
 
 function mistakeList(query) {
    const status = query.get("status");
@@ -670,24 +690,32 @@ function preparationApi(req, res, path, body) {
    if (route === "/mistakes" && req.method === "POST") {
       if (!validWriteKey(req)) return respond(res, 422, { code: "invalid_idempotency_key" });
       if (typeof body?.title !== "string" || body.title.trim() === "") return respond(res, 400, { code: "bad_request" });
-      preparationWriteCounter += 1;
+      const topicKeys = Array.isArray(body.topic_keys) ? [...new Set(body.topic_keys.filter((topic) => typeof topic === "string").map((topic) => topic.trim().toLowerCase()).filter(Boolean))] : [];
       const active = body.status !== "resolved";
-      const mistake = {
-         id: `mistake-harness-write-${preparationWriteCounter}`,
+      const writeBody = {
          title: body.title.trim(),
          detail: typeof body.detail === "string" ? body.detail : "",
-         topic_keys: Array.isArray(body.topic_keys) ? body.topic_keys.filter((topic) => typeof topic === "string") : [],
+         topic_keys: topicKeys,
          resource: null,
          source_kind: typeof body.source_kind === "string" ? body.source_kind : "manual",
          status: active ? "active" : "resolved",
+      };
+      const replay = replayPreparationWrite(req, "POST /me/prep/preparation/mistakes", writeBody);
+      if (replay?.conflict) return respond(res, 409, { code: "idempotency_conflict" });
+      if (replay) return respond(res, replay.status, replay.body);
+      preparationWriteCounter += 1;
+      const mistake = {
+         id: `mistake-harness-write-${preparationWriteCounter}`,
+         ...writeBody,
          revision_step: 0,
-         next_revision_due_at: active ? "2026-12-28T09:00:00Z" : null,
+         next_revision_due_at: active ? "2026-12-27T10:00:00Z" : null,
          resolved_at: active ? null : "2026-12-26T10:00:00Z",
          created_at: "2026-12-26T10:00:00Z",
          updated_at: "2026-12-26T10:00:00Z",
          version: 1,
       };
       prepMistakeRows.unshift(mistake);
+      rememberPreparationWrite(req, "POST /me/prep/preparation/mistakes", writeBody, mistake);
       return respond(res, 201, mistake);
    }
 
@@ -703,7 +731,7 @@ function preparationApi(req, res, path, body) {
             mistake.resolved_at = "2026-12-26T11:00:00Z";
          } else {
             mistake.revision_step = 0;
-            mistake.next_revision_due_at = "2026-12-28T09:00:00Z";
+            mistake.next_revision_due_at = "2026-12-27T11:00:00Z";
             mistake.resolved_at = null;
          }
       }
@@ -715,19 +743,26 @@ function preparationApi(req, res, path, body) {
    const completionMatch = route.match(/^\/mistakes\/([^/]+)\/revision-completions$/);
    if (completionMatch && req.method === "POST") {
       if (!validWriteKey(req)) return respond(res, 422, { code: "invalid_idempotency_key" });
+      if (!["successful", "unsuccessful"].includes(body?.outcome)) return respond(res, 400, { code: "bad_request" });
+      if (body.confidence !== undefined && (!Number.isInteger(body.confidence) || body.confidence < 1 || body.confidence > 5)) return respond(res, 400, { code: "bad_request" });
+      const writeBody = { outcome: body.outcome, confidence: typeof body.confidence === "number" ? body.confidence : null };
+      const replay = replayPreparationWrite(req, `POST /me/prep/preparation/mistakes/${decodeURIComponent(completionMatch[1])}/revision-completions`, writeBody);
+      if (replay?.conflict) return respond(res, 409, { code: "idempotency_conflict" });
+      if (replay) return respond(res, replay.status, replay.body);
       const mistake = prepMistakeRows.find((row) => row.id === decodeURIComponent(completionMatch[1]) && row.status === "active");
       if (!mistake) return respond(res, 404, { code: "not_found" });
-      if (!["successful", "unsuccessful"].includes(body?.outcome)) return respond(res, 400, { code: "bad_request" });
-      const confidence = typeof body.confidence === "number" ? body.confidence : null;
+      const confidence = writeBody.confidence;
       const nextStep = body.outcome === "unsuccessful" || confidence === 1 || confidence === 2 ? 0 : confidence === 4 || confidence === 5 ? Math.min(mistake.revision_step + 1, 4) : mistake.revision_step;
       const intervalDays = [1, 3, 7, 14, 30][nextStep];
-      const nextDue = nextStep === 0 ? "2026-12-27T09:00:00Z" : nextStep === 1 ? "2026-12-29T09:00:00Z" : nextStep === 2 ? "2027-01-03T09:00:00Z" : nextStep === 3 ? "2027-01-10T09:00:00Z" : "2027-01-26T09:00:00Z";
+      const nextDue = nextStep === 0 ? "2026-12-27T12:00:00Z" : nextStep === 1 ? "2026-12-29T12:00:00Z" : nextStep === 2 ? "2027-01-02T12:00:00Z" : nextStep === 3 ? "2027-01-09T12:00:00Z" : "2027-01-25T12:00:00Z";
       mistake.revision_step = nextStep;
       mistake.next_revision_due_at = nextDue;
       mistake.version += 1;
       mistake.updated_at = "2026-12-26T12:00:00Z";
       preparationWriteCounter += 1;
-      return respond(res, 201, { id: `revision-harness-write-${preparationWriteCounter}`, mistake_id: mistake.id, outcome: body.outcome, confidence, completed_at: "2026-12-26T12:00:00Z", interval_days: intervalDays, next_revision_due_at: nextDue, mistake_version: mistake.version });
+      const completion = { id: `revision-harness-write-${preparationWriteCounter}`, mistake_id: mistake.id, outcome: body.outcome, confidence, completed_at: "2026-12-26T12:00:00Z", interval_days: intervalDays, next_revision_due_at: nextDue, mistake_version: mistake.version };
+      rememberPreparationWrite(req, `POST /me/prep/preparation/mistakes/${decodeURIComponent(completionMatch[1])}/revision-completions`, writeBody, completion);
+      return respond(res, 201, completion);
    }
 
    const table = {
