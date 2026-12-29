@@ -31,11 +31,14 @@ test.describe("signed in", () => {
       // Real harness rows, never fixture text: the plan's one entry and the next-Problems row both come
       // from the double's contract-shaped answers.
       await expect(main.getByText("Harness problem: interaction fixture").first()).toBeVisible();
-      await expect(main.getByText(/45 min/).first()).toBeVisible();
+      await expect(main.getByText("Next activity · 45 min")).toBeVisible();
       // The goal read renders its real counts: 1 of 3 today.
       await expect(main.getByText(/1 of 3/).first()).toBeVisible();
-      // Progress as evidence is a section of the same page, not another address.
+      // Progress as evidence is a section of the same page, not another address. Weak rows open only the
+      // existing next-problem and mistake-notebook surfaces; there is no invented combined queue or score.
       await expect(main.getByText(/system design/i).first()).toBeVisible();
+      await expect(main.getByRole("link", { name: "See next Problems for architecture" })).toHaveAttribute("href", "/progress#progress-next-heading");
+      await expect(main.getByRole("link", { name: "Open mistake notebook for capacity" })).toHaveAttribute("href", "/progress/mistakes");
       // The way into the mistake notebook is here.
       await expect(main.getByRole("link", { name: "Mistake notebook" })).toHaveAttribute("href", "/progress/mistakes");
    });

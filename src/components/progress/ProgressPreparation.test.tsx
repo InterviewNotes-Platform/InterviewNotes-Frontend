@@ -33,6 +33,16 @@ describe("the merged progress home (design ruling 8104874391)", () => {
       await waitFor(() => expect(screen.getByRole("link", { name: "Mistake notebook" }).getAttribute("href")).toBe("/progress/mistakes"));
    });
 
+   it("marks the first planned entry as the next activity and gives only weak evidence rows the existing actions", async () => {
+      render(<ProgressPreparation repository={fixturePreparationRepository()} />);
+      await waitFor(() => expect(screen.getByText("Next activity · 10 min")).toBeTruthy());
+      expect(screen.getAllByText(/Next activity ·/)).toHaveLength(1);
+      expect(screen.getByRole("link", { name: "Synthetic fixture mistake: cache invalidation" }).getAttribute("href")).toBe("/progress/mistakes");
+      expect(screen.getByRole("link", { name: "See next Problems for architecture" }).getAttribute("href")).toBe("/progress#progress-next-heading");
+      expect(screen.getByRole("link", { name: "Open mistake notebook for caching" }).getAttribute("href")).toBe("/progress/mistakes");
+      expect(screen.queryByRole("link", { name: "See next Problems for problem framing" })).toBeNull();
+   });
+
    it("one failed read never takes the rest of the page down: the section that failed says so, the rest render (integrator review 8104847773 point 4)", async () => {
       const repository = fixturePreparationRepository();
       repository.readPlan = () => Promise.reject(new Error("synthetic failure"));
