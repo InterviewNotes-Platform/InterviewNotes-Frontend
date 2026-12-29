@@ -155,6 +155,55 @@ describe("the real preparation client", () => {
       expect(calls[1]).toContain("offset=100");
    });
 
+   it("writes goal patches with their version and validates the profile answer", async () => {
+      const seen: { method?: string; body: string; key: string | null }[] = [];
+      const fetchStub = async (_input: RequestInfo | URL, init?: RequestInit) => {
+         seen.push({ method: init?.method, body: String(init?.body), key: new Headers(init?.headers).get("idempotency-key") });
+         return new Response(JSON.stringify(FIXTURE_PROFILE), { status: 200, headers: { "content-type": "application/json" } });
+      };
+      const repository = createPreparationClient({ baseUrl: "https://api.example.com", getAccessToken: async () => "token", fetch: fetchStub as typeof fetch });
+      await expect(repository.updateProfile({ daily_goal_items: 4, weekly_goal_items: null, version: 3 })).resolves.toEqual(FIXTURE_PROFILE);
+      expect(seen[0].method).toBe("PATCH");
+      expect(JSON.parse(seen[0].body)).toEqual({ daily_goal_items: 4, weekly_goal_items: null, version: 3 });
+      expect(seen[0].key).toBeNull();
+   });
+
+   it("writes mistakes and revision completions with valid idempotency keys and strict answer validation", async () => {
+      const seen: { path: string; key: string | null; body: string }[] = [];
+      const mistake = FIXTURE_MISTAKE_LIST.items[0];
+      const completion = {
+         id: "8a1b2c3d-0000-4000-8000-000000000001",
+         mistake_id: mistake.id,
+         outcome: "successful",
+         confidence: 5,
+         completed_at: "2026-12-25T12:00:00Z",
+         interval_days: 7,
+         next_revision_due_at: "2027-01-01T09:00:00Z",
+         mistake_version: 4,
+      };
+      const fetchStub = async (input: RequestInfo | URL, init?: RequestInit) => {
+         const path = String(input).replace(/^https:\/\/api\.example\.com\/me\/prep\/preparation/, "");
+         seen.push({ path, key: new Headers(init?.headers).get("idempotency-key"), body: String(init?.body) });
+         const body = path === "/mistakes" ? mistake : completion;
+         return new Response(JSON.stringify(body), { status: 201, headers: { "content-type": "application/json" } });
+      };
+      const repository = createPreparationClient({ baseUrl: "https://api.example.com", getAccessToken: async () => "token", fetch: fetchStub as typeof fetch });
+      await repository.createMistake({ title: "Synthetic mistake", detail: "", topic_keys: ["caching"], source_kind: "manual", status: "active" }, { idempotencyKey: "mc0123456789abcdef" });
+      await repository.completeRevision(mistake.id, { outcome: "successful", confidence: 5 }, { idempotencyKey: "rc0123456789abcdef" });
+      expect(seen[0].path).toBe("/mistakes");
+      expect(seen[0].key).toBe("mc0123456789abcdef");
+      expect(JSON.parse(seen[0].body).title).toBe("Synthetic mistake");
+      expect(seen[1].path).toBe(`/mistakes/${mistake.id}/revision-completions`);
+      expect(seen[1].key).toBe("rc0123456789abcdef");
+      expect(JSON.parse(seen[1].body)).toEqual({ outcome: "successful", confidence: 5 });
+   });
+
+   it("carries the contract error code on a failed write", async () => {
+      const fetchStub = async () => new Response(JSON.stringify({ code: "idempotency_conflict" }), { status: 409, headers: { "content-type": "application/json" } });
+      const repository = createPreparationClient({ baseUrl: "https://api.example.com", getAccessToken: async () => "token", fetch: fetchStub as typeof fetch });
+      await expect(repository.createMistake({ title: "Synthetic mistake", detail: "", topic_keys: [], source_kind: "manual", status: "active" })).rejects.toMatchObject({ conflict: true, code: "idempotency_conflict" });
+   });
+
    it("a 204 counts as saved: the review write has no body and the key matches the contract pattern", async () => {
       const seen: { key: string | null; body: string }[] = [];
       const fetchStub = async (_input: RequestInfo | URL, init?: RequestInit) => {
