@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { preparationRepository } from "@/lib/preparation/client";
 import { PreparationReadError } from "@/lib/preparation/real-client";
 import type { PreparationRepository } from "@/lib/preparation/repository";
-import type { GoalProgress, NextProblems, PreparationGoalPatch, PreparationPlan, PreparationProfile, PrepProgress, RecentResourceList } from "@/lib/preparation/types";
+import type { GoalProgress, NextProblems, PlanAction, PreparationGoalPatch, PreparationPlan, PreparationProfile, PrepProgress, PrepResourceRef, RecentResourceList } from "@/lib/preparation/types";
 import { preparationResourceHref } from "@/lib/preparation/href";
 import { usePreparationRead, useSignin, SignInState, SectionFailed } from "@/components/preparation/reads";
 import { ACTION_TEXT, REASON_TEXT, EVIDENCE_STATE_TEXT } from "@/components/preparation/copy";
@@ -25,9 +25,17 @@ function useRetry(): [number, () => void] {
    return [attempt, () => setAttempt((value) => value + 1)];
 }
 
-/** A title that links to its resource when the resource has a route, plain text when it does not. */
-function ResourceTitle({ resource, title, className }: { resource: import("@/lib/preparation/types").PrepResourceRef | null; title: string; className: string }) {
-   const href = resource ? preparationResourceHref(resource) : null;
+/** Same-page fragment navigation scrolls but does not reliably move keyboard focus; the heading is stable whether
+    the recommendations are loading, empty, failed or ready. */
+function focusNextProblemsHeading() {
+   window.setTimeout(() => {
+      document.getElementById("progress-next-heading")?.focus({ preventScroll: true });
+   }, 0);
+}
+
+/** A title that links to its resource or explicit owning surface when one has a route, plain text when neither does. */
+function ResourceTitle({ resource, title, className, href: explicitHref }: { resource: PrepResourceRef | null; title: string; className: string; href?: string | null }) {
+   const href = explicitHref === undefined ? (resource ? preparationResourceHref(resource) : null) : explicitHref;
    if (!href) return <p className={className}>{title}</p>;
    return (
       <p className={className}>
@@ -334,6 +342,28 @@ function PlanSection({ repository }: { repository: PreparationRepository }) {
    );
 }
 
+/** Where a plan entry opens. A catalog item keeps its own route; the preparation actions that have no catalog
+    target open the existing surface that owns them. An action with no owning surface stays unlinked rather than
+    pretending this page is its control. */
+function planEntryHref(action: PlanAction, resource: PrepResourceRef | null): string | null {
+   const resourceHref = resource ? preparationResourceHref(resource) : null;
+   if (resourceHref) return resourceHref;
+   switch (action) {
+      case "revise_mistake":
+         return "/progress/mistakes";
+      case "practice_problem":
+         return "/practice";
+      case "complete_catalog_item":
+         return "/tracks";
+      case "external_coding":
+         return "/practice/coding";
+      case "mock_session":
+         return "/practice/mocks";
+      default:
+         return null;
+   }
+}
+
 function PlanEntries({ plan }: { plan: PreparationPlan }) {
    const today = plan.days_out[0];
    if (!today || today.entries.length === 0) {
@@ -344,8 +374,9 @@ function PlanEntries({ plan }: { plan: PreparationPlan }) {
          {today.entries.map((entry, index) => (
             <li key={index} className="rounded-2xl border border-border/60 bg-background p-5">
                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <ResourceTitle resource={entry.resource} title={entry.title ?? ACTION_TEXT[entry.action]} className="m-0 text-body font-medium text-foreground" />
+                  <ResourceTitle resource={entry.resource} title={entry.title ?? ACTION_TEXT[entry.action]} href={planEntryHref(entry.action, entry.resource)} className="m-0 text-body font-medium text-foreground" />
                   <p className="m-0 text-supporting text-muted-foreground">
+                     {index === 0 ? "Next activity · " : ""}
                      {entry.planned_minutes} min
                      {entry.continues ? " · continues tomorrow" : ""}
                   </p>
@@ -424,12 +455,32 @@ function EvidenceBody({ progress }: { progress: PrepProgress }) {
             <div className="mt-6">
                <h3 className="m-0 text-base font-semibold text-foreground">By evaluation skill</h3>
                <ul className="mt-3 list-none space-y-3 p-0">
-                  {progress.skill_labels.map((row) => (
-                     <li key={row.label} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                        <span className="text-body text-foreground">{row.label.replace(/_/g, " ")}</span>
-                        <EvidenceLine evidence={row} />
-                     </li>
-                  ))}
+                  {progress.skill_labels.map((row) => {
+                     const label = row.label.replace(/_/g, " ");
+                     return (
+                        <li key={row.label}>
+                           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                              <span className="text-body text-foreground">{label}</span>
+                              <EvidenceLine evidence={row} />
+                           </div>
+                           {row.state === "weak" ? (
+                              <div className="mt-1 flex justify-end">
+                                 <Link
+                                    href="/progress#progress-next-heading"
+                                    prefetch={false}
+                                    aria-label={`See next Problems for ${label}`}
+                                    onClick={(event) => {
+                                       if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) focusNextProblemsHeading();
+                                    }}
+                                    className="inline-flex min-h-11 items-center text-sm font-medium text-[var(--primary-text)] underline-offset-4 hover:underline"
+                                 >
+                                    See next Problems
+                                 </Link>
+                              </div>
+                           ) : null}
+                        </li>
+                     );
+                  })}
                </ul>
             </div>
          ) : null}
@@ -439,9 +490,23 @@ function EvidenceBody({ progress }: { progress: PrepProgress }) {
                <p className="mt-1 mb-0 text-supporting text-muted-foreground">Topics you entered yourself — separate from evaluation skills, never merged.</p>
                <ul className="mt-3 list-none space-y-3 p-0">
                   {progress.topic_keys.map((row) => (
-                     <li key={row.topic_key} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                        <span className="text-body text-foreground">{row.topic_key}</span>
-                        <EvidenceLine evidence={row} />
+                     <li key={row.topic_key}>
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                           <span className="text-body text-foreground">{row.topic_key}</span>
+                           <EvidenceLine evidence={row} />
+                        </div>
+                        {row.state === "weak" ? (
+                           <div className="mt-1 flex justify-end">
+                              <Link
+                                 href="/progress/mistakes"
+                                 prefetch={false}
+                                 aria-label={`Open mistake notebook for ${row.topic_key}`}
+                                 className="inline-flex min-h-11 items-center text-sm font-medium text-[var(--primary-text)] underline-offset-4 hover:underline"
+                              >
+                                 Open mistake notebook
+                              </Link>
+                           </div>
+                        ) : null}
                      </li>
                   ))}
                </ul>
@@ -456,7 +521,7 @@ function NextSection({ repository }: { repository: PreparationRepository }) {
    const state = usePreparationRead(repository, (repo) => repo.readNextProblems({ limit: 3 }), attempt);
    return (
       <section aria-labelledby="progress-next-heading">
-         <h2 id="progress-next-heading" className="m-0 text-lg font-semibold">
+         <h2 id="progress-next-heading" tabIndex={-1} className="m-0 scroll-mt-20 text-lg font-semibold">
             Next Problems
          </h2>
          {state.kind === "loading" ? (

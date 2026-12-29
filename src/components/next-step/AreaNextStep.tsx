@@ -166,7 +166,7 @@ function practiceRows(index: SearchIndex | null, reads: Parameters<typeof resolv
       .map((attempt) => {
          const row = index?.items.find((item) => item.content_id === attempt.contentId);
          // The same stage line as the card (integrator 8122440719), never the summary: one line, one fact.
-         return { title: row?.title ?? "A Problem", detail: `Stage ${attempt.stagesDone} of ${attempt.stagesTotal} · saved ${relativeSaved(attempt.updatedAt)}`, attemptHref: attempt.attemptHref };
+         return { title: row?.title ?? "A Problem", detail: `Stage ${Math.min(attempt.stagesDone + 1, attempt.stagesTotal)} of ${attempt.stagesTotal} · saved ${relativeSaved(attempt.updatedAt)}`, attemptHref: attempt.attemptHref };
       });
    return (
       <>

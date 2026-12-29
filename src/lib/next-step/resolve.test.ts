@@ -218,6 +218,15 @@ describe("practice, normal", () => {
       expect(card.secondary).toEqual({ label: "Interview mode", href: "/practice/attempts/abc?mode=interview" });
    });
 
+   it("the stage line is the one-indexed current stage: a fresh attempt reads Stage 1, never Stage 0", () => {
+      const fresh = resolvePractice(INDEX, signedIn({ attempts: withAttempts(["problem.first"], [{ contentId: "problem.first", attemptHref: "/practice/attempts/abc", stagesDone: 0, stagesTotal: 6 }]) }));
+      expect(fresh.detail).toMatch(/^Stage 1 of 6 · /);
+      const mid = resolvePractice(INDEX, signedIn({ attempts: withAttempts(["problem.first"], [{ contentId: "problem.first", attemptHref: "/practice/attempts/abc", stagesDone: 2, stagesTotal: 6 }]) }));
+      expect(mid.detail).toMatch(/^Stage 3 of 6 · /);
+      const last = resolvePractice(INDEX, signedIn({ attempts: withAttempts(["problem.first"], [{ contentId: "problem.first", attemptHref: "/practice/attempts/abc", stagesDone: 6, stagesTotal: 6 }]) }));
+      expect(last.detail).toMatch(/^Stage 6 of 6 · /);
+   });
+
    it("else the next not-started Problem of the most recently read Track", () => {
       const card = resolvePractice(INDEX, signedIn({ itemStates: withItems(["lesson.one"]) }));
       expect(card.title).toBe("Problem first");
