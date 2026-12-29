@@ -11,6 +11,9 @@ import {
     FAULT_API_ORIGIN,
     FAULT_API_PORT,
     FAULT_ORIGIN,
+    INVALIDATION_API_ORIGIN,
+    INVALIDATION_API_PORT,
+    INVALIDATION_PORT,
     FAULT_PORT,
     FAKE_API_ORIGIN,
     FAKE_API_PORT,
@@ -387,6 +390,28 @@ export default defineConfig({
                 CATALOG_PREVIEW_TOKEN: PREVIEW_TOKEN,
                 // A preview waits for its reads by default (they are never cached); this one opts in so the pending state can be seen.
                 HOME_READ_BUDGET_MS: "800",
+                NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
+                NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
+                NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
+            },
+        },
+        {
+            // A private fault-injectable double for the cache-invalidation pins: no other test reads it, so its
+            // Data Cache, its copies and its faults belong to cacheInvalidation.spec.ts alone.
+            command: `node tests/e2e/catalog/fake-api.mjs ${INVALIDATION_API_PORT}`,
+            url: `${INVALIDATION_API_ORIGIN}/health`,
+            reuseExistingServer: !process.env.CI,
+        },
+        {
+            // The production build above, served again with `API_URL` at that double. Production, not preview:
+            // the shareable reads are cached exactly as the live site caches them.
+            command: `npx next start -p ${INVALIDATION_PORT}`,
+            url: `http://localhost:${INVALIDATION_PORT}/login`,
+            reuseExistingServer: !process.env.CI,
+            env: {
+                API_URL: INVALIDATION_API_ORIGIN,
+                CATALOG_PREVIEW_TOKEN: "",
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",

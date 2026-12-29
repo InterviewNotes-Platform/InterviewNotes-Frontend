@@ -5,6 +5,9 @@ vi.mock("@/lib/supabase/server", () => ({
    createClient: async () => ({ auth: { getSession } }),
 }));
 
+const revalidateTag = vi.hoisted(() => vi.fn());
+vi.mock("next/cache", () => ({ revalidateTag }));
+
 import { CATALOG_READ_TIMEOUT_MS, forgetLastGoodPublicCopies, getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack, listCatalogItems } from "./client";
 import { snapshotStore } from "./snapshot";
 
@@ -51,6 +54,7 @@ function reply(status: number, body: unknown = {}) {
 const fetchMock = vi.fn();
 
 beforeEach(() => {
+   revalidateTag.mockReset();
    process.env.API_URL = "https://api.test/";
    getSession.mockResolvedValue({ data: { session: null } });
    fetchMock.mockResolvedValue(reply(200, LESSON));
@@ -682,6 +686,40 @@ describe("the server read budget and the last good public copy (N8)", () => {
       // The rewrite landed: a backend now unreachable serves the fresher copy, not the first one.
       fetchMock.mockRejectedValueOnce(new Error("timeout"));
       expect(await getCatalogTrack("llm-platform")).toEqual({ status: "ok", data: fresher });
+   });
+
+   it("expires the framework cache tag when a negative answer retires the copy: the next read is never the stale cache", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, TRACK));
+      expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
+      await settle();
+      revalidateTag.mockClear();
+      // The cached copy serves once; the refresh behind it meets the withdrawal.
+      fetchMock.mockResolvedValueOnce(reply(404, {}));
+      expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
+      await settle();
+      expect(revalidateTag).toHaveBeenCalledWith("catalog-shareable-public", { expire: 0 });
+   });
+
+   it("expires the framework cache tag when the scan rejects a newly-withheld answer", async () => {
+      // An item read: the withholding scan is the item belt. First a fully-public answer stores the copy;
+      // then the refresh behind a serve meets the republished answer whose sections are withheld now.
+      fetchMock.mockResolvedValueOnce(reply(200, LESSON));
+      expect((await getCatalogItem("lesson", "dynamic-batching")).status).toBe("ok");
+      await settle();
+      revalidateTag.mockClear();
+      const withheld = { ...LESSON, sections_withheld: true };
+      fetchMock.mockResolvedValueOnce(reply(200, withheld));
+      expect((await getCatalogItem("lesson", "dynamic-batching")).status).toBe("ok");
+      await settle();
+      expect(revalidateTag).toHaveBeenCalledWith("catalog-shareable-public", { expire: 0 });
+   });
+
+   it("carries the cache tag on shareable reads and no-store elsewhere", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, TRACK));
+      await getCatalogTrack("llm-platform");
+      const init = fetchMock.mock.calls[0][1] as { next?: { tags?: string[] }; cache?: string };
+      expect(init.next?.tags).toEqual(["catalog-shareable-public"]);
+      expect(init.cache).toBeUndefined();
    });
 
    it("a 403 purges the whole store, not one entry: a dead credential ends every copy at once", async () => {

@@ -1,6 +1,7 @@
 import "server-only";
 
 
+import { revalidateTag } from "next/cache";
 import { after } from "next/server";
 
 import { timeRead } from "@/lib/perf/hotpath";
@@ -30,6 +31,23 @@ import type {
 
 /** How long a signed-out (or metadata) response may be cached at the edge. */
 const REVALIDATE_SECONDS = 60;
+
+/** The cache tag every shareable public catalog read carries, so a withdrawal, a scan rejection or the operator
+ * purge can expire the framework cache on demand rather than inside its 60-second window. */
+export const CATALOG_CACHE_TAG = "catalog-shareable-public";
+
+/**
+ * Expire every tagged catalog read at once: immediate expiry — the next read is a blocking miss, never a stale
+ * serve. Outside a request's action/handler context the framework may refuse the call; the copy retirement
+ * around it never depends on it, so the refusal costs nothing but the cache window the read path already had.
+ */
+export function expireCatalogCache(): void {
+   try {
+      revalidateTag(CATALOG_CACHE_TAG, { expire: 0 });
+   } catch {
+      // best-effort outside a route handler or action; the snapshot retirement stands either way
+   }
+}
 
 /**
  * The server-side read budget (N8). A free-tier API sleeps and takes tens of seconds to wake; a host kills the
@@ -397,7 +415,7 @@ async function request<T>(
                // The refresh behind a serve bypasses the edge cache always: it exists to learn the backend's
                // answer now — a withdrawal, a newly withheld section, a republished body — and a cache hit is
                // not that answer. Only then do negatives propagate in the one round trip the amendment rules.
-               ...(noStore || bypassCache ? { cache: "no-store" as const } : { next: { revalidate: REVALIDATE_SECONDS } }),
+               ...(noStore || bypassCache ? { cache: "no-store" as const } : { next: { revalidate: REVALIDATE_SECONDS, tags: [CATALOG_CACHE_TAG] } }),
             }),
             deadlineAt
          );
@@ -416,18 +434,22 @@ async function request<T>(
       // The access statuses are authoritative — and they retire the stored copy, so a withdrawn item or a
       // lapsed entitlement never comes back through the fallback on a later failure.
       if (response.status === 401) {
+         expireCatalogCache();
          await snapshotStore().delete(key);
          return { status: "unauthenticated" };
       }
       if (response.status === 402) {
+         expireCatalogCache();
          await snapshotStore().delete(key);
          return { status: "unentitled" };
       }
       if (response.status === 404) {
+         expireCatalogCache();
          await snapshotStore().delete(key);
          return { status: "notFound" };
       }
       if (response.status === 410) {
+         expireCatalogCache();
          await snapshotStore().delete(key);
          return { status: "retired" };
       }
@@ -437,6 +459,7 @@ async function request<T>(
          // the credential is missing, wrong or no longer valid — so every stored copy stands on a credential
          // that does not work, not only this one. The whole store is purged, or each entry would serve once
          // against the rotation that was meant to end them all; a spurious refusal costs re-reads, never more.
+         expireCatalogCache();
          await purgeSnapshotStore();
          console.error(`catalog: ${path} returned 403`);
          return unavailable("upstream");
@@ -488,6 +511,7 @@ async function request<T>(
          // that were not before, or the answer is no longer verifiable as every visitor's. The copy written
          // under the old shape is exactly what the scan exists to keep out, so the rejection retires it like
          // a withdrawal: what the API no longer serves signed-out, the store must not either.
+         expireCatalogCache();
          await snapshotStore().delete(key);
       }
       return { status: "ok", data: body };

@@ -1,3 +1,4 @@
+import { expireCatalogCache } from "@/lib/catalog/client";
 import { purgeSnapshotStore } from "@/lib/catalog/snapshot";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +27,9 @@ export async function POST(request: Request): Promise<Response> {
       return new Response(null, { status: 401 });
    }
    try {
+      // The framework cache expires with the store: a tagged shareable read may hold the same body the purge
+      // invalidates, and the next read must be a blocking miss, never the cached copy of what was just purged.
+      expireCatalogCache();
       await purgeSnapshotStore();
    } catch {
       return new Response(null, { status: 500 });

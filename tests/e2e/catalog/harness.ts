@@ -97,6 +97,12 @@ export const READER_ORIGIN = `http://localhost:${READER_PORT}`;
 export const READER_CATALOG_ORIGIN = `http://127.0.0.1:${READER_CATALOG_PORT}`;
 export const ITEM_API_ORIGIN = `http://127.0.0.1:${ITEM_API_PORT}`;
 
+/** The production build once more against a private fault-injectable double, so the cache-invalidation pins own their reads, their cache and their copies. */
+export const INVALIDATION_API_PORT = 3130;
+export const INVALIDATION_PORT = 3131;
+export const INVALIDATION_API_ORIGIN = `http://127.0.0.1:${INVALIDATION_API_PORT}`;
+export const INVALIDATION_ORIGIN = `http://localhost:${INVALIDATION_PORT}`;
+
 /** Synthetic operator secret for the invalidation purge endpoint; never the real one, never a browser value. */
 export const PURGE_SECRET = "e2e-synthetic-purge-secret-a1b2c3d4e5f60718";
 
