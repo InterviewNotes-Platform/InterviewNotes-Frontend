@@ -409,6 +409,12 @@ test.describe("failing reads", () => {
    const UNAVAILABLE = "This content is temporarily unavailable. Please try again later.";
 
    test("a failed read keeps the state notice, not the error boundary, and recovers on reload", async ({ page, request }) => {
+      // The premise is the cold instance: this server holds no snapshot of the read. The pending-line tests
+      // read this item's page successfully through this server, so a copy is held — and serving it on a failure
+      // is the feature working, not the failure state. An authoritative 404 deletes the copy by contract, so
+      // one faulted read first puts this server back in the cold state the test is about.
+      await inject(request, "/catalog/items/knowledge/catalog-e2e-sections/page", { status: 404 });
+      await page.goto(canonical(SECTIONED.id));
       await inject(request, "/catalog/items/knowledge/catalog-e2e-sections/page", { status: 500 });
       await page.goto(canonical(SECTIONED.id));
       await expect(page.getByRole("status")).toHaveText(UNAVAILABLE);
