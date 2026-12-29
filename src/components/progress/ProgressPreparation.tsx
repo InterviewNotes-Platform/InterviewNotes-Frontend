@@ -261,11 +261,9 @@ function GoalEditor({ profile, repository, onRefresh }: { profile: PreparationPr
                Daily goal <span className="text-muted-foreground">(blank for no goal)</span>
                <input
                   ref={dailyInputRef}
-                  type="number"
+                  type="text"
                   aria-label="Daily goal"
                   inputMode="numeric"
-                  min={1}
-                  max={20}
                   value={daily}
                   onChange={(event) => setDaily(event.target.value)}
                   className="mt-1.5 h-11 w-full rounded-md border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
@@ -274,11 +272,9 @@ function GoalEditor({ profile, repository, onRefresh }: { profile: PreparationPr
             <label className="block text-sm text-foreground">
                Weekly goal <span className="text-muted-foreground">(blank for no goal)</span>
                <input
-                  type="number"
+                  type="text"
                   aria-label="Weekly goal"
                   inputMode="numeric"
-                  min={1}
-                  max={100}
                   value={weekly}
                   onChange={(event) => setWeekly(event.target.value)}
                   className="mt-1.5 h-11 w-full rounded-md border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"

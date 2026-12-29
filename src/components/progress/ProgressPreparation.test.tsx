@@ -123,6 +123,10 @@ describe("the merged progress home (design ruling 8104874391)", () => {
       fireEvent.click(screen.getByRole("button", { name: "Save goals" }));
       await waitFor(() => expect(screen.getByText(/whole number from 1 to 20/)).toBeTruthy());
       expect(writes).toBe(0);
+      fireEvent.change(screen.getByLabelText("Daily goal"), { target: { value: "1e" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save goals" }));
+      await waitFor(() => expect(screen.getAllByText(/whole number from 1 to 20/).length).toBeGreaterThan(0));
+      expect(writes).toBe(0);
       fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
       await waitFor(() => expect(screen.getByRole("button", { name: "Change goals" })).toHaveFocus());
    });
