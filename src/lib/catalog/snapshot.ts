@@ -123,12 +123,22 @@ class MemorySnapshotStore implements SnapshotStore {
 
 const memory: SnapshotStore = new MemorySnapshotStore();
 
+let resolved: SnapshotStore | undefined;
+
 /**
- * The active binding. The hosted store is constructed only inside the Netlify runtime — off-platform there is no
- * site context, and no local run, test or validation may write to the hosted store — so the memory binding is the
- * answer everywhere else. `NETLIFY` is set by the platform in build and function execution, never by this repo.
+ * The active binding, decided once per instance by trying the hosted store itself rather than by guessing an
+ * environment variable. Constructing it outside the Netlify runtime throws (there is no site context) — which is
+ * exactly the guarantee that no local run, test or validation may write to the hosted store — and the memory
+ * binding is the answer everywhere the construction fails. An instance never changes platforms mid-life, so the
+ * first answer stands for the process.
  */
 export function snapshotStore(): SnapshotStore {
-   if (process.env.NETLIFY) return netlifyBlobsSnapshotStore();
-   return memory;
+   if (!resolved) {
+      try {
+         resolved = netlifyBlobsSnapshotStore();
+      } catch {
+         resolved = memory;
+      }
+   }
+   return resolved;
 }

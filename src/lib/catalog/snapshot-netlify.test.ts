@@ -5,7 +5,7 @@ const setJSONMock = vi.fn();
 const deleteMock = vi.fn();
 const deleteAllMock = vi.fn();
 const blobsStore = () => ({ get: getMock, setJSON: setJSONMock, delete: deleteMock, deleteAll: deleteAllMock });
-const getStoreMock: (name: string) => unknown = vi.fn(blobsStore);
+const getStoreMock = vi.fn<(name: string) => unknown>(blobsStore);
 
 vi.mock("@netlify/blobs", () => ({
    getStore: (name: string) => getStoreMock(name),
@@ -60,8 +60,9 @@ describe("the Netlify Blobs binding", () => {
 
    it("clears through the store's own deleteAll", async () => {
       const store = new NetlifyBlobsSnapshotStore();
+      const before = deleteAllMock.mock.calls.length;
       await store.clear();
-      expect(deleteAllMock).toHaveBeenCalledTimes(1);
+      expect(deleteAllMock.mock.calls.length - before).toBe(1);
    });
 
    it("constructs the shared binding once", () => {
@@ -70,16 +71,35 @@ describe("the Netlify Blobs binding", () => {
 });
 
 describe("the binding selection", () => {
-   it("answers the hosted binding only inside the Netlify runtime, memory everywhere else", async () => {
+   it("answers the hosted binding when construction succeeds, memory when it throws, decided once", async () => {
+      vi.resetModules();
       const { snapshotStore } = await import("./snapshot");
-      const memory = snapshotStore();
-      expect(memory).not.toBeInstanceOf(NetlifyBlobsSnapshotStore);
-      process.env.NETLIFY = "true";
-      try {
-         expect(snapshotStore()).toBeInstanceOf(NetlifyBlobsSnapshotStore);
-      } finally {
-         delete process.env.NETLIFY;
-      }
-      expect(snapshotStore()).toBe(memory);
+      const { NetlifyBlobsSnapshotStore: freshBinding } = await import("./snapshot-netlify");
+      expect(snapshotStore()).toBeInstanceOf(freshBinding);
+      expect(snapshotStore()).toBe(snapshotStore());
+
+      getStoreMock.mockImplementationOnce(() => {
+         throw new Error("The environment has not been configured to use Netlify Blobs");
+      });
+      vi.resetModules();
+      const { snapshotStore: offPlatform } = await import("./snapshot");
+      const memory = offPlatform();
+      expect(memory.constructor.name).not.toBe("NetlifyBlobsSnapshotStore");
+      expect(offPlatform()).toBe(memory);
+      vi.resetModules();
+   });
+
+   it("never touches the hosted store off-platform: a thrown construction leaves no writes behind", async () => {
+      getStoreMock.mockImplementation(() => {
+         throw new Error("The environment has not been configured to use Netlify Blobs");
+      });
+      vi.resetModules();
+      const { snapshotStore } = await import("./snapshot");
+      const store = snapshotStore();
+      await store.write("snap:v1:local:k", ENTRY);
+      expect(store.constructor.name).not.toBe("NetlifyBlobsSnapshotStore");
+      expect(setJSONMock).not.toHaveBeenCalled();
+      vi.resetModules();
+      getStoreMock.mockImplementation(blobsStore);
    });
 });
