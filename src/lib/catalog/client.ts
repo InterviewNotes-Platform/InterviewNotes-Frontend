@@ -4,7 +4,7 @@ import "server-only";
 import { timeRead } from "@/lib/perf/hotpath";
 import { createClient } from "@/lib/supabase/server";
 import { previewDelivery } from "./preview";
-import { SNAPSHOT_SERVE_ON_FAILURE_MS, passesSnapshotScan, snapshotKey, snapshotStore } from "./snapshot";
+import { SNAPSHOT_SERVE_ON_FAILURE_MS, passesItemSnapshotScan, passesSnapshotScan, snapshotKey, snapshotStore } from "./snapshot";
 import type {
    CatalogLockedParts,
    CatalogBody,
@@ -40,15 +40,27 @@ export const CATALOG_READ_TIMEOUT_MS = 5000;
 /**
  * The public-content snapshot (N8, contract `public-content-snapshot-contract-2026-12-29.md`): when a fresh read
  * fails or times out, the stored copy of the same signed-out public read is served rather than nothing. Only the
- * reads every visitor shares are kept — the Track list, each Track outline and the unfiltered first page of items —
- * never a filtered or cursor path, never a session-carrying read, never a body-content shape (the write-time scan
- * is the second belt). Copies serve up to the contract's 72-hour serve-on-failure age and are deleted the moment
+ * reads every visitor shares are kept — the Track list, each Track outline, the unfiltered first page of items,
+ * and the item body reads exactly as the reader makes them — never a filtered or cursor path, never the metadata
+ * lanes, never a read that carried a session token. The write-time scan is the second belt: body-content keys
+ * disqualify a metadata shape, a truthy withholding marker disqualifies an item body (contract §2, M2). Copies
+ * serve up to the contract's 72-hour serve-on-failure age and are deleted the moment
  * the API answers authoritatively about access or existence (401, 402, 404, 410): while the API answers at all,
  * its answer is what the visitor receives. Serverless instances are ephemeral, so the in-memory binding is a
  * resilience, never a correctness dependency; the hosted binding is the owner's open decision.
  */
 
 const LIST_FILTER_KEYS = ["type", "tag", "difficulty", "level", "access", "track", "module", "cursor"];
+
+/**
+ * An item body read exactly as the reader makes it: the bundled `/page` shape, or the bare item read of the
+ * older-backend fallback — never `/meta`, never `/related` (public metadata lanes, not snapshotted in this
+ * step), never a query. Item reads send the session whenever one exists, so the store eligibility additionally
+ * depends on the read having carried no token at all.
+ */
+function copyableItemPath(path: string): boolean {
+   return /^\/catalog\/items\/[^/?]+\/[^/?]+(?:\/page)?$/.test(path);
+}
 
 /** Only the reads shared by every visitor may be copied: the Track list, a Track outline, the unfiltered first page. */
 function copyablePublicPath(path: string): boolean {
@@ -353,7 +365,8 @@ async function request<T>(
    // carried a learner credential. Preview deployments take part — the snapshot is server-side, inside the same
    // privacy boundary the server already holds — while the framework cache above stays no-store exactly as before.
    const key = snapshotKey(base, path);
-   const eligible = copyablePublicPath(path) && !token;
+   const itemRead = copyableItemPath(path);
+   const eligible = (copyablePublicPath(path) || itemRead) && !token;
    const fallback = async (): Promise<{ status: "ok"; data: T } | null> => {
       if (!eligible) return null;
       const held = await snapshotStore().read(key);
@@ -438,7 +451,16 @@ async function request<T>(
          console.error(`catalog: ${path} returned an unexpected shape`);
          return unavailable("malformed");
       }
-      if (eligible && passesSnapshotScan(body)) await snapshotStore().write(key, { body, storedAt: Date.now() });
+      const clean = itemRead ? passesItemSnapshotScan(body) : passesSnapshotScan(body);
+      if (eligible && clean) {
+         await snapshotStore().write(key, { body, storedAt: Date.now() });
+      } else if (eligible) {
+         // A scan rejection on a successful answer means the public shape changed — sections are withheld now
+         // that were not before, or the answer is no longer verifiable as every visitor's. The copy written
+         // under the old shape is exactly what the scan exists to keep out, so the rejection retires it like
+         // a withdrawal: what the API no longer serves signed-out, the store must not either.
+         await snapshotStore().delete(key);
+      }
       return { status: "ok", data: body };
    } finally {
       timer.end(status);
