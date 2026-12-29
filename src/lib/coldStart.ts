@@ -1,16 +1,23 @@
 /**
- * While the free-tier API is starting (about 30 to 60 s after it has slept), a catalog item, Track or list page cannot
- * know whether its content exists, is withdrawn or is locked. Rather than wait out the wake, or answer 200 before those
+ * While the free-tier API is starting (about 30 to 60 s after it has slept), a catalog list page cannot know
+ * whether its content exists, is withdrawn or is locked. Rather than wait out the wake, or answer 200 before those
  * checks, Proxy answers such a request with a temporary 503: the same response for every client, carrying `Retry-After`,
  * never indexed or stored, naming nothing about the page. Once the API answers, the page renders as it always has, with
  * its 200, 401, 402, 404 or 410. A retry is a fresh request, so every check runs again.
+ *
+ * The item and Track pages are deliberately not here: the public-reading amendment of 2026-12-30 makes them
+ * surfaces a cold backend does not block at all — they render from a verified snapshot where one exists, and the
+ * ordinary read's own retry experience where none does.
  */
 
-// The item and Track pages, plus the two list pages /problems and /knowledge exactly (with or without the
-// trailing slash; the query never reaches a pathname). /tracks and /practice stay ungated by decision: their
-// main cards retry by themselves instead (the S2 answer). /tracks/all matches the item pattern, as it always
-// has — one accidental correctness the rename now states honestly.
-const GATED_ROUTE = /^\/(?:(?:lessons|problems|knowledge|tracks)\/[^/]+\/?|(?:problems|knowledge)\/?)$/;
+// The two list pages /problems and /knowledge exactly (with or without the trailing slash; the query never
+// reaches a pathname). The item and Track pages stood here until the public-reading amendment of 2026-12-30:
+// they are the amendment's §2 surfaces, where no startup gate or backend-availability test may run before —
+// or block — rendering from a verified snapshot; where no snapshot entry exists, the ordinary fresh-read path
+// and its own retry experience answer instead of this page. The list pages are outside those surfaces: their
+// reads are filtered, never snapshot-covered, so the gate here is unchanged. /tracks and /practice stay
+// ungated as before: their main cards retry by themselves (the S2 answer).
+const GATED_ROUTE = /^\/(?:problems|knowledge)\/?$/;
 const PROBE_PATH = "/content/health";
 const DEFAULT_BUDGET_MS = 5000;
 /** How long an answer from the API counts as proof it is awake; it sleeps only after about 15 idle minutes. */
