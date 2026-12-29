@@ -172,7 +172,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
    }, [open]);
 
    function openForm() {
-      keyRef.current = newPreparationWriteKey("mc");
+      if (!keyRef.current) keyRef.current = newPreparationWriteKey("mc");
       setError(null);
       setOpen(true);
    }
