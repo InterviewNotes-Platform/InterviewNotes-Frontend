@@ -476,7 +476,12 @@ async function request<T>(
          // …but only when no purge landed while the read was in flight: a purge invalidates exactly what this
          // answer was written from, and a write that arrives after it would resurrect the invalidated copy.
          if (snapshotPurgeGeneration() === writeGeneration) {
-            void snapshotStore().write(key, { body, storedAt: Date.now() });
+            const writing = snapshotStore().write(key, { body, storedAt: Date.now() });
+            // The foreground answer is already decided, so there the write stays fire-and-forget: a store that
+            // is slow or retrying must not hold a catalog response back. The refresh behind a serve answers to
+            // nobody — there the write is awaited, so the invocation the platform holds open lasts until the
+            // copy really persists, not just until the read resolves.
+            if (bypassCache) await writing; else void writing;
          }
       } else if (eligible) {
          // A scan rejection on a successful answer means the public shape changed — sections are withheld now
