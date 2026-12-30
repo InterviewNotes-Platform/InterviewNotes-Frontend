@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { usePracticeSession } from "@/components/practice-workspace/practiceSession";
 import type { PracticeResult } from "@/lib/practice-workspace/client";
-import type { AttemptComparisonOut, AttemptListItem, ComparisonSkillOut, EvaluationResultOut } from "@/lib/practice-workspace/types";
+import type { AttemptComparisonOut, AttemptListItem, ComparisonSkillOut, EvaluationDimensionOut, EvaluationResultOut } from "@/lib/practice-workspace/types";
 import { OwnMark, feedbackWords, markWords } from "./marks";
 import { ProblemPicture, SkillMark, skillInlineStyle, skillVisual } from "./skillVisuals";
 
@@ -223,7 +223,6 @@ function ComparisonReady({ comparison, attempts, onChoose }: { comparison: Attem
       window.setTimeout(() => document.getElementById(next === "own" ? "compare-own-tab" : "compare-feedback-tab")?.focus(), 0);
    };
    const title = comparison.later_attempt.problem_title ?? comparison.earlier_attempt.problem_title ?? "A Problem";
-   const evaluatorCaution = comparison.skills.some((skill) => skill.final_evaluation?.reason === "evaluator_changed");
 
    return (
       <div className="mx-auto max-w-4xl py-8">
@@ -256,7 +255,6 @@ function ComparisonReady({ comparison, attempts, onChoose }: { comparison: Attem
             )}
             {attempts ? <AttemptMenu comparison={comparison} attempts={attempts} onChoose={onChoose} /> : null}
          </section>
-         {evaluatorCaution ? <p role="note" className="mt-4 rounded-md border border-border bg-card p-3 text-body text-foreground">The way AI checks an attempt changed. Read each one on its own.</p> : null}
          <div role="tablist" aria-label="Comparison presentation" className="mt-6 flex flex-wrap gap-2">
             <button type="button" role="tab" id="compare-own-tab" aria-selected={presentation === "own"} aria-controls="compare-own-panel" onClick={() => setPresentation("own")} onKeyDown={(event) => { if (event.key === "ArrowRight") { event.preventDefault(); choosePresentation("feedback"); } }} className={`min-h-11 rounded-full border px-4 text-sm font-medium ${presentation === "own" ? "border-foreground bg-foreground text-background" : "border-border bg-card text-foreground"}`}>Your review</button>
             <button type="button" role="tab" id="compare-feedback-tab" aria-selected={presentation === "feedback"} aria-controls="compare-feedback-panel" onClick={() => setPresentation("feedback")} onKeyDown={(event) => { if (event.key === "ArrowLeft") { event.preventDefault(); choosePresentation("own"); } }} className={`min-h-11 rounded-full border px-4 text-sm font-medium ${presentation === "feedback" ? "border-foreground bg-foreground text-background" : "border-border bg-card text-foreground"}`}>Written feedback</button>
@@ -353,7 +351,7 @@ function OwnUnitGroup({ title, rows }: { title: string; rows: { key: string; ski
 
 function ComparisonRow({ row, evaluations }: { row: ComparisonSkillOut; evaluations: EvaluationPairLoad }) {
    const visual = skillVisual(row.skill_label);
-   const finalUnits = row.final_evaluation?.units ?? [];
+   const pairs = evaluations.kind === "ready" ? feedbackPairs(evaluations.earlier, evaluations.later, row.skill_label) : [];
    return (
       <li style={skillInlineStyle(row.skill_label)} className="rounded-lg border border-border bg-card p-4">
          <div className="flex flex-wrap items-center gap-3">
@@ -367,8 +365,8 @@ function ComparisonRow({ row, evaluations }: { row: ComparisonSkillOut; evaluati
                   {evaluations.kind === "loading" ? <p role="status" className="m-0 mt-2 text-sm text-muted-foreground">Reading written feedback…</p> : null}
                   {evaluations.kind === "ready" ? (
                      <div className="mt-3 grid gap-3 md:grid-cols-2">
-                        <FeedbackComments title="Earlier" side={evaluations.earlier} units={finalUnits} />
-                        <FeedbackComments title="Later" side={evaluations.later} units={finalUnits} />
+                        <FeedbackComments title="Earlier" side={evaluations.earlier} pick="earlier" pairs={pairs} />
+                        <FeedbackComments title="Later" side={evaluations.later} pick="later" pairs={pairs} />
                      </div>
                   ) : null}
                </div>
@@ -377,7 +375,40 @@ function ComparisonRow({ row, evaluations }: { row: ComparisonSkillOut; evaluati
    );
 }
 
-function FeedbackComments({ title, side, units }: { title: string; side: EvaluationSideLoad; units: NonNullable<ComparisonSkillOut["final_evaluation"]>["units"] }) {
+type FeedbackPair = {
+   dimensionId: string;
+   label: string;
+   earlier: EvaluationDimensionOut | null;
+   later: EvaluationDimensionOut | null;
+};
+
+function validDimensionLabel(dimension: EvaluationDimensionOut): string | null {
+   const label = dimension.display_label?.trim();
+   return label && label !== dimension.dimension_id ? label : null;
+}
+
+/* Written comments are independent immutable artifacts. Pair them only by exact dimension_id, including when the
+   comparison family is not comparable and therefore carries no transition units. */
+function feedbackPairs(earlierSide: EvaluationSideLoad, laterSide: EvaluationSideLoad, skillLabel: string): FeedbackPair[] {
+   const pairs: FeedbackPair[] = [];
+   const byId = new Map<string, FeedbackPair>();
+   const add = (dimension: EvaluationDimensionOut, side: "earlier" | "later") => {
+      if (dimension.dimension !== skillLabel) return;
+      let pair = byId.get(dimension.dimension_id);
+      if (!pair) {
+         pair = { dimensionId: dimension.dimension_id, label: "", earlier: null, later: null };
+         byId.set(dimension.dimension_id, pair);
+         pairs.push(pair);
+      }
+      pair[side] = dimension;
+      if (!pair.label) pair.label = validDimensionLabel(dimension) ?? "";
+   };
+   if (earlierSide.kind === "ready") for (const dimension of earlierSide.result.dimensions) add(dimension, "earlier");
+   if (laterSide.kind === "ready") for (const dimension of laterSide.result.dimensions) add(dimension, "later");
+   return pairs.filter((pair) => pair.label);
+}
+
+function FeedbackComments({ title, side, pick, pairs }: { title: string; side: EvaluationSideLoad; pick: "earlier" | "later"; pairs: FeedbackPair[] }) {
    if (side.kind === "none") return <section><h4 className="m-0 text-sm font-semibold">{title}</h4><p className="m-0 mt-2 text-sm text-muted-foreground">No written feedback for this attempt.</p></section>;
    if (side.kind === "unreadable") return <section><h4 className="m-0 text-sm font-semibold">{title}</h4><p className="m-0 mt-2 text-sm text-muted-foreground">Written feedback could not be read.</p></section>;
    const result = side.result;
@@ -386,11 +417,11 @@ function FeedbackComments({ title, side, units }: { title: string; side: Evaluat
          <h4 className="m-0 text-sm font-semibold">{title} · Evaluation {result.generation}{result.completeness === "partial" ? " · partial" : ""}</h4>
          {result.superseded ? <p className="m-0 mt-1 text-xs text-muted-foreground">Superseded by a later evaluation.</p> : null}
          <ul className="m-0 mt-2 grid list-none gap-3 p-0">
-            {units.map((unit) => {
-               const dimension = result.dimensions.find((item) => item.dimension_id === unit.dimension_id);
+            {pairs.map((pair) => {
+               const dimension = pair[pick];
                return (
-                  <li key={unit.dimension_id}>
-                     <p className="m-0 text-sm font-medium">{unit.display_label} <span className="font-normal text-muted-foreground">· {dimension ? feedbackWords(dimension.status) : "Not in this evaluation"}</span></p>
+                  <li key={pair.dimensionId}>
+                     <p className="m-0 text-sm font-medium">{pair.label} <span className="font-normal text-muted-foreground">· {dimension ? feedbackWords(dimension.status) : "Not in this evaluation"}</span></p>
                      {dimension?.comment ? <p className="m-0 mt-1 text-sm text-muted-foreground">{dimension.comment}</p> : null}
                   </li>
                );

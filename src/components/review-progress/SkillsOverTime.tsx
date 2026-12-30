@@ -99,7 +99,7 @@ function SkillsReady({ value }: { value: SkillEvidenceRead }) {
             </div>
          ) : null}
 
-         {value.ai_evidence_state === "excluded" ? <p className="m-0 mt-2 text-body text-muted-foreground">AI feedback is hidden because AI practice is off or its terms need your OK. Your own review is unaffected.</p> : null}
+         {value.ai_evidence_state === "excluded" ? <p className="m-0 mt-2 text-body text-muted-foreground">AI feedback is hidden because AI practice is off or its terms need your OK.</p> : null}
          {evidenceRows.length === 0 ? (
             <section aria-labelledby="skill-evidence-empty" className="mt-8 rounded-lg border border-border bg-card p-5">
                <h2 id="skill-evidence-empty" className="m-0 text-lg font-semibold">No visible skill evidence yet</h2>
@@ -110,15 +110,17 @@ function SkillsReady({ value }: { value: SkillEvidenceRead }) {
                <h2 id="skill-map-heading" className="m-0 text-lg font-semibold">Skill map</h2>
                <div className="mt-4 pb-2">
                   <div>
-                     <div className="grid grid-cols-[112px_repeat(4,minmax(48px,1fr))] gap-x-1 md:grid-cols-[220px_repeat(4,minmax(105px,1fr))] md:gap-x-2 border-b border-border pb-2 text-xs text-muted-foreground">
-                        <span>Skill</span>
-                        {columns.map((attempt) => (
-                           <span key={attempt.attempt_id} className="flex min-w-0 items-center gap-1 truncate text-muted-foreground" title={problemTitle(attempt)}>
-                              <ProblemPicture className="h-5 w-5 shrink-0 md:h-7 md:w-7" />
-                              <span className="truncate">{shortDate(dateOf(attempt))} · {problemTitle(attempt)}</span>
-                           </span>
-                        ))}
-                        {Array.from({ length: Math.max(0, 4 - columns.length) }, (_, index) => <span key={`empty-${index}`} />)}
+                     <div className="grid grid-cols-1 gap-x-1 border-b border-border pb-2 text-xs text-muted-foreground md:grid-cols-[220px_1fr] md:gap-x-2">
+                        <span className="hidden md:block">Skill</span>
+                        <span className="grid grid-cols-4 gap-x-1 md:gap-x-2">
+                           {columns.map((attempt) => (
+                              <span key={attempt.attempt_id} className="flex min-w-0 items-center gap-1 truncate text-muted-foreground" title={problemTitle(attempt)}>
+                                 <ProblemPicture className="h-5 w-5 shrink-0 md:h-7 md:w-7" />
+                                 <span className="truncate">{shortDate(dateOf(attempt))} · {problemTitle(attempt)}</span>
+                              </span>
+                           ))}
+                           {Array.from({ length: Math.max(0, 4 - columns.length) }, (_, index) => <span key={`empty-${index}`} />)}
+                        </span>
                      </div>
                      {allAttempts.length > 4 ? <p className="mt-2 text-xs text-muted-foreground">Showing the newest four attempts</p> : null}
                      <ul className="m-0 list-none p-0">
@@ -151,16 +153,30 @@ function SkillsReady({ value }: { value: SkillEvidenceRead }) {
    );
 }
 
+function newestOwnMarks(series: SkillEvidenceSeries | null): { mark: "met" | "partly" | "not_yet" | null; key: string }[] {
+   const newest = [...(series?.attempts ?? [])].sort((a, b) => Date.parse(dateOf(b)) - Date.parse(dateOf(a)) || a.attempt_id.localeCompare(b.attempt_id))[0];
+   const units = newest?.evidence.self_review?.units.filter((unit) => unit.present) ?? [];
+   return units.length ? units.map((unit) => ({ mark: unit.mark, key: unit.dimension_id })) : [{ mark: null, key: "missing" }];
+}
+
 function SkillRow({ skill, series, columns, open, onToggle }: { skill: SkillEvidenceSkill; series: SkillEvidenceSeries | null; columns: SkillEvidenceAttempt[]; open: boolean; onToggle: () => void }) {
    const visual = skillVisual(skill.skill_label);
    const byId = new Map((series?.attempts ?? []).map((attempt) => [attempt.attempt_id, attempt]));
+   const ownNewest = newestOwnMarks(series);
    return (
       <li style={skillInlineStyle(skill.skill_label)} className="border-b border-border/70">
-         <button type="button" aria-expanded={open} onClick={onToggle} className="skill-row-hover grid min-h-14 w-full grid-cols-[112px_repeat(4,minmax(48px,1fr))] items-center gap-x-1 md:grid-cols-[220px_repeat(4,minmax(105px,1fr))] md:gap-x-2 rounded-sm px-1 text-left">
+         <button type="button" aria-expanded={open} onClick={onToggle} className="skill-row-hover grid min-h-14 w-full grid-cols-1 items-center gap-x-1 rounded-sm px-1 py-2 text-left md:grid-cols-[220px_1fr] md:gap-x-2 md:py-0">
             <span className="flex min-w-0 items-center gap-2 pr-2">
                <span className="skill-text shrink-0"><SkillMark label={skill.skill_label} /></span>
-               <span className="truncate text-sm font-medium text-foreground">{visual.label}</span>
+               <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium text-foreground">{visual.label}</span>
+                  <span className="mt-0.5 flex items-center gap-1 text-xs font-normal text-muted-foreground">
+                     {ownNewest.map((unit) => <OwnMark key={unit.key} mark={unit.mark} className="h-3 w-3 shrink-0" />)}
+                     <span>{ownNewest.map((unit) => unit.mark ? markWords(unit.mark) : "No own review").join(" · ")}</span>
+                  </span>
+               </span>
             </span>
+            <span className="mt-2 grid grid-cols-4 gap-x-1 md:mt-0 md:gap-x-2">
             {columns.map((column, columnIndex) => {
                const attempt = byId.get(column.attempt_id);
                const compatible = (other: SkillEvidenceAttempt | undefined) =>
@@ -168,14 +184,15 @@ function SkillRow({ skill, series, columns, open, onToggle }: { skill: SkillEvid
                const left = compatible(byId.get(columns[columnIndex - 1]?.attempt_id ?? ""));
                const right = compatible(byId.get(columns[columnIndex + 1]?.attempt_id ?? ""));
                return (
-                  <span key={column.attempt_id} className="relative flex h-9 items-center justify-center">
-                     {left ? <span aria-hidden="true" className="absolute left-0 right-1/2 top-1/2 h-px bg-border/70" /> : null}
-                     {right ? <span aria-hidden="true" className="absolute left-1/2 right-0 top-1/2 h-px bg-border/70" /> : null}
+                  <span key={column.attempt_id} className="relative flex h-16 items-start justify-center">
+                     {left ? <span aria-hidden="true" className="absolute left-0 right-1/2 top-5 h-px bg-border/70" /> : null}
+                     {right ? <span aria-hidden="true" className="absolute left-1/2 right-0 top-5 h-px bg-border/70" /> : null}
                      {attempt ? <AttemptNode attempt={attempt} /> : null}
                   </span>
                );
             })}
-            {Array.from({ length: Math.max(0, 4 - columns.length) }, (_, index) => <span key={`empty-${index}`} />)}
+               {Array.from({ length: Math.max(0, 4 - columns.length) }, (_, index) => <span key={`empty-${index}`} />)}
+            </span>
          </button>
          {open && series ? <SkillDetail skill={skill} series={series} /> : null}
       </li>
@@ -185,17 +202,24 @@ function SkillRow({ skill, series, columns, open, onToggle }: { skill: SkillEvid
 function AttemptNode({ attempt }: { attempt: SkillEvidenceAttempt }) {
    const selfUnits = attempt.evidence.self_review?.units.filter((unit) => unit.present) ?? [];
    const finalUnits = attempt.evidence.ai_final_evaluation?.units ?? [];
-   const ownMarks = selfUnits.slice(0, 2).map((unit) => <OwnMark key={unit.dimension_id} mark={unit.mark} className="h-3 w-3 text-foreground" />);
-   const feedbackMarks = finalUnits.slice(0, 2).map((unit) => <FeedbackStatusMark key={unit.dimension_id} status={unit.status} className="h-3 w-3 text-primary" />);
-   const selfText = selfUnits.length ? `Your own review: ${markWords(selfUnits[0]?.mark)}` : "No own review shown";
-   const feedbackText = finalUnits.length ? `Written feedback: ${feedbackWords(finalUnits[0]?.status)}` : "No written feedback";
+   const ownMarks = selfUnits.slice(0, 2).map((unit) => <OwnMark key={unit.dimension_id} mark={unit.mark} className="h-3.5 w-3.5 text-foreground" />);
+   const feedbackMarks = finalUnits.slice(0, 2).map((unit) => <FeedbackStatusMark key={unit.dimension_id} status={unit.status} className="h-3.5 w-3.5 text-primary" />);
+   const ownWords = selfUnits.length ? selfUnits.map((unit) => markWords(unit.mark)).join(" · ") : "No own review";
+   const feedbackWordsText = finalUnits.length ? finalUnits.map((unit) => feedbackWords(unit.status)).join(" · ") : null;
+   const selfText = selfUnits.length ? `Your own review: ${ownWords}` : "No own review shown";
+   const feedbackText = finalUnits.length ? `Written feedback: ${feedbackWordsText}` : "No written feedback";
    return (
-      <span className="b1-node relative z-10 flex items-center gap-1 rounded-full border border-border bg-background px-1.5 py-1">
+      <span className="b1-node relative z-10 flex max-w-full flex-col items-center gap-0.5">
          <span className="sr-only">{selfText}. {feedbackText}. They stay separate.</span>
-         {ownMarks.length ? <span aria-hidden="true" className="flex items-center gap-0.5">{ownMarks}</span> : null}
-         {ownMarks.length && feedbackMarks.length ? <span aria-hidden="true" className="h-3 w-px bg-border" /> : null}
-         {feedbackMarks.length ? <span aria-hidden="true" className="flex items-center gap-0.5">{feedbackMarks}</span> : null}
-         {!ownMarks.length && !feedbackMarks.length ? <span aria-hidden="true" className="h-2 w-2 rounded-full bg-muted-foreground/40" /> : null}
+         <span aria-hidden="true" className="skill-node flex items-center gap-1 rounded-md border px-1.5 py-1">
+            {ownMarks.length ? <span className="flex items-center gap-0.5">{ownMarks}</span> : <OwnMark mark={null} className="h-3.5 w-3.5 text-foreground" />}
+            {feedbackMarks.length ? <span className="h-4 w-px bg-border" /> : null}
+            {feedbackMarks.length ? <span className="flex items-center gap-0.5">{feedbackMarks}</span> : null}
+         </span>
+         <span aria-hidden="true" className="flex max-w-full flex-col items-center text-[10px] font-medium leading-tight">
+            <span className="max-w-full truncate text-foreground">{ownWords}</span>
+            {feedbackWordsText ? <span className="b1-feedback-node-text max-w-full truncate">{feedbackWordsText}</span> : null}
+         </span>
       </span>
    );
 }
@@ -221,6 +245,25 @@ function comparisonBreak(reason: SkillEvidenceChangeReason, previous: SkillEvide
    return { heading: `Can't be compared with ${date}`, sentence: "The way AI checks an attempt changed, so not compared." };
 }
 
+function familyComparisonBreak(units: { change_reason?: SkillEvidenceChangeReason | null }[], previous: SkillEvidenceAttempt | null): { heading: string; sentence: string } | null {
+   for (const unit of units) {
+      if (!unit.change_reason) continue;
+      const notice = comparisonBreak(unit.change_reason, previous);
+      if (notice) return notice;
+   }
+   return null;
+}
+
+function BreakNotice({ notice }: { notice: { heading: string; sentence: string } | null }) {
+   if (!notice) return null;
+   return (
+      <div className="m-0 mt-2 rounded-md border border-border bg-background p-2 text-sm text-muted-foreground">
+         <p className="m-0 font-medium text-foreground">{notice.heading}</p>
+         <p className="m-0 mt-1">{notice.sentence}</p>
+      </div>
+   );
+}
+
 function SkillDetail({ skill, series }: { skill: SkillEvidenceSkill; series: SkillEvidenceSeries }) {
    const attempts = series.attempts.slice(0, 3);
    return (
@@ -228,7 +271,6 @@ function SkillDetail({ skill, series }: { skill: SkillEvidenceSkill; series: Ski
          {attempts.map((attempt, index) => {
             const finalUnits = attempt.evidence.ai_final_evaluation?.units ?? [];
             const ownUnits = attempt.evidence.self_review?.units ?? [];
-            const firstReason = [...finalUnits, ...ownUnits].find((unit) => unit.change_reason)?.change_reason ?? null;
             const feedbackHref = attempt.written_feedback_id ? `/practice/attempts/${attempt.attempt_id}` : null;
             return (
                <article key={attempt.attempt_id} className="rounded-md border border-border bg-card p-4">
@@ -243,15 +285,10 @@ function SkillDetail({ skill, series }: { skill: SkillEvidenceSkill; series: Ski
                         {feedbackHref ? <Link href={feedbackHref} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline">Written feedback</Link> : <span className="inline-flex min-h-11 items-center text-muted-foreground">Written feedback unavailable</span>}
                      </div>
                   </div>
-                  {firstReason && comparisonBreak(firstReason, attempts[index + 1] ?? null) ? (
-                     <div className="m-0 mt-3 rounded-md border border-border bg-background p-2 text-sm text-muted-foreground">
-                        <p className="m-0 font-medium text-foreground">{comparisonBreak(firstReason, attempts[index + 1] ?? null)!.heading}</p>
-                        <p className="m-0 mt-1">{comparisonBreak(firstReason, attempts[index + 1] ?? null)!.sentence}</p>
-                     </div>
-                  ) : null}
                   <div className="mt-4 grid gap-4 md:grid-cols-2">
                      <section aria-label="Your own review">
                         <h4 className="m-0 text-sm font-semibold">Your own review</h4>
+                        <BreakNotice notice={familyComparisonBreak(ownUnits, attempts[index + 1] ?? null)} />
                         {ownUnits.length ? (
                            <ul className="m-0 mt-2 grid list-none gap-2 p-0">
                               {ownUnits.map((unit) => (
@@ -265,6 +302,7 @@ function SkillDetail({ skill, series }: { skill: SkillEvidenceSkill; series: Ski
                      </section>
                      <section aria-label="Written feedback">
                         <h4 className="m-0 text-sm font-semibold text-primary">Written feedback</h4>
+                        <BreakNotice notice={familyComparisonBreak(finalUnits, attempts[index + 1] ?? null)} />
                         {finalUnits.length ? (
                            <ul className="m-0 mt-2 grid list-none gap-2 p-0">
                               {finalUnits.map((unit) => {

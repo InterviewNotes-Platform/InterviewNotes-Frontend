@@ -82,7 +82,7 @@ function comparison(): AttemptComparisonOut {
       skills: [
          {
             skill_label: "architecture",
-            final_evaluation: { state: "not_comparable", reason: "evaluator_changed", counts: { stronger: 0, same: 0, weaker: 0, unclear: 0, not_comparable: 0 }, units: [{ dimension_id: "rubric-architecture", display_label: "Splitting the system", earlier: { status: "assessed", level: "partly_shown", support: "before_help" }, later: { status: "assessed", level: "clearly_shown", support: "both" }, transition: "not_comparable" }] },
+            final_evaluation: { state: "not_comparable", reason: "evaluator_changed", counts: { stronger: 0, same: 0, weaker: 0, unclear: 0, not_comparable: 0 }, units: [] },
             self_review: { state: "stronger", reason: null, counts: { stronger: 1, same: 0, weaker: 0, unclear: 0, not_comparable: 0 }, units: [{ dimension_id: "rubric-architecture", display_label: "Splitting the system", earlier: { mark: "partly", present: true }, later: { mark: "met", present: true }, transition: "stronger" }] },
          },
       ],

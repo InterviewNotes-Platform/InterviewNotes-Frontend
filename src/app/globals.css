@@ -1611,11 +1611,15 @@ a:hover .lucide-arrow-right {
 .skill-stroke { border-color: var(--skill-mark-light); color: var(--skill-text-light); }
 .skill-fill { fill: color-mix(in srgb, var(--skill-mark-light) 38%, transparent); }
 .skill-tint { background-color: var(--skill-tint-light); }
+.skill-node { background-color: var(--skill-tint-light); border-color: var(--skill-mark-light); }
+.b1-feedback-node-text { color: color-mix(in srgb, var(--primary) 88%, black); }
 .skill-row-hover:hover { background-color: color-mix(in srgb, var(--skill-tint-light) 46%, transparent); }
 .dark .skill-text { color: var(--skill-text-dark); --skill-mark-current: var(--skill-mark-dark); }
 .dark .skill-stroke { border-color: var(--skill-mark-dark); color: var(--skill-text-dark); }
 .dark .skill-fill { fill: color-mix(in srgb, var(--skill-mark-dark) 38%, transparent); }
 .dark .skill-tint { background-color: var(--skill-tint-dark); }
+.dark .skill-node { background-color: var(--skill-tint-dark); border-color: var(--skill-mark-dark); }
+.dark .b1-feedback-node-text { color: var(--primary); }
 .dark .skill-row-hover:hover { background-color: color-mix(in srgb, var(--skill-tint-dark) 30%, transparent); }
 
 @keyframes b1-node-glow {

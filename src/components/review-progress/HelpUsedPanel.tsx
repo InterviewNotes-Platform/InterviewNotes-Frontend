@@ -142,7 +142,15 @@ export function HelpUsedPanel({ detail, referenceLoad, onReferenceRetry }: { det
                </div>
             </div>
          ) : null}
-         {!result ? <p className="m-0 mt-3 text-sm text-muted-foreground">Written feedback is not available for this attempt. Your own review is shown on its own.</p> : null}
+         {!result ? (
+            <p className="m-0 mt-3 text-sm text-muted-foreground">
+               {detail.mode === "ai" && detail.evaluation && detail.evaluation.state !== "completed"
+                  ? detail.evaluation.state === "queued" || detail.evaluation.state === "waiting_for_capacity" || detail.evaluation.state === "running"
+                     ? "Written feedback is not ready yet. The evaluation state above is current."
+                     : "Written feedback did not finish. The evaluation state above is current."
+                  : "Written feedback is not available for this attempt. Your own review is shown on its own."}
+            </p>
+         ) : null}
          {referenceLoad.kind === "failed" ? (
             <div className="mt-3 rounded-md border border-border bg-background p-2 text-sm text-foreground">
                <p className="m-0">Your own review cannot be read right now. Written feedback below is still readable.</p>

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { fixturePreparationRepository, FIXTURE_SKILL_EVIDENCE } from "@/lib/preparation/fixture";
+import { PreparationReadError } from "@/lib/preparation/real-client";
 import type { SkillEvidenceRead } from "@/lib/preparation/types";
 
 const session = vi.hoisted(() => ({ signedIn: true }));
@@ -28,10 +29,19 @@ describe("B1 skills over time", () => {
       expect(screen.getAllByText("You had written this before your first hint.").length).toBeGreaterThan(0);
       expect(screen.getAllByRole("link", { name: "Written feedback" })[0].getAttribute("href")).toBe("/practice/attempts/11111111-1111-4111-8111-111111111111");
       expect(screen.getAllByRole("link", { name: "Compare" })[0].getAttribute("href")).toBe("/practice/attempts/11111111-1111-4111-8111-111111111111/compare");
+      expect(row.textContent).toContain("Partly");
       expect(row.textContent).toContain("They stay separate.");
       expect(row.textContent).toContain("Your own review:");
       expect(row.textContent).toContain("Written feedback:");
       expect(screen.queryByRole("heading", { name: /readiness/i })).toBeNull();
+   });
+
+   it("treats the skill-evidence feature refusal as feature-off, not empty evidence", async () => {
+      const repository = { ...fixturePreparationRepository(), readSkillEvidence: async () => { throw new PreparationReadError("read failed: 403", { code: "skill_evidence_disabled" }); } };
+      render(<SkillsOverTime repository={repository} />);
+      await screen.findByText("Skill evidence is not available");
+      expect(screen.getByText("This feature is currently off. This is not empty evidence.")).toBeTruthy();
+      expect(screen.queryByText("No visible skill evidence yet")).toBeNull();
    });
 
    it("uses the exact Problem-title fallback and never a raw content identifier", async () => {
@@ -49,7 +59,7 @@ describe("B1 skills over time", () => {
       render(<SkillsOverTime repository={repository} />);
       await screen.findByText("No visible skill evidence yet");
       expect(screen.getByText(/not zero ability, failure or readiness/i)).toBeTruthy();
-      expect(screen.getByText("AI feedback is hidden because AI practice is off or its terms need your OK. Your own review is unaffected.")).toBeTruthy();
+      expect(screen.getByText("AI feedback is hidden because AI practice is off or its terms need your OK.")).toBeTruthy();
    });
 
    it("shows the newest four map columns and no more, ordered by submission time", async () => {

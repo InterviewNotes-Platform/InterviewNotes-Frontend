@@ -19,6 +19,10 @@ import type { PreparationRepository } from "@/lib/preparation/repository";
  */
 export type ReadState<T> = { kind: "loading" } | { kind: "failed"; featureOff?: boolean } | { kind: "unauthenticated" } | { kind: "ready"; value: T };
 
+function preparationFeatureOff(error: unknown): boolean {
+   return error instanceof PreparationReadError && (error.code === "preparation_feature_disabled" || error.code === "skill_evidence_disabled");
+}
+
 type Settled<T> = { attempt: number; state: Exclude<ReadState<T>, { kind: "loading" }> };
 
 export function usePreparationRead<T>(repository: PreparationRepository | null, read: (repository: PreparationRepository) => Promise<T>, attempt: number, retainReadyWhileLoading = false): ReadState<T> {
@@ -28,7 +32,7 @@ export function usePreparationRead<T>(repository: PreparationRepository | null, 
       let current = true;
       read(repository).then(
          (value) => current && setSettled({ attempt, state: { kind: "ready", value } }),
-         (error) => current && setSettled({ attempt, state: error instanceof PreparationReadError && error.unauthenticated ? { kind: "unauthenticated" } : { kind: "failed", featureOff: error instanceof PreparationReadError && error.code === "preparation_feature_disabled" } })
+         (error) => current && setSettled({ attempt, state: error instanceof PreparationReadError && error.unauthenticated ? { kind: "unauthenticated" } : { kind: "failed", featureOff: error instanceof PreparationReadError && preparationFeatureOff(error) } })
       );
       return () => {
          current = false;
@@ -169,7 +173,7 @@ export function usePaginatedRead<TList extends { items: unknown[]; total: number
       let current = true;
       readPage(repository, 0).then(
          (list) => current && setSettled({ attempt, state: { kind: "ready", items: list.items as ItemOf<TList>[], total: list.total, more: "idle", firstPage: list } }),
-         (error) => current && setSettled({ attempt, state: error instanceof PreparationReadError && error.unauthenticated ? { kind: "unauthenticated" } : { kind: "failed", featureOff: error instanceof PreparationReadError && error.code === "preparation_feature_disabled" } })
+         (error) => current && setSettled({ attempt, state: error instanceof PreparationReadError && error.unauthenticated ? { kind: "unauthenticated" } : { kind: "failed", featureOff: error instanceof PreparationReadError && preparationFeatureOff(error) } })
       );
       return () => {
          current = false;

@@ -107,11 +107,6 @@ function Sections({ repository }: { repository: PreparationRepository }) {
                         Mistake notebook
                      </Link>
                   </li>
-                  <li>
-                     <Link href="/progress/skills" prefetch={false} className="inline-flex min-h-11 items-center text-[15px] font-medium text-[var(--primary-text)] underline-offset-4 hover:underline">
-                        Skills over time
-                     </Link>
-                  </li>
                   {/* The flashcards' due entry is one item of this same group (JR-1 §3.2): it never pushes
                       the page down — it arrives inside the nav, beside the mistakes. */}
                   <FlashcardsDueEntry repository={repository} />
