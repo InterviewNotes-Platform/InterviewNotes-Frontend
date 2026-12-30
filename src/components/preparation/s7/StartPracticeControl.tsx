@@ -43,6 +43,7 @@ export type StartPracticeControlProps = {
  * enter the shared explicit practice-start dialog. It never creates an attempt directly.
  */
 export function StartPracticeControl(props: StartPracticeControlProps) {
+   if (!practiceEnabled()) return <StartPracticeInner {...props} session={null} forceUnavailable />;
    if (props.session !== undefined) return <StartPracticeInner {...props} session={props.session} />;
    return <BoundStartPractice {...props} />;
 }
@@ -54,14 +55,14 @@ function BoundStartPractice(props: StartPracticeControlProps) {
 
 function BoundStartPracticeSession({ ownerPending = false, ...props }: StartPracticeControlProps & { ownerPending?: boolean }) {
    const session = useBoundPractice({ apiUrl: props.apiUrl ?? process.env.NEXT_PUBLIC_API_URL?.trim() ?? null, owner: props.owner ?? null, getAccessToken: props.getAccessToken, fetch: props.fetch });
-   if (!practiceEnabled() || ownerPending || !session) return null;
+   if (ownerPending || !session) return null;
    return <StartPracticeInner {...props} session={session} />;
 }
 
-function StartPracticeInner({ contentId, title, prominence = "secondary", large = false, className, session }: StartPracticeControlProps & { session: PracticeSession | null }) {
+function StartPracticeInner({ contentId, title, prominence = "secondary", large = false, className, session, forceUnavailable = false }: StartPracticeControlProps & { session: PracticeSession | null; forceUnavailable?: boolean }) {
    const router = useRouter();
-   const [check, setCheck] = useState<Check>({ kind: "idle" });
-   if (!session) return null;
+   const [check, setCheck] = useState<Check>(forceUnavailable ? { kind: "unavailable" } : { kind: "idle" });
+   if (!session && !forceUnavailable) return null;
 
    async function run() {
       if (!session || (check.kind !== "idle" && check.kind !== "failed")) return;
@@ -135,7 +136,7 @@ function StartPracticeInner({ contentId, title, prominence = "secondary", large 
 
    return (
       <span className={cn("inline-flex max-w-full flex-wrap items-center gap-x-3 gap-y-1", large && "max-md:w-full")}>
-         {check.kind === "ready" ? (
+         {check.kind === "ready" && session ? (
             <StartPracticeDialog contentId={contentId} seniorities={check.seniorities} aiAvailable={check.aiAvailable} client={session.client} signal={session.signal} initialOpen trigger={button} onClosed={() => setCheck({ kind: "idle" })} />
          ) : (
             button
