@@ -149,7 +149,7 @@ function Figure({ value }: { value: string }) {
    );
 }
 
-/** The four existing stats, in their own band after the Tracks (spec S6-HOME-1); wording is unchanged and the band says they are samples. */
+/** The four library-inventory stats, in their own band after the Tracks (spec S6-HOME-1), with an adjacent note that they are not learner outcomes. */
 function StatsBand() {
    return (
       <div data-nosnippet className="bg-background pt-12 pb-6 md:pt-16">
