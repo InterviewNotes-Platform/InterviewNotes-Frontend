@@ -9,6 +9,7 @@ import { STAGE_COPY, isKnownPosition, stageFields, withSavedFields } from "@/lib
 import type { AttemptDetailOut, AttemptStatus, Position, PromptCalloutBlock, PromptMarkdownBlock, ReferenceRubricOut } from "@/lib/practice-workspace/types";
 import { SENIORITY_NAME } from "./HistoryRoute";
 import { EvaluationPanel } from "./EvaluationPanel";
+import { HelpUsedPanel } from "@/components/review-progress/HelpUsedPanel";
 import { PastebackCardLoader } from "./PastebackCardLoader";
 import { AttemptDataControls } from "./PracticeDataControls";
 import { PromptBlocks } from "./PromptBlocks";
@@ -245,6 +246,8 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
                }}
             />
          ) : null}
+
+         {REVIEWABLE.includes(detail.status) ? <HelpUsedPanel detail={detail} referenceLoad={load} onReferenceRetry={retry} /> : null}
 
          <nav aria-label="Review steps" className="relative mt-4 overflow-x-auto">
             <ol className="m-0 flex list-none gap-2 p-0">

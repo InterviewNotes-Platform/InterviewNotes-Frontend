@@ -20,6 +20,7 @@ import {
    isRecentResourceList,
    isRevisionCompletion,
    isRevisionScheduleList,
+   isSkillEvidenceRead,
 } from "./guards";
 import type { PreparationRepository } from "./repository";
 
@@ -70,7 +71,16 @@ export function createPreparationClient(config: PreparationClientConfig): Prepar
             headers: { authorization: `Bearer ${token}`, accept: "application/json" },
             signal: controller.signal,
          });
-         if (!response.ok) throw new PreparationReadError(`read failed: ${response.status}`, { unauthenticated: response.status === 401 });
+         if (!response.ok) {
+            let code: string | null = null;
+            try {
+               const failure: unknown = await response.clone().json();
+               if (failure && typeof failure === "object" && "code" in failure && typeof failure.code === "string") code = failure.code;
+            } catch {
+               code = null;
+            }
+            throw new PreparationReadError(`read failed: ${response.status}`, { unauthenticated: response.status === 401, code });
+         }
          const body: unknown = await response.json();
          if (!validate(body)) throw new PreparationReadError("malformed answer");
          return body;
@@ -122,6 +132,7 @@ export function createPreparationClient(config: PreparationClientConfig): Prepar
       updateProfile: (patch) => write("PATCH", "/profile", patch, isPreparationProfile),
       readGoalProgress: (date) => read("/progress/goals", isGoalProgress, { date }),
       readProgress: (date) => read("/progress", isPrepProgress, { date }),
+      readSkillEvidence: () => read("/progress/skill-evidence", isSkillEvidenceRead),
       readNextProblems: (options) =>
          read("/recommendations/next-problems", isNextProblems, { limit: options?.limit, category: options?.category, date: options?.date }),
       readPlan: (options) => read("/plan", isPreparationPlan, { start_date: options?.startDate, days: options?.days }),

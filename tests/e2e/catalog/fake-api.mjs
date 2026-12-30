@@ -497,6 +497,85 @@ const PREP_PROGRESS = {
    missing_inputs: [],
 };
 const PREP_PROGRESS_EMPTY = { ...PREP_PROGRESS, activity: { catalog_item_completions: 0, completed_quiz_attempts: 0, submitted_practice_attempts: 0, completed_behavioral_sessions: 0, revision_completions: 0, external_submissions: 0 }, categories: ["system_design", "ml_system_design", "low_level_design", "coding", "behavioral"].map((category) => ({ category, evidence: { ...EVIDENCE_NONE }, activity: { ...ACTIVITY_ZERO }, mock_sessions: { ...MOCK_ZERO } })), skill_labels: [], topic_keys: [], missing_inputs: ["profile_target_role", "profile_interview_date", "profile_available_minutes"] };
+const SKILL_HELP = { authored_hints: 1, model_nudges: 1, interviewer_replies: 0, stage_checks: 0, clarification_reveals: 0, adaptive_followups: 0 };
+const skillUnit = (overrides) => ({
+   dimension_id: "rubric-architecture",
+   display_label: "Splitting the harness system",
+   evidence_stage: "design",
+   status: "assessed",
+   level: "partly_shown",
+   support: "both",
+   help_used: SKILL_HELP,
+   change_from_previous_visible: "same",
+   change_reason: null,
+   ...overrides,
+});
+const skillAttempt = (id, feedbackId, submittedAt, mark) => ({
+   attempt_id: id,
+   content_id: "problem.catalog-e2e-interaction",
+   problem_title: "Harness problem: interaction fixture",
+   written_feedback_id: feedbackId,
+   rubric_version: "harness-rubric-1",
+   category: "system_design",
+   mode: "ai",
+   practice_format: "guided",
+   created_at: submittedAt,
+   submitted_at: submittedAt,
+   evidence: {
+      ai_final_evaluation: {
+         source: "ai_final_evaluation",
+         feedback_id: feedbackId,
+         generation: 1,
+         completeness: "complete",
+         created_at: submittedAt,
+         units: [skillUnit({})],
+      },
+      self_review: {
+         source: "self_review",
+         updated_at: submittedAt,
+         units: [
+            {
+               dimension_id: "rubric-architecture",
+               display_label: "Splitting the harness system",
+               evidence_stage: "design",
+               mark,
+               present: true,
+               help_used: SKILL_HELP,
+               change_from_previous_visible: "same",
+               change_reason: null,
+            },
+         ],
+      },
+   },
+});
+const PREP_SKILL_EVIDENCE = {
+   schema_version: "in.prep-skill-evidence/1",
+   attempts_per_skill_series: 3,
+   ai_evidence_state: "available",
+   ai_evidence_reason: null,
+   skills: [
+      {
+         skill_label: "architecture",
+         state: "evidence",
+         series: [
+            {
+               target_seniority: "senior",
+               attempts: [
+                  skillAttempt("11111111-1111-4111-8111-111111111111", "44444444-4444-4444-8444-444444444444", "2026-12-21T09:20:00Z", "partly"),
+                  skillAttempt("22222222-2222-4222-8222-222222222222", "55555555-5555-4555-8555-555555555555", "2026-12-09T09:20:00Z", "not_yet"),
+               ],
+            },
+         ],
+      },
+   ],
+   excluded_attempt_counts: { pinned_problem_unreadable: 0, no_readable_units: 0, outside_display_window: 0 },
+};
+const PREP_SKILL_EVIDENCE_EMPTY = {
+   ...PREP_SKILL_EVIDENCE,
+   ai_evidence_state: "excluded",
+   ai_evidence_reason: "capability_off_or_not_accepted",
+   skills: [{ skill_label: "architecture", state: "no_evidence_yet", series: [] }],
+};
 const PREP_NEXT = {
    schema_version: "in.prep-next-problems/1",
    date: "2026-12-26",
@@ -791,6 +870,7 @@ function preparationApi(req, res, path, body, query) {
       "/profile": prepProfileState,
       "/progress/goals": prepGoalState,
       "/progress": empty ? PREP_PROGRESS_EMPTY : PREP_PROGRESS,
+      "/progress/skill-evidence": empty ? PREP_SKILL_EVIDENCE_EMPTY : PREP_SKILL_EVIDENCE,
       "/recommendations/next-problems": empty ? PREP_NEXT_EMPTY : PREP_NEXT,
       "/plan": empty ? PREP_PLAN_EMPTY : PREP_PLAN,
       "/recent-resources": empty ? PREP_RECENT_EMPTY : PREP_RECENT,

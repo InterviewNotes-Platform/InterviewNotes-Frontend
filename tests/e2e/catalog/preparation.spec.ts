@@ -45,6 +45,24 @@ test.describe("signed in", () => {
       await expect(page.locator("#progress-next-heading")).toBeFocused();
    });
 
+   test("skills over time renders real evidence rows, exact support wording and attempt-specific links", async ({ page }) => {
+      await page.goto("/progress/skills");
+      const main = page.getByRole("main");
+      await expect(main.getByRole("heading", { level: 1, name: "Skills over time" })).toBeVisible();
+      await expect(main.getByRole("button", { name: /Architecture/ })).toBeVisible();
+      await expect(main.getByText("Splitting the harness system").first()).toBeVisible();
+      await expect(main.getByText("Part was there before your first hint. Part was written or changed after it.").first()).toBeVisible();
+      await expect(main.getByRole("link", { name: "Written feedback" }).first()).toHaveAttribute("href", "/practice/attempts/11111111-1111-4111-8111-111111111111");
+      await expect(main.getByRole("link", { name: "Compare" }).first()).toHaveAttribute("href", "/practice/attempts/11111111-1111-4111-8111-111111111111/compare");
+      await expect(main.getByText("problem.catalog-e2e-interaction")).toHaveCount(0);
+      await expect(main.getByText(/readiness score/i)).toHaveCount(0);
+   });
+
+   test("the progress home carries the ordinary skills-over-time link", async ({ page }) => {
+      await page.goto("/progress");
+      await expect(page.getByRole("main").getByRole("link", { name: "Skills over time", exact: true })).toHaveAttribute("href", "/progress/skills");
+   });
+
    test("the mistake notebook renders the real active mistake with its revision due", async ({ page }) => {
       await page.goto("/progress/mistakes");
       const main = page.getByRole("main");
@@ -161,7 +179,7 @@ test.describe("signed in", () => {
    });
 
    test("the screens carry no indexing: the preparation surfaces are private", async ({ page }) => {
-      for (const path of ["/progress", "/progress/mistakes", "/practice/mocks", "/practice/coding"]) {
+      for (const path of ["/progress", "/progress/mistakes", "/progress/skills", "/practice/mocks", "/practice/coding"]) {
          await page.goto(path);
          await expect(page.locator("html meta[name='robots']")).toHaveAttribute("content", /noindex/);
       }
@@ -171,7 +189,7 @@ test.describe("signed in", () => {
 test.describe("signed out", () => {
    test("the screens show the sign-in state with a redirect back, never fabricated rows (integrator review point 3)", async ({ page }) => {
       await mode(page, "ok");
-      for (const path of ["/progress", "/progress/mistakes", "/practice/mocks", "/practice/coding"]) {
+      for (const path of ["/progress", "/progress/mistakes", "/progress/skills", "/practice/mocks", "/practice/coding"]) {
          await page.goto(path);
          const main = page.getByRole("main");
          await expect(main).toBeVisible();

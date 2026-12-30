@@ -11,6 +11,7 @@ import {
    FIXTURE_PROGRESS,
    FIXTURE_RECENT,
    FIXTURE_REVISION_SCHEDULE,
+   FIXTURE_SKILL_EVIDENCE,
 } from "./fixture";
 
 /**
@@ -49,6 +50,7 @@ const ALL_ROUTES: Record<string, unknown> = {
    "/revision-schedule": FIXTURE_REVISION_SCHEDULE,
    "/external-coding/problems": FIXTURE_EXTERNAL_LIST,
    "/mock-sessions": FIXTURE_MOCK_LIST,
+   "/progress/skill-evidence": FIXTURE_SKILL_EVIDENCE,
 };
 
 describe("the real preparation client", () => {
@@ -64,6 +66,14 @@ describe("the real preparation client", () => {
       expect(await repository.readRevisionSchedule()).toEqual(FIXTURE_REVISION_SCHEDULE);
       expect(await repository.listExternalProblems()).toEqual(FIXTURE_EXTERNAL_LIST);
       expect(await repository.listMockSessions()).toEqual(FIXTURE_MOCK_LIST);
+      expect(await repository.readSkillEvidence()).toEqual(FIXTURE_SKILL_EVIDENCE);
+   });
+
+
+   it("keeps a contract error code on a failed read so feature-off is not empty evidence", async () => {
+      const fetchStub = async () => new Response(JSON.stringify({ detail: "preparation_feature_disabled", code: "preparation_feature_disabled" }), { status: 403, headers: { "content-type": "application/json" } });
+      const repository = createPreparationClient({ baseUrl: "https://api.example.com", getAccessToken: async () => "token", fetch: fetchStub as typeof fetch });
+      await expect(repository.readSkillEvidence()).rejects.toMatchObject({ code: "preparation_feature_disabled" });
    });
 
    it("sends the bearer token per request and the read options as the contract's query parameters", async () => {

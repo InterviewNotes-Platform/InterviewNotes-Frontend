@@ -14,9 +14,10 @@ import {
    type RouteDef,
    type RouteId,
 } from "./contract";
-import { isAssumption, isAttempt, isAttemptDetail, isAttemptListPage, isCheck, isClarificationReveal, isConsentOut, isConsentStatus, isDiagram, isEvaluation, isEvaluationBudget, isEvaluationHistory, isEvaluationResult, isHint, isNudge, isReference, isSelfReview, isStageWork, isSubmit, isTranscript, isTurn } from "./guards";
+import { isAssumption, isAttempt, isAttemptComparison, isAttemptDetail, isAttemptListPage, isCheck, isClarificationReveal, isConsentOut, isConsentStatus, isDiagram, isEvaluation, isEvaluationBudget, isEvaluationHistory, isEvaluationResult, isHint, isNudge, isReference, isSelfReview, isStageWork, isSubmit, isTranscript, isTurn } from "./guards";
 import type {AssumptionIn,
    AssumptionOut,
+   AttemptComparisonOut,
    AttemptDetailOut,
    AttemptListPage,
    AttemptOut,
@@ -82,6 +83,8 @@ export type PracticeFailure = {
    fields?: { field: string; reason: string }[];
    /** 422 `graph_invalid`: machine rules and element IDs only, never learner text. */
    reasons?: { rule: string; elementId?: string }[];
+   /** 409 `practice_attempts_not_comparable`: closed machine-readable refusal reasons only. */
+   comparisonReasons?: string[];
 };
 
 /**
@@ -298,6 +301,8 @@ export function createPracticeClient(config: PracticeClientConfig) {
       listEvaluations: (id: string, options: RequestOptions = {}) => call<EvaluationHistoryOut>({ route: "list_evaluations", params: attempt(id), read: guarded(isEvaluationHistory), ...options }),
       getEvaluationGeneration: (id: string, feedbackId: string, options: RequestOptions = {}) =>
          call<EvaluationResultOut>({ route: "get_evaluation_generation", params: attempt(id, { feedback_id: feedbackId }), read: guarded(isEvaluationResult), ...options }),
+      getAttemptComparison: (id: string, otherId: string, options: RequestOptions = {}) =>
+         call<AttemptComparisonOut>({ route: "get_attempt_comparison", params: attempt(id, { other_attempt_id: otherId }), read: guarded(isAttemptComparison), ...options }),
       retryEvaluation: (id: string, key: string, options: RequestOptions = {}) => call<EvaluationOut>({ route: "retry_evaluation", params: attempt(id), key, read: guarded(isEvaluation), ...options }),
       closeEvaluation: (id: string, options: RequestOptions = {}) => call<AttemptOut>({ route: "close_evaluation", params: attempt(id), read: guarded(isAttempt), ...options }),
 
@@ -357,6 +362,7 @@ async function readEnvelope(response: Response): Promise<{ code: string; failure
          .filter((item): item is { field: string; reason: string } => typeof item === "object" && item !== null && typeof (item as { field?: unknown }).field === "string" && typeof (item as { reason?: unknown }).reason === "string")
          .map(({ field, reason }) => ({ field, reason }));
    }
+   if (Array.isArray(value.reasons) && value.reasons.every((reason) => typeof reason === "string")) failure.comparisonReasons = value.reasons as string[];
    if (Array.isArray(value.reasons)) {
       failure.reasons = value.reasons
          .filter((item): item is { rule: string; element_id?: unknown } => typeof item === "object" && item !== null && typeof (item as { rule?: unknown }).rule === "string")

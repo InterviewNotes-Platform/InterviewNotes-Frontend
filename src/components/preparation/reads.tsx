@@ -17,7 +17,7 @@ import type { PreparationRepository } from "@/lib/preparation/repository";
  * attempt reads as "loading" simply because nothing has settled for it yet. A caller that is holding write
  * state open may opt into the last ready answer during the re-read; failure and unauthenticated still replace it.
  */
-export type ReadState<T> = { kind: "loading" } | { kind: "failed" } | { kind: "unauthenticated" } | { kind: "ready"; value: T };
+export type ReadState<T> = { kind: "loading" } | { kind: "failed"; featureOff?: boolean } | { kind: "unauthenticated" } | { kind: "ready"; value: T };
 
 type Settled<T> = { attempt: number; state: Exclude<ReadState<T>, { kind: "loading" }> };
 
@@ -28,7 +28,7 @@ export function usePreparationRead<T>(repository: PreparationRepository | null, 
       let current = true;
       read(repository).then(
          (value) => current && setSettled({ attempt, state: { kind: "ready", value } }),
-         (error) => current && setSettled({ attempt, state: error instanceof PreparationReadError && error.unauthenticated ? { kind: "unauthenticated" } : { kind: "failed" } })
+         (error) => current && setSettled({ attempt, state: error instanceof PreparationReadError && error.unauthenticated ? { kind: "unauthenticated" } : { kind: "failed", featureOff: error instanceof PreparationReadError && error.code === "preparation_feature_disabled" } })
       );
       return () => {
          current = false;
@@ -147,7 +147,7 @@ export function SectionFailed({ label, onRetry }: { label: string; onRetry: () =
  */
 export type PagedState<T, TList = unknown> =
    | { kind: "loading" }
-   | { kind: "failed" }
+   | { kind: "failed"; featureOff?: boolean }
    | { kind: "unauthenticated" }
    /** `firstPage` keeps the whole first response: list reads can carry siblings of the rows (the mock list's
        per-category options) that the appending pages never need to re-read. */
@@ -169,7 +169,7 @@ export function usePaginatedRead<TList extends { items: unknown[]; total: number
       let current = true;
       readPage(repository, 0).then(
          (list) => current && setSettled({ attempt, state: { kind: "ready", items: list.items as ItemOf<TList>[], total: list.total, more: "idle", firstPage: list } }),
-         (error) => current && setSettled({ attempt, state: error instanceof PreparationReadError && error.unauthenticated ? { kind: "unauthenticated" } : { kind: "failed" } })
+         (error) => current && setSettled({ attempt, state: error instanceof PreparationReadError && error.unauthenticated ? { kind: "unauthenticated" } : { kind: "failed", featureOff: error instanceof PreparationReadError && error.code === "preparation_feature_disabled" } })
       );
       return () => {
          current = false;

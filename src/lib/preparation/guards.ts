@@ -30,6 +30,7 @@ import {
    type RevisionCompletion,
    type RevisionScheduleList,
    REVISION_OUTCOMES,
+   type SkillEvidenceRead,
    type SkillLabelRow,
    type TopicKeyRow,
    COMPLETION_KINDS,
@@ -408,3 +409,110 @@ export function isFlashcardOutcome(value: unknown): value is (typeof FLASHCARD_O
    return isStr(value) && (FLASHCARD_OUTCOMES as readonly string[]).includes(value);
 }
 
+
+
+/* B1 read 1: a wrong shape rejects the whole private read; malformed evidence never becomes a partial trend. */
+const SKILL_TRANSITIONS = ["stronger", "same", "weaker", "unclear", "not_comparable"];
+const SKILL_CHANGE_REASONS = ["different_problem", "rubric_version_missing", "rubric_changed", "evaluator_changed"];
+const SKILL_SUPPORTS = ["not_shown", "no_help_used", "before_help", "after_help", "both", "not_known"];
+const SKILL_STAGES = ["frame", "requirements", "design", "ml_reasoning", "evaluate_and_scale", "depth_and_trade_offs", "follow_ups", "object_model", "interfaces_and_contracts", "behavior_and_state", "verification"];
+const SKILL_SENIORITIES = ["junior", "mid", "senior", "staff", "principal"];
+const nullable = (check: (value: unknown) => boolean) => (value: unknown) => value === null || check(value);
+const one = (values: string[]) => (value: unknown) => typeof value === "string" && values.includes(value);
+
+function isSkillHelp(value: unknown): boolean {
+   return (
+      isObj(value) &&
+      isNum(value.authored_hints) &&
+      isNum(value.model_nudges) &&
+      isNum(value.interviewer_replies) &&
+      isNum(value.stage_checks) &&
+      isNum(value.clarification_reveals) &&
+      isNum(value.adaptive_followups)
+   );
+}
+
+function isSkillUnitBase(value: unknown): boolean {
+   return (
+      isObj(value) &&
+      isStr(value.dimension_id) &&
+      isStr(value.display_label) &&
+      nullable(one(SKILL_STAGES))(value.evidence_stage) &&
+      nullable(isSkillHelp)(value.help_used) &&
+      nullable(one(SKILL_TRANSITIONS))(value.change_from_previous_visible) &&
+      nullable(one(SKILL_CHANGE_REASONS))(value.change_reason)
+   );
+}
+
+function isSkillFinalUnit(value: unknown): boolean {
+   return (
+      isSkillUnitBase(value) &&
+      isObj(value) &&
+      one(["assessed", "ambiguous", "unassessable"])(value.status) &&
+      nullable(one(["not_yet_shown", "partly_shown", "clearly_shown"]))(value.level) &&
+      one(SKILL_SUPPORTS)(value.support)
+   );
+}
+
+function isSkillSelfUnit(value: unknown): boolean {
+   return isSkillUnitBase(value) && isObj(value) && one(["met", "partly", "not_yet"])(value.mark) && isBool(value.present);
+}
+
+function isSkillFinalFamily(value: unknown): boolean {
+   return (
+      isObj(value) &&
+      value.source === "ai_final_evaluation" &&
+      isStr(value.feedback_id) &&
+      isNum(value.generation) &&
+      one(["complete", "partial"])(value.completeness) &&
+      isStr(value.created_at) &&
+      Array.isArray(value.units) &&
+      value.units.every(isSkillFinalUnit)
+   );
+}
+
+function isSkillSelfFamily(value: unknown): boolean {
+   return isObj(value) && value.source === "self_review" && isStr(value.updated_at) && Array.isArray(value.units) && value.units.every(isSkillSelfUnit);
+}
+
+function isSkillAttempt(value: unknown): boolean {
+   return (
+      isObj(value) &&
+      isStr(value.attempt_id) &&
+      isStr(value.content_id) &&
+      nullable(isStr)(value.problem_title) &&
+      nullable(isStr)(value.written_feedback_id) &&
+      nullable(isStr)(value.rubric_version) &&
+      one(["system_design", "ml_system_design", "low_level_design"])(value.category) &&
+      one(["self", "ai"])(value.mode) &&
+      one(["guided", "interview"])(value.practice_format) &&
+      isStr(value.created_at) &&
+      nullable(isStr)(value.submitted_at) &&
+      isObj(value.evidence) &&
+      nullable(isSkillFinalFamily)(value.evidence.ai_final_evaluation) &&
+      nullable(isSkillSelfFamily)(value.evidence.self_review)
+   );
+}
+
+export function isSkillEvidenceRead(value: unknown): value is SkillEvidenceRead {
+   return (
+      isObj(value) &&
+      value.schema_version === "in.prep-skill-evidence/1" &&
+      value.attempts_per_skill_series === 3 &&
+      one(["available", "excluded"])(value.ai_evidence_state) &&
+      nullable((reason) => reason === "capability_off_or_not_accepted")(value.ai_evidence_reason) &&
+      Array.isArray(value.skills) &&
+      value.skills.every(
+         (skill) =>
+            isObj(skill) &&
+            isStr(skill.skill_label) &&
+            one(["evidence", "no_evidence_yet"])(skill.state) &&
+            Array.isArray(skill.series) &&
+            skill.series.every((series) => isObj(series) && one(SKILL_SENIORITIES)(series.target_seniority) && Array.isArray(series.attempts) && series.attempts.every(isSkillAttempt))
+      ) &&
+      isObj(value.excluded_attempt_counts) &&
+      isNum(value.excluded_attempt_counts.pinned_problem_unreadable) &&
+      isNum(value.excluded_attempt_counts.no_readable_units) &&
+      isNum(value.excluded_attempt_counts.outside_display_window)
+   );
+}
