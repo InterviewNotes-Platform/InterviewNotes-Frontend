@@ -92,7 +92,7 @@ test.describe("signed in", () => {
       const written = main.getByRole("button", { name: /Harness mistake: forgot backpressure/ }).first();
       await expect(written).toBeVisible();
       await written.click();
-      await main.getByRole("button", { name: "Edit" }).click();
+      await main.getByRole("button", { name: "Edit", exact: true }).click();
       await main.getByLabel(/What went wrong/).fill("Harness mistake: edited backpressure");
       await main.getByRole("button", { name: "Save", exact: true }).click();
 
@@ -107,7 +107,7 @@ test.describe("signed in", () => {
       await main.getByRole("button", { name: "Put away" }).click();
       await expect(main.getByRole("heading", { name: "Put away" })).toBeVisible();
       await edited.click();
-      await main.getByRole("button", { name: "Edit" }).click();
+      await main.getByRole("button", { name: "Edit", exact: true }).click();
       await main.getByRole("button", { name: "Delete", exact: true }).click();
       await main.getByRole("button", { name: "Delete for good?" }).click();
       await expect(main.getByRole("button", { name: /Harness mistake: edited backpressure/ })).toHaveCount(0);
