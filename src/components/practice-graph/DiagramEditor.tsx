@@ -54,9 +54,11 @@ export interface DiagramEditorViewProps extends Omit<DiagramEditorProps, "engine
    hideSide?: boolean;
    /** A toolbar or keyboard add asks for naming in the margin (contract §5.2): the board unfolds and shows its note. */
    onNamingAdd?: (id: string) => void;
+   /** In margin arrangements the Outline lives in the margin, not this editor: "/" delegates there. */
+   onOutlineRequest?: () => void;
 }
 
-function Editor({ editor, refusal, variant, canvasOverlay, hideSide, onNamingAdd }: DiagramEditorViewProps) {
+function Editor({ editor, refusal, variant, canvasOverlay, hideSide, onNamingAdd, onOutlineRequest }: DiagramEditorViewProps) {
    const ids = useId();
    const flow = useReactFlow();
    const narrow = useNarrow();
@@ -182,6 +184,12 @@ function Editor({ editor, refusal, variant, canvasOverlay, hideSide, onNamingAdd
       }
       if (event.key === "/") {
          event.preventDefault();
+         if (hideSide) {
+            // The Outline lives in the margin here; the search focus is the margin's own work. Never touch the side panel's
+            // state: it is not mounted, and on a phone hiding the canvas for it strands the learner with no way back.
+            onOutlineRequest?.();
+            return;
+         }
          if (narrow) setPhoneView("outline");
          else setPanel("outline");
          requestAnimationFrame(() => searchRef.current?.focus());

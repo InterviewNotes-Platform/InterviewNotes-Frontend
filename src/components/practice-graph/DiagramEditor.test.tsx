@@ -87,6 +87,33 @@ describe("the margin arrangement (hideSide)", () => {
       expect(document.querySelector("[data-pg-announcer]")!.textContent).toContain("Name it in the margin.");
    });
 
+   it("pressing / delegates to the margin's Outline and never hides the canvas for an unmounted side panel", async () => {
+      const api = createFakePracticeApi();
+      const token = api.signIn("ada");
+      const attempts = installFakeAttempts(api, { consent: { requiredVersion: "v1", accepted: true } });
+      installFakeDiagram(api, attempts);
+      const client = createPracticeClient({ baseUrl: API, getAccessToken: async () => token, fetch: api.fetch });
+      const created = await client.createAttempt({ content_id: "problem.llm-attribute-extraction-pipeline", mode: "self", target_seniority: "senior" }, "key-aaaaaaaaaaaaaaaa");
+      if (created.status !== "ok") throw new Error("setup");
+      const read = await client.getDiagram(created.data.id);
+      if (read.status !== "ok") throw new Error("setup");
+      const engine: DiagramEngine = createDiagramEngine(client, created.data.id, read.data, () => undefined);
+      const { DiagramEditorView } = await import("./DiagramEditor");
+      const { useGraphEditor } = await import("./useGraphEditor");
+      const { createElement } = await import("react");
+      const calls: number[] = [];
+      function Harness() {
+         const editor = useGraphEditor(engine, false);
+         return createElement(DiagramEditorView, { editor, refusal: null, variant: "design", hideSide: true, onOutlineRequest: () => calls.push(1) });
+      }
+      render(createElement(Harness));
+      fireEvent.keyDown(canvas(), { key: "/" });
+      expect(calls.length).toBe(1);
+      // no outline appears inside the editor and the canvas stays mounted
+      expect(document.querySelector(".pg-outline")).toBeNull();
+      expect(canvas()).not.toBeNull();
+   });
+
    it("a toolbar or keyboard add fires the naming signal with the new part's id", async () => {
       const api = createFakePracticeApi();
       const token = api.signIn("ada");

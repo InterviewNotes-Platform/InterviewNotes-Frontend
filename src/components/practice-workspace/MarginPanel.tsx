@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -35,6 +35,8 @@ interface Props {
    /** A toolbar or keyboard add asking for naming in the margin: the nonce changes per add, the id is the new part. */
    namingNonce?: number;
    namingId?: string | null;
+   /** Registered with the margin's open-the-Outline action, so the canvas "/" shortcut can reach it. */
+   openOutlineRef?: { current: (() => void) | null };
    previous: Position | null;
    next: Position | null;
    onGo: (position: Position) => void;
@@ -104,7 +106,7 @@ function StageFieldEntry({
  * entry picks the part. The Outline (the contract's keyboard and phone editing surface, §5.4) is the margin's second view.
  * Folding hands the room to the drawing and never loses text.
  */
-export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly, mlSubsections, guide, challenge, ownQuestionsSaved, confirmLargeDelete, folded, onFold, namingNonce, namingId, previous, next, onGo }: Props) {
+export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly, mlSubsections, guide, challenge, ownQuestionsSaved, confirmLargeDelete, folded, onFold, namingNonce, namingId, previous, next, onGo, openOutlineRef }: Props) {
    const [view, setView] = useState<"notes" | "outline">("notes");
    const effectiveView = editor ? view : "notes";
    const [openEntry, setOpenEntry] = useState<string | null>(() => `field:${withSavedFields(stageFields(position, mlSubsections), stageEngine.getSnapshot().saved.fields)[0]?.key}`);
@@ -154,6 +156,14 @@ export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly
       setView("outline");
       requestAnimationFrame(() => searchRef.current?.focus());
    };
+
+   useEffect(() => {
+      if (!openOutlineRef) return;
+      openOutlineRef.current = openOutline;
+      return () => {
+         openOutlineRef.current = null;
+      };
+   });
 
    if (folded) {
       // Two presentations of one state: the strip (768 to 1279 px, the contract's folding range, §5.1) is a vertical column beside

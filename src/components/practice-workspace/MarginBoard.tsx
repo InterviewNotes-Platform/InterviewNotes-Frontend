@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
 import { DiagramEditorView } from "@/components/practice-graph/DiagramEditor";
 import { useGraphEditorMaybe } from "@/components/practice-graph/useGraphEditor";
@@ -42,11 +42,12 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
       (count: number) => window.confirm(`Deleting this component also deletes ${count - 1} connections. That is more than the ${LIMITS.max_tombstoned_elements} elements the server can keep for restoring, so once it is saved it cannot be undone. Delete it?`),
       [],
    );
+   const openOutlineRef = useRef<(() => void) | null>(null);
    return (
       <div className={cn("flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-background", marginFolded ? "md:flex-row" : "lg:flex-row")} data-margin-board="">
          <div className="min-w-0 flex-1">
             {diagram.kind === "ready" && editor ? (
-               <DiagramEditorView editor={editor} refusal={diagram.refusal} variant="design" canvasOverlay={canvasOverlay} hideSide onNamingAdd={onNamingAdd} />
+               <DiagramEditorView editor={editor} refusal={diagram.refusal} variant="design" canvasOverlay={canvasOverlay} hideSide onNamingAdd={onNamingAdd} onOutlineRequest={() => openOutlineRef.current?.()} />
             ) : diagram.kind === "failed" ? (
                <div className="grid h-full place-items-center p-6">
                   <div role="alert" className="grid justify-items-center gap-3 rounded-lg bg-surface px-6 py-10 text-center">
@@ -64,7 +65,7 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
                </div>
             )}
          </div>
-         <MarginPanel editor={editor} readOnly={readOnly} confirmLargeDelete={confirmLargeDelete} attemptId={attemptId} position={position} stageEngine={stageEngine} mlSubsections={mlSubsections} guide={guide} challenge={challenge} ownQuestionsSaved={ownQuestionsSaved} folded={marginFolded} onFold={onFoldMargin} namingNonce={naming.nonce} namingId={naming.id} previous={previous} next={next} onGo={onGo} />
+         <MarginPanel editor={editor} readOnly={readOnly} confirmLargeDelete={confirmLargeDelete} attemptId={attemptId} position={position} stageEngine={stageEngine} mlSubsections={mlSubsections} guide={guide} challenge={challenge} ownQuestionsSaved={ownQuestionsSaved} folded={marginFolded} onFold={onFoldMargin} namingNonce={naming.nonce} namingId={naming.id} openOutlineRef={openOutlineRef} previous={previous} next={next} onGo={onGo} />
       </div>
    );
 }
