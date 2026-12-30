@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { createPracticeClient } from "@/lib/practice-workspace/client";
 import { createFakePracticeApi, failure } from "@/lib/practice-workspace/fakeApi";
+import { installFakeAttempts } from "@/lib/practice-workspace/fakeAttempts";
 import type { AttemptComparisonOut, EvaluationResultOut } from "@/lib/practice-workspace/types";
 
 vi.mock("next/link", async () => {
@@ -146,13 +147,14 @@ describe("B1 compare attempts", () => {
 
    it("uses the approved one-attempt empty state", async () => {
       const api = createFakePracticeApi();
+      installFakeAttempts(api, { consent: { requiredVersion: "v1", accepted: true } });
       const token = api.signIn("ada");
       const client = createPracticeClient({ baseUrl: API, getAccessToken: async () => token, fetch: api.fetch });
-      api.script("get_attempt", () => failure("not_found", 404));
-      api.script("list_attempts", () => ({ status: 200, body: { items: [{ id: EARLIER, content_id: "problem.synthetic-library-loan", mode: "ai", target_seniority: "senior", status: "evaluated", stages_done: 6, stages_total: 6, updated_at: "2026-12-09T09:20:00Z", submitted_at: "2026-12-09T09:20:00Z", rubric_version: "synthetic-rubric-1" }], next_cursor: null } }));
+      const created = await client.createAttempt({ content_id: "problem.llm-attribute-extraction-pipeline", mode: "self", target_seniority: "senior" }, "compare-one-key-aaaa");
+      if (created.status !== "ok") throw new Error("seed");
       render(
          <PracticeSessionContext.Provider value={{ client, signal: new AbortController().signal, owner: "ada" }}>
-            <CompareAttempts attemptId={EARLIER} />
+            <CompareAttempts attemptId={created.data.id} />
          </PracticeSessionContext.Provider>
       );
       expect(await screen.findByText("One attempt so far")).toBeTruthy();

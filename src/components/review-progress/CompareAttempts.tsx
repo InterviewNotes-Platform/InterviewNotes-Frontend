@@ -42,7 +42,7 @@ export function CompareAttempts({ attemptId, otherAttemptId }: { attemptId: stri
    const router = useRouter();
    type SettledLoad = Exclude<Load, { kind: "loading" }>;
    const [settledLoad, setSettledLoad] = useState<{ key: string; state: SettledLoad } | null>(null);
-   const [settledAttempts, setSettledAttempts] = useState<{ key: string; items: AttemptListItem[] | null; failed: boolean } | null>(null);
+   const [settledAttempts, setSettledAttempts] = useState<{ key: string; items: AttemptListItem[] | null; failed: boolean; complete: boolean } | null>(null);
    const [reads, setReads] = useState(0);
    const loadKey = `${attemptId}:${otherAttemptId ?? "entry"}:${reads}`;
 
@@ -70,16 +70,34 @@ export function CompareAttempts({ attemptId, otherAttemptId }: { attemptId: stri
 
    useEffect(() => {
       let current = true;
-      // First read only needs enough rows to choose the other attempt for this Problem. A learner with more than 25
-      // can still use an attempt-specific canonical link; the menu is a convenience, not an archive.
       const readList = async () => {
          const detail = await client.getAttempt(attemptId, { signal });
          if (!current || signal.aborted) return;
-         const params = detail.status === "ok" ? { contentId: detail.data.content_id, limit: 25 } : { limit: 25 };
-         const result = await client.listAttempts(params, { signal });
-         if (!current || signal.aborted) return;
-         if (result.status === "ok") setSettledAttempts({ key: loadKey, items: result.data.items, failed: false });
-         else setSettledAttempts({ key: loadKey, items: null, failed: true });
+         const filtered = detail.status === "ok";
+         const base = filtered ? { contentId: detail.data.content_id, limit: 50 } : { limit: 50 };
+         const items: AttemptListItem[] = [];
+         let cursor: string | undefined;
+         let complete = filtered;
+         let failed = false;
+         // With the Problem filter the list is normally one short page. Pages are followed so the approved
+         // one-attempt empty state is never drawn while a later page may hold another attempt of that Problem.
+         for (let page = 0; page < 20; page += 1) {
+            const result = await client.listAttempts(cursor ? { ...base, cursor } : base, { signal });
+            if (!current || signal.aborted) return;
+            if (result.status !== "ok") {
+               failed = true;
+               break;
+            }
+            items.push(...result.data.items);
+            if (!result.data.next_cursor) {
+               cursor = undefined;
+               break;
+            }
+            cursor = result.data.next_cursor;
+            if (!filtered) break;
+         }
+         if (cursor) complete = false;
+         setSettledAttempts({ key: loadKey, items: failed ? null : items, failed, complete });
       };
       void readList();
       return () => {
@@ -90,9 +108,10 @@ export function CompareAttempts({ attemptId, otherAttemptId }: { attemptId: stri
    const load: Load = !otherAttemptId ? { kind: "missing" } : settledLoad?.key === loadKey ? settledLoad.state : { kind: "loading" };
    const attempts = settledAttempts?.key === loadKey ? settledAttempts.items : null;
    const attemptsFailed = settledAttempts?.key === loadKey && settledAttempts.failed;
+   const attemptsComplete = settledAttempts?.key === loadKey && settledAttempts.complete;
 
    if (!otherAttemptId) {
-      return <Chooser attemptId={attemptId} attempts={attempts} attemptsFailed={attemptsFailed} onRetry={() => setReads((count) => count + 1)} />;
+      return <Chooser attemptId={attemptId} attempts={attempts} attemptsComplete={attemptsComplete} attemptsFailed={attemptsFailed} onRetry={() => setReads((count) => count + 1)} />;
    }
    if (load.kind === "loading") return <p role="status" className="py-12 text-center text-body text-muted-foreground">Loading the comparison…</p>;
    if (load.kind === "missing") {
@@ -136,7 +155,7 @@ export function CompareAttempts({ attemptId, otherAttemptId }: { attemptId: stri
    );
 }
 
-function Chooser({ attemptId, attempts, attemptsFailed, onRetry }: { attemptId: string; attempts: AttemptListItem[] | null; attemptsFailed: boolean; onRetry: () => void }) {
+function Chooser({ attemptId, attempts, attemptsComplete, attemptsFailed, onRetry }: { attemptId: string; attempts: AttemptListItem[] | null; attemptsComplete: boolean; attemptsFailed: boolean; onRetry: () => void }) {
    if (attemptsFailed) {
       return (
          <div role="alert" className="mx-auto max-w-reading py-12 text-center">
@@ -165,7 +184,7 @@ function Chooser({ attemptId, attempts, attemptsFailed, onRetry }: { attemptId: 
                   ))}
                </ul>
             </>
-         ) : current && attempts.filter((item) => item.content_id === current.content_id).length === 1 ? (
+         ) : current && attemptsComplete && attempts.filter((item) => item.content_id === current.content_id).length === 1 ? (
             <div className="mt-6 grid justify-items-center rounded-lg border border-border bg-card px-6 py-8 text-center">
                <ProblemPicture className="h-16 w-16 text-muted-foreground" />
                <h2 className="m-0 mt-3 text-xl font-semibold">One attempt so far</h2>
