@@ -161,20 +161,28 @@ export function SaveProblem({ kind, onRetry, onUseLatest }: { kind: "fail" | "co
 
 type EditValues = { title: string; detail: string; topics: string };
 type EditDraftState = "loading" | "ready" | "saving" | "failed" | "conflict" | "unsupported";
+type EditDraftBase = { version: number; status: "active" | "resolved"; resource: PrepMistake["resource"]; source_kind: PrepMistake["source_kind"]; title: string; detail: string; topic_keys: string[] };
 
-function editDraftBody(values: EditValues, base: { version: number; status: "active" | "resolved"; resource: PrepMistake["resource"]; source_kind: PrepMistake["source_kind"] }): MistakeDraftPayload {
-   return newMistakeDraftPayload({
+function editDraftBody(values: EditValues, base: EditDraftBase): MistakeDraftPayload {
+   const title = values.title.trim();
+   const detail = values.detail.trim();
+   const topicKeys = topicKeysFromText(values.topics);
+   const body = newMistakeDraftPayload({
       base_version: base.version,
-      title: values.title.trim(),
-      detail: values.detail.trim(),
-      topic_keys: topicKeysFromText(values.topics),
+      title,
+      detail,
+      topic_keys: topicKeys,
       status: base.status,
       resource: base.resource,
       source_kind: base.source_kind,
    });
+   if (!title || title === base.title) delete body.title;
+   if (detail === base.detail) delete body.detail;
+   if (JSON.stringify(topicKeys) === JSON.stringify(base.topic_keys)) delete body.topic_keys;
+   return body;
 }
 
-function editDraftFingerprint(values: EditValues, base: { version: number; status: "active" | "resolved"; resource: PrepMistake["resource"]; source_kind: PrepMistake["source_kind"] }): string {
+function editDraftFingerprint(values: EditValues, base: EditDraftBase): string {
    return JSON.stringify(editDraftBody(values, base));
 }
 
@@ -217,7 +225,7 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
    const onDoneRef = useRef(onDone);
    const mountedRef = useRef(true);
    const draftKey = `mistake:${mistake.id}`;
-   const [draftBase] = useState({ version: mistake.version, status: mistake.status, resource: mistake.resource, source_kind: mistake.source_kind });
+   const [draftBase] = useState({ version: mistake.version, status: mistake.status, resource: mistake.resource, source_kind: mistake.source_kind, title: mistake.title, detail: mistake.detail, topic_keys: mistake.topic_keys });
    const draftVersionRef = useRef(0);
    const draftFingerprintRef = useRef<string | null>(null);
    const draftSavingRef = useRef(false);

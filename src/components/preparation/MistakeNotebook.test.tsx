@@ -257,6 +257,24 @@ describe("the mistakes trail", () => {
       await expect(repository.readDraft("mistake:5f9a0a2e-0000-4000-8000-000000000001")).rejects.toThrow();
    });
 
+   it("stores only changed fields in an edit draft", async () => {
+      const repository = fixturePreparationRepository();
+      const puts: Parameters<PreparationRepository["putDraft"]>[1][] = [];
+      const realPut = repository.putDraft.bind(repository);
+      repository.putDraft = async (key, input) => {
+         if (key === "mistake:5f9a0a2e-0000-4000-8000-000000000001") puts.push(input);
+         return realPut(key, input);
+      };
+      render(<MistakeNotebook repository={repository} />);
+      await expandMistake("Synthetic fixture mistake: cache invalidation");
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Only the title changed" } });
+      await waitFor(() => expect(puts.length).toBeGreaterThan(0), { timeout: 2000 });
+      expect(puts.at(-1)?.payload.title).toBe("Only the title changed");
+      expect(puts.at(-1)?.payload).not.toHaveProperty("detail");
+      expect(puts.at(-1)?.payload).not.toHaveProperty("topic_keys");
+   });
+
    it("restores a matching edit draft for the mistake being edited", async () => {
       const repository = fixturePreparationRepository();
       await repository.putDraft("mistake:5f9a0a2e-0000-4000-8000-000000000001", {
