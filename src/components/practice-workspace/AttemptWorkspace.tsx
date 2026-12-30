@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { ArrowLeft } from "lucide-react";
 import { DiagramEditorLoader } from "@/components/practice-graph/DiagramEditorLoader";
 import { Button } from "@/components/ui/button";
@@ -94,6 +95,11 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
    const readOnly = status !== "active" || finish.locked;
    // Editorial Canvas: the board stays visible as the primary work surface; the written sheet and AI are collapsible companions.
    const [notesOpen, setNotesOpen] = useState(true);
+   // The skip link opens the sheet synchronously so the stage's written field exists to focus (flushSync:
+   // the focus lookup in the same click task must see the open panel).
+   const openNotesForSkip = useCallback(() => {
+      flushSync(() => setNotesOpen(true));
+   }, []);
    const [aiOpen, setAiOpen] = useState(false);
    const guide = useStageGuide(detail, end);
    // Where the learner resumes is decided once, from the saved state they returned to; marking a stage done must not move them off it.
@@ -142,8 +148,8 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
 
    return (
       <div data-practice-workspace="" className="mx-auto w-full max-w-[96rem] px-4 pb-10 md:px-6 lg:px-8 lg:pb-14">
-         <SkipToInput target="practice-writing" label="Skip to writing" />
-         <main id="practice-writing" className="grid min-w-0 gap-4">
+         <SkipToInput target="practice-notes-panel" label="Skip to writing" prepare={openNotesForSkip} />
+         <main className="grid min-w-0 gap-4">
             <header className="sticky top-0 z-30 -mx-4 grid grid-cols-[minmax(0,1fr)] gap-3 border-b border-border bg-background px-4 py-3 md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
                <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
                   <div className="flex min-w-0 items-center gap-3">

@@ -27,17 +27,34 @@ export function SkipLink({ target }: { target: string }) {
    );
 }
 
+const TEXT_CONTROL = "textarea, input:not([type='hidden']):not([type='checkbox']):not([type='radio']):not([type='submit']):not([type='button']), select, [contenteditable='true']";
+
+/** A control focus cannot move to: disabled, or not rendered because an ancestor is hidden or a closed disclosure. */
+function unreachable(control: HTMLElement): boolean {
+   if ((control as HTMLInputElement).disabled) return true;
+   if (control.closest("[hidden]")) return true;
+   const closed = control.closest("details:not([open])");
+   if (closed && !control.closest("summary")) return true;
+   return false;
+}
+
 /**
  * For screens whose chrome puts many tab stops before the first writing control: the link lands focus
- * directly in the first text control inside the target, not on the container, so the next keystroke is input.
+ * directly in the first reachable text-writing control inside the target, so the next keystroke is input.
+ * The fragment is only intercepted when focus will actually move; `prepare` runs first, so a target behind
+ * a collapsed region can be opened before the control is looked up.
  */
-export function SkipToInput({ target, label }: { target: string; label: string }) {
+export function SkipToInput({ target, label, prepare }: { target: string; label: string; prepare?: () => void }) {
    const skip = (event: MouseEvent<HTMLAnchorElement>) => {
+      prepare?.();
       const container = document.getElementById(target);
-      const control = container?.querySelector<HTMLElement>("textarea, input:not([type='hidden']), select, [contenteditable='true']");
+      const control = container
+         ? Array.from(container.querySelectorAll<HTMLElement>(TEXT_CONTROL)).find((candidate) => !unreachable(candidate))
+         : undefined;
       if (!control) return;
       event.preventDefault();
       control.focus();
+      control.scrollIntoView({ block: "center" });
    };
    return (
       <a
