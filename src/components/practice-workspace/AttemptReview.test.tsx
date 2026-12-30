@@ -84,6 +84,19 @@ describe("the review of an ended attempt (T15, Design B)", () => {
       expect(r.calls("patch_stage")).toHaveLength(0);
    });
 
+   it("holds the Compare attempts navigation while a review note is unsaved", async () => {
+      await rig("submitted", ok({ rubric: [DIM()] }));
+      fireEvent.click(await screen.findByRole("button", { name: /Dimension 1/ }));
+      fireEvent.change(screen.getByLabelText(/Your note/), { target: { value: "unsaved draft" } });
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      const link = screen.getByRole("link", { name: "Compare attempts" });
+      const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+      link.dispatchEvent(click);
+      expect(click.defaultPrevented).toBe(true);
+      await waitFor(() => expect(confirm).toHaveBeenCalledWith("Your changes could not be saved. Leave anyway and lose them?"));
+      confirm.mockRestore();
+   });
+
    it("says there is nothing to compare for an empty Free answer, and never counts what is withheld", async () => {
       await rig("submitted", ok());
       await screen.findByText("There is no reference to compare with on your plan for this Problem.");

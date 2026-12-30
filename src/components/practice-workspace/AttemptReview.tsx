@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { DiagramEditorLoader } from "@/components/practice-graph/DiagramEditorLoader";
 import { Button } from "@/components/ui/button";
+import { useLeaveGuard } from "@/components/prepare/editor/useLeaveGuard";
 import { STAGE_COPY, isKnownPosition, stageFields, withSavedFields } from "@/lib/practice-workspace/stages";
 import type { AttemptDetailOut, AttemptStatus, Position, PromptCalloutBlock, PromptMarkdownBlock, ReferenceRubricOut } from "@/lib/practice-workspace/types";
 import { SENIORITY_NAME } from "./HistoryRoute";
@@ -187,6 +188,9 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
    const unsavedOf = (d: ReferenceRubricOut) => isUnsaved(reviews.entry(d));
    // Warn before the tab closes with a note or mark the server does not hold; nothing is sent on unload.
    const { anyUnsaved } = reviews;
+   // In-app exits are client navigations and never reach beforeunload. Self-review drafts cannot be settled
+   // automatically because a note without a mark is not a complete review, so the shared guard asks instead.
+   useLeaveGuard({ active: anyUnsaved, settle: async () => false });
    useEffect(() => {
       if (!anyUnsaved) return;
       const warn = (event: BeforeUnloadEvent) => event.preventDefault();
