@@ -938,7 +938,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
          setDraftState("ready");
          setDraftContext(MANUAL_CREATE_CONTEXT);
          setDraftLinkRestored(false);
-            setDraftNotice(null);
+         setDraftNotice(null);
          setTouched(false);
          setTitle("");
          setDetail("");
