@@ -453,9 +453,7 @@ describe("QuizPlayer", () => {
          "POST /evaluations": () => {
             checks += 1;
             if (checks === 1) return { status: 500, body: { detail: "down" } };
-            // The retried write never answers: whatever it later does, the line of the first failure is
-            // already gone — it described that write, and a new one is in flight.
-            return new Promise(() => {});
+            return { status: 200, body: { contract_version: "lesson-quiz-api/0", evaluation: { question_id: "q1", choice_ids: ["a"], correct: true, feedback_by_answer: {}, explanation: null }, progress_recorded: false } };
          },
       });
       vi.stubGlobal("fetch", api);
@@ -467,7 +465,12 @@ describe("QuizPlayer", () => {
       fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
       await waitFor(() => expect(screen.getByText(/didn.t go through\. Try again/)).toBeTruthy());
       fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
-      await waitFor(() => expect(screen.queryByText(/didn.t go through\. Try again/)).toBeNull());
+      // The line is gone in the same instant the retry leaves — the write it described was the first one,
+      // and a new one is in flight. No answer has had time to arrive: this clearing is the attempt's, not
+      // the success's (which the first pin covers).
+      expect(screen.queryByText(/didn.t go through\. Try again/)).toBeNull();
+      await settle();
+      expect(screen.getByText("Right")).toBeTruthy();
    });
 
    it("a failed reveal says what happened instead of doing nothing", async () => {
