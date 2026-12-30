@@ -405,6 +405,23 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
 
       // An ended attempt opens read-only.
       await page.goto(`${APP}/practice/attempts/${ml}`);
+      await page.getByRole("heading", { level: 1, name: "After this attempt" }).waitFor();
+      const pre051Drafts = viewport.width === 320 && scheme === "dark";
+      if (pre051Drafts) await fetch(`${API}/__preparation?drafts=pre051`, { method: "PUT" });
+      await page.getByRole("button", { name: "Fairly" }).click();
+      await page.getByText("Saved. Tap another to change it.", { exact: true }).waitFor();
+      await page.getByLabel(/What went wrong/).fill("Harness mistake after reveal");
+      await page.getByLabel(/^Topics/).fill("failures");
+      await page.getByLabel(/Next time I will/).fill("Harness next step.");
+      if (pre051Drafts) {
+         await page.waitForTimeout(850);
+         check(`${label}: a server without mistake drafts keeps the typed text`, (await page.getByLabel(/What went wrong/).inputValue()) === "Harness mistake after reveal");
+      }
+      await page.getByRole("button", { name: "Save mistake" }).click();
+      await page.getByText("Back tomorrow", { exact: true }).waitFor();
+      if (pre051Drafts) await fetch(`${API}/__preparation?drafts=current`, { method: "PUT" });
+      check(`${label}: the after-attempt reflection saves confidence and one linked mistake`, true);
+      await page.getByRole("button", { name: "Your work and the reference" }).click();
       await page.getByRole("heading", { level: 1, name: "Your work and the reference" }).waitFor();
       check(`${label}: an ended attempt opens its read-only review`, (await page.getByText("Ended by revealing the reference", { exact: true }).count()) === 1 && (await page.getByRole("textbox").count()) === 0);
       await page.getByRole("button", { name: "Summary", exact: true }).click();

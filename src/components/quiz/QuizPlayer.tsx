@@ -52,6 +52,14 @@ type Play =
          reviewFrom?: "intro" | "summary";
          /** Signed-out tab-memory only: question_id → outcome. Never storage, never account progress, gone on reload. */
          local: Record<string, { correct: boolean; choiceIds: string[]; explanation: string | null; feedbackByAnswer: Record<string, string>; revealedIds: string[] | null; wrongIds: string[]; settled: "first" | "again" | "shown" | null }>;
+         /** A check or reveal whose write failed is said aloud — never a silent button that simply does
+             nothing. The line claims only what is known: a lost answer can mean a landed write, and a
+             signed-out write saves nothing either way. Cleared by a fresh write's start, the write that
+             answers it, a fresh choice or moving on. */
+         writeFailed: boolean;
+         /** The lesson-completed flag the submit and reveal responses carry fresh: the shell read at page load
+             only knows completions that already were, never the one this quiz just caused. */
+         lessonCompletedNow: boolean;
       };
 
 const SERIF = "font-[family-name:Iowan_Old_Style,Palatino_Linotype,Palatino,Book_Antiqua,Georgia,serif]";
@@ -235,7 +243,7 @@ export function QuizPlayer({ slug, apiUrl, getAccessToken }: QuizPlayerProps) {
       // an answered question without its feedback and block Continue behind a needless resubmission.
       const resumeIndex = detail && detail.attempt.state === "in_progress" ? firstUnresolved(detail) : 0;
       setResolvedOnce(true);
-      setPlay({ kind: "ready", shell: shell.data, detail, index: resumeIndex, selection: [], feedback: null, submitting: false, phase: detail && detail.attempt.state === "in_progress" ? "playing" : "intro", local: {} });
+      setPlay({ kind: "ready", shell: shell.data, detail, index: resumeIndex, selection: [], feedback: null, submitting: false, phase: detail && detail.attempt.state === "in_progress" ? "playing" : "intro", local: {}, writeFailed: false, lessonCompletedNow: false });
    }, [client, slug, getAccessToken]);
 
    useEffect(() => {
@@ -258,7 +266,7 @@ export function QuizPlayer({ slug, apiUrl, getAccessToken }: QuizPlayerProps) {
          if (started.status === "ok") {
             const detail = await client.detail(slug, started.data.attempt.attempt_id);
             if (detail.status === "ok") {
-               update({ detail: detail.data, phase: "playing", index: firstUnresolved(detail.data), feedback: null, selection: [] });
+               update({ detail: detail.data, phase: "playing", index: firstUnresolved(detail.data), feedback: null, selection: [], writeFailed: false });
                requestAnimationFrame(() => headingRef.current?.focus());
                return;
             }
@@ -268,7 +276,7 @@ export function QuizPlayer({ slug, apiUrl, getAccessToken }: QuizPlayerProps) {
       } else {
          // A fresh signed-out attempt starts empty: carrying the previous attempt's answers or reveals
          // forward would show the learner answers they never gave this time.
-         update({ phase: "playing", index: 0, feedback: null, selection: [], local: {} });
+         update({ phase: "playing", index: 0, feedback: null, selection: [], local: {}, writeFailed: false });
          requestAnimationFrame(() => headingRef.current?.focus());
       }
    }, [play, signedIn, client, slug, update]);
@@ -277,29 +285,34 @@ export function QuizPlayer({ slug, apiUrl, getAccessToken }: QuizPlayerProps) {
       if (play.kind !== "ready" || play.submitting) return;
       const question = questionAt(play.shell, play.detail, play.index);
       if (!question || play.selection.length === 0) return;
-      update({ submitting: true });
+      // A fresh write attempt clears the last failure's line: the line described that write, and this is
+      // a new one — should it fail too, the line returns for it.
+      update({ submitting: true, writeFailed: false });
       if (signedIn && play.detail) {
          const answered = await client.submitAnswer(slug, play.detail.attempt.attempt_id, question.question_id, play.selection, quizIdempotencyKey());
          if (answered.status !== "ok") {
-            update({ submitting: false });
+            update({ submitting: false, writeFailed: true });
             return;
          }
          const evaluation = answered.data.evaluation;
          const detail = await client.detail(slug, play.detail.attempt.attempt_id);
          update({
             submitting: false,
+            writeFailed: false,
+            lessonCompletedNow: play.lessonCompletedNow || answered.data.lesson_completed === true,
             detail: detail.status === "ok" ? detail.data : play.detail,
             feedback: { correct: evaluation.correct, chosenIds: evaluation.choice_ids, feedbackByAnswer: evaluation.feedback_by_answer, explanation: evaluation.explanation, revealed: null },
          });
       } else {
          const answered = await client.evaluateStateless(slug, question.question_id, play.selection);
          if (answered.status !== "ok") {
-            update({ submitting: false });
+            update({ submitting: false, writeFailed: true });
             return;
          }
          const evaluation = answered.data.evaluation;
          update({
             submitting: false,
+            writeFailed: false,
             feedback: { correct: evaluation.correct, chosenIds: evaluation.choice_ids, feedbackByAnswer: evaluation.feedback_by_answer, explanation: evaluation.explanation, revealed: null },
             local: {
                ...play.local,
@@ -323,15 +336,23 @@ export function QuizPlayer({ slug, apiUrl, getAccessToken }: QuizPlayerProps) {
       if (play.kind !== "ready") return;
       const question = questionAt(play.shell, play.detail, play.index);
       if (!question || !play.feedback) return;
+      update({ writeFailed: false });
       if (signedIn && play.detail) {
          const revealed = await client.revealAnswer(slug, play.detail.attempt.attempt_id, question.question_id);
-         if (revealed.status !== "ok") return;
+         if (revealed.status !== "ok") {
+            update({ writeFailed: true });
+            return;
+         }
          const detail = await client.detail(slug, play.detail.attempt.attempt_id);
-         update({ detail: detail.status === "ok" ? detail.data : play.detail, feedback: { ...play.feedback, revealed: revealed.data.reveal.correct_choice_ids, explanation: revealed.data.reveal.explanation ?? play.feedback.explanation, feedbackByAnswer: revealed.data.reveal.feedback_by_answer } });
+         update({ writeFailed: false, lessonCompletedNow: play.lessonCompletedNow || revealed.data.lesson_completed === true, detail: detail.status === "ok" ? detail.data : play.detail, feedback: { ...play.feedback, revealed: revealed.data.reveal.correct_choice_ids, explanation: revealed.data.reveal.explanation ?? play.feedback.explanation, feedbackByAnswer: revealed.data.reveal.feedback_by_answer } });
       } else {
          const revealed = await client.revealStateless(slug, question.question_id);
-         if (revealed.status !== "ok") return;
+         if (revealed.status !== "ok") {
+            update({ writeFailed: true });
+            return;
+         }
          update({
+            writeFailed: false,
             feedback: { ...play.feedback, revealed: revealed.data.reveal.correct_choice_ids, explanation: revealed.data.reveal.explanation ?? play.feedback.explanation, feedbackByAnswer: revealed.data.reveal.feedback_by_answer },
             local: {
                ...play.local,
@@ -464,7 +485,7 @@ function ReadyPlayer({ play, update, start, submit, showAnswer, openReview, head
    }
 
    if (phase === "summary") {
-      return <EndView play={play} signedIn={signedIn} lessonCompleted={lessonCompleted} headingRef={headingRef} onRetake={() => void start()} />;
+      return <EndView play={play} signedIn={signedIn} lessonCompleted={lessonCompleted || play.lessonCompletedNow} headingRef={headingRef} onRetake={() => void start()} />;
    }
 
    if (phase === "review") {
@@ -482,7 +503,7 @@ function ReadyPlayer({ play, update, start, submit, showAnswer, openReview, head
          <p className="m-0 text-supporting text-muted-foreground">
             Question {play.index + 1} of {finals.length} · {shell.title}
          </p>
-         <h3 ref={headingRef} tabIndex={-1} className={`m-0 ${SERIF} text-[25px] font-semibold leading-[1.35] outline-none`}>
+         <h3 ref={headingRef} tabIndex={-1} className={`m-0 ${SERIF} text-[25px] font-semibold leading-[1.35] outline-none focus-visible:ring-2 focus-visible:ring-ring`}>
             {question.stem}
          </h3>
          <fieldset className="m-0 border-0 p-0" disabled={play.submitting || (feedback !== null && feedback.correct)}>
@@ -517,7 +538,7 @@ function ReadyPlayer({ play, update, start, submit, showAnswer, openReview, head
                               name={`quiz-${question.question_id}`}
                               value={candidate.id}
                               checked={play.selection.includes(candidate.id)}
-                              onChange={() => update({ selection: [candidate.id] })}
+                              onChange={() => update({ selection: [candidate.id], writeFailed: false })}
                               disabled={feedback !== null}
                               className="mt-1 h-5 w-5 flex-none accent-[var(--primary)]"
                            />
@@ -531,6 +552,12 @@ function ReadyPlayer({ play, update, start, submit, showAnswer, openReview, head
                })}
             </ul>
          </fieldset>
+
+         {play.writeFailed ? (
+            <p role="status" className="m-0 text-supporting text-muted-foreground">
+               That didn&rsquo;t go through. Try again.
+            </p>
+         ) : null}
 
          <div className="flex flex-wrap gap-3">
             {!feedback ? (

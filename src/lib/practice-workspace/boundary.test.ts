@@ -37,6 +37,8 @@ describe("practice foundations", () => {
    it("has code to scan", () => {
       expect(production.map(name).sort()).toEqual(
          [
+            "app/practice/attempts/[id]/compare/[other]/page.tsx",
+            "app/practice/attempts/[id]/compare/page.tsx",
             "app/practice/attempts/[id]/page.tsx",
             "app/practice/attempts/layout.tsx",
             "app/practice/history/layout.tsx",

@@ -303,18 +303,91 @@ export type PrepMistake = {
    version: number;
 };
 
-/** The manual mistake write the notebook supports in v1. Resource pickers are outside this slice. */
+export type PreparationConfidence = {
+   id: string;
+   topic_key: string | null;
+   resource: PrepResourceRef | null;
+   level: number;
+   provenance: string;
+   note: string | null;
+   created_at: string;
+   updated_at: string;
+   version: number;
+};
+
+export type PreparationConfidenceList = {
+   items: PreparationConfidence[];
+   total: number;
+};
+
+export type ConfidenceCreateInput = {
+   topic_key?: string;
+   resource?: PrepResourceRef;
+   level: 1 | 2 | 3 | 4 | 5;
+   provenance?: "manual";
+   note?: string | null;
+};
+
+export type ConfidencePatchInput = {
+   level?: 1 | 2 | 3 | 4 | 5;
+   note?: string | null;
+   version: number;
+};
+
+export type PreparationDraft = {
+   draft_key: string;
+   schema_version: string;
+   payload: Record<string, unknown>;
+   display_metadata: Record<string, unknown> | null;
+   recovery_metadata: Record<string, unknown> | null;
+   client_created_at: string | null;
+   client_updated_at: string | null;
+   created_at: string;
+   updated_at: string;
+   expires_at: string;
+   version: number;
+};
+
+export type PreparationDraftPutInput = {
+   schema_version: "in.prep-draft/1" | "in.prep-journal-draft/1" | "in.prep-conversation-plan-draft/1" | "in.prep-mistake-draft/1";
+   payload: Record<string, unknown>;
+   display_metadata?: Record<string, unknown> | null;
+   recovery_metadata?: Record<string, unknown> | null;
+   client_created_at?: string | null;
+   client_updated_at?: string | null;
+   version: number;
+};
+
+export type MistakeDraftPayload = {
+   base_version: number | null;
+   title?: string;
+   detail?: string;
+   topic_keys?: string[];
+   status?: "active" | "resolved";
+   resource?: PrepResourceRef | null;
+   source_kind?: MistakeSourceKind;
+};
+
+/** A mistake write. The resource is optional owner annotation context; the composer never copies hidden work into it. */
 export type MistakeCreateInput = {
    title: string;
    detail?: string;
    topic_keys?: string[];
+   resource?: PrepResourceRef | null;
    source_kind?: MistakeSourceKind;
    status?: "active" | "resolved";
+   source_draft_version?: number;
 };
 
-/** The status-only mistake patch the notebook supports. */
-export type MistakeStatusPatch = {
-   status: "active" | "resolved";
+/** The versioned mistake patch. Every field except `version` is optional, but at least one real change must be sent. */
+export type MistakePatchInput = {
+   title?: string;
+   detail?: string;
+   topic_keys?: string[];
+   resource?: PrepResourceRef | null;
+   source_kind?: MistakeSourceKind;
+   status?: "active" | "resolved";
+   source_draft_version?: number;
    version: number;
 };
 
@@ -438,4 +511,112 @@ export type MockSessionList = {
    items: MockSession[];
    total: number;
    options: MockCategoryOption[];
+};
+
+
+/* B1 review-and-progress read 1 (`in.prep-skill-evidence/1`): server-derived evidence by the authored closed
+   skill label. It is drilldown evidence only — never a score, mastery state or merged family. */
+export type SkillEvidenceTransition = "stronger" | "same" | "weaker" | "unclear" | "not_comparable";
+export type SkillEvidenceChangeReason = "different_problem" | "rubric_version_missing" | "rubric_changed" | "evaluator_changed";
+export type SkillEvidenceSupport = "not_shown" | "no_help_used" | "before_help" | "after_help" | "both" | "not_known";
+export type SkillEvidenceStage =
+   | "frame"
+   | "requirements"
+   | "design"
+   | "ml_reasoning"
+   | "evaluate_and_scale"
+   | "depth_and_trade_offs"
+   | "follow_ups"
+   | "object_model"
+   | "interfaces_and_contracts"
+   | "behavior_and_state"
+   | "verification";
+
+export type SkillEvidenceHelp = {
+   authored_hints: number;
+   model_nudges: number;
+   interviewer_replies: number;
+   stage_checks: number;
+   clarification_reveals: number;
+   adaptive_followups: number;
+};
+
+export type SkillEvidenceFinalUnit = {
+   dimension_id: string;
+   display_label: string;
+   evidence_stage: SkillEvidenceStage | null;
+   status: "assessed" | "ambiguous" | "unassessable";
+   /** Wire metadata retained for clients of the underlying contract; B1 does not render AI levels while AI grading is off. */
+   level: "not_yet_shown" | "partly_shown" | "clearly_shown" | null;
+   support: SkillEvidenceSupport;
+   help_used: SkillEvidenceHelp | null;
+   change_from_previous_visible: SkillEvidenceTransition | null;
+   change_reason: SkillEvidenceChangeReason | null;
+};
+
+export type SkillEvidenceSelfReviewUnit = {
+   dimension_id: string;
+   display_label: string;
+   evidence_stage: SkillEvidenceStage | null;
+   mark: "met" | "partly" | "not_yet";
+   present: boolean;
+   help_used: SkillEvidenceHelp | null;
+   change_from_previous_visible: SkillEvidenceTransition | null;
+   change_reason: SkillEvidenceChangeReason | null;
+};
+
+export type SkillEvidenceFinalFamily = {
+   source: "ai_final_evaluation";
+   feedback_id: string;
+   generation: number;
+   completeness: "complete" | "partial";
+   created_at: string;
+   units: SkillEvidenceFinalUnit[];
+};
+
+export type SkillEvidenceSelfReviewFamily = {
+   source: "self_review";
+   updated_at: string;
+   units: SkillEvidenceSelfReviewUnit[];
+};
+
+export type SkillEvidenceAttempt = {
+   attempt_id: string;
+   content_id: string;
+   problem_title: string | null;
+   written_feedback_id: string | null;
+   rubric_version: string | null;
+   category: "system_design" | "ml_system_design" | "low_level_design";
+   mode: "self" | "ai";
+   practice_format: "guided" | "interview";
+   created_at: string;
+   submitted_at: string | null;
+   evidence: {
+      ai_final_evaluation: SkillEvidenceFinalFamily | null;
+      self_review: SkillEvidenceSelfReviewFamily | null;
+   };
+};
+
+export type SkillEvidenceSeries = {
+   target_seniority: "junior" | "mid" | "senior" | "staff" | "principal";
+   attempts: SkillEvidenceAttempt[];
+};
+
+export type SkillEvidenceSkill = {
+   skill_label: string;
+   state: "evidence" | "no_evidence_yet";
+   series: SkillEvidenceSeries[];
+};
+
+export type SkillEvidenceRead = {
+   schema_version: "in.prep-skill-evidence/1";
+   attempts_per_skill_series: 3;
+   ai_evidence_state: "available" | "excluded";
+   ai_evidence_reason: "capability_off_or_not_accepted" | null;
+   skills: SkillEvidenceSkill[];
+   excluded_attempt_counts: {
+      pinned_problem_unreadable: number;
+      no_readable_units: number;
+      outside_display_window: number;
+   };
 };

@@ -1,23 +1,28 @@
 "use client";
 
 import Link from "next/link";
+import { NotebookPen } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import type React from "react";
+import type { RefObject } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
-import { preparationResourceHref } from "@/lib/preparation/href";
-import type { PreparationRepository } from "@/lib/preparation/repository";
 import { preparationRepository } from "@/lib/preparation/client";
+import { compareMistakesForTrail, readAllMistakes } from "@/lib/preparation/mistakes";
+import { preparationResourceHref } from "@/lib/preparation/href";
 import { newPreparationWriteKey, PreparationReadError } from "@/lib/preparation/real-client";
+import type { PreparationRepository } from "@/lib/preparation/repository";
+import type { MistakePatchInput, PrepMistake, RevisionScheduleEntry } from "@/lib/preparation/types";
 import { PreparationUnavailable } from "./PreparationUnavailable";
-import type { PrepMistake, RevisionOutcome, RevisionScheduleEntry, RevisionScheduleList } from "@/lib/preparation/types";
-import { dateInTimezone, todayInTimezone } from "@/lib/preparation/dates";
-import { usePaginatedRead, usePreparationRead, useSignin, ListFooter, SectionFailed, SignInState } from "./reads";
+import { ListFooter, SectionFailed, SignInState, usePaginatedRead, usePreparationRead, useSignin } from "./reads";
+import { TOPIC_PRESENTATIONS, topicPresentation } from "./trail/presentation";
+import { REVISION_GAPS, revisitWhen } from "./trail/revision";
+import { RevisionAnswers, type RevisionChangeReason } from "./trail/RevisionAnswers";
+import { TrailStop } from "./trail/Trail";
 
 /**
- * The mistake notebook at `/progress/mistakes` (design ruling 8104874391): the owner's own recorded mistakes
- * with their deterministic revision schedule. The writes stay inside the approved v1 contract: manual mistakes,
- * active/resolved state, and revision outcomes with optional 1–5 confidence. Nothing here is a judgment of
- * the person: a mistake is a note to revisit, the schedule is spacing, and resolving one cancels its future
- * entries while the history stays exportable.
+ * The approved mistakes trail at `/progress/mistakes`. Active rows are ordered by their fixed revisit instant;
+ * put-away rows remain owner history. Editing is versioned, deletion is deliberate, and no topic key is treated
+ * as a catalogue taxonomy or evidence skill.
  */
 
 const SOURCE_TEXT: Record<PrepMistake["source_kind"], string> = {
@@ -34,118 +39,443 @@ function useRetry(): [number, () => void] {
    return [attempt, () => setAttempt((value) => value + 1)];
 }
 
-function dueText(iso: string | null, timezone: string | null): string {
-   if (!iso) return "No revision scheduled";
-   // The shown date is the due instant in the learner's own calendar, never the UTC date of it (integrator review 8106291295).
-   return `Next revision ${dateInTimezone(iso, timezone)}`;
-}
-
 function writeError(error: unknown, noun: string): string {
    if (error instanceof PreparationReadError && error.conflict) return `This ${noun} changed somewhere else. Read it again before trying once more.`;
-   return `The ${noun} could not be saved. Your entries are still here; try again.`;
+   return `The ${noun} could not be saved. Your words are still here; try again.`;
 }
 
-function MistakeRow({ mistake, timezone, repository, onChanged }: { mistake: PrepMistake; timezone: string | null; repository: PreparationRepository; onChanged: () => void }) {
-   const href = mistake.resource ? preparationResourceHref(mistake.resource) : null;
-   const [busy, setBusy] = useState(false);
-   const [error, setError] = useState<string | null>(null);
-   const nextStatus = mistake.status === "active" ? "resolved" : "active";
+export function topicKeysFromText(text: string): string[] {
+   return [...new Set(text.split(",").map((topic) => topic.trim().toLowerCase()).filter(Boolean))];
+}
 
-   async function changeStatus() {
-      setBusy(true);
+export function validateTopics(topicKeys: string[]): string | null {
+   if (topicKeys.length > 20) return "Use at most 20 topics.";
+   if (topicKeys.some((topic) => topic.length > 60)) return "Each topic must be at most 60 characters.";
+   return null;
+}
+
+function toggleTopic(text: string, key: string): string {
+   const keys = topicKeysFromText(text);
+   return (keys.includes(key) ? keys.filter((topic) => topic !== key) : [...keys, key]).join(", ");
+}
+
+function TopicSuggestions({ value, onChange, disabled = false }: { value: string; onChange: (value: string) => void; disabled?: boolean }) {
+   const selected = topicKeysFromText(value);
+   return (
+      <div>
+         <span className="block text-supporting text-muted-foreground">Suggestions — your topics can still be your own words.</span>
+         <div role="group" aria-label="Topic suggestions" className="mt-2 flex flex-wrap gap-2">
+            {Object.entries(TOPIC_PRESENTATIONS).map(([key, presentation]) => {
+               const Icon = presentation.Icon;
+               return (
+                  <button
+                     key={key}
+                     type="button"
+                     style={presentation.style}
+                     aria-pressed={selected.includes(key)}
+                     disabled={disabled}
+                     onClick={() => onChange(toggleTopic(value, key))}
+                     className={`inline-flex min-h-11 items-center gap-2 rounded-full border-[1.5px] border-input px-3 text-sm font-semibold transition-micro hover:border-primary ${presentation.chip}`}
+                  >
+                     <Icon size={20} strokeWidth={1.9} aria-hidden="true" />
+                     {presentation.label}
+                  </button>
+               );
+            })}
+         </div>
+      </div>
+   );
+}
+
+export function MistakeFields({
+   title,
+   detail,
+   topics,
+   onTitle,
+   onDetail,
+   onTopics,
+   titleRef,
+   disabled = false,
+}: {
+   title: string;
+   detail: string;
+   topics: string;
+   onTitle: (value: string) => void;
+   onDetail: (value: string) => void;
+   onTopics: (value: string) => void;
+   titleRef?: React.Ref<HTMLInputElement>;
+   disabled?: boolean;
+}) {
+   return (
+      <div className="grid gap-4">
+         <label className="block text-sm font-semibold text-foreground">
+            What went wrong?
+            <input
+               ref={titleRef}
+               value={title}
+               maxLength={200}
+               disabled={disabled}
+               onChange={(event) => onTitle(event.target.value)}
+               className="mt-1.5 h-11 w-full rounded-lg border border-input bg-transparent px-3 text-sm font-normal outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+            />
+         </label>
+         <TopicSuggestions value={topics} onChange={onTopics} disabled={disabled} />
+         <label className="block text-sm font-semibold text-foreground">
+            Topics <span className="font-normal text-muted-foreground">(optional, separated by commas)</span>
+            <input
+               value={topics}
+               disabled={disabled}
+               onChange={(event) => onTopics(event.target.value)}
+               className="mt-1.5 h-11 w-full rounded-lg border border-input bg-transparent px-3 text-sm font-normal outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+            />
+         </label>
+         <label className="block text-sm font-semibold text-foreground">
+            Next time I will <span className="font-normal text-muted-foreground">(optional)</span>
+            <textarea
+               value={detail}
+               maxLength={20000}
+               rows={4}
+               disabled={disabled}
+               onChange={(event) => onDetail(event.target.value)}
+               className="mt-1.5 w-full rounded-lg border border-input bg-transparent px-3 py-2 text-sm font-normal outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+            />
+         </label>
+      </div>
+   );
+}
+
+export function SaveProblem({ kind, onRetry, onUseLatest }: { kind: "fail" | "conflict"; onRetry: () => void; onUseLatest?: () => void }) {
+   const conflict = kind === "conflict";
+   return (
+      <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border-[1.5px] border-[#a0714a] bg-[#f0e2d0] px-3 py-2 text-[15px] dark:border-[#b08865] dark:bg-[#3a2b1f]">
+         <span>
+            <b className="text-[#83502a] dark:text-[#d9ad84]">{conflict ? "Changed on another device." : "Didn't save."}</b> {conflict ? "Yours isn't saved yet." : "Nothing is lost."}
+         </span>
+         <button type="button" onClick={conflict && onUseLatest ? onUseLatest : onRetry} className="min-h-11 font-bold text-[#83502a] underline underline-offset-4 dark:text-[#d9ad84]">
+            {conflict && onUseLatest ? "Load latest and save mine" : "Try again"}
+         </button>
+      </div>
+   );
+}
+
+type EditState = "idle" | "saving" | "saved" | "fail" | "conflict";
+type DeleteState = "idle" | "saving" | "failed" | "conflict";
+
+export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mistake: PrepMistake; repository: PreparationRepository; onCancel: (conflicted?: boolean) => void; onDone: () => void }) {
+   const [title, setTitle] = useState(mistake.title);
+   const [detail, setDetail] = useState(mistake.detail);
+   const [topics, setTopics] = useState(mistake.topic_keys.join(", "));
+   const dirtyFieldsRef = useRef({ title: false, detail: false, topics: false });
+   const [state, setState] = useState<EditState>("idle");
+   const [error, setError] = useState<string | null>(null);
+   const [confirmDelete, setConfirmDelete] = useState(false);
+   const [deleteState, setDeleteState] = useState<DeleteState>("idle");
+   const titleRef = useRef<HTMLInputElement>(null);
+   const onDoneRef = useRef(onDone);
+   const mountedRef = useRef(true);
+
+   useEffect(() => {
+      mountedRef.current = true;
+      return () => {
+         mountedRef.current = false;
+      };
+   }, []);
+
+   useEffect(() => {
+      titleRef.current?.focus();
+   }, []);
+
+   useEffect(() => {
+      onDoneRef.current = onDone;
+   }, [onDone]);
+
+   useEffect(() => {
+      if (state !== "saved") return;
+      const close = window.setTimeout(() => onDoneRef.current(), 650);
+      return () => window.clearTimeout(close);
+   }, [state]);
+
+   function patchFor(version: number): MistakePatchInput | null {
+      const dirty = dirtyFieldsRef.current;
+      const patch: MistakePatchInput = { version };
+      if (dirty.title) {
+         const trimmedTitle = title.trim();
+         if (!trimmedTitle) {
+            setError("Give the mistake a short title.");
+            return null;
+         }
+         patch.title = trimmedTitle;
+      }
+      if (dirty.detail) patch.detail = detail.trim();
+      if (dirty.topics) {
+         const topicKeys = topicKeysFromText(topics);
+         const topicError = validateTopics(topicKeys);
+         if (topicError) {
+            setError(topicError);
+            return null;
+         }
+         patch.topic_keys = topicKeys;
+      }
+      if (patch.title === undefined && patch.detail === undefined && patch.topic_keys === undefined) return null;
+      return patch;
+   }
+
+   async function save(version = mistake.version, force = false) {
+      if (!force && state === "saving") return;
+      const dirty = dirtyFieldsRef.current;
+      if (!dirty.title && !dirty.detail && !dirty.topics) {
+         setState("saved");
+         return;
+      }
+      const patch = patchFor(version);
+      if (!patch) return;
+      setState("saving");
       setError(null);
       try {
-         await repository.patchMistake(mistake.id, { status: nextStatus, version: mistake.version });
-         onChanged();
+         await repository.patchMistake(mistake.id, patch);
+         setState("saved");
       } catch (write) {
-         if (write instanceof PreparationReadError && write.conflict) onChanged();
-         setError(writeError(write, "mistake"));
-      } finally {
-         setBusy(false);
+         setState(write instanceof PreparationReadError && write.conflict ? "conflict" : "fail");
+      }
+   }
+
+   async function loadLatestAndSaveMine() {
+      try {
+         const latest = await repository.readMistake(mistake.id);
+         if (!mountedRef.current) return;
+         await save(latest.version, true);
+      } catch {
+         if (mountedRef.current) setState("fail");
+      }
+   }
+
+   async function remove() {
+      if (!confirmDelete) {
+         setConfirmDelete(true);
+         return;
+      }
+      if (deleteState === "saving") return;
+      setDeleteState("saving");
+      try {
+         await repository.deleteMistake(mistake.id, mistake.version);
+         onDone();
+      } catch (write) {
+         setDeleteState(write instanceof PreparationReadError && write.conflict ? "conflict" : "failed");
       }
    }
 
    return (
-      <li className="border-t border-border py-4 first:border-t-0 first:pt-0">
-         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <p className="m-0 text-body font-medium text-foreground">{mistake.title}</p>
-            <p className="m-0 text-supporting text-muted-foreground">{SOURCE_TEXT[mistake.source_kind]}</p>
-         </div>
-         {mistake.detail ? <p className="mt-1.5 mb-0 text-sm text-pretty text-muted-foreground line-clamp-2">{mistake.detail}</p> : null}
-         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-supporting text-muted-foreground">
-            {mistake.status === "active" ? <span>{dueText(mistake.next_revision_due_at, timezone)}</span> : <span>Resolved</span>}
-            {mistake.topic_keys.length > 0 ? <span>Topics: {mistake.topic_keys.join(", ")}</span> : null}
-            {href ? (
-               <Link href={href} prefetch={false} className="underline-offset-4 hover:underline">
-                  Related item
-               </Link>
-            ) : null}
-         </div>
-         <div className="mt-3">
-            <button
-               type="button"
-               disabled={busy}
-               onClick={() => void changeStatus()}
-               className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent/60 disabled:opacity-60"
-            >
-               {busy ? "Saving…" : nextStatus === "resolved" ? "Mark resolved" : "Make active again"}
-            </button>
-         </div>
+      <form
+         className="grid gap-4"
+         onSubmit={(event) => {
+            event.preventDefault();
+            void save();
+         }}
+         onKeyDown={(event) => {
+            if (event.key === "Escape" && state !== "saving" && deleteState !== "saving") {
+               event.stopPropagation();
+               onCancel(state === "conflict" || deleteState === "conflict");
+            }
+         }}
+      >
+         <MistakeFields
+            title={title}
+            detail={detail}
+            topics={topics}
+            onTitle={(value) => {
+               dirtyFieldsRef.current.title = true;
+               setTitle(value);
+            }}
+            onDetail={(value) => {
+               dirtyFieldsRef.current.detail = true;
+               setDetail(value);
+            }}
+            onTopics={(value) => {
+               dirtyFieldsRef.current.topics = true;
+               setTopics(value);
+            }}
+            titleRef={titleRef}
+            disabled={state === "saving" || state === "saved" || deleteState === "saving"}
+         />
          {error ? (
-            <p role="alert" className="m-0 mt-2 text-sm text-destructive">
+            <p role="alert" className="m-0 text-sm text-destructive">
                {error}
             </p>
          ) : null}
-      </li>
+         <div className="flex flex-wrap items-center gap-3">
+            <button type="submit" aria-disabled={state === "saving" || deleteState === "saving"} className="inline-flex min-h-11 items-center rounded-lg bg-primary px-5 text-[15px] font-semibold text-primary-foreground aria-disabled:cursor-progress aria-disabled:opacity-70">
+               {state === "saving" ? "Saving…" : state === "saved" ? "Saved" : "Save"}
+            </button>
+            <button
+               type="button"
+               aria-disabled={state === "saving" || deleteState === "saving"}
+               onClick={() => {
+                  if (state !== "saving" && deleteState !== "saving") onCancel(state === "conflict" || deleteState === "conflict");
+               }}
+               className="inline-flex min-h-11 items-center px-1 text-supporting font-semibold text-[var(--primary-text)] underline-offset-4 hover:underline aria-disabled:opacity-60"
+            >
+               Cancel
+            </button>
+            <button
+               type="button"
+               aria-disabled={state === "saving" || deleteState === "saving"}
+               onClick={() => void remove()}
+               className="ml-auto inline-flex min-h-11 items-center px-1 text-supporting font-semibold text-muted-foreground underline-offset-4 hover:text-destructive hover:underline aria-disabled:opacity-60"
+            >
+               {deleteState === "saving" ? "Deleting…" : confirmDelete ? "Delete for good?" : "Delete"}
+            </button>
+         </div>
+         {state === "fail" || state === "conflict" ? <SaveProblem kind={state} onRetry={() => void save()} onUseLatest={() => void loadLatestAndSaveMine()} /> : null}
+         {deleteState === "failed" ? (
+            <p role="alert" className="m-0 text-sm text-destructive">
+               The mistake could not be deleted. It is still here; tap Delete for good again to retry.
+            </p>
+         ) : null}
+         {deleteState === "conflict" ? (
+            <p role="alert" className="m-0 text-sm text-destructive">
+               This mistake changed somewhere else. Cancel, read it again, and decide whether it should still be deleted.
+            </p>
+         ) : null}
+      </form>
    );
 }
 
-function MistakeSection({
-   title,
-   status,
-   emptyText,
-   repository,
-   timezone,
-   refresh,
-   onChanged,
-}: {
-   title: string;
-   status: "active" | "resolved";
-   emptyText: string;
-   repository: PreparationRepository;
-   timezone: string | null;
-   refresh: number;
-   onChanged: () => void;
-}) {
-   const [attempt, retry] = useRetry();
-   const [state, showMore] = usePaginatedRead(repository, (repo, offset) => repo.listMistakes({ status, offset }), attempt + refresh);
+function ResolvedActions({ mistake, repository, onChanged, onEdit, editButtonRef }: { mistake: PrepMistake; repository: PreparationRepository; onChanged: (reason?: RevisionChangeReason, message?: string) => void; onEdit: () => void; editButtonRef: React.Ref<HTMLButtonElement> }) {
+   const [state, setState] = useState<"idle" | "saving" | "failed" | "conflict">("idle");
+
+   async function bringBack() {
+      if (state === "saving") return;
+      setState("saving");
+      try {
+         await repository.patchMistake(mistake.id, { status: "active", version: mistake.version });
+         onChanged("success");
+      } catch (write) {
+         setState(write instanceof PreparationReadError && write.conflict ? "conflict" : "failed");
+         if (write instanceof PreparationReadError && write.conflict) onChanged("conflict", "Bring-back was not saved — the mistake changed elsewhere. The notebook has been read again.");
+      }
+   }
+
+   const href = mistake.resource ? preparationResourceHref(mistake.resource) : null;
    return (
-      <section aria-labelledby={`mistakes-${status}`} className="mt-10">
-         <h2 id={`mistakes-${status}`} className="m-0 text-lg font-semibold text-foreground">
-            {title}
-         </h2>
-         {state.kind === "loading" ? (
-            <p role="status" className="mt-3 text-body text-muted-foreground">
-               Reading…
+      <div className="grid gap-3">
+         {mistake.detail ? <p className="m-0 text-body text-foreground">{mistake.detail}</p> : null}
+         <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-supporting text-muted-foreground">
+            {href ? (
+               <Link href={href} prefetch={false} className="inline-flex min-h-11 items-center text-foreground underline underline-offset-4">
+                  Open the linked page
+               </Link>
+            ) : mistake.resource ? (
+               <span>Linked {mistake.resource.kind.replaceAll("_", " ")}</span>
+            ) : null}
+            {mistake.topic_keys.length ? <span>Topics: {mistake.topic_keys.join(", ")}</span> : null}
+            <span>{SOURCE_TEXT[mistake.source_kind]}</span>
+         </p>
+         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <button type="button" aria-disabled={state === "saving"} onClick={() => void bringBack()} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-semibold text-foreground transition-micro hover:bg-accent/60 aria-disabled:cursor-progress aria-disabled:opacity-60">
+               {state === "saving" ? "Bringing back…" : "Bring back tomorrow"}
+            </button>
+            <button type="button" ref={editButtonRef} aria-disabled={state === "saving"} onClick={onEdit} className="inline-flex min-h-11 items-center px-1 text-supporting font-semibold text-[var(--primary-text)] underline-offset-4 hover:underline aria-disabled:opacity-60">
+               Edit
+            </button>
+         </div>
+         {state === "failed" ? (
+            <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border-[1.5px] border-[#a0714a] bg-[#f0e2d0] px-3 py-2 text-[15px] dark:border-[#b08865] dark:bg-[#3a2b1f]">
+               <span>
+                  <b className="text-[#83502a] dark:text-[#d9ad84]">Didn&apos;t bring it back.</b> Nothing is lost.
+               </span>
+               <button type="button" onClick={() => void bringBack()} className="min-h-11 font-bold text-[#83502a] underline underline-offset-4 dark:text-[#d9ad84]">
+                  Try again
+               </button>
+            </div>
+         ) : null}
+         {state === "conflict" ? (
+            <p role="alert" className="m-0 rounded-xl border-[1.5px] border-[#a0714a] bg-[#f0e2d0] px-3 py-2 text-[15px] dark:border-[#b08865] dark:bg-[#3a2b1f]">
+               <b className="text-[#83502a] dark:text-[#d9ad84]">Changed elsewhere.</b> The notebook has been read again; check it before bringing it back.
             </p>
          ) : null}
-         {state.kind === "failed" ? <SectionFailed label={title} onRetry={retry} /> : null}
-         {state.kind === "unauthenticated" ? <SignInState path="/progress/mistakes" holds="Your mistake notebook is part of your preparation." /> : null}
-         {state.kind === "ready" ? (
-            <>
-               {state.items.length === 0 ? (
-                  <p className="mt-3 text-body text-muted-foreground">{emptyText}</p>
-               ) : (
-                  <ul className="mt-4 list-none p-0">
-                     {state.items.map((mistake) => (
-                        <MistakeRow key={mistake.id} mistake={mistake} timezone={timezone} repository={repository} onChanged={onChanged} />
-                     ))}
-                  </ul>
-               )}
-               <ListFooter shown={state.items.length} total={state.total} more={state.more} onShowMore={showMore} />
-            </>
+      </div>
+   );
+}
+
+function scheduleEntryFor(mistake: PrepMistake): RevisionScheduleEntry {
+   return {
+      mistake_id: mistake.id,
+      title: mistake.title,
+      topic_keys: mistake.topic_keys,
+      resource: mistake.resource,
+      due_at: mistake.next_revision_due_at ?? mistake.updated_at,
+      interval_days: REVISION_GAPS[mistake.revision_step] ?? 30,
+      version: mistake.version,
+   };
+}
+
+function topicLabel(mistake: PrepMistake): string {
+   const first = mistake.topic_keys[0];
+   if (!first) return "Put away";
+   return TOPIC_PRESENTATIONS[first]?.label ?? first;
+}
+
+function MistakeStop({
+   mistake,
+   timezone,
+   index,
+   count,
+   repository,
+   expanded,
+   onToggle,
+   onChanged,
+   onRevision,
+   revisionReset,
+}: {
+   mistake: PrepMistake;
+   timezone: string | null;
+   index: number;
+   count: number;
+   repository: PreparationRepository;
+   expanded: boolean;
+   onToggle: () => void;
+   onChanged: () => void;
+   onRevision: (mistakeId: string, reason?: RevisionChangeReason, message?: string) => void;
+   revisionReset: number;
+}) {
+   const [editing, setEditing] = useState(false);
+   const editButtonRef = useRef<HTMLButtonElement>(null);
+   const restoreFocus = useRef(false);
+   const future = mistake.next_revision_due_at ? Date.parse(mistake.next_revision_due_at) > new Date().getTime() : false;
+
+   useEffect(() => {
+      if (!editing && restoreFocus.current) {
+         restoreFocus.current = false;
+         editButtonRef.current?.focus();
+      }
+   }, [editing]);
+
+   function closeEdit(saved: boolean, refresh = false) {
+      restoreFocus.current = true;
+      setEditing(false);
+      if (saved || refresh) onChanged();
+   }
+
+   return (
+      <TrailStop
+         index={index}
+         count={count}
+         topic={topicPresentation(mistake.topic_keys[0])}
+         title={mistake.title}
+         label={mistake.status === "active" ? (mistake.next_revision_due_at ? revisitWhen(mistake.next_revision_due_at, timezone) : "No revisit") : topicLabel(mistake)}
+         expanded={expanded}
+         dotted={mistake.status === "active" && future}
+         onToggle={onToggle}
+      >
+         {mistake.status === "active" ? (
+            <div hidden={editing}>
+               <RevisionAnswers key={revisionReset} entry={scheduleEntryFor(mistake)} detail={mistake.detail} timezone={timezone} repository={repository} onCompleted={(reason, message) => onRevision(mistake.id, reason, message)} onEdit={() => setEditing(true)} editButtonRef={editButtonRef} />
+            </div>
+         ) : !editing ? (
+            <ResolvedActions mistake={mistake} repository={repository} onChanged={(reason) => onRevision(mistake.id, reason)} onEdit={() => setEditing(true)} editButtonRef={editButtonRef} />
          ) : null}
-      </section>
+         {editing ? <MistakeEditForm mistake={mistake} repository={repository} onCancel={(conflicted) => closeEdit(false, conflicted)} onDone={() => closeEdit(true)} /> : null}
+      </TrailStop>
    );
 }
 
@@ -154,7 +484,9 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
    const [title, setTitle] = useState("");
    const [detail, setDetail] = useState("");
    const [topics, setTopics] = useState("");
+   const [bringBack, setBringBack] = useState(true);
    const [busy, setBusy] = useState(false);
+   const busyRef = useRef(false);
    const [error, setError] = useState<string | null>(null);
    const keyRef = useRef<string | null>(null);
    const triggerRef = useRef<HTMLButtonElement>(null);
@@ -178,32 +510,32 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
    }
 
    async function save() {
+      if (busyRef.current) return;
       const trimmedTitle = title.trim();
       if (!trimmedTitle) {
          setError("Give the mistake a short title.");
          return;
       }
-      const topicKeys = [...new Set(topics.split(",").map((topic) => topic.trim().toLowerCase()).filter(Boolean))];
-      if (topicKeys.length > 20) {
-         setError("Use at most 20 topics.");
-         return;
-      }
-      if (topicKeys.some((topic) => topic.length > 60)) {
-         setError("Each topic must be at most 60 characters.");
+      const topicKeys = topicKeysFromText(topics);
+      const topicError = validateTopics(topicKeys);
+      if (topicError) {
+         setError(topicError);
          return;
       }
       if (!keyRef.current) keyRef.current = newPreparationWriteKey("mc");
+      busyRef.current = true;
       setBusy(true);
       setError(null);
       try {
          await repository.createMistake(
-            { title: trimmedTitle, detail: detail.trim(), topic_keys: topicKeys, source_kind: "manual", status: "active" },
+            { title: trimmedTitle, detail: detail.trim(), topic_keys: topicKeys, source_kind: "manual", status: bringBack ? "active" : "resolved" },
             { idempotencyKey: keyRef.current }
          );
          keyRef.current = null;
          setTitle("");
          setDetail("");
          setTopics("");
+         setBringBack(true);
          setOpen(false);
          onRefresh();
       } catch (write) {
@@ -215,13 +547,14 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
             setError(writeError(write, "mistake"));
          }
       } finally {
+         busyRef.current = false;
          setBusy(false);
       }
    }
 
    if (!open) {
       return (
-         <button type="button" ref={triggerRef} onClick={openForm} className="mt-6 inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent/60">
+         <button type="button" ref={triggerRef} onClick={openForm} className="mt-5 inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-semibold text-foreground transition-micro hover:bg-accent/60">
             Record a mistake
          </button>
       );
@@ -229,54 +562,63 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
 
    return (
       <form
-         className="mt-6 rounded-2xl border border-border/60 bg-background p-5"
+         className="mt-5 grid gap-4 rounded-2xl border border-border bg-card p-5 shadow-sm"
          onSubmit={(event) => {
             event.preventDefault();
             void save();
          }}
+         onKeyDown={(event) => {
+            if (event.key === "Escape" && !busy) {
+               event.stopPropagation();
+               setOpen(false);
+            }
+         }}
       >
-         <p className="m-0 text-sm font-medium text-foreground">Record a mistake</p>
-         <p className="m-0 mt-1 text-supporting text-muted-foreground">A mistake is a note to revisit, not a judgment of you.</p>
-         <div className="mt-4 space-y-4">
-            <label className="block text-sm text-foreground">
-               Title
-               <input
-                  ref={titleInputRef}
-                  value={title}
-                  maxLength={200}
-                  onChange={(event) => setTitle(event.target.value)}
-                  className="mt-1.5 h-11 w-full rounded-md border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
-               />
-            </label>
-            <label className="block text-sm text-foreground">
-               Detail <span className="text-muted-foreground">(optional)</span>
-               <textarea
-                  value={detail}
-                  maxLength={20000}
-                  rows={3}
-                  onChange={(event) => setDetail(event.target.value)}
-                  className="mt-1.5 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
-               />
-            </label>
-            <label className="block text-sm text-foreground">
-               Topics <span className="text-muted-foreground">(optional, separated by commas)</span>
-               <input
-                  value={topics}
-                  onChange={(event) => setTopics(event.target.value)}
-                  className="mt-1.5 h-11 w-full rounded-md border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
-               />
-            </label>
+         <div>
+            <h2 className="m-0 text-lg font-semibold text-foreground">Record a mistake</h2>
+            <p className="m-0 mt-1 text-supporting text-muted-foreground">A mistake is a note to revisit, not a judgment of you.</p>
+         </div>
+         <MistakeFields title={title} detail={detail} topics={topics} onTitle={setTitle} onDetail={setDetail} onTopics={setTopics} titleRef={titleInputRef} />
+         <div>
+            <span className="block text-sm font-semibold text-foreground">Bring it back?</span>
+            <div role="group" aria-label="Bring it back?" className="mt-2 grid grid-cols-2 gap-2.5">
+               <button
+                  type="button"
+                  aria-pressed={bringBack}
+                  onClick={() => setBringBack(true)}
+                  className="grid min-h-[62px] content-center justify-items-center rounded-xl border-[1.5px] border-input p-2 text-center font-semibold transition-micro hover:border-primary aria-pressed:border-primary aria-pressed:bg-primary/15"
+               >
+                  Tomorrow
+                  <small className="text-supporting font-normal text-muted-foreground">First revisit</small>
+               </button>
+               <button
+                  type="button"
+                  aria-pressed={!bringBack}
+                  onClick={() => setBringBack(false)}
+                  className="grid min-h-[62px] content-center justify-items-center rounded-xl border-[1.5px] border-input p-2 text-center font-semibold transition-micro hover:border-primary aria-pressed:border-primary aria-pressed:bg-primary/15"
+               >
+                  Just keep it
+                  <small className="text-supporting font-normal text-muted-foreground">No revisit</small>
+               </button>
+            </div>
          </div>
          {error ? (
-            <p role="alert" className="m-0 mt-3 text-sm text-destructive">
+            <p role="alert" className="m-0 text-sm text-destructive">
                {error}
             </p>
          ) : null}
-         <div className="mt-4 flex flex-wrap gap-3">
-            <button type="submit" disabled={busy} className="inline-flex min-h-11 items-center rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-60">
+         <div className="flex flex-wrap gap-3">
+            <button type="submit" aria-disabled={busy} className="inline-flex min-h-11 items-center rounded-lg bg-primary px-5 text-[15px] font-semibold text-primary-foreground aria-disabled:cursor-progress aria-disabled:opacity-70">
                {busy ? "Saving…" : "Save mistake"}
             </button>
-            <button type="button" disabled={busy} onClick={() => setOpen(false)} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-medium text-foreground disabled:opacity-60">
+            <button
+               type="button"
+               aria-disabled={busy}
+               onClick={() => {
+                  if (!busy) setOpen(false);
+               }}
+               className="inline-flex min-h-11 items-center px-1 text-supporting font-semibold text-[var(--primary-text)] underline-offset-4 hover:underline aria-disabled:opacity-60"
+            >
                Cancel
             </button>
          </div>
@@ -284,115 +626,116 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
    );
 }
 
-function ScheduleSection({ repository, timezone, refresh, onCompleted }: { repository: PreparationRepository; timezone: string | null; refresh: number; onCompleted: () => void }) {
-   const [attempt, retry] = useRetry();
-   const state = usePreparationRead(repository, (repo) => repo.readRevisionSchedule(), attempt + refresh, true);
-   if (state.kind === "failed") return <SectionFailed label="Your revision schedule" onRetry={retry} />;
-   if (state.kind !== "ready" || state.value.items.length === 0) return null;
-   return <ScheduleList schedule={state.value} timezone={timezone} repository={repository} onCompleted={onCompleted} />;
-}
-
-function RevisionActions({ entry, repository, onCompleted }: { entry: RevisionScheduleEntry; repository: PreparationRepository; onCompleted: () => void }) {
-   const [confidence, setConfidence] = useState("");
-   const [busy, setBusy] = useState<RevisionOutcome | null>(null);
-   const [completed, setCompleted] = useState(false);
-   const [error, setError] = useState<string | null>(null);
-   const keyRef = useRef<string | null>(null);
-
-   async function complete(outcome: RevisionOutcome) {
-      if (!keyRef.current) keyRef.current = newPreparationWriteKey("rc");
-      setBusy(outcome);
-      setError(null);
-      try {
-         await repository.completeRevision(
-            entry.mistake_id,
-            { outcome, ...(confidence === "" ? {} : { confidence: Number(confidence) }) },
-            { idempotencyKey: keyRef.current }
-         );
-         keyRef.current = null;
-         setCompleted(true);
-         onCompleted();
-      } catch (write) {
-         if (write instanceof PreparationReadError && write.conflict) {
-            onCompleted();
-            keyRef.current = null;
-            setError(write.code === "idempotency_conflict" ? "The earlier revision may already be saved. The schedule has been read again; check it before trying once more." : writeError(write, "revision"));
-         } else {
-            setError("The revision could not be confirmed. Trying again repeats the same write key, so it will not become a second completion.");
-         }
-      } finally {
-         setBusy(null);
-      }
-   }
-
+function EmptyNotebook() {
    return (
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-         <label className="inline-flex min-h-11 items-center gap-2 text-supporting text-muted-foreground">
-            Confidence (1–5, optional)
-            <select
-               value={confidence}
-               disabled={busy !== null || completed}
-               onChange={(event) => setConfidence(event.target.value)}
-               className="h-11 rounded-md border border-input bg-transparent px-2 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] disabled:opacity-60"
-            >
-               <option value="">Not recorded</option>
-               <option value="1">1</option>
-               <option value="2">2</option>
-               <option value="3">3</option>
-               <option value="4">4</option>
-               <option value="5">5</option>
-            </select>
-         </label>
-         <button
-            type="button"
-            disabled={busy !== null || completed}
-            aria-label={`Mark ${entry.title} revision as remembered`}
-            onClick={() => void complete("successful")}
-            className="inline-flex min-h-11 items-center rounded-full border border-border px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent/60 disabled:opacity-60"
-         >
-            {busy === "successful" ? "Saving…" : "I remembered it"}
-         </button>
-         <button
-            type="button"
-            disabled={busy !== null || completed}
-            aria-label={`Mark ${entry.title} revision as still difficult`}
-            onClick={() => void complete("unsuccessful")}
-            className="inline-flex min-h-11 items-center rounded-full border border-border px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent/60 disabled:opacity-60"
-         >
-            {busy === "unsuccessful" ? "Saving…" : "Still difficult"}
-         </button>
-         {error ? (
-            <p role="alert" className="m-0 w-full text-sm text-destructive">
-               {error}
-            </p>
-         ) : null}
+      <div className="mt-8 rounded-2xl border border-border bg-card p-8 text-center shadow-sm">
+         <NotebookPen size={52} strokeWidth={1.5} aria-hidden="true" className="mx-auto text-primary" />
+         <h2 className="m-0 mt-4 text-xl font-semibold text-foreground">No mistakes noted</h2>
+         <p className="mx-auto mt-2 mb-0 max-w-md text-body text-muted-foreground">After an attempt, note one thing to fix. It comes back here.</p>
+         <Link href="/practice" prefetch={false} className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-primary px-5 text-[15px] font-semibold text-primary-foreground">
+            Start practice
+         </Link>
       </div>
    );
 }
 
-function ScheduleList({ schedule, timezone, repository, onCompleted }: { schedule: RevisionScheduleList; timezone: string | null; repository: PreparationRepository; onCompleted: () => void }) {
-   // Lateness compares in the profile's timezone where the answer carries one (integrator review 8104847773);
-   // without one the UTC comparison is the honest fallback.
-   const today = todayInTimezone(timezone);
+function NotebookLists({ repository, timezone, headingRef }: { repository: PreparationRepository; timezone: string | null; headingRef: RefObject<HTMLHeadingElement | null> }) {
+   const [refresh, setRefresh] = useState(0);
+   const [activeAttempt, retryActive] = useRetry();
+   const [resolvedAttempt, retryResolved] = useRetry();
+   const [open, setOpen] = useState<string | null>(null);
+   const [notice, setNotice] = useState<string | null>(null);
+   const [completionResets, setCompletionResets] = useState<Record<string, number>>({});
+   const focusAfterRead = useRef(false);
+   const onChanged = () => setRefresh((value) => value + 1);
+   const active = usePreparationRead(repository, (repo) => readAllMistakes(repo, "active"), activeAttempt + refresh, true);
+   const [resolved, showMoreResolved] = usePaginatedRead(repository, (repo, offset) => repo.listMistakes({ status: "resolved", limit: 25, offset }), resolvedAttempt + refresh);
+
+   useEffect(() => {
+      if (active.kind === "ready" && focusAfterRead.current) {
+         focusAfterRead.current = false;
+         headingRef.current?.focus();
+      }
+   }, [active, headingRef]);
+
+   function revisionChanged(mistakeId: string, reason?: RevisionChangeReason, message?: string) {
+      if (reason === "conflict") {
+         setNotice(message ?? "Not saved — the mistake changed elsewhere. The notebook has been read again.");
+      } else {
+         setOpen(null);
+         focusAfterRead.current = true;
+         setNotice(message ?? null);
+         setCompletionResets((current) => ({ ...current, [mistakeId]: (current[mistakeId] ?? 0) + 1 }));
+      }
+      onChanged();
+   }
+
+   const activeItems = active.kind === "ready" ? [...active.value].sort(compareMistakesForTrail) : [];
+   const resolvedItems = resolved.kind === "ready" ? resolved.items : [];
+   const empty = active.kind === "ready" && activeItems.length === 0 && resolved.kind === "ready" && resolved.total === 0;
+
    return (
-      <section aria-labelledby="revision-schedule" className="rounded-lg border border-border bg-card p-5">
-         <h2 id="revision-schedule" className="m-0 text-lg font-semibold text-foreground">
-            Revision schedule
-         </h2>
-         <ul className="mt-3 list-none space-y-4 p-0">
-            {schedule.items.map((entry) => (
-               <li key={entry.mistake_id} className="text-sm">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-                     <span className="text-foreground">{entry.title}</span>
-                     <span className="text-supporting text-muted-foreground">
-                        {dateInTimezone(entry.due_at, timezone) < today ? "Overdue · " : ""}due {dateInTimezone(entry.due_at, timezone)}
-                     </span>
-                  </div>
-                  <RevisionActions key={`${entry.mistake_id}:${entry.version}:${entry.due_at}`} entry={entry} repository={repository} onCompleted={onCompleted} />
-               </li>
-            ))}
-         </ul>
-      </section>
+      <>
+         <RecordMistake repository={repository} onRefresh={onChanged} />
+         {notice ? (
+            <p role="status" className="m-0 mt-3 text-supporting font-semibold text-[var(--primary-text)]">
+               {notice}
+            </p>
+         ) : null}
+         {empty ? <EmptyNotebook /> : null}
+         {active.kind === "loading" ? (
+            <p role="status" className="mt-8 text-body text-muted-foreground">
+               Reading…
+            </p>
+         ) : null}
+         {active.kind === "failed" ? <SectionFailed label="Your active mistakes" onRetry={retryActive} /> : null}
+         {active.kind === "unauthenticated" ? <SignInState path="/progress/mistakes" holds="Your mistake notebook is part of your preparation." /> : null}
+         {!empty && activeItems.length > 0 ? (
+            <ul className="mt-7 list-none p-0">
+               {activeItems.map((mistake, index) => (
+                  <MistakeStop
+                     key={mistake.id}
+                     mistake={mistake}
+                     timezone={timezone}
+                     index={index}
+                     count={activeItems.length}
+                     repository={repository}
+                     expanded={open === mistake.id}
+                     onToggle={() => setOpen(open === mistake.id ? null : mistake.id)}
+                     onChanged={onChanged}
+                     onRevision={revisionChanged}
+                     revisionReset={completionResets[mistake.id] ?? 0}
+                  />
+               ))}
+            </ul>
+         ) : null}
+         {resolved.kind === "failed" ? <SectionFailed label="Put-away mistakes" onRetry={retryResolved} /> : null}
+         {resolvedItems.length > 0 ? (
+            <section aria-labelledby="put-away-heading" className="mt-9">
+               <h2 id="put-away-heading" className="m-0 pl-[74px] font-[family-name:Iowan_Old_Style,Palatino_Linotype,Palatino,Book_Antiqua,Georgia,serif] text-xl font-semibold sm:pl-[86px]">
+                  Put away
+               </h2>
+               <ul className="mt-2 list-none p-0">
+                  {resolvedItems.map((mistake, index) => (
+                     <MistakeStop
+                        key={mistake.id}
+                        mistake={mistake}
+                        timezone={timezone}
+                        index={index}
+                        count={resolvedItems.length}
+                        repository={repository}
+                        expanded={open === mistake.id}
+                        onToggle={() => setOpen(open === mistake.id ? null : mistake.id)}
+                        onChanged={onChanged}
+                        onRevision={revisionChanged}
+                        revisionReset={completionResets[mistake.id] ?? 0}
+                     />
+                  ))}
+               </ul>
+               <ListFooter shown={resolvedItems.length} total={resolved.kind === "ready" ? resolved.total : resolvedItems.length} more={resolved.kind === "ready" ? resolved.more : "idle"} onShowMore={showMoreResolved} />
+            </section>
+         ) : null}
+      </>
    );
 }
 
@@ -401,10 +744,7 @@ export function MistakeNotebook({ repository: injected }: { repository?: Prepara
    // serialize across the server-to-client boundary. A test injects its fixture-backed repository.
    const repository = injected ?? preparationRepository();
    const signin = useSignin();
-   const [refresh, setRefresh] = useState(0);
-   const refreshAll = () => setRefresh((value) => value + 1);
-   // The profile read exists here only for the timezone the lateness comparison needs; it is supplementary,
-   // so its failure simply falls back to UTC rather than taking anything down.
+   const headingRef = useRef<HTMLHeadingElement>(null);
    const [profileAttempt] = useRetry();
    const profile = usePreparationRead(signin === "signed-in" ? (repository ?? null) : null, (repo) => repo.readProfile(), profileAttempt);
    const timezone = profile.kind === "ready" ? profile.value.timezone : null;
@@ -412,7 +752,7 @@ export function MistakeNotebook({ repository: injected }: { repository?: Prepara
    if (!repository) return <PreparationUnavailable />;
    if (signin === "checking") {
       return (
-         <Shell>
+         <Shell headingRef={headingRef}>
             <p role="status" className="text-sm text-muted-foreground">
                Checking your sign-in…
             </p>
@@ -421,37 +761,29 @@ export function MistakeNotebook({ repository: injected }: { repository?: Prepara
    }
    if (signin !== "signed-in") {
       return (
-         <Shell>
+         <Shell headingRef={headingRef}>
             <SignInState path="/progress/mistakes" holds="Your mistake notebook holds the mistakes you chose to record, with revisions spaced out over days." />
          </Shell>
       );
    }
 
    return (
-      <Shell>
-         <ScheduleSection repository={repository} timezone={timezone} refresh={refresh} onCompleted={refreshAll} />
-         <RecordMistake repository={repository} onRefresh={refreshAll} />
-         <MistakeSection title="Active" status="active" emptyText="No mistakes recorded." repository={repository} timezone={timezone} refresh={refresh} onChanged={refreshAll} />
-         <MistakeSection title="Resolved" status="resolved" emptyText="Nothing resolved yet — resolved mistakes stay here as exportable history." repository={repository} timezone={timezone} refresh={refresh} onChanged={refreshAll} />
+      <Shell headingRef={headingRef}>
+         <NotebookLists repository={repository} timezone={timezone} headingRef={headingRef} />
       </Shell>
    );
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+function Shell({ children, headingRef }: { children: React.ReactNode; headingRef: RefObject<HTMLHeadingElement | null> }) {
    return (
       <div data-reader data-reader-surface="desk">
          <PageContainer as="main" className="py-10 md:py-14">
             <div className="mx-auto max-w-3xl">
-               <header className="mb-8 md:mb-10">
-                  <p className="m-0 text-supporting font-semibold tracking-[0.12em] text-muted-foreground uppercase">
-                     <Link href="/progress" prefetch={false} className="inline-flex min-h-11 items-center -my-3 underline-offset-4 hover:underline">
-                        Progress
-                     </Link>
-                  </p>
-                  <h1 className="m-0 mt-2.5 text-title text-balance">Mistake notebook.</h1>
-                  <p className="mt-3 mb-0 text-body text-pretty text-muted-foreground">
-                     Mistakes you chose to record, with revisions spaced out over days. Revising is remembering, not a judgment.
-                  </p>
+               <header className="mb-4 md:mb-6">
+                  <h1 ref={headingRef} tabIndex={-1} className="m-0 rounded-sm text-title text-balance focus:outline-2 focus:outline-ring">
+                     Mistakes
+                  </h1>
+                  <p className="mt-3 mb-0 text-body text-pretty text-muted-foreground">Mistakes you chose to record, with revisions spaced out over days. Revising is remembering, not a judgment.</p>
                </header>
                {children}
             </div>

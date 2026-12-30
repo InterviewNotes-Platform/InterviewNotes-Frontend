@@ -12,13 +12,24 @@ vi.mock("next/link", async () => {
    return { default: ({ prefetch, ...props }: ComponentProps<"a"> & { prefetch?: boolean }) => createElement("a", { "data-prefetch": String(prefetch), ...props }) };
 });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+const preparationFlag = vi.hoisted(() => ({ enabled: true }));
+vi.mock("@/lib/preparation/flag", () => ({ preparationExperienceEnabled: () => preparationFlag.enabled }));
 vi.mock("@/components/practice-graph/DiagramEditorLoader", async () => {
    const { createElement } = await import("react");
    return { DiagramEditorLoader: (props: { readOnly: boolean }) => createElement("div", { "data-diagram-stub": "review", "data-readonly": String(props.readOnly) }) };
 });
+vi.mock("@/components/preparation/trail/AfterAttempt", async () => {
+   const { createElement, useState } = await import("react");
+   return {
+      AfterAttemptPreparation: function MockAfterAttempt() {
+         const [value, setValue] = useState("");
+         return createElement("label", {}, "What went wrong?", createElement("input", { value, onChange: (event: { target: { value: string } }) => setValue(event.target.value) }));
+      },
+   };
+});
 
 import { AttemptRoute } from "./AttemptRoute";
-import { AttemptReview } from "./AttemptReview";
+import { AttemptReview, reviewStepIds } from "./AttemptReview";
 import { PracticeGate } from "./PracticeGate";
 import { PracticeSessionContext } from "./practiceSession";
 
@@ -45,7 +56,7 @@ function holdSelfReviewPuts(inner: typeof fetch) {
    return { fetchImpl, release: () => held.splice(0).forEach((go) => go()), pending: () => held.length };
 }
 
-async function rig(status: Exclude<AttemptStatus, "active">, reference?: (calls: number) => { status: number; body?: unknown }, wrap: (inner: typeof fetch) => typeof fetch = (inner) => inner) {
+async function rig(status: Exclude<AttemptStatus, "active">, reference?: (calls: number) => { status: number; body?: unknown }, wrap: (inner: typeof fetch) => typeof fetch = (inner) => inner, includeAfter = true) {
    const api = createFakePracticeApi();
    const store = installFakeAttempts(api, { consent: { requiredVersion: "v1", accepted: true } });
    installFakeDiagram(api, store);
@@ -63,13 +74,74 @@ async function rig(status: Exclude<AttemptStatus, "active">, reference?: (calls:
          <AttemptRoute attemptId={id} />
       </PracticeGate>
    );
-   await screen.findByRole("heading", { level: 1 });
+   if (includeAfter) {
+      await screen.findByRole("heading", { level: 1, name: "After this attempt" });
+      fireEvent.click(screen.getByRole("button", { name: "Your work and the reference" }));
+   }
+   await screen.findByRole("heading", { level: 1, name: "Your work and the reference" });
    return { api, store, id, client, calls: (route: string) => api.requests.filter((r) => r.route === route) };
 }
 
 const ok = (body: Partial<ReferenceOut> = {}) => () => ({ status: 200, body: { plan: "free", sections: [], rubric: [], ...body } });
 
 describe("the review of an ended attempt (T15, Design B)", () => {
+   it("opens on the after-attempt reflection step before the comparison", async () => {
+      const api = createFakePracticeApi();
+      const store = installFakeAttempts(api, { consent: { requiredVersion: "v1", accepted: true } });
+      installFakeDiagram(api, store);
+      const token = api.signIn("ada");
+      const client = createPracticeClient({ baseUrl: API, getAccessToken: async () => token, fetch: api.fetch });
+      const created = await client.createAttempt({ content_id: SD, mode: "self", target_seniority: "senior" }, "review-key-initialaaaa");
+      if (created.status !== "ok") throw new Error("seed");
+      store.endAttempt(created.data.id, "submitted");
+      api.script("get_reference", ok());
+      render(
+         <PracticeGate apiUrl={API} owner="ada" getAccessToken={async () => token} fetch={api.fetch}>
+            <AttemptRoute attemptId={created.data.id} />
+         </PracticeGate>
+      );
+      expect(await screen.findByRole("heading", { level: 1, name: "After this attempt" })).toBeInTheDocument();
+      expect(screen.getByText(/Nothing copies your answer or the reference/)).toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Your submitted work" })).toBeNull();
+   });
+
+   it("keeps reflection edits when leaving and returning before their draft autosave", async () => {
+      const api = createFakePracticeApi();
+      const store = installFakeAttempts(api, { consent: { requiredVersion: "v1", accepted: true } });
+      installFakeDiagram(api, store);
+      const token = api.signIn("ada");
+      const client = createPracticeClient({ baseUrl: API, getAccessToken: async () => token, fetch: api.fetch });
+      const created = await client.createAttempt({ content_id: SD, mode: "self", target_seniority: "senior" }, "review-key-reflectionaa");
+      if (created.status !== "ok") throw new Error("seed");
+      store.endAttempt(created.data.id, "submitted");
+      api.script("get_reference", ok());
+      render(
+         <PracticeGate apiUrl={API} owner="ada" getAccessToken={async () => token} fetch={api.fetch}>
+            <AttemptRoute attemptId={created.data.id} />
+         </PracticeGate>
+      );
+      const input = await screen.findByLabelText(/What went wrong/);
+      fireEvent.change(input, { target: { value: "Not yet autosaved" } });
+      fireEvent.click(screen.getByRole("button", { name: "Your work and the reference" }));
+      await screen.findByRole("heading", { level: 1, name: "Your work and the reference" });
+      fireEvent.click(screen.getByRole("button", { name: "After the attempt" }));
+      expect((await screen.findByLabelText(/What went wrong/) as HTMLInputElement).value).toBe("Not yet autosaved");
+   });
+
+   it("keeps comparison navigation at the first step when the preparation reflection is off", async () => {
+      preparationFlag.enabled = false;
+      try {
+         await rig("submitted", ok({ rubric: [DIM()] }), undefined, false);
+         expect(screen.queryByRole("button", { name: "After the attempt" })).toBeNull();
+         fireEvent.click(await screen.findByRole("button", { name: /Dimension 1/ }));
+         await screen.findByRole("heading", { level: 1, name: "Does the candidate frame the problem?" });
+         fireEvent.click(screen.getByRole("button", { name: "Compare your diagram and the reference" }));
+         expect(await screen.findByRole("heading", { level: 1, name: "Your work and the reference" })).toBeInTheDocument();
+      } finally {
+         preparationFlag.enabled = true;
+      }
+   });
+
    it("compares the saved work with the entitled reference, rendering blocks as text only", async () => {
       const r = await rig("submitted", ok({ sections: [{ kind: "reference_design", title: "Reference design", body: [{ type: "markdown", text: "<img src=x onerror=alert(1)> **Keep** state" }] }] }));
       expect((await screen.findByText("Keep")).tagName).toBe("STRONG"); // "/state/" would also match "Restate the task"
@@ -78,9 +150,23 @@ describe("the review of an ended attempt (T15, Design B)", () => {
       // Saved text under a sub-prompt that is not listed stays visible, under a neutral label.
       expect(screen.getByText("notes under an unlisted sub-prompt")).toBeInTheDocument();
       expect(screen.getByText("Other saved notes")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Compare attempts" })).toHaveAttribute("href", `/practice/attempts/${r.id}/compare`);
       expect(screen.getByRole("region", { name: "Your submitted work" })).toBeInTheDocument();
       expect(document.querySelector("[data-diagram-stub]")).toHaveAttribute("data-readonly", "true");
       expect(r.calls("patch_stage")).toHaveLength(0);
+   });
+
+   it("holds the Compare attempts navigation while a review note is unsaved", async () => {
+      await rig("submitted", ok({ rubric: [DIM()] }));
+      fireEvent.click(await screen.findByRole("button", { name: /Dimension 1/ }));
+      fireEvent.change(screen.getByLabelText(/Your note/), { target: { value: "unsaved draft" } });
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      const link = screen.getByRole("link", { name: "Compare attempts" });
+      const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+      link.dispatchEvent(click);
+      expect(click.defaultPrevented).toBe(true);
+      await waitFor(() => expect(confirm).toHaveBeenCalledWith("Your changes could not be saved. Leave anyway and lose them?"));
+      confirm.mockRestore();
    });
 
    it("says there is nothing to compare for an empty Free answer, and never counts what is withheld", async () => {
@@ -291,5 +377,10 @@ describe("the review of an ended attempt (T15, Design B)", () => {
          expect(note().value).toBe("");
          expect(document.body.textContent).not.toContain("ada's private note");
       });
+   });
+
+   it("keeps the review steps unchanged when the preparation experience is off", () => {
+      expect(reviewStepIds(true, [DIM({ dimension_id: "rubric-one" })], false)).toEqual(["compare", "rubric-one", "summary"]);
+      expect(reviewStepIds(true, [DIM({ dimension_id: "rubric-one" })], true)).toEqual(["after", "compare", "rubric-one", "summary"]);
    });
 });

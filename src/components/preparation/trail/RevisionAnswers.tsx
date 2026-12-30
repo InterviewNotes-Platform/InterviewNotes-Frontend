@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
+import type React from "react";
 import { preparationResourceHref } from "@/lib/preparation/href";
 import { newPreparationWriteKey, PreparationReadError } from "@/lib/preparation/real-client";
 import type { PreparationRepository } from "@/lib/preparation/repository";
@@ -18,6 +19,7 @@ type WriteState =
    | { kind: "conflict" };
 
 type AwayState = "idle" | "saving" | "failed" | "conflict";
+export type RevisionChangeReason = "success" | "conflict";
 
 function writeInput(outcome: "not-yet" | "got-it", confidence: number | null): RevisionCompletionInput {
    return outcome === "not-yet" ? { outcome: "unsuccessful" } : { outcome: "successful", confidence: confidence ?? undefined };
@@ -35,12 +37,16 @@ export function RevisionAnswers({
    timezone,
    repository,
    onCompleted,
+   onEdit,
+   editButtonRef,
 }: {
    entry: RevisionScheduleEntry;
    detail: string;
    timezone: string | null;
    repository: PreparationRepository;
-   onCompleted: (reason?: "success" | "conflict", message?: string) => void;
+   onCompleted: (reason?: RevisionChangeReason, message?: string) => void;
+   onEdit?: () => void;
+   editButtonRef?: React.Ref<HTMLButtonElement>;
 }) {
    const [choosing, setChoosing] = useState(false);
    const [state, setState] = useState<WriteState>({ kind: "idle" });
@@ -60,8 +66,9 @@ export function RevisionAnswers({
          const completion = await repository.completeRevision(entry.mistake_id, writeInput(outcome, confidence), { idempotencyKey: keyRef.current });
          keyRef.current = null;
          setPendingAction(null);
-         setState({ kind: "saved", next: backWhen(completion.next_revision_due_at, timezone) });
-         onCompleted("success", `Saved — back ${backWhen(completion.next_revision_due_at, timezone)}.`);
+         const next = backWhen(completion.next_revision_due_at, timezone);
+         setState({ kind: "saved", next });
+         onCompleted("success", `Saved — back ${next}.`);
       } catch (error) {
          if (error instanceof PreparationReadError && error.conflict) {
             keyRef.current = null;
@@ -156,6 +163,11 @@ export function RevisionAnswers({
                <button type="button" aria-disabled={busy} onClick={() => void putAway()} className="inline-flex min-h-11 items-center px-1 text-supporting font-semibold text-[var(--primary-text)] underline-offset-4 hover:underline aria-disabled:opacity-60">
                   {awayState === "saving" ? "Putting away…" : "Put away"}
                </button>
+               {onEdit ? (
+                  <button type="button" ref={editButtonRef} aria-disabled={busy} onClick={onEdit} className="inline-flex min-h-11 items-center px-1 text-supporting font-semibold text-[var(--primary-text)] underline-offset-4 hover:underline aria-disabled:opacity-60">
+                     Edit
+                  </button>
+               ) : null}
             </div>
          ) : null}
          {awayState === "failed" ? (
