@@ -37,7 +37,7 @@ interface Props {
    onGo: (position: Position) => void;
 }
 
-function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, stageEngine, mlSubsections, guide, challenge, ownQuestionsSaved, marginFolded, onFoldMargin, naming, onNamingAdd, previous, next, onGo }: Omit<Props, "diagram" | "unfoldNonce"> & { marginFolded: boolean; onFoldMargin: (folded: boolean) => void; naming: { nonce: number; id: string | null }; onNamingAdd: (id: string) => void; editor: import("@/components/practice-graph/useGraphEditor").GraphEditor | null; diagram: MarginDiagram }) {
+function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, stageEngine, mlSubsections, guide, challenge, ownQuestionsSaved, marginFolded, onFoldMargin, naming, onNamingAdd, unfoldNonce, previous, next, onGo }: Omit<Props, "diagram" | "unfoldNonce"> & { unfoldNonce: number; marginFolded: boolean; onFoldMargin: (folded: boolean) => void; naming: { nonce: number; id: string | null }; onNamingAdd: (id: string) => void; editor: import("@/components/practice-graph/useGraphEditor").GraphEditor | null; diagram: MarginDiagram }) {
    const confirmLargeDelete = useCallback(
       (count: number) => window.confirm(`Deleting this component also deletes ${count - 1} connections. That is more than the ${LIMITS.max_tombstoned_elements} elements the server can keep for restoring, so once it is saved it cannot be undone. Delete it?`),
       [],
@@ -65,7 +65,7 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
                </div>
             )}
          </div>
-         <MarginPanel editor={editor} readOnly={readOnly} confirmLargeDelete={confirmLargeDelete} attemptId={attemptId} position={position} stageEngine={stageEngine} mlSubsections={mlSubsections} guide={guide} challenge={challenge} ownQuestionsSaved={ownQuestionsSaved} folded={marginFolded} onFold={onFoldMargin} namingNonce={naming.nonce} namingId={naming.id} openOutlineRef={openOutlineRef} previous={previous} next={next} onGo={onGo} />
+         <MarginPanel editor={editor} readOnly={readOnly} confirmLargeDelete={confirmLargeDelete} attemptId={attemptId} position={position} stageEngine={stageEngine} mlSubsections={mlSubsections} guide={guide} challenge={challenge} ownQuestionsSaved={ownQuestionsSaved} folded={marginFolded} onFold={onFoldMargin} namingNonce={naming.nonce} namingId={naming.id} unfoldNonce={unfoldNonce} openOutlineRef={openOutlineRef} previous={previous} next={next} onGo={onGo} />
       </div>
    );
 }
@@ -100,7 +100,7 @@ export function MarginBoard({ diagram, readOnly, canvasOverlay, unfoldNonce, ...
    }
    return (
       <ReactFlowProvider>
-         <Frame editor={editor} diagram={diagram} readOnly={readOnly} canvasOverlay={canvasOverlay} naming={naming} onNamingAdd={(id) => setNaming((n) => ({ nonce: n.nonce + 1, id }))} marginFolded={marginFolded} onFoldMargin={setMarginFolded} {...margin} />
+         <Frame editor={editor} diagram={diagram} readOnly={readOnly} canvasOverlay={canvasOverlay} unfoldNonce={unfoldNonce} naming={naming} onNamingAdd={(id) => setNaming((n) => ({ nonce: n.nonce + 1, id }))} marginFolded={marginFolded} onFoldMargin={setMarginFolded} {...margin} />
       </ReactFlowProvider>
    );
 }

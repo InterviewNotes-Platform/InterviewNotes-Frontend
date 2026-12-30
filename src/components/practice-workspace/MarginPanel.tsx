@@ -37,6 +37,8 @@ interface Props {
    namingId?: string | null;
    /** Registered with the margin's open-the-Outline action, so the canvas "/" shortcut can reach it. */
    openOutlineRef?: { current: (() => void) | null };
+   /** The skip link's unfold signal — shared with the board, which owns the fold itself. */
+   unfoldNonce?: number;
    previous: Position | null;
    next: Position | null;
    onGo: (position: Position) => void;
@@ -106,7 +108,7 @@ function StageFieldEntry({
  * entry picks the part. The Outline (the contract's keyboard and phone editing surface, §5.4) is the margin's second view.
  * Folding hands the room to the drawing and never loses text.
  */
-export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly, mlSubsections, guide, challenge, ownQuestionsSaved, confirmLargeDelete, folded, onFold, namingNonce, namingId, previous, next, onGo, openOutlineRef }: Props) {
+export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly, mlSubsections, guide, challenge, ownQuestionsSaved, confirmLargeDelete, folded, onFold, namingNonce, namingId, unfoldNonce, previous, next, onGo, openOutlineRef }: Props) {
    const [view, setView] = useState<"notes" | "outline">("notes");
    const effectiveView = editor ? view : "notes";
    const [openEntry, setOpenEntry] = useState<string | null>(() => `field:${withSavedFields(stageFields(position, mlSubsections), stageEngine.getSnapshot().saved.fields)[0]?.key}`);
@@ -140,6 +142,16 @@ export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly
    // Adding a part asks for its name in the margin, so the note must exist: the Outline view yields to the notes when one is
    // added. (A folded margin unfolds the same way — that half lives in MarginBoard, which owns the fold.) The detection is a
    // render-time adjustment of the margin's own state; the editor's naming focus retries across frames until the note exists.
+   // The skip link's nonce (the same one that unfolds the board) answers with a writing surface: the notes view, and the
+   // stage's first written field open when nothing writable is open — otherwise the link's focus lands nowhere.
+   const [seenWriting, setSeenWriting] = useState(unfoldNonce ?? 0);
+   if ((unfoldNonce ?? 0) !== seenWriting) {
+      setSeenWriting(unfoldNonce ?? 0);
+      if (view !== "notes") setView("notes");
+      const writingOpen = openEntry !== null && (openEntry.startsWith("field:") || openEntry.startsWith("node:"));
+      if (!writingOpen && fields[0]) setOpenEntry(`field:${fields[0].key}`);
+   }
+
    if ((namingNonce ?? 0) !== seenNaming) {
       setSeenNaming(namingNonce ?? 0);
       if (view !== "notes") setView("notes");

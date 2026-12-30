@@ -65,6 +65,30 @@ describe("Skip to writing with the real diagram chrome", () => {
       expect(document.activeElement).not.toBe(checkbox);
    });
 
+   it("opens a writing surface when every entry is closed, so the focus has somewhere to land", async () => {
+      await open();
+      await vi.waitFor(() => expect(document.querySelector("[data-margin-panel]")).not.toBeNull());
+      // close the open entry: no written field exists in the margin at all
+      const openEntryButton = document.querySelector("[data-margin-panel] button[aria-expanded=true]") as HTMLButtonElement;
+      expect(openEntryButton).not.toBeNull();
+      fireEvent.click(openEntryButton);
+      expect(notesField()).toBeNull();
+
+      fireEvent.click(screen.getByRole("link", { name: "Skip to writing" }));
+      expect(document.activeElement).toBe(notesField());
+   });
+
+   it("answers with writing, not the outline search, when the margin is showing the Outline", async () => {
+      await open();
+      await vi.waitFor(() => expect(document.querySelector("[data-margin-panel]")).not.toBeNull());
+      fireEvent.click(screen.getByRole("button", { name: "Outline" }));
+      expect(document.querySelector("[data-margin-panel] input[type=search], [data-margin-panel] [role=searchbox]")).not.toBeNull();
+      expect(notesField()).toBeNull();
+
+      fireEvent.click(screen.getByRole("link", { name: "Skip to writing" }));
+      expect(document.activeElement).toBe(notesField());
+   });
+
    it("unfolds a folded margin first, then lands focus in the written field", async () => {
       await open();
       // The real diagram is lazy: the margin arrives with it.
