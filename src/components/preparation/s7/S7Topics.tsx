@@ -140,9 +140,9 @@ function TopicOverview({
                   ) : null}
                </>
             ) : (
-               <div className="mt-5 grid gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(280px,0.8fr)] lg:items-start">
+               <div className="mt-3.5 grid gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(280px,0.8fr)] lg:items-start">
                   <SkillPlate entries={progress.value.skill_labels.map((row) => ({ label: row.label, state: row.state }))} onOpenSkill={onOpenSkill} />
-                  <div className="grid gap-7">
+                  <div className="grid gap-[26px]">
                      <OverviewNext next={next} retryNext={retryNext} />
                      {progress.value.topic_keys.length > 0 ? <OwnNotes rows={progress.value.topic_keys} onOpenOwn={onOpenOwn} /> : null}
                   </div>
@@ -164,7 +164,7 @@ function firstStartable(next: NextProblems) {
 
 function OverviewNext({ next, retryNext }: { next: ReturnType<typeof usePreparationRead<NextProblems>>; retryNext: () => void }) {
    return (
-      <section aria-labelledby="s7-overview-next" className="border-t-2 border-[#a0714a]/70 pt-4 dark:border-[#b08865]/70">
+      <section aria-labelledby="s7-overview-next" className="border-t-[3px] border-[#a0714a] pt-4 dark:border-[#b08865]">
          <h3 style={S7_HEADING_STYLE} id="s7-overview-next" className="m-0 text-[20px]/[1.3] font-semibold">
             Next up
          </h3>
@@ -324,7 +324,7 @@ function SkillTopicBody({ headingRef, repository, progressDate, row, onBack }: {
    return (
       <>
          <BackButton onBack={onBack} />
-         <div className="mt-3 grid gap-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)] lg:items-start">
+         <div className="mt-3.5 grid gap-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)] lg:items-start">
             <div className="rounded-xl border border-border/70 bg-card p-5">
                <div className="mx-auto max-w-80">
                   <SkillLeaf label={row.label} state={row.state} compact fine />
@@ -354,7 +354,7 @@ function SkillTopicBody({ headingRef, repository, progressDate, row, onBack }: {
 
 function PracticeForSkill({ skillKey, progressDate, next, retry }: { skillKey: string; progressDate: string; next: ReturnType<typeof usePreparationRead<NextProblems>>; retry: () => void }) {
    return (
-      <section aria-labelledby="s7-practise-it" className="mt-8" data-s7-practise-it>
+      <section aria-labelledby="s7-practise-it" className="mt-[22px]" data-s7-practise-it>
          {next.kind === "loading" ? (
             <p role="status" className="text-body text-muted-foreground">
                Reading practice suggestions…

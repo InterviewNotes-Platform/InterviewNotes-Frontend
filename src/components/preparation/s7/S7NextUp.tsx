@@ -103,7 +103,7 @@ function NextUpBody({ next, onOpenSkill }: { next: NextProblems; onOpenSkill: (l
    const reasons = hasVisibleReasons(first);
    return (
       <>
-         <div className="mt-5 grid gap-7 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-center">
+         <div className="mt-3.5 grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-center">
             <SkillPlate entries={plateEntries} onOpenSkill={onOpenSkill} />
             <div className="min-w-0">
                <h3 style={S7_HEADING_STYLE} className="m-0 text-[26px]/[1.2] font-semibold">{first.title}</h3>
@@ -117,7 +117,7 @@ function NextUpBody({ next, onOpenSkill }: { next: NextProblems; onOpenSkill: (l
             </div>
          </div>
          {rest.length > 0 ? (
-            <section aria-labelledby="s7-or-try" className="mt-8">
+            <section aria-labelledby="s7-or-try" className="mt-7">
                <h3 style={S7_HEADING_STYLE} id="s7-or-try" className="m-0 text-[20px]/[1.3] font-semibold">
                   Or try
                </h3>

@@ -17,7 +17,7 @@ export function SkillPlate({ entries, onOpenSkill, compact = false }: { entries:
    if (entries.length === 0) {
       return (
          <div className="relative rounded-xl border border-border/70 bg-card p-4">
-            <div aria-hidden="true" className="absolute top-4 bottom-0 left-1/2 border-l-2 border-[#a0714a]/70 dark:border-[#b08865]/70" />
+            <div aria-hidden="true" className="absolute top-4 bottom-0 left-1/2 border-l-2 border-[#a0714a] dark:border-[#b08865]" />
             <div className="relative grid grid-cols-2">
                <SkillLeaf label={null} state="not_enough_evidence" compact={compact} />
                <SkillLeaf label={null} state="not_enough_evidence" flip compact={compact} />
@@ -27,7 +27,7 @@ export function SkillPlate({ entries, onOpenSkill, compact = false }: { entries:
    }
    return (
       <div className="relative rounded-xl border border-border/70 bg-card px-2 py-4">
-         <div aria-hidden="true" className="absolute top-4 bottom-0 left-1/2 border-l-2 border-[#a0714a]/70 dark:border-[#b08865]/70" />
+         <div aria-hidden="true" className="absolute top-4 bottom-0 left-1/2 border-l-2 border-[#a0714a] dark:border-[#b08865]" />
          <ul className="relative m-0 grid list-none grid-cols-2 gap-y-2 p-0">
             {entries.map((entry, index) => {
                const content = (
