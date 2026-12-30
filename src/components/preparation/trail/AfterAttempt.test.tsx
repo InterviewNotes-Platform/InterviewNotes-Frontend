@@ -222,6 +222,30 @@ describe("the after-attempt reflection", () => {
       expect((await repo.readDraft("mistake:new").catch(() => null))).toBeNull();
    }, 10_000);
 
+   it("sends only one create when Save mistake is activated twice", async () => {
+      const repo = repository();
+      const realCreate = repo.createMistake.bind(repo);
+      let calls = 0;
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+         release = resolve;
+      });
+      repo.createMistake = async (input, options) => {
+         calls += 1;
+         await gate;
+         return realCreate(input, options);
+      };
+      await renderAfter(repo);
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Double-save reflection" } });
+      const save = screen.getByRole("button", { name: "Save mistake" });
+      fireEvent.click(save);
+      fireEvent.click(save);
+      await waitFor(() => expect(calls).toBe(1));
+      release();
+      await screen.findByText("Back tomorrow");
+      expect(calls).toBe(1);
+   });
+
    it("does not retry blindly after an uncertain create key conflict", async () => {
       const repo = repository();
       repo.createMistake = async () => {

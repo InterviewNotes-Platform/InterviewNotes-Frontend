@@ -78,6 +78,7 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
    const draftIdleRef = useRef<Promise<void>>(Promise.resolve());
    const draftReadyRef = useRef<Promise<void>>(Promise.resolve());
    const mistakeKeyRef = useRef<string | null>(null);
+   const mistakeBusyRef = useRef(false);
    const confidenceKeyRef = useRef<{ level: number; key: string } | null>(null);
 
    useEffect(() => {
@@ -276,14 +277,15 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
     }
 
    async function saveMistake() {
-      if (!repository || saveState === "saving") return;
+      if (!repository || saveState === "saving" || mistakeBusyRef.current) return;
       const valid = validForm();
       if (!valid) return;
+      mistakeBusyRef.current = true;
       setSaveState("saving");
       setFormError(null);
-      const draftVersion = draftState === "unsupported" || draftState === "conflict" ? null : await writeDraft(valid.values, true);
       if (!mistakeKeyRef.current) mistakeKeyRef.current = newPreparationWriteKey("mc");
       try {
+         const draftVersion = draftState === "unsupported" || draftState === "conflict" ? null : await writeDraft(valid.values, true);
          const mistake = await repository.createMistake(
             {
                title: valid.values.title.trim(),
@@ -307,6 +309,8 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
          } else {
             setSaveState("failed");
          }
+      } finally {
+         mistakeBusyRef.current = false;
       }
    }
 
