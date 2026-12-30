@@ -8,6 +8,7 @@ import { problem, SLOW_NOTICE, useSlow } from "@/app/prepare/data/messages";
 import { Button } from "@/components/ui/button";
 import { useLeaveGuard } from "@/components/prepare/editor/useLeaveGuard";
 import { SaveStatus, type SaveState } from "@/components/ui/save-status";
+import { SkipToInput } from "@/components/layout/SkipLink";
 import type { PrepClient } from "@/lib/prep/client";
 import { newAnswerHref } from "@/lib/prep/links";
 import type { FieldIssue, PrepResult, Story } from "@/lib/prep/types";
@@ -266,7 +267,8 @@ function StoryForm({ initial, client }: { initial: Story; client: PrepClient }) 
    const canStart = !busy && !dirty;
 
    return (
-      <form onSubmit={save} noValidate className="space-y-8">
+      <form id="story-form" onSubmit={save} noValidate className="space-y-8">
+         <SkipToInput target="story-form" label="Skip to the editor" />
          <div className="space-y-3">
             <BackLink />
             <h1 className="text-section text-foreground">Your story</h1>
