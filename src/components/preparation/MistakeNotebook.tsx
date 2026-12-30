@@ -166,6 +166,14 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
    const [deleteState, setDeleteState] = useState<DeleteState>("idle");
    const titleRef = useRef<HTMLInputElement>(null);
    const onDoneRef = useRef(onDone);
+   const mountedRef = useRef(true);
+
+   useEffect(() => {
+      mountedRef.current = true;
+      return () => {
+         mountedRef.current = false;
+      };
+   }, []);
 
    useEffect(() => {
       titleRef.current?.focus();
@@ -228,9 +236,10 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
    async function loadLatestAndSaveMine() {
       try {
          const latest = await repository.readMistake(mistake.id);
+         if (!mountedRef.current) return;
          await save(latest.version, true);
       } catch {
-         setState("fail");
+         if (mountedRef.current) setState("fail");
       }
    }
 

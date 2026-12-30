@@ -193,6 +193,42 @@ describe("the mistakes trail", () => {
       expect(patches[1]).toEqual({ title: "Synthetic corrected retry", version: 3 });
    });
 
+   it("does not save a conflict retry after the edit form is cancelled", async () => {
+      const repository = fixturePreparationRepository();
+      const realPatch = repository.patchMistake.bind(repository);
+      const realRead = repository.readMistake.bind(repository);
+      const patches: MistakePatchInput[] = [];
+      let conflict = true;
+      repository.patchMistake = async (id, patch) => {
+         patches.push(patch);
+         if (conflict) {
+            conflict = false;
+            throw new PreparationReadError("version_conflict", { conflict: true, code: "version_conflict" });
+         }
+         return realPatch(id, patch);
+      };
+      let releaseRead!: () => void;
+      const readGate = new Promise<void>((resolve) => {
+         releaseRead = resolve;
+      });
+      repository.readMistake = async (mistakeId) => {
+         const latest = await realRead(mistakeId);
+         await readGate;
+         return latest;
+      };
+      render(<MistakeNotebook repository={repository} />);
+      await expandMistake("Synthetic fixture mistake: cache invalidation");
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Synthetic cancelled retry" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByText(/Changed on another device/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Load latest and save mine" }));
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      releaseRead();
+      await new Promise((resolve) => window.setTimeout(resolve, 30));
+      expect(patches).toHaveLength(1);
+   });
+
    it("keeps an unconfirmed revision retry key when an edit is opened and cancelled", async () => {
       const repository = fixturePreparationRepository();
       const realComplete = repository.completeRevision.bind(repository);
