@@ -994,10 +994,54 @@ const B1_ATTEMPT_LIST = {
    items: [B1_COMPARISON.earlier_attempt, B1_COMPARISON.later_attempt].map((attempt) => ({ id: attempt.id, content_id: attempt.content_id, mode: attempt.mode, target_seniority: "senior", status: attempt.status, stages_done: 6, stages_total: 6, updated_at: attempt.submitted_at, submitted_at: attempt.submitted_at, rubric_version: "harness-rubric-1" })),
    next_cursor: null,
 };
+const B1_EVALUATION_RESULT = b1Evaluation(B1_FB2, "Later harness feedback comment.");
+const B1_ATTEMPT_DETAIL = {
+   id: B1_LATER,
+   content_id: "problem.catalog-e2e-interaction",
+   category: "system_design",
+   mode: "ai",
+   target_seniority: "senior",
+   status: "evaluated",
+   spine: [],
+   stages: [],
+   diagram_version: 1,
+   counters: { turns_used: 1, checks_used: 0, nudges_used: 0 },
+   limits: { ai_attempts_remaining: null, window: null, resets_at: null, checks_max: null, turns_max: null, nudges_max: null },
+   newer_content_available: false,
+   evaluation: { state: "completed", completeness: "complete", feedback_id: B1_FB2, error_code: null, retry: { allowed: false, remaining: 0 }, poll_after_seconds: null, updated_at: "2026-12-21T09:25:00Z" },
+   evaluation_waived: false,
+   version: 4,
+   created_at: "2026-12-21T09:00:00Z",
+   updated_at: "2026-12-21T09:25:00Z",
+   submitted_at: "2026-12-21T09:20:00Z",
+   stage_work: [],
+   challenge: null,
+   revealed_clarifications: [],
+   history: [{ event_id: "66666666-6666-4666-8666-666666666666", seq: 1, position: "design", kind: "hint_authored", text: "Synthetic authored hint", created_at: "2026-12-21T09:10:00Z" }],
+   history_total: 1,
+};
+const B1_REFERENCE = {
+   sections: [],
+   plan: "premium",
+   rubric: [{
+      dimension_id: "rubric-architecture",
+      title: "Splitting the harness system",
+      stage: "design",
+      bar: [],
+      strong_evidence: [],
+      weak_evidence: [],
+      self_review: { dimension_id: "rubric-architecture", mark: "met", note: null, version: 1 },
+   }],
+};
+const B1_DIAGRAM = { version: 1, graph: { schema: "in.arch-graph/1", nodes: [], edges: [], boundaries: [] }, layout: null, graph_hash: "synthetic-graph", topology_hash: "synthetic-topology", structure_findings: [], tombstones: [] };
 function practiceApi(req, res, path) {
    if (!identityOf(req)) return respond(res, 401, { detail: "Not authenticated", code: "unauthenticated" });
    if (req.method === "GET" && path === "/me/practice/capability") return respond(res, 200, { practice_available: true, practice_ready: true, ai_available: true, voice_available: false, plan: "premium", consent: { practice_data: "accepted", practice_ai: "accepted" }, limits: null, seniorities: ["junior", "mid", "senior"] });
    if (req.method === "GET" && path === "/me/practice/attempts") return respond(res, 200, B1_ATTEMPT_LIST);
+   if (req.method === "GET" && path === `/me/practice/attempts/${B1_LATER}`) return respond(res, 200, B1_ATTEMPT_DETAIL);
+   if (req.method === "GET" && path === `/me/practice/attempts/${B1_LATER}/reference`) return respond(res, 200, B1_REFERENCE);
+   if (req.method === "GET" && path === `/me/practice/attempts/${B1_LATER}/evaluation/result`) return respond(res, 200, B1_EVALUATION_RESULT);
+   if (req.method === "GET" && path === `/me/practice/attempts/${B1_LATER}/diagram`) return respond(res, 200, B1_DIAGRAM);
    if (req.method === "GET" && path === `/me/practice/attempts/${B1_EARLIER}/comparisons/${B1_LATER}`) return respond(res, 200, B1_COMPARISON);
    if (req.method === "GET" && path === `/me/practice/attempts/${B1_LATER}/comparisons/${B1_EARLIER}`) return respond(res, 200, B1_COMPARISON);
    if (req.method === "GET" && path === `/me/practice/attempts/${B1_EARLIER}/evaluations/${B1_FB1}`) return respond(res, 200, b1Evaluation(B1_FB1, "Earlier harness feedback comment."));
