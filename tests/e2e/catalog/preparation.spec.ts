@@ -95,6 +95,30 @@ test.describe("signed in", () => {
       await expect(page.getByRole("main").getByRole("link", { name: "Skills over time", exact: true })).toHaveAttribute("href", "/progress/skills");
    });
 
+   test("a manual mistake still saves when the server refuses mistake drafts", async ({ page, traffic }) => {
+      traffic.acknowledgeConsoleError({
+         reason: "the expected 404 when a composer first reads a missing mistake draft",
+         matches: (error) => error.includes("Failed to load resource: the server responded with a status of 404"),
+      });
+      traffic.acknowledgeConsoleError({
+         reason: "the pre-051 draft refusal this test scripts",
+         matches: (error) => error.includes("Failed to load resource: the server responded with a status of 422"),
+      });
+      const pre051 = await page.request.put(`${ITEM_API_ORIGIN}/__preparation?mode=ok&drafts=pre051`);
+      expect(pre051.ok()).toBe(true);
+      await page.goto("/progress/mistakes");
+      const main = page.getByRole("main");
+      await main.getByRole("button", { name: "Record a mistake" }).click();
+      const refusedDraft = page.waitForResponse((response) => response.url().includes("/drafts/mistake%3Anew") && response.request().method() === "PUT" && response.status() === 422);
+      await main.getByLabel(/What went wrong/).fill("Harness mistake: pre-051 typed text");
+      await main.getByLabel(/Next time I will/).fill("Harness pre-051 detail.");
+      await refusedDraft;
+      await expect(main.getByLabel(/What went wrong/)).toHaveValue("Harness mistake: pre-051 typed text");
+      await expect(main.getByLabel(/Next time I will/)).toHaveValue("Harness pre-051 detail.");
+      await main.getByRole("button", { name: "Save mistake" }).click();
+      await expect(main.getByRole("button", { name: /Harness mistake: pre-051 typed text/ })).toBeVisible();
+   });
+
    test("the mistake notebook renders the real active mistake as an expandable trail stop", async ({ page }) => {
       await page.goto("/progress/mistakes");
       const main = page.getByRole("main");
