@@ -81,14 +81,13 @@ function finalQuestions(shell: QuizShellOut, detail: QuizAttemptDetailOut | null
  * outcome in plain language; colour only supports them. The score stays exactly as the owner ruled
  * (30 Dec): "3 of 4 correct", the words beside it.
  */
-function EndView(props: {
+function EndView({ play, signedIn, lessonCompleted, headingRef, onRetake }: {
    play: Extract<Play, { kind: "ready" }>;
    signedIn: boolean;
    lessonCompleted: boolean;
    headingRef: React.RefObject<HTMLHeadingElement | null>;
    onRetake: () => void;
 }) {
-   const { play, signedIn } = props;
    // The cards action joins only when the Lesson really has cards for this learner: the deck read decides,
    // and a failed or empty read leaves the action out entirely, exactly as the design rules it.
    const [deckCount, setDeckCount] = useState<number | null>(null);
@@ -136,13 +135,13 @@ function EndView(props: {
 
    return (
       <div className="grid gap-3">
-         <h3 ref={props.headingRef} tabIndex={-1} className={`m-0 ${SERIF} text-title outline-none`} style={{ fontWeight: 500 }}>
+         <h3 ref={headingRef} tabIndex={-1} className={`m-0 ${SERIF} text-title outline-none`} style={{ fontWeight: 500 }}>
             Quiz finished
          </h3>
          <p className="m-0 text-body text-muted-foreground">
-            {correctCount} of {rows.length} correct.{props.lessonCompleted ? " This completes the Lesson." : ""}
+            {correctCount} of {rows.length} correct.{lessonCompleted ? " This completes the Lesson." : ""}
          </p>
-         {props.signedIn ? null : <p className="m-0 text-supporting text-muted-foreground">Signed-out attempts stay in this tab and never become account progress.</p>}
+         {signedIn ? null : <p className="m-0 text-supporting text-muted-foreground">Signed-out attempts stay in this tab and never become account progress.</p>}
          <div className="mt-2">
             {rows.map((row) => (
                <div key={row.question.question_id} className="qz-row qz-hue" data-hue={row.hue} data-quiz-end-row="">
@@ -183,7 +182,7 @@ function EndView(props: {
                   Review {deckCount} {deckCount === 1 ? "card" : "cards"}
                </Link>
             ) : null}
-            <button type="button" onClick={props.onRetake} className="flex min-h-11 items-center rounded-lg border border-border px-6 text-body font-semibold">
+            <button type="button" onClick={onRetake} className="flex min-h-11 items-center rounded-lg border border-border px-6 text-body font-semibold">
                Take it again
             </button>
          </div>

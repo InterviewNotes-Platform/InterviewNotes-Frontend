@@ -544,7 +544,6 @@ function DoneView({
       .map((held, position) => ({ held, step: filedSteps[position] ?? null }))
       .filter((entry): entry is { held: Flashcard; step: number } => entry.step !== null)
       .sort((a, b) => a.step - b.step);
-   let lastStep = 0;
    return (
       <div className="mx-auto w-full max-w-reading py-6" data-flashcards-done="">
          <h2 ref={headingRef} tabIndex={-1} className="m-0 font-[family-name:var(--font-reader-serif)] text-[27px] font-semibold outline-none md:text-[32px]">
@@ -557,10 +556,9 @@ function DoneView({
             </p>
          ) : null}
          <ul className="m-0 mt-5 grid list-none gap-0 p-0">
-            {filed.map(({ held, step }) => {
+            {filed.map(({ held, step }, position) => {
                const days = LADDER_DAYS[step - 1];
-               const first = step !== lastStep;
-               lastStep = step;
+               const first = position === 0 || filed[position - 1].step !== step;
                return (
                   <li key={`${held.item_id}/${held.card_id}`} className="fc-row fc-hue" data-hue={flashcardHue(held.item_id)} data-flashcards-done-row="">
                      <div className="fc-margin">{first ? <span className="font-semibold text-foreground">{days === 1 ? "Tomorrow" : `In ${days} days`}</span> : null}</div>
