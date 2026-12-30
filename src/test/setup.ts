@@ -1,4 +1,10 @@
 import "@testing-library/jest-dom/vitest";
+
+// jsdom is 1024 px wide; the practice workspace's margin starts folded below 1280 (contract §5.1), which would fold it
+// in every component test. Tests of the margin run at a desktop width unless they say otherwise.
+if (typeof window !== "undefined" && window.innerWidth < 1280) {
+   Object.defineProperty(window, "innerWidth", { value: 1440, writable: true, configurable: true });
+}
 import { cleanup, configure } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 import { forgetCompletions } from "@/components/track/completionCache";

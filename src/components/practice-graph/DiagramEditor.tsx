@@ -17,7 +17,7 @@ import { ConnectPicker } from "./ConnectPicker";
 import { DiagramTrouble } from "./DiagramTrouble";
 import { Inspector } from "./Inspector";
 import { Outline } from "./Outline";
-import { useGraphEditor } from "./useGraphEditor";
+import { useGraphEditor, type GraphEditor } from "./useGraphEditor";
 
 export interface DiagramEditorProps {
    engine: DiagramEngine;
@@ -47,9 +47,15 @@ const isTyping = (el: Element | null) => !!el && (el.matches("input, textarea, s
 
 type Focus = { kind: "node" | "edge"; id: string } | { kind: "field"; name: "label" | "explanation" } | { kind: "canvas" } | null;
 
-function Editor({ engine, readOnly, refusal, variant, canvasOverlay }: DiagramEditorProps) {
+export interface DiagramEditorViewProps extends Omit<DiagramEditorProps, "engine" | "readOnly"> {
+   /** The shared editor state, hoisted by the caller so the margin and the canvas never diverge. */
+   editor: GraphEditor;
+   /** The margin owns every writing surface: no Inspector or Outline panel inside the editor. */
+   hideSide?: boolean;
+}
+
+function Editor({ editor, refusal, variant, canvasOverlay, hideSide }: DiagramEditorViewProps) {
    const ids = useId();
-   const editor = useGraphEditor(engine, readOnly);
    const flow = useReactFlow();
    const narrow = useNarrow();
    const [panel, setPanel] = useState<"inspector" | "outline">("inspector");
@@ -240,7 +246,7 @@ function Editor({ engine, readOnly, refusal, variant, canvasOverlay }: DiagramEd
                      </label>
                   </div>
                </details>
-               {!narrow ? (
+               {!narrow && !hideSide ? (
                   <div className="pg-tabs" role="group" aria-label="Side panel">
                      <button type="button" aria-pressed={panel === "inspector"} onClick={() => setPanel("inspector")}>
                         Inspector
@@ -278,7 +284,7 @@ function Editor({ engine, readOnly, refusal, variant, canvasOverlay }: DiagramEd
                <CanvasView editor={editor} viewOnly={narrow} />
                {picker ? <ConnectPicker editor={editor} source={picker} onPick={pick} onClose={() => (setPicker(null), setFocus({ kind: "node", id: picker }))} /> : null}
             </section>
-            <div ref={sideRef} tabIndex={0} className={cn("pg-side", sheet && "is-sheet")} hidden={narrow && !showOutline && !sheet}>
+            <div ref={sideRef} tabIndex={0} className={cn("pg-side", sheet && "is-sheet")} hidden={hideSide || (narrow && !showOutline && !sheet)}>
                {showOutline ? (
                   <Outline editor={editor} searchRef={searchRef} confirmLargeDelete={confirmLargeDelete} />
                ) : (
@@ -287,7 +293,7 @@ function Editor({ engine, readOnly, refusal, variant, canvasOverlay }: DiagramEd
             </div>
          </div>
 
-         {narrow ? (
+         {narrow && !hideSide ? (
             <div className="pg-switch" role="group" aria-label="Diagram view">
                <button type="button" aria-pressed={phoneView === "canvas"} onClick={() => setPhoneView("canvas")}>
                   Canvas
@@ -305,11 +311,24 @@ function Editor({ engine, readOnly, refusal, variant, canvasOverlay }: DiagramEd
    );
 }
 
+function Hoisted(props: DiagramEditorProps) {
+   const editor = useGraphEditor(props.engine, props.readOnly);
+   return <Editor editor={editor} refusal={props.refusal} variant={props.variant} canvasOverlay={props.canvasOverlay} />;
+}
+
 /** The diagram editor (`P9-T14`). Loaded only through `DiagramEditorLoader`, so React Flow ships only with the attempt route. */
 export default function DiagramEditor(props: DiagramEditorProps) {
    return (
       <ReactFlowProvider>
-         <Editor {...props} />
+         <Hoisted {...props} />
       </ReactFlowProvider>
    );
+}
+
+/**
+ * The controlled editor view for the margin workspace: the caller hoists `useGraphEditor` and the `ReactFlowProvider`,
+ * so the canvas and the margin's notes share one selection, one draft and one undo history.
+ */
+export function DiagramEditorView(props: DiagramEditorViewProps) {
+   return <Editor {...props} />;
 }

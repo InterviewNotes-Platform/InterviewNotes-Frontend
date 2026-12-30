@@ -1,0 +1,322 @@
+"use client";
+
+import { useRef, useState, useSyncExternalStore } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
+import { MAX_FIELD_CHARS, STAGE_COPY, STATUS_LABEL, stageFields, withSavedFields, type MlSubsection } from "@/lib/practice-workspace/stages";
+import type { StageEngine, StageDraft } from "@/lib/practice-workspace/stageSave";
+import type { Position, StageStatus } from "@/lib/practice-workspace/types";
+import { nodeName, NODE_TYPE } from "@/lib/practice-graph/vocabulary";
+import { NodeFields, EdgeFields, BoundaryFields } from "@/components/practice-graph/ElementFields";
+import { Outline } from "@/components/practice-graph/Outline";
+import { Silhouette } from "@/components/practice-graph/shapes";
+import type { GraphEditor } from "@/components/practice-graph/useGraphEditor";
+import { SaveTrouble } from "./SaveTrouble";
+import { StageGuide } from "./StageGuide";
+import type { useStageGuide } from "./useStageGuide";
+
+interface Props {
+   editor: GraphEditor | null;
+   attemptId: string;
+   position: Position;
+   stageEngine: StageEngine;
+   readOnly: boolean;
+   mlSubsections?: readonly MlSubsection[];
+   guide: ReturnType<typeof useStageGuide>;
+   challenge: Parameters<typeof StageGuide>[0]["challenge"];
+   ownQuestionsSaved: boolean;
+   confirmLargeDelete: (count: number) => boolean;
+   /** Starts open on wide screens; the fold state is the workspace's so the strip survives stage switches. */
+   folded: boolean;
+   onFold: (folded: boolean) => void;
+   previous: Position | null;
+   next: Position | null;
+   onGo: (position: Position) => void;
+}
+
+const nextStatus = (draft: StageDraft, value: string): StageStatus => (draft.status === "not_started" && value.trim() !== "" ? "in_progress" : draft.status);
+
+function useStageSnapshot(engine: StageEngine) {
+   return useSyncExternalStore(engine.subscribe, engine.getSnapshot, engine.getSnapshot);
+}
+
+/** One written field of the active stage, as a margin entry: the label, a first line of the text, and the field itself when open. */
+function StageFieldEntry({
+   entryKey,
+   label,
+   hint,
+   value,
+   locked,
+   open,
+   onToggle,
+   onChange,
+}: {
+   entryKey: string;
+   label: string;
+   hint?: string;
+   value: string;
+   locked: boolean;
+   open: boolean;
+   onToggle: () => void;
+   onChange: (value: string) => void;
+}) {
+   const firstLine = value.trim().split("\n")[0] ?? "";
+   const atLimit = value.length >= MAX_FIELD_CHARS;
+   return (
+      <li>
+         <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2 py-2 text-left transition-micro hover:bg-surface">
+            <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0 text-muted-foreground transition-transform", !open && "-rotate-90")} />
+            <span className="min-w-0">
+               <b className="block truncate text-body font-medium text-foreground">{label}</b>
+               <em className="block truncate text-supporting not-italic text-muted-foreground">{firstLine || "Nothing written yet"}</em>
+            </span>
+         </button>
+         {open ? (
+            <div className="px-2 pb-3">
+               <Field
+                  label={label}
+                  description={
+                     <>
+                        {hint ? <span>{hint} </span> : null}
+                        <span className={cn(atLimit && "font-semibold text-destructive")}>
+                           {value.length.toLocaleString("en-US")} of {MAX_FIELD_CHARS.toLocaleString("en-US")} characters{atLimit ? ". Limit reached." : ""}
+                        </span>
+                     </>
+                  }
+               >
+                  <Textarea value={value} maxLength={MAX_FIELD_CHARS} readOnly={locked} onChange={(event) => onChange(event.target.value)} className="min-h-28 text-base leading-relaxed md:text-sm" data-margin-field={entryKey} />
+               </Field>
+            </div>
+         ) : null}
+      </li>
+   );
+}
+
+/**
+ * The margin of the approved screen-6 design: every writing surface beside the drawing — one entry per part of the diagram,
+ * one per written field of the active stage, and the stage guide. Picking a part on the canvas opens its entry; opening an
+ * entry picks the part. The Outline (the contract's keyboard and phone editing surface, §5.4) is the margin's second view.
+ * Folding hands the room to the drawing and never loses text.
+ */
+export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly, mlSubsections, guide, challenge, ownQuestionsSaved, confirmLargeDelete, folded, onFold, previous, next, onGo }: Props) {
+   const [view, setView] = useState<"notes" | "outline">("notes");
+   const effectiveView = editor ? view : "notes";
+   const [openEntry, setOpenEntry] = useState<string | null>(() => `field:${withSavedFields(stageFields(position, mlSubsections), stageEngine.getSnapshot().saved.fields)[0]?.key}`);
+   const searchRef = useRef<HTMLInputElement>(null);
+   const stage = useStageSnapshot(stageEngine);
+   const locked = readOnly || stage.phase === "terminal";
+   const selection = editor?.selection ?? null;
+   const nodes = editor?.draft.graph.nodes ?? [];
+   const edges = editor?.draft.graph.edges ?? [];
+   const unexplained = nodes.filter((n) => !n.explanation.trim()).length + edges.filter((e) => !e.explanation.trim()).length;
+
+   const fields = withSavedFields(stageFields(position, mlSubsections), stage.saved.fields);
+
+   // The first written field of the stage starts open, so there is always one writing surface in reach (the skip link's
+   // target), and picking on the canvas opens the element's entry. Both are render-time adjustments of the open entry
+   // (the documented pattern for state that derives from a changing prop or store value), never effects.
+   const [prevPosition, setPrevPosition] = useState(position);
+   if (prevPosition !== position) {
+      setPrevPosition(position);
+      setOpenEntry((current) => (current && current.startsWith("node:") ? current : `field:${fields[0]?.key}`));
+   }
+   const [prevSelection, setPrevSelection] = useState(selection);
+   if (selection !== prevSelection) {
+      setPrevSelection(selection);
+      if (selection && editor) setOpenEntry(`${selection.kind}:${selection.id}`);
+   }
+
+   const toggle = (key: string, select?: { kind: "node" | "edge" | "boundary"; id: string }) => {
+      const opening = openEntry !== key;
+      setOpenEntry(opening ? key : null);
+      if (opening && select) editor?.select(select);
+   };
+
+   const openOutline = () => {
+      setView("outline");
+      requestAnimationFrame(() => searchRef.current?.focus());
+   };
+
+   if (folded) {
+      return (
+         <aside aria-label="Notes in the margin" className="flex w-12 shrink-0 flex-col items-center gap-1 border-l border-border py-2">
+            <button type="button" aria-label="Open the margin" aria-expanded="false" onClick={() => onFold(false)} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-muted-foreground transition-micro hover:bg-surface hover:text-foreground">
+               <ChevronsLeft aria-hidden="true" className="size-4" />
+            </button>
+            {nodes.map((node) => (
+               <button
+                  key={node.id}
+                  type="button"
+                  aria-label={`${nodeName(node.label, node.type)}: open its note`}
+                  title={nodeName(node.label, node.type)}
+                  className="flex min-h-11 min-w-11 items-center justify-center rounded-lg transition-micro hover:bg-surface"
+                  onClick={() => {
+                     onFold(false);
+                     editor?.select({ kind: "node", id: node.id });
+                  }}
+               >
+                  <svg className="size-5 text-muted-foreground" viewBox={`-2 -2 ${NODE_TYPE[node.type].w + 4} ${NODE_TYPE[node.type].h + 4}`} aria-hidden="true" focusable="false">
+                     <Silhouette type={node.type} w={NODE_TYPE[node.type].w} h={NODE_TYPE[node.type].h} />
+                  </svg>
+               </button>
+            ))}
+         </aside>
+      );
+   }
+
+   const selectionExtra = selection && selection.kind !== "node" ? selection : null;
+
+   return (
+      <aside aria-label="Notes in the margin" id="practice-notes-panel" className="flex min-h-0 w-full flex-col border-l border-border lg:w-[22rem] lg:shrink-0" data-margin-panel="">
+         <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
+            <h2 className="m-0 text-supporting font-semibold tracking-wide text-muted-foreground uppercase">In the margin</h2>
+            <div className="flex items-center gap-1">
+               <div className="mr-1 flex rounded-lg border border-border text-supporting" role="group" aria-label="Margin view" hidden={!editor}>
+                  <button type="button" aria-pressed={effectiveView === "notes"} onClick={() => setView("notes")} className={cn("min-h-11 rounded-l-lg px-3 transition-micro", effectiveView === "notes" ? "bg-surface font-medium text-foreground" : "text-muted-foreground hover:text-foreground")}>
+                     Notes
+                  </button>
+                  <button type="button" aria-pressed={effectiveView === "outline"} onClick={openOutline} className={cn("min-h-11 rounded-r-lg px-3 transition-micro", effectiveView === "outline" ? "bg-surface font-medium text-foreground" : "text-muted-foreground hover:text-foreground")}>
+                     Outline
+                  </button>
+               </div>
+               <button type="button" aria-label="Fold the margin" aria-expanded={!folded} onClick={() => onFold(true)} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-muted-foreground transition-micro hover:bg-surface hover:text-foreground">
+                  <ChevronsRight aria-hidden="true" className="size-4" />
+               </button>
+            </div>
+         </div>
+
+         {effectiveView === "notes" && editor && !selection && nodes.length + edges.length > 0 ? (
+            <p className="m-0 border-b border-border px-3 py-1.5 text-supporting text-muted-foreground">
+               {nodes.length} component{nodes.length === 1 ? "" : "s"}, {edges.length} connection{edges.length === 1 ? "" : "s"}, {unexplained} not yet explained.
+            </p>
+         ) : null}
+         {effectiveView === "outline" && editor ? (
+            <div className="min-h-0 flex-1 overflow-y-auto" data-margin-outline="">
+               <Outline editor={editor} searchRef={searchRef} confirmLargeDelete={confirmLargeDelete} />
+            </div>
+         ) : (
+            <div className="min-h-0 flex-1 overflow-y-auto">
+               <ul className="m-0 grid list-none gap-0.5 p-1.5">
+                  {selectionExtra ? (
+                     <li className="rounded-lg bg-surface">
+                        {selectionExtra.kind === "edge" ? (
+                           <div className="px-2 py-2">
+                              <p className="m-0 mb-2 text-supporting font-semibold tracking-wide text-muted-foreground uppercase">Connection</p>
+                              {editor ? <EdgeFields key={selectionExtra.id} editor={editor} id={selectionExtra.id} confirmLargeDelete={confirmLargeDelete} /> : null}
+                           </div>
+                        ) : (
+                           <div className="px-2 py-2">
+                              <p className="m-0 mb-2 text-supporting font-semibold tracking-wide text-muted-foreground uppercase">Boundary</p>
+                              {editor ? <BoundaryFields key={selectionExtra.id} editor={editor} id={selectionExtra.id} confirmLargeDelete={confirmLargeDelete} /> : null}
+                           </div>
+                        )}
+                     </li>
+                  ) : null}
+
+                  {nodes.map((node) => {
+                     const key = `node:${node.id}`;
+                     const open = openEntry === key;
+                     const note = (node.explanation ?? "").trim().split("\n")[0] ?? "";
+                     return (
+                        <li key={node.id} className={cn("rounded-lg", selection?.kind === "node" && selection.id === node.id && "bg-surface")}>
+                           <button type="button" aria-expanded={open} onClick={() => toggle(key, { kind: "node", id: node.id })} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2 py-2 text-left transition-micro hover:bg-surface">
+                              <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0 text-muted-foreground transition-transform", !open && "-rotate-90")} />
+                              <svg className="size-5 shrink-0 text-muted-foreground" viewBox={`-2 -2 ${NODE_TYPE[node.type].w + 4} ${NODE_TYPE[node.type].h + 4}`} aria-hidden="true" focusable="false">
+                                 <Silhouette type={node.type} w={NODE_TYPE[node.type].w} h={NODE_TYPE[node.type].h} />
+                              </svg>
+                              <span className="min-w-0">
+                                 <b className="block truncate text-body font-medium text-foreground">{nodeName(node.label, node.type)}</b>
+                                 <em className="block truncate text-supporting not-italic text-muted-foreground">{note || "No note yet"}</em>
+                              </span>
+                           </button>
+                           {open && editor ? (
+                              <div className="px-2 pb-3" data-margin-note={node.id}>
+                                 <NodeFields key={node.id} editor={editor} id={node.id} confirmLargeDelete={confirmLargeDelete} />
+                              </div>
+                           ) : null}
+                        </li>
+                     );
+                  })}
+
+                  {fields.map((field) => {
+                     const key = `field:${field.key}`;
+                     return (
+                        <StageFieldEntry
+                           key={field.key}
+                           entryKey={field.key}
+                           label={field.label}
+                           hint={field.hint}
+                           value={stage.draft.fields[field.key] ?? ""}
+                           locked={locked}
+                           open={openEntry === key}
+                           onToggle={() => toggle(key)}
+                           onChange={(value) => stageEngine.edit((current) => ({ status: nextStatus(current, value), fields: { ...current.fields, [field.key]: value } }))}
+                        />
+                     );
+                  })}
+
+                  <li>
+                     <button type="button" aria-expanded={openEntry === "guide"} onClick={() => toggle("guide")} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2 py-2 text-left transition-micro hover:bg-surface">
+                        <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0 text-muted-foreground transition-transform", openEntry !== "guide" && "-rotate-90")} />
+                        <span className="min-w-0">
+                           <b className="block truncate text-body font-medium text-foreground">Hints and guidance</b>
+                           <em className="block truncate text-supporting not-italic text-muted-foreground">{STAGE_COPY[position].label}</em>
+                        </span>
+                     </button>
+                     {openEntry === "guide" ? (
+                        <div className="px-2 pb-3">
+                           <StageGuide position={position} challenge={challenge} guide={guide} readOnly={readOnly} ownQuestionsSaved={ownQuestionsSaved} />
+                        </div>
+                     ) : null}
+                  </li>
+               </ul>
+
+               <div className="grid gap-3 border-t border-border px-3 py-3">
+                  <p className="m-0 px-1 text-supporting">
+                     <span className="text-muted-foreground">Status: </span>
+                     <span data-testid="stage-status" className="font-semibold">
+                        {STATUS_LABEL[stage.draft.status]}
+                     </span>
+                  </p>
+                  <SaveTrouble engine={stageEngine} snapshot={stage} fields={fields} attemptId={attemptId} />
+                  <div role="group" aria-label="Stage status" className="flex flex-wrap items-center gap-2">
+                     {stage.draft.status === "done" || stage.draft.status === "skipped" ? (
+                        <Button type="button" variant="outline" className="min-h-11" disabled={locked} onClick={() => stageEngine.edit((current) => ({ ...current, status: "in_progress" }))}>
+                           Reopen this stage
+                        </Button>
+                     ) : (
+                        <>
+                           <Button type="button" variant="outline" className="min-h-11" disabled={locked} onClick={() => stageEngine.edit((current) => ({ ...current, status: "done" }))}>
+                              Mark this stage done
+                           </Button>
+                           <Button type="button" variant="outline" className="min-h-11" disabled={locked} onClick={() => stageEngine.edit((current) => ({ ...current, status: "skipped" }))}>
+                              Skip this stage
+                           </Button>
+                        </>
+                     )}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                     {previous ? (
+                        <Button type="button" variant="outline" className="min-h-11 gap-1" onClick={() => onGo(previous)}>
+                           <ChevronLeft aria-hidden="true" className="size-4" />
+                           {STAGE_COPY[previous].label}
+                        </Button>
+                     ) : (
+                        <span />
+                     )}
+                     {next ? (
+                        <Button type="button" variant="outline" className="min-h-11 gap-1" onClick={() => onGo(next)}>
+                           Continue to {STAGE_COPY[next].label}
+                           <ChevronRight aria-hidden="true" className="size-4" />
+                        </Button>
+                     ) : null}
+                  </div>
+               </div>
+            </div>
+         )}
+      </aside>
+   );
+}

@@ -12,6 +12,7 @@ vi.mock("next/link", async () => {
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 // No DiagramEditorLoader mock here: the skip link defect was DOM-order-dependent on the real diagram chrome
 // (the closed settings disclosure holds a checkbox before any writing field), so the real editor must render.
+// The same holds for the margin: the fold and the skip prepare must act on the real composition.
 
 import { AttemptRoute } from "./AttemptRoute";
 import { PracticeGate } from "./PracticeGate";
@@ -64,13 +65,15 @@ describe("Skip to writing with the real diagram chrome", () => {
       expect(document.activeElement).not.toBe(checkbox);
    });
 
-   it("opens a closed notes sheet first, then lands focus in the written field", async () => {
+   it("unfolds a folded margin first, then lands focus in the written field", async () => {
       await open();
-      fireEvent.click(screen.getByRole("button", { name: "Hide notes sheet" }));
-      expect(document.getElementById("practice-notes-panel")).not.toBeVisible();
+      // The real diagram is lazy: the margin arrives with it.
+      await vi.waitFor(() => expect(document.querySelector("[data-margin-panel]")).not.toBeNull());
+      fireEvent.click(screen.getByRole("button", { name: "Fold the margin" }));
+      expect(document.getElementById("practice-notes-panel")).toBeNull();
 
       fireEvent.click(screen.getByRole("link", { name: "Skip to writing" }));
-      expect(document.getElementById("practice-notes-panel")).toBeVisible();
+      expect(document.getElementById("practice-notes-panel")).not.toBeNull();
       expect(document.activeElement).toBe(notesField());
    });
 });
