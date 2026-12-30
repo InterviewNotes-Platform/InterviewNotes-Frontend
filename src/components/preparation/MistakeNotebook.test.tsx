@@ -99,6 +99,30 @@ describe("the mistakes trail", () => {
       expect((await repository.readDraft("mistake:new").catch(() => null))).toBeNull();
    });
 
+   it("keeps a recovered create draft's original resource context in the manual composer", async () => {
+      const repository = fixturePreparationRepository("new");
+      const resource = { kind: "practice_attempt" as const, id: "attempt-synthetic", schema_version: "in.prep-resource/1" as const };
+      await repository.putDraft("mistake:new", {
+         schema_version: "in.prep-mistake-draft/1",
+         payload: newMistakeDraftPayload({ title: "Attempt draft title", detail: "", topic_keys: [], status: "active", resource, source_kind: "practice_attempt" }),
+         version: 0,
+      });
+      const creates: Parameters<PreparationRepository["createMistake"]>[0][] = [];
+      const realCreate = repository.createMistake.bind(repository);
+      repository.createMistake = async (input, options) => {
+         creates.push(input);
+         return realCreate(input, options);
+      };
+      render(<MistakeNotebook repository={repository} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Record a mistake" }));
+      await waitFor(() => expect((screen.getByLabelText(/What went wrong/) as HTMLInputElement).value).toBe("Attempt draft title"));
+      fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
+      expect(await screen.findByRole("button", { name: /Attempt draft title/ })).toBeInTheDocument();
+      expect(creates).toHaveLength(1);
+      expect(creates[0].resource).toEqual(resource);
+      expect(creates[0].source_kind).toBe("practice_attempt");
+   });
+
    it("reuses one write key when a retained mistake draft is reopened after an uncertain failure", async () => {
       const repository = fixturePreparationRepository("new");
       const real = repository.createMistake.bind(repository);

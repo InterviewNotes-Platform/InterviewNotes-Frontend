@@ -653,6 +653,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
    const busyRef = useRef(false);
    const [error, setError] = useState<string | null>(null);
    const [draftState, setDraftState] = useState<EditDraftState>("ready");
+   const [draftContext, setDraftContext] = useState<CreateDraftContext>(MANUAL_CREATE_CONTEXT);
    const [draftNotice, setDraftNotice] = useState<string | null>(null);
    const keyRef = useRef<string | null>(null);
    const triggerRef = useRef<HTMLButtonElement>(null);
@@ -693,11 +694,13 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
             const payload = mistakeDraftPayload(row);
             if (payload?.base_version === null) {
                const restored = { title: payload.title ?? "", detail: payload.detail ?? "", topics: (payload.topic_keys ?? []).join(", "), bringBack: payload.status !== "resolved" };
+               const context: CreateDraftContext = { resource: payload.resource ?? null, source_kind: payload.source_kind ?? "manual" };
+               setDraftContext(context);
                setTitle(restored.title);
                setDetail(restored.detail);
                setTopics(restored.topics);
                setBringBack(restored.bringBack);
-               draftFingerprintRef.current = createDraftFingerprint(restored, MANUAL_CREATE_CONTEXT);
+               draftFingerprintRef.current = createDraftFingerprint(restored, context);
             } else {
                setDraftNotice("A saved draft could not be read, so it was not restored.");
             }
@@ -721,14 +724,14 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
          if (force) await draftIdleRef.current;
          if (draftSavingRef.current) return null;
          draftSavingRef.current = true;
-         draftFingerprintRef.current = createDraftFingerprint(values, MANUAL_CREATE_CONTEXT);
+         draftFingerprintRef.current = createDraftFingerprint(values, draftContext);
          let release = () => {};
          draftIdleRef.current = new Promise<void>((resolve) => {
             release = resolve;
          });
          setDraftState("saving");
          try {
-            const input = { schema_version: "in.prep-mistake-draft/1" as const, payload: createDraftBody(values, MANUAL_CREATE_CONTEXT), version: draftVersionRef.current };
+            const input = { schema_version: "in.prep-mistake-draft/1" as const, payload: createDraftBody(values, draftContext), version: draftVersionRef.current };
             let row;
             try {
                row = await repository.putDraft("mistake:new", input);
@@ -749,10 +752,10 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
             release();
          }
       },
-      [repository, draftState]
+      [repository, draftState, draftContext]
    );
 
-   const fingerprint = createDraftFingerprint({ title, detail, topics, bringBack }, MANUAL_CREATE_CONTEXT);
+   const fingerprint = createDraftFingerprint({ title, detail, topics, bringBack }, draftContext);
    useEffect(() => {
       if (!touched || draftState === "loading" || draftState === "unsupported" || draftState === "conflict" || draftFingerprintRef.current === fingerprint) return;
       const timer = window.setTimeout(() => void writeDraft(formRef.current), 700);
@@ -796,7 +799,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
       try {
          const draftVersion = draftState === "unsupported" || draftState === "conflict" ? null : await writeDraft(formRef.current, true);
          await repository.createMistake(
-            { title: trimmedTitle, detail: detail.trim(), topic_keys: topicKeys, source_kind: "manual", status: bringBack ? "active" : "resolved", ...(draftVersion ? { source_draft_version: draftVersion } : {}) },
+            { title: trimmedTitle, detail: detail.trim(), topic_keys: topicKeys, resource: draftContext.resource, source_kind: draftContext.source_kind, status: bringBack ? "active" : "resolved", ...(draftVersion ? { source_draft_version: draftVersion } : {}) },
             { idempotencyKey: keyRef.current }
          );
          keyRef.current = null;
@@ -804,6 +807,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
          draftVersionRef.current = 0;
          draftFingerprintRef.current = null;
          setDraftState("ready");
+         setDraftContext(MANUAL_CREATE_CONTEXT);
          setTouched(false);
          setTitle("");
          setDetail("");
