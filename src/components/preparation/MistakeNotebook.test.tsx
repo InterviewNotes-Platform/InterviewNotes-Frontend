@@ -210,7 +210,7 @@ describe("the mistakes trail", () => {
       await expandMistake("Synthetic fixture mistake: cache invalidation");
       fireEvent.click(screen.getByRole("button", { name: /Not yet/ }));
       expect(await screen.findByText(/Didn't save/)).toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "Edit", exact: true }));
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
       fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
       fireEvent.click(screen.getByRole("button", { name: "Try again" }));
       expect(await screen.findByText(/^Saved — back /)).toBeInTheDocument();
