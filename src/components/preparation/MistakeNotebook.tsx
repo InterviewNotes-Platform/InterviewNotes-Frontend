@@ -155,7 +155,7 @@ function SaveProblem({ kind, onRetry, onUseLatest }: { kind: "fail" | "conflict"
 type EditState = "idle" | "saving" | "saved" | "fail" | "conflict";
 type DeleteState = "idle" | "saving" | "failed" | "conflict";
 
-export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mistake: PrepMistake; repository: PreparationRepository; onCancel: () => void; onDone: () => void }) {
+export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mistake: PrepMistake; repository: PreparationRepository; onCancel: (conflicted?: boolean) => void; onDone: () => void }) {
    const [title, setTitle] = useState(mistake.title);
    const [detail, setDetail] = useState(mistake.detail);
    const [topics, setTopics] = useState(mistake.topic_keys.join(", "));
@@ -259,7 +259,7 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
          onKeyDown={(event) => {
             if (event.key === "Escape" && state !== "saving" && deleteState !== "saving") {
                event.stopPropagation();
-               onCancel();
+               onCancel(state === "conflict" || deleteState === "conflict");
             }
          }}
       >
@@ -294,7 +294,7 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
                type="button"
                aria-disabled={state === "saving" || deleteState === "saving"}
                onClick={() => {
-                  if (state !== "saving" && deleteState !== "saving") onCancel();
+                  if (state !== "saving" && deleteState !== "saving") onCancel(state === "conflict" || deleteState === "conflict");
                }}
                className="inline-flex min-h-11 items-center px-1 text-supporting font-semibold text-[var(--primary-text)] underline-offset-4 hover:underline aria-disabled:opacity-60"
             >
@@ -434,10 +434,10 @@ function MistakeStop({
       }
    }, [editing]);
 
-   function closeEdit(saved: boolean) {
+   function closeEdit(saved: boolean, refresh = false) {
       restoreFocus.current = true;
       setEditing(false);
-      if (saved) onChanged();
+      if (saved || refresh) onChanged();
    }
 
    return (
@@ -458,7 +458,7 @@ function MistakeStop({
          ) : !editing ? (
             <ResolvedActions mistake={mistake} repository={repository} onChanged={(reason) => onRevision(mistake.id, reason)} onEdit={() => setEditing(true)} editButtonRef={editButtonRef} />
          ) : null}
-         {editing ? <MistakeEditForm mistake={mistake} repository={repository} onCancel={() => closeEdit(false)} onDone={() => closeEdit(true)} /> : null}
+         {editing ? <MistakeEditForm mistake={mistake} repository={repository} onCancel={(conflicted) => closeEdit(false, conflicted)} onDone={() => closeEdit(true)} /> : null}
       </TrailStop>
    );
 }

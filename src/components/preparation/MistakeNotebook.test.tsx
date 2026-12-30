@@ -244,6 +244,28 @@ describe("the mistakes trail", () => {
       expect(calls).toBe(1);
    });
 
+   it("refreshes the notebook when a form is cancelled after a delete conflict", async () => {
+      const repository = fixturePreparationRepository();
+      repository.deleteMistake = async () => {
+         throw new PreparationReadError("version_conflict", { conflict: true, code: "version_conflict" });
+      };
+      const realList = repository.listMistakes.bind(repository);
+      let reads = 0;
+      repository.listMistakes = async (options) => {
+         reads += 1;
+         return realList(options);
+      };
+      render(<MistakeNotebook repository={repository} />);
+      await expandMistake("Synthetic fixture mistake: index choice");
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+      fireEvent.click(screen.getByRole("button", { name: "Delete for good?" }));
+      expect(await screen.findByText(/This mistake changed somewhere else/)).toBeInTheDocument();
+      reads = 0;
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(reads).toBeGreaterThan(0));
+   });
+
    it("requires a second deliberate tap before deleting a mistake", async () => {
       const repository = fixturePreparationRepository();
       const deleted: [string, number][] = [];

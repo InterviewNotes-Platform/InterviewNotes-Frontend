@@ -97,10 +97,10 @@ function TodayRevisionStop({
       }
    }, [editing]);
 
-   function closeEdit(saved: boolean) {
+   function closeEdit(saved: boolean, refresh = false) {
       restoreFocus.current = true;
       setEditing(false);
-      if (saved) onChanged();
+      if (saved || refresh) onChanged();
    }
 
    return (
@@ -121,7 +121,7 @@ function TodayRevisionStop({
          ) : (
             <RevisionAnswers key={revisionReset} entry={entry} detail="" timezone={timezone} repository={repository} onCompleted={(reason, message) => onRevision(entry.mistake_id, reason, message)} editButtonRef={editButtonRef} />
          )}
-         {editing && mistake ? <MistakeEditForm mistake={mistake} repository={repository} onCancel={() => closeEdit(false)} onDone={() => closeEdit(true)} /> : null}
+         {editing && mistake ? <MistakeEditForm mistake={mistake} repository={repository} onCancel={(conflicted) => closeEdit(false, conflicted)} onDone={() => closeEdit(true)} /> : null}
       </TrailStop>
    );
 }
