@@ -143,4 +143,15 @@ describe("the purge marker, shared by every instance over one store", () => {
       };
       expect(await readLiveSnapshot(broken, "key-1")).toBeUndefined();
    });
+
+   it("never moves the marker backwards: an older purge's write landing after a newer one changes nothing", async () => {
+      const { MemorySnapshotStore } = await import("./snapshot");
+      const backing = { entries: new Map(), purgeTime: undefined };
+      const instance = new MemorySnapshotStore(backing);
+      await instance.writePurgeTime(200);
+      await instance.writePurgeTime(100);
+      expect(await instance.readPurgeTime()).toBe(200);
+      await instance.writePurgeTime(300);
+      expect(await instance.readPurgeTime()).toBe(300);
+   });
 });

@@ -68,7 +68,13 @@ export class NetlifyBlobsSnapshotStore implements SnapshotStore {
    }
 
    async writePurgeTime(at: number): Promise<void> {
-      await this.blobs.setJSON(SNAPSHOT_PURGE_MARKER_KEY, at);
+      // Monotonic, as the interface contracts: an older purge's write must never overwrite a newer one's.
+      // Within a process the purge chain already serializes the writes in order; this read-modify-write covers
+      // what the chain cannot — two operator purges overlapping across instances. Its residue is one overlap
+      // inside a single read-write window, bounded and self-correcting: the store offers no compare-and-swap,
+      // and either purge's copies age out regardless.
+      const existing = await this.readPurgeTime().catch(() => undefined);
+      await this.blobs.setJSON(SNAPSHOT_PURGE_MARKER_KEY, Math.max(existing ?? 0, at));
    }
 }
 

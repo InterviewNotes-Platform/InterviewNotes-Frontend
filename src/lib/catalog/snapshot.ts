@@ -48,7 +48,9 @@ export interface SnapshotStore {
        the caller must fail closed, because it cannot know whether what it holds predates a purge it cannot see. */
    readPurgeTime(): Promise<number | undefined>;
    /** Written after the emptying, in the purge's own act. Throws when the write fails: an invalidation the
-       operator believes in but the store cannot prove never happened. */
+       operator believes in but the store cannot prove never happened. The write is monotonic — a marker never
+       moves backwards — because two purges can overlap, and an older cutoff stored last would acquit copies
+       the newer purge invalidated. */
    writePurgeTime(at: number): Promise<void>;
 }
 
@@ -152,7 +154,10 @@ export class MemorySnapshotStore implements SnapshotStore {
    }
 
    async writePurgeTime(at: number): Promise<void> {
-      this.backing.purgeTime = at;
+      // Monotonic, and synchronously so: the marker may move forward, never back — an older purge's write
+      // landing after a newer one's must not acquit the copies the newer purge invalidated. The read and the
+      // write are one synchronous step, so within a process no interleaving can slip between them.
+      this.backing.purgeTime = Math.max(this.backing.purgeTime ?? 0, at);
    }
 
    async read(key: string): Promise<SnapshotEntry | undefined> {
@@ -208,23 +213,32 @@ export function snapshotPurgeGeneration(): number {
 }
 
 /** Empty the store and invalidate every in-flight read's write in one act: the bump lands before the emptying. */
-export async function purgeSnapshotStore(): Promise<void> {
+export function purgeSnapshotStore(): Promise<void> {
    generationSlot.__catalogSnapshotPurgeGeneration = snapshotPurgeGeneration() + 1;
    const purgedAt = Date.now();
-   purgeTimeSlot.__catalogSnapshotLastPurgeAt = purgedAt;
-   // The store's own marker, written after the emptying: the purge time is the store's fact, not one instance's
-   // memory — a second or a cold instance reads it beside every entry and judges the same. A failed marker
-   // write throws with the clear's own failure: the operator must never believe an invalidation that is not
-   // written down where the copies live.
-   await snapshotStore().clear();
-   await snapshotStore().writePurgeTime(purgedAt);
+   // Purges are operator acts and rare, but two can still overlap — and an older cutoff stored last would
+   // acquit copies the newer purge invalidated. Within a process the store operations serialize on this chain
+   // in call order, so each purge's emptying and marker write complete before the next begins: ordering is
+   // exact by construction, and the binding's monotonic write covers what the chain cannot reach across
+   // instances. A purge's failure never breaks the chain behind it — the next purge must still run.
+   const running = purgeChainSlot.__catalogSnapshotPurgeChain ?? Promise.resolve();
+   const next = running.then(runStorePurge, runStorePurge);
+   purgeChainSlot.__catalogSnapshotPurgeChain = next.catch(() => {});
+   return next;
+
+   async function runStorePurge(): Promise<void> {
+      // The store's own marker, written after the emptying: the purge time is the store's fact, not one instance's
+      // memory — a second or a cold instance reads it beside every entry and judges the same. A failed marker
+      // write throws with the clear's own failure: the operator must never believe an invalidation that is not
+      // written down where the copies live.
+      await snapshotStore().clear();
+      await snapshotStore().writePurgeTime(purgedAt);
+   }
 }
 
-// The purge's wall time, beside the generation: the generation guards the write's initiation, but a write on a
-// network binding lands whenever the network answers — the timestamp is what the entry itself can be judged by
-// on every later read. Entries carry their read's start, so the comparison is exact within one instance and
-// never false-drops another instance's post-purge copies: those carry post-purge starts, valid everywhere.
-const purgeTimeSlot = globalThis as { __catalogSnapshotLastPurgeAt?: number };
+// The per-process serialization of the store acts of overlapping purges, shared across module graphs like
+// every piece of the store's coordinating state.
+const purgeChainSlot = globalThis as { __catalogSnapshotPurgeChain?: Promise<void> };
 
 
 
