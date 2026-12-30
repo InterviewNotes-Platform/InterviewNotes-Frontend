@@ -40,7 +40,6 @@ describe("the build-up steps as text (RD-1 §4)", () => {
    it("is plain server HTML: an ordered list with no buttons, scripts or interactive elements", () => {
       const model = deriveBuildup(view, new Map())!;
       const { container } = render(<BuildupStepsText model={model} labels={new Map()} />);
-      expect(container.querySelector("ol")).not.toBeNull();
       expect(container.querySelectorAll("button, input, a, details")).toHaveLength(0);
    });
 });

@@ -1468,11 +1468,11 @@ export function FlowDiagram({
             (() => {
                const requestText = (
                   <BuildupStepsDisclosure>
-                     <ol className="m-0 list-none space-y-3 p-0">
+                     <ol role="list" className="m-0 list-none space-y-3 p-0">
                         {activeSteps.map((stepEntry) => {
                            const textBody = activeScenario?.textByStepId?.[stepEntry.stepId] ?? stepEntry.explanation;
                            return (
-                              <li key={stepEntry.stepId} className="text-body-sm">
+                              <li key={stepEntry.stepId} role="listitem" className="text-body-sm">
                                  <span className="font-semibold">{stepEntry.title}.</span> <span className="text-muted-foreground">{textBody}</span>
                               </li>
                            );
