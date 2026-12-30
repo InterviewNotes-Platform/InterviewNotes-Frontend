@@ -187,8 +187,8 @@ test.describe("signed in", () => {
       await main.getByRole("button", { name: "Save", exact: true }).click();
 
       const edited = main.getByRole("button", { name: /Harness mistake: edited backpressure/ }).first();
-      expect((await page.request.get(editDraftPath, { headers: preparationAuth })).status()).toBe(404);
       await expect(edited).toBeVisible();
+      expect((await page.request.get(editDraftPath, { headers: preparationAuth })).status()).toBe(404);
       // Saving an edit returns to the same already-open stop; reopen it only when the heading button is collapsed.
       if ((await edited.getAttribute("aria-expanded")) !== "true") await edited.click();
       await main.getByRole("button", { name: /Not yet/ }).click();
