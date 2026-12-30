@@ -1607,12 +1607,12 @@ a:hover .lucide-arrow-right {
 }
 
 /* B1 skill marks: exact owner-approved fixed colours arrive as inline custom properties per row. */
-.skill-text { color: var(--skill-text-light); }
+.skill-text { color: var(--skill-text-light); --skill-mark-current: var(--skill-mark-light); }
 .skill-stroke { border-color: var(--skill-mark-light); color: var(--skill-text-light); }
 .skill-fill { fill: color-mix(in srgb, var(--skill-mark-light) 38%, transparent); }
 .skill-tint { background-color: var(--skill-tint-light); }
 .skill-row-hover:hover { background-color: color-mix(in srgb, var(--skill-tint-light) 46%, transparent); }
-.dark .skill-text { color: var(--skill-text-dark); }
+.dark .skill-text { color: var(--skill-text-dark); --skill-mark-current: var(--skill-mark-dark); }
 .dark .skill-stroke { border-color: var(--skill-mark-dark); color: var(--skill-text-dark); }
 .dark .skill-fill { fill: color-mix(in srgb, var(--skill-mark-dark) 38%, transparent); }
 .dark .skill-tint { background-color: var(--skill-tint-dark); }

@@ -31,32 +31,105 @@ export function skillVisual(label: string): SkillVisual {
    return SKILL_VISUALS[label] ?? { label: label.replace(/_/g, " "), light: { text: "#53504d", mark: "#77716c", tint: "#eeebe7" }, dark: { text: "#d1cbc5", mark: "#8f8983", tint: "#2c2927" }, kind: "plain" };
 }
 
+const markFill = { fill: "var(--skill-mark-current, currentColor)", fillOpacity: 0.38 } as const;
+
 function shape(kind: string): JSX.Element {
    switch (kind) {
-      case "scope": return <><circle cx="12" cy="12" r="6" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4" /></>;
-      case "size": return <><path d="M4 19V5" /><path d="M4 19h16" /><path d="M7 15h4M7 11h8M7 7h12" /></>;
-      case "split": return <><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M8 7.5l2.5 8M16 7.5l-2.5 8" /></>;
-      case "fail": return <><path d="M5 17h14" /><path d="M7 17V7l5 4 5-6v12" /></>;
-      case "cost": return <><circle cx="7" cy="12" r="4" /><circle cx="17" cy="12" r="4" /></>;
-      case "talk": return <><path d="M5 5h14v10H9l-4 4z" /><path d="M8 9h8M8 12h5" /></>;
-      case "store": return <><ellipse cx="12" cy="6" rx="7" ry="3" /><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6" /><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3" /></>;
-      case "measured": return <><path d="M5 19h14" /><path d="M7 15V9M12 15V5M17 15v-4" /></>;
-      case "divide": return <><circle cx="7" cy="7" r="3" /><circle cx="17" cy="17" r="3" /><path d="M5 19L19 5" /></>;
-      case "linked": return <><rect x="4" y="5" width="8" height="8" rx="1" /><rect x="12" y="11" width="8" height="8" rx="1" /></>;
-      case "fit": return <><path d="M4 8h8v8H4z" /><path d="M12 12h8v8h-8z" /><path d="M12 8h8v4h-8" /></>;
-      case "choice": return <><circle cx="12" cy="5" r="2" /><circle cx="6" cy="18" r="2" /><circle cx="18" cy="18" r="2" /><path d="M11 7l-4 9M13 7l4 9" /></>;
-      case "chain": return <><path d="M9 7l-3 3 3 3M15 7l3 3-3 3" /><path d="M8 12h8" /></>;
-      case "cases": return <><rect x="5" y="5" width="14" height="14" rx="2" /><path d="M8 9h8M8 12h8M8 15h5" /></>;
-      case "code": return <><path d="M8 7l-4 5 4 5M16 7l4 5-4 5M13 5l-2 14" /></>;
-      default: return <circle cx="12" cy="12" r="7" />;
+      case "scope":
+         return <>
+            <circle cx="32" cy="32" r="10" {...markFill} />
+            <path d="M8 20V8h12M44 8h12v12M56 44v12H44M20 56H8V44M32 14v8M32 42v8M14 32h8M42 32h8" />
+         </>;
+      case "size":
+         return <>
+            <rect x="8" y="38" width="14" height="18" rx="2" {...markFill} />
+            <rect x="25" y="24" width="14" height="32" rx="2" />
+            <rect x="42" y="8" width="14" height="48" rx="2" {...markFill} />
+         </>;
+      case "split":
+         return <>
+            <rect x="22" y="6" width="20" height="16" rx="4" {...markFill} />
+            <rect x="6" y="42" width="20" height="16" rx="4" />
+            <rect x="38" y="42" width="20" height="16" rx="4" {...markFill} />
+            <path d="M32 22v10M16 42V32h32v10" />
+         </>;
+      case "fail":
+         return <>
+            <path d="M6 34a26 26 0 0 1 52 0z" {...markFill} />
+            <path d="M32 4v4M32 34v18a6 6 0 0 0 12 0M20 34c0-12 6-22 12-26 6 4 12 14 12 26" />
+         </>;
+      case "cost":
+         return <>
+            <path d="M32 8v48M20 56h24M12 18h40M12 18L4 38M12 18l8 20M52 18l-8 20M52 18l8 20" />
+            <path d="M4 38a8 8 0 0 0 16 0zM44 38a8 8 0 0 0 16 0z" {...markFill} />
+         </>;
+      case "talk":
+         return <>
+            <path d="M6 10h34v22H22l-9 8v-8H6z" {...markFill} />
+            <path d="M46 24h12v22h-6v8l-9-8H28v-6" />
+         </>;
+      case "store":
+         return <>
+            <path d="M12 16v32c0 5 9 8 20 8s20-3 20-8V16" {...markFill} />
+            <ellipse cx="32" cy="16" rx="20" ry="8" />
+            <path d="M12 32c0 5 9 8 20 8s20-3 20-8" />
+         </>;
+      case "measured":
+         return <>
+            <rect x="12" y="30" width="40" height="26" rx="4" {...markFill} />
+            <path d="M12 8v14M52 8v14M12 15h40M19 10l-6 5 6 5M45 10l6 5-6 5" />
+         </>;
+      case "divide":
+         return <>
+            <path d="M30 5c-12 16 16 38 4 54" />
+            <circle cx="12" cy="20" r="7" {...markFill} />
+            <circle cx="16" cy="45" r="7" {...markFill} />
+            <path d="M47 11l8 8-8 8-8-8zM52 36l8 8-8 8-8-8z" />
+         </>;
+      case "linked":
+         return <>
+            <rect x="5" y="7" width="26" height="24" rx="4" {...markFill} />
+            <path d="M5 16h26M31 21h15v12" />
+            <rect x="33" y="33" width="26" height="24" rx="4" />
+            <path d="M33 42h26" />
+         </>;
+      case "fit":
+         return <>
+            <path d="M5 12h20v12a8 8 0 0 1 0 16v12H5z" {...markFill} />
+            <path d="M39 12h20v40H39V40a8 8 0 0 0 0-16z" />
+         </>;
+      case "choice":
+         return <>
+            <path d="M32 5l14 14-14 14-14-14z" {...markFill} />
+            <path d="M18 19H9v22M46 19h9v22M3 36l6 7 6-7M49 36l6 7 6-7M4 56h10M50 56h10" />
+         </>;
+      case "chain":
+         return <>
+            <rect x="3" y="17" width="27" height="30" rx="13" {...markFill} />
+            <rect x="34" y="17" width="27" height="30" rx="13" {...markFill} />
+            <path d="M18 32h28" />
+         </>;
+      case "cases":
+         return <>
+            <circle cx="11" cy="12" r="6" {...markFill} />
+            <circle cx="11" cy="32" r="6" {...markFill} />
+            <circle cx="11" cy="52" r="6" {...markFill} />
+            <path d="M25 12h16M25 32h10M25 52h16M49 6h8v52h-8" />
+         </>;
+      case "code":
+         return <>
+            <path d="M19 7c-8 0-9 4-9 12s-1 13-6 13c5 0 6 5 6 13s1 12 9 12" />
+            <rect x="25" y="8" width="33" height="12" rx="5" {...markFill} />
+            <path d="M34 32h22M28 50h18" />
+         </>;
+      default: return <circle cx="32" cy="32" r="24" />;
    }
 }
 
 export function SkillMark({ label, className = "h-5 w-5" }: { label: string; className?: string }) {
    const visual = skillVisual(label);
    return (
-      <svg viewBox="0 0 24 24" aria-hidden="true" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-         <title>{visual.label}</title>
+      <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false" className={className} fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
          {shape(visual.kind)}
       </svg>
    );
