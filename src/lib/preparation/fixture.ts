@@ -44,6 +44,9 @@ export const FIXTURE_GOALS: GoalProgress = {
       goal_items: 2,
       completed_items: 1,
       breakdown: { ...BREAKDOWN_ZERO, catalog_item_completion: 1 },
+      completion_events: [{ kind: "catalog_item_completion", completed_at: "2026-12-25T08:15:00Z" }],
+      completion_events_total: 1,
+      completion_events_truncated: false,
       starts_at: "2026-12-24T18:30:00Z",
       ends_at: "2026-12-25T18:30:00Z",
    },
@@ -51,6 +54,15 @@ export const FIXTURE_GOALS: GoalProgress = {
       goal_items: 9,
       completed_items: 5,
       breakdown: { ...BREAKDOWN_ZERO, catalog_item_completion: 2, practice_attempt: 2, mistake_revision: 1 },
+      completion_events: [
+         { kind: "catalog_item_completion", completed_at: "2026-12-22T08:15:00Z" },
+         { kind: "practice_attempt", completed_at: "2026-12-23T09:20:00Z" },
+         { kind: "practice_attempt", completed_at: "2026-12-24T16:40:00Z" },
+         { kind: "mistake_revision", completed_at: "2026-12-25T07:30:00Z" },
+         { kind: "catalog_item_completion", completed_at: "2026-12-25T08:15:00Z" },
+      ],
+      completion_events_total: 5,
+      completion_events_truncated: false,
       starts_at: "2026-12-20T18:30:00Z",
       ends_at: "2026-12-27T18:30:00Z",
    },
@@ -476,8 +488,8 @@ export const NEW_LEARNER = {
    goals: {
       date: "2026-12-25",
       timezone: "UTC",
-      day: { goal_items: null, completed_items: 0, breakdown: { ...BREAKDOWN_ZERO }, starts_at: "2026-12-24T00:00:00Z", ends_at: "2026-12-25T00:00:00Z" },
-      week: { goal_items: null, completed_items: 0, breakdown: { ...BREAKDOWN_ZERO }, starts_at: "2026-12-21T00:00:00Z", ends_at: "2026-12-28T00:00:00Z" },
+      day: { goal_items: null, completed_items: 0, breakdown: { ...BREAKDOWN_ZERO }, completion_events: [], completion_events_total: 0, completion_events_truncated: false, starts_at: "2026-12-24T00:00:00Z", ends_at: "2026-12-25T00:00:00Z" },
+      week: { goal_items: null, completed_items: 0, breakdown: { ...BREAKDOWN_ZERO }, completion_events: [], completion_events_total: 0, completion_events_truncated: false, starts_at: "2026-12-21T00:00:00Z", ends_at: "2026-12-28T00:00:00Z" },
    } satisfies GoalProgress,
    recent: { items: [], total: 0 } satisfies RecentResourceList,
    mistakes: { items: [], total: 0 } satisfies MistakeList,
@@ -519,10 +531,11 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
       ? {}
       : { "synthetic-seed/synthetic-queue-part": { item_id: "synthetic-seed", card_id: "synthetic-queue-part", step: 2, due_on: "2026-12-24", version: 1 } };
    const profile = { ...(isNew ? NEW_LEARNER.profile : FIXTURE_PROFILE) };
+   const baseGoals = isNew ? NEW_LEARNER.goals : FIXTURE_GOALS;
    const goals = {
-      ...(isNew ? NEW_LEARNER.goals : FIXTURE_GOALS),
-      day: { ...(isNew ? NEW_LEARNER.goals : FIXTURE_GOALS).day, breakdown: { ...(isNew ? NEW_LEARNER.goals : FIXTURE_GOALS).day.breakdown } },
-      week: { ...(isNew ? NEW_LEARNER.goals : FIXTURE_GOALS).week, breakdown: { ...(isNew ? NEW_LEARNER.goals : FIXTURE_GOALS).week.breakdown } },
+      ...baseGoals,
+      day: { ...baseGoals.day, breakdown: { ...baseGoals.day.breakdown }, completion_events: baseGoals.day.completion_events.map((event) => ({ ...event })) },
+      week: { ...baseGoals.week, breakdown: { ...baseGoals.week.breakdown }, completion_events: baseGoals.week.completion_events.map((event) => ({ ...event })) },
    };
    const mistakeRows: PrepMistake[] = (isNew ? NEW_LEARNER.mistakes.items : FIXTURE_MISTAKES).map((mistake) => ({ ...mistake, topic_keys: [...mistake.topic_keys] }));
    let writeCounter = 0;
@@ -557,6 +570,10 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
          if ("weekly_goal_items" in patch) {
             profile.weekly_goal_items = patch.weekly_goal_items ?? null;
             goals.week.goal_items = profile.weekly_goal_items;
+         }
+         if ("timezone" in patch && patch.timezone !== undefined) {
+            profile.timezone = patch.timezone;
+            goals.timezone = patch.timezone;
          }
          profile.version += 1;
          return { ...profile, preferred_categories: [...profile.preferred_categories] };
@@ -622,6 +639,12 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
          mistake.version += 1;
          mistake.updated_at = "2026-12-25T12:00:00Z";
          mistake.next_revision_due_at = dueAfter("2026-12-25T12:00:00Z", intervalDays);
+         for (const window of [goals.day, goals.week]) {
+            window.completed_items += 1;
+            window.breakdown.mistake_revision += 1;
+            window.completion_events.push({ kind: "mistake_revision", completed_at: "2026-12-25T12:00:00Z" });
+            window.completion_events_total += 1;
+         }
          writeCounter += 1;
          const completion: RevisionCompletion = {
             id: `8a1b2c3d-0000-4000-8000-${String(writeCounter + 100).padStart(12, "0")}`,
