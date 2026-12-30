@@ -108,9 +108,9 @@ function SkillsReady({ value }: { value: SkillEvidenceRead }) {
          ) : (
             <section aria-labelledby="skill-map-heading" className="mt-8">
                <h2 id="skill-map-heading" className="m-0 text-lg font-semibold">Skills over time</h2>
-               <div className="mt-4 overflow-x-auto pb-2">
-                  <div className="min-w-[620px]">
-                     <div className="grid grid-cols-[220px_repeat(4,minmax(105px,1fr))] gap-x-2 border-b border-border pb-2 text-xs text-muted-foreground">
+               <div className="mt-4 pb-2">
+                  <div>
+                     <div className="grid grid-cols-[112px_repeat(4,minmax(48px,1fr))] gap-x-1 md:grid-cols-[220px_repeat(4,minmax(105px,1fr))] md:gap-x-2 border-b border-border pb-2 text-xs text-muted-foreground">
                         <span>Skill</span>
                         {columns.map((attempt) => (
                            <span key={attempt.attempt_id} className="truncate" title={problemTitle(attempt)}>
@@ -153,7 +153,7 @@ function SkillRow({ skill, series, columns, open, onToggle }: { skill: SkillEvid
    const byId = new Map((series?.attempts ?? []).map((attempt) => [attempt.attempt_id, attempt]));
    return (
       <li style={skillInlineStyle(skill.skill_label)} className="border-b border-border/70">
-         <button type="button" aria-expanded={open} onClick={onToggle} className="skill-row-hover grid min-h-14 w-full grid-cols-[220px_repeat(4,minmax(105px,1fr))] items-center gap-x-2 rounded-sm px-1 text-left">
+         <button type="button" aria-expanded={open} onClick={onToggle} className="skill-row-hover grid min-h-14 w-full grid-cols-[112px_repeat(4,minmax(48px,1fr))] items-center gap-x-1 md:grid-cols-[220px_repeat(4,minmax(105px,1fr))] md:gap-x-2 rounded-sm px-1 text-left">
             <span className="flex min-w-0 items-center gap-2 pr-2">
                <span className="skill-text shrink-0"><SkillMark label={skill.skill_label} /></span>
                <span className="truncate text-sm font-medium text-foreground">{visual.label}</span>
