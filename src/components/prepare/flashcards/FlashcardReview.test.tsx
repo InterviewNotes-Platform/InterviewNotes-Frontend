@@ -276,6 +276,49 @@ describe("the flashcard review", () => {
       await waitFor(() => expect(view.container.querySelector("[data-flashcards-done]")).not.toBeNull(), { timeout: 5000 });
    });
 
+   it("a rating whose answer was lost is never written twice: the conflict's fresh read ends the press", async () => {
+      const inner = fixturePreparationRepository("active");
+      const conflict = Object.assign(new Error("stale"), { conflict: true });
+      let writes = 0;
+      const repository = {
+         ...inner,
+         reviewFlashcard: (...args: Parameters<typeof inner.reviewFlashcard>) => {
+            writes += 1;
+            if (writes === 1) {
+               // The write lands — the fixture's row really moves — but its answer is lost on the wire.
+               return inner.reviewFlashcard(...args).then(() => Promise.reject(new Error("lost")));
+            }
+            // The next press is the same key with a different body: the server can only answer a conflict.
+            return Promise.reject(conflict);
+         },
+      };
+      const view = render(<FlashcardReview itemId="lesson.catalog-e2e-free" repository={repository} />);
+      await waitFor(() => expect(view.container.querySelector("[data-flashcards-start]")).not.toBeNull());
+      act(() => (view.container.querySelector("[data-flashcards-start]") as HTMLButtonElement).click());
+      await waitFor(() => expect(view.container.querySelector("[data-flashcard-front]")).not.toBeNull());
+      act(() => screen.getByRole("button", { name: "Show answer" }).click());
+      act(() => screen.getByRole("button", { name: "Knew it" }).click());
+      await waitFor(() => expect(view.container.textContent).toContain("It will come back."), { timeout: 3000 });
+      act(() => screen.getByRole("button", { name: "Again" }).click());
+      // No third write ever goes out: the fresh read's version moved past the lost attempt, and the version
+      // only moves when a review is written — so the review is already written. The sitting files the truth
+      // (the pill, never the notice) and moves on to the next card.
+      await waitFor(() => expect(view.container.querySelector("[data-flashcard-pill]")).not.toBeNull(), { timeout: 4000 });
+      expect(writes).toBe(2);
+      expect(view.container.textContent).not.toContain("It will come back.");
+      await waitFor(() => expect(view.container.textContent).toContain("Card 2 of 3"), { timeout: 5000 });
+   });
+
+   it("the first card's Show answer holds the focus Start leaves behind", async () => {
+      const view = render(<FlashcardReview itemId="lesson.catalog-e2e-free" repository={fixturePreparationRepository("active")} />);
+      await waitFor(() => expect(view.container.querySelector("[data-flashcards-start]")).not.toBeNull());
+      act(() => (view.container.querySelector("[data-flashcards-start]") as HTMLButtonElement).click());
+      await waitFor(() => expect(view.container.querySelector("[data-flashcard-front]")).not.toBeNull());
+      // Start is removed when the sitting begins; nothing else would catch its focus on the first card —
+      // it lands on Show answer, never lost to the body.
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Show answer" }));
+   });
+
    it("signed out offers Sign in with the redirect back, a failed read offers Try again", async () => {
       const inner = fixturePreparationRepository("active");
       const signedOut = {
