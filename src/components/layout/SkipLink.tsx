@@ -27,7 +27,7 @@ export function SkipLink({ target }: { target: string }) {
    );
 }
 
-const TEXT_CONTROL = "textarea, input:not([type='hidden']):not([type='checkbox']):not([type='radio']):not([type='submit']):not([type='button']), select, [contenteditable='true']";
+const TEXT_CONTROL = "textarea, input:not([type='hidden']):not([type='checkbox']):not([type='radio']):not([type='submit']):not([type='button']), [contenteditable='true']";
 
 /** A control focus cannot move to: disabled, or not rendered because an ancestor is hidden or a closed disclosure. */
 function unreachable(control: HTMLElement): boolean {
