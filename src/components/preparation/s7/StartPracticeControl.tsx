@@ -78,7 +78,7 @@ function StartPracticeInner({ contentId, title, prominence = "secondary", large 
       const active = await client.listAttempts({ contentId, status: "active", limit: 1 }, { signal: session.signal });
       if (session.signal.aborted) return;
       if (active.status !== "ok") {
-         setCheck(active.status === "unauthenticated" ? { kind: "session-ended" } : active.status === "disabled" || active.status === "notFound" ? { kind: "unavailable" } : { kind: "failed" });
+         setCheck(active.status === "unauthenticated" ? { kind: "session-ended" } : { kind: "failed" });
          return;
       }
       const open = active.data.items[0];
@@ -111,7 +111,7 @@ function StartPracticeInner({ contentId, title, prominence = "secondary", large 
       check.kind === "opening"
          ? "Opening your existing attempt…"
          : check.kind === "not-ready"
-           ? "Practice is not available for this Problem yet."
+           ? "Practice opens when this Problem is released."
            : check.kind === "unavailable"
              ? "Practice is not available right now."
              : check.kind === "session-ended"

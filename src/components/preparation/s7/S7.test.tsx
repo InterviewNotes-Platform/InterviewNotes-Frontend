@@ -383,6 +383,17 @@ describe("the S7 start/resume sequence", () => {
       expect(routes).not.toContain("create_attempt");
    });
 
+   it("uses the existing not-ready practice state when no active attempt exists", async () => {
+      const { api, session } = rig();
+      api.script("capability", () => ({ status: 200, body: { practice_available: true, practice_ready: false, seniorities: [], ai_available: false, voice_available: false, plan: "free", consent: { practice_data: "accepted", practice_ai: "accepted" }, limits: null } }));
+      api.requests.length = 0;
+      render(<StartPracticeControl contentId={CONTENT} title="Synthetic fixture problem: rate limiter" session={session} />);
+      fireEvent.click(screen.getByRole("button", { name: "Start practice: Synthetic fixture problem: rate limiter" }));
+      expect(await screen.findByText("Practice opens when this Problem is released.")).toBeTruthy();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(api.requests.map((request) => request.route)).not.toContain("create_attempt");
+   });
+
    it("fails closed with retry copy when the active-attempt read fails after a good capability read", async () => {
       const api = createFakePracticeApi();
       const realFetch = api.fetch;
