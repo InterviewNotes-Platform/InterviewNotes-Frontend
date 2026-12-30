@@ -5,6 +5,7 @@ vi.mock("@/lib/supabase/client", () => ({
    createClient: () => ({ auth: { getSession: () => Promise.resolve({ data: { session: session.signedIn ? { user: { id: "tester" } } : null }, error: null }) } }),
 }));
 import { fixturePreparationRepository, FIXTURE_GOALS } from "@/lib/preparation/fixture";
+import { PreparationReadError } from "@/lib/preparation/real-client";
 import type { PreparationGoalPatch, RevisionCompletionInput } from "@/lib/preparation/types";
 import { TodayPreparation } from "./TodayPreparation";
 
@@ -64,6 +65,30 @@ describe("the Today trail", () => {
       fireEvent.click(screen.getByRole("button", { name: /^Very/ }));
       await waitFor(() => expect(screen.getByRole("heading", { name: "Come back to" })).toHaveFocus());
       expect(screen.queryByRole("button", { name: /Got it/ })).toBeNull();
+   });
+
+   it("retries the current goal form values with the reloaded version after a conflict", async () => {
+      const repository = fixturePreparationRepository();
+      const real = repository.updateProfile.bind(repository);
+      const patches: PreparationGoalPatch[] = [];
+      let conflict = true;
+      repository.updateProfile = async (patch) => {
+         patches.push(patch);
+         if (conflict) {
+            conflict = false;
+            throw new PreparationReadError("version_conflict", { conflict: true, code: "version_conflict" });
+         }
+         return real(patch);
+      };
+      render(<TodayPreparation repository={repository} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Change goal" }));
+      fireEvent.click(screen.getByRole("button", { name: "More, each day" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
+      expect(await screen.findByText(/Changed on another device/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Load latest and save mine" }));
+      await waitFor(() => expect(patches).toHaveLength(2));
+      expect(patches[0].daily_goal_items).toBe(3);
+      expect(patches[1]).toMatchObject({ daily_goal_items: 3, weekly_goal_items: 9, version: 4 });
    });
 
    it("does not replace a stored timezone on a later goal-only save", async () => {

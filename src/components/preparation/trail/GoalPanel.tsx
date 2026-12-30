@@ -161,8 +161,8 @@ function GoalEditor({ profile, repository, onRefresh, onClose }: { profile: Prep
       return patch;
    }
 
-   async function write(version = profile.version, storedTimezone = profile.timezone) {
-      if (state === "saving") return;
+   async function write(version = profile.version, storedTimezone = profile.timezone, force = false) {
+      if (!force && state === "saving") return;
       setState("saving");
       try {
          await repository.updateProfile(patchFor(version, storedTimezone));
@@ -177,7 +177,7 @@ function GoalEditor({ profile, repository, onRefresh, onClose }: { profile: Prep
       setState("saving");
       try {
          const latest = await repository.readProfile();
-         await write(latest.version, latest.timezone);
+         await write(latest.version, latest.timezone, true);
       } catch {
          setState("fail");
       }
