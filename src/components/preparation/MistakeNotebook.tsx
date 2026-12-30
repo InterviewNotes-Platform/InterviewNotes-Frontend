@@ -711,7 +711,9 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
                   setDraftNotice("A saved draft was not restored over the words already typed here.");
                } else {
                   const restored = { title: payload.title ?? "", detail: payload.detail ?? "", topics: (payload.topic_keys ?? []).join(", "), bringBack: payload.status !== "resolved" };
-                  const context: CreateDraftContext = { resource: payload.resource ?? null, source_kind: payload.source_kind ?? "manual" };
+                  const storedContext: CreateDraftContext = { resource: payload.resource ?? null, source_kind: payload.source_kind ?? "manual" };
+                  const hasComposerState = Boolean(payload.title || payload.detail || payload.topic_keys?.length || payload.status === "resolved");
+                  const context = hasComposerState ? storedContext : MANUAL_CREATE_CONTEXT;
                   setDraftContext(context);
                   setTitle(restored.title);
                   setDetail(restored.detail);

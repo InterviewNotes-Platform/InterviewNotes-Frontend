@@ -148,6 +148,36 @@ describe("the mistakes trail", () => {
       expect(creates[0].source_kind).toBe("practice_attempt");
    });
 
+   it("ignores the old link on an empty shared draft in the manual composer", async () => {
+      const repository = fixturePreparationRepository("new");
+      await repository.putDraft("mistake:new", {
+         schema_version: "in.prep-mistake-draft/1",
+         payload: newMistakeDraftPayload({ title: "", detail: "", topic_keys: [], status: "active", resource: { kind: "practice_attempt", id: "attempt-earlier", schema_version: "in.prep-resource/1" }, source_kind: "practice_attempt" }),
+         version: 0,
+      });
+      const creates: Parameters<PreparationRepository["createMistake"]>[0][] = [];
+      const realCreate = repository.createMistake.bind(repository);
+      repository.createMistake = async (input, options) => {
+         creates.push(input);
+         return realCreate(input, options);
+      };
+      const readKeys: string[] = [];
+      const realRead = repository.readDraft.bind(repository);
+      repository.readDraft = async (key) => {
+         readKeys.push(key);
+         return realRead(key);
+      };
+      render(<MistakeNotebook repository={repository} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Record a mistake" }));
+      await waitFor(() => expect(readKeys).toContain("mistake:new"));
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Manual note after empty draft" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
+      expect(await screen.findByRole("button", { name: /Manual note after empty draft/ })).toBeInTheDocument();
+      expect(creates).toHaveLength(1);
+      expect(creates[0].resource).toBeNull();
+      expect(creates[0].source_kind).toBe("manual");
+   });
+
    it("reuses one write key when a retained mistake draft is reopened after an uncertain failure", async () => {
       const repository = fixturePreparationRepository("new");
       const real = repository.createMistake.bind(repository);
