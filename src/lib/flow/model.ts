@@ -66,6 +66,9 @@ export interface FlowScenarioModel {
    title: string;
    kind: "normal_flow" | "failure_drill" | "recovery";
    steps: FlowStepModel[];
+   /** The complete authored plain-text row for each step, keyed by step ID (contract v0 §8). Optional only
+       for hand-built test models; served scenarios narrow with their exact text rows or fall back statically. */
+   textByStepId?: Record<string, string>;
 }
 
 /** One what-if question: a non-default stop, with its authored exact-combination outcome row (§6c item 3). */
@@ -365,12 +368,14 @@ export async function buildFlowDiagramModel(view: ArchitectureInteractionView): 
    })();
    // §6c: every normal-flow scenario becomes a How-it-works item, every drill and recovery a breaks item,
    // in authored order; the default render rides the first normal-flow scenario exactly as before.
+   const textByStepIdFor = (scenarioId: string) =>
+      Object.fromEntries((view.text_equivalent ?? []).filter((row) => row.scenario_id === scenarioId).map((row) => [row.step_id, row.body]));
    const howItWorks: FlowScenarioModel[] = (view.scenarios ?? [])
       .filter((candidate) => candidate.kind === "normal_flow")
-      .map((candidate) => ({ scenarioId: candidate.scenario_id, title: candidate.title, kind: candidate.kind, steps: stepModelsFor(candidate, edgeModels, layout.boxes, sceneEdgesById) }));
+      .map((candidate) => ({ scenarioId: candidate.scenario_id, title: candidate.title, kind: candidate.kind, steps: stepModelsFor(candidate, edgeModels, layout.boxes, sceneEdgesById), textByStepId: textByStepIdFor(candidate.scenario_id) }));
    const breaks: FlowScenarioModel[] = (view.scenarios ?? [])
       .filter((candidate) => candidate.kind === "failure_drill" || candidate.kind === "recovery")
-      .map((candidate) => ({ scenarioId: candidate.scenario_id, title: candidate.title, kind: candidate.kind, steps: stepModelsFor(candidate, edgeModels, layout.boxes, sceneEdgesById) }));
+      .map((candidate) => ({ scenarioId: candidate.scenario_id, title: candidate.title, kind: candidate.kind, steps: stepModelsFor(candidate, edgeModels, layout.boxes, sceneEdgesById), textByStepId: textByStepIdFor(candidate.scenario_id) }));
    // The default render reuses the scenario arrays themselves — never a fresh stepModelsFor copy — so
    // every chip object in the model is exactly one object: the canvas normalization below measures and
    // shifts each chip once, and a second scenario's or a drill's chips cannot drift out of the canvas

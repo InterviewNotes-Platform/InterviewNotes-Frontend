@@ -583,6 +583,14 @@ describe("FlowDiagram narrow and empty-lane corrections", () => {
       expect(container.querySelector("[data-flow-root]")).toHaveAttribute("data-flow-lane", "buildup");
    });
 
+   it("steps as text uses the complete authored row, not the shorter step explanation", () => {
+      const model = makeModel();
+      model.howItWorks = [{ scenarioId: "s", title: "Normal", kind: "normal_flow", steps: model.steps, textByStepId: { st1: "The complete authored request row." } }];
+      render(<FlowDiagram model={model} />);
+      fireEvent.click(screen.getByRole("button", { name: "Steps as text" }));
+      expect(screen.getByText("The complete authored request row.")).toBeInTheDocument();
+   });
+
    it("leaves room for two-digit ordered-list markers in the narrow parts list", () => {
       const { container } = render(<FlowDiagram model={makeModel()} />);
       expect(container.querySelector("[data-flow-narrow] ol")).toHaveClass("pl-7");

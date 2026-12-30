@@ -1462,16 +1462,19 @@ export function FlowDiagram({
          ) : null}
 
          {/* The request lane's own ordered text (FE-3R §5), reusing the same disclosure as the build-up
-             lane. It follows the selected normal-flow or drill scenario; What if already carries its complete
-             answer in the page, so there are no scenario steps to repeat here. */}
+             lane. It carries the served text-equivalent row for the selected normal-flow or drill step;
+             What if already carries its complete answer in the page, so there are no scenario steps here. */}
          {!inBuildup && effectiveMode !== "whatif" && activeSteps.length > 0 ? (
             <BuildupStepsDisclosure>
                <ol className="m-0 list-none space-y-3 p-0">
-                  {activeSteps.map((stepEntry) => (
-                     <li key={stepEntry.stepId} className="text-body-sm">
-                        <span className="font-semibold">{stepEntry.title}.</span> <span className="text-muted-foreground">{stepEntry.explanation}</span>
-                     </li>
-                  ))}
+                  {activeSteps.map((stepEntry) => {
+                     const textBody = activeScenario?.textByStepId?.[stepEntry.stepId] ?? stepEntry.explanation;
+                     return (
+                        <li key={stepEntry.stepId} className="text-body-sm">
+                           <span className="font-semibold">{stepEntry.title}.</span> <span className="text-muted-foreground">{textBody}</span>
+                        </li>
+                     );
+                  })}
                </ol>
             </BuildupStepsDisclosure>
          ) : null}
