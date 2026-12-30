@@ -436,6 +436,7 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
       try {
          const draftVersion = draftState === "unsupported" || (draftState === "conflict" && !draftProtectionRef.current) ? null : await writeDraft(formRef.current, true);
          await repository.patchMistake(mistake.id, { ...patch, ...(draftVersion ? { source_draft_version: draftVersion } : {}) });
+         draftProtectionRef.current = false;
          setState("saved");
       } catch (write) {
          setState(write instanceof PreparationReadError && write.conflict ? "conflict" : "fail");
@@ -893,6 +894,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
       setTouched(false);
       setDraftContext(MANUAL_CREATE_CONTEXT);
       setDraftLinkRestored(false);
+      draftProtectionRef.current = false;
       setDraftNotice(null);
       setError(null);
       draftFingerprintRef.current = createDraftFingerprint(fresh, MANUAL_CREATE_CONTEXT);
@@ -944,6 +946,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
          setDraftState("ready");
          setDraftContext(MANUAL_CREATE_CONTEXT);
          setDraftLinkRestored(false);
+         draftProtectionRef.current = false;
          setDraftNotice(null);
          setTouched(false);
          setTitle("");
