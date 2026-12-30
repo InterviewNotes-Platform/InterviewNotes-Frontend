@@ -253,14 +253,20 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
             draftVersionRef.current = row.version;
             const payload = mistakeDraftPayload(row);
             if (payload?.base_version === draftBase.version) {
-               const restored = { title: payload.title ?? mistake.title, detail: payload.detail ?? mistake.detail, topics: payload.topic_keys ? payload.topic_keys.join(", ") : mistake.topic_keys.join(", ") };
-               if (payload.title !== undefined) dirtyFieldsRef.current.title = true;
-               if (payload.detail !== undefined) dirtyFieldsRef.current.detail = true;
-               if (payload.topic_keys !== undefined) dirtyFieldsRef.current.topics = true;
-               setTitle(restored.title);
-               setDetail(restored.detail);
-               setTopics(restored.topics);
-               draftFingerprintRef.current = editDraftFingerprint(restored, draftBase);
+               const current = formRef.current;
+               const typedBeforeRestore = current.title !== mistake.title || current.detail !== mistake.detail || current.topics !== mistake.topic_keys.join(", ");
+               if (typedBeforeRestore) {
+                  setDraftNotice("A saved draft was not restored over the words already typed here.");
+               } else {
+                  const restored = { title: payload.title ?? mistake.title, detail: payload.detail ?? mistake.detail, topics: payload.topic_keys ? payload.topic_keys.join(", ") : mistake.topic_keys.join(", ") };
+                  if (payload.title !== undefined) dirtyFieldsRef.current.title = true;
+                  if (payload.detail !== undefined) dirtyFieldsRef.current.detail = true;
+                  if (payload.topic_keys !== undefined) dirtyFieldsRef.current.topics = true;
+                  setTitle(restored.title);
+                  setDetail(restored.detail);
+                  setTopics(restored.topics);
+                  draftFingerprintRef.current = editDraftFingerprint(restored, draftBase);
+               }
             } else if (payload) {
                setDraftNotice("A draft from an older version is still saved; it was not restored over this newer mistake.");
             } else {
@@ -698,14 +704,20 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
             draftVersionRef.current = row.version;
             const payload = mistakeDraftPayload(row);
             if (payload?.base_version === null) {
-               const restored = { title: payload.title ?? "", detail: payload.detail ?? "", topics: (payload.topic_keys ?? []).join(", "), bringBack: payload.status !== "resolved" };
-               const context: CreateDraftContext = { resource: payload.resource ?? null, source_kind: payload.source_kind ?? "manual" };
-               setDraftContext(context);
-               setTitle(restored.title);
-               setDetail(restored.detail);
-               setTopics(restored.topics);
-               setBringBack(restored.bringBack);
-               draftFingerprintRef.current = createDraftFingerprint(restored, context);
+               const current = formRef.current;
+               const typedBeforeRestore = current.title !== "" || current.detail !== "" || current.topics !== "" || current.bringBack !== true;
+               if (typedBeforeRestore) {
+                  setDraftNotice("A saved draft was not restored over the words already typed here.");
+               } else {
+                  const restored = { title: payload.title ?? "", detail: payload.detail ?? "", topics: (payload.topic_keys ?? []).join(", "), bringBack: payload.status !== "resolved" };
+                  const context: CreateDraftContext = { resource: payload.resource ?? null, source_kind: payload.source_kind ?? "manual" };
+                  setDraftContext(context);
+                  setTitle(restored.title);
+                  setDetail(restored.detail);
+                  setTopics(restored.topics);
+                  setBringBack(restored.bringBack);
+                  draftFingerprintRef.current = createDraftFingerprint(restored, context);
+               }
             } else {
                setDraftNotice("A saved draft could not be read, so it was not restored.");
             }

@@ -99,6 +99,31 @@ describe("the mistakes trail", () => {
       expect((await repository.readDraft("mistake:new").catch(() => null))).toBeNull();
    });
 
+   it("does not restore a manual create draft over words typed while it is loading", async () => {
+      const repository = fixturePreparationRepository();
+      await repository.putDraft("mistake:new", {
+         schema_version: "in.prep-mistake-draft/1",
+         payload: newMistakeDraftPayload({ base_version: null, title: "Recovered manual title", detail: "", topic_keys: [], status: "active", resource: null, source_kind: "manual" }),
+         version: 0,
+      });
+      const realReadDraft = repository.readDraft.bind(repository);
+      let releaseRead!: () => void;
+      const readGate = new Promise<void>((resolve) => {
+         releaseRead = resolve;
+      });
+      repository.readDraft = async (key) => {
+         const row = await realReadDraft(key);
+         await readGate;
+         return row;
+      };
+      render(<MistakeNotebook repository={repository} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Record a mistake" }));
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Manual words typed first" } });
+      releaseRead();
+      expect(await screen.findByText(/not restored over the words already typed/)).toBeInTheDocument();
+      expect((screen.getByLabelText(/What went wrong/) as HTMLInputElement).value).toBe("Manual words typed first");
+   });
+
    it("keeps a recovered create draft's original resource context in the manual composer", async () => {
       const repository = fixturePreparationRepository("new");
       const resource = { kind: "practice_attempt" as const, id: "attempt-synthetic", schema_version: "in.prep-resource/1" as const };
@@ -194,6 +219,32 @@ describe("the mistakes trail", () => {
       fireEvent.click(screen.getByRole("button", { name: "Save" }));
       await waitFor(() => expect(patches).toHaveLength(1));
       expect(patches[0]).toMatchObject({ title: "Draft edit title", detail: "Draft next step.", topic_keys: ["failures"], version: 3 });
+   });
+
+   it("does not restore an edit draft over words typed while it is loading", async () => {
+      const repository = fixturePreparationRepository();
+      await repository.putDraft("mistake:5f9a0a2e-0000-4000-8000-000000000001", {
+         schema_version: "in.prep-mistake-draft/1",
+         payload: newMistakeDraftPayload({ base_version: 3, title: "Recovered draft title", detail: "Recovered detail.", topic_keys: [], status: "active", resource: null, source_kind: "manual" }),
+         version: 0,
+      });
+      const realReadDraft = repository.readDraft.bind(repository);
+      let releaseRead!: () => void;
+      const readGate = new Promise<void>((resolve) => {
+         releaseRead = resolve;
+      });
+      repository.readDraft = async (key) => {
+         const row = await realReadDraft(key);
+         await readGate;
+         return row;
+      };
+      render(<MistakeNotebook repository={repository} />);
+      await expandMistake("Synthetic fixture mistake: cache invalidation");
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Typed before recovery" } });
+      releaseRead();
+      expect(await screen.findByText(/not restored over the words already typed/)).toBeInTheDocument();
+      expect((screen.getByLabelText(/What went wrong/) as HTMLInputElement).value).toBe("Typed before recovery");
    });
 
    it("does not restore an edit draft whose base version is stale", async () => {
