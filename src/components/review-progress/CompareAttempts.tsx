@@ -35,9 +35,10 @@ const REFUSAL_TEXT: Record<string, string> = {
    rubric_version_mismatch: "These were checked against different rubric versions, so they aren't compared side by side.",
 };
 
-const FINISHED_ATTEMPT_STATUSES: readonly AttemptListItem["status"][] = ["submitted", "evaluated", "evaluation_failed", "ended_by_reveal"];
+const FINISHED_ATTEMPT_STATUSES: readonly AttemptListItem["status"][] = ["submitted", "evaluating", "evaluated", "evaluation_failed", "ended_by_reveal"];
 const ATTEMPT_STATUS_WORD: Readonly<Partial<Record<AttemptListItem["status"], string>>> = {
    submitted: "Submitted",
+   evaluating: "Submitted",
    evaluated: "Submitted",
    evaluation_failed: "Submitted",
    ended_by_reveal: "Ended by revealing the reference",

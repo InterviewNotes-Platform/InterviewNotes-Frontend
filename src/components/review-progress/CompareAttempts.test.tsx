@@ -20,7 +20,8 @@ const EARLIER = "11111111-1111-4111-8111-111111111111";
 const LATER = "22222222-2222-4222-8222-222222222222";
 const OTHER = "33333333-3333-4333-8333-333333333333";
 const MID = "66666666-6666-4666-8666-666666666666";
-const ACTIVE = "77777777-7777-4777-8777-777777777777";
+const EVALUATING = "77777777-7777-4777-8777-777777777777";
+const ACTIVE = "99999999-9999-4999-8999-999999999999";
 const ABANDONED = "88888888-8888-4888-8888-888888888888";
 const FB1 = "44444444-4444-4444-8444-444444444444";
 const FB2 = "55555555-5555-4555-8555-555555555555";
@@ -107,6 +108,7 @@ function setup(compareReply: unknown, compareStatus = 200, dimensionName = "arch
             { id: LATER, content_id: "problem.synthetic-library-loan", mode: "ai", target_seniority: "senior", status: "evaluated", stages_done: 6, stages_total: 6, updated_at: "2026-12-21T09:20:00Z", submitted_at: "2026-12-21T09:20:00Z", rubric_version: "synthetic-rubric-1" },
             { id: OTHER, content_id: "problem.synthetic-library-loan", mode: "ai", target_seniority: "senior", status: "evaluated", stages_done: 6, stages_total: 6, updated_at: "2026-12-15T09:20:00Z", submitted_at: "2026-12-15T09:20:00Z", rubric_version: "synthetic-rubric-1" },
             { id: MID, content_id: "problem.synthetic-library-loan", mode: "ai", target_seniority: "mid", status: "evaluated", stages_done: 6, stages_total: 6, updated_at: "2026-12-12T09:20:00Z", submitted_at: "2026-12-12T09:20:00Z", rubric_version: "synthetic-rubric-1" },
+            { id: EVALUATING, content_id: "problem.synthetic-library-loan", mode: "ai", target_seniority: "senior", status: "evaluating", stages_done: 6, stages_total: 6, updated_at: "2026-12-22T09:20:00Z", submitted_at: "2026-12-22T09:20:00Z", rubric_version: "synthetic-rubric-1" },
             { id: ACTIVE, content_id: "problem.synthetic-library-loan", mode: "ai", target_seniority: "senior", status: "active", stages_done: 2, stages_total: 6, updated_at: "2026-12-22T09:20:00Z", submitted_at: null, rubric_version: "synthetic-rubric-1" },
             { id: ABANDONED, content_id: "problem.synthetic-library-loan", mode: "ai", target_seniority: "senior", status: "abandoned", stages_done: 2, stages_total: 6, updated_at: "2026-12-23T09:20:00Z", submitted_at: null, rubric_version: "synthetic-rubric-1" },
          ],
@@ -171,6 +173,7 @@ describe("B1 compare attempts", () => {
       fireEvent.change(earlier, { target: { value: OTHER } });
       expect(router.push).toHaveBeenLastCalledWith(`/practice/attempts/${OTHER}/compare/${LATER}`);
       for (const select of [earlier, later]) {
+         expect((select as HTMLSelectElement).querySelector(`option[value="${EVALUATING}"]`)).not.toBeNull();
          expect((select as HTMLSelectElement).querySelector(`option[value="${ACTIVE}"]`)).toBeNull();
          expect((select as HTMLSelectElement).querySelector(`option[value="${ABANDONED}"]`)).toBeNull();
       }
