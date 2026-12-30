@@ -8,6 +8,7 @@ import { ProgressNextStep } from "@/components/next-step/AreaNextStep";
 import { ProgressProfileLine } from "@/components/progress/ProgressProfileLine";
 import { PreviewMarker } from "@/app/_catalog/PreviewMarker";
 import { preparationExperienceEnabled } from "@/lib/preparation/flag";
+import { loadItemTitles } from "@/app/prepare/itemTitles";
 
 /**
  * Progress — a real page for everybody (owner decision 2026-12-26, spec §5.6): never a 404, never
@@ -25,8 +26,10 @@ export const metadata: Metadata = {
    referrer: "no-referrer",
 };
 
-// The shell is static and universal; nothing learner-specific is ever rendered into it.
-export default function ProgressPage() {
+// The shell is static and universal; nothing learner-specific is ever rendered into it. The catalog
+// titles are public metadata — the same read Prepare's continuity makes — never anything about the learner.
+export default async function ProgressPage() {
+   const titles = await loadItemTitles();
    return (
       <>
          <PreviewMarker />
@@ -50,7 +53,7 @@ export default function ProgressPage() {
                   </div>
                   {preparationExperienceEnabled() ? (
                      <>
-                        <ProgressPreparation />
+                        <ProgressPreparation titles={titles} />
                         <S7Topics />
                      </>
                   ) : (
