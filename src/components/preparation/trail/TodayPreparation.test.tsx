@@ -67,6 +67,21 @@ describe("the Today trail", () => {
       expect(screen.queryByRole("button", { name: /Got it/ })).toBeNull();
    });
 
+   it("closes the goal editor and an open revision stop with Escape", async () => {
+      render(<TodayPreparation repository={fixturePreparationRepository()} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Change goal" }));
+      const heading = await screen.findByRole("heading", { name: "Your goal" });
+      fireEvent.keyDown(heading, { key: "Escape" });
+      await waitFor(() => expect(screen.getByRole("button", { name: "Change goal" })).toHaveFocus());
+      const stop = screen.getByRole("button", { name: /Synthetic fixture mistake: cache invalidation/ });
+      fireEvent.click(stop);
+      expect(stop).toHaveAttribute("aria-expanded", "true");
+      stop.focus();
+      fireEvent.keyDown(stop, { key: "Escape" });
+      expect(stop).toHaveAttribute("aria-expanded", "false");
+      expect(stop).toHaveFocus();
+   });
+
    it("retries the current goal form values with the reloaded version after a conflict", async () => {
       const repository = fixturePreparationRepository();
       const real = repository.updateProfile.bind(repository);

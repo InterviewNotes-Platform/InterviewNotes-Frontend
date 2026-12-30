@@ -63,7 +63,18 @@ export function TrailStop({
          {node}
          <div className="col-start-2 min-w-0 py-3">
             {onToggle ? (
-               <button type="button" aria-expanded={expanded} onClick={onToggle} className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl pr-1 text-left font-semibold text-foreground transition-micro hover:bg-primary/5">
+               <button
+                  type="button"
+                  aria-expanded={expanded}
+                  onClick={onToggle}
+                  onKeyDown={(event) => {
+                     if (event.key === "Escape" && expanded) {
+                        event.stopPropagation();
+                        onToggle();
+                     }
+                  }}
+                  className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl pr-1 text-left font-semibold text-foreground transition-micro hover:bg-primary/5"
+               >
                   <span className="min-w-0">
                      <span className="block text-[15px] leading-6 text-pretty">{title}</span>
                      <span className="block text-supporting font-normal text-muted-foreground">{label}</span>

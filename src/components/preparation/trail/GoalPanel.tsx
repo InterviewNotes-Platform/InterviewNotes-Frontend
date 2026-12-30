@@ -195,7 +195,16 @@ function GoalEditor({ profile, repository, onRefresh, onClose }: { profile: Prep
    }
 
    return (
-      <section aria-label="Your goal" className="mt-4 rounded-2xl border border-border bg-card p-5 shadow-sm">
+      <section
+         aria-label="Your goal"
+         onKeyDown={(event) => {
+            if (event.key === "Escape" && state !== "saving") {
+               event.stopPropagation();
+               onClose();
+            }
+         }}
+         className="mt-4 rounded-2xl border border-border bg-card p-5 shadow-sm"
+      >
          <h2 ref={headingRef} tabIndex={-1} className="m-0 rounded-sm font-[family-name:Iowan_Old_Style,Palatino_Linotype,Palatino,Book_Antiqua,Georgia,serif] text-xl font-semibold focus:outline-2 focus:outline-ring">
             Your goal
          </h2>
