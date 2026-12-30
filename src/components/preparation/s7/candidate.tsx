@@ -67,14 +67,14 @@ export function ReasonChips({ item, onOpenSkill, rows = "chips" }: { item: NextP
                const Icon = weak ? skillIcon(reason.label as string) : (REASON_ICONS[reason.code] ?? CircleDot);
                if (!weak) {
                   return (
-                     <span key={`${reason.code}-${reason.label ?? index}`} className="inline-flex items-center gap-1">
+                     <span key={`${reason.code}-${reason.label ?? "none"}-${index}`} className="inline-flex items-center gap-1">
                         <Icon aria-hidden="true" className="size-4" />
                         {label}
                      </span>
                   );
                }
                return (
-                  <span key={`${reason.code}-${reason.label ?? index}`} style={hueStyle(reason.label as string) as CSSProperties} className="inline-flex items-center gap-1 font-medium text-(--s7-ink) dark:text-(--s7-dark-ink)">
+                  <span key={`${reason.code}-${reason.label ?? "none"}-${index}`} style={hueStyle(reason.label as string) as CSSProperties} className="inline-flex items-center gap-1 font-medium text-(--s7-ink) dark:text-(--s7-dark-ink)">
                      <Icon aria-hidden="true" className="size-4" />
                      {label}
                   </span>
@@ -92,7 +92,7 @@ export function ReasonChips({ item, onOpenSkill, rows = "chips" }: { item: NextP
             const Icon = weak ? skillIcon(reason.label as string) : (REASON_ICONS[reason.code] ?? CircleDot);
             if (rows === "list") {
                return (
-                  <li key={`${reason.code}-${reason.label ?? index}`} className="border-b border-border/70 last:border-b-0">
+                  <li key={`${reason.code}-${reason.label ?? "none"}-${index}`} className="border-b border-border/70 last:border-b-0">
                      {weak ? (
                         <button
                            type="button"
@@ -114,7 +114,7 @@ export function ReasonChips({ item, onOpenSkill, rows = "chips" }: { item: NextP
                );
             }
             return (
-               <li key={`${reason.code}-${reason.label ?? index}`}>
+               <li key={`${reason.code}-${reason.label ?? "none"}-${index}`}>
                   {weak ? (
                      <button
                         type="button"
