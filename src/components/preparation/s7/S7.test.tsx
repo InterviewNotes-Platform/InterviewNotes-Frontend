@@ -433,5 +433,7 @@ describe("the S7 start/resume sequence", () => {
       expect(routes).toContain("capability");
       expect(routes).not.toContain("list_attempts");
       expect(routes).not.toContain("create_attempt");
+      fireEvent.click(screen.getByRole("button", { name: "Start practice: Synthetic fixture problem: rate limiter" }));
+      expect(api.requests.filter((request) => request.route === "capability")).toHaveLength(1);
    });
 });

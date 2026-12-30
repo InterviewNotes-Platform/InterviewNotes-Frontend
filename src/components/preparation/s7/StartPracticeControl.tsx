@@ -64,7 +64,7 @@ function StartPracticeInner({ contentId, title, prominence = "secondary", large 
    if (!session) return null;
 
    async function run() {
-      if (!session || check.kind === "checking" || check.kind === "opening" || check.kind === "ready") return;
+      if (!session || (check.kind !== "idle" && check.kind !== "failed")) return;
       setCheck({ kind: "checking" });
       const client = session.client;
       const capability = await client.capability(contentId, { signal: session.signal });
