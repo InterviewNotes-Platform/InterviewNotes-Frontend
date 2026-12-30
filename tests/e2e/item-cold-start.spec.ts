@@ -1,6 +1,6 @@
 import type { APIRequestContext } from "@playwright/test";
 import fixture from "./catalog/fixture.json";
-import { STARTING_API_ORIGIN, STARTING_ORIGIN, expect, test } from "./catalog/harness";
+import { STARTING_API_ORIGIN, STARTING_ORIGIN, expect, purgeSnapshots, test } from "./catalog/harness";
 
 // A free-tier API that is starting, simulated: the API double holds or fails its catalog answers until the test
 // wakes it. The production build on STARTING_ORIGIN, which no other test uses, reads that double; nothing here
@@ -27,7 +27,12 @@ const awake = (request: APIRequestContext) => request.delete(`${STARTING_API_ORI
 test.describe("a catalog item or Track page while the API is starting (production mode)", () => {
    test.use({ baseURL: STARTING_ORIGIN });
    test.describe.configure({ mode: "serial", timeout: 90_000 });
-   test.afterEach(({ request }) => awake(request));
+   // Every attempt starts cold: a copy written by one attempt's successful reload would serve first in the
+   // next — exactly what the inversion is for — and the cold-read assertions could never pass again.
+   test.afterEach(async ({ request }) => {
+      await awake(request);
+      await purgeSnapshots(request, STARTING_ORIGIN);
+   });
 
    for (const { name, href, title } of PAGES) {
       test(`${name}: no startup interstitial — the ordinary retry experience answers, and the page renders once the API does`, async ({ page, request }) => {
