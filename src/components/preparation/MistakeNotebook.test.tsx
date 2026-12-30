@@ -99,6 +99,22 @@ describe("the mistakes trail", () => {
       expect((await repository.readDraft("mistake:new").catch(() => null))).toBeNull();
    });
 
+   it("writes a pending manual draft when the notebook unmounts inside the autosave delay", async () => {
+      const repository = fixturePreparationRepository("new");
+      const puts: Parameters<PreparationRepository["putDraft"]>[1][] = [];
+      const realPutDraft = repository.putDraft.bind(repository);
+      repository.putDraft = async (key, input) => {
+         puts.push(input);
+         return realPutDraft(key, input);
+      };
+      const view = render(<MistakeNotebook repository={repository} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Record a mistake" }));
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Manual words typed before leaving" } });
+      view.unmount();
+      await waitFor(() => expect(puts).toHaveLength(1));
+      expect(puts[0].payload).toMatchObject({ title: "Manual words typed before leaving", source_kind: "manual" });
+   });
+
    it("keeps typed text and saves a manual mistake when the pre-051 server refuses the draft", async () => {
       const repository = fixturePreparationRepository("new");
       let draftWrites = 0;
@@ -407,6 +423,24 @@ describe("the mistakes trail", () => {
       fireEvent.click(screen.getByRole("button", { name: "Edit" }));
       expect(await screen.findByText(/older version is still saved/)).toBeInTheDocument();
       expect((screen.getByLabelText(/What went wrong/) as HTMLInputElement).value).toBe("Synthetic fixture mistake: cache invalidation");
+   });
+
+   it("writes a pending edit draft when the notebook unmounts inside the autosave delay", async () => {
+      const repository = fixturePreparationRepository();
+      const puts: Parameters<PreparationRepository["putDraft"]>[1][] = [];
+      const realPutDraft = repository.putDraft.bind(repository);
+      repository.putDraft = async (key, input) => {
+         puts.push(input);
+         return realPutDraft(key, input);
+      };
+      const view = render(<MistakeNotebook repository={repository} />);
+      await expandMistake("Synthetic fixture mistake: cache invalidation");
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Edited words typed before leaving" } });
+      view.unmount();
+      await waitFor(() => expect(puts).toHaveLength(1));
+      expect(puts[0].payload).toMatchObject({ base_version: 3, title: "Edited words typed before leaving" });
+      expect(puts[0].payload).not.toHaveProperty("detail");
    });
 
    it("keeps edited text and saves the mistake when the pre-051 server refuses the draft", async () => {

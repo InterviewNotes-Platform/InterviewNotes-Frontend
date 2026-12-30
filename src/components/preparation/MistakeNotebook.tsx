@@ -239,6 +239,11 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
    const draftIdleRef = useRef<Promise<void>>(Promise.resolve());
    const draftReadyRef = useRef<Promise<void>>(Promise.resolve());
    const formRef = useRef<EditValues>({ title: mistake.title, detail: mistake.detail, topics: mistake.topic_keys.join(", ") });
+   const touchedRef = useRef(touched);
+   const stateRef = useRef(state);
+   const deleteStateRef = useRef(deleteState);
+   const draftStateRef = useRef(draftState);
+   const writeDraftRef = useRef<(values: EditValues, force?: boolean) => Promise<number | null>>(async () => null);
 
    useEffect(() => {
       mountedRef.current = true;
@@ -258,6 +263,13 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
    useEffect(() => {
       formRef.current = { title, detail, topics };
    }, [title, detail, topics]);
+
+   useEffect(() => {
+      touchedRef.current = touched;
+      stateRef.current = state;
+      deleteStateRef.current = deleteState;
+      draftStateRef.current = draftState;
+   }, [touched, state, deleteState, draftState]);
 
    useEffect(() => {
       let live = true;
@@ -342,6 +354,22 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
       },
       [repository, draftKey, draftState, draftBase]
    );
+
+   useEffect(() => {
+      writeDraftRef.current = writeDraft;
+   }, [writeDraft]);
+
+   // Client navigation can happen inside the autosave debounce. Flush the current form on unmount, but never
+   // race a final save/delete or overwrite a protected/conflicted draft implicitly.
+   useEffect(() => {
+      return () => {
+         if (stateRef.current === "saving" || stateRef.current === "saved" || deleteStateRef.current === "saving") return;
+         const lifecycle = draftStateRef.current;
+         if (!touchedRef.current || lifecycle === "unsupported" || lifecycle === "conflict") return;
+         if (draftFingerprintRef.current === editDraftFingerprint(formRef.current, draftBase)) return;
+         void writeDraftRef.current(formRef.current, true);
+      };
+   }, [repository, draftBase]);
 
    useEffect(() => {
       if (state !== "saved") return;
@@ -699,6 +727,10 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
    const draftIdleRef = useRef<Promise<void>>(Promise.resolve());
    const draftReadyRef = useRef<Promise<void>>(Promise.resolve());
    const formRef = useRef<CreateValues>({ title: "", detail: "", topics: "", bringBack: true });
+   const touchedRef = useRef(touched);
+   const draftStateRef = useRef(draftState);
+   const draftContextRef = useRef(draftContext);
+   const writeDraftRef = useRef<(values: CreateValues, force?: boolean, context?: CreateDraftContext) => Promise<number | null>>(async () => null);
 
    useEffect(() => {
       if (open) {
@@ -713,6 +745,12 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
    useEffect(() => {
       formRef.current = { title, detail, topics, bringBack };
    }, [title, detail, topics, bringBack]);
+
+   useEffect(() => {
+      touchedRef.current = touched;
+      draftStateRef.current = draftState;
+      draftContextRef.current = draftContext;
+   }, [touched, draftState, draftContext]);
 
    useEffect(() => {
       if (!open || !needsDraftLoadRef.current) return;
@@ -807,6 +845,23 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
       },
       [repository, draftState, draftContext]
    );
+
+   useEffect(() => {
+      writeDraftRef.current = writeDraft;
+   }, [writeDraft]);
+
+   // Client navigation can happen inside the autosave debounce. Flush the current form on unmount, but never
+   // race a final save or overwrite a protected/conflicted draft implicitly.
+   useEffect(() => {
+      return () => {
+         if (busyRef.current) return;
+         const lifecycle = draftStateRef.current;
+         if (!touchedRef.current || lifecycle === "unsupported" || lifecycle === "conflict") return;
+         const context = draftContextRef.current;
+         if (draftFingerprintRef.current === createDraftFingerprint(formRef.current, context)) return;
+         void writeDraftRef.current(formRef.current, true, context);
+      };
+   }, [repository]);
 
    const fingerprint = createDraftFingerprint({ title, detail, topics, bringBack }, draftContext);
    useEffect(() => {
