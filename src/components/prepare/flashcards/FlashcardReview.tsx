@@ -128,17 +128,24 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
    const card = cards[index] ?? null;
 
    /** Advance past the pill: the pill fades, the next card shows its front — or the sitting is done. */
+   const cardsRef = useRef(cards);
+   useEffect(() => {
+      cardsRef.current = cards;
+   }, [cards]);
    const advance = useCallback(() => {
       if (pillTimer.current) clearTimeout(pillTimer.current);
       pillTimer.current = null;
       setPill(null);
       setFlipped(false);
-      if (index + 1 >= cards.length) {
+      // The length is read where the decision executes, not where the closure was born: a conflict's fresh
+      // read can trim the later cards between the write and the pill's moment, and a stale length would
+      // index past the trimmed list.
+      if (index + 1 >= cardsRef.current.length) {
          setPhase("done");
       } else {
          setIndex((position) => position + 1);
       }
-   }, [cards.length, index]);
+   }, [index]);
 
    const choose = useCallback(
       (outcome: FlashcardOutcome) => {
@@ -190,24 +197,29 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
                      gone = true;
                   }
                }
+               // The trim is applied to the ref before any navigation: a state updater runs at apply time,
+               // far too late for the advance in this very handler, and the pill's timer after a retried
+               // write must read the list as it truly stands as well.
+               if (freshCards) {
+                  const byId = new Map(freshCards.map((fresh) => [`${fresh.item_id}/${fresh.card_id}`, fresh]));
+                  const trim = (list: typeof cards) =>
+                     list.flatMap((held, position) => {
+                        if (position <= index) return [held];
+                        const fresh = byId.get(`${held.item_id}/${held.card_id}`);
+                        return fresh ? [fresh] : [];
+                     });
+                  cardsRef.current = trim(cardsRef.current.length > 0 ? cardsRef.current : cards);
+                  setRead((current) => {
+                     if (current.status !== "ready") return current;
+                     return { ...current, cards: trim(current.cards) };
+                  });
+               }
                setWriting(false);
                if (retried) file();
                else if (gone) {
                   setWriteFailed(false);
                   advance();
                } else setWriteFailed(true);
-               if (freshCards) {
-                  setRead((current) => {
-                     if (current.status !== "ready") return current;
-                     const byId = new Map(freshCards.map((fresh) => [`${fresh.item_id}/${fresh.card_id}`, fresh]));
-                     const updated = current.cards.flatMap((held, position) => {
-                        if (position <= index) return [held];
-                        const fresh = byId.get(`${held.item_id}/${held.card_id}`);
-                        return fresh ? [fresh] : [];
-                     });
-                     return { ...current, cards: updated };
-                  });
-               }
             }
          );
       },

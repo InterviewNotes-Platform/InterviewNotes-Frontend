@@ -219,6 +219,63 @@ describe("the flashcard review", () => {
       expect(view.container.querySelectorAll("[data-flashcard-log] .fc-was").length).toBe(0);
    });
 
+   it("an empty fresh read cannot index past the trimmed list: the sitting ends instead", async () => {
+      const inner = fixturePreparationRepository("active");
+      const conflict = Object.assign(new Error("stale"), { conflict: true });
+      let deckReads = 0;
+      const repository = {
+         ...inner,
+         reviewFlashcard: () => Promise.reject(conflict),
+         // Every card was reviewed on another device: the fresh read holds nothing at all — but only the
+         // read behind the conflict says so; the first read is the whole deck or the sitting never starts.
+         readFlashcardDeck: async (itemId: string) => {
+            const deck = await inner.readFlashcardDeck(itemId);
+            deckReads += 1;
+            return deckReads === 1 ? deck : { ...deck, items: [] };
+         },
+      };
+      const view = render(<FlashcardReview itemId="lesson.catalog-e2e-free" repository={repository} />);
+      await waitFor(() => expect(view.container.querySelector("[data-flashcards-start]")).not.toBeNull());
+      act(() => (view.container.querySelector("[data-flashcards-start]") as HTMLButtonElement).click());
+      await waitFor(() => expect(view.container.querySelector("[data-flashcard-front]")).not.toBeNull());
+      act(() => screen.getByRole("button", { name: "Show answer" }).click());
+      act(() => screen.getByRole("button", { name: "Knew it" }).click());
+      // The trimmed list holds only the card in hand: moving on is the done page, never an index into nothing.
+      await waitFor(() => expect(view.container.querySelector("[data-flashcards-done]")).not.toBeNull(), { timeout: 4000 });
+      expect(view.container.textContent).toContain("Done for today");
+   });
+
+   it("a retried write with the later cards trimmed still ends the sitting rather than indexing past it", async () => {
+      const inner = fixturePreparationRepository("active");
+      const conflict = Object.assign(new Error("stale"), { conflict: true });
+      let writes = 0;
+      let retryReads = 0;
+      const repository = {
+         ...inner,
+         reviewFlashcard: (...args: Parameters<typeof inner.reviewFlashcard>) => {
+            writes += 1;
+            // The first write conflicts; the retry against the fresh version succeeds — while the fresh
+            // read says the later cards are gone (reviewed elsewhere in the meantime).
+            return writes === 1 ? Promise.reject(conflict) : inner.reviewFlashcard(...args);
+         },
+         readFlashcardDeck: async (itemId: string) => {
+            const deck = await inner.readFlashcardDeck(itemId);
+            retryReads += 1;
+            return retryReads === 1 ? deck : { ...deck, items: deck.items.slice(0, 1) };
+         },
+      };
+      const view = render(<FlashcardReview itemId="lesson.catalog-e2e-free" repository={repository} />);
+      await waitFor(() => expect(view.container.querySelector("[data-flashcards-start]")).not.toBeNull());
+      act(() => (view.container.querySelector("[data-flashcards-start]") as HTMLButtonElement).click());
+      await waitFor(() => expect(view.container.querySelector("[data-flashcard-front]")).not.toBeNull());
+      act(() => screen.getByRole("button", { name: "Show answer" }).click());
+      act(() => screen.getByRole("button", { name: "Knew it" }).click());
+      // The retry files the card — the pill shows — and the pill's moment ends the sitting: the trimmed
+      // list has nothing after this card, whatever length the write's closure once captured.
+      await waitFor(() => expect(view.container.querySelector("[data-flashcard-pill]")).not.toBeNull(), { timeout: 4000 });
+      await waitFor(() => expect(view.container.querySelector("[data-flashcards-done]")).not.toBeNull(), { timeout: 5000 });
+   });
+
    it("signed out offers Sign in with the redirect back, a failed read offers Try again", async () => {
       const inner = fixturePreparationRepository("active");
       const signedOut = {
