@@ -527,6 +527,13 @@ const PREP_NEXT = {
    ],
 };
 const PREP_NEXT_EMPTY = { schema_version: "in.prep-next-problems/1", date: "2026-12-26", evidence_state: "not_enough_evidence", has_practice_attempt: false, items: [] };
+
+/** The server leaves Premium candidates out for a Free learner and keeps the remaining ranks contiguous. */
+function prepNextFor(identity, empty) {
+   const source = empty ? PREP_NEXT_EMPTY : PREP_NEXT;
+   if (empty || identity?.entitled === true) return source;
+   return { ...source, items: source.items.filter((item) => item.access !== "premium").map((item, index) => ({ ...item, rank: index + 1 })) };
+}
 const PREP_PLAN = {
    schema_version: "in.prep-plan/1",
    start_date: "2026-12-26",
@@ -812,7 +819,7 @@ function preparationApi(req, res, path, body, query) {
       "/profile": prepProfileState,
       "/progress/goals": prepGoalState,
       "/progress": empty ? PREP_PROGRESS_EMPTY : PREP_PROGRESS,
-      "/recommendations/next-problems": empty ? PREP_NEXT_EMPTY : PREP_NEXT,
+      "/recommendations/next-problems": prepNextFor(identityOf(req), empty),
       "/plan": empty ? PREP_PLAN_EMPTY : PREP_PLAN,
       "/recent-resources": empty ? PREP_RECENT_EMPTY : PREP_RECENT,
       "/mistakes": mistakeList(query),

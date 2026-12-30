@@ -143,8 +143,8 @@ test.describe("signed in", () => {
       await expect(nextUp.getByText("Mistake to revisit")).toBeVisible();
       await expect(nextUp.getByText("Less practised kind")).toBeVisible();
       await expect(nextUp.getByText("Or try")).toBeVisible();
-      await expect(nextUp.getByText("Harness problem: second practice fixture")).toBeVisible();
-      await expect(nextUp.getByText("Premium")).toBeVisible();
+      await expect(nextUp.getByText("Harness problem: second practice fixture")).toHaveCount(0);
+      await expect(nextUp.getByText("Premium")).toHaveCount(0);
       const reasonText = await nextUp.locator('ul[aria-label="Why this one"]').first().innerText();
       for (const [left, right] of [
          ["Architecture", "Sizing"],
@@ -152,8 +152,7 @@ test.describe("signed in", () => {
          ["Mistake to revisit", "Less practised kind"],
       ]) expect(reasonText.indexOf(left)).toBeLessThan(reasonText.indexOf(right));
       const islandText = await nextUp.innerText();
-      expect(islandText.indexOf("Harness problem: interaction fixture")).toBeLessThan(islandText.indexOf("Harness problem: second practice fixture"));
-      expect(islandText.indexOf("Harness problem: second practice fixture")).toBeLessThan(islandText.indexOf("Harness problem: third practice fixture"));
+      expect(islandText.indexOf("Harness problem: interaction fixture")).toBeLessThan(islandText.indexOf("Harness problem: third practice fixture"));
       // The private island precedes the public Tracks; the signed-out test below proves the public page is unchanged.
       const positions = await main.evaluate((node) => {
          const island = node.querySelector('[data-s7-next-up]');
@@ -226,6 +225,25 @@ test.describe("signed in", () => {
          await page.goto(path);
          await expect(page.locator("html meta[name='robots']")).toHaveAttribute("content", /noindex/);
       }
+   });
+});
+
+test.describe("signed in with Premium", () => {
+   test.use({ identity: "entitled" });
+
+   test.beforeEach(async ({ page }) => {
+      await mode(page, "ok");
+   });
+
+   test("the S7 Next-up island shows an entitled Premium candidate with only the small tag", async ({ page }) => {
+      await page.goto("/");
+      const nextUp = page.getByRole("main").locator('[data-s7-next-up]');
+      await expect(nextUp.getByText("Harness problem: interaction fixture")).toBeVisible();
+      await expect(nextUp.getByText("Harness problem: second practice fixture")).toBeVisible();
+      await expect(nextUp.getByText("Premium")).toBeVisible();
+      const islandText = await nextUp.innerText();
+      expect(islandText.indexOf("Harness problem: interaction fixture")).toBeLessThan(islandText.indexOf("Harness problem: second practice fixture"));
+      expect(islandText.indexOf("Harness problem: second practice fixture")).toBeLessThan(islandText.indexOf("Harness problem: third practice fixture"));
    });
 });
 
