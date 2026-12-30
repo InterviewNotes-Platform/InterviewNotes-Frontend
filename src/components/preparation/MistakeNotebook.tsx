@@ -234,7 +234,6 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
    const [draftBase] = useState({ version: mistake.version, status: mistake.status, resource: mistake.resource, source_kind: mistake.source_kind, title: mistake.title, detail: mistake.detail, topic_keys: mistake.topic_keys });
    const draftVersionRef = useRef(0);
    const draftFingerprintRef = useRef<string | null>(null);
-   const draftProtectionRef = useRef(false);
    const draftSavingRef = useRef(false);
    const draftIdleRef = useRef<Promise<void>>(Promise.resolve());
    const draftReadyRef = useRef<Promise<void>>(Promise.resolve());
@@ -285,7 +284,6 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
                const typedBeforeRestore = current.title !== mistake.title || current.detail !== mistake.detail || current.topics !== mistake.topic_keys.join(", ");
                if (typedBeforeRestore) {
                   protectTypedWords = true;
-                  draftProtectionRef.current = true;
                   setDraftNotice("A saved draft was not restored over the words already typed here.");
                } else {
                   const restored = { title: payload.title ?? mistake.title, detail: payload.detail ?? mistake.detail, topics: payload.topic_keys ? payload.topic_keys.join(", ") : mistake.topic_keys.join(", ") };
@@ -386,7 +384,6 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
    }, [dirty, fingerprint, draftState, writeDraft]);
 
    async function resolveDraftConflict() {
-      draftProtectionRef.current = false;
       try {
          const latest = await repository.readDraft(draftKey);
          draftVersionRef.current = latest.version;
@@ -434,9 +431,8 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
       setState("saving");
       setError(null);
       try {
-         const draftVersion = draftState === "unsupported" || (draftState === "conflict" && !draftProtectionRef.current) ? null : await writeDraft(formRef.current, true);
+         const draftVersion = draftState === "unsupported" || draftState === "conflict" ? null : await writeDraft(formRef.current, true);
          await repository.patchMistake(mistake.id, { ...patch, ...(draftVersion ? { source_draft_version: draftVersion } : {}) });
-         draftProtectionRef.current = false;
          setState("saved");
       } catch (write) {
          setState(write instanceof PreparationReadError && write.conflict ? "conflict" : "fail");
@@ -723,7 +719,6 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
    const needsDraftLoadRef = useRef(true);
    const draftVersionRef = useRef(0);
    const draftFingerprintRef = useRef<string | null>(null);
-   const draftProtectionRef = useRef(false);
    const draftSavingRef = useRef(false);
    const draftIdleRef = useRef<Promise<void>>(Promise.resolve());
    const draftReadyRef = useRef<Promise<void>>(Promise.resolve());
@@ -771,7 +766,6 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
                const typedBeforeRestore = current.title !== "" || current.detail !== "" || current.topics !== "" || current.bringBack !== true;
                if (typedBeforeRestore) {
                   protectTypedWords = true;
-                  draftProtectionRef.current = true;
                   setDraftNotice("A saved draft was not restored over the words already typed here.");
                } else {
                   const restored = { title: payload.title ?? "", detail: payload.detail ?? "", topics: (payload.topic_keys ?? []).join(", "), bringBack: payload.status !== "resolved" };
@@ -872,7 +866,6 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
    }, [touched, fingerprint, draftState, writeDraft]);
 
    async function resolveDraftConflict() {
-      draftProtectionRef.current = false;
       try {
          const latest = await repository.readDraft("mistake:new");
          draftVersionRef.current = latest.version;
@@ -894,7 +887,6 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
       setTouched(false);
       setDraftContext(MANUAL_CREATE_CONTEXT);
       setDraftLinkRestored(false);
-      draftProtectionRef.current = false;
       setDraftNotice(null);
       setError(null);
       draftFingerprintRef.current = createDraftFingerprint(fresh, MANUAL_CREATE_CONTEXT);
@@ -933,7 +925,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
          if (pending?.key === key && pending.core === coreFingerprint) {
             body = pending.body;
          } else {
-            const draftVersion = draftState === "unsupported" || (draftState === "conflict" && !draftProtectionRef.current) ? null : await writeDraft(formRef.current, true);
+            const draftVersion = draftState === "unsupported" || draftState === "conflict" ? null : await writeDraft(formRef.current, true);
             body = { ...core, ...(draftVersion ? { source_draft_version: draftVersion } : {}) };
             pendingCreateRef.current = { key, core: coreFingerprint, body };
          }
@@ -946,8 +938,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
          setDraftState("ready");
          setDraftContext(MANUAL_CREATE_CONTEXT);
          setDraftLinkRestored(false);
-         draftProtectionRef.current = false;
-         setDraftNotice(null);
+            setDraftNotice(null);
          setTouched(false);
          setTitle("");
          setDetail("");
