@@ -69,7 +69,10 @@ const get = async (port: number, path: string, who: Who, rsc = false) => {
    const response = await fetch(`http://127.0.0.1:${port}${path}`, { headers: { "accept-encoding": "identity", ...(who === "signed-out" ? {} : { cookie: COOKIES[who] }), ...(rsc ? { RSC: "1" } : {}) } });
    return { status: response.status, text: await response.text() };
 };
-const text = (html: string) => html.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+// The title element's own text joins the extraction wherever the streaming hoist placed it, so it is kept
+// out of the compared body text and compared on its own instead: nothing stops being checked.
+const text = (html: string) => html.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<title[\s\S]*?<\/title>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+const title = (html: string) => html.match(/<title[^>]*>([\s\S]*?)<\/title>/)?.[1] ?? "";
 const reset = (...servers: Server[]) => servers.forEach((server) => (server.skip += server.lines.length));
 const settle = async (server: Server, count: number) => {
    for (let i = 0; i < 100 && server.lines.length < count; i++) await new Promise((resolve) => setTimeout(resolve, 100));
@@ -150,6 +153,7 @@ test("the page text is the same with parse-once off", async () => {
    for (const [path, who] of [[PROBLEM, "entitled"], [PROBLEM, "signed-out"], [LESSON, "signed-out"]] as const) {
       const [a, b] = await Promise.all([get(ON, path, who), get(OFF, path, who)]);
       expect(text(a.text), `${path} as ${who}`).toBe(text(b.text));
+      expect(title(a.text), `${path} as ${who}: the title`).toBe(title(b.text));
    }
    expect(fixture.identities.entitled.entitled).toBe(true);
 });
