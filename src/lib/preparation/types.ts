@@ -300,18 +300,26 @@ export type PrepMistake = {
    version: number;
 };
 
-/** The manual mistake write the notebook supports in v1. Resource pickers are outside this slice. */
+/** A mistake write. The resource is optional owner annotation context; the composer never copies hidden work into it. */
 export type MistakeCreateInput = {
    title: string;
    detail?: string;
    topic_keys?: string[];
+   resource?: PrepResourceRef | null;
    source_kind?: MistakeSourceKind;
    status?: "active" | "resolved";
+   source_draft_version?: number;
 };
 
-/** The status-only mistake patch the notebook supports. */
-export type MistakeStatusPatch = {
-   status: "active" | "resolved";
+/** The versioned mistake patch. Every field except `version` is optional, but at least one real change must be sent. */
+export type MistakePatchInput = {
+   title?: string;
+   detail?: string;
+   topic_keys?: string[];
+   resource?: PrepResourceRef | null;
+   source_kind?: MistakeSourceKind;
+   status?: "active" | "resolved";
+   source_draft_version?: number;
    version: number;
 };
 

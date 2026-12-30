@@ -198,6 +198,23 @@ describe("the real preparation client", () => {
       expect(JSON.parse(seen[1].body)).toEqual({ outcome: "successful", confidence: 5 });
    });
 
+   it("reads one mistake and deletes it with the version query, escaping its id", async () => {
+      const seen: { method?: string; url: string }[] = [];
+      const mistake = FIXTURE_MISTAKE_LIST.items[0];
+      const fetchStub = async (input: RequestInfo | URL, init?: RequestInit) => {
+         seen.push({ method: init?.method, url: String(input) });
+         if (init?.method === "DELETE") return new Response(null, { status: 204 });
+         return new Response(JSON.stringify(mistake), { status: 200, headers: { "content-type": "application/json" } });
+      };
+      const repository = createPreparationClient({ baseUrl: "https://api.example.com", getAccessToken: async () => "token", fetch: fetchStub as typeof fetch });
+      await expect(repository.readMistake("mistake/one")).resolves.toEqual(mistake);
+      await expect(repository.deleteMistake("mistake/one", 7)).resolves.toBeUndefined();
+      expect(seen[0].method).toBeUndefined();
+      expect(seen[0].url).toContain("/mistakes/mistake%2Fone");
+      expect(seen[1].method).toBe("DELETE");
+      expect(seen[1].url).toContain("/mistakes/mistake%2Fone?version=7");
+   });
+
    it("carries the contract error code on a failed write", async () => {
       const fetchStub = async () => new Response(JSON.stringify({ code: "idempotency_conflict" }), { status: 409, headers: { "content-type": "application/json" } });
       const repository = createPreparationClient({ baseUrl: "https://api.example.com", getAccessToken: async () => "token", fetch: fetchStub as typeof fetch });

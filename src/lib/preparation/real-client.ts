@@ -117,6 +117,36 @@ export function createPreparationClient(config: PreparationClientConfig): Prepar
       }
    }
 
+   async function remove(path: string, query?: Record<string, string | number | undefined>): Promise<void> {
+      const token = await config.getAccessToken();
+      if (!token) throw new PreparationReadError("not signed in", { unauthenticated: true });
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(query ?? {})) {
+         if (value !== undefined) params.set(key, String(value));
+      }
+      const url = `${base}/me/prep/preparation${path}${params.size ? `?${params.toString()}` : ""}`;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+         const response = await fetcher(url, { method: "DELETE", headers: { authorization: `Bearer ${token}`, accept: "application/json" }, signal: controller.signal });
+         if (!response.ok) {
+            let code: string | null = null;
+            try {
+               const failure: unknown = await response.json();
+               if (failure && typeof failure === "object" && "code" in failure && typeof failure.code === "string") code = failure.code;
+            } catch {
+               // A non-JSON failure remains only its status.
+            }
+            throw new PreparationReadError(`delete failed: ${response.status}`, { unauthenticated: response.status === 401, conflict: response.status === 409, code });
+         }
+      } catch (error) {
+         if (error instanceof PreparationReadError) throw error;
+         throw new PreparationReadError(error instanceof Error ? error.message : "delete failed");
+      } finally {
+         clearTimeout(timer);
+      }
+   }
+
    return {
       readProfile: () => read("/profile", isPreparationProfile),
       updateProfile: (patch) => write("PATCH", "/profile", patch, isPreparationProfile),
@@ -127,8 +157,10 @@ export function createPreparationClient(config: PreparationClientConfig): Prepar
       readPlan: (options) => read("/plan", isPreparationPlan, { start_date: options?.startDate, days: options?.days }),
       readRecentResources: () => read("/recent-resources", isRecentResourceList),
       listMistakes: (options) => read("/mistakes", isMistakeList, { status: options?.status, limit: options?.limit, offset: options?.offset }),
+      readMistake: (mistakeId) => read(`/mistakes/${encodeURIComponent(mistakeId)}`, isPrepMistake),
       createMistake: (input, options) => write("POST", "/mistakes", input, isPrepMistake, options?.idempotencyKey ?? newPreparationWriteKey("mc")),
       patchMistake: (mistakeId, patch) => write("PATCH", `/mistakes/${encodeURIComponent(mistakeId)}`, patch, isPrepMistake),
+      deleteMistake: (mistakeId, version) => remove(`/mistakes/${encodeURIComponent(mistakeId)}`, { version }),
       completeRevision: (mistakeId, input, options) =>
          write("POST", `/mistakes/${encodeURIComponent(mistakeId)}/revision-completions`, input, isRevisionCompletion, options?.idempotencyKey ?? newPreparationWriteKey("rc")),
       readRevisionSchedule: () => read("/revision-schedule", isRevisionScheduleList),

@@ -590,6 +590,11 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
          const items = filtered.slice(start, start + limit).map((mistake) => ({ ...mistake, topic_keys: [...mistake.topic_keys] }));
          return { items, total: filtered.length };
       },
+      readMistake: async (mistakeId) => {
+         const mistake = mistakeRows.find((row) => row.id === mistakeId);
+         if (!mistake) throw new Error("not_found");
+         return { ...mistake, topic_keys: [...mistake.topic_keys] };
+      },
       createMistake: async (input) => {
          writeCounter += 1;
          const id = `5f9a0a2e-0000-4000-8000-${String(writeCounter + 100).padStart(12, "0")}`;
@@ -599,7 +604,7 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
             title: input.title,
             detail: input.detail ?? "",
             topic_keys: [...(input.topic_keys ?? [])],
-            resource: null,
+            resource: input.resource ?? null,
             source_kind: input.source_kind ?? "manual",
             status: active ? "active" : "resolved",
             revision_step: 0,
@@ -615,7 +620,12 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
       patchMistake: async (mistakeId, patch) => {
          const mistake = mistakeRows.find((row) => row.id === mistakeId);
          if (!mistake || mistake.version !== patch.version) throw new Error("version_conflict");
-         if (patch.status !== mistake.status) {
+         if (patch.title !== undefined) mistake.title = patch.title;
+         if (patch.detail !== undefined) mistake.detail = patch.detail;
+         if (patch.topic_keys !== undefined) mistake.topic_keys = [...patch.topic_keys];
+         if (patch.resource !== undefined) mistake.resource = patch.resource;
+         if (patch.source_kind !== undefined) mistake.source_kind = patch.source_kind;
+         if (patch.status !== undefined && patch.status !== mistake.status) {
             mistake.status = patch.status;
             if (patch.status === "resolved") {
                mistake.next_revision_due_at = null;
@@ -629,6 +639,11 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
          mistake.version += 1;
          mistake.updated_at = "2026-12-25T11:00:00Z";
          return { ...mistake, topic_keys: [...mistake.topic_keys] };
+      },
+      deleteMistake: async (mistakeId, version) => {
+         const index = mistakeRows.findIndex((row) => row.id === mistakeId);
+         if (index < 0 || mistakeRows[index].version !== version) throw new Error("version_conflict");
+         mistakeRows.splice(index, 1);
       },
       completeRevision: async (mistakeId, input) => {
          const mistake = mistakeRows.find((row) => row.id === mistakeId && row.status === "active");
