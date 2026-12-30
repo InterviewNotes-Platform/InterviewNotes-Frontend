@@ -137,10 +137,16 @@ test.describe("the flashcard review", () => {
       await expect(done).not.toContainText(/correct|score|streak|mastered/i);
    });
 
-   test("a failed save keeps the card on screen: no advance, nothing filed, the rating live", async ({ page }) => {
+   test("a failed save keeps the card on screen: no advance, nothing filed, the rating live", async ({ page, traffic }) => {
       await page.goto("/progress/flashcards?item=knowledge.harness-flashcards");
       await startSitting(page);
-      // The harness write endpoint is faulted at the double: every review write fails.
+      // The harness write endpoint is faulted at the double: every review write fails. The read is
+      // browser-side, so the browser itself logs the intentionally failed response — exactly that line
+      // is acknowledged, and every other error still fails.
+      traffic.acknowledgeConsoleError({
+         reason: "the intentionally failed review write this test scripts",
+         matches: (error) => error.includes("Failed to load resource: the server responded with a status of 500"),
+      });
       await page.route("**/me/prep/preparation/flashcards/**/reviews", (route) => route.fulfill({ status: 500, body: "{}" }));
       await page.getByRole("button", { name: "Show answer" }).click();
       await page.getByRole("button", { name: "Knew it" }).click();
