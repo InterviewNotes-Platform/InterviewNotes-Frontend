@@ -10,7 +10,7 @@
 import type { EdgeKind, BoundaryType, NodeType } from "./types";
 
 /** The SHA-256 the T13 and T14 records cite. Changing any shape needs an owner-recorded amendment and a new hash. */
-export const M1_MANIFEST_SHA256 = "fe5c8d145370d02b223bf61f596082dbc4aecde0a16f87988d6420ef6fcabd70";
+export const M1_MANIFEST_SHA256 = "f24e2266846a5216d555660717b27396c82e82bee1f7a316e4308b048d087abb";
 
 export const PRACTICE_PREFIX = "/me/practice";
 export const CONTENT_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,119}$/;

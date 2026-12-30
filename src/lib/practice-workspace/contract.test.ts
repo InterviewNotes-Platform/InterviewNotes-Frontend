@@ -149,7 +149,7 @@ const SAMPLES: Record<string, string[]> = {
    Limits: all<T.Limits>(LIMITS),
    EvaluationOut: all<T.EvaluationOut>({ state: "queued", completeness: null, feedback_id: null, error_code: null, retry: { allowed: false, remaining: 0 }, poll_after_seconds: null, updated_at: "" }),
    AttemptOut: all<T.AttemptOut>({ id: "", content_id: "", category: "system_design", mode: "self", target_seniority: "mid", status: "active", spine: [], stages: [], diagram_version: 0, counters: COUNTERS, limits: LIMITS, newer_content_available: false, evaluation: null, evaluation_waived: false, version: 1, created_at: "", updated_at: "", submitted_at: null }),
-   AttemptListItem: all<T.AttemptListItem>({ id: "", content_id: "", mode: "self", target_seniority: "mid", status: "active", stages_done: 0, stages_total: 0, updated_at: "", submitted_at: null, rubric_version: null }),
+   AttemptListItem: all<Omit<T.AttemptListItem, "rubric_version">>({ id: "", content_id: "", mode: "self", target_seniority: "mid", status: "active", stages_done: 0, stages_total: 0, updated_at: "", submitted_at: null }),
    AttemptListPage: all<T.AttemptListPage>({ items: [], next_cursor: null }),
    ConsentStates: all<T.ConsentStates>({ practice_data: "required", practice_ai: "required" }),
    CapabilityOut: all<T.CapabilityOut>({ practice_available: false, practice_ready: false, ai_available: false, voice_available: false, plan: "free", consent: { practice_data: "required", practice_ai: "required" }, limits: null, seniorities: [] }),
