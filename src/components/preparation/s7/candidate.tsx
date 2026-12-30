@@ -98,7 +98,7 @@ export function ReasonChips({ item, onOpenSkill, rows = "chips" }: { item: NextP
                            type="button"
                            onClick={() => onOpenSkill(reason.label as string)}
                            style={hueStyle(reason.label as string) as CSSProperties}
-                           className="flex min-h-11 w-full items-center gap-2.5 px-1 py-2 text-left text-[15px] font-semibold text-foreground transition-micro hover:bg-muted/60"
+                           className="flex min-h-11 w-full items-center gap-2.5 px-1 py-2 text-left text-[15px] font-semibold text-foreground transition-micro hover:bg-(--s7-tint) dark:hover:bg-(--s7-dark-tint)"
                         >
                            <Icon aria-hidden="true" className="size-5 text-(--s7-mark) dark:text-(--s7-dark-mark)" />
                            {label}

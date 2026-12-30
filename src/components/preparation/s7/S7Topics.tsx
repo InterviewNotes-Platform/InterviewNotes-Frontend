@@ -247,7 +247,7 @@ function OwnNotes({ rows, onOpenOwn }: { rows: TopicKeyRow[]; onOpenOwn: (key: s
                   <button type="button" onClick={() => onOpenOwn(row.topic_key)} className="flex min-h-13 items-center gap-2.5 rounded-md border border-dashed border-input bg-card px-3 py-2 text-left transition-micro hover:border-primary hover:bg-muted/50">
                      <FileText aria-hidden="true" className="size-5 text-muted-foreground" />
                      <span>
-                        <span className="block font-semibold text-foreground">{row.topic_key}</span>
+                        <span className="block font-home-heading text-[17px] font-semibold text-foreground">{row.topic_key}</span>
                         <span className="block text-sm text-muted-foreground">{SKILL_STATE_TEXT[row.state]}</span>
                      </span>
                   </button>

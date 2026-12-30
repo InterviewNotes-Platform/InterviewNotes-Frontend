@@ -42,7 +42,7 @@ export function SkillPlate({ entries, onOpenSkill, compact = false }: { entries:
                return (
                   <li key={entry.label} style={hueStyle(entry.label) as CSSProperties}>
                      {onOpenSkill ? (
-                        <button type="button" onClick={() => onOpenSkill(entry.label)} className="min-h-11 w-full rounded-lg px-1 py-1 text-left transition-micro hover:bg-muted/60" aria-label={`${skillDisplayLabel(entry.label)}: ${SKILL_STATE_TEXT[entry.state]}`}>
+                        <button type="button" onClick={() => onOpenSkill(entry.label)} className="min-h-11 w-full rounded-lg px-1 py-1 text-left transition-micro hover:bg-(--s7-tint) dark:hover:bg-(--s7-dark-tint)" aria-label={`${skillDisplayLabel(entry.label)}: ${SKILL_STATE_TEXT[entry.state]}`}>
                            {content}
                         </button>
                      ) : (

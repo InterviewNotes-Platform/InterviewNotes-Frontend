@@ -108,7 +108,7 @@ function StartPracticeInner({ contentId, title, prominence = "secondary", classN
              : `Start practice: ${title}`;
    const message =
       check.kind === "opening"
-         ? "Opening your open attempt…"
+         ? "Opening your existing attempt…"
          : check.kind === "not-ready"
            ? "Practice is not available for this Problem yet."
            : check.kind === "unavailable"
