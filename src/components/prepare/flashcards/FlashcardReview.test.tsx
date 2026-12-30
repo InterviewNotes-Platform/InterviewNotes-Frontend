@@ -15,6 +15,9 @@ import { fixturePreparationRepository } from "@/lib/preparation/fixture";
 async function renderReview(itemId = "lesson.catalog-e2e-free") {
    const repository = fixturePreparationRepository("active");
    const view = render(<FlashcardReview itemId={itemId} repository={repository} />);
+   // The margin design's entry: the overview first, the start written beside the count — never a surprise.
+   await waitFor(() => expect(view.container.querySelector("[data-flashcards-start]")).not.toBeNull());
+   act(() => (view.container.querySelector("[data-flashcards-start]") as HTMLButtonElement).click());
    await waitFor(() => expect(view.container.querySelector("[data-flashcard-front]")).not.toBeNull());
    return { repository, ...view };
 }
@@ -57,6 +60,7 @@ describe("the flashcard review", () => {
       const { container } = await renderReview();
       act(() => screen.getByRole("button", { name: "Show answer" }).click());
       act(() => screen.getByRole("button", { name: "Knew it" }).click());
+      await waitFor(() => expect(container.querySelector("[data-flashcard-pill]")).not.toBeNull(), { timeout: 2000 });
       const pill = container.querySelector("[data-flashcard-pill]")!;
       // A new card's knew_it is step 2: three days on the fixed ladder.
       expect(pill.textContent).toBe("Next: in 3 days");
@@ -89,7 +93,7 @@ describe("the flashcard review", () => {
       act(() => {
          document.dispatchEvent(new KeyboardEvent("keydown", { key: "3", bubbles: true }));
       });
-      expect(container.querySelector("[data-flashcard-pill]")).not.toBeNull();
+      await waitFor(() => expect(container.querySelector("[data-flashcard-pill]")).not.toBeNull(), { timeout: 2000 });
    });
 
    it("the last card ends the sitting: Done for today, never a count of days in a row", async () => {
@@ -100,10 +104,14 @@ describe("the flashcard review", () => {
          await waitFor(() => expect(container.querySelector("[data-flashcard-pill]")).not.toBeNull(), { timeout: 2000 });
          await waitFor(() => expect(container.querySelector("[data-flashcard-pill]")).toBeNull(), { timeout: 3000 });
       }
-      await waitFor(() => expect(container.querySelector("[data-flashcards-done]")).not.toBeNull());
+      await waitFor(() => expect(container.querySelector("[data-flashcards-done]")).not.toBeNull(), { timeout: 4000 });
       const done = container.querySelector("[data-flashcards-done]")!;
-      expect(done.textContent).toContain("Done for today.");
+      expect(done.textContent).toContain("Done for today");
       expect(done.textContent).not.toMatch(/streak|in a row|mastered/i);
+      // The margin files what comes back under the day it comes back: every reviewed card's front stands
+      // in a row, and the days are the ladder's own — never a grade.
+      expect(done.querySelectorAll("[data-flashcards-done-row]").length).toBe(3);
+      expect(done.textContent).toContain("Tomorrow");
    });
 
    it("a modified or repeated key never reviews: Cmd+1 is the browser's, a held key is one choice", async () => {
@@ -124,27 +132,38 @@ describe("the flashcard review", () => {
       act(() => {
          document.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }));
       });
-      expect(container.querySelector("[data-flashcard-pill]")).not.toBeNull();
+      await waitFor(() => expect(container.querySelector("[data-flashcard-pill]")).not.toBeNull(), { timeout: 2000 });
    });
 
-   it("a failed write is said and never re-queued: the notice shows, the sitting ends, no loop", async () => {
+   it("a failed write keeps the card, changes no date and files nothing — and the rating can be tried again", async () => {
       const inner = fixturePreparationRepository("active");
+      let writes = 0;
       const repository = {
          ...inner,
-         reviewFlashcard: () => Promise.reject(new Error("version_conflict")),
+         reviewFlashcard: () => {
+            writes += 1;
+            return Promise.reject(new Error("down"));
+         },
       };
       const view = render(<FlashcardReview itemId="lesson.catalog-e2e-free" repository={repository} />);
+      await waitFor(() => expect(view.container.querySelector("[data-flashcards-start]")).not.toBeNull());
+      act(() => (view.container.querySelector("[data-flashcards-start]") as HTMLButtonElement).click());
       await waitFor(() => expect(view.container.querySelector("[data-flashcard-front]")).not.toBeNull());
       act(() => screen.getByRole("button", { name: "Show answer" }).click());
       act(() => screen.getByRole("button", { name: "Knew it" }).click());
       await waitFor(() => expect(view.container.textContent).toContain("It will come back."), { timeout: 3000 });
-      // The sitting advances and ends without the failed card ever returning — three choices end it.
-      for (let position = 0; position < 2; position += 1) {
-         await waitFor(() => expect(view.container.querySelector("[data-flashcard-pill]")).toBeNull(), { timeout: 3000 });
-         act(() => screen.getByRole("button", { name: "Show answer" }).click());
-         act(() => screen.getByRole("button", { name: "Knew it" }).click());
-      }
-      await waitFor(() => expect(view.container.querySelector("[data-flashcards-done]")).not.toBeNull(), { timeout: 4000 });
+      // The correction, exactly: the card never advanced — no pill ever showed, the first card is still in
+      // hand, nothing was filed in the log, and the choices are live for another try.
+      expect(view.container.querySelector("[data-flashcard-pill]")).toBeNull();
+      const front = view.container.querySelector("[data-flashcard-front]") as HTMLElement;
+      expect(front.textContent).toContain("Why does the synthetic design place a queue");
+      expect(view.container.textContent).toContain("Card 1 of 3");
+      expect((screen.getByRole("button", { name: "Knew it" }) as HTMLButtonElement).disabled).toBe(false);
+      // Trying again is one more write — the loop the contract forbids is the card re-queueing itself,
+      // never the learner choosing again.
+      const before = writes;
+      act(() => screen.getByRole("button", { name: "Knew it" }).click());
+      await waitFor(() => expect(writes).toBeGreaterThan(before), { timeout: 2000 });
    });
 
    it("signed out offers Sign in with the redirect back, a failed read offers Try again", async () => {
@@ -202,6 +221,8 @@ describe("the flashcard review", () => {
          },
       };
       const view = render(<FlashcardReview itemId="lesson.catalog-e2e-free" repository={coded} />);
+      await waitFor(() => expect(view.container.querySelector("[data-flashcards-start]")).not.toBeNull());
+      act(() => (view.container.querySelector("[data-flashcards-start]") as HTMLButtonElement).click());
       await waitFor(() => expect(view.container.querySelector("[data-flashcard-front]")).not.toBeNull());
       const front = view.container.querySelector("[data-flashcard-front]") as HTMLElement;
       const code = front.querySelector("code");
