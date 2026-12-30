@@ -13,7 +13,7 @@ import { EDGE_KIND_LABEL, nodeName, NODE_TYPE } from "@/lib/practice-graph/vocab
 import { addEdge, deleteEdge, type DNode } from "@/lib/practice-graph/model";
 import { NodeFields, EdgeFields, BoundaryFields } from "@/components/practice-graph/ElementFields";
 import { Outline } from "@/components/practice-graph/Outline";
-import { Silhouette } from "@/components/practice-graph/shapes";
+import { Silhouette } from "@/components/practice-graph/silhouette";
 import type { GraphEditor } from "@/components/practice-graph/useGraphEditor";
 import { SaveTrouble } from "./SaveTrouble";
 import { StageGuide } from "./StageGuide";
