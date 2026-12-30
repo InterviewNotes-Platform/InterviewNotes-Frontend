@@ -279,6 +279,14 @@ describe("S7 topic overview and one-topic views", () => {
       expect(screen.getByText(/Your next Problem could not be read right now/)).toBeTruthy();
    });
 
+   it("keeps the two overview reads independent: recommendations still render when topic evidence fails", async () => {
+      const repository = fixturePreparationRepository();
+      repository.readProgress = () => Promise.reject(new Error("synthetic failure"));
+      render(<S7Topics repository={repository} />);
+      expect(await screen.findByText(FIXTURE_NEXT_PROBLEMS.items[0].title)).toBeTruthy();
+      expect(screen.getByText(/Your topics could not be read|could not be read/i)).toBeTruthy();
+   });
+
    it("shows no Premium tag on a free candidate and the small tag on a premium candidate", async () => {
       const repository = fixturePreparationRepository();
       const next = cloneNext();

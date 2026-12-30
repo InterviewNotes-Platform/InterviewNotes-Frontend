@@ -140,7 +140,11 @@ function TopicOverview({
                   </div>
                </div>
             )
-         ) : null}
+         ) : (
+            <div className="mt-5 max-w-md">
+               <OverviewNext next={next} retryNext={retryNext} />
+            </div>
+         )}
       </>
    );
 }
