@@ -42,7 +42,7 @@ function assistanceText(result: EvaluationResultOut | null): string | null {
    add(help.stage_checks, "stage check", "stage checks");
    add(help.clarification_reveals, "clarification reveal", "clarification reveals");
    add(help.adaptive_followups, "follow-up", "follow-ups");
-   return rows.length ? rows.join(", ") : "No assistance recorded";
+   return rows.length ? rows.join(", ") : null;
 }
 
 function HintLamp() {
@@ -144,7 +144,7 @@ export function HelpUsedPanel({ detail, referenceLoad, onReferenceRetry }: { det
             <div className="m-0 mt-3 flex items-start gap-3 rounded-md border border-border bg-background p-3 text-sm text-foreground">
                <HintLamp />
                <div>
-                  <p className="m-0 font-medium">First hint</p>
+                  <p className="m-0 font-medium">{result?.assistance && (result.assistance.authored_hints > 0 || result.assistance.model_nudges > 0 || result.assistance.stage_checks > 0) ? "First hint" : "Help in this attempt"}</p>
                   <p className="m-0 mt-1">{counts}</p>
                   <p className="m-0 mt-1 text-muted-foreground">&lsquo;Hint&rsquo; means a hint you opened, a nudge or a stage check. We only see help given here. It never counts against you.</p>
                </div>

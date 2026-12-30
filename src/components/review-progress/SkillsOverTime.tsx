@@ -115,14 +115,13 @@ function SkillsReady({ value }: { value: SkillEvidenceRead }) {
                   <div>
                      <div className="grid grid-cols-1 gap-x-1 border-b border-border pb-2 text-xs text-muted-foreground md:grid-cols-[220px_1fr] md:gap-x-2">
                         <span className="hidden md:block">Skill</span>
-                        <span className="grid grid-cols-4 gap-x-1 md:gap-x-2">
+                        <span className="grid gap-x-1 md:gap-x-2" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` }}>
                            {columns.map((attempt) => (
                               <span key={attempt.attempt_id} className="flex min-w-0 items-center gap-1 truncate text-muted-foreground" title={problemTitle(attempt)}>
                                  <ProblemPicture className="h-5 w-5 shrink-0 md:h-7 md:w-7" />
                                  <span className="truncate">{shortDate(dateOf(attempt))} · {problemTitle(attempt)}</span>
                               </span>
                            ))}
-                           {Array.from({ length: Math.max(0, 4 - columns.length) }, (_, index) => <span key={`empty-${index}`} />)}
                         </span>
                      </div>
                      {allAttempts.length > 4 ? <p className="mt-2 text-xs text-muted-foreground">Showing the newest four attempts</p> : null}
@@ -184,7 +183,7 @@ function SkillRow({ skill, series, columns, open, onToggle }: { skill: SkillEvid
                   </span>
                </span>
             </span>
-            <span className="relative mt-2 grid grid-cols-4 gap-x-1 md:mt-0 md:gap-x-2">
+            <span className="relative mt-2 grid gap-x-1 md:mt-0 md:gap-x-2" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` }}>
                {columns.map((column) => {
                   const attempt = byId.get(column.attempt_id);
                   return (
@@ -193,8 +192,7 @@ function SkillRow({ skill, series, columns, open, onToggle }: { skill: SkillEvid
                      </span>
                   );
                })}
-               {Array.from({ length: Math.max(0, 4 - columns.length) }, (_, index) => <span key={`empty-${index}`} />)}
-               <span aria-hidden="true" className="pointer-events-none absolute inset-0 top-5">
+               <span aria-hidden="true" className="pointer-events-none absolute left-0 right-0 top-5">
                   {columns.flatMap((column, columnIndex) => {
                      const attempt = byId.get(column.attempt_id);
                      if (!attempt) return [];
