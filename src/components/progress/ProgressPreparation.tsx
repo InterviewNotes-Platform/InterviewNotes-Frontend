@@ -11,6 +11,7 @@ import { usePreparationRead, useSignin, SignInState, SectionFailed } from "@/com
 import { ACTION_TEXT, REASON_TEXT, EVIDENCE_STATE_TEXT } from "@/components/preparation/copy";
 import { PreparationUnavailable } from "@/components/preparation/PreparationUnavailable";
 import { FlashcardsDueEntry } from "@/components/prepare/flashcards/FlashcardEntry";
+import { loadSearchIndex } from "@/lib/search/indexClient";
 
 /**
  * The signed-in preparation content of `/progress` (design ruling 8104874391: "see where you stand in
@@ -74,7 +75,7 @@ function countPhrase(count: number, singular: string, plural?: string): string {
    return `${count} ${count === 1 ? singular : (plural ?? `${singular}s`)}`;
 }
 
-export function ProgressPreparation({ repository: injected, titles }: { repository?: PreparationRepository; titles?: Readonly<Record<string, string>> | null }) {
+export function ProgressPreparation({ repository: injected }: { repository?: PreparationRepository }) {
    // The seam is read here, never passed through a server page — an object with methods does not
    // serialize across the server-to-client boundary. A test injects its fixture-backed repository.
    const repository = injected ?? preparationRepository();
@@ -93,10 +94,10 @@ export function ProgressPreparation({ repository: injected, titles }: { reposito
       // the card is the only sign-in on the page; the old duplicate block is gone).
       return null;
    }
-   return <Sections repository={repository} titles={titles} />;
+   return <Sections repository={repository} />;
 }
 
-function Sections({ repository, titles }: { repository: PreparationRepository; titles?: Readonly<Record<string, string>> | null }) {
+function Sections({ repository }: { repository: PreparationRepository }) {
    return (
       <>
          <div className="mt-8 flex flex-col gap-10">
@@ -116,7 +117,7 @@ function Sections({ repository, titles }: { repository: PreparationRepository; t
             <PlanSection repository={repository} />
             <EvidenceSection repository={repository} />
             <NextSection repository={repository} />
-            <RecentSection repository={repository} titles={titles} />
+            <RecentSection repository={repository} />
          </div>
       </>
    );
@@ -551,7 +552,7 @@ function NextItems({ next }: { next: NextProblems }) {
    );
 }
 
-function RecentSection({ repository, titles }: { repository: PreparationRepository; titles?: Readonly<Record<string, string>> | null }) {
+function RecentSection({ repository }: { repository: PreparationRepository }) {
    const [attempt, retry] = useRetry();
    const state = usePreparationRead(repository, (repo) => repo.readRecentResources(), attempt);
    return (
@@ -565,7 +566,7 @@ function RecentSection({ repository, titles }: { repository: PreparationReposito
             </p>
          ) : null}
          {state.kind === "failed" ? <SectionFailed label="Your recently viewed" onRetry={retry} /> : null}
-         {state.kind === "ready" ? <RecentItems recent={state.value} titles={titles} /> : null}
+         {state.kind === "ready" ? <RecentItems recent={state.value} /> : null}
       </section>
    );
 }
@@ -579,7 +580,25 @@ export function recentKindLabel(id: string): string | null {
    return null;
 }
 
-function RecentItems({ recent, titles }: { recent: RecentResourceList; titles?: Readonly<Record<string, string>> | null }) {
+function RecentItems({ recent }: { recent: RecentResourceList }) {
+   // The catalog titles resolve in the browser from the public search index — the same read the flashcard
+   // From lines make, one per tab at most. They are public metadata and the rows are already the browser's
+   // own rendering, so nothing needs the server at all: a title published a minute ago names its row here
+   // without a redeploy, exactly as fresh as the index itself is. An unreadable index leaves the rows to
+   // their own labels — never a failure the reader must act on.
+   const [indexTitles, setIndexTitles] = useState<Readonly<Record<string, string>> | null>(null);
+   useEffect(() => {
+      let cancelled = false;
+      loadSearchIndex().then(
+         (index) => {
+            if (!cancelled) setIndexTitles(Object.fromEntries(index.items.map((row) => [row.content_id, row.title])));
+         },
+         () => {}
+      );
+      return () => {
+         cancelled = true;
+      };
+   }, []);
    if (recent.items.length === 0) {
       return <p className="mt-4 text-body text-muted-foreground">Nothing viewed yet.</p>;
    }
@@ -587,10 +606,10 @@ function RecentItems({ recent, titles }: { recent: RecentResourceList; titles?: 
       <ul className="m-0 mt-4 flex list-none flex-col gap-3 p-0">
          {recent.items.map((row, index) => (
             <li key={index} className="rounded-2xl border border-border/60 bg-background p-5">
-               {/* The owner's label first; then the catalog's title for the item, exactly the way Prepare
-                   Continuity names its rows — Lessons and Problems carry no display_label of their own, and
-                   the id-derived tail was never a name. The tail stays only as the last resort. */}
-               <ResourceTitle resource={row.resource} title={row.display_label ?? titles?.[row.resource.id] ?? referenceLabel(row.resource.id)} className="m-0 text-body font-medium text-foreground" />
+               {/* The owner's label first; then the catalog's title for the item — Lessons and Problems carry
+                   no display_label of their own, and the id-derived tail was never a name. The tail stays
+                   only as the last resort. */}
+               <ResourceTitle resource={row.resource} title={row.display_label ?? indexTitles?.[row.resource.id] ?? referenceLabel(row.resource.id)} className="m-0 text-body font-medium text-foreground" />
                {recentKindLabel(row.resource.id) ? <p className="m-0 mt-1.5 text-supporting text-muted-foreground">{recentKindLabel(row.resource.id)}</p> : null}
             </li>
          ))}
