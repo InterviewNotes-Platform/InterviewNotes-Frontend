@@ -52,7 +52,7 @@ test.describe("lesson concept_flow surface", () => {
       // Step 1 on load: the kicker, the step title and its explanation, in the polite live region.
       await expect(page.getByText("Step 1 of 2", { exact: true })).toBeVisible();
       await expect(page.getByRole("heading", { name: "The client asks" })).toBeVisible();
-      await expect(page.getByText("The synthetic client sends its request.")).toBeVisible();
+      await expect(page.locator("[aria-live=\"polite\"]").getByText("The synthetic client sends its request.")).toBeVisible();
       await group.getByRole("button", { name: "Next" }).click();
       await expect(page.getByText("Step 2 of 2", { exact: true })).toBeVisible();
       await expect(page.getByRole("heading", { name: "The server answers" })).toBeVisible();
