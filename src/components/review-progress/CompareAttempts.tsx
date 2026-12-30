@@ -35,6 +35,15 @@ const REFUSAL_TEXT: Record<string, string> = {
    rubric_version_mismatch: "These were checked against different rubric versions, so they aren't compared side by side.",
 };
 
+const FINISHED_ATTEMPT_STATUSES: readonly AttemptListItem["status"][] = ["submitted", "evaluated", "evaluation_failed", "ended_by_reveal"];
+const ATTEMPT_STATUS_WORD: Readonly<Partial<Record<AttemptListItem["status"], string>>> = {
+   submitted: "Submitted",
+   evaluated: "Submitted",
+   evaluation_failed: "Submitted",
+   ended_by_reveal: "Ended by revealing the reference",
+};
+const isFinishedAttempt = (item: Pick<AttemptListItem, "status">) => FINISHED_ATTEMPT_STATUSES.includes(item.status);
+
 const shortDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "No submitted date");
 const transitionWord = (transition: string) => (transition === "stronger" || transition === "weaker" ? "Changed" : transition === "same" ? "Same" : "Can't tell");
 export function CompareAttempts({ attemptId, otherAttemptId }: { attemptId: string; otherAttemptId?: string }) {
@@ -176,7 +185,7 @@ function Chooser({ attemptId, attempts, attemptsComplete, attemptsFailed, onRetr
    }
    if (!attempts) return <p role="status" className="py-12 text-center text-body text-muted-foreground">Reading your attempts…</p>;
    const current = attempts.find((item) => item.id === attemptId);
-   const candidates = attempts.filter((item) => item.id !== attemptId && (!current || item.content_id === current.content_id));
+   const candidates = attempts.filter((item) => item.id !== attemptId && isFinishedAttempt(item) && (!current || item.content_id === current.content_id));
    return (
       <div className="mx-auto max-w-reading py-8">
          <h1 className="text-2xl font-bold tracking-tight text-foreground">Compare attempts</h1>
@@ -188,7 +197,7 @@ function Chooser({ attemptId, attempts, attemptsComplete, attemptsFailed, onRetr
                      <li key={item.id}>
                         <Link href={`/practice/attempts/${attemptId}/compare/${item.id}`} prefetch={false} className="flex min-h-11 items-center justify-between rounded-md border border-border px-4 py-2 text-body text-foreground underline-offset-4 hover:bg-accent/50 hover:underline">
                            <span>{shortDate(item.submitted_at ?? item.updated_at)}</span>
-                           <span className="text-sm text-muted-foreground">{item.status}</span>
+                           {ATTEMPT_STATUS_WORD[item.status] ? <span className="text-sm text-muted-foreground">{ATTEMPT_STATUS_WORD[item.status]}</span> : null}
                         </Link>
                      </li>
                   ))}
@@ -349,7 +358,7 @@ function asListItem(attempt: AttemptComparisonOut["earlier_attempt"], targetSeni
 }
 
 function attemptMenuRows(comparison: AttemptComparisonOut, attempts: AttemptListItem[]): AttemptMenuItem[] {
-   const rows: AttemptMenuItem[] = attempts.filter((item) => item.content_id === comparison.later_attempt.content_id);
+   const rows: AttemptMenuItem[] = attempts.filter((item) => item.content_id === comparison.later_attempt.content_id && isFinishedAttempt(item));
    const seen = new Set(rows.map((item) => item.id));
    for (const attempt of [comparison.earlier_attempt, comparison.later_attempt]) {
       if (!seen.has(attempt.id)) rows.push(asListItem(attempt, comparison.target_seniority, comparison.rubric_version));
