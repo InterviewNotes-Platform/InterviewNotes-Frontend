@@ -217,9 +217,10 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
       <div data-practice-review="" className="mx-auto w-full max-w-page px-4 pt-6 pb-24 md:px-6 lg:px-8">
          <header className="grid gap-2 border-b border-border pb-4">
             <p className={`m-0 ${SERIF} text-title`}>{detail.challenge?.title ?? "Practice attempt"}</p>
-            <p className="m-0 flex flex-wrap gap-2 text-supporting text-muted-foreground">
+            <p className="m-0 flex flex-wrap items-center gap-2 text-supporting text-muted-foreground">
                <span className="rounded-full border border-border px-2.5 py-0.5">{ENDING[detail.status] ?? detail.status}</span>
                <span className="rounded-full border border-border px-2.5 py-0.5">{seniority} bar</span>
+               {reviewable ? <Link href={`/practice/attempts/${detail.id}/compare`} prefetch={false} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline">Compare attempts</Link> : null}
             </p>
          </header>
 
@@ -247,7 +248,7 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
             />
          ) : null}
 
-         {REVIEWABLE.includes(detail.status) ? <HelpUsedPanel detail={detail} referenceLoad={load} onReferenceRetry={retry} /> : null}
+         {REVIEWABLE.includes(detail.status) ? <HelpUsedPanel detail={detail} referenceLoad={load} /> : null}
 
          <nav aria-label="Review steps" className="relative mt-4 overflow-x-auto">
             <ol className="m-0 flex list-none gap-2 p-0">

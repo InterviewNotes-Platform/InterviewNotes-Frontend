@@ -78,6 +78,7 @@ describe("the review of an ended attempt (T15, Design B)", () => {
       // Saved text under a sub-prompt that is not listed stays visible, under a neutral label.
       expect(screen.getByText("notes under an unlisted sub-prompt")).toBeInTheDocument();
       expect(screen.getByText("Other saved notes")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Compare attempts" })).toHaveAttribute("href", `/practice/attempts/${r.id}/compare`);
       expect(screen.getByRole("region", { name: "Your submitted work" })).toBeInTheDocument();
       expect(document.querySelector("[data-diagram-stub]")).toHaveAttribute("data-readonly", "true");
       expect(r.calls("patch_stage")).toHaveLength(0);

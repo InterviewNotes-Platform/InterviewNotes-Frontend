@@ -1,11 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { usePracticeSession } from "@/components/practice-workspace/practiceSession";
 import type { AttemptDetailOut, EvaluationDimensionOut, EvaluationResultOut, ReferenceOut } from "@/lib/practice-workspace/types";
-import { FeedbackStatusMark, OwnMark, feedbackWords, markWords } from "./marks";
+import { FeedbackStatusMark, feedbackWords } from "./marks";
 import { supportSentence } from "./SkillsOverTime";
 
 type EvaluationLoad =
@@ -29,8 +28,8 @@ const supportRank = (support: EvaluationDimensionOut["support"]): number => {
    return 4;
 };
 
-function assistanceText(result: EvaluationResultOut | null): string | null {
-   const help = result?.assistance;
+function assistanceText(result: EvaluationResultOut): string | null {
+   const help = result.assistance;
    if (!help) return null;
    const rows: string[] = [];
    const add = (count: number, one: string, many: string) => {
@@ -66,7 +65,12 @@ function PartPicture() {
    );
 }
 
-export function HelpUsedPanel({ detail, referenceLoad, onReferenceRetry }: { detail: AttemptDetailOut; referenceLoad: ReferenceLoad<ReferenceOut>; onReferenceRetry: () => void }) {
+/**
+ * Only the arrangement the rest of the review does not already carry: which written-feedback parts were present
+ * before or after first help. The evaluation panel owns comments and evidence quotes; the self-review steps own
+ * the learner's marks. Neither is repeated here.
+ */
+export function HelpUsedPanel({ detail, referenceLoad }: { detail: AttemptDetailOut; referenceLoad: ReferenceLoad<ReferenceOut> }) {
    const { client, signal } = usePracticeSession();
    const [settledEvaluation, setSettledEvaluation] = useState<{ key: string; state: Exclude<EvaluationLoad, { kind: "loading" }> } | null>(null);
    const [reads, setReads] = useState(0);
@@ -89,23 +93,18 @@ export function HelpUsedPanel({ detail, referenceLoad, onReferenceRetry }: { det
    );
 
    const rows = useMemo(() => {
+      if (evaluation.kind !== "ready" || !evaluation.result) return [];
       const rubric = referenceLoad.kind === "ready" ? referenceLoad.data.rubric : [];
-      const dimensions = evaluation.kind === "ready" ? evaluation.result?.dimensions ?? [] : [];
-      const ids = new Set<string>();
-      for (const row of rubric) ids.add(row.dimension_id);
-      for (const row of dimensions) ids.add(row.dimension_id);
-      return [...ids].map((id) => ({
-         rubric: rubric.find((row) => row.dimension_id === id) ?? null,
-         dimension: dimensions.find((row) => row.dimension_id === id) ?? null,
-      })).sort((a, b) => supportRank(a.dimension?.support) - supportRank(b.dimension?.support));
+      return evaluation.result.dimensions
+         .map((dimension) => ({ dimension, rubric: rubric.find((row) => row.dimension_id === dimension.dimension_id) ?? null }))
+         .sort((a, b) => supportRank(a.dimension.support) - supportRank(b.dimension.support));
    }, [referenceLoad, evaluation]);
    const rowGroups = useMemo(() => [
-      { key: "before_help", title: "Before", note: "Already written", rows: rows.filter((row) => row.dimension?.support === "before_help") },
-      { key: "both", title: "Part before, part after", note: null, rows: rows.filter((row) => row.dimension?.support === "both") },
-      { key: "after_help", title: "After", note: "Written or changed", rows: rows.filter((row) => row.dimension?.support === "after_help") },
-      { key: "no_help_used", title: "No hint recorded", note: null, rows: rows.filter((row) => row.dimension?.support === "no_help_used") },
-      { key: "unknown", title: "Also in feedback", note: null, rows: rows.filter((row) => row.dimension && (!row.dimension.support || row.dimension.support === "not_known" || row.dimension.support === "not_shown")) },
-      { key: "no_feedback", title: "No written feedback", note: null, rows: rows.filter((row) => !row.dimension) },
+      { key: "before_help", title: "Before", note: "Already written", rows: rows.filter((row) => row.dimension.support === "before_help") },
+      { key: "both", title: "Part before, part after", note: null, rows: rows.filter((row) => row.dimension.support === "both") },
+      { key: "after_help", title: "After", note: "Written or changed", rows: rows.filter((row) => row.dimension.support === "after_help") },
+      { key: "no_help_used", title: "No hint recorded", note: null, rows: rows.filter((row) => row.dimension.support === "no_help_used") },
+      { key: "unknown", title: "Also in feedback", note: null, rows: rows.filter((row) => !row.dimension.support || row.dimension.support === "not_known" || row.dimension.support === "not_shown") },
    ].filter((group) => group.rows.length), [rows]);
 
    if (evaluation.kind === "failed") {
@@ -117,91 +116,47 @@ export function HelpUsedPanel({ detail, referenceLoad, onReferenceRetry }: { det
          </section>
       );
    }
-   if (referenceLoad.kind === "loading" || evaluation.kind === "loading") {
-      return (
-         <section aria-labelledby="help-used-heading" className="mt-8 rounded-lg border border-border bg-card p-4">
-            <h2 id="help-used-heading" className="m-0 text-lg font-semibold">Help used</h2>
-            <p role="status" className="m-0 mt-2 text-body text-muted-foreground">Arranging what was written…</p>
-         </section>
-      );
-   }
-   const result = evaluation.kind === "ready" ? evaluation.result : null;
+   if (evaluation.kind !== "ready" || !evaluation.result) return null;
+
+   const result = evaluation.result;
    const counts = assistanceText(result);
    return (
       <section aria-labelledby="help-used-heading" className="mt-8 rounded-lg border border-border bg-card p-5">
-         <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-               <h2 id="help-used-heading" className="m-0 text-lg font-semibold">Help used</h2>
-               <p className="m-0 mt-1 max-w-2xl text-sm text-muted-foreground">
-                  Your own review stays dark. Written feedback stays separate; while AI grading is off it is not shown as a level.
-               </p>
-            </div>
-            <Link href={`/practice/attempts/${detail.id}/compare`} prefetch={false} className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline">
-               Compare attempts
-            </Link>
-         </div>
+         <h2 id="help-used-heading" className="m-0 text-lg font-semibold">Help used</h2>
+         <p className="m-0 mt-1 max-w-2xl text-sm text-muted-foreground">Written feedback stays separate; while AI grading is off it is not shown as a level.</p>
          {counts ? (
             <div className="m-0 mt-3 flex items-start gap-3 rounded-md border border-border bg-background p-3 text-sm text-foreground">
                <HintLamp />
                <div>
-                  <p className="m-0 font-medium">{result?.assistance && (result.assistance.authored_hints > 0 || result.assistance.model_nudges > 0 || result.assistance.stage_checks > 0) ? "First hint" : "Help in this attempt"}</p>
+                  <p className="m-0 font-medium">{(result.assistance?.authored_hints ?? 0) > 0 || (result.assistance?.model_nudges ?? 0) > 0 || (result.assistance?.stage_checks ?? 0) > 0 ? "First hint" : "Help in this attempt"}</p>
                   <p className="m-0 mt-1">{counts}</p>
                   <p className="m-0 mt-1 text-muted-foreground">&lsquo;Hint&rsquo; means a hint you opened, a nudge or a stage check. We only see help given here. It never counts against you.</p>
                </div>
             </div>
          ) : null}
-         {!result ? (
-            <p className="m-0 mt-3 text-sm text-muted-foreground">
-               {detail.mode === "ai" && detail.evaluation && detail.evaluation.state !== "completed"
-                  ? detail.evaluation.state === "queued" || detail.evaluation.state === "waiting_for_capacity" || detail.evaluation.state === "running"
-                     ? "Written feedback is not ready yet. The evaluation state above is current."
-                     : "Written feedback did not finish. The evaluation state above is current."
-                  : "Written feedback is not available for this attempt. Your own review is shown on its own."}
-            </p>
-         ) : null}
-         {referenceLoad.kind === "failed" ? (
-            <div className="mt-3 rounded-md border border-border bg-background p-2 text-sm text-foreground">
-               <p className="m-0">Your own review cannot be read right now. Written feedback below is still readable.</p>
-               <button type="button" onClick={onReferenceRetry} className="mt-1 inline-flex min-h-11 items-center text-primary underline underline-offset-4">Try again</button>
-            </div>
-         ) : null}
-         {referenceLoad.kind !== "ready" && referenceLoad.kind !== "failed" ? <p className="m-0 mt-3 text-sm text-muted-foreground">Your own review is not available for this attempt. No mark is inferred.</p> : null}
-         {rows.length === 0 ? <p className="m-0 mt-3 text-sm text-muted-foreground">No review parts are available for this attempt.</p> : null}
+         {rows.length === 0 ? <p className="m-0 mt-3 text-sm text-muted-foreground">No written-feedback parts are available for this attempt.</p> : null}
          {rows.length ? (
             <section aria-labelledby="help-feedback-list" className="mt-5">
-               <h3 id="help-feedback-list" className="m-0 text-base font-semibold text-primary">Written feedback</h3>
+               <h3 id="help-feedback-list" className="m-0 text-base font-semibold text-primary">Written feedback timing</h3>
                {rowGroups.map((group) => (
                   <section key={group.key} aria-label={group.title} className="mt-4 first:mt-3">
                      <h4 className="m-0 text-sm font-semibold text-foreground">{group.title}{group.note ? <span className="ml-2 text-xs font-normal text-muted-foreground">{group.note}</span> : null}</h4>
                      <ul className="m-0 mt-3 grid list-none gap-3 p-0">
                         {group.rows.map(({ rubric, dimension }, index) => {
-                           const resolvedFeedbackLabel = dimension?.display_label && dimension.display_label !== dimension.dimension_id ? dimension.display_label : null;
+                           const resolvedFeedbackLabel = dimension.display_label && dimension.display_label !== dimension.dimension_id ? dimension.display_label : null;
                            const label = resolvedFeedbackLabel ?? rubric?.title ?? null;
                            if (!label) return null;
-                           const support = supportSentence(dimension?.support);
+                           const support = supportSentence(dimension.support);
                            return (
-                              <li key={dimension?.dimension_id ?? rubric?.dimension_id ?? index} className="rounded-md border border-border bg-background p-3">
-                                 <div className="flex flex-wrap items-start justify-between gap-3">
-                                    <div className="flex min-w-0 items-center gap-3">
-                                       <PartPicture />
-                                       <div>
-                                          <h4 className="m-0 text-base font-medium text-foreground">{label}</h4>
-                                          {dimension ? <p className="m-0 mt-1 inline-flex items-center gap-1.5 text-sm text-primary"><FeedbackStatusMark status={dimension.status} className="h-3.5 w-3.5" /> {feedbackWords(dimension.status)}</p> : <p className="m-0 mt-1 text-sm text-muted-foreground">No written feedback on this part.</p>}
-                                       </div>
+                              <li key={dimension.dimension_id ?? index} className="rounded-md border border-border bg-background p-3">
+                                 <div className="flex min-w-0 items-center gap-3">
+                                    <PartPicture />
+                                    <div>
+                                       <h4 className="m-0 text-base font-medium text-foreground">{label}</h4>
+                                       <p className="m-0 mt-1 inline-flex items-center gap-1.5 text-sm text-primary"><FeedbackStatusMark status={dimension.status} className="h-3.5 w-3.5" /> {feedbackWords(dimension.status)}</p>
                                     </div>
                                  </div>
                                  {support ? <p className="m-0 mt-2 text-sm text-muted-foreground">{support}</p> : null}
-                                 {dimension?.comment ? <p className="m-0 mt-2 text-sm text-foreground">{dimension.comment}</p> : null}
-                                 {dimension?.evidence.length ? (
-                                    <div className="mt-2">
-                                       <p className="m-0 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Evidence in this attempt</p>
-                                       <ul className="m-0 mt-1 grid list-none gap-1 p-0">
-                                          {dimension.evidence.slice(0, 3).map((item, evidenceIndex) => (
-                                             <li key={`${item.source_id}-${evidenceIndex}`} className="border-l-2 border-border pl-2 text-sm text-muted-foreground"><q>{item.quote}</q></li>
-                                          ))}
-                                       </ul>
-                                    </div>
-                                 ) : null}
                               </li>
                            );
                         })}
@@ -210,21 +165,6 @@ export function HelpUsedPanel({ detail, referenceLoad, onReferenceRetry }: { det
                ))}
             </section>
          ) : null}
-         <section aria-labelledby="help-own-list" className="mt-6 border-t border-border pt-4">
-            <h3 id="help-own-list" className="m-0 text-base font-semibold">Your own review</h3>
-            {referenceLoad.kind === "ready" ? (
-               referenceLoad.data.rubric.length ? (
-                  <ul className="m-0 mt-3 grid list-none gap-2 p-0">
-                     {referenceLoad.data.rubric.map((row) => (
-                        <li key={row.dimension_id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm">
-                           <span className="font-medium text-foreground">{row.title}</span>
-                           <span className="inline-flex items-center gap-1.5"><OwnMark mark={row.self_review?.mark ?? null} className="h-3.5 w-3.5" /> {row.self_review?.mark ? markWords(row.self_review.mark) : "No mark yet"}</span>
-                        </li>
-                     ))}
-                  </ul>
-               ) : <p className="m-0 mt-2 text-sm text-muted-foreground">No own-review parts are available for this attempt.</p>
-            ) : null}
-         </section>
       </section>
    );
 }

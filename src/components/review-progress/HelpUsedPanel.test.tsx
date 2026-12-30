@@ -75,7 +75,7 @@ const reference: ReferenceOut = {
 };
 
 describe("B1 help used", () => {
-   it("arranges own review and written feedback without rendering the AI level", async () => {
+   it("arranges written-feedback timing without repeating comments, evidence, own review or the AI level", async () => {
       const api = createFakePracticeApi();
       const store = installFakeAttempts(api, { consent: { requiredVersion: "v1", accepted: true } });
       const token = api.signIn("ada");
@@ -88,22 +88,23 @@ describe("B1 help used", () => {
       api.script("get_evaluation_result", () => ({ status: 200, body: evaluation() }));
       render(
          <PracticeSessionContext.Provider value={{ client, signal: new AbortController().signal, owner: "ada" }}>
-            <HelpUsedPanel detail={{ ...detailResult.data, mode: "ai" }} referenceLoad={{ kind: "ready", data: reference }} onReferenceRetry={() => undefined} />
+            <HelpUsedPanel detail={{ ...detailResult.data, mode: "ai" }} referenceLoad={{ kind: "ready", data: reference }} />
          </PracticeSessionContext.Provider>
       );
       expect((await screen.findAllByText("Scoping the ask"))[0]).toBeTruthy();
       expect(screen.getByText("Part was there before your first hint. Part was written or changed after it.")).toBeTruthy();
-      expect(screen.getByText("Synthetic feedback comment.")).toBeTruthy();
-      expect(screen.getByRole("heading", { name: "Your own review" })).toBeTruthy();
+      expect(screen.queryByText("Synthetic feedback comment.")).toBeNull();
+      expect(screen.queryByText("Synthetic learner evidence")).toBeNull();
+      expect(screen.queryByRole("heading", { name: "Your own review" })).toBeNull();
       expect(screen.getByText("First hint")).toBeTruthy();
       expect(screen.getByText("1 authored hint, 1 model nudge")).toBeTruthy();
-      expect(screen.getByRole("link", { name: "Compare attempts" }).getAttribute("href")).toBe(`/practice/attempts/${created.data.id}/compare`);
+      expect(screen.queryByRole("link", { name: "Compare attempts" })).toBeNull();
       expect(document.body.textContent).not.toMatch(/partly shown|clearly shown|not yet shown/i);
       expect(document.body.textContent).not.toMatch(/readiness score|\d+%/i);
    });
 
 
-   it("keeps readable written feedback visible when the own-review reference read fails", async () => {
+   it("renders nothing on a self-reviewed attempt with no written feedback", async () => {
       const api = createFakePracticeApi();
       const store = installFakeAttempts(api, { consent: { requiredVersion: "v1", accepted: true } });
       const token = api.signIn("ada");
@@ -113,15 +114,13 @@ describe("B1 help used", () => {
       store.endAttempt(created.data.id, "submitted");
       const detailResult = await client.getAttempt(created.data.id);
       if (detailResult.status !== "ok") throw new Error("detail");
-      api.script("get_evaluation_result", () => ({ status: 200, body: evaluation() }));
-      render(
+      const { container } = render(
          <PracticeSessionContext.Provider value={{ client, signal: new AbortController().signal, owner: "ada" }}>
-            <HelpUsedPanel detail={{ ...detailResult.data, mode: "ai" }} referenceLoad={{ kind: "failed", signedOut: false }} onReferenceRetry={() => undefined} />
+            <HelpUsedPanel detail={detailResult.data} referenceLoad={{ kind: "ready", data: reference }} />
          </PracticeSessionContext.Provider>
       );
-      expect(await screen.findByText("Your own review cannot be read right now. Written feedback below is still readable.")).toBeTruthy();
-      expect(screen.getByText("Synthetic feedback comment.")).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+      expect(container.firstChild).toBeNull();
+      expect(api.requests.filter((request) => request.route === "get_evaluation_result")).toHaveLength(0);
    });
 
 });
