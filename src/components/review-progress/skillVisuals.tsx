@@ -73,3 +73,17 @@ export function skillInlineStyle(label: string) {
       "--skill-tint-dark": visual.dark.tint,
    } as CSSProperties;
 }
+
+/* One shared neutral Problem picture required by B1 v1. It is decorative and carries no category,
+   progress, quality or Problem identity. */
+export function ProblemPicture({ className = "h-10 w-10" }: { className?: string }) {
+   return (
+      <svg viewBox="0 0 64 64" aria-hidden="true" className={className} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+         <rect x="12" y="8" width="40" height="48" rx="6" fill="currentColor" opacity="0.08" stroke="currentColor" />
+         <path d="M21 21h22M21 30h14" />
+         <circle cx="24" cy="43" r="3" fill="currentColor" opacity="0.32" />
+         <circle cx="40" cy="43" r="3" fill="currentColor" opacity="0.32" />
+         <path d="M27 43h10" />
+      </svg>
+   );
+}

@@ -8,7 +8,7 @@ import { usePracticeSession } from "@/components/practice-workspace/practiceSess
 import type { PracticeResult } from "@/lib/practice-workspace/client";
 import type { AttemptComparisonOut, AttemptListItem, ComparisonSkillOut, EvaluationResultOut } from "@/lib/practice-workspace/types";
 import { OwnMark, feedbackWords, markWords } from "./marks";
-import { SkillMark, skillInlineStyle, skillVisual } from "./skillVisuals";
+import { ProblemPicture, SkillMark, skillInlineStyle, skillVisual } from "./skillVisuals";
 
 type Load =
    | { kind: "loading" }
@@ -18,10 +18,14 @@ type Load =
    | { kind: "refused"; reasons: string[] }
    | { kind: "failed"; signedOut: boolean };
 
+type EvaluationSideLoad =
+   | { kind: "none" }
+   | { kind: "unreadable" }
+   | { kind: "ready"; result: EvaluationResultOut };
+
 type EvaluationPairLoad =
    | { kind: "idle" | "loading" }
-   | { kind: "ready"; earlier: EvaluationResultOut | null; later: EvaluationResultOut | null }
-   | { kind: "failed" };
+   | { kind: "ready"; earlier: EvaluationSideLoad; later: EvaluationSideLoad };
 
 const REFUSAL_TEXT: Record<string, string> = {
    same_attempt: "Choose two different attempts.",
@@ -185,14 +189,14 @@ function ComparisonReady({ comparison, attempts, onChoose }: { comparison: Attem
       const laterId = comparison.later_attempt.final_evaluation?.feedback_id;
       if (!earlierId && !laterId) return;
       let current = true;
-      const read = async (attempt: string, feedback: string | undefined): Promise<EvaluationResultOut | null> => {
-         if (!feedback) return null;
+      const read = async (attempt: string, feedback: string | undefined): Promise<EvaluationSideLoad> => {
+         if (!feedback) return { kind: "none" };
          const result: PracticeResult<EvaluationResultOut> = await client.getEvaluationGeneration(attempt, feedback, { signal });
-         return result.status === "ok" ? result.data : null;
+         return result.status === "ok" ? { kind: "ready", result: result.data } : { kind: "unreadable" };
       };
       void Promise.all([read(comparison.earlier_attempt.id, earlierId), read(comparison.later_attempt.id, laterId)]).then(([earlier, later]) => {
          if (!current || signal.aborted) return;
-         setEvaluations(earlier || later ? { kind: "ready", earlier, later } : { kind: "failed" });
+         setEvaluations({ kind: "ready", earlier, later });
       });
       return () => {
          current = false;
@@ -200,7 +204,7 @@ function ComparisonReady({ comparison, attempts, onChoose }: { comparison: Attem
    }, [client, signal, comparison]);
 
    const noFeedbackPair = !comparison.earlier_attempt.final_evaluation?.feedback_id && !comparison.later_attempt.final_evaluation?.feedback_id;
-   const evaluationPair: EvaluationPairLoad = noFeedbackPair ? { kind: "ready", earlier: null, later: null } : evaluations.kind === "idle" ? { kind: "loading" } : evaluations;
+   const evaluationPair: EvaluationPairLoad = noFeedbackPair ? { kind: "ready", earlier: { kind: "none" }, later: { kind: "none" } } : evaluations.kind === "idle" ? { kind: "loading" } : evaluations;
    const [presentation, setPresentation] = useState<"own" | "feedback">("own");
    const ownRows = useMemo(() => comparison.skills.filter((skill) => skill.self_review), [comparison.skills]);
    const ownUnits = useMemo(() => ownRows.flatMap((skill) => (skill.self_review?.units ?? []).map((unit) => ({ key: `${skill.skill_label}-${unit.dimension_id}`, skill, unit }))), [ownRows]);
@@ -231,7 +235,10 @@ function ComparisonReady({ comparison, attempts, onChoose }: { comparison: Attem
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
                {[comparison.earlier_attempt, comparison.later_attempt].map((attempt, index) => (
                   <div key={attempt.id} className="rounded-md border border-border bg-background p-3">
-                     <p className="m-0 text-sm font-semibold">{index === 0 ? "Earlier" : "Later"} · {shortDate(attempt.submitted_at ?? attempt.created_at)}</p>
+                     <div className="flex items-center gap-3">
+                        <ProblemPicture className="h-10 w-10 shrink-0 text-muted-foreground" />
+                        <p className="m-0 text-sm font-semibold">{index === 0 ? "Earlier" : "Later"} · {shortDate(attempt.submitted_at ?? attempt.created_at)}</p>
+                     </div>
                      <p className="m-0 mt-1 text-sm text-muted-foreground">{attempt.practice_format === "interview" ? "Interview" : "Guided Practice"} · {attempt.mode === "ai" ? "AI practice" : "Independent practice"}</p>
                      {attempt.finished_over_time ? <p className="m-0 mt-1 text-sm text-muted-foreground">Finished after the timer.</p> : null}
                      {attempt.final_evaluation ? <p className="m-0 mt-1 text-sm text-muted-foreground">Written feedback {attempt.final_evaluation.completeness === "partial" ? "partial" : "complete"}.</p> : <p className="m-0 mt-1 text-sm text-muted-foreground">No written feedback.</p>}
@@ -358,11 +365,10 @@ function ComparisonRow({ row, evaluations }: { row: ComparisonSkillOut; evaluati
                   <h3 className="m-0 text-sm font-semibold text-primary">Written feedback, kept separate</h3>
                   {row.final_evaluation.reason === "evaluator_changed" ? <p className="m-0 mt-2 text-sm text-foreground">The way AI checks an attempt changed. Read each one on its own.</p> : null}
                   {evaluations.kind === "loading" ? <p role="status" className="m-0 mt-2 text-sm text-muted-foreground">Reading written feedback…</p> : null}
-                  {evaluations.kind === "failed" ? <p className="m-0 mt-2 text-sm text-muted-foreground">The written feedback could not be read.</p> : null}
                   {evaluations.kind === "ready" ? (
                      <div className="mt-3 grid gap-3 md:grid-cols-2">
-                        <FeedbackComments title="Earlier" result={evaluations.earlier} units={finalUnits} />
-                        <FeedbackComments title="Later" result={evaluations.later} units={finalUnits} />
+                        <FeedbackComments title="Earlier" side={evaluations.earlier} units={finalUnits} />
+                        <FeedbackComments title="Later" side={evaluations.later} units={finalUnits} />
                      </div>
                   ) : null}
                </div>
@@ -371,8 +377,10 @@ function ComparisonRow({ row, evaluations }: { row: ComparisonSkillOut; evaluati
    );
 }
 
-function FeedbackComments({ title, result, units }: { title: string; result: EvaluationResultOut | null; units: NonNullable<ComparisonSkillOut["final_evaluation"]>["units"] }) {
-   if (!result) return <section><h4 className="m-0 text-sm font-semibold">{title}</h4><p className="m-0 mt-2 text-sm text-muted-foreground">No readable written feedback for this attempt.</p></section>;
+function FeedbackComments({ title, side, units }: { title: string; side: EvaluationSideLoad; units: NonNullable<ComparisonSkillOut["final_evaluation"]>["units"] }) {
+   if (side.kind === "none") return <section><h4 className="m-0 text-sm font-semibold">{title}</h4><p className="m-0 mt-2 text-sm text-muted-foreground">No written feedback for this attempt.</p></section>;
+   if (side.kind === "unreadable") return <section><h4 className="m-0 text-sm font-semibold">{title}</h4><p className="m-0 mt-2 text-sm text-muted-foreground">Written feedback could not be read.</p></section>;
+   const result = side.result;
    return (
       <section>
          <h4 className="m-0 text-sm font-semibold">{title} · Evaluation {result.generation}{result.completeness === "partial" ? " · partial" : ""}</h4>

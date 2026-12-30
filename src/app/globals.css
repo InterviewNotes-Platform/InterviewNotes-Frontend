@@ -1627,7 +1627,12 @@ a:hover .lucide-arrow-right {
   0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--skill-mark-dark) 0%, transparent); }
   45% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--skill-mark-dark) 18%, transparent); }
 }
+@keyframes b1-lamp-glow {
+  0%, 100% { filter: drop-shadow(0 0 0 rgb(160 113 74 / 0)); transform: scale(1); }
+  45% { filter: drop-shadow(0 0 5px rgb(160 113 74 / 0.34)); transform: scale(1.04); }
+}
 @media (prefers-reduced-motion: no-preference) {
   .b1-node { animation: b1-node-glow 700ms ease-out 2; }
   .dark .b1-node { animation-name: b1-node-glow-dark; }
+  .b1-lamp { animation: b1-lamp-glow 700ms ease-out 2; transform-origin: center; }
 }

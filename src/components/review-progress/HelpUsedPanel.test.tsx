@@ -91,9 +91,11 @@ describe("B1 help used", () => {
             <HelpUsedPanel detail={{ ...detailResult.data, mode: "ai" }} referenceLoad={{ kind: "ready", data: reference }} onReferenceRetry={() => undefined} />
          </PracticeSessionContext.Provider>
       );
-      expect(await screen.findByText("Scoping the ask")).toBeTruthy();
+      expect((await screen.findAllByText("Scoping the ask"))[0]).toBeTruthy();
       expect(screen.getByText("Part was there before your first hint. Part was written or changed after it.")).toBeTruthy();
       expect(screen.getByText("Synthetic feedback comment.")).toBeTruthy();
+      expect(screen.getByRole("heading", { name: "Your own review" })).toBeTruthy();
+      expect(screen.getByText("First hint")).toBeTruthy();
       expect(screen.getByText("1 authored hint, 1 model nudge")).toBeTruthy();
       expect(screen.getByRole("link", { name: "Compare attempts" }).getAttribute("href")).toBe(`/practice/attempts/${created.data.id}/compare`);
       expect(document.body.textContent).not.toMatch(/partly shown|clearly shown|not yet shown/i);

@@ -8,7 +8,7 @@ import type { SkillEvidenceAttempt, SkillEvidenceChangeReason, SkillEvidenceRead
 import { usePreparationRead, useSignin, SectionFailed, SignInState } from "@/components/preparation/reads";
 import { PreparationUnavailable } from "@/components/preparation/PreparationUnavailable";
 import { FeedbackStatusMark, OwnMark, feedbackWords, markWords } from "./marks";
-import { SkillMark, skillInlineStyle, skillVisual } from "./skillVisuals";
+import { ProblemPicture, SkillMark, skillInlineStyle, skillVisual } from "./skillVisuals";
 
 export function supportSentence(support: SkillEvidenceSupport | undefined): string | null {
    switch (support) {
@@ -113,8 +113,9 @@ function SkillsReady({ value }: { value: SkillEvidenceRead }) {
                      <div className="grid grid-cols-[112px_repeat(4,minmax(48px,1fr))] gap-x-1 md:grid-cols-[220px_repeat(4,minmax(105px,1fr))] md:gap-x-2 border-b border-border pb-2 text-xs text-muted-foreground">
                         <span>Skill</span>
                         {columns.map((attempt) => (
-                           <span key={attempt.attempt_id} className="truncate" title={problemTitle(attempt)}>
-                              {shortDate(dateOf(attempt))} · {problemTitle(attempt)}
+                           <span key={attempt.attempt_id} className="flex min-w-0 items-center gap-1 truncate text-muted-foreground" title={problemTitle(attempt)}>
+                              <ProblemPicture className="hidden h-7 w-7 shrink-0 md:block" />
+                              <span className="truncate">{shortDate(dateOf(attempt))} · {problemTitle(attempt)}</span>
                            </span>
                         ))}
                         {Array.from({ length: Math.max(0, 4 - columns.length) }, (_, index) => <span key={`empty-${index}`} />)}
