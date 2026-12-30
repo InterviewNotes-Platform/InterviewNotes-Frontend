@@ -21,6 +21,8 @@ interface Props {
    trigger: ReactNode;
    /** Mount with the dialog already open, as when a capability check ran before the dialog existed (a card's direct entry). */
    initialOpen?: boolean;
+   /** Called after a close that was not caused by navigation, so a capability-checking caller can make the next click read fresh state. */
+   onClosed?: () => void;
 }
 
 /**
@@ -33,7 +35,7 @@ interface Props {
  * from a read version. The dialog is the operation's modal presentation: the level and style choice, the notices as
  * dialog text, and focus returning to the trigger. The notice wording is T17's (`src/lib/practice-terms.ts`).
  */
-export function StartPracticeDialog({ contentId, seniorities, aiAvailable = false, client, signal, trigger, initialOpen = false }: Props) {
+export function StartPracticeDialog({ contentId, seniorities, aiAvailable = false, client, signal, trigger, initialOpen = false, onClosed }: Props) {
    const [open, setOpen] = useState(initialOpen);
    const [chosen, setChosen] = useState<Seniority | null>(seniorities.length === 1 ? seniorities[0] : null);
    const [mode, setMode] = useState<"self" | "ai">("self");
@@ -66,6 +68,7 @@ export function StartPracticeDialog({ contentId, seniorities, aiAvailable = fals
       if (busy) return; // a request is being made: the dialog stays until it is answered
       setOpen(false);
       start.reset();
+      onClosed?.();
    };
 
    return (

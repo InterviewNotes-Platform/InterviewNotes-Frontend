@@ -3,6 +3,7 @@ import { Footer } from "@/components/layout/Footer";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { ProgressState } from "@/components/progress/ProgressState";
 import { ProgressPreparation } from "@/components/progress/ProgressPreparation";
+import { S7Topics } from "@/components/preparation/s7/S7Topics";
 import { ProgressNextStep } from "@/components/next-step/AreaNextStep";
 import { ProgressProfileLine } from "@/components/progress/ProgressProfileLine";
 import { PreviewMarker } from "@/app/_catalog/PreviewMarker";
@@ -47,7 +48,14 @@ export default function ProgressPage() {
                   <div className="mt-8 mb-12">
                      <ProgressNextStep />
                   </div>
-                  {preparationExperienceEnabled() ? <ProgressPreparation /> : <ProgressState />}
+                  {preparationExperienceEnabled() ? (
+                     <>
+                        <ProgressPreparation />
+                        <S7Topics />
+                     </>
+                  ) : (
+                     <ProgressState />
+                  )}
                </div>
             </PageContainer>
             <Footer />
