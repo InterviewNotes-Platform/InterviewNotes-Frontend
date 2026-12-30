@@ -52,8 +52,10 @@ type Play =
          reviewFrom?: "intro" | "summary";
          /** Signed-out tab-memory only: question_id → outcome. Never storage, never account progress, gone on reload. */
          local: Record<string, { correct: boolean; choiceIds: string[]; explanation: string | null; feedbackByAnswer: Record<string, string>; revealedIds: string[] | null; wrongIds: string[]; settled: "first" | "again" | "shown" | null }>;
-         /** A check or reveal whose write failed is said aloud, the flashcard surface's way — never a silent
-             button that simply does nothing. Cleared by the write that answers it, a fresh choice or moving on. */
+         /** A check or reveal whose write failed is said aloud — never a silent button that simply does
+             nothing. The line claims only what is known: a lost answer can mean a landed write, and a
+             signed-out write saves nothing either way. Cleared by a fresh write's start, the write that
+             answers it, a fresh choice or moving on. */
          writeFailed: boolean;
          /** The lesson-completed flag the submit and reveal responses carry fresh: the shell read at page load
              only knows completions that already were, never the one this quiz just caused. */
@@ -264,7 +266,7 @@ export function QuizPlayer({ slug, apiUrl, getAccessToken }: QuizPlayerProps) {
          if (started.status === "ok") {
             const detail = await client.detail(slug, started.data.attempt.attempt_id);
             if (detail.status === "ok") {
-               update({ detail: detail.data, phase: "playing", index: firstUnresolved(detail.data), feedback: null, selection: [] });
+               update({ detail: detail.data, phase: "playing", index: firstUnresolved(detail.data), feedback: null, selection: [], writeFailed: false });
                requestAnimationFrame(() => headingRef.current?.focus());
                return;
             }
@@ -274,7 +276,7 @@ export function QuizPlayer({ slug, apiUrl, getAccessToken }: QuizPlayerProps) {
       } else {
          // A fresh signed-out attempt starts empty: carrying the previous attempt's answers or reveals
          // forward would show the learner answers they never gave this time.
-         update({ phase: "playing", index: 0, feedback: null, selection: [], local: {} });
+         update({ phase: "playing", index: 0, feedback: null, selection: [], local: {}, writeFailed: false });
          requestAnimationFrame(() => headingRef.current?.focus());
       }
    }, [play, signedIn, client, slug, update]);
@@ -283,7 +285,9 @@ export function QuizPlayer({ slug, apiUrl, getAccessToken }: QuizPlayerProps) {
       if (play.kind !== "ready" || play.submitting) return;
       const question = questionAt(play.shell, play.detail, play.index);
       if (!question || play.selection.length === 0) return;
-      update({ submitting: true });
+      // A fresh write attempt clears the last failure's line: the line described that write, and this is
+      // a new one — should it fail too, the line returns for it.
+      update({ submitting: true, writeFailed: false });
       if (signedIn && play.detail) {
          const answered = await client.submitAnswer(slug, play.detail.attempt.attempt_id, question.question_id, play.selection, quizIdempotencyKey());
          if (answered.status !== "ok") {
@@ -332,6 +336,7 @@ export function QuizPlayer({ slug, apiUrl, getAccessToken }: QuizPlayerProps) {
       if (play.kind !== "ready") return;
       const question = questionAt(play.shell, play.detail, play.index);
       if (!question || !play.feedback) return;
+      update({ writeFailed: false });
       if (signedIn && play.detail) {
          const revealed = await client.revealAnswer(slug, play.detail.attempt.attempt_id, question.question_id);
          if (revealed.status !== "ok") {
@@ -550,7 +555,7 @@ function ReadyPlayer({ play, update, start, submit, showAnswer, openReview, head
 
          {play.writeFailed ? (
             <p role="status" className="m-0 text-supporting text-muted-foreground">
-               Couldn&rsquo;t save that. Nothing is written down — try again.
+               That didn&rsquo;t go through. Try again.
             </p>
          ) : null}
 

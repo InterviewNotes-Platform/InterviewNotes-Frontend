@@ -435,14 +435,39 @@ describe("QuizPlayer", () => {
       await settle();
       fireEvent.click(screen.getByLabelText("First choice"));
       fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
-      // Never a silent button: the failure is said in the flashcard surface's way, and nothing was written.
-      await waitFor(() => expect(screen.getByText(/save that\. Nothing is written/)).toBeTruthy());
+      // Never a silent button: the failure is said aloud, claiming only what is known — a lost answer can
+      // mean a landed write, and a signed-out check writes nothing, so the line says neither.
+      await waitFor(() => expect(screen.getByText(/didn.t go through\. Try again/)).toBeTruthy());
       expect(screen.queryByText("Right")).toBeNull();
       // The write that answers it clears the notice.
       fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
       await settle();
-      expect(screen.queryByText(/save that\. Nothing is written/)).toBeNull();
+      expect(screen.queryByText(/didn.t go through\. Try again/)).toBeNull();
       expect(screen.getByText("Right")).toBeTruthy();
+   });
+
+   it("a retried check clears the line when the write starts — never only when it answers", async () => {
+      let checks = 0;
+      const api = fakeApi({
+         "GET /quiz": () => ({ status: 200, body: shell() }),
+         "POST /evaluations": () => {
+            checks += 1;
+            if (checks === 1) return { status: 500, body: { detail: "down" } };
+            // The retried write never answers: whatever it later does, the line of the first failure is
+            // already gone — it described that write, and a new one is in flight.
+            return new Promise(() => {});
+         },
+      });
+      vi.stubGlobal("fetch", api);
+      render(<QuizPlayer slug="demo" apiUrl="http://api" getAccessToken={async () => null} />);
+      await settle();
+      fireEvent.click(screen.getByRole("button", { name: "Start the quiz" }));
+      await settle();
+      fireEvent.click(screen.getByLabelText("First choice"));
+      fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
+      await waitFor(() => expect(screen.getByText(/didn.t go through\. Try again/)).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
+      await waitFor(() => expect(screen.queryByText(/didn.t go through\. Try again/)).toBeNull());
    });
 
    it("a failed reveal says what happened instead of doing nothing", async () => {
@@ -463,7 +488,7 @@ describe("QuizPlayer", () => {
       fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
       await settle();
       fireEvent.click(screen.getByRole("button", { name: "Show the answer" }));
-      await waitFor(() => expect(screen.getByText(/save that\. Nothing is written/)).toBeTruthy());
+      await waitFor(() => expect(screen.getByText(/didn.t go through\. Try again/)).toBeTruthy());
       expect(screen.queryByText("The answer")).toBeNull();
    });
 
