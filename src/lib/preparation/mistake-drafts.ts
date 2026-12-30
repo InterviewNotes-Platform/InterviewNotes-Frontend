@@ -35,11 +35,12 @@ export function mistakeDraftPayload(draft: PreparationDraft): MistakeDraftPayloa
 }
 
 /** The create composer's recovery state. An empty title is omitted because the final-write title bound rejects it. */
-export function newMistakeDraftPayload(input: { title: string; detail: string; topic_keys: string[]; status: "active" | "resolved"; resource: MistakeDraftPayload["resource"]; source_kind: MistakeDraftPayload["source_kind"] }): MistakeDraftPayload {
+export function newMistakeDraftPayload(input: { title: string; detail: string; topic_keys: string[]; status: "active" | "resolved"; resource: MistakeDraftPayload["resource"]; source_kind: MistakeDraftPayload["source_kind"]; base_version?: number | null }): MistakeDraftPayload {
+   const title = input.title.trim();
    return {
-      base_version: null,
-      ...(input.title ? { title: input.title } : {}),
-      detail: input.detail,
+      base_version: input.base_version ?? null,
+      ...(title ? { title } : {}),
+      detail: input.detail.trim(),
       topic_keys: input.topic_keys,
       status: input.status,
       resource: input.resource ?? null,

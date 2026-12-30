@@ -72,6 +72,7 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
    const draftFingerprintRef = useRef<string | null>(null);
    const draftSavingRef = useRef(false);
    const draftIdleRef = useRef<Promise<void>>(Promise.resolve());
+   const draftReadyRef = useRef<Promise<void>>(Promise.resolve());
    const mistakeKeyRef = useRef<string | null>(null);
    const confidenceKeyRef = useRef<{ level: number; key: string } | null>(null);
 
@@ -131,7 +132,9 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
       let current = true;
       if (!repository) return;
       async function load() {
-         await Promise.all([readConfidence(), readDraft()]);
+         const draftRead = readDraft();
+         draftReadyRef.current = draftRead;
+         await Promise.all([readConfidence(), draftRead]);
          if (current) setBoot("ready");
       }
       void load();
@@ -142,6 +145,7 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
 
    const writeDraft = useCallback(
       async (values: FormValues, force = false): Promise<number | null> => {
+         await draftReadyRef.current;
          if (!repository || (draftSavingRef.current && !force)) return null;
          if (force) await draftIdleRef.current;
          if (draftSavingRef.current) return null;
@@ -179,7 +183,7 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
    // The draft is best-effort recovery, never a gate on typing or on the final save. On a server still before
    // migration 051 its PUT is refused as unsupported; the typed form stays exactly as it is and Save mistake still runs.
    // Merely restoring an old draft is not a fresh edit: it must not churn the draft version before the learner types.
-   const dirty = touched && (title.trim() !== "" || detail.trim() !== "" || topics.trim() !== "" || !bringBack);
+   const dirty = touched;
    const fingerprint = draftFingerprint({ title, detail, topics, bringBack }, resource);
    useEffect(() => {
       if (!repository || !draftLoaded || saved || !dirty || draftState === "unsupported" || draftState === "conflict" || draftFingerprintRef.current === fingerprint) return;
