@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type React from "react";
 import type { TopicPresentation } from "./presentation";
 
@@ -50,6 +50,7 @@ export function TrailStop({
 }) {
    const x = index % 2 ? 46 : 30;
    const toggleRef = useRef<HTMLButtonElement>(null);
+   const [opened, setOpened] = useState(expanded);
    const Icon = topic.Icon;
    function collapse() {
       if (!expanded || !onToggle) return;
@@ -73,7 +74,11 @@ export function TrailStop({
                <button
                   type="button"
                   aria-expanded={expanded}
-                  onClick={onToggle}
+                  onClick={() => {
+                     if (!onToggle) return;
+                     if (!expanded) setOpened(true);
+                     onToggle();
+                  }}
                   ref={toggleRef}
                   onKeyDown={(event) => {
                      if (event.key === "Escape" && expanded) {
@@ -95,8 +100,9 @@ export function TrailStop({
                   <span className="block text-supporting font-normal text-muted-foreground">{label}</span>
                </div>
             )}
-            {expanded && children ? (
+            {opened && children ? (
                <div
+                  hidden={!expanded}
                   style={topic.style}
                   onKeyDown={(event) => {
                      if (event.key === "Escape") {
