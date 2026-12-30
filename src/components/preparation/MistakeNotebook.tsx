@@ -451,13 +451,14 @@ function MistakeStop({
          dotted={mistake.status === "active" && future}
          onToggle={onToggle}
       >
-         {editing ? (
-            <MistakeEditForm mistake={mistake} repository={repository} onCancel={() => closeEdit(false)} onDone={() => closeEdit(true)} />
-         ) : mistake.status === "active" ? (
-            <RevisionAnswers key={revisionReset} entry={scheduleEntryFor(mistake)} detail={mistake.detail} timezone={timezone} repository={repository} onCompleted={(reason, message) => onRevision(mistake.id, reason, message)} onEdit={() => setEditing(true)} editButtonRef={editButtonRef} />
-         ) : (
+         {mistake.status === "active" ? (
+            <div hidden={editing}>
+               <RevisionAnswers key={revisionReset} entry={scheduleEntryFor(mistake)} detail={mistake.detail} timezone={timezone} repository={repository} onCompleted={(reason, message) => onRevision(mistake.id, reason, message)} onEdit={() => setEditing(true)} editButtonRef={editButtonRef} />
+            </div>
+         ) : !editing ? (
             <ResolvedActions mistake={mistake} repository={repository} onChanged={(reason) => onRevision(mistake.id, reason)} onEdit={() => setEditing(true)} editButtonRef={editButtonRef} />
-         )}
+         ) : null}
+         {editing ? <MistakeEditForm mistake={mistake} repository={repository} onCancel={() => closeEdit(false)} onDone={() => closeEdit(true)} /> : null}
       </TrailStop>
    );
 }

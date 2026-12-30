@@ -193,6 +193,32 @@ describe("the mistakes trail", () => {
       expect(patches[1]).toEqual({ title: "Synthetic corrected retry", version: 3 });
    });
 
+   it("keeps an unconfirmed revision retry key when an edit is opened and cancelled", async () => {
+      const repository = fixturePreparationRepository();
+      const realComplete = repository.completeRevision.bind(repository);
+      const keys: (string | undefined)[] = [];
+      let fail = true;
+      repository.completeRevision = async (mistakeId, input, options) => {
+         keys.push(options?.idempotencyKey);
+         if (fail) {
+            fail = false;
+            throw new Error("synthetic uncertain network failure");
+         }
+         return realComplete(mistakeId, input, options);
+      };
+      render(<MistakeNotebook repository={repository} />);
+      await expandMistake("Synthetic fixture mistake: cache invalidation");
+      fireEvent.click(screen.getByRole("button", { name: /Not yet/ }));
+      expect(await screen.findByText(/Didn't save/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Edit", exact: true }));
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(await screen.findByText(/^Saved — back /)).toBeInTheDocument();
+      expect(keys).toHaveLength(2);
+      expect(keys[0]).toBe(keys[1]);
+      expect(keys[0]).toMatch(/^rc[A-Za-z0-9_-]{14,62}$/);
+   });
+
    it("requires a second deliberate tap before deleting a mistake", async () => {
       const repository = fixturePreparationRepository();
       const deleted: [string, number][] = [];

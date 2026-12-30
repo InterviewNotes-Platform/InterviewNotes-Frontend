@@ -114,11 +114,14 @@ function TodayRevisionStop({
          dotted={ahead}
          onToggle={onToggle}
       >
-         {editing && mistake ? (
-            <MistakeEditForm mistake={mistake} repository={repository} onCancel={() => closeEdit(false)} onDone={() => closeEdit(true)} />
+         {mistake ? (
+            <div hidden={editing}>
+               <RevisionAnswers key={revisionReset} entry={entry} detail={mistake.detail} timezone={timezone} repository={repository} onCompleted={(reason, message) => onRevision(entry.mistake_id, reason, message)} onEdit={() => setEditing(true)} editButtonRef={editButtonRef} />
+            </div>
          ) : (
-            <RevisionAnswers key={revisionReset} entry={entry} detail={mistake?.detail ?? ""} timezone={timezone} repository={repository} onCompleted={(reason, message) => onRevision(entry.mistake_id, reason, message)} onEdit={mistake ? () => setEditing(true) : undefined} editButtonRef={editButtonRef} />
+            <RevisionAnswers key={revisionReset} entry={entry} detail="" timezone={timezone} repository={repository} onCompleted={(reason, message) => onRevision(entry.mistake_id, reason, message)} editButtonRef={editButtonRef} />
          )}
+         {editing && mistake ? <MistakeEditForm mistake={mistake} repository={repository} onCancel={() => closeEdit(false)} onDone={() => closeEdit(true)} /> : null}
       </TrailStop>
    );
 }
