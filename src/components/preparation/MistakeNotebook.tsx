@@ -281,12 +281,12 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
             const payload = mistakeDraftPayload(row);
             if (payload?.base_version === draftBase.version) {
                const current = formRef.current;
-               const typedBeforeRestore = current.title !== mistake.title || current.detail !== mistake.detail || current.topics !== mistake.topic_keys.join(", ");
+               const typedBeforeRestore = current.title !== draftBase.title || current.detail !== draftBase.detail || current.topics !== draftBase.topic_keys.join(", ");
                if (typedBeforeRestore) {
                   protectTypedWords = true;
                   setDraftNotice("A saved draft was not restored over the words already typed here.");
                } else {
-                  const restored = { title: payload.title ?? mistake.title, detail: payload.detail ?? mistake.detail, topics: payload.topic_keys ? payload.topic_keys.join(", ") : mistake.topic_keys.join(", ") };
+                  const restored = { title: payload.title ?? draftBase.title, detail: payload.detail ?? draftBase.detail, topics: payload.topic_keys ? payload.topic_keys.join(", ") : draftBase.topic_keys.join(", ") };
                   if (payload.title !== undefined) dirtyFieldsRef.current.title = true;
                   if (payload.detail !== undefined) dirtyFieldsRef.current.detail = true;
                   if (payload.topic_keys !== undefined) dirtyFieldsRef.current.topics = true;
