@@ -222,6 +222,19 @@ describe("the after-attempt reflection", () => {
       expect((await repo.readDraft("mistake:new").catch(() => null))).toBeNull();
    }, 10_000);
 
+   it("does not retry blindly after an uncertain create key conflict", async () => {
+      const repo = repository();
+      repo.createMistake = async () => {
+         throw new PreparationReadError("write failed: 409", { conflict: true, code: "idempotency_conflict", status: 409 });
+      };
+      await renderAfter(repo);
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Changed after the first try" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
+      expect(await screen.findByText(/The first save may already have finished/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+      expect(screen.getByRole("link", { name: "All mistakes" })).toBeInTheDocument();
+   });
+
    it("keeps typed text and saves the mistake when the pre-051 server refuses the draft", async () => {
       const repo = repository();
       repo.putDraft = async () => {

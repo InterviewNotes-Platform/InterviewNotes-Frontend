@@ -410,7 +410,15 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
                            </button>
                         </div>
                         {formError ? <p role="alert" className="m-0 text-sm text-destructive">{formError}</p> : null}
-                        {saveState === "failed" || saveState === "conflict" ? <SaveProblem kind={saveState === "conflict" ? "conflict" : "fail"} onRetry={() => void saveMistake()} /> : null}
+                        {saveState === "failed" ? <SaveProblem kind="fail" onRetry={() => void saveMistake()} /> : null}
+                        {saveState === "conflict" ? (
+                           <div role="alert" className="rounded-xl border-[1.5px] border-[#a0714a] bg-[#f0e2d0] px-3 py-2 text-[15px] dark:border-[#b08865] dark:bg-[#3a2b1f]">
+                              <b className="text-[#83502a] dark:text-[#d9ad84]">The first save may already have finished.</b> Check All mistakes before saving this note again.{" "}
+                              <Link href="/progress/mistakes" prefetch={false} className="font-semibold text-[var(--primary-text)] underline underline-offset-4">
+                                 All mistakes
+                              </Link>
+                           </div>
+                        ) : null}
                         <div className="flex flex-wrap gap-3">
                            <button type="button" aria-disabled={saveState === "saving"} onClick={() => void saveMistake()} className="inline-flex min-h-11 items-center rounded-lg bg-primary px-5 text-[15px] font-semibold text-primary-foreground aria-disabled:cursor-progress aria-disabled:opacity-70">
                               {saveState === "saving" ? "Saving…" : "Save mistake"}
