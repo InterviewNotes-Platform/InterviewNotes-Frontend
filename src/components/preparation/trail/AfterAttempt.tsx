@@ -177,7 +177,9 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
             if (error instanceof PreparationReadError && error.conflict) setDraftState("conflict");
             else if (error instanceof PreparationReadError && (error.status === 400 || error.code === "validation_error")) setDraftState("unsupported");
             else setDraftState("failed");
-            return null;
+            // If the recovery write never reached the server, the last acknowledged draft is still exact;
+            // letting the final mistake write carry it allows the server's same-transaction cleanup.
+            return draftVersionRef.current || null;
          } finally {
             draftSavingRef.current = false;
             release();
