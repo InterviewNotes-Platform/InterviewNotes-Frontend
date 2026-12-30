@@ -12,6 +12,8 @@ import { expect, B1_ORIGIN, ITEM_API_ORIGIN, READER_ORIGIN, test } from "./harne
 
 test.use({ baseURL: READER_ORIGIN });
 
+const preparationAuth = { authorization: "Bearer e2e-unentitled-access-token" };
+
 const mode = async (page: import("@playwright/test").Page, value: "ok" | "empty" | "unavailable") => {
    const response = await page.request.put(`${ITEM_API_ORIGIN}/__preparation?mode=${value}`);
    expect(response.ok()).toBe(true);
@@ -93,6 +95,30 @@ test.describe("signed in", () => {
       await expect(page.getByRole("main").getByRole("link", { name: "Skills over time", exact: true })).toHaveAttribute("href", "/progress/skills");
    });
 
+   test("a manual mistake still saves when the server refuses mistake drafts", async ({ page, traffic }) => {
+      traffic.acknowledgeConsoleError({
+         reason: "the expected 404 when a composer first reads a missing mistake draft",
+         matches: (error) => error.includes("Failed to load resource: the server responded with a status of 404"),
+      });
+      traffic.acknowledgeConsoleError({
+         reason: "the pre-051 draft refusal this test scripts",
+         matches: (error) => error.includes("Failed to load resource: the server responded with a status of 422"),
+      });
+      const pre051 = await page.request.put(`${ITEM_API_ORIGIN}/__preparation?mode=ok&drafts=pre051`);
+      expect(pre051.ok()).toBe(true);
+      await page.goto("/progress/mistakes");
+      const main = page.getByRole("main");
+      await main.getByRole("button", { name: "Record a mistake" }).click();
+      const refusedDraft = page.waitForResponse((response) => response.url().includes("/drafts/mistake%3Anew") && response.request().method() === "PUT" && response.status() === 422);
+      await main.getByLabel(/What went wrong/).fill("Harness mistake: pre-051 typed text");
+      await main.getByLabel(/Next time I will/).fill("Harness pre-051 detail.");
+      await refusedDraft;
+      await expect(main.getByLabel(/What went wrong/)).toHaveValue("Harness mistake: pre-051 typed text");
+      await expect(main.getByLabel(/Next time I will/)).toHaveValue("Harness pre-051 detail.");
+      await main.getByRole("button", { name: "Save mistake" }).click();
+      await expect(main.getByRole("button", { name: /Harness mistake: pre-051 typed text/ })).toBeVisible();
+   });
+
    test("the mistake notebook renders the real active mistake as an expandable trail stop", async ({ page }) => {
       await page.goto("/progress/mistakes");
       const main = page.getByRole("main");
@@ -128,24 +154,41 @@ test.describe("signed in", () => {
       await expect(main.getByText(/of 12/).first()).toBeVisible();
    });
 
-   test("the mistakes trail creates, edits, revisits, puts away and deletes one manual mistake", async ({ page }) => {
+   test("the mistakes trail creates, edits, revisits, puts away and deletes one manual mistake", async ({ page, traffic }) => {
+      traffic.acknowledgeConsoleError({
+         reason: "the expected 404 when a composer first reads a missing mistake draft",
+         matches: (error) => error.includes("Failed to load resource: the server responded with a status of 404"),
+      });
       await page.goto("/progress/mistakes");
       const main = page.getByRole("main");
       await main.getByRole("button", { name: "Record a mistake" }).click();
+      const createDraftPut = page.waitForResponse((response) => response.url().includes("/drafts/mistake%3Anew") && response.request().method() === "PUT" && response.ok());
       await main.getByLabel(/What went wrong/).fill("Harness mistake: forgot backpressure");
       await main.getByLabel(/Next time I will/).fill("Harness write detail.");
       await main.getByLabel(/^Topics/).fill("scaling, capacity");
+      await createDraftPut;
+      const createDraftPath = `${ITEM_API_ORIGIN}/me/prep/preparation/drafts/mistake%3Anew`;
+      expect((await page.request.get(createDraftPath, { headers: preparationAuth })).status()).toBe(200);
       await main.getByRole("button", { name: "Save mistake" }).click();
 
       const written = main.getByRole("button", { name: /Harness mistake: forgot backpressure/ }).first();
       await expect(written).toBeVisible();
+      expect((await page.request.get(createDraftPath, { headers: preparationAuth })).status()).toBe(404);
+      const activeMistakes = (await (await page.request.get(`${ITEM_API_ORIGIN}/me/prep/preparation/mistakes?status=active&limit=100`, { headers: preparationAuth })).json()) as { items: { title: string; id: string }[] };
+      const mistakeId = activeMistakes.items.find((row) => row.title === "Harness mistake: forgot backpressure")?.id;
+      expect(mistakeId).toBeTruthy();
       await written.click();
       await main.getByRole("button", { name: "Edit", exact: true }).click();
+      const editDraftPut = page.waitForResponse((response) => response.url().includes(`/drafts/mistake%3A${mistakeId}`) && response.request().method() === "PUT" && response.ok());
       await main.getByLabel(/What went wrong/).fill("Harness mistake: edited backpressure");
+      await editDraftPut;
+      const editDraftPath = `${ITEM_API_ORIGIN}/me/prep/preparation/drafts/mistake%3A${mistakeId}`;
+      expect((await page.request.get(editDraftPath, { headers: preparationAuth })).status()).toBe(200);
       await main.getByRole("button", { name: "Save", exact: true }).click();
 
       const edited = main.getByRole("button", { name: /Harness mistake: edited backpressure/ }).first();
       await expect(edited).toBeVisible();
+      expect((await page.request.get(editDraftPath, { headers: preparationAuth })).status()).toBe(404);
       // Saving an edit returns to the same already-open stop; reopen it only when the heading button is collapsed.
       if ((await edited.getAttribute("aria-expanded")) !== "true") await edited.click();
       await main.getByRole("button", { name: /Not yet/ }).click();
@@ -180,7 +223,7 @@ test.describe("signed in", () => {
       const revisionBody = { outcome: "successful", confidence: 5 };
       const revisionKey = "rc0123456789abcdef";
       const revisionHeaders = { authorization: `Bearer ${token}`, "idempotency-key": revisionKey };
-      const revisionPath = `${ITEM_API_ORIGIN}/me/prep/preparation/mistakes/mistake-harness-1/revision-completions`;
+      const revisionPath = `${ITEM_API_ORIGIN}/me/prep/preparation/mistakes/5f9a0a2e-0000-4000-8000-00000000e2e1/revision-completions`;
       const firstRevision = await page.request.post(revisionPath, { headers: revisionHeaders, data: revisionBody });
       expect(firstRevision.status()).toBe(201);
       const replayedRevision = await page.request.post(revisionPath, { headers: revisionHeaders, data: revisionBody });
