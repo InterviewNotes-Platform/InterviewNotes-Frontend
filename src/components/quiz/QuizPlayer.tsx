@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { createQuizClient, quizIdempotencyKey, type QuizClient } from "@/lib/quiz/client";
+import Link from "next/link";
 import type { QuizAttemptDetailOut, QuizPublicQuestionOut, QuizShellOut } from "@/lib/quiz/types";
+import { preparationRepository } from "@/lib/preparation/client";
+import { preparationFlashcardsEnabled } from "@/lib/preparation/flashcards";
 import "./quiz-margin.css";
 
 /**
@@ -86,6 +89,23 @@ function EndView(props: {
    onRetake: () => void;
 }) {
    const { play, signedIn } = props;
+   // The cards action joins only when the Lesson really has cards for this learner: the deck read decides,
+   // and a failed or empty read leaves the action out entirely, exactly as the design rules it.
+   const [deckCount, setDeckCount] = useState<number | null>(null);
+   useEffect(() => {
+      const repository = signedIn && preparationFlashcardsEnabled() ? preparationRepository() : null;
+      if (!repository) return;
+      let cancelled = false;
+      repository.readFlashcardDeck(play.shell.lesson_id).then(
+         (deck) => {
+            if (!cancelled && deck.items.length > 0) setDeckCount(deck.items.length);
+         },
+         () => {}
+      );
+      return () => {
+         cancelled = true;
+      };
+   }, [signedIn, play.shell.lesson_id]);
    const rows = finalQuestions(play.shell, play.detail).map((question) => {
       let word: string;
       let wrongIds: string[] = [];
@@ -158,6 +178,11 @@ function EndView(props: {
             ))}
          </div>
          <div className="mt-4 flex flex-wrap gap-3 border-t border-border pt-5">
+            {deckCount !== null ? (
+               <Link href={`/progress/flashcards?item=${encodeURIComponent(play.shell.lesson_id)}`} prefetch={false} className="flex min-h-11 items-center rounded-lg border border-border px-6 text-body font-semibold" data-quiz-end-cards="">
+                  Review {deckCount} {deckCount === 1 ? "card" : "cards"}
+               </Link>
+            ) : null}
             <button type="button" onClick={props.onRetake} className="flex min-h-11 items-center rounded-lg border border-border px-6 text-body font-semibold">
                Take it again
             </button>

@@ -417,6 +417,40 @@ describe("QuizPlayer", () => {
       expect(screen.queryByRole("button", { name: "Start the quiz" })).toBeNull();
    });
 
+   it("the end view offers the cards only when the Lesson really has them", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PREP_ENABLED", "true");
+      vi.stubEnv("NEXT_PUBLIC_PREPARATION_EXPERIENCE_ENABLED", "true");
+      vi.stubEnv("NEXT_PUBLIC_PREPARATION_FLASHCARDS_ENABLED", "true");
+      vi.stubEnv("NEXT_PUBLIC_AUTH_ENABLED", "true");
+      let question_id = "q1";
+      const api = fakeApi({
+         "GET /quiz": () => ({ status: 200, body: shell() }),
+         "POST /evaluations": () => {
+            const evaluation = { question_id, choice_ids: ["a"], correct: true, feedback_by_answer: {}, explanation: null };
+            return { status: 200, body: { contract_version: "lesson-quiz-api/0", evaluation, progress_recorded: false } };
+         },
+      });
+      vi.stubGlobal("fetch", api);
+      // Stateless play never reads a deck: no cards action, whatever the flags.
+      render(<QuizPlayer slug="demo" apiUrl="http://api" getAccessToken={async () => null} />);
+      await settle();
+      fireEvent.click(screen.getByRole("button", { name: "Start the quiz" }));
+      await settle();
+      for (const stem of ["Stem one", "Stem two"]) {
+         expect(screen.getByText(stem)).toBeTruthy();
+         fireEvent.click(screen.getByLabelText("First choice"));
+         fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
+         await settle();
+         question_id = "q2";
+         fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+         await settle();
+      }
+      expect(screen.getByText("Quiz finished")).toBeTruthy();
+      await settle();
+      expect(screen.queryByRole("link", { name: /Review .* card/ })).toBeNull();
+      vi.unstubAllEnvs();
+   });
+
    it("moves focus to the question heading on start", async () => {
       const api = fakeApi({
          "GET /quiz": () => ({ status: 200, body: shell() }),
