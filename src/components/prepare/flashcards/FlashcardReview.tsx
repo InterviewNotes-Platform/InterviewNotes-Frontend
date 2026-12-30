@@ -67,6 +67,10 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
    // The cards' titles: the item's own title from the public catalog index, never a backend field.
    const [titles, setTitles] = useState<Map<string, { title: string; href: string }> | null>(null);
    const pillTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+   // The write whose answer never arrived may have landed all the same — a lost response is not a refused
+   // one. Its item, card and expected version are remembered, so a later conflict's fresh read can tell
+   // "already written" apart from "written by another tab": the version only moves when a review is written.
+   const failedWriteRef = useRef<{ item_id: string; card_id: string; expectedVersion: number } | null>(null);
    const backFaceRef = useRef<HTMLDivElement>(null);
    const showButtonRef = useRef<HTMLButtonElement>(null);
    const pillRef = useRef<HTMLSpanElement>(null);
@@ -157,19 +161,20 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
          // card on screen, changes no date and files nothing, and the rating can be tried again — so nothing
          // moves until the backend has the review. The outcome itself is never kept — the step is a
          // scheduling fact; what was pressed is gone the moment the write leaves.
-         const file = () => {
+         const file = (stepFiled = step) => {
             setWriteFailed(false);
             setFiledSteps((steps) => {
                const next = [...steps];
-               next[seat] = step;
+               next[seat] = stepFiled;
                return next;
             });
-            setPill({ label: nextReviewLabel(step), seat });
+            setPill({ label: nextReviewLabel(stepFiled), seat });
             pillTimer.current = setTimeout(advance, 1300);
          };
          setWriting(true);
          repository.reviewFlashcard(card.item_id, card.card_id, outcome, expectedVersion).then(
             () => {
+               failedWriteRef.current = null;
                setWriting(false);
                file();
             },
@@ -181,15 +186,26 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
                   ? repository.readFlashcardDeck(itemId).then((deck) => deck.items.map((fresh) => flashcardFromDeck(itemId, fresh)))
                   : repository.readFlashcardsDue().then((due) => due.items.map(flashcardFromDue));
                const freshCards = await reload.catch(() => null);
+               const conflict = (error as { conflict?: boolean })?.conflict === true;
                let retried = false;
                let gone = false;
-               if ((error as { conflict?: boolean })?.conflict === true && freshCards) {
+               let landedStep: number | null = null;
+               if (conflict && freshCards) {
                   const fresh = freshCards.find((candidate) => candidate.item_id === card.item_id && candidate.card_id === card.card_id);
                   if (fresh) {
-                     retried = await repository.reviewFlashcard(card.item_id, card.card_id, outcome, fresh.state?.version ?? 0).then(
-                        () => true,
-                        () => false
-                     );
+                     const failed = failedWriteRef.current;
+                     if (failed && failed.item_id === card.item_id && failed.card_id === card.card_id && (fresh.state?.version ?? 0) > failed.expectedVersion) {
+                        // The write whose answer was lost did land — the version moved past the attempt, and
+                        // the version only moves when a review is written. This press is that same intent
+                        // retried, never a second review: nothing is written again, and the sitting files
+                        // what the fresh read says the card truly became, then moves on.
+                        landedStep = fresh.state?.step ?? null;
+                     } else {
+                        retried = await repository.reviewFlashcard(card.item_id, card.card_id, outcome, fresh.state?.version ?? 0).then(
+                           () => true,
+                           () => false
+                        );
+                     }
                   } else {
                      // The card is no longer in the read at all — reviewed in another tab or on another
                      // device, or gone from the deck. Nothing can be filed for it and nothing should be:
@@ -214,9 +230,20 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
                      return { ...current, cards: trim(current.cards) };
                   });
                }
+               if (!conflict) {
+                  // Anything but a conflict can be a write that landed with its answer lost. Remember the
+                  // attempt: if the next press conflicts and the fresh read shows the version moved past it,
+                  // the review is already written and no second one may go out.
+                  failedWriteRef.current = { item_id: card.item_id, card_id: card.card_id, expectedVersion };
+               }
                setWriting(false);
-               if (retried) file();
-               else if (gone) {
+               if (retried) {
+                  failedWriteRef.current = null;
+                  file();
+               } else if (landedStep !== null) {
+                  failedWriteRef.current = null;
+                  file(landedStep);
+               } else if (gone) {
                   setWriteFailed(false);
                   advance();
                } else setWriteFailed(true);
@@ -263,7 +290,9 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
       if (pill) pillRef.current?.focus();
    }, [pill]);
    useEffect(() => {
-      if (index > 0 && phase === "sitting" && !pill) showButtonRef.current?.focus();
+      // The first card as well as every later one: Start is removed when the sitting begins, and nothing
+      // else catches the focus it held — Show answer is where a keyboard user's hands already are.
+      if (phase === "sitting" && !pill) showButtonRef.current?.focus();
    }, [index, phase, pill]);
    useEffect(() => {
       if (phase !== "sitting") headingRef.current?.focus();
