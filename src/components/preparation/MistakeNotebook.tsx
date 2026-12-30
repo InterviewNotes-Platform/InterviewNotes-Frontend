@@ -282,9 +282,12 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
             if (payload?.base_version === draftBase.version) {
                const current = formRef.current;
                const typedBeforeRestore = current.title !== draftBase.title || current.detail !== draftBase.detail || current.topics !== draftBase.topic_keys.join(", ");
+               const hasDraftEdits = payload.title !== undefined || payload.detail !== undefined || payload.topic_keys !== undefined;
                if (typedBeforeRestore) {
-                  protectTypedWords = true;
-                  setDraftNotice("A saved draft was not restored over the words already typed here.");
+                  if (hasDraftEdits) {
+                     protectTypedWords = true;
+                     setDraftNotice("A saved draft was not restored over the words already typed here.");
+                  }
                } else {
                   const restored = { title: payload.title ?? draftBase.title, detail: payload.detail ?? draftBase.detail, topics: payload.topic_keys ? payload.topic_keys.join(", ") : draftBase.topic_keys.join(", ") };
                   if (payload.title !== undefined) dirtyFieldsRef.current.title = true;
@@ -764,13 +767,15 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
             if (payload?.base_version === null) {
                const current = formRef.current;
                const typedBeforeRestore = current.title !== "" || current.detail !== "" || current.topics !== "" || current.bringBack !== true;
+               const hasComposerState = Boolean(payload.title || payload.detail || payload.topic_keys?.length || payload.status === "resolved");
                if (typedBeforeRestore) {
-                  protectTypedWords = true;
-                  setDraftNotice("A saved draft was not restored over the words already typed here.");
+                  if (hasComposerState) {
+                     protectTypedWords = true;
+                     setDraftNotice("A saved draft was not restored over the words already typed here.");
+                  }
                } else {
                   const restored = { title: payload.title ?? "", detail: payload.detail ?? "", topics: (payload.topic_keys ?? []).join(", "), bringBack: payload.status !== "resolved" };
                   const storedContext: CreateDraftContext = { resource: payload.resource ?? null, source_kind: payload.source_kind ?? "manual" };
-                  const hasComposerState = Boolean(payload.title || payload.detail || payload.topic_keys?.length || payload.status === "resolved");
                   const context = hasComposerState ? storedContext : MANUAL_CREATE_CONTEXT;
                   setDraftContext(context);
                   setDraftLinkRestored(!sameCreateContext(context, MANUAL_CREATE_CONTEXT));

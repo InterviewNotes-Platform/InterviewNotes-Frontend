@@ -178,6 +178,40 @@ describe("the mistakes trail", () => {
       expect(puts[0].payload).toMatchObject({ title: "Manual words typed first" });
    });
 
+   it("autosaves words typed while an empty manual draft is loading", async () => {
+      const repository = fixturePreparationRepository();
+      await repository.putDraft("mistake:new", {
+         schema_version: "in.prep-mistake-draft/1",
+         payload: { base_version: null, status: "active", resource: { kind: "practice_attempt", id: "attempt-earlier", schema_version: "in.prep-resource/1" }, source_kind: "practice_attempt" },
+         version: 0,
+      });
+      const realReadDraft = repository.readDraft.bind(repository);
+      let releaseRead!: () => void;
+      const readGate = new Promise<void>((resolve) => {
+         releaseRead = resolve;
+      });
+      repository.readDraft = async (key) => {
+         const row = await realReadDraft(key);
+         await readGate;
+         return row;
+      };
+      const puts: Parameters<PreparationRepository["putDraft"]>[1][] = [];
+      const realPutDraft = repository.putDraft.bind(repository);
+      repository.putDraft = async (key, input) => {
+         puts.push(input);
+         return realPutDraft(key, input);
+      };
+      render(<MistakeNotebook repository={repository} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Record a mistake" }));
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Typed over an empty draft" } });
+      releaseRead();
+      await waitFor(() => expect((screen.getByLabelText(/What went wrong/) as HTMLInputElement).value).toBe("Typed over an empty draft"));
+      expect(screen.queryByText(/not restored over the words already typed/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/The draft changed somewhere else/)).not.toBeInTheDocument();
+      await waitFor(() => expect(puts).toHaveLength(1), { timeout: 2000 });
+      expect(puts[0].payload).toMatchObject({ title: "Typed over an empty draft", resource: null, source_kind: "manual" });
+   });
+
    it("keeps a recovered create draft's original resource context in the manual composer", async () => {
       const repository = fixturePreparationRepository("new");
       const resource = { kind: "practice_attempt" as const, id: "attempt-synthetic", schema_version: "in.prep-resource/1" as const };
@@ -445,6 +479,41 @@ describe("the mistakes trail", () => {
       expect(await screen.findByText(/not restored over the words already typed/)).toBeInTheDocument();
       expect((screen.getByLabelText(/What went wrong/) as HTMLInputElement).value).toBe("Typed before recovery");
       expect(await screen.findByText(/The draft changed somewhere else/)).toBeInTheDocument();
+   });
+
+   it("autosaves words typed while an empty edit draft is loading", async () => {
+      const repository = fixturePreparationRepository();
+      await repository.putDraft("mistake:5f9a0a2e-0000-4000-8000-000000000001", {
+         schema_version: "in.prep-mistake-draft/1",
+         payload: { base_version: 3, status: "active", resource: null, source_kind: "manual" },
+         version: 0,
+      });
+      const realReadDraft = repository.readDraft.bind(repository);
+      let releaseRead!: () => void;
+      const readGate = new Promise<void>((resolve) => {
+         releaseRead = resolve;
+      });
+      repository.readDraft = async (key) => {
+         const row = await realReadDraft(key);
+         await readGate;
+         return row;
+      };
+      const puts: Parameters<PreparationRepository["putDraft"]>[1][] = [];
+      const realPutDraft = repository.putDraft.bind(repository);
+      repository.putDraft = async (key, input) => {
+         puts.push(input);
+         return realPutDraft(key, input);
+      };
+      render(<MistakeNotebook repository={repository} />);
+      await expandMistake("Synthetic fixture mistake: cache invalidation");
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Typed over an empty edit draft" } });
+      releaseRead();
+      await waitFor(() => expect((screen.getByLabelText(/What went wrong/) as HTMLInputElement).value).toBe("Typed over an empty edit draft"));
+      expect(screen.queryByText(/not restored over the words already typed/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/The draft changed somewhere else/)).not.toBeInTheDocument();
+      await waitFor(() => expect(puts).toHaveLength(1), { timeout: 2000 });
+      expect(puts[0].payload).toMatchObject({ base_version: 3, title: "Typed over an empty edit draft" });
    });
 
    it("keeps an unseen edit draft when the newer edit is saved", async () => {
