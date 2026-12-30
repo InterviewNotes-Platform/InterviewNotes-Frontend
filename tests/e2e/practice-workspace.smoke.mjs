@@ -308,6 +308,17 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
    await page.getByText("Saved", { exact: true }).waitFor({ timeout: 8000 });
    check(`${label}: after 1.5 s the text is saved on the server`, server.store.stage(sd, "frame").fields.restate_task === "A batch pipeline that extracts attributes from listings.");
    check(`${label}: nothing the learner typed is in the URL, storage or cookies`, await page.evaluate(() => !location.href.includes("batch") && !JSON.stringify({ ...localStorage, ...sessionStorage }).includes("batch") && !document.cookie.includes("batch")));
+
+   // A long unbroken written line must never stretch the margin's Notes list past the panel: the textarea the learner types
+   // into stays inside it. (Regression: the untemplated grid let the truncated preview lines size the column to max-content.)
+   await restate.fill(`x${"ab".repeat(600)}`);
+   const geometry = await page.evaluate(() => {
+      const panel = document.querySelector("[data-margin-panel]")?.getBoundingClientRect();
+      const area = document.querySelector("[data-margin-panel] textarea")?.getBoundingClientRect();
+      return panel && area ? { panelRight: panel.right, areaRight: area.right, areaWidth: area.width, panelWidth: panel.width } : null;
+   });
+   check(`${label}: a long written line never stretches the textarea past the margin panel`, geometry !== null && geometry.areaRight <= geometry.panelRight + 1 && geometry.areaWidth <= geometry.panelWidth, JSON.stringify(geometry));
+   await restate.fill("A batch pipeline that extracts attributes from listings.");
    if (viewport.width === 1280 && scheme === "light") await shot(page, "P9-T13-workspace-frame-light-1280");
    if (viewport.width === 1280 && scheme === "dark") await shot(page, "P9-T13-workspace-frame-dark-1280");
    if (viewport.width === 320 && scheme === "light") await shot(page, "P9-T13-workspace-phone-light-320");

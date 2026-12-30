@@ -257,7 +257,7 @@ export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly
             </div>
          ) : (
             <div className="min-h-0 flex-1 overflow-y-auto">
-               <ul className="m-0 grid list-none gap-0.5 p-1.5">
+               <ul className="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-0.5 p-1.5">
                   {selectionExtra ? (
                      <li className="rounded-lg bg-surface">
                         {selectionExtra.kind === "edge" ? (
