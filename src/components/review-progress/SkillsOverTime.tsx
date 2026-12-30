@@ -107,14 +107,14 @@ function SkillsReady({ value }: { value: SkillEvidenceRead }) {
             </section>
          ) : (
             <section aria-labelledby="skill-map-heading" className="mt-8">
-               <h2 id="skill-map-heading" className="m-0 text-lg font-semibold">Skills over time</h2>
+               <h2 id="skill-map-heading" className="m-0 text-lg font-semibold">Skill map</h2>
                <div className="mt-4 pb-2">
                   <div>
                      <div className="grid grid-cols-[112px_repeat(4,minmax(48px,1fr))] gap-x-1 md:grid-cols-[220px_repeat(4,minmax(105px,1fr))] md:gap-x-2 border-b border-border pb-2 text-xs text-muted-foreground">
                         <span>Skill</span>
                         {columns.map((attempt) => (
                            <span key={attempt.attempt_id} className="flex min-w-0 items-center gap-1 truncate text-muted-foreground" title={problemTitle(attempt)}>
-                              <ProblemPicture className="hidden h-7 w-7 shrink-0 md:block" />
+                              <ProblemPicture className="h-5 w-5 shrink-0 md:h-7 md:w-7" />
                               <span className="truncate">{shortDate(dateOf(attempt))} · {problemTitle(attempt)}</span>
                            </span>
                         ))}
@@ -131,20 +131,22 @@ function SkillsReady({ value }: { value: SkillEvidenceRead }) {
             </section>
          )}
 
-         <section aria-labelledby="no-evidence-skills-heading" className="mt-10">
-            <h2 id="no-evidence-skills-heading" className="m-0 text-base font-semibold">No visible evidence yet</h2>
-            <ul className="m-0 mt-3 grid list-none gap-2 p-0 sm:grid-cols-2 lg:grid-cols-3">
-               {noEvidenceRows.map((skill) => {
-                  const visual = skillVisual(skill.skill_label);
-                  return (
-                     <li key={skill.skill_label} style={skillInlineStyle(skill.skill_label)} className="flex min-h-11 items-center gap-2 rounded-md border border-border px-3 text-sm text-muted-foreground">
-                        <span className="skill-text"><SkillMark label={skill.skill_label} className="h-4 w-4" /></span>
-                        <span>{visual.label}</span>
-                     </li>
-                  );
-               })}
-            </ul>
-         </section>
+         {noEvidenceRows.length ? (
+            <section aria-labelledby="no-evidence-skills-heading" className="mt-10">
+               <h2 id="no-evidence-skills-heading" className="m-0 text-base font-semibold">No visible evidence yet</h2>
+               <ul className="m-0 mt-3 grid list-none gap-2 p-0 sm:grid-cols-2 lg:grid-cols-3">
+                  {noEvidenceRows.map((skill) => {
+                     const visual = skillVisual(skill.skill_label);
+                     return (
+                        <li key={skill.skill_label} style={skillInlineStyle(skill.skill_label)} className="flex min-h-11 items-center gap-2 rounded-md border border-border px-3 text-sm text-muted-foreground">
+                           <span className="skill-text"><SkillMark label={skill.skill_label} className="h-4 w-4" /></span>
+                           <span>{visual.label}</span>
+                        </li>
+                     );
+                  })}
+               </ul>
+            </section>
+         ) : null}
       </div>
    );
 }
