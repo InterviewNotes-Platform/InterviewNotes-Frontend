@@ -493,9 +493,10 @@ function feedbackPairs(earlierSide: EvaluationSideLoad, laterSide: EvaluationSid
    ]);
    const add = (dimension: EvaluationDimensionOut, side: "earlier" | "later") => {
       // A transition unit's pinned dimension_id is stronger evidence than the evaluation's vocabulary label,
-      // which may be absent or may belong to an older evaluator. Without any pinned id, that label is all the
-      // row honestly has; if neither exists the part is omitted rather than inferred.
-      if (exactIds.size ? !exactIds.has(dimension.dimension_id) : dimension.dimension !== skill.skill_label) return;
+      // which may be absent or may belong to an older evaluator. The vocabulary label still admits matching parts
+      // with no unit (for example a part the learner did not mark); if neither exists the part is omitted rather
+      // than inferred.
+      if (!exactIds.has(dimension.dimension_id) && dimension.dimension !== skill.skill_label) return;
       let pair = byId.get(dimension.dimension_id);
       if (!pair) {
          pair = { dimensionId: dimension.dimension_id, label: "", earlier: null, later: null };
