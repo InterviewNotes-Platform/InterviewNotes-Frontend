@@ -917,8 +917,8 @@ describe("submitting and the evaluation lifecycle", () => {
       expect(await screen.findByText("What this attempt showed")).toBeInTheDocument();
       expect(screen.getByText(/^Partial · /)).toBeInTheDocument();
       expect(screen.getByText("Not assessable this time")).toBeInTheDocument();
-      // AI level counts stay off; a not-assessed dimension hides the reasoning signals.
-      expect(screen.queryByText("1 of 4")).not.toBeInTheDocument();
+      // The counts row says how many of the total were assessed, and a not-assessed dimension hides the reasoning signals.
+      expect(screen.getByText("1 of 4")).toBeInTheDocument();
       expect(screen.getAllByText("Adapts to a changed constraint")).toHaveLength(1);
       expect(screen.getAllByText("We could not assess this dimension this time. Nothing was held against you.").length).toBeGreaterThan(0);
       fireEvent.click(await screen.findByRole("button", { name: /Retry the dimensions that couldn't be assessed/ }));
@@ -952,7 +952,7 @@ describe("submitting and the evaluation lifecycle", () => {
       expect(await screen.findByText("Evaluating your submission")).toBeInTheDocument();
    });
 
-   it("presents the result anatomy without AI levels: source label, states and glyph signals", async () => {
+   it("presents the approved result anatomy: source label, counts, level track and glyph signals", async () => {
       const rig = await seedAi();
       const record = rig.store.records.get(rig.id)!;
       record.attempt.status = "evaluated";
@@ -960,9 +960,13 @@ describe("submitting and the evaluation lifecycle", () => {
       rig.store.seedEvaluationResult(rig.id);
       await renderAttempt(rig);
       expect(await screen.findByText("InterviewNotes evaluation · checked against this Problem")).toBeInTheDocument();
-      expect(screen.getAllByText("Assessed").length).toBeGreaterThan(0);
-      expect(screen.queryByText(/dimensions clearly shown|dimension clearly shown|partly shown|not yet shown/i)).not.toBeInTheDocument();
-      expect(screen.queryByLabelText(/^Level: /)).not.toBeInTheDocument();
+      // The counts row is built only from the contract's levels.
+      expect(screen.getByText(/dimensions clearly shown|dimension clearly shown/)).toBeInTheDocument();
+      expect(screen.getByText("partly shown")).toBeInTheDocument();
+      expect(screen.getByText("not yet shown")).toBeInTheDocument();
+      expect(screen.getByText("assessed")).toBeInTheDocument();
+      // The three-step track names the level in words.
+      expect(screen.getAllByLabelText(/^Level: /).length).toBeGreaterThan(0);
       // Do-these-next is present in contract order.
       expect(screen.getByText("Do these next")).toBeInTheDocument();
       // No numeric certainty anywhere.
@@ -979,7 +983,7 @@ describe("submitting and the evaluation lifecycle", () => {
       result.dimensions[0].level = "partly_shown";
       result.dimensions[0].evidence = Array.from({ length: 5 }, (_, index) => ({ source_id: `stage:s${index}/step`, quote: `Evidence quote ${index}`, alias: null }));
       await renderAttempt(rig);
-      // The first dimension opens by default while AI levels are off, so its evidence is present.
+      // The first non-clearly-shown dimension opens by default, so its evidence is present.
       expect((await screen.findAllByText("Show all 5")).length).toBeGreaterThan(0);
    });
 
