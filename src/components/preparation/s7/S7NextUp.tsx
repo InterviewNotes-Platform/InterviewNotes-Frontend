@@ -47,7 +47,7 @@ function NextUpReads({ repository }: { repository: PreparationRepository }) {
 
    return (
       <section aria-labelledby="s7-next-up-heading" className="mx-auto mt-10 w-[calc(100%-2rem)] max-w-5xl rounded-[24px] border border-border/70 bg-background px-5 py-6 shadow-sm md:px-8 md:py-8" data-s7-next-up>
-         <h2 style={S7_HEADING_STYLE} id="s7-next-up-heading" className="m-0 text-3xl font-semibold tracking-tight">
+         <h2 style={S7_HEADING_STYLE} id="s7-next-up-heading" className="m-0 text-[32px]/[1.2] font-semibold tracking-[-0.015em]">
             Next up
          </h2>
          {progress.kind === "failed" ? (
@@ -74,7 +74,7 @@ function NextUpReads({ repository }: { repository: PreparationRepository }) {
 function NextFailed({ onRetry }: { onRetry: () => void }) {
    return (
       <div className="mt-5 grid justify-items-center rounded-2xl border border-border/70 bg-card px-6 py-8 text-center">
-         <h3 style={S7_HEADING_STYLE} className="m-0 text-xl font-semibold">Couldn’t load this</h3>
+         <h3 style={S7_HEADING_STYLE} className="m-0 text-[23px]/[1.3] font-semibold">Couldn’t load this</h3>
          <p className="m-0 mt-2 text-sm text-muted-foreground">Your work is safe.</p>
          <Button type="button" onClick={onRetry} className="mt-4 min-h-11 rounded-full px-5 hover:bg-primary">
             Try again
@@ -88,7 +88,7 @@ function NextUpBody({ next, onOpenSkill }: { next: NextProblems; onOpenSkill: (l
    if (!first) {
       return (
          <div className="mt-5 grid justify-items-center rounded-2xl border border-border/70 bg-card px-6 py-8 text-center">
-            <h3 style={S7_HEADING_STYLE} className="m-0 text-xl font-semibold">Nothing to suggest now</h3>
+            <h3 style={S7_HEADING_STYLE} className="m-0 text-[23px]/[1.3] font-semibold">Nothing to suggest now</h3>
             <p className="m-0 mt-2 max-w-[42ch] text-sm text-muted-foreground">You can still pick any Problem.</p>
             <Button asChild className="mt-4 min-h-11 rounded-full px-5 hover:bg-primary">
                <Link href="/problems" prefetch={false}>Browse practice</Link>
@@ -106,7 +106,7 @@ function NextUpBody({ next, onOpenSkill }: { next: NextProblems; onOpenSkill: (l
          <div className="mt-5 grid gap-7 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-center">
             <SkillPlate entries={plateEntries} onOpenSkill={onOpenSkill} />
             <div className="min-w-0">
-               <h3 style={S7_HEADING_STYLE} className="m-0 text-2xl font-semibold tracking-tight">{first.title}</h3>
+               <h3 style={S7_HEADING_STYLE} className="m-0 text-[26px]/[1.2] font-semibold">{first.title}</h3>
                <CandidateMeta item={first} className="mt-1" />
                {reasons ? <ReasonChips item={first} onOpenSkill={onOpenSkill} rows="list" /> : <p className="m-0 mt-4 text-sm text-muted-foreground">{noReasonFallback(next.has_practice_attempt)}</p>}
                {firstContentId ? (
@@ -118,7 +118,7 @@ function NextUpBody({ next, onOpenSkill }: { next: NextProblems; onOpenSkill: (l
          </div>
          {rest.length > 0 ? (
             <section aria-labelledby="s7-or-try" className="mt-8">
-               <h3 style={S7_HEADING_STYLE} id="s7-or-try" className="m-0 text-lg font-semibold">
+               <h3 style={S7_HEADING_STYLE} id="s7-or-try" className="m-0 text-[20px]/[1.3] font-semibold">
                   Or try
                </h3>
                <ul className="m-0 mt-2 list-none border-y border-border/70 p-0">

@@ -120,7 +120,7 @@ function TopicOverview({
             <ArrowLeft aria-hidden="true" className="size-4" />
             Home
          </Link>
-         <h2 style={S7_HEADING_STYLE} id="s7-topics-heading" ref={headingRef} tabIndex={-1} className="m-0 mt-2 scroll-mt-20 text-2xl font-semibold tracking-tight outline-none">
+         <h2 style={S7_HEADING_STYLE} id="s7-topics-heading" ref={headingRef} tabIndex={-1} className="m-0 mt-2 scroll-mt-20 text-[32px]/[1.2] font-semibold tracking-[-0.015em] outline-none">
             Topics
          </h2>
          {progress.kind === "loading" ? (
@@ -165,7 +165,7 @@ function firstStartable(next: NextProblems) {
 function OverviewNext({ next, retryNext }: { next: ReturnType<typeof usePreparationRead<NextProblems>>; retryNext: () => void }) {
    return (
       <section aria-labelledby="s7-overview-next" className="border-t-2 border-[#a0714a]/70 pt-4 dark:border-[#b08865]/70">
-         <h3 style={S7_HEADING_STYLE} id="s7-overview-next" className="m-0 text-lg font-semibold">
+         <h3 style={S7_HEADING_STYLE} id="s7-overview-next" className="m-0 text-[20px]/[1.3] font-semibold">
             Next up
          </h3>
          {next.kind === "loading" ? (
@@ -221,7 +221,7 @@ function EmptyTopics({ next, retryNext }: { next: ReturnType<typeof usePreparati
          <span aria-hidden="true" className="block w-28">
             <SkillLeaf label={null} state="not_enough_evidence" compact />
          </span>
-         <h3 style={S7_HEADING_STYLE} className="m-0 mt-3 text-xl font-semibold">No topics yet</h3>
+         <h3 style={S7_HEADING_STYLE} className="m-0 mt-3 text-[23px]/[1.3] font-semibold">No topics yet</h3>
          <p className="m-0 mt-2 max-w-[42ch] text-sm text-muted-foreground">They appear after you practise.</p>
          {next.kind === "failed" ? (
             <div className="mt-4">
@@ -246,7 +246,7 @@ function EmptyTopics({ next, retryNext }: { next: ReturnType<typeof usePreparati
 function OwnNotes({ rows, onOpenOwn }: { rows: TopicKeyRow[]; onOpenOwn: (key: string) => void }) {
    return (
       <section aria-labelledby="s7-own-notes">
-         <h3 style={S7_HEADING_STYLE} id="s7-own-notes" className="m-0 text-lg font-semibold">
+         <h3 style={S7_HEADING_STYLE} id="s7-own-notes" className="m-0 text-[20px]/[1.3] font-semibold">
             From your own notes
          </h3>
          <ul className="m-0 mt-3 flex list-none flex-wrap gap-2.5 p-0">
@@ -299,7 +299,7 @@ function MissingTopic({ headingRef, onBack, label }: { headingRef: React.RefObje
    return (
       <>
          <BackButton onBack={onBack} />
-         <h2 style={S7_HEADING_STYLE} ref={headingRef} tabIndex={-1} className="m-0 mt-2 text-2xl font-semibold tracking-tight outline-none">
+         <h2 style={S7_HEADING_STYLE} ref={headingRef} tabIndex={-1} className="m-0 mt-2 text-[32px]/[1.2] font-semibold tracking-[-0.015em] outline-none">
             {skillDisplayLabel(label)}
          </h2>
          <p className="mt-4 text-body text-muted-foreground">This topic is not in the current progress read.</p>
@@ -331,12 +331,12 @@ function SkillTopicBody({ headingRef, repository, progressDate, row, onBack }: {
                </div>
             </div>
             <div style={hueStyle(row.label) as CSSProperties}>
-               <h2 style={S7_HEADING_STYLE} ref={headingRef} tabIndex={-1} className="m-0 scroll-mt-20 text-3xl font-semibold tracking-tight outline-none">
+               <h2 style={S7_HEADING_STYLE} ref={headingRef} tabIndex={-1} className="m-0 scroll-mt-20 text-[32px]/[1.2] font-semibold tracking-[-0.015em] outline-none">
                   {title}
                </h2>
                <p className={cn("m-0 mt-1 text-sm text-muted-foreground", row.state === "weak" && "font-semibold text-(--s7-ink) dark:text-(--s7-dark-ink)")}>{stateText}</p>
                <section aria-labelledby="s7-skill-evidence" className="mt-5" data-s7-skill-evidence>
-                  <h3 style={S7_HEADING_STYLE} id="s7-skill-evidence" className="m-0 text-lg font-semibold">
+                  <h3 style={S7_HEADING_STYLE} id="s7-skill-evidence" className="m-0 text-[20px]/[1.3] font-semibold">
                      {row.state === "weak" ? "Where it showed" : "So far"}
                   </h3>
                   <div className="mt-2">
@@ -379,7 +379,7 @@ function PracticeForSkillReady({ skillKey, next }: { skillKey: string; next: Nex
    if (matches.length === 0) {
       return (
          <>
-            <h3 style={S7_HEADING_STYLE} id="s7-practise-it" className="m-0 text-lg font-semibold">
+            <h3 style={S7_HEADING_STYLE} id="s7-practise-it" className="m-0 text-[20px]/[1.3] font-semibold">
                No Problem to suggest yet
             </h3>
             <p className="m-0 mt-2 max-w-2xl text-sm text-muted-foreground">Suggestions here come only from your own next-Problems list; the catalogue may still have useful practice.</p>
@@ -391,7 +391,7 @@ function PracticeForSkillReady({ skillKey, next }: { skillKey: string; next: Nex
    }
    return (
       <>
-         <h3 style={S7_HEADING_STYLE} id="s7-practise-it" className="m-0 text-lg font-semibold">
+         <h3 style={S7_HEADING_STYLE} id="s7-practise-it" className="m-0 text-[20px]/[1.3] font-semibold">
             Practise it
          </h3>
          <p className="m-0 mt-1 max-w-2xl text-sm text-muted-foreground">This list is filtered from your own next Problems, not a complete catalogue search.</p>
@@ -424,7 +424,7 @@ function OwnTopic({ headingRef, progress, topicKey, onBack }: { headingRef: Reac
                <FileText aria-hidden="true" className="size-5" />
                Your own note
             </p>
-            <h2 style={S7_HEADING_STYLE} ref={headingRef} tabIndex={-1} className="m-0 mt-2 scroll-mt-20 text-3xl font-semibold tracking-tight outline-none">
+            <h2 style={S7_HEADING_STYLE} ref={headingRef} tabIndex={-1} className="m-0 mt-2 scroll-mt-20 text-[32px]/[1.2] font-semibold tracking-[-0.015em] outline-none">
                {row.topic_key}
             </h2>
             <p className="m-0 mt-1 text-sm text-muted-foreground">{SKILL_STATE_TEXT[row.state]}</p>
