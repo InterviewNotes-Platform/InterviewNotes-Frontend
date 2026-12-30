@@ -278,7 +278,13 @@ function Editor({ editor, refusal, variant, canvasOverlay, hideSide, onNamingAdd
                      type="button"
                      className="pg-tool"
                      aria-pressed={!!connect}
-                     onClick={startConnect}
+                     onClick={() => {
+                        const starting = !connect;
+                        startConnect();
+                        // The answer to the gesture is picked on the canvas: starting it from the toolbar moves focus there, or
+                        // Escape — the gesture's own cancel — never reaches the canvas key handling while focus stays on this button.
+                        if (starting) canvasRef.current?.focus();
+                     }}
                      aria-keyshortcuts={editor.shortcuts ? "C" : undefined}
                   >
                      <Link2 aria-hidden="true" className="size-4" />

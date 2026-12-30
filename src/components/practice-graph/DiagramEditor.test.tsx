@@ -285,6 +285,13 @@ describe("keyboard shortcut scope (AC-13.4)", () => {
       expect(screen.getByText("Pick where the arrow starts.")).toBeInTheDocument();
       expect(graph(engine).edges).toHaveLength(0);
    });
+
+   it("starting Connect from the toolbar moves focus to the canvas so Escape reaches the gesture", async () => {
+      await setup();
+      fireEvent.click(screen.getByRole("button", { name: /Connect/ }));
+      expect(screen.getByText("Pick where the arrow starts.")).toBeInTheDocument();
+      expect(canvas()).toContainElement(document.activeElement as HTMLElement);
+   });
 });
 
 describe("empty-canvas inspector", () => {
