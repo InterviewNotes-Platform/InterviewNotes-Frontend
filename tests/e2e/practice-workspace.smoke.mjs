@@ -405,6 +405,16 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
 
       // An ended attempt opens read-only.
       await page.goto(`${APP}/practice/attempts/${ml}`);
+      await page.getByRole("heading", { level: 1, name: "After this attempt" }).waitFor();
+      await page.getByRole("button", { name: "Fairly" }).click();
+      await page.getByText("Saved. Tap another to change it.", { exact: true }).waitFor();
+      await page.getByLabel(/What went wrong/).fill("Harness mistake after reveal");
+      await page.getByLabel(/^Topics/).fill("failures");
+      await page.getByLabel(/Next time I will/).fill("Harness next step.");
+      await page.getByRole("button", { name: "Save mistake" }).click();
+      await page.getByText("Back tomorrow", { exact: true }).waitFor();
+      check(`${label}: the after-attempt reflection saves confidence and one linked mistake`, true);
+      await page.getByRole("button", { name: "Your work and the reference" }).click();
       await page.getByRole("heading", { level: 1, name: "Your work and the reference" }).waitFor();
       check(`${label}: an ended attempt opens its read-only review`, (await page.getByText("Ended by revealing the reference", { exact: true }).count()) === 1 && (await page.getByRole("textbox").count()) === 0);
       await page.getByRole("button", { name: "Summary", exact: true }).click();

@@ -7,7 +7,7 @@
  */
 
 import type { FlashcardDeck, FlashcardDueRead, FlashcardOutcome } from "./flashcards";
-import type { ExternalProblemList, GoalProgress, MistakeCreateInput, MistakeList, MistakePatchInput, MockSessionList, NextProblems, PreparationGoalPatch, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResourceList, RevisionCompletion, RevisionCompletionInput, RevisionScheduleList } from "./types";
+import type { ConfidenceCreateInput, ConfidencePatchInput, ExternalProblemList, GoalProgress, MistakeCreateInput, MistakeList, MistakePatchInput, MockSessionList, NextProblems, PreparationConfidence, PreparationConfidenceList, PreparationDraft, PreparationDraftPutInput, PreparationGoalPatch, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResourceList, RevisionCompletion, RevisionCompletionInput, RevisionScheduleList } from "./types";
 
 export type PreparationWriteOptions = {
    /** Supply the same key for every retry of one user action; a fresh one is generated when omitted. */
@@ -27,6 +27,12 @@ export type PreparationRepository = {
    createMistake(input: MistakeCreateInput, options?: PreparationWriteOptions): Promise<PrepMistake>;
    patchMistake(mistakeId: string, patch: MistakePatchInput): Promise<PrepMistake>;
    deleteMistake(mistakeId: string, version: number): Promise<void>;
+   listConfidence(options?: { topicKey?: string; resourceKind?: string; resourceId?: string; limit?: number; offset?: number }): Promise<PreparationConfidenceList>;
+   createConfidence(input: ConfidenceCreateInput, options?: PreparationWriteOptions): Promise<PreparationConfidence>;
+   patchConfidence(confidenceId: string, patch: ConfidencePatchInput): Promise<PreparationConfidence>;
+   readDraft(draftKey: string): Promise<PreparationDraft>;
+   putDraft(draftKey: string, input: PreparationDraftPutInput): Promise<PreparationDraft>;
+   deleteDraft(draftKey: string, version: number): Promise<void>;
    completeRevision(mistakeId: string, input: RevisionCompletionInput, options?: PreparationWriteOptions): Promise<RevisionCompletion>;
    readRevisionSchedule(): Promise<RevisionScheduleList>;
    listExternalProblems(options?: { limit?: number; offset?: number }): Promise<ExternalProblemList>;

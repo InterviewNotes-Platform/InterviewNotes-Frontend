@@ -33,6 +33,9 @@ import {
    type SkillLabelRow,
    type TopicKeyRow,
    COMPLETION_KINDS,
+   type PreparationConfidence,
+   type PreparationConfidenceList,
+   type PreparationDraft,
    MISTAKE_SOURCE_KINDS,
    MOCK_MODES,
    MOCK_STATUSES,
@@ -257,6 +260,46 @@ export function isPrepMistake(item: unknown): item is PrepMistake {
 export function isMistakeList(value: unknown): value is MistakeList {
    if (!isObj(value) || !Array.isArray(value.items) || !isNum(value.total)) return false;
    return value.items.every(isPrepMistake);
+}
+
+export function isPreparationConfidence(value: unknown): value is PreparationConfidence {
+   return (
+      isObj(value) &&
+      isStr(value.id) &&
+      isNullableStr(value.topic_key) &&
+      (value.resource === null || isPrepResourceRef(value.resource)) &&
+      isNum(value.level) &&
+      value.level >= 1 &&
+      value.level <= 5 &&
+      isStr(value.provenance) &&
+      isNullableStr(value.note) &&
+      isStr(value.created_at) &&
+      isStr(value.updated_at) &&
+      isNum(value.version)
+   );
+}
+
+export function isPreparationConfidenceList(value: unknown): value is PreparationConfidenceList {
+   return isObj(value) && Array.isArray(value.items) && isNum(value.total) && value.items.every(isPreparationConfidence);
+}
+
+const isUnknownObject = (value: unknown): value is Record<string, unknown> => isObj(value);
+
+export function isPreparationDraft(value: unknown): value is PreparationDraft {
+   return (
+      isObj(value) &&
+      isStr(value.draft_key) &&
+      isStr(value.schema_version) &&
+      isUnknownObject(value.payload) &&
+      (value.display_metadata === null || isUnknownObject(value.display_metadata)) &&
+      (value.recovery_metadata === null || isUnknownObject(value.recovery_metadata)) &&
+      isNullableStr(value.client_created_at) &&
+      isNullableStr(value.client_updated_at) &&
+      isStr(value.created_at) &&
+      isStr(value.updated_at) &&
+      isStr(value.expires_at) &&
+      isNum(value.version)
+   );
 }
 
 export function isRevisionCompletion(value: unknown): value is RevisionCompletion {

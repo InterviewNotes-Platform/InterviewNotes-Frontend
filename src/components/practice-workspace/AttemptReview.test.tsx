@@ -63,13 +63,35 @@ async function rig(status: Exclude<AttemptStatus, "active">, reference?: (calls:
          <AttemptRoute attemptId={id} />
       </PracticeGate>
    );
-   await screen.findByRole("heading", { level: 1 });
+   await screen.findByRole("heading", { level: 1, name: "After this attempt" });
+   fireEvent.click(screen.getByRole("button", { name: "Your work and the reference" }));
+   await screen.findByRole("heading", { level: 1, name: "Your work and the reference" });
    return { api, store, id, client, calls: (route: string) => api.requests.filter((r) => r.route === route) };
 }
 
 const ok = (body: Partial<ReferenceOut> = {}) => () => ({ status: 200, body: { plan: "free", sections: [], rubric: [], ...body } });
 
 describe("the review of an ended attempt (T15, Design B)", () => {
+   it("opens on the after-attempt reflection step before the comparison", async () => {
+      const api = createFakePracticeApi();
+      const store = installFakeAttempts(api, { consent: { requiredVersion: "v1", accepted: true } });
+      installFakeDiagram(api, store);
+      const token = api.signIn("ada");
+      const client = createPracticeClient({ baseUrl: API, getAccessToken: async () => token, fetch: api.fetch });
+      const created = await client.createAttempt({ content_id: SD, mode: "self", target_seniority: "senior" }, "review-key-initialaaaa");
+      if (created.status !== "ok") throw new Error("seed");
+      store.endAttempt(created.data.id, "submitted");
+      api.script("get_reference", ok());
+      render(
+         <PracticeGate apiUrl={API} owner="ada" getAccessToken={async () => token} fetch={api.fetch}>
+            <AttemptRoute attemptId={created.data.id} />
+         </PracticeGate>
+      );
+      expect(await screen.findByRole("heading", { level: 1, name: "After this attempt" })).toBeInTheDocument();
+      expect(screen.getByText(/Nothing copies your answer or the reference/)).toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Your submitted work" })).toBeNull();
+   });
+
    it("compares the saved work with the entitled reference, rendering blocks as text only", async () => {
       const r = await rig("submitted", ok({ sections: [{ kind: "reference_design", title: "Reference design", body: [{ type: "markdown", text: "<img src=x onerror=alert(1)> **Keep** state" }] }] }));
       expect((await screen.findByText("Keep")).tagName).toBe("STRONG"); // "/state/" would also match "Restate the task"

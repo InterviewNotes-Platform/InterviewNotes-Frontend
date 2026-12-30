@@ -7,8 +7,9 @@
  */
 
 import { flashcardDueOn, flashcardIntervalDays, nextFlashcardStep, type FlashcardCardOut, type FlashcardDeck, type FlashcardDueItem, type FlashcardScheduling } from "./flashcards";
+import { PreparationReadError } from "./real-client";
 import type { PreparationRepository } from "./repository";
-import type { EvidenceSummary, ExternalProblemList, GoalProgress, MistakeList, MockSessionList, NextProblems, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResourceList, RevisionCompletion, RevisionScheduleList, RevisionOutcome } from "./types";
+import type { EvidenceSummary, ExternalProblemList, GoalProgress, MistakeList, MockSessionList, NextProblems, PreparationConfidence, PreparationDraft, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResourceList, RevisionCompletion, RevisionScheduleList, RevisionOutcome } from "./types";
 
 const ref = (kind: "catalog_item" | "mistake" | "mock_session", id: string) => ({ kind, id, schema_version: "in.prep-resource/1" as const });
 
@@ -538,6 +539,9 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
       week: { ...baseGoals.week, breakdown: { ...baseGoals.week.breakdown }, completion_events: baseGoals.week.completion_events.map((event) => ({ ...event })) },
    };
    const mistakeRows: PrepMistake[] = (isNew ? NEW_LEARNER.mistakes.items : FIXTURE_MISTAKES).map((mistake) => ({ ...mistake, topic_keys: [...mistake.topic_keys] }));
+   const confidenceRows: PreparationConfidence[] = [];
+   const draftRows = new Map<string, PreparationDraft>();
+   let draftClock = 0;
    let writeCounter = 0;
    const dueAfter = (iso: string, days: number) => new Date(Date.parse(iso) + days * 86_400_000).toISOString().replace(".000Z", "Z");
    const scheduleItems = () => ({
@@ -558,6 +562,9 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
    const readSchedule = () => {
       const list = scheduleItems();
       return { ...list, total: list.items.length };
+   };
+   const removeMatchingDraft = (draftKey: string, sourceVersion: number | undefined) => {
+      if (sourceVersion !== undefined && draftRows.get(draftKey)?.version === sourceVersion) draftRows.delete(draftKey);
    };
    return {
       readProfile: async () => ({ ...profile, preferred_categories: [...profile.preferred_categories] }),
@@ -615,6 +622,7 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
             version: 1,
          };
          mistakeRows.unshift(mistake);
+         removeMatchingDraft("mistake:new", input.source_draft_version);
          return { ...mistake, topic_keys: [...mistake.topic_keys] };
       },
       patchMistake: async (mistakeId, patch) => {
@@ -638,12 +646,83 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
          }
          mistake.version += 1;
          mistake.updated_at = "2026-12-25T11:00:00Z";
+         removeMatchingDraft(`mistake:${mistakeId}`, patch.source_draft_version);
          return { ...mistake, topic_keys: [...mistake.topic_keys] };
       },
       deleteMistake: async (mistakeId, version) => {
          const index = mistakeRows.findIndex((row) => row.id === mistakeId);
          if (index < 0 || mistakeRows[index].version !== version) throw new Error("version_conflict");
          mistakeRows.splice(index, 1);
+      },
+      listConfidence: async (options) => {
+         const filtered = confidenceRows.filter((row) => {
+            if (options?.topicKey !== undefined) return row.topic_key === options.topicKey.trim().toLowerCase();
+            if (options?.resourceKind !== undefined && options?.resourceId !== undefined) return row.resource?.kind === options.resourceKind && row.resource.id === options.resourceId;
+            return true;
+         });
+         const start = options?.offset ?? 0;
+         const limit = options?.limit ?? 25;
+         return { items: filtered.slice(start, start + limit).map((row) => ({ ...row, resource: row.resource ? { ...row.resource } : null })), total: filtered.length };
+      },
+      createConfidence: async (input) => {
+         const duplicate = confidenceRows.some((row) => (input.topic_key !== undefined ? row.topic_key === input.topic_key.trim().toLowerCase() : row.resource !== null && input.resource !== undefined && row.resource.kind === input.resource.kind && row.resource.id === input.resource.id));
+         if (duplicate) throw new Error("confidence_target_exists");
+         writeCounter += 1;
+         const row: PreparationConfidence = {
+            id: `6a1b2c3d-0000-4000-8000-${String(writeCounter + 100).padStart(12, "0")}`,
+            topic_key: input.topic_key?.trim().toLowerCase() ?? null,
+            resource: input.resource ? { ...input.resource } : null,
+            level: input.level,
+            provenance: input.provenance ?? "manual",
+            note: input.note ?? null,
+            created_at: "2026-12-25T10:00:00Z",
+            updated_at: "2026-12-25T10:00:00Z",
+            version: 1,
+         };
+         confidenceRows.push(row);
+         return { ...row, resource: row.resource ? { ...row.resource } : null };
+      },
+      patchConfidence: async (confidenceId, patch) => {
+         const row = confidenceRows.find((item) => item.id === confidenceId);
+         if (!row || row.version !== patch.version) throw new Error("version_conflict");
+         if (patch.level !== undefined) row.level = patch.level;
+         if (patch.note !== undefined) row.note = patch.note;
+         row.version += 1;
+         row.updated_at = "2026-12-25T11:00:00Z";
+         return { ...row, resource: row.resource ? { ...row.resource } : null };
+      },
+      readDraft: async (draftKey) => {
+         const row = draftRows.get(draftKey);
+         if (!row) throw new PreparationReadError("read failed: 404", { code: "not_found", status: 404 });
+         return { ...row, payload: { ...row.payload } };
+      },
+      putDraft: async (draftKey, input) => {
+         const existing = draftRows.get(draftKey);
+         if ((existing?.version ?? 0) !== input.version) {
+            if (existing) throw new PreparationReadError("write failed: 409", { conflict: true, code: "version_conflict", status: 409 });
+            throw new PreparationReadError("write failed: 404", { code: "not_found", status: 404 });
+         }
+         draftClock += 1;
+         const now = "2026-12-25T10:00:00Z";
+         const row: PreparationDraft = {
+            draft_key: draftKey,
+            schema_version: input.schema_version,
+            payload: { ...input.payload },
+            display_metadata: input.display_metadata ?? null,
+            recovery_metadata: input.recovery_metadata ?? null,
+            client_created_at: input.client_created_at ?? null,
+            client_updated_at: input.client_updated_at ?? null,
+            created_at: existing?.created_at ?? now,
+            updated_at: now,
+            expires_at: "2027-01-24T10:00:00Z",
+            version: 1000 + draftClock,
+         };
+         draftRows.set(draftKey, row);
+         return { ...row, payload: { ...row.payload } };
+      },
+      deleteDraft: async (draftKey, version) => {
+         if (draftRows.get(draftKey)?.version !== version) throw new PreparationReadError("delete failed: 409", { conflict: true, code: "version_conflict", status: 409 });
+         draftRows.delete(draftKey);
       },
       completeRevision: async (mistakeId, input) => {
          const mistake = mistakeRows.find((row) => row.id === mistakeId && row.status === "active");

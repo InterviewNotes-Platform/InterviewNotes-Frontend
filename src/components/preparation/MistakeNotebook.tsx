@@ -44,11 +44,11 @@ function writeError(error: unknown, noun: string): string {
    return `The ${noun} could not be saved. Your words are still here; try again.`;
 }
 
-function topicKeysFromText(text: string): string[] {
+export function topicKeysFromText(text: string): string[] {
    return [...new Set(text.split(",").map((topic) => topic.trim().toLowerCase()).filter(Boolean))];
 }
 
-function validateTopics(topicKeys: string[]): string | null {
+export function validateTopics(topicKeys: string[]): string | null {
    if (topicKeys.length > 20) return "Use at most 20 topics.";
    if (topicKeys.some((topic) => topic.length > 60)) return "Each topic must be at most 60 characters.";
    return null;
@@ -86,7 +86,7 @@ function TopicSuggestions({ value, onChange }: { value: string; onChange: (value
    );
 }
 
-function MistakeFields({
+export function MistakeFields({
    title,
    detail,
    topics,
@@ -138,7 +138,7 @@ function MistakeFields({
    );
 }
 
-function SaveProblem({ kind, onRetry, onUseLatest }: { kind: "fail" | "conflict"; onRetry: () => void; onUseLatest?: () => void }) {
+export function SaveProblem({ kind, onRetry, onUseLatest }: { kind: "fail" | "conflict"; onRetry: () => void; onUseLatest?: () => void }) {
    const conflict = kind === "conflict";
    return (
       <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border-[1.5px] border-[#a0714a] bg-[#f0e2d0] px-3 py-2 text-[15px] dark:border-[#b08865] dark:bg-[#3a2b1f]">
