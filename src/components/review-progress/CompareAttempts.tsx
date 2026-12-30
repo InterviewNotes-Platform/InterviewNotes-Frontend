@@ -482,8 +482,9 @@ function validDimensionLabel(dimension: EvaluationDimensionOut): string | null {
    return label && label !== dimension.dimension_id ? label : null;
 }
 
-/* Written comments are independent immutable artifacts. Pair them only by exact dimension_id, including when the
-   comparison family is not comparable and therefore carries no transition units. */
+/* Written comments are independent immutable artifacts. Pair the two sides only by exact dimension_id. A row
+   admits a part through a pinned comparison unit or the matching canonical vocabulary; when neither resolves,
+   the part is omitted rather than inferred. */
 function feedbackPairs(earlierSide: EvaluationSideLoad, laterSide: EvaluationSideLoad, skill: ComparisonSkillOut): FeedbackPair[] {
    const pairs: FeedbackPair[] = [];
    const byId = new Map<string, FeedbackPair>();
