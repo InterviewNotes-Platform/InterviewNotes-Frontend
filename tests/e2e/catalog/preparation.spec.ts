@@ -132,19 +132,32 @@ test.describe("signed in", () => {
       await page.goto("/progress/mistakes");
       const main = page.getByRole("main");
       await main.getByRole("button", { name: "Record a mistake" }).click();
+      const createDraftPut = page.waitForResponse((response) => response.url().includes("/drafts/mistake%3Anew") && response.request().method() === "PUT" && response.ok());
       await main.getByLabel(/What went wrong/).fill("Harness mistake: forgot backpressure");
       await main.getByLabel(/Next time I will/).fill("Harness write detail.");
       await main.getByLabel(/^Topics/).fill("scaling, capacity");
+      await createDraftPut;
+      const createDraftPath = `${ITEM_API_ORIGIN}/me/prep/preparation/drafts/mistake%3Anew`;
+      expect((await page.request.get(createDraftPath)).status()).toBe(200);
       await main.getByRole("button", { name: "Save mistake" }).click();
 
       const written = main.getByRole("button", { name: /Harness mistake: forgot backpressure/ }).first();
       await expect(written).toBeVisible();
+      expect((await page.request.get(createDraftPath)).status()).toBe(404);
+      const activeMistakes = (await (await page.request.get(`${ITEM_API_ORIGIN}/me/prep/preparation/mistakes?status=active&limit=100`)).json()) as { items: { title: string; id: string }[] };
+      const mistakeId = activeMistakes.items.find((row) => row.title === "Harness mistake: forgot backpressure")?.id;
+      expect(mistakeId).toBeTruthy();
       await written.click();
       await main.getByRole("button", { name: "Edit", exact: true }).click();
+      const editDraftPut = page.waitForResponse((response) => response.url().includes(`/drafts/mistake%3A${mistakeId}`) && response.request().method() === "PUT" && response.ok());
       await main.getByLabel(/What went wrong/).fill("Harness mistake: edited backpressure");
+      await editDraftPut;
+      const editDraftPath = `${ITEM_API_ORIGIN}/me/prep/preparation/drafts/mistake%3A${mistakeId}`;
+      expect((await page.request.get(editDraftPath)).status()).toBe(200);
       await main.getByRole("button", { name: "Save", exact: true }).click();
 
       const edited = main.getByRole("button", { name: /Harness mistake: edited backpressure/ }).first();
+      expect((await page.request.get(editDraftPath)).status()).toBe(404);
       await expect(edited).toBeVisible();
       // Saving an edit returns to the same already-open stop; reopen it only when the heading button is collapsed.
       if ((await edited.getAttribute("aria-expanded")) !== "true") await edited.click();
