@@ -99,6 +99,32 @@ describe("the mistakes trail", () => {
       expect((await repository.readDraft("mistake:new").catch(() => null))).toBeNull();
    });
 
+   it("keeps typed text and saves a manual mistake when the pre-051 server refuses the draft", async () => {
+      const repository = fixturePreparationRepository("new");
+      let draftWrites = 0;
+      repository.putDraft = async () => {
+         draftWrites += 1;
+         throw new PreparationReadError("write failed: 422", { code: "validation_error", status: 422 });
+      };
+      const creates: Parameters<PreparationRepository["createMistake"]>[0][] = [];
+      const realCreate = repository.createMistake.bind(repository);
+      repository.createMistake = async (input, options) => {
+         creates.push(input);
+         return realCreate(input, options);
+      };
+      render(<MistakeNotebook repository={repository} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Record a mistake" }));
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Typed without draft support" } });
+      fireEvent.change(screen.getByLabelText(/Next time I will/), { target: { value: "Words that must stay." } });
+      await waitFor(() => expect(draftWrites).toBeGreaterThan(0), { timeout: 2000 });
+      expect((screen.getByLabelText(/What went wrong/) as HTMLInputElement).value).toBe("Typed without draft support");
+      expect((screen.getByLabelText(/Next time I will/) as HTMLTextAreaElement).value).toBe("Words that must stay.");
+      fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
+      expect(await screen.findByRole("button", { name: /Typed without draft support/ })).toBeInTheDocument();
+      expect(creates).toHaveLength(1);
+      expect("source_draft_version" in creates[0]).toBe(false);
+   });
+
    it("does not restore a manual create draft over words typed while it is loading", async () => {
       const repository = fixturePreparationRepository();
       await repository.putDraft("mistake:new", {
