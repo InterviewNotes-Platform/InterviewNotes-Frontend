@@ -305,7 +305,9 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
             if (write instanceof PreparationReadError && write.conflict) setDraftState("conflict");
             else if (write instanceof PreparationReadError && (write.status === 400 || write.code === "validation_error")) setDraftState("unsupported");
             else setDraftState("failed");
-            return null;
+            // If the recovery write never reached the server, the last acknowledged draft is still exact;
+            // letting the final mistake write carry it allows the server's same-transaction cleanup.
+            return draftVersionRef.current || null;
          } finally {
             draftSavingRef.current = false;
             release();
@@ -746,7 +748,9 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
             if (write instanceof PreparationReadError && write.conflict) setDraftState("conflict");
             else if (write instanceof PreparationReadError && (write.status === 400 || write.code === "validation_error")) setDraftState("unsupported");
             else setDraftState("failed");
-            return null;
+            // If the recovery write never reached the server, the last acknowledged draft is still exact;
+            // letting the final mistake write carry it allows the server's same-transaction cleanup.
+            return draftVersionRef.current || null;
          } finally {
             draftSavingRef.current = false;
             release();
