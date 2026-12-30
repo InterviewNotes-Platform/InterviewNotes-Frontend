@@ -269,6 +269,19 @@ export function createPracticeClient(config: PracticeClientConfig) {
    }
 
    const attempt = (attemptId: string, extra: Record<string, string> = {}) => ({ attempt_id: attemptId, ...extra });
+   const evaluationResultReads: { id: string; signal: AbortSignal | undefined; promise: Promise<PracticeResult<EvaluationResultOut>> | null }[] = [];
+   function sharedEvaluationResult(id: string, options: RequestOptions): Promise<PracticeResult<EvaluationResultOut>> {
+      const existing = evaluationResultReads.find((read) => read.id === id && read.signal === options.signal);
+      if (existing?.promise) return existing.promise;
+      const entry = { id, signal: options.signal, promise: null as Promise<PracticeResult<EvaluationResultOut>> | null };
+      const promise = call<EvaluationResultOut>({ route: "get_evaluation_result", params: attempt(id), read: guarded(isEvaluationResult), ...options }).finally(() => {
+         const index = evaluationResultReads.indexOf(entry);
+         if (index >= 0) evaluationResultReads.splice(index, 1);
+      });
+      entry.promise = promise;
+      evaluationResultReads.push(entry);
+      return promise;
+   }
 
    return {
       capability: (contentId?: string, options: RequestOptions = {}) => call<CapabilityOut>({ route: "capability", query: { content_id: contentId }, read: capabilityReader, ...options }),
@@ -297,7 +310,7 @@ export function createPracticeClient(config: PracticeClientConfig) {
          call<TranscriptOut>({ route: "get_transcript", params: attempt(id), query: { after_seq: params.afterSeq, limit: params.limit }, read: guarded(isTranscript), ...options }),
       getEvaluation: (id: string, options: RequestOptions = {}) => call<EvaluationOut>({ route: "get_evaluation", params: attempt(id), read: guarded(isEvaluation), ...options }),
       getEvaluationBudget: (id: string, options: RequestOptions = {}) => call<EvaluationBudgetOut>({ route: "get_evaluation_budget", params: attempt(id), read: guarded(isEvaluationBudget), ...options }),
-      getEvaluationResult: (id: string, options: RequestOptions = {}) => call<EvaluationResultOut>({ route: "get_evaluation_result", params: attempt(id), read: guarded(isEvaluationResult), ...options }),
+      getEvaluationResult: (id: string, options: RequestOptions = {}) => sharedEvaluationResult(id, options),
       listEvaluations: (id: string, options: RequestOptions = {}) => call<EvaluationHistoryOut>({ route: "list_evaluations", params: attempt(id), read: guarded(isEvaluationHistory), ...options }),
       getEvaluationGeneration: (id: string, feedbackId: string, options: RequestOptions = {}) =>
          call<EvaluationResultOut>({ route: "get_evaluation_generation", params: attempt(id, { feedback_id: feedbackId }), read: guarded(isEvaluationResult), ...options }),

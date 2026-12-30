@@ -33,11 +33,6 @@ type ResultState =
    | { kind: "ready"; data: EvaluationResultOut }
    | { kind: "failed"; message: string; retryable: boolean };
 
-const LEVEL_NAME: Readonly<Record<NonNullable<EvaluationDimensionOut["level"]>, string>> = {
-   not_yet_shown: "Not yet shown",
-   partly_shown: "Partly shown",
-   clearly_shown: "Clearly shown",
-};
 /* The approved final-evaluation design: each reasoning signal is a fixed glyph followed by its word —
    never colour or glyph alone. */
 const SIGNAL_NAME: Readonly<Record<EvaluationSignal, string>> = {
@@ -86,7 +81,7 @@ function resultFailure(result: PracticeResult<unknown>): ResultState {
 function statusLabel(dimension: EvaluationDimensionOut): string {
    if (dimension.status === "unassessable") return "Not assessable this time";
    if (dimension.status === "ambiguous") return "Ambiguous";
-   return dimension.level ? LEVEL_NAME[dimension.level] : "Assessed";
+   return "Assessed";
 }
 
 function evidenceSourceLabel(item: EvaluationEvidenceOut): string {
@@ -108,67 +103,6 @@ function evidenceSourceLabel(item: EvaluationEvidenceOut): string {
    if (source.startsWith("boundary:")) return "Diagram boundary";
    if (source.startsWith("event:")) return "Your interview answer";
    return "Your submitted work";
-}
-
-const LEVEL_ORDER = ["not_yet_shown", "partly_shown", "clearly_shown"] as const;
-
-/** The three-step level track (approved design): the filled step carries a tick and a bold word, never colour alone. */
-function LevelTrack({ level }: { level: NonNullable<EvaluationDimensionOut["level"]> }) {
-   return (
-      <ol className="m-0 flex list-none flex-wrap items-center gap-x-2 gap-y-1 p-0 text-supporting" aria-label={`Level: ${LEVEL_NAME[level]}`}>
-         {LEVEL_ORDER.map((step, index) => (
-            <li key={step} aria-current={step === level ? "true" : undefined} className={`flex items-center gap-1 ${step === level ? "font-semibold text-foreground" : "text-muted-foreground"}`}>
-               {index > 0 ? <span aria-hidden="true" className="text-border">·</span> : null}
-               {step === level ? <span aria-hidden="true">✓</span> : null}
-               <span>{step === "not_yet_shown" ? "Not yet" : step === "partly_shown" ? "Partly" : "Clearly"}</span>
-               <span className="sr-only">{step === level ? ` (${LEVEL_NAME[step]}, the level of this dimension)` : ""}</span>
-            </li>
-         ))}
-      </ol>
-   );
-}
-
-/** Counts of what the attempt showed, built only from the contract's own levels (approved design). */
-function LevelCounts({ dimensions }: { dimensions: readonly EvaluationDimensionOut[] }) {
-   const assessed = dimensions.filter((dimension) => dimension.status === "assessed");
-   const counts = {
-      clearly_shown: assessed.filter((dimension) => dimension.level === "clearly_shown").length,
-      partly_shown: assessed.filter((dimension) => dimension.level === "partly_shown").length,
-      not_yet_shown: assessed.filter((dimension) => dimension.level === "not_yet_shown").length,
-   };
-   const ambiguous = dimensions.filter((dimension) => dimension.status === "ambiguous").length;
-   const unassessable = dimensions.filter((dimension) => dimension.status === "unassessable").length;
-   const rows: { count: number; label: string }[] = [
-      { count: counts.clearly_shown, label: counts.clearly_shown === 1 ? "dimension clearly shown" : "dimensions clearly shown" },
-      { count: counts.partly_shown, label: "partly shown" },
-      { count: counts.not_yet_shown, label: "not yet shown" },
-   ];
-   return (
-      <dl className="m-0 flex flex-wrap gap-x-5 gap-y-1 text-supporting" data-evaluation-counts="">
-         {rows.map(({ count, label }) => (
-            <div key={label} className="flex items-baseline gap-1.5">
-               <dt className="order-2 text-muted-foreground">{label}</dt>
-               <dd className="order-1 m-0 text-body font-semibold text-foreground">{count}</dd>
-            </div>
-         ))}
-         <div className="flex items-baseline gap-1.5">
-            <dt className="order-2 text-muted-foreground">assessed</dt>
-            <dd className="order-1 m-0 text-body font-semibold text-foreground">{assessed.length === dimensions.length ? `All ${dimensions.length}` : `${assessed.length} of ${dimensions.length}`}</dd>
-         </div>
-         {ambiguous > 0 ? (
-            <div className="flex items-baseline gap-1.5">
-               <dt className="order-2 text-muted-foreground">ambiguous</dt>
-               <dd className="order-1 m-0 text-body font-semibold text-foreground">{ambiguous}</dd>
-            </div>
-         ) : null}
-         {unassessable > 0 ? (
-            <div className="flex items-baseline gap-1.5">
-               <dt className="order-2 text-muted-foreground">not assessable this time</dt>
-               <dd className="order-1 m-0 text-body font-semibold text-foreground">{unassessable}</dd>
-            </div>
-         ) : null}
-      </dl>
-   );
 }
 
 /** §6.4: the pinned rubric unit's authored title when the wire carries it, else the derived sentence-case name. */
@@ -221,7 +155,7 @@ function DimensionCard({ dimension, defaultOpen, onShowInAnswer }: { dimension: 
          <summary className="min-h-11 cursor-pointer list-none content-center [&::-webkit-details-marker]:hidden">
             <div className="flex flex-wrap items-center justify-between gap-2">
                <h4 className="m-0 text-body font-semibold text-foreground">{dimensionLabel(dimension)}</h4>
-               {dimension.status === "assessed" && dimension.level ? <LevelTrack level={dimension.level} /> : <span className="text-supporting text-muted-foreground">{statusLabel(dimension)}</span>}
+               <span className="text-supporting text-muted-foreground">{statusLabel(dimension)}</span>
             </div>
          </summary>
          {dimension.status === "unassessable" ? (
@@ -338,17 +272,14 @@ function ResultBody({ result, completedAt, retry, onShowInAnswer, lastFinishedAf
          </div>
       );
    }
-   // The first dimension not yet clearly shown opens by default (the design opens the first dimension
-   // with a next step; per-step dimension attribution is not in the current wire, so this is the nearest honest rule).
-   const firstOpen = result.dimensions.findIndex((dimension) => dimension.status !== "assessed" || dimension.level !== "clearly_shown");
+   // While AI levels are off, the first not-assessed dimension opens; otherwise the first dimension opens.
+   const firstNotAssessed = result.dimensions.findIndex((dimension) => dimension.status !== "assessed");
+   const firstOpen = firstNotAssessed >= 0 ? firstNotAssessed : result.dimensions.length ? 0 : -1;
    return (
       <div className="grid gap-4 border-t border-border pt-4">
          <p className="m-0 border-l-2 border-border pl-3 text-supporting text-foreground">InterviewNotes evaluation · checked against this Problem</p>
          <div>
             <h3 className="m-0 text-body font-semibold text-foreground">What this attempt showed</h3>
-            <div className="mt-2">
-               <LevelCounts dimensions={result.dimensions} />
-            </div>
             <p className="m-0 mt-2 text-supporting text-muted-foreground">
                {lastFinishedAfterFailure ? (
                   /* The failed retry produced nothing, so the result below is the earlier finished generation —
