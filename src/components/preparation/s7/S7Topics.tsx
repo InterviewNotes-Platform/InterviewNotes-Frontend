@@ -9,7 +9,7 @@ import type { EvidenceInput, NextProblems, PrepProgress, SkillLabelRow, TopicKey
 import { PreparationUnavailable } from "@/components/preparation/PreparationUnavailable";
 import { Button } from "@/components/ui/button";
 import { SectionFailed, usePreparationRead, useSignin } from "@/components/preparation/reads";
-import { candidateContentId, CandidateMeta, noReasonFallback, weakSkillLabels } from "./candidate";
+import { candidateContentId, CandidateMeta, hasVisibleReasons, noReasonFallback, weakSkillLabels } from "./candidate";
 import { SkillLeaf } from "./Leaf";
 import { SkillPlate } from "./SkillPlate";
 import { StartPracticeControl } from "./StartPracticeControl";
@@ -204,7 +204,7 @@ export function NextSummary({ next, compact = false }: { next: NextProblems; com
       <div className="mt-3">
          <p className={cn("m-0 font-semibold text-foreground", compact ? "text-base" : "text-lg")}>{item.title}</p>
          <CandidateMeta item={item} className="mt-1" />
-         {item.reasons.filter((reason) => reason.code !== "not_enough_evidence" && reason.code !== "in_progress").length === 0 ? <p className="m-0 mt-2 text-sm text-muted-foreground">{noReasonFallback(next.has_practice_attempt)}</p> : null}
+         {!hasVisibleReasons(item) ? <p className="m-0 mt-2 text-sm text-muted-foreground">{noReasonFallback(next.has_practice_attempt)}</p> : null}
          {contentId ? (
             <div className="mt-3">
                <StartPracticeControl contentId={contentId} title={item.title} prominence="primary" />

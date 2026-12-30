@@ -9,7 +9,7 @@ import type { PreparationRepository } from "@/lib/preparation/repository";
 import type { EvidenceState, NextProblems } from "@/lib/preparation/types";
 import { PreparationUnavailable } from "@/components/preparation/PreparationUnavailable";
 import { SignInState, usePreparationRead, useSignin } from "@/components/preparation/reads";
-import { candidateContentId, CandidateMeta, noReasonFallback, ReasonChips, weakSkillLabels } from "./candidate";
+import { candidateContentId, CandidateMeta, hasVisibleReasons, noReasonFallback, ReasonChips, weakSkillLabels } from "./candidate";
 import { SkillLeaf } from "./Leaf";
 import { SkillPlate } from "./SkillPlate";
 import { StartPracticeControl } from "./StartPracticeControl";
@@ -100,7 +100,7 @@ function NextUpBody({ next, onOpenSkill }: { next: NextProblems; onOpenSkill: (l
    // The approved specimen draws the weak-skill leaves attached to the first candidate. Their weak state is
    // grounded directly in `weak_dimension_evidence`; the separate progress read is never needed to invent it.
    const plateEntries = weakSkillLabels(first).map((label) => ({ label, state: "weak" as EvidenceState }));
-   const reasons = first.reasons.filter((reason) => reason.code !== "not_enough_evidence" && reason.code !== "in_progress");
+   const reasons = hasVisibleReasons(first);
    return (
       <>
          <div className="mt-5 grid gap-7 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-center">
@@ -108,7 +108,7 @@ function NextUpBody({ next, onOpenSkill }: { next: NextProblems; onOpenSkill: (l
             <div className="min-w-0">
                <h3 style={S7_HEADING_STYLE} className="m-0 text-2xl font-semibold tracking-tight">{first.title}</h3>
                <CandidateMeta item={first} className="mt-1" />
-               {reasons.length > 0 ? <ReasonChips item={first} onOpenSkill={onOpenSkill} rows="list" /> : <p className="m-0 mt-4 text-sm text-muted-foreground">{noReasonFallback(next.has_practice_attempt)}</p>}
+               {reasons ? <ReasonChips item={first} onOpenSkill={onOpenSkill} rows="list" /> : <p className="m-0 mt-4 text-sm text-muted-foreground">{noReasonFallback(next.has_practice_attempt)}</p>}
                {firstContentId ? (
                   <div className="mt-5">
                      <StartPracticeControl contentId={firstContentId} title={first.title} prominence="primary" large />
@@ -134,7 +134,7 @@ function NextUpBody({ next, onOpenSkill }: { next: NextProblems; onOpenSkill: (l
                               <b className="block font-semibold text-foreground">{item.title}</b>
                               <CandidateMeta item={item} className="mt-1" />
                               <ReasonChips item={item} onOpenSkill={onOpenSkill} rows="mini" />
-                              {item.reasons.length === 0 || item.reasons.every((reason) => reason.code === "not_enough_evidence") ? <p className="m-0 mt-2 text-sm text-muted-foreground">{noReasonFallback(next.has_practice_attempt)}</p> : null}
+                              {!hasVisibleReasons(item) ? <p className="m-0 mt-2 text-sm text-muted-foreground">{noReasonFallback(next.has_practice_attempt)}</p> : null}
                            </span>
                            {contentId ? (
                               <span className="col-start-2 md:col-start-3 md:row-start-1">

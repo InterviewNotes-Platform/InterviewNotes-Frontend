@@ -46,6 +46,10 @@ function displayable(reason: RecommendationReason): boolean {
    return reason.code in S7_REASON_TEXT;
 }
 
+export function hasVisibleReasons(item: NextProblemItem): boolean {
+   return item.reasons.some(displayable);
+}
+
 export function noReasonFallback(hasPracticeAttempt: boolean): string {
    return hasPracticeAttempt ? "Not enough evidence yet, so any start is good." : "No practice yet, so any start is good.";
 }
