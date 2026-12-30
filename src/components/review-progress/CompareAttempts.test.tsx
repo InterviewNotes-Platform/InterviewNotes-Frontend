@@ -132,6 +132,14 @@ describe("B1 compare attempts", () => {
       expect(document.body.textContent).not.toMatch(/stronger than|weaker than|readiness score|\d+%/i);
    });
 
+   it("uses the exact No mark yet wording for a missing own-review side", async () => {
+      const value = comparison();
+      value.skills[0].self_review!.units[0].earlier = { mark: null, present: false };
+      setup(value);
+      expect(await screen.findByText("No mark yet")).toBeTruthy();
+      expect(screen.queryByText("Missing")).toBeNull();
+   });
+
    it("uses two grouped attempt menus and routes either side's replacement", async () => {
       router.push.mockClear();
       setup(comparison());

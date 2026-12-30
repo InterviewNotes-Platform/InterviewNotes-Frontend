@@ -412,7 +412,7 @@ function OwnUnitGroup({ title, rows }: { title: string; rows: { key: string; ski
                            <div key={index} className="min-w-32 rounded border border-border bg-background px-2 py-1.5 text-sm">
                               <p className="m-0 text-xs text-muted-foreground">{index === 0 ? "Earlier" : "Later"}</p>
                               <p className="m-0 mt-1 inline-flex items-center gap-1.5 text-foreground">
-                                 {side.present ? <><OwnMark mark={side.mark} className="h-3.5 w-3.5" /> {side.mark ? markWords(side.mark) : "No mark yet"}</> : <span className="text-muted-foreground">Missing</span>}
+                                 {side.present ? <><OwnMark mark={side.mark} className="h-3.5 w-3.5" /> {side.mark ? markWords(side.mark) : "No mark yet"}</> : <span className="text-muted-foreground">No mark yet</span>}
                               </p>
                            </div>
                         ))}
