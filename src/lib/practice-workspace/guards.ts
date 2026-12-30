@@ -138,7 +138,8 @@ const isListItem = (value: unknown): value is AttemptListItem =>
    isNum(value.stages_done) &&
    isNum(value.stages_total) &&
    isStr(value.updated_at) &&
-   isNullable(isStr)(value.submitted_at);
+   isNullable(isStr)(value.submitted_at) &&
+   (value.rubric_version === undefined || isNullable(isStr)(value.rubric_version));
 
 export function isAttemptListPage(body: unknown): body is AttemptListPage {
    return isRec(body) && arrayOf(isListItem)(body.items) && isNullable(isStr)(body.next_cursor);

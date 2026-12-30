@@ -33,11 +33,6 @@ const REFUSAL_TEXT: Record<string, string> = {
 
 const shortDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "No submitted date");
 const transitionWord = (transition: string) => (transition === "stronger" || transition === "weaker" ? "Changed" : transition === "same" ? "Same" : "Can't tell");
-const additiveRubricVersion = (item: AttemptListItem): string | null => {
-   const value = (item as unknown as { rubric_version?: unknown }).rubric_version;
-   return typeof value === "string" ? value : null;
-};
-
 export function CompareAttempts({ attemptId, otherAttemptId }: { attemptId: string; otherAttemptId?: string }) {
    const { client, signal } = usePracticeSession();
    const router = useRouter();
@@ -293,7 +288,7 @@ function AttemptMenu({ comparison, attempts, onChoose }: { comparison: AttemptCo
    const ids = new Set([comparison.earlier_attempt.id, comparison.later_attempt.id]);
    const candidates = attempts.filter((item) => !ids.has(item.id) && item.content_id === comparison.later_attempt.content_id);
    if (!candidates.length) return null;
-   const comparable = candidates.filter((item) => item.target_seniority === comparison.target_seniority && additiveRubricVersion(item) === comparison.rubric_version);
+   const comparable = candidates.filter((item) => item.target_seniority === comparison.target_seniority && item.rubric_version === comparison.rubric_version);
    const other = candidates.filter((item) => !comparable.includes(item));
    return (
       <label className="mt-4 block text-sm font-medium">

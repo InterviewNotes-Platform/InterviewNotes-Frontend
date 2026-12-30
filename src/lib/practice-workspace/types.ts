@@ -280,6 +280,8 @@ export interface AttemptListItem {
    stages_total: number;
    updated_at: string;
    submitted_at: string | null;
+   /** Additive A-19 comparison metadata; absent only while an older backend revision is serving. */
+   rubric_version?: string | null;
 }
 
 export interface AttemptListPage {
