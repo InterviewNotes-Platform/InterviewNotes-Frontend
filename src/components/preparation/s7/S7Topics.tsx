@@ -7,6 +7,7 @@ import { preparationRepository } from "@/lib/preparation/client";
 import type { PreparationRepository } from "@/lib/preparation/repository";
 import type { EvidenceInput, NextProblems, PrepProgress, SkillLabelRow, TopicKeyRow } from "@/lib/preparation/types";
 import { PreparationUnavailable } from "@/components/preparation/PreparationUnavailable";
+import { Button } from "@/components/ui/button";
 import { SectionFailed, usePreparationRead, useSignin } from "@/components/preparation/reads";
 import { candidateContentId, CandidateMeta, noReasonFallback, weakSkillLabels } from "./candidate";
 import { SkillLeaf } from "./Leaf";
@@ -78,7 +79,7 @@ function S7TopicReads({ repository }: { repository: PreparationRepository }) {
    const back = () => setView({ kind: "overview" });
 
    return (
-      <section aria-labelledby="s7-topics-heading" className="mt-12 border-t border-border/60 pt-10" data-s7-topics>
+      <section aria-labelledby={shownView.kind === "overview" ? "s7-topics-heading" : undefined} className="mt-12 border-t border-border/60 pt-10" data-s7-topics>
          {shownView.kind === "overview" ? (
             <TopicOverview
                headingRef={overviewHeading}
@@ -279,7 +280,7 @@ function EvidenceSourceRow({ input, label, icon: Icon }: { input: EvidenceInput 
          <span aria-hidden="true" className="flex gap-1.5 text-(--s7-ink) dark:text-(--s7-dark-ink)">
             {count !== null && count > 0 ? Array.from({ length: count }, (_, index) => <Icon key={index} className="size-4" />) : <span className="text-muted-foreground">–</span>}
          </span>
-         <span className="text-right text-sm text-muted-foreground">{count === null ? "" : count > 0 ? `Flagged in ${count} ${count === 1 ? "practice" : "practices"}` : "Nothing flagged"}</span>
+         <span className="text-right text-sm text-muted-foreground">{count === null ? <span className="sr-only">Not observed</span> : count > 0 ? `Flagged in ${count} ${count === 1 ? "practice" : "practices"}` : "Nothing flagged"}</span>
       </div>
    );
 }
@@ -428,9 +429,9 @@ function OwnTopic({ headingRef, progress, topicKey, onBack }: { headingRef: Reac
             </h2>
             <p className="m-0 mt-1 text-sm text-muted-foreground">{SKILL_STATE_TEXT[row.state]}</p>
             <p className="m-0 mt-4 text-body text-muted-foreground">Mistakes for this note are in your mistake notebook.</p>
-            <Link href="/progress/mistakes" prefetch={false} className="mt-4 inline-flex min-h-11 items-center rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90">
-               See your mistakes
-            </Link>
+            <Button asChild className="mt-4 min-h-11 rounded-full px-4 hover:bg-primary">
+               <Link href="/progress/mistakes" prefetch={false}>See your mistakes</Link>
+            </Button>
          </div>
       </>
    );

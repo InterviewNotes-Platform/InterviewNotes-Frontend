@@ -124,7 +124,7 @@ function StartPracticeInner({ contentId, title, prominence = "secondary", large 
       <Button
          type="button"
          variant={prominence === "primary" ? "default" : "outline"}
-         className={cn("min-h-11", prominence === "primary" && "px-5", large && "min-h-13 px-6 text-base max-md:w-full", className)}
+         className={cn("min-h-11", prominence === "primary" && "px-5 hover:bg-primary", large && "min-h-13 px-6 text-base max-md:w-full", className)}
          aria-label={aria}
          aria-disabled={check.kind === "checking" || check.kind === "opening" || check.kind === "not-ready" || check.kind === "unavailable" || check.kind === "session-ended" || undefined}
          onClick={() => void run()}

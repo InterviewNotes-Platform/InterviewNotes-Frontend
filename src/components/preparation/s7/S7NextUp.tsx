@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { preparationRepository } from "@/lib/preparation/client";
+import { Button } from "@/components/ui/button";
 import type { PreparationRepository } from "@/lib/preparation/repository";
 import type { EvidenceState, NextProblems } from "@/lib/preparation/types";
 import { PreparationUnavailable } from "@/components/preparation/PreparationUnavailable";
@@ -75,9 +76,9 @@ function NextFailed({ onRetry }: { onRetry: () => void }) {
       <div className="mt-5 grid justify-items-center rounded-2xl border border-border/70 bg-card px-6 py-8 text-center">
          <h3 style={S7_HEADING_STYLE} className="m-0 text-xl font-semibold">Couldn’t load this</h3>
          <p className="m-0 mt-2 text-sm text-muted-foreground">Your work is safe.</p>
-         <button type="button" onClick={onRetry} className="mt-4 inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90">
+         <Button type="button" onClick={onRetry} className="mt-4 min-h-11 rounded-full px-5 hover:bg-primary">
             Try again
-         </button>
+         </Button>
       </div>
    );
 }
@@ -89,9 +90,9 @@ function NextUpBody({ next, onOpenSkill }: { next: NextProblems; onOpenSkill: (l
          <div className="mt-5 grid justify-items-center rounded-2xl border border-border/70 bg-card px-6 py-8 text-center">
             <h3 style={S7_HEADING_STYLE} className="m-0 text-xl font-semibold">Nothing to suggest now</h3>
             <p className="m-0 mt-2 max-w-[42ch] text-sm text-muted-foreground">You can still pick any Problem.</p>
-            <Link href="/problems" prefetch={false} className="mt-4 inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90">
-               Browse practice
-            </Link>
+            <Button asChild className="mt-4 min-h-11 rounded-full px-5 hover:bg-primary">
+               <Link href="/problems" prefetch={false}>Browse practice</Link>
+            </Button>
          </div>
       );
    }
