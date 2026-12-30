@@ -74,7 +74,7 @@ export function HelpUsedPanel({ detail, referenceLoad }: { detail: AttemptDetail
    const { client, signal } = usePracticeSession();
    const [settledEvaluation, setSettledEvaluation] = useState<{ key: string; state: Exclude<EvaluationLoad, { kind: "loading" }> } | null>(null);
    const [reads, setReads] = useState(0);
-   const evaluationKey = `${detail.id}:${detail.mode}:${reads}`;
+   const evaluationKey = `${detail.id}:${detail.mode}:${detail.evaluation?.feedback_id ?? "none"}:${detail.evaluation?.updated_at ?? ""}:${reads}`;
    useEffect(() => {
       if (detail.mode !== "ai") return;
       let current = true;

@@ -104,6 +104,41 @@ describe("B1 help used", () => {
    });
 
 
+   it("reads again when a retry replaces the written feedback", async () => {
+      const api = createFakePracticeApi();
+      const store = installFakeAttempts(api, { consent: { requiredVersion: "v1", accepted: true } });
+      const token = api.signIn("ada");
+      const client = createPracticeClient({ baseUrl: API, getAccessToken: async () => token, fetch: api.fetch });
+      const created = await client.createAttempt({ content_id: SD, mode: "self", target_seniority: "senior" }, "help-key-cccccccccccc");
+      if (created.status !== "ok") throw new Error("seed");
+      store.endAttempt(created.data.id, "submitted");
+      const detailResult = await client.getAttempt(created.data.id);
+      if (detailResult.status !== "ok") throw new Error("detail");
+      let current = evaluation();
+      api.script("get_evaluation_result", () => ({ status: 200, body: current }));
+      const state = (feedbackId: string, updatedAt: string) => ({
+         state: "completed" as const,
+         completeness: "complete" as const,
+         feedback_id: feedbackId,
+         error_code: null,
+         retry: { allowed: false, remaining: 0 },
+         poll_after_seconds: null,
+         updated_at: updatedAt,
+      });
+      const firstDetail = { ...detailResult.data, mode: "ai" as const, evaluation: state("44444444-4444-4444-8444-444444444444", "2026-12-20T10:00:00Z") };
+      const view = (detail: typeof firstDetail) => (
+         <PracticeSessionContext.Provider value={{ client, signal: new AbortController().signal, owner: "ada" }}>
+            <HelpUsedPanel detail={detail} referenceLoad={{ kind: "ready", data: reference }} />
+         </PracticeSessionContext.Provider>
+      );
+      const { rerender } = render(view(firstDetail));
+      expect(await screen.findByText("Part was there before your first hint. Part was written or changed after it.")).toBeTruthy();
+      current = { ...evaluation(), dimensions: [{ ...evaluation().dimensions[0], support: "after_help" }] };
+      rerender(view({ ...firstDetail, evaluation: state("55555555-5555-4555-8555-555555555555", "2026-12-20T11:00:00Z") }));
+      expect(await screen.findByText("This was written or changed after your first hint.")).toBeTruthy();
+      expect(screen.queryByText("Part was there before your first hint. Part was written or changed after it.")).toBeNull();
+   });
+
    it("renders nothing on a self-reviewed attempt with no written feedback", async () => {
       const api = createFakePracticeApi();
       const store = installFakeAttempts(api, { consent: { requiredVersion: "v1", accepted: true } });
