@@ -589,6 +589,9 @@ describe("FlowDiagram narrow and empty-lane corrections", () => {
       render(<FlowDiagram model={model} />);
       fireEvent.click(screen.getByRole("button", { name: "Steps as text" }));
       expect(screen.getByText("The complete authored request row.")).toBeInTheDocument();
+      const body = document.querySelector("[data-flow-root] [data-buildup-text-body]")!;
+      expect(body.querySelector("ol")).toHaveAttribute("role", "list");
+      expect(body.querySelector("ol li")).toHaveAttribute("role", "listitem");
    });
 
    it("leaves room for two-digit ordered-list markers in the narrow parts list", () => {
