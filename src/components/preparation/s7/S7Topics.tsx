@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ArrowLeft, ArrowRight, FileText, Sparkles, UserRound } from "lucide-react";
 import { preparationRepository } from "@/lib/preparation/client";
 import type { PreparationRepository } from "@/lib/preparation/repository";
@@ -12,7 +12,7 @@ import { candidateContentId, CandidateMeta, noReasonFallback, weakSkillLabels } 
 import { SkillLeaf } from "./Leaf";
 import { SkillPlate } from "./SkillPlate";
 import { StartPracticeControl } from "./StartPracticeControl";
-import { S7_HANDOFF_KEY, SKILL_STATE_TEXT, skillDisplayLabel } from "./presentation";
+import { S7_HANDOFF_KEY, SKILL_STATE_TEXT, hueStyle, skillDisplayLabel } from "./presentation";
 import { cn } from "@/lib/utils";
 
 function useRetry(): [number, () => void] {
@@ -269,7 +269,7 @@ function EvidenceSourceRow({ input, label, icon: Icon }: { input: EvidenceInput 
    return (
       <div className="grid min-h-11 grid-cols-[110px_auto_1fr] items-center gap-3 border-t border-border/70 py-2 first:border-t-0">
          <b className="text-[15px] font-semibold text-foreground">{label}</b>
-         <span aria-hidden="true" className="flex gap-1.5 text-foreground">
+         <span aria-hidden="true" className="flex gap-1.5 text-(--s7-ink) dark:text-(--s7-dark-ink)">
             {count !== null && count > 0 ? Array.from({ length: count }, (_, index) => <Icon key={index} className="size-4" />) : <span className="text-muted-foreground">–</span>}
          </span>
          <span className="text-right text-sm text-muted-foreground">{count === null ? "" : count > 0 ? `Flagged in ${count} ${count === 1 ? "practice" : "practices"}` : "Nothing flagged"}</span>
@@ -322,11 +322,11 @@ function SkillTopicBody({ headingRef, repository, progressDate, row, onBack }: {
                   <SkillLeaf label={row.label} state={row.state} compact fine />
                </div>
             </div>
-            <div>
+            <div style={hueStyle(row.label) as CSSProperties}>
                <h2 ref={headingRef} tabIndex={-1} className="m-0 scroll-mt-20 font-home-heading text-3xl font-semibold tracking-tight outline-none">
                   {title}
                </h2>
-               <p className={cn("m-0 mt-1 text-sm text-muted-foreground", row.state === "weak" && "font-semibold text-foreground")}>{stateText}</p>
+               <p className={cn("m-0 mt-1 text-sm text-muted-foreground", row.state === "weak" && "font-semibold text-(--s7-ink) dark:text-(--s7-dark-ink)")}>{stateText}</p>
                <section aria-labelledby="s7-skill-evidence" className="mt-5" data-s7-skill-evidence>
                   <h3 id="s7-skill-evidence" className="m-0 text-lg font-semibold">
                      {row.state === "weak" ? "Where it showed" : "So far"}
@@ -419,7 +419,7 @@ function OwnTopic({ headingRef, progress, topicKey, onBack }: { headingRef: Reac
             <h2 ref={headingRef} tabIndex={-1} className="m-0 mt-2 scroll-mt-20 font-home-heading text-3xl font-semibold tracking-tight outline-none">
                {row.topic_key}
             </h2>
-            <p className={cn("m-0 mt-1 text-sm text-muted-foreground", row.state === "weak" && "font-semibold text-foreground")}>{SKILL_STATE_TEXT[row.state]}</p>
+            <p className="m-0 mt-1 text-sm text-muted-foreground">{SKILL_STATE_TEXT[row.state]}</p>
             <p className="m-0 mt-4 text-body text-muted-foreground">Mistakes for this note are in your mistake notebook.</p>
             <Link href="/progress/mistakes" prefetch={false} className="mt-4 inline-flex min-h-11 items-center rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90">
                See your mistakes
