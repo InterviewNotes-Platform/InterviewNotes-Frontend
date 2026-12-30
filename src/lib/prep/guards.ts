@@ -10,6 +10,7 @@ import type {
    PrepExport,
    PrepFeatures,
    Preference,
+   PrepDraft,
    Story,
 } from "./types";
 
@@ -50,6 +51,18 @@ function isRecordBase(value: Record<string, unknown>): boolean {
       isString(value.updated_at) &&
       isCount(value.version) &&
       value.version >= 1
+   );
+}
+
+export function isPrepDraft(value: unknown): value is PrepDraft {
+   if (!isRecord(value)) return false;
+   return (
+      typeof value.draft_key === "string" &&
+      typeof value.schema_version === "string" &&
+      isRecord(value.payload) &&
+      typeof value.version === "number" &&
+      typeof value.created_at === "string" &&
+      typeof value.expires_at === "string"
    );
 }
 

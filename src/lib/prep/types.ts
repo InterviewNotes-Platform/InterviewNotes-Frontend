@@ -130,6 +130,8 @@ export type StoryCreate = {
    year?: number | null;
    fields?: PrepFields;
    tags?: string[];
+   /** The draft version the composer started from; the server consumes `story:new` with the creation. */
+   source_draft_version?: number;
 };
 
 /** At least one field besides `version`; `version` is the value last read (contract §6). */
@@ -141,6 +143,37 @@ export type StoryUpdate = {
    framework?: FrameworkInput;
    fields?: PrepFields;
    tags?: string[];
+   /** The draft version the composer started from; a successful save consumes the story's draft with it. */
+   source_draft_version?: number;
+};
+
+/**
+ * One composer draft row of `/me/prep/drafts` (contract: `in.prep-draft/1`). `version` is the CAS token
+ * every write and delete must name; the payload is composer state, not a validated submission shape.
+ */
+export type PrepDraft = {
+   draft_key: string;
+   schema_version: string;
+   payload: Record<string, unknown>;
+   display_metadata: Record<string, unknown> | null;
+   recovery_metadata: Record<string, unknown> | null;
+   client_created_at: string | null;
+   client_updated_at: string | null;
+   created_at: string;
+   updated_at: string;
+   expires_at: string;
+   version: number;
+};
+
+export type PrepDraftPut = {
+   schema_version: "in.prep-draft/1";
+   payload: Record<string, unknown>;
+   display_metadata?: Record<string, unknown>;
+   recovery_metadata?: Record<string, unknown>;
+   client_created_at?: string;
+   client_updated_at?: string;
+   /** 0 creates; the last-read CAS token updates. */
+   version: number;
 };
 
 /**

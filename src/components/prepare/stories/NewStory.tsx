@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { PREPARE_STORIES_HREF, PREPARE_STORY_NEW_HREF, storyHref } from "@/app/prepare/stories/href";
 import { problem, SLOW_NOTICE, useSlow } from "@/app/prepare/data/messages";
 import { Button } from "@/components/ui/button";
@@ -10,9 +10,11 @@ import { SkipToInput } from "@/components/layout/SkipLink";
 import type { FieldIssue } from "@/lib/prep/types";
 import { cn } from "@/lib/utils";
 import { BackLink, NOT_CONFIGURED, SignIn } from "./notices";
+import { DraftRecoveryNotice } from "./DraftRecoveryNotice";
 import { createBodyOf, emptyDraft, problemsOf, type StoryDraft } from "./storyDraft";
 import { StoryFields } from "./StoryFields";
 import { useStoryClient, type StoryApiProps } from "./useStoryClient";
+import { useStoryDraftRecovery } from "./useStoryDraftRecovery";
 
 type Attempt =
    | { phase: "idle" }
@@ -36,6 +38,18 @@ export function NewStory(props: StoryApiProps) {
    const slow = useSlow(saving);
    const problems = tried ? problemsOf(draft) : {};
 
+   // The unsubmitted new-story form is the `story:new` draft: written ambiently, restored on open, and
+   // consumed by the creation (story-form draft recovery contract amendment).
+   const baseline = useMemo(() => emptyDraft(), []);
+   const recovery = useStoryDraftRecovery({
+      client,
+      draftKey: "story:new",
+      form: draft,
+      baseline,
+      baseVersion: null,
+      replaceForm: (next) => setDraft(next),
+   });
+
    async function create(event: FormEvent) {
       event.preventDefault();
       if (!client || blocked) return;
@@ -43,15 +57,22 @@ export function NewStory(props: StoryApiProps) {
       if (Object.keys(problemsOf(draft)).length > 0) return;
       setIssues([]);
       setAttempt({ phase: "saving" });
-      const result = await client.createStory(createBodyOf(draft));
+      // The draft writer is sealed before its CAS token is read, so no ambient write can land behind the save
+      // and leave a draft holding text the save already stored.
+      const sourceDraftVersion = await recovery.sealDraft();
+      const result = await client.createStory({ ...createBodyOf(draft), source_draft_version: sourceDraftVersion ?? undefined });
       if (result.status === "ok") {
+         recovery.draftConsumed();
          setAttempt({ phase: "done" });
          router.push(storyHref(result.data.id));
       } else if (result.status === "unauthenticated") {
+         recovery.releaseDraft();
          setAttempt({ phase: "signin" });
       } else if (result.status === "unavailable" && result.cause !== "upstream") {
+         recovery.releaseDraft();
          setAttempt({ phase: "unknown" });
       } else {
+         recovery.releaseDraft();
          if (result.status === "invalid") setIssues(result.fields);
          setAttempt({ phase: "failed", message: `${problem(result, "the story")} Nothing was saved; your text is still here.` });
       }
@@ -69,6 +90,14 @@ export function NewStory(props: StoryApiProps) {
                {NOT_CONFIGURED}
             </p>
          )}
+         <DraftRecoveryNotice
+            recovery={recovery.recovery}
+            discard={recovery.discard}
+            keepMine={recovery.keepMine}
+            loadSaved={recovery.loadSaved}
+            keepWriting={recovery.keepWriting}
+            loadServerDraft={recovery.loadServerDraft}
+         />
          <StoryFields draft={draft} onChange={(patch) => setDraft((was) => ({ ...was, ...patch }))} problems={problems} issues={issues} disabled={blocked} />
          <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-3">

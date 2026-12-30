@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { PREPARE_STORIES_HREF, storyHref } from "@/app/prepare/stories/href";
 import { problem, SLOW_NOTICE, useSlow } from "@/app/prepare/data/messages";
 import { Button } from "@/components/ui/button";
@@ -14,11 +14,13 @@ import { newAnswerHref } from "@/lib/prep/links";
 import type { FieldIssue, PrepResult, Story } from "@/lib/prep/types";
 import { cn } from "@/lib/utils";
 import { DeleteStory } from "./DeleteStory";
+import { DraftRecoveryNotice } from "./DraftRecoveryNotice";
 import { LinkedAnswers } from "./LinkedAnswers";
 import { BackLink, NOT_CONFIGURED, readFailure, SignIn, STORY_NOT_FOUND } from "./notices";
 import { changesOf, draftOf, problemsOf, type StoryDraft } from "./storyDraft";
 import { StoryFields } from "./StoryFields";
 import { useStoryClient, type StoryApiProps } from "./useStoryClient";
+import { useStoryDraftRecovery } from "./useStoryDraftRecovery";
 
 type Load = { phase: "loading" } | { phase: "ready"; story: Story } | { phase: "signin" } | { phase: "failed"; message: string; retry: boolean };
 
@@ -144,6 +146,19 @@ function StoryForm({ initial, client }: { initial: Story; client: PrepClient }) 
 
    const edit = (patch: Partial<StoryDraft>) => setDraft((was) => ({ ...was, ...patch }));
 
+   // Unsubmitted edits are a preparation draft: written ambiently, restored on open, consumed by the save
+   // (story-form draft recovery contract amendment). The draft write never blocks the explicit Save.
+   // Memoized: the draft-recovery effect keys on the baseline's identity, so it must change only with the record.
+   const baseline = useMemo(() => draftOf(saved), [saved]);
+   const recovery = useStoryDraftRecovery({
+      client,
+      draftKey: `story:${saved.id}`,
+      form: draft,
+      baseline,
+      baseVersion: saved.version,
+      replaceForm: (next) => setDraft(next),
+   });
+
    /** True only when the server now holds the draft as it stands. */
    function persist(version: number): Promise<boolean> {
       setTried(true);
@@ -156,27 +171,37 @@ function StoryForm({ initial, client }: { initial: Story; client: PrepClient }) 
    async function persistWrite(version: number, body: NonNullable<typeof changes>): Promise<boolean> {
       setIssues([]);
       setWrite({ phase: "saving" });
-      const result = await client.updateStory(saved.id, { version, ...body });
+      // The draft writer is sealed before its CAS token is read, so no ambient write can land behind the save.
+      const sourceDraftVersion = await recovery.sealDraft();
+      const result = await client.updateStory(saved.id, { version, ...body, source_draft_version: sourceDraftVersion ?? undefined });
       switch (result.status) {
          case "ok":
+            // The editor stays mounted: the draft state starts over and the writer resumes.
+            recovery.draftConsumed();
+            recovery.releaseDraft();
             setSaved(result.data);
             setDraft(draftOf(result.data));
             setWrite({ phase: "saved" });
             return true;
          case "conflict":
+            recovery.releaseDraft();
             setWrite({ phase: "conflict", currentVersion: result.currentVersion, busy: false });
             return false;
          case "unauthenticated":
+            recovery.releaseDraft();
             setWrite({ phase: "signin" });
             return false;
          case "notFound":
+            recovery.releaseDraft();
             setWrite({ phase: "gone" });
             return false;
          case "invalid":
+            recovery.releaseDraft();
             setIssues(result.fields);
             setWrite({ phase: "failed", message: "The server did not accept this story. Nothing was saved; your changes are still here." });
             return false;
          default:
+            recovery.releaseDraft();
             setWrite(isUnknown(result) ? { phase: "unknown", checking: false } : { phase: "failed", message: `${problem(result, "the save")} Nothing was saved; your changes are still here.` });
             return false;
       }
@@ -274,6 +299,15 @@ function StoryForm({ initial, client }: { initial: Story; client: PrepClient }) 
             <h1 className="text-section text-foreground">Your story</h1>
             <p className="text-supporting text-muted-foreground">{links === 0 ? "Not linked to an answer." : `Linked to ${links} ${links === 1 ? "answer" : "answers"}.`}</p>
          </div>
+
+         <DraftRecoveryNotice
+            recovery={recovery.recovery}
+            discard={recovery.discard}
+            keepMine={recovery.keepMine}
+            loadSaved={recovery.loadSaved}
+            keepWriting={recovery.keepWriting}
+            loadServerDraft={recovery.loadServerDraft}
+         />
 
          <StoryFields draft={draft} onChange={edit} problems={problems} issues={issues} disabled={busy} />
 
