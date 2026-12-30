@@ -43,8 +43,6 @@ interface Props {
    previous: Position | null;
    next: Position | null;
    onGo: (position: Position) => void;
-   /** Registered with the margin's open-the-Outline action, so the canvas "/" shortcut can reach it. */
-   openOutlineRef?: { current: (() => void) | null };
 }
 
 const nextStatus = (draft: StageDraft, value: string): StageStatus => (draft.status === "not_started" && value.trim() !== "" ? "in_progress" : draft.status);

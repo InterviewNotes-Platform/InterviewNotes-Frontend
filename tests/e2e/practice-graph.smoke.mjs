@@ -111,7 +111,10 @@ function makeServer(fakes) {
    return { api, store, diagrams, log, state, handle, seed };
 }
 
-const axeScan = async (page) => (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations.map((v) => `${v.id} (${v.nodes.length}: ${v.nodes[0]?.target?.join(" ")})`);
+const axeScan = async (page) =>
+   (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations.map(
+      (v) => `${v.id} (${v.nodes.length}: ${v.nodes[0]?.target?.join(" ")})${process.env.PROBE_AXE ? ` HTML:${v.nodes[0]?.html?.slice(0, 120)} DATA:${JSON.stringify(v.nodes[0]?.any?.[0]?.data ?? {})}` : ""}`
+   );
 const overflows = (page) => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
 /** Desktop evidence is the editor itself (with any save-trouble panel); phones are the whole viewport, as a learner sees it. */
 async function shot(page, name, options = {}) {
@@ -289,6 +292,21 @@ async function probe(browser, fakes) {
    await context.close();
 }
 
+
+/** Click a connection on the curve the way a user does: the tag sits under the edge's wide invisible interaction path, so the
+ * click lands on that path — but the sticky workspace header can cover the tag's spot, so scroll it to mid-viewport first. */
+async function clickEdgeTag(page, text) {
+   const tag = page.locator(".pg-edge-tag", { hasText: text });
+   await tag.waitFor();
+   await tag.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      window.scrollBy(0, r.top - window.innerHeight / 2);
+   });
+   await page.waitForTimeout(200);
+   const box = await tag.boundingBox();
+   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
+
 const node = (page, id) => page.locator(`.react-flow__node[data-id="${id}"]`);
 const announcer = (page) => page.locator("[data-pg-announcer]");
 const canvasText = (page) => page.locator("[data-diagram-editor] .react-flow").innerText();
@@ -321,9 +339,7 @@ async function desktop(browser, fakes) {
    await shot(page, "P9-T14-node-inspector-light-1280");
 
    // Select a connection by clicking its tag on the curve: the margin shows From, To, Kind, Tag, Explanation and Swap.
-   const tag = page.locator(".pg-edge-tag", { hasText: "top passages" });
-   const box = await tag.boundingBox();
-   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+   await clickEdgeTag(page, "top passages");
    await page.locator("[data-fields=edge]").waitFor();
    check(`${label}: selecting a connection drives its fields in the margin`, (await page.locator('[data-fields=edge] [name="tag"]').inputValue()) === "top passages");
    await page.locator('[data-fields=edge] [name="explanation"]').fill("The question embedding and a tenant filter; the top passage identifiers come back.");
@@ -366,7 +382,7 @@ async function desktop(browser, fakes) {
    check(`${label}: dragging from a handle to a component creates a directed connection`, (await page.locator(".react-flow__edge").count()) === edgesBefore + 1 && (await page.locator("[data-fields=edge]").count()) === 1);
    // Tap-then-tap (contract §5.2's other handle gesture): press on the handle and release without dragging, then tap the target.
    const tapHandle = await page.locator(`.react-flow__node[data-id="${ids.queue}"] .react-flow__handle-bottom`).boundingBox();
-   const tapTarget = await node(page, ids.model).boundingBox();
+   const tapTarget = await page.locator(`.react-flow__node[data-id="${ids.model}"] .react-flow__handle-top`).boundingBox();
    const edgesBeforeTap = await page.locator(".react-flow__edge").count();
    await page.mouse.move(tapHandle.x + tapHandle.width / 2, tapHandle.y + tapHandle.height / 2);
    await page.mouse.down();
@@ -577,8 +593,7 @@ async function restore(browser, fakes) {
    check(`${label}: restore after reload brings back the same IDs and explanations (AC-11.4, 11.5)`, after.tombstones.length === 0 && JSON.stringify(after.graph) === JSON.stringify(before));
    // Delete a connection, let it save, then undo: the server restores the same element.
    await page.getByRole("button", { name: "Notes", exact: true }).click();
-   const tag = await page.locator(".pg-edge-tag", { hasText: "prompt" }).boundingBox();
-   await page.mouse.click(tag.x + tag.width / 2, tag.y + tag.height / 2);
+   await clickEdgeTag(page, "prompt");
    await page.getByRole("button", { name: "Delete connection" }).click();
    await page.waitForTimeout(1700);
    await waitSaved(page);
@@ -730,7 +745,7 @@ async function themes(browser, fakes) {
       await audit(page, `${label} (editor)`);
       if (width === 1280) await shot(page, "P9-T14-editor-dark-1280");
       if (width >= 768) {
-         if (width < 1280) await page.getByRole("button", { name: /Show all/ }).click();
+         if (width < 1280) await page.getByRole("button", { name: "Open the margin" }).click();
          await page.getByRole("button", { name: "Outline", exact: true }).click();
          await audit(page, `${label} (Outline)`);
       }
