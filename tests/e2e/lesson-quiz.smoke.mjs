@@ -272,28 +272,31 @@ async function main() {
          // selection alone never submits
          await section.getByLabel("Repeated work").check();
          await new Promise((r) => setTimeout(r, 600));
-         check(`${label}: selecting alone never evaluates`, (await section.getByText("Correct.").count()) === 0);
+         check(`${label}: selecting alone never evaluates`, (await section.locator(".qz-note").count()) === 0);
          await section.getByRole("button", { name: "Check answer" }).click();
-         await section.getByText("Correct.").waitFor();
+         await section.getByText("Right").waitFor();
          check(`${label}: correct feedback shows`, true);
          await section.getByRole("button", { name: "Continue" }).click();
          await section.getByText("What invalidates a cache entry?").waitFor();
          // wrong answer path
          await section.getByLabel("A cache hit").check();
          await section.getByRole("button", { name: "Check answer" }).click();
-         await section.getByText("Not quite.").waitFor();
+         await section.getByText("Not quite").waitFor();
          check(`${label}: incorrect feedback uses the chosen answer wording`, (await section.getByText("A hit reads the cache; it does not invalidate.").count()) === 1);
          check(`${label}: Try again and Show the answer are offered`, (await section.getByRole("button", { name: "Try again" }).count()) === 1 && (await section.getByRole("button", { name: "Show the answer" }).count()) === 1);
+         // The hold-back: the explanation is held until the question is settled — the wrong pick shows nothing of it.
+         check(`${label}: the explanation is held back until the question settles`, (await section.getByText("Entries expire by TTL or explicit invalidation.").count()) === 0);
          await section.getByRole("button", { name: "Show the answer" }).click();
-         await page.waitForFunction(() => document.querySelector("[data-quiz-section]")?.textContent.includes("The answer: A time-to-live expiry"));
-         check(`${label}: reveal shows the answer explicitly`, true);
+         await section.getByText("The answer").waitFor();
+         check(`${label}: reveal shows the answer explicitly, explanation beside it`, (await section.getByText("Entries expire by TTL or explicit invalidation.").count()) === 1);
          await section.getByRole("button", { name: "Continue" }).click();
-         await section.getByText("Quiz complete").waitFor();
+         await section.getByText("Quiz finished").waitFor();
          check(`${label}: completion summary shows after the last question`, true);
-         // review mode separates submitted answer from correct answer
-         await section.getByRole("button", { name: "Review the questions" }).click();
-         await page.waitForFunction(() => document.querySelector("[data-quiz-section]")?.textContent.includes("Your answer"));
-         check(`${label}: review separates your answer from the correct answer`, (await section.getByText("The answer:").count()) >= 1);
+         // The end view IS the review: one row a question, its word in the margin, opening to the learner's
+         // own choice, the answer and the why — never a separate screen.
+         check(`${label}: the score stays with the words beside it`, (await section.getByText("1 of 2 correct.").count()) === 1 && (await section.getByText("Right").count()) >= 1 && (await section.getByText("Answer shown").count()) === 1);
+         await section.locator("[data-quiz-end-row] summary").first().click();
+         check(`${label}: a row opens to the answer and the why`, (await section.getByText("Answer", { exact: true }).count()) >= 1 && (await section.getByText("You chose").count()) >= 1);
          if (SHOTS) await page.screenshot({ path: `${SHOTS}/quiz-${width}-${scheme}.png`, fullPage: true });
          // audits
          const axe = await new AxeBuilder({ page }).include("[data-quiz-section]").analyze();

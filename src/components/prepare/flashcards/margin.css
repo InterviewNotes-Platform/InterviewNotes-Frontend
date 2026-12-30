@@ -1,0 +1,94 @@
+/*
+ * The margin (owner-chosen design B, 30 Dec; specs design-approved-2026-12-30-cards-quizzes/04b): one quiet
+ * page with a ruled margin. What is about a thing — a count, a date, a verdict — is written beside it in the
+ * margin, never in a badge on it. Colour names the Lesson a card came from; it never gives a grade.
+ */
+
+/* The six source hues, light and dark — the design's own palette, never a status colour. */
+.fc-hue[data-hue="coral"]  { --hue-ink: #8c4a30; --hue-mark: #b2755a; }
+.fc-hue[data-hue="slate"]  { --hue-ink: #475d73; --hue-mark: #72879b; }
+.fc-hue[data-hue="teal"]   { --hue-ink: #525f36; --hue-mark: #7e8b5b; }
+.fc-hue[data-hue="rose"]   { --hue-ink: #814a5d; --hue-mark: #a8748a; }
+.fc-hue[data-hue="blue"]   { --hue-ink: #695439; --hue-mark: #94795a; }
+.fc-hue[data-hue="violet"] { --hue-ink: #625072; --hue-mark: #8d7c9d; }
+.dark .fc-hue[data-hue="coral"]   { --hue-ink: #d9a68e; --hue-mark: #b27d66; }
+.dark .fc-hue[data-hue="slate"]   { --hue-ink: #b0bfcc; --hue-mark: #7b8fa1; }
+.dark .fc-hue[data-hue="teal"]    { --hue-ink: #b7c195; --hue-mark: #828f63; }
+.dark .fc-hue[data-hue="rose"]    { --hue-ink: #d3a9b6; --hue-mark: #a67a8b; }
+.dark .fc-hue[data-hue="blue"]    { --hue-ink: #cdb592; --hue-mark: #988261; }
+.dark .fc-hue[data-hue="violet"]  { --hue-ink: #bfb0cb; --hue-mark: #9484a3; }
+
+/* One margin row: the margin column right-aligned, the rule in the row's hue, the content beside it. */
+.fc-row {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+}
+.fc-row > .fc-margin {
+  padding: 14px 20px 14px 0;
+  text-align: right;
+  font-size: 14px;
+  color: var(--muted-foreground, #675e53);
+}
+.fc-row > .fc-body {
+  padding: 12px 0 14px 28px;
+  border-left: 2px solid var(--hue-mark, #a0714a);
+  min-width: 0;
+}
+
+/* The sitting log in the card view's margin: one tick per card — filled and labelled once filed,
+   longer for the card in hand, hollow for what is still to come. */
+.fc-log {
+  list-style: none;
+  display: grid;
+  gap: 14px;
+  justify-items: end;
+  margin: 36px 0 0;
+  padding: 0;
+}
+.fc-log li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+  font-size: 14px;
+  color: var(--muted-foreground, #675e53);
+}
+.fc-log .fc-tick {
+  width: 26px;
+  height: 5px;
+  border-radius: 3px;
+  border: 1.5px solid var(--hue-mark, #a0714a);
+  flex: none;
+}
+.fc-log .fc-was .fc-tick { background: var(--hue-mark, #a0714a); }
+.fc-log .fc-now { color: var(--foreground); font-weight: 600; }
+.fc-log .fc-now .fc-tick { width: 44px; background: var(--hue-mark, #a0714a); }
+
+@media (max-width: 640px) {
+  .fc-row { grid-template-columns: 84px minmax(0, 1fr); }
+  .fc-row > .fc-margin { padding-right: 12px; }
+  .fc-row > .fc-body { padding-left: 14px; }
+  /* The card row drops the grid on the phone: the log becomes one wrapped line above the card. */
+  .fc-cardrow { display: block; }
+  .fc-cardrow > .fc-body { border: 0; padding: 0; }
+  .fc-cardrow > .fc-margin { padding: 0 0 14px; text-align: left; }
+  .fc-log { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; justify-content: flex-start; }
+  .fc-log li { gap: 5px; min-height: 20px; }
+  .fc-log .fc-tick { width: 18px; }
+  .fc-log .fc-now .fc-tick { width: 28px; }
+  .fc-log .fc-next span:not(.sr-only) { display: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fc-log .fc-fresh .fc-tick {
+    animation: fc-tick-in 400ms cubic-bezier(0.2, 0, 0, 1);
+    transform-origin: right;
+  }
+  .fc-group-ticks i {
+    animation: fc-tick-in 400ms calc(var(--k) * 70ms) cubic-bezier(0.2, 0, 0, 1) backwards;
+    transform-origin: left;
+  }
+}
+@keyframes fc-tick-in {
+  from { transform: scaleX(0); }
+}

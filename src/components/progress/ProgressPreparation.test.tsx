@@ -147,6 +147,22 @@ describe("the merged progress home (design ruling 8104874391)", () => {
       expect(screen.queryByText(/catalog item/)).toBeNull();
    });
 
+   it("a recently viewed row without a display label carries the catalog title, never the id's readable tail", async () => {
+      // The fixture's lesson row carries no display_label of its own — exactly the production shape for
+      // Lessons and Problems. With the catalog titles the row is the item's real name; without them the
+      // tail is the honest last resort, and a row's own label always wins.
+      const withTitles = render(<ProgressPreparation repository={fixturePreparationRepository()} titles={{ "lesson.synthetic-caching-intro": "How caching actually works" }} />);
+      await waitFor(() => expect(withTitles.container.textContent).toContain("How caching actually works"));
+      expect(withTitles.container.textContent).not.toContain("synthetic caching intro");
+      // The owner's own display label still wins over the catalog.
+      expect(withTitles.container.textContent).toContain("Synthetic fixture problem: rate limiter");
+      withTitles.unmount();
+      const without = render(<ProgressPreparation repository={fixturePreparationRepository()} />);
+      // The heading shows while the rows are still being read, so wait for a row.
+      await waitFor(() => expect(without.container.textContent).toContain("Synthetic fixture problem: rate limiter"));
+      expect(without.container.textContent).not.toContain("How caching actually works");
+   });
+
    it("saves daily and weekly completion goals through the profile write and re-reads the cards", async () => {
       const repository = fixturePreparationRepository();
       render(<ProgressPreparation repository={repository} />);
