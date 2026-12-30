@@ -52,6 +52,20 @@ test.describe("signed in", () => {
       await expect(main.getByText("Nothing resolved yet — resolved mistakes stay here as exportable history.")).toBeVisible();
    });
 
+   test("the Today trail renders the real goal events and revision stop with the approved confidence words", async ({ page }) => {
+      await page.goto("/progress/today");
+      const main = page.getByRole("main");
+      await expect(main.getByRole("heading", { name: "Today" })).toBeVisible();
+      await expect(main.getByRole("heading", { name: "1 of 3 today" })).toBeVisible();
+      await expect(main.getByText("4 of 15 this week")).toBeVisible();
+      await expect(main.getByRole("button", { name: /Harness mistake: capacity units confused/ })).toBeVisible();
+      await main.getByRole("button", { name: /Harness mistake: capacity units confused/ }).click();
+      await main.getByRole("button", { name: /Got it/ }).click();
+      for (const word of ["Not at all", "A little", "Fairly", "Mostly", "Very"]) await expect(main.getByRole("button", { name: new RegExp(`^${word}`) })).toBeVisible();
+      await expect(main.getByText("Overdue")).toHaveCount(0);
+      await expect(main.getByRole("link", { name: "All mistakes" })).toHaveAttribute("href", "/progress/mistakes");
+   });
+
    test("the goal editor saves through the preparation profile and the cards re-read", async ({ page }) => {
       await page.goto("/progress");
       const main = page.getByRole("main");
@@ -161,7 +175,7 @@ test.describe("signed in", () => {
    });
 
    test("the screens carry no indexing: the preparation surfaces are private", async ({ page }) => {
-      for (const path of ["/progress", "/progress/mistakes", "/practice/mocks", "/practice/coding"]) {
+      for (const path of ["/progress", "/progress/today", "/progress/mistakes", "/practice/mocks", "/practice/coding"]) {
          await page.goto(path);
          await expect(page.locator("html meta[name='robots']")).toHaveAttribute("content", /noindex/);
       }
@@ -171,7 +185,7 @@ test.describe("signed in", () => {
 test.describe("signed out", () => {
    test("the screens show the sign-in state with a redirect back, never fabricated rows (integrator review point 3)", async ({ page }) => {
       await mode(page, "ok");
-      for (const path of ["/progress", "/progress/mistakes", "/practice/mocks", "/practice/coding"]) {
+      for (const path of ["/progress", "/progress/today", "/progress/mistakes", "/practice/mocks", "/practice/coding"]) {
          await page.goto(path);
          const main = page.getByRole("main");
          await expect(main).toBeVisible();
