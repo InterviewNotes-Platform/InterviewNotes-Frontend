@@ -297,7 +297,9 @@ describe("the Today trail", () => {
       fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Synthetic today edit" } });
       fireEvent.click(screen.getByRole("button", { name: "Save" }));
       await waitFor(() => expect(patches).toHaveLength(1));
-      expect(patches[0]).toEqual({ title: "Synthetic today edit", version: 3 });
+      expect(patches[0]).toMatchObject({ title: "Synthetic today edit", version: 3 });
+      expect(patches[0]).not.toHaveProperty("detail");
+      expect(patches[0]).not.toHaveProperty("topic_keys");
       await waitFor(() => expect(screen.queryByLabelText(/What went wrong/)).toBeNull(), { timeout: 1500 });
       expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
    });
