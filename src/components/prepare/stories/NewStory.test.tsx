@@ -149,6 +149,7 @@ describe("New story", () => {
       type("Title", "T");
       create();
       await screen.findByText(/Your session has ended/);
+      expect(screen.getByRole("alert")).toHaveTextContent("Your text is still here; copy it if you want to keep it.");
       expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", `/login?redirect=${encodeURIComponent("/prepare/stories/new")}`);
       expect(nav.push).not.toHaveBeenCalled();
    });
