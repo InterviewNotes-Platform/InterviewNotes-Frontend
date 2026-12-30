@@ -3,10 +3,8 @@
 /* Field-notebook marks. Own review is square; final feedback is circular blue-neutral. Neither implies a score,
    and forward/back movement intentionally looks the same. */
 export function OwnMark({ mark, className = "h-3.5 w-3.5" }: { mark: "met" | "partly" | "not_yet" | null | undefined; className?: string }) {
-   const label = mark === "met" ? "Met" : mark === "partly" ? "Partly" : mark === "not_yet" ? "Not yet" : "No own review";
    return (
-      <svg viewBox="0 0 16 16" role="img" aria-label={label} className={className}>
-         <title>{label}</title>
+      <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" className={className}>
          {mark === "met" ? <rect x="3" y="3" width="10" height="10" fill="currentColor" /> : null}
          {mark === "partly" ? (
             <>
@@ -21,10 +19,8 @@ export function OwnMark({ mark, className = "h-3.5 w-3.5" }: { mark: "met" | "pa
 }
 
 export function FeedbackStatusMark({ status, className = "h-3.5 w-3.5" }: { status: "assessed" | "ambiguous" | "unassessable" | "missing" | null | undefined; className?: string }) {
-   const label = status === "assessed" ? "Written feedback assessed" : status === "ambiguous" ? "Written feedback unclear" : status === "unassessable" ? "Written feedback could not assess" : "No written feedback";
    return (
-      <svg viewBox="0 0 16 16" role="img" aria-label={label} className={className}>
-         <title>{label}</title>
+      <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" className={className}>
          {status === "assessed" ? <circle cx="8" cy="8" r="5" fill="currentColor" opacity="0.72" /> : null}
          {status === "ambiguous" ? <circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeDasharray="2 2" /> : null}
          {status === "unassessable" ? <path d="M4 8h8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /> : null}
