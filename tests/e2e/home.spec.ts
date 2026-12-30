@@ -275,7 +275,7 @@ test("shows all eight library-fact cards, each marked a product fact", async ({ 
    const section = page.getByRole("region", { name: "What the Library Contains" });
    await expect(section.getByText("not customer endorsements or outcome claims", { exact: false })).toBeVisible();
    for (const row of ["Library facts, first row", "Library facts, second row"]) await expect(section.getByRole("list", { name: row }).getByRole("figure")).toHaveCount(4);
-   await expect(section.getByRole("figure").filter({ hasText: "Problems" }).first()).toContainText("Interview problems with visible requirements");
+   await expect(section.getByRole("figure").filter({ hasText: "Problems" }).first()).toContainText("Interview problems include visible requirements");
    await expect(section.getByRole("figure").filter({ hasText: "Quizzes" }).first()).toContainText("317");
    for (const figure of await section.getByRole("figure").all()) await expect(figure).toContainText("Product fact");
    for (const unsupported of ["Priya S.", "Marcus T.", "Emily C.", "Google", "Meta", "Amazon", "Netflix"]) await expect(section.getByText(unsupported, { exact: false })).toHaveCount(0);
