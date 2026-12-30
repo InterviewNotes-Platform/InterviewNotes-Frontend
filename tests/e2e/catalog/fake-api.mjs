@@ -657,7 +657,7 @@ const PREP_RECENT = { items: [{ resource: { kind: "catalog_item", id: "problem.c
 const PREP_RECENT_EMPTY = { items: [], total: 0 };
 const PREP_MISTAKES = {
    items: [
-      { id: "mistake-harness-1", title: "Harness mistake: capacity units confused", detail: "Harness detail text.", topic_keys: ["capacity"], resource: null, source_kind: "manual", status: "active", revision_step: 1, next_revision_due_at: "2026-12-27T09:00:00Z", resolved_at: null, created_at: "2026-12-24T09:00:00Z", updated_at: "2026-12-24T09:00:00Z", version: 1 },
+      { id: "5f9a0a2e-0000-4000-8000-00000000e2e1", title: "Harness mistake: capacity units confused", detail: "Harness detail text.", topic_keys: ["capacity"], resource: null, source_kind: "manual", status: "active", revision_step: 1, next_revision_due_at: "2026-12-27T09:00:00Z", resolved_at: null, created_at: "2026-12-24T09:00:00Z", updated_at: "2026-12-24T09:00:00Z", version: 1 },
    ],
    total: 1,
 };
@@ -756,6 +756,10 @@ function sameConfidenceTarget(row, input) {
 
 function removeMatchingMistakeDraft(draftKey, sourceVersion) {
    if (sourceVersion !== undefined && prepDraftRows.get(draftKey)?.version === sourceVersion) prepDraftRows.delete(draftKey);
+}
+
+function validMistakeDraftKey(key) {
+   return key === "mistake:new" || /^mistake:[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(key);
 }
 
 /** Harness flashcards: three cards over imaginary sections of a synthetic design — never pilot content. */
@@ -932,7 +936,7 @@ function preparationApi(req, res, path, body, query) {
    if (draftMatch && req.method === "PUT") {
       const key = decodeURIComponent(draftMatch[1]);
       if (preparationPre051 && key.startsWith("mistake:")) return respond(res, 422, { detail: "Check the fields.", code: "validation_error", fields: [{ field: "draft_key", reason: "invalid_format" }] });
-      if (key !== "mistake:new" || body?.schema_version !== "in.prep-mistake-draft/1" || typeof body.version !== "number" || !body.payload || typeof body.payload !== "object" || !("base_version" in body.payload)) {
+      if (!validMistakeDraftKey(key) || body?.schema_version !== "in.prep-mistake-draft/1" || typeof body.version !== "number" || !body.payload || typeof body.payload !== "object" || !("base_version" in body.payload)) {
          return respond(res, 422, { code: "validation_error", fields: [{ field: "payload", reason: "invalid_value" }] });
       }
       const existing = prepDraftRows.get(key);
@@ -983,7 +987,7 @@ function preparationApi(req, res, path, body, query) {
       if (replay) return respond(res, replay.status, replay.body);
       preparationWriteCounter += 1;
       const mistake = {
-         id: `mistake-harness-write-${preparationWriteCounter}`,
+         id: `00000000-0000-4000-8000-${String(preparationWriteCounter).padStart(12, "0")}`,
          ...writeBody,
          revision_step: 0,
          next_revision_due_at: active ? "2026-12-27T10:00:00Z" : null,

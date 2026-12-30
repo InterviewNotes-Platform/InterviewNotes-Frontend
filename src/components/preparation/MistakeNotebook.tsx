@@ -2,16 +2,17 @@
 
 import Link from "next/link";
 import { NotebookPen } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type React from "react";
 import type { RefObject } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { preparationRepository } from "@/lib/preparation/client";
 import { compareMistakesForTrail, readAllMistakes } from "@/lib/preparation/mistakes";
+import { mistakeDraftPayload, newMistakeDraftPayload } from "@/lib/preparation/mistake-drafts";
 import { preparationResourceHref } from "@/lib/preparation/href";
 import { newPreparationWriteKey, PreparationReadError } from "@/lib/preparation/real-client";
 import type { PreparationRepository } from "@/lib/preparation/repository";
-import type { MistakePatchInput, PrepMistake, RevisionScheduleEntry } from "@/lib/preparation/types";
+import type { MistakeCreateInput, MistakeDraftPayload, MistakePatchInput, PrepMistake, RevisionScheduleEntry } from "@/lib/preparation/types";
 import { PreparationUnavailable } from "./PreparationUnavailable";
 import { ListFooter, SectionFailed, SignInState, usePaginatedRead, usePreparationRead, useSignin } from "./reads";
 import { TOPIC_PRESENTATIONS, topicPresentation } from "./trail/presentation";
@@ -158,6 +159,59 @@ export function SaveProblem({ kind, onRetry, onUseLatest }: { kind: "fail" | "co
    );
 }
 
+type EditValues = { title: string; detail: string; topics: string };
+type EditDraftState = "loading" | "ready" | "saving" | "failed" | "conflict" | "unsupported";
+type EditDraftBase = { version: number; status: "active" | "resolved"; resource: PrepMistake["resource"]; source_kind: PrepMistake["source_kind"]; title: string; detail: string; topic_keys: string[] };
+
+function editDraftBody(values: EditValues, base: EditDraftBase): MistakeDraftPayload {
+   const title = values.title.trim();
+   const detail = values.detail.trim();
+   const topicKeys = topicKeysFromText(values.topics);
+   const body = newMistakeDraftPayload({
+      base_version: base.version,
+      title,
+      detail,
+      topic_keys: topicKeys,
+      status: base.status,
+      resource: base.resource,
+      source_kind: base.source_kind,
+   });
+   if (!title || title === base.title) delete body.title;
+   if (detail === base.detail) delete body.detail;
+   if (JSON.stringify(topicKeys) === JSON.stringify(base.topic_keys)) delete body.topic_keys;
+   return body;
+}
+
+function editDraftFingerprint(values: EditValues, base: EditDraftBase): string {
+   return JSON.stringify(editDraftBody(values, base));
+}
+
+type CreateValues = EditValues & { bringBack: boolean };
+type CreateDraftContext = { resource: MistakeDraftPayload["resource"]; source_kind: NonNullable<MistakeDraftPayload["source_kind"]> };
+const MANUAL_CREATE_CONTEXT: CreateDraftContext = { resource: null, source_kind: "manual" };
+
+function sameCreateContext(left: CreateDraftContext, right: CreateDraftContext): boolean {
+   if (left.source_kind !== right.source_kind) return false;
+   if (!left.resource || !right.resource) return left.resource === right.resource;
+   return left.resource.kind === right.resource.kind && left.resource.id === right.resource.id && left.resource.schema_version === right.resource.schema_version;
+}
+
+function createDraftBody(values: CreateValues, context: CreateDraftContext): MistakeDraftPayload {
+   return newMistakeDraftPayload({
+      base_version: null,
+      title: values.title.trim(),
+      detail: values.detail.trim(),
+      topic_keys: topicKeysFromText(values.topics),
+      status: values.bringBack ? "active" : "resolved",
+      resource: context.resource ?? null,
+      source_kind: context.source_kind,
+   });
+}
+
+function createDraftFingerprint(values: CreateValues, context: CreateDraftContext): string {
+   return JSON.stringify(createDraftBody(values, context));
+}
+
 type EditState = "idle" | "saving" | "saved" | "fail" | "conflict";
 type DeleteState = "idle" | "saving" | "failed" | "conflict";
 
@@ -166,13 +220,29 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
    const [detail, setDetail] = useState(mistake.detail);
    const [topics, setTopics] = useState(mistake.topic_keys.join(", "));
    const dirtyFieldsRef = useRef({ title: false, detail: false, topics: false });
+   const [touched, setTouched] = useState(false);
    const [state, setState] = useState<EditState>("idle");
    const [error, setError] = useState<string | null>(null);
    const [confirmDelete, setConfirmDelete] = useState(false);
    const [deleteState, setDeleteState] = useState<DeleteState>("idle");
+   const [draftState, setDraftState] = useState<EditDraftState>("loading");
+   const [draftNotice, setDraftNotice] = useState<string | null>(null);
    const titleRef = useRef<HTMLInputElement>(null);
    const onDoneRef = useRef(onDone);
    const mountedRef = useRef(true);
+   const draftKey = `mistake:${mistake.id}`;
+   const [draftBase] = useState({ version: mistake.version, status: mistake.status, resource: mistake.resource, source_kind: mistake.source_kind, title: mistake.title, detail: mistake.detail, topic_keys: mistake.topic_keys });
+   const draftVersionRef = useRef(0);
+   const draftFingerprintRef = useRef<string | null>(null);
+   const draftSavingRef = useRef(false);
+   const draftIdleRef = useRef<Promise<void>>(Promise.resolve());
+   const draftReadyRef = useRef<Promise<void>>(Promise.resolve());
+   const formRef = useRef<EditValues>({ title: mistake.title, detail: mistake.detail, topics: mistake.topic_keys.join(", ") });
+   const touchedRef = useRef(touched);
+   const stateRef = useRef(state);
+   const deleteStateRef = useRef(deleteState);
+   const draftStateRef = useRef(draftState);
+   const writeDraftRef = useRef<(values: EditValues, force?: boolean) => Promise<number | null>>(async () => null);
 
    useEffect(() => {
       mountedRef.current = true;
@@ -190,10 +260,142 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
    }, [onDone]);
 
    useEffect(() => {
+      formRef.current = { title, detail, topics };
+   }, [title, detail, topics]);
+
+   useEffect(() => {
+      touchedRef.current = touched;
+      stateRef.current = state;
+      deleteStateRef.current = deleteState;
+      draftStateRef.current = draftState;
+   }, [touched, state, deleteState, draftState]);
+
+   useEffect(() => {
+      let live = true;
+      const load = (async () => {
+         let protectTypedWords = false;
+         try {
+            const row = await repository.readDraft(draftKey);
+            if (!live) return;
+            draftVersionRef.current = row.version;
+            const payload = mistakeDraftPayload(row);
+            if (payload?.base_version === draftBase.version) {
+               const current = formRef.current;
+               const typedBeforeRestore = current.title !== draftBase.title || current.detail !== draftBase.detail || current.topics !== draftBase.topic_keys.join(", ");
+               const hasDraftEdits = payload.title !== undefined || payload.detail !== undefined || payload.topic_keys !== undefined;
+               if (typedBeforeRestore) {
+                  if (hasDraftEdits) {
+                     protectTypedWords = true;
+                     setDraftNotice("A saved draft was not restored over the words already typed here.");
+                  }
+               } else {
+                  const restored = { title: payload.title ?? draftBase.title, detail: payload.detail ?? draftBase.detail, topics: payload.topic_keys ? payload.topic_keys.join(", ") : draftBase.topic_keys.join(", ") };
+                  if (payload.title !== undefined) dirtyFieldsRef.current.title = true;
+                  if (payload.detail !== undefined) dirtyFieldsRef.current.detail = true;
+                  if (payload.topic_keys !== undefined) dirtyFieldsRef.current.topics = true;
+                  setTitle(restored.title);
+                  setDetail(restored.detail);
+                  setTopics(restored.topics);
+                  draftFingerprintRef.current = editDraftFingerprint(restored, draftBase);
+               }
+            } else if (payload) {
+               setDraftNotice("A draft from an older version is still saved; it was not restored over this newer mistake.");
+            } else {
+               setDraftNotice("A saved draft could not be read, so it was not restored.");
+            }
+            if (live) setDraftState(protectTypedWords ? "conflict" : "ready");
+         } catch (read) {
+            if (!live) return;
+            if (read instanceof PreparationReadError && read.status === 404) setDraftState("ready");
+            else setDraftState("failed");
+         }
+      })();
+      draftReadyRef.current = load;
+      return () => {
+         live = false;
+      };
+   }, [repository, draftKey, draftBase]);
+
+   const writeDraft = useCallback(
+      async (values: EditValues, force = false): Promise<number | null> => {
+         await draftReadyRef.current;
+         if ((draftSavingRef.current && !force) || draftState === "unsupported") return null;
+         if (force) await draftIdleRef.current;
+         if (draftSavingRef.current) return null;
+         draftSavingRef.current = true;
+         draftFingerprintRef.current = editDraftFingerprint(values, draftBase);
+         let release = () => {};
+         draftIdleRef.current = new Promise<void>((resolve) => {
+            release = resolve;
+         });
+         setDraftState("saving");
+         try {
+            const input = { schema_version: "in.prep-mistake-draft/1" as const, payload: editDraftBody(values, draftBase), version: draftVersionRef.current };
+            let row;
+            try {
+               row = await repository.putDraft(draftKey, input);
+            } catch (write) {
+               if (!(write instanceof PreparationReadError && write.status === 404 && draftVersionRef.current !== 0)) throw write;
+               row = await repository.putDraft(draftKey, { ...input, version: 0 });
+            }
+            draftVersionRef.current = row.version;
+            setDraftState("ready");
+            return row.version;
+         } catch (write) {
+            if (write instanceof PreparationReadError && write.conflict) setDraftState("conflict");
+            else if (write instanceof PreparationReadError && (write.status === 400 || write.code === "validation_error")) setDraftState("unsupported");
+            else setDraftState("failed");
+            // If the recovery write never reached the server, the last acknowledged draft is still exact;
+            // letting the final mistake write carry it allows the server's same-transaction cleanup.
+            return draftVersionRef.current || null;
+         } finally {
+            draftSavingRef.current = false;
+            release();
+         }
+      },
+      [repository, draftKey, draftState, draftBase]
+   );
+
+   useEffect(() => {
+      writeDraftRef.current = writeDraft;
+   }, [writeDraft]);
+
+   // Client navigation can happen inside the autosave debounce. Flush the current form on unmount, but never
+   // race a final save/delete or overwrite a protected/conflicted draft implicitly.
+   useEffect(() => {
+      return () => {
+         if (stateRef.current === "saving" || stateRef.current === "saved" || deleteStateRef.current === "saving") return;
+         const lifecycle = draftStateRef.current;
+         if (!touchedRef.current || lifecycle === "unsupported" || lifecycle === "conflict") return;
+         if (draftFingerprintRef.current === editDraftFingerprint(formRef.current, draftBase)) return;
+         void writeDraftRef.current(formRef.current, true);
+      };
+   }, [repository, draftBase]);
+
+   useEffect(() => {
       if (state !== "saved") return;
       const close = window.setTimeout(() => onDoneRef.current(), 650);
       return () => window.clearTimeout(close);
    }, [state]);
+
+   const fingerprint = editDraftFingerprint({ title, detail, topics }, draftBase);
+   const dirty = touched;
+   useEffect(() => {
+      if (!dirty || draftState === "loading" || draftState === "unsupported" || draftState === "conflict" || draftFingerprintRef.current === fingerprint) return;
+      const timer = window.setTimeout(() => void writeDraft(formRef.current), 700);
+      return () => window.clearTimeout(timer);
+   }, [dirty, fingerprint, draftState, writeDraft]);
+
+   async function resolveDraftConflict() {
+      try {
+         const latest = await repository.readDraft(draftKey);
+         draftVersionRef.current = latest.version;
+      } catch {
+         setDraftState("failed");
+         return;
+      }
+      await writeDraft(formRef.current, true);
+   }
 
    function patchFor(version: number): MistakePatchInput | null {
       const dirty = dirtyFieldsRef.current;
@@ -232,7 +434,8 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
       setState("saving");
       setError(null);
       try {
-         await repository.patchMistake(mistake.id, patch);
+         const draftVersion = draftState === "unsupported" || draftState === "conflict" ? null : await writeDraft(formRef.current, true);
+         await repository.patchMistake(mistake.id, { ...patch, ...(draftVersion ? { source_draft_version: draftVersion } : {}) });
          setState("saved");
       } catch (write) {
          setState(write instanceof PreparationReadError && write.conflict ? "conflict" : "fail");
@@ -283,14 +486,17 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
             detail={detail}
             topics={topics}
             onTitle={(value) => {
+               setTouched(true);
                dirtyFieldsRef.current.title = true;
                setTitle(value);
             }}
             onDetail={(value) => {
+               setTouched(true);
                dirtyFieldsRef.current.detail = true;
                setDetail(value);
             }}
             onTopics={(value) => {
+               setTouched(true);
                dirtyFieldsRef.current.topics = true;
                setTopics(value);
             }}
@@ -301,6 +507,21 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
             <p role="alert" className="m-0 text-sm text-destructive">
                {error}
             </p>
+         ) : null}
+         {draftNotice ? (
+            <p role="status" className="m-0 text-sm text-muted-foreground">
+               {draftNotice}
+            </p>
+         ) : null}
+         {draftState === "conflict" ? (
+            <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border-[1.5px] border-[#a0714a] bg-[#f0e2d0] px-3 py-2 text-[15px] dark:border-[#b08865] dark:bg-[#3a2b1f]">
+               <span>
+                  <b className="text-[#83502a] dark:text-[#d9ad84]">The draft changed somewhere else.</b> Your words are still here.
+               </span>
+               <button type="button" onClick={() => void resolveDraftConflict()} className="min-h-11 font-bold text-[#83502a] underline underline-offset-4 dark:text-[#d9ad84]">
+                  Save my words as the draft
+               </button>
+            </div>
          ) : null}
          <div className="flex flex-wrap items-center gap-3">
             <button type="submit" aria-disabled={state === "saving" || deleteState === "saving"} className="inline-flex min-h-11 items-center rounded-lg bg-primary px-5 text-[15px] font-semibold text-primary-foreground aria-disabled:cursor-progress aria-disabled:opacity-70">
@@ -485,13 +706,30 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
    const [detail, setDetail] = useState("");
    const [topics, setTopics] = useState("");
    const [bringBack, setBringBack] = useState(true);
+   const [touched, setTouched] = useState(false);
    const [busy, setBusy] = useState(false);
    const busyRef = useRef(false);
    const [error, setError] = useState<string | null>(null);
+   const [draftState, setDraftState] = useState<EditDraftState>("ready");
+   const [draftContext, setDraftContext] = useState<CreateDraftContext>(MANUAL_CREATE_CONTEXT);
+   const [draftNotice, setDraftNotice] = useState<string | null>(null);
+   const [draftLinkRestored, setDraftLinkRestored] = useState(false);
    const keyRef = useRef<string | null>(null);
+   const pendingCreateRef = useRef<{ key: string; core: string; body: MistakeCreateInput } | null>(null);
    const triggerRef = useRef<HTMLButtonElement>(null);
    const titleInputRef = useRef<HTMLInputElement>(null);
    const wasOpenRef = useRef(false);
+   const needsDraftLoadRef = useRef(true);
+   const draftVersionRef = useRef(0);
+   const draftFingerprintRef = useRef<string | null>(null);
+   const draftSavingRef = useRef(false);
+   const draftIdleRef = useRef<Promise<void>>(Promise.resolve());
+   const draftReadyRef = useRef<Promise<void>>(Promise.resolve());
+   const formRef = useRef<CreateValues>({ title: "", detail: "", topics: "", bringBack: true });
+   const touchedRef = useRef(touched);
+   const draftStateRef = useRef(draftState);
+   const draftContextRef = useRef(draftContext);
+   const writeDraftRef = useRef<(values: CreateValues, force?: boolean, context?: CreateDraftContext) => Promise<number | null>>(async () => null);
 
    useEffect(() => {
       if (open) {
@@ -502,6 +740,163 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
          wasOpenRef.current = false;
       }
    }, [open]);
+
+   useEffect(() => {
+      formRef.current = { title, detail, topics, bringBack };
+   }, [title, detail, topics, bringBack]);
+
+   useEffect(() => {
+      touchedRef.current = touched;
+      draftStateRef.current = draftState;
+      draftContextRef.current = draftContext;
+   }, [touched, draftState, draftContext]);
+
+   useEffect(() => {
+      if (!open || !needsDraftLoadRef.current) return;
+      needsDraftLoadRef.current = false;
+      let live = true;
+      let applied = false;
+      const load = (async () => {
+         let protectTypedWords = false;
+         setDraftState("loading");
+         try {
+            const row = await repository.readDraft("mistake:new");
+            if (!live) return;
+            draftVersionRef.current = row.version;
+            const payload = mistakeDraftPayload(row);
+            if (payload?.base_version === null) {
+               const current = formRef.current;
+               const typedBeforeRestore = current.title !== "" || current.detail !== "" || current.topics !== "" || current.bringBack !== true;
+               const hasComposerState = Boolean(payload.title || payload.detail || payload.topic_keys?.length || payload.status === "resolved");
+               if (typedBeforeRestore) {
+                  if (hasComposerState) {
+                     protectTypedWords = true;
+                     setDraftNotice("A saved draft was not restored over the words already typed here.");
+                  }
+               } else {
+                  const restored = { title: payload.title ?? "", detail: payload.detail ?? "", topics: (payload.topic_keys ?? []).join(", "), bringBack: payload.status !== "resolved" };
+                  const storedContext: CreateDraftContext = { resource: payload.resource ?? null, source_kind: payload.source_kind ?? "manual" };
+                  const context = hasComposerState ? storedContext : MANUAL_CREATE_CONTEXT;
+                  setDraftContext(context);
+                  setDraftLinkRestored(!sameCreateContext(context, MANUAL_CREATE_CONTEXT));
+                  setTitle(restored.title);
+                  setDetail(restored.detail);
+                  setTopics(restored.topics);
+                  setBringBack(restored.bringBack);
+                  draftFingerprintRef.current = createDraftFingerprint(restored, context);
+               }
+            } else {
+               setDraftNotice("A saved draft could not be read, so it was not restored.");
+            }
+            if (live) {
+               setDraftState(protectTypedWords ? "conflict" : "ready");
+               applied = true;
+            }
+         } catch (read) {
+            if (!live) return;
+            if (read instanceof PreparationReadError && read.status === 404) setDraftState("ready");
+            else setDraftState("failed");
+            applied = true;
+         }
+      })();
+      draftReadyRef.current = load;
+      return () => {
+         live = false;
+         if (!applied) needsDraftLoadRef.current = true;
+      };
+   }, [open, repository]);
+
+   const writeDraft = useCallback(
+      async (values: CreateValues, force = false, context: CreateDraftContext = draftContext): Promise<number | null> => {
+         await draftReadyRef.current;
+         if ((draftSavingRef.current && !force) || draftState === "unsupported") return null;
+         if (force) await draftIdleRef.current;
+         if (draftSavingRef.current) return null;
+         draftSavingRef.current = true;
+         draftFingerprintRef.current = createDraftFingerprint(values, context);
+         let release = () => {};
+         draftIdleRef.current = new Promise<void>((resolve) => {
+            release = resolve;
+         });
+         setDraftState("saving");
+         try {
+            const input = { schema_version: "in.prep-mistake-draft/1" as const, payload: createDraftBody(values, context), version: draftVersionRef.current };
+            let row;
+            try {
+               row = await repository.putDraft("mistake:new", input);
+            } catch (write) {
+               if (!(write instanceof PreparationReadError && write.status === 404 && draftVersionRef.current !== 0)) throw write;
+               row = await repository.putDraft("mistake:new", { ...input, version: 0 });
+            }
+            draftVersionRef.current = row.version;
+            setDraftState("ready");
+            return row.version;
+         } catch (write) {
+            if (write instanceof PreparationReadError && write.conflict) setDraftState("conflict");
+            else if (write instanceof PreparationReadError && (write.status === 400 || write.code === "validation_error")) setDraftState("unsupported");
+            else setDraftState("failed");
+            // If the recovery write never reached the server, the last acknowledged draft is still exact;
+            // letting the final mistake write carry it allows the server's same-transaction cleanup.
+            return draftVersionRef.current || null;
+         } finally {
+            draftSavingRef.current = false;
+            release();
+         }
+      },
+      [repository, draftState, draftContext]
+   );
+
+   useEffect(() => {
+      writeDraftRef.current = writeDraft;
+   }, [writeDraft]);
+
+   // Client navigation can happen inside the autosave debounce. Flush the current form on unmount, but never
+   // race a final save or overwrite a protected/conflicted draft implicitly.
+   useEffect(() => {
+      return () => {
+         if (busyRef.current) return;
+         const lifecycle = draftStateRef.current;
+         if (!touchedRef.current || lifecycle === "unsupported" || lifecycle === "conflict") return;
+         const context = draftContextRef.current;
+         if (draftFingerprintRef.current === createDraftFingerprint(formRef.current, context)) return;
+         void writeDraftRef.current(formRef.current, true, context);
+      };
+   }, [repository]);
+
+   const fingerprint = createDraftFingerprint({ title, detail, topics, bringBack }, draftContext);
+   useEffect(() => {
+      if (!touched || draftState === "loading" || draftState === "unsupported" || draftState === "conflict" || draftFingerprintRef.current === fingerprint) return;
+      const timer = window.setTimeout(() => void writeDraft(formRef.current), 700);
+      return () => window.clearTimeout(timer);
+   }, [touched, fingerprint, draftState, writeDraft]);
+
+   async function resolveDraftConflict() {
+      try {
+         const latest = await repository.readDraft("mistake:new");
+         draftVersionRef.current = latest.version;
+      } catch {
+         setDraftState("failed");
+         return;
+      }
+      await writeDraft(formRef.current, true);
+   }
+
+   async function startFresh() {
+      if (busyRef.current) return;
+      const fresh: CreateValues = { title: "", detail: "", topics: "", bringBack: true };
+      formRef.current = fresh;
+      setTitle("");
+      setDetail("");
+      setTopics("");
+      setBringBack(true);
+      setTouched(false);
+      setDraftContext(MANUAL_CREATE_CONTEXT);
+      setDraftLinkRestored(false);
+      setDraftNotice(null);
+      setError(null);
+      draftFingerprintRef.current = createDraftFingerprint(fresh, MANUAL_CREATE_CONTEXT);
+      await writeDraft(fresh, true, MANUAL_CREATE_CONTEXT);
+   }
 
    function openForm() {
       if (!keyRef.current) keyRef.current = newPreparationWriteKey("mc");
@@ -523,15 +918,33 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
          return;
       }
       if (!keyRef.current) keyRef.current = newPreparationWriteKey("mc");
+      const key = keyRef.current;
+      const core: Omit<MistakeCreateInput, "source_draft_version"> = { title: trimmedTitle, detail: detail.trim(), topic_keys: topicKeys, resource: draftContext.resource, source_kind: draftContext.source_kind, status: bringBack ? "active" : "resolved" };
+      const coreFingerprint = JSON.stringify(core);
       busyRef.current = true;
       setBusy(true);
       setError(null);
       try {
-         await repository.createMistake(
-            { title: trimmedTitle, detail: detail.trim(), topic_keys: topicKeys, source_kind: "manual", status: bringBack ? "active" : "resolved" },
-            { idempotencyKey: keyRef.current }
-         );
+         let body: MistakeCreateInput;
+         const pending = pendingCreateRef.current;
+         if (pending?.key === key && pending.core === coreFingerprint) {
+            body = pending.body;
+         } else {
+            const draftVersion = draftState === "unsupported" || draftState === "conflict" ? null : await writeDraft(formRef.current, true);
+            body = { ...core, ...(draftVersion ? { source_draft_version: draftVersion } : {}) };
+            pendingCreateRef.current = { key, core: coreFingerprint, body };
+         }
+         await repository.createMistake(body, { idempotencyKey: key });
          keyRef.current = null;
+         pendingCreateRef.current = null;
+         needsDraftLoadRef.current = true;
+         draftVersionRef.current = 0;
+         draftFingerprintRef.current = null;
+         setDraftState("ready");
+         setDraftContext(MANUAL_CREATE_CONTEXT);
+         setDraftLinkRestored(false);
+         setDraftNotice(null);
+         setTouched(false);
          setTitle("");
          setDetail("");
          setTopics("");
@@ -542,6 +955,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
          if (write instanceof PreparationReadError && write.conflict) {
             onRefresh();
             keyRef.current = null;
+            pendingCreateRef.current = null;
             setError(write.code === "idempotency_conflict" ? "The earlier mistake may already be saved. The page has been read again; check it before trying once more." : writeError(write, "mistake"));
          } else {
             setError(writeError(write, "mistake"));
@@ -578,15 +992,47 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
             <h2 className="m-0 text-lg font-semibold text-foreground">Record a mistake</h2>
             <p className="m-0 mt-1 text-supporting text-muted-foreground">A mistake is a note to revisit, not a judgment of you.</p>
          </div>
-         <MistakeFields title={title} detail={detail} topics={topics} onTitle={setTitle} onDetail={setDetail} onTopics={setTopics} titleRef={titleInputRef} />
+         {draftLinkRestored ? (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-border bg-background px-3 py-2 text-sm">
+               <span>
+                  <b>Restored from an earlier note.</b> Saving keeps its original link unless you start fresh.
+               </span>
+               <button type="button" onClick={() => void startFresh()} className="min-h-11 font-semibold text-[var(--primary-text)] underline underline-offset-4">
+                  Start fresh
+               </button>
+            </div>
+         ) : null}
+         <MistakeFields
+            title={title}
+            detail={detail}
+            topics={topics}
+            onTitle={(value) => {
+               setTouched(true);
+               setTitle(value);
+            }}
+            onDetail={(value) => {
+               setTouched(true);
+               setDetail(value);
+            }}
+            onTopics={(value) => {
+               setTouched(true);
+               setTopics(value);
+            }}
+            titleRef={titleInputRef}
+            disabled={busy}
+         />
          <div>
             <span className="block text-sm font-semibold text-foreground">Bring it back?</span>
             <div role="group" aria-label="Bring it back?" className="mt-2 grid grid-cols-2 gap-2.5">
                <button
                   type="button"
                   aria-pressed={bringBack}
-                  onClick={() => setBringBack(true)}
-                  className="grid min-h-[62px] content-center justify-items-center rounded-xl border-[1.5px] border-input p-2 text-center font-semibold transition-micro hover:border-primary aria-pressed:border-primary aria-pressed:bg-primary/15"
+                  disabled={busy}
+                  onClick={() => {
+                     setTouched(true);
+                     setBringBack(true);
+                  }}
+                  className="grid min-h-[62px] content-center justify-items-center rounded-xl border-[1.5px] border-input p-2 text-center font-semibold transition-micro hover:border-primary disabled:cursor-progress disabled:opacity-70 aria-pressed:border-primary aria-pressed:bg-primary/15"
                >
                   Tomorrow
                   <small className="text-supporting font-normal text-muted-foreground">First revisit</small>
@@ -594,8 +1040,12 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
                <button
                   type="button"
                   aria-pressed={!bringBack}
-                  onClick={() => setBringBack(false)}
-                  className="grid min-h-[62px] content-center justify-items-center rounded-xl border-[1.5px] border-input p-2 text-center font-semibold transition-micro hover:border-primary aria-pressed:border-primary aria-pressed:bg-primary/15"
+                  disabled={busy}
+                  onClick={() => {
+                     setTouched(true);
+                     setBringBack(false);
+                  }}
+                  className="grid min-h-[62px] content-center justify-items-center rounded-xl border-[1.5px] border-input p-2 text-center font-semibold transition-micro hover:border-primary disabled:cursor-progress disabled:opacity-70 aria-pressed:border-primary aria-pressed:bg-primary/15"
                >
                   Just keep it
                   <small className="text-supporting font-normal text-muted-foreground">No revisit</small>
@@ -606,6 +1056,21 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
             <p role="alert" className="m-0 text-sm text-destructive">
                {error}
             </p>
+         ) : null}
+         {draftNotice ? (
+            <p role="status" className="m-0 text-sm text-muted-foreground">
+               {draftNotice}
+            </p>
+         ) : null}
+         {draftState === "conflict" ? (
+            <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border-[1.5px] border-[#a0714a] bg-[#f0e2d0] px-3 py-2 text-[15px] dark:border-[#b08865] dark:bg-[#3a2b1f]">
+               <span>
+                  <b className="text-[#83502a] dark:text-[#d9ad84]">The draft changed somewhere else.</b> Your words are still here.
+               </span>
+               <button type="button" onClick={() => void resolveDraftConflict()} className="min-h-11 font-bold text-[#83502a] underline underline-offset-4 dark:text-[#d9ad84]">
+                  Save my words as the draft
+               </button>
+            </div>
          ) : null}
          <div className="flex flex-wrap gap-3">
             <button type="submit" aria-disabled={busy} className="inline-flex min-h-11 items-center rounded-lg bg-primary px-5 text-[15px] font-semibold text-primary-foreground aria-disabled:cursor-progress aria-disabled:opacity-70">
