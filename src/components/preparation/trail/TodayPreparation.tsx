@@ -70,6 +70,8 @@ function EmptyTodayStop() {
 
 function RevisionSection({ repository, refresh, onChanged }: { repository: PreparationRepository; refresh: number; onChanged: () => void }) {
    const [attempt, retry] = useRetry();
+   const [notice, setNotice] = useState<string | null>(null);
+   const [completionResets, setCompletionResets] = useState<Record<string, number>>({});
    const schedule = usePreparationRead(repository, (repo) => repo.readRevisionSchedule(), attempt + refresh, true);
    const mistakes = usePreparationRead(repository, readActiveMistakes, attempt + refresh, true);
    const profile = usePreparationRead(repository, (repo) => repo.readProfile(), attempt + refresh, true);
@@ -83,9 +85,15 @@ function RevisionSection({ repository, refresh, onChanged }: { repository: Prepa
       }
    }, [schedule]);
 
-   function revisionChanged() {
-      setOpen(null);
-      focusAfterRead.current = true;
+   function revisionChanged(mistakeId: string, reason?: "success" | "conflict", message?: string) {
+      if (reason === "conflict") {
+         setNotice(null);
+      } else {
+         setOpen(null);
+         focusAfterRead.current = true;
+         setNotice(message ?? null);
+         setCompletionResets((current) => ({ ...current, [mistakeId]: (current[mistakeId] ?? 0) + 1 }));
+      }
       onChanged();
    }
    if (schedule.kind === "loading") {
@@ -119,7 +127,7 @@ function RevisionSection({ repository, refresh, onChanged }: { repository: Prepa
             dotted={ahead}
             onToggle={() => setOpen(expanded ? null : entry.mistake_id)}
          >
-            <RevisionAnswers entry={entry} detail={detail.get(entry.mistake_id) ?? ""} timezone={timezone} repository={repository} onCompleted={revisionChanged} />
+            <RevisionAnswers key={`${entry.mistake_id}:${completionResets[entry.mistake_id] ?? 0}`} entry={entry} detail={detail.get(entry.mistake_id) ?? ""} timezone={timezone} repository={repository} onCompleted={(reason, message) => revisionChanged(entry.mistake_id, reason, message)} />
          </TrailStop>
       );
    };
@@ -130,6 +138,11 @@ function RevisionSection({ repository, refresh, onChanged }: { repository: Prepa
             <h2 ref={comeBackHeading} tabIndex={-1} id="come-back-heading" className="m-0 mt-5 rounded-sm pl-[74px] focus:outline-2 focus:outline-ring font-[family-name:Iowan_Old_Style,Palatino_Linotype,Palatino,Book_Antiqua,Georgia,serif] text-xl font-semibold sm:pl-[86px]">
                Come back to
             </h2>
+            {notice ? (
+               <p role="status" className="m-0 mt-2 pl-[74px] text-supporting font-semibold text-[var(--primary-text)] sm:pl-[86px]">
+                  {notice}
+               </p>
+            ) : null}
             {due.length ? <ul className="m-0 mt-2 list-none p-0">{due.map((entry, index) => stop(entry, index, due.length, false))}</ul> : <EmptyTodayStop />}
          </section>
          {later.length ? (

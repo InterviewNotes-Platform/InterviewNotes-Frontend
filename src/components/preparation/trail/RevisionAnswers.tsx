@@ -23,6 +23,11 @@ function writeInput(outcome: "not-yet" | "got-it", confidence: number | null): R
    return outcome === "not-yet" ? { outcome: "unsuccessful" } : { outcome: "successful", confidence: confidence ?? undefined };
 }
 
+function backWhen(nextRevisionDueAt: string, timezone: string | null): string {
+   const label = revisitWhen(nextRevisionDueAt, timezone);
+   return label === "Today" ? "today" : label === "Tomorrow" ? "tomorrow" : label;
+}
+
 /** The approved fixed revisit answers. “Not yet” returns tomorrow; “Got it” asks how sure and the server picks the fixed gap. */
 export function RevisionAnswers({
    entry,
@@ -35,7 +40,7 @@ export function RevisionAnswers({
    detail: string;
    timezone: string | null;
    repository: PreparationRepository;
-   onCompleted: () => void;
+   onCompleted: (reason?: "success" | "conflict", message?: string) => void;
 }) {
    const [choosing, setChoosing] = useState(false);
    const [state, setState] = useState<WriteState>({ kind: "idle" });
@@ -55,13 +60,13 @@ export function RevisionAnswers({
          const completion = await repository.completeRevision(entry.mistake_id, writeInput(outcome, confidence), { idempotencyKey: keyRef.current });
          keyRef.current = null;
          setPendingAction(null);
-         setState({ kind: "saved", next: revisitWhen(completion.next_revision_due_at, timezone) });
-         onCompleted();
+         setState({ kind: "saved", next: backWhen(completion.next_revision_due_at, timezone) });
+         onCompleted("success", `Saved — back ${backWhen(completion.next_revision_due_at, timezone)}.`);
       } catch (error) {
          if (error instanceof PreparationReadError && error.conflict) {
             keyRef.current = null;
             setState({ kind: "conflict" });
-            onCompleted();
+            onCompleted("conflict");
          } else {
             setState({ kind: "failed" });
          }
@@ -73,10 +78,10 @@ export function RevisionAnswers({
       setAwayState("saving");
       try {
          await repository.patchMistake(entry.mistake_id, { status: "resolved", version: entry.version });
-         onCompleted();
+         onCompleted("success", "Put away.");
       } catch (error) {
          setAwayState(error instanceof PreparationReadError && error.conflict ? "conflict" : "failed");
-         if (error instanceof PreparationReadError && error.conflict) onCompleted();
+         if (error instanceof PreparationReadError && error.conflict) onCompleted("conflict");
       }
    }
 
@@ -99,7 +104,7 @@ export function RevisionAnswers({
          </p>
          {state.kind === "saved" ? (
             <p role="status" className="m-0 font-semibold text-[var(--primary-text)]">
-               Saved — back {state.next.toLowerCase()}.
+               Saved — back {state.next}.
             </p>
          ) : (
             <>

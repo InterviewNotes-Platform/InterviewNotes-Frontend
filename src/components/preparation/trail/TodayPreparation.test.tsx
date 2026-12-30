@@ -7,6 +7,7 @@ vi.mock("@/lib/supabase/client", () => ({
 import { fixturePreparationRepository, FIXTURE_GOALS } from "@/lib/preparation/fixture";
 import { PreparationReadError } from "@/lib/preparation/real-client";
 import type { PreparationGoalPatch, RevisionCompletionInput } from "@/lib/preparation/types";
+import { topicPresentation } from "./presentation";
 import { TodayPreparation } from "./TodayPreparation";
 
 vi.mock("next/link", async () => {
@@ -169,6 +170,85 @@ describe("the Today trail", () => {
       expect(bodies).toEqual([{ outcome: "unsuccessful" }, { outcome: "unsuccessful" }]);
    });
 
+
+   it("uses the neutral topic presentation for constructor and other inherited object keys", () => {
+      expect(topicPresentation("constructor").label).toBe("Note");
+      expect(topicPresentation("toString").label).toBe("Note");
+      expect(topicPresentation("requirements").label).toBe("Requirements");
+   });
+
+   it("keeps an answer conflict visible instead of closing the stop", async () => {
+      const repository = fixturePreparationRepository();
+      repository.completeRevision = async () => {
+         throw new PreparationReadError("version_conflict", { conflict: true, code: "version_conflict" });
+      };
+      render(<TodayPreparation repository={repository} />);
+      const stop = await screen.findByRole("button", { name: /Synthetic fixture mistake: cache invalidation/ });
+      fireEvent.click(stop);
+      fireEvent.click(screen.getByRole("button", { name: /Not yet/ }));
+      expect(await screen.findByText(/check it before trying once more/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Synthetic fixture mistake: cache invalidation/ })).toHaveAttribute("aria-expanded", "true");
+      expect(screen.getByRole("heading", { name: "Come back to" })).not.toHaveFocus();
+   });
+
+   it("keeps a put-away conflict visible instead of closing the stop", async () => {
+      const repository = fixturePreparationRepository();
+      repository.patchMistake = async () => {
+         throw new PreparationReadError("version_conflict", { conflict: true, code: "version_conflict" });
+      };
+      render(<TodayPreparation repository={repository} />);
+      const stop = await screen.findByRole("button", { name: /Synthetic fixture mistake: cache invalidation/ });
+      fireEvent.click(stop);
+      fireEvent.click(screen.getByRole("button", { name: "Put away" }));
+      expect(await screen.findByText(/check it before putting it away/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Synthetic fixture mistake: cache invalidation/ })).toHaveAttribute("aria-expanded", "true");
+   });
+
+   it("keeps the successful-save confirmation after the stop closes", async () => {
+      render(<TodayPreparation repository={fixturePreparationRepository()} />);
+      const stop = await screen.findByRole("button", { name: /Synthetic fixture mistake: cache invalidation/ });
+      fireEvent.click(stop);
+      fireEvent.click(screen.getByRole("button", { name: /Not yet/ }));
+      await waitFor(() => {
+         const confirmations = screen.getAllByText(/^Saved — back /);
+         expect(confirmations.some((element) => !element.closest("[hidden]"))).toBe(true);
+      });
+      expect(screen.getByRole("button", { name: /Synthetic fixture mistake: cache invalidation/ })).toHaveAttribute("aria-expanded", "false");
+      fireEvent.click(screen.getByRole("button", { name: /Synthetic fixture mistake: cache invalidation/ }));
+      expect(screen.getByRole("button", { name: /Not yet/ })).toHaveAttribute("aria-disabled", "false");
+   });
+
+   it("keeps one uncertain revision write busy across collapse and reopen", async () => {
+      const repository = fixturePreparationRepository();
+      const real = repository.completeRevision.bind(repository);
+      let calls = 0;
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+         release = resolve;
+      });
+      repository.completeRevision = async (mistakeId, input, options) => {
+         calls += 1;
+         await gate;
+         return real(mistakeId, input, options);
+      };
+      render(<TodayPreparation repository={repository} />);
+      const stop = await screen.findByRole("button", { name: /Synthetic fixture mistake: cache invalidation/ });
+      fireEvent.click(stop);
+      fireEvent.click(screen.getByRole("button", { name: /Not yet/ }));
+      fireEvent.click(stop);
+      expect(stop).toHaveAttribute("aria-expanded", "false");
+      fireEvent.click(stop);
+      const answer = screen.getByRole("button", { name: /Not yet/ });
+      expect(answer).toHaveAttribute("aria-disabled", "true");
+      fireEvent.click(answer);
+      expect(calls).toBe(1);
+      release();
+      await waitFor(() => {
+         const confirmations = screen.getAllByText(/^Saved — back /);
+         expect(confirmations.some((element) => !element.closest("[hidden]"))).toBe(true);
+      });
+   });
+
    it("falls back to complete counts when the ordered event sequence is truncated", async () => {
       const repository = fixturePreparationRepository();
       repository.readGoalProgress = async () => ({
@@ -193,6 +273,7 @@ describe("the Today trail", () => {
       fireEvent.click(screen.getByRole("button", { name: "Put away" }));
       await waitFor(() => expect(patches).toEqual([{ status: "resolved", version: 3 }]));
       await waitFor(() => expect(screen.queryByRole("button", { name: /Synthetic fixture mistake: cache invalidation/ })).toBeNull());
+      expect(screen.getByText("Put away.")).toBeInTheDocument();
    });
 
    it("keeps the All mistakes link available when nothing is due", async () => {
