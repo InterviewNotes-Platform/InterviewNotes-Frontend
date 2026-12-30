@@ -129,8 +129,10 @@ describe("QuizPlayer", () => {
       expect(api.mock.calls.filter(([input, init]) => String(input).includes("/answers") && init?.method === "POST").length).toBe(0);
       fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
       await settle();
-      expect(screen.getByText("Not quite.")).toBeTruthy();
+      expect(screen.getByText("Not quite")).toBeTruthy();
       expect(screen.getByText("That one drops writes.")).toBeTruthy();
+      // The hold-back: the explanation is in this very response, but the question is not settled — nothing of it shows.
+      expect(screen.queryByText("The write path matters here.")).toBeNull();
       expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
       expect(screen.getByRole("button", { name: "Show the answer" })).toBeTruthy();
    });
@@ -170,7 +172,7 @@ describe("QuizPlayer", () => {
       fireEvent.click(screen.getByLabelText("First choice"));
       fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
       await settle();
-      expect(screen.getByText("Correct.")).toBeTruthy();
+      expect(screen.getByText("Right")).toBeTruthy();
       // No attempt was started: stateless only.
       expect(api.mock.calls.filter(([input]) => String(input).includes("/quiz/attempts")).length).toBe(0);
    });
@@ -195,10 +197,13 @@ describe("QuizPlayer", () => {
       fireEvent.click(screen.getByLabelText("Second choice"));
       fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
       await settle();
-      expect(screen.queryByText(/The answer:/)).toBeNull();
+      // The hold-back: the response already carries the explanation, but nothing of it shows before the settle.
+      expect(screen.queryByText("Why it matters.")).toBeNull();
+      expect(screen.queryByText("The answer")).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Show the answer" }));
       await settle();
-      expect(screen.getByText(/The answer:/).textContent).toContain("First choice");
+      expect(screen.getByText("The answer")).toBeTruthy();
+      expect(screen.getByText("Why it matters.")).toBeTruthy();
    });
 
    it("moves focus to the feedback after submitting", async () => {
@@ -277,9 +282,12 @@ describe("QuizPlayer", () => {
       await settle();
       fireEvent.click(screen.getByRole("button", { name: "Continue" }));
       await settle();
-      expect(screen.getByText("Quiz complete")).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Review the questions" })).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Retry the quiz" })).toBeTruthy();
+      expect(screen.getByText("Quiz finished")).toBeTruthy();
+      // The words sit beside the score: one row a question, the margin naming how it settled.
+      expect(screen.getByText("1 of 2 correct.")).toBeTruthy();
+      expect(screen.getByText("Right")).toBeTruthy();
+      expect(screen.getByText("Answer shown")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Take it again" })).toBeTruthy();
    });
 
    it("resumes an in-progress attempt at its first unresolved question, not question one", async () => {
@@ -395,13 +403,17 @@ describe("QuizPlayer", () => {
          fireEvent.click(screen.getByRole("button", { name: "Continue" }));
          await settle();
       }
-      expect(screen.getByText("Quiz complete")).toBeTruthy();
-      fireEvent.click(screen.getByRole("button", { name: "Review the questions" }));
-      await settle();
-      fireEvent.click(screen.getByRole("button", { name: "Back" }));
-      await settle();
-      // Back returns to the summary the learner came from — the score is still here, not the intro.
-      expect(screen.getByText("Quiz complete")).toBeTruthy();
+      expect(screen.getByText("Quiz finished")).toBeTruthy();
+      // Stateless, both questions right first try: the score counts both, every row says Right.
+      expect(screen.getByText("2 of 2 correct.")).toBeTruthy();
+      expect(screen.getAllByText("Right").length).toBeGreaterThanOrEqual(2);
+      // The row opens to the answer and the why — the review is inline, never a separate screen.
+      expect(screen.queryByRole("button", { name: "Review the questions" })).toBeNull();
+      const row = screen.getByText("Stem one");
+      fireEvent.click(row);
+      expect(screen.getAllByText("Answer").length).toBe(2);
+      expect(screen.getAllByText("First choice").length).toBeGreaterThanOrEqual(1);
+      // And the intro's start button never shows here: the end view is where the quiz leaves the learner.
       expect(screen.queryByRole("button", { name: "Start the quiz" })).toBeNull();
    });
 

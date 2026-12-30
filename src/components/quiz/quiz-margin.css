@@ -1,0 +1,78 @@
+/*
+ * The margin (owner-chosen design B, 30 Dec; specs design-approved-2026-12-30-cards-quizzes/04b), drawn for
+ * the quiz: the feedback is written beside the answer it is about, never in a box beneath them all. Here
+ * colour marks the verdict — the right answer in one hue, a wrong pick in another — the only surface where
+ * colour ever carries a result, and always beside words that carry it first.
+ */
+.qz-hue[data-hue="teal"]  { --hue-ink: #525f36; --hue-mark: #7e8b5b; }
+.qz-hue[data-hue="coral"] { --hue-ink: #8c4a30; --hue-mark: #b2755a; }
+.dark .qz-hue[data-hue="teal"]  { --hue-ink: #b7c195; --hue-mark: #828f63; }
+.dark .qz-hue[data-hue="coral"] { --hue-ink: #d9a68e; --hue-mark: #b27d66; }
+
+/* One answer row: the option on the left, its note in the margin column beside it. On the phone the note
+   drops beneath the option, still ruled in the same hue. */
+.qz-ans {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 236px;
+  column-gap: 26px;
+  align-items: start;
+  border-bottom: 1px solid var(--border);
+}
+.qz-note {
+  position: relative;
+  border-left: 2px solid var(--hue-mark);
+  padding: 12px 0 14px 14px;
+  font-size: 15px;
+  outline: none;
+}
+.qz-note::before {
+  content: "";
+  position: absolute;
+  right: 100%;
+  top: 25px;
+  width: 24px;
+  border-top: 2px solid var(--hue-mark);
+}
+.qz-note b { display: block; color: var(--hue-ink); }
+
+/* The verdict on the option itself: the right answer carries a sweep of its hue under the words,
+   a wrong pick a dashed underline — texture first, colour second, so neither depends on seeing hue. */
+.qz-right-text { background: linear-gradient(transparent 58%, color-mix(in srgb, var(--hue-mark) 34%, transparent) 58%); font-weight: 600; }
+.qz-wrong-text { text-decoration: underline; text-decoration-style: dashed; text-decoration-color: var(--hue-mark); text-underline-offset: 5px; text-decoration-thickness: 2px; font-weight: 600; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .qz-note::before { animation: qz-note-in 300ms 100ms cubic-bezier(0.2, 0, 0, 1) backwards; transform-origin: left; }
+  .qz-note { animation: qz-rise 250ms cubic-bezier(0.2, 0, 0, 1); }
+}
+@keyframes qz-note-in { from { transform: scaleX(0); } }
+@keyframes qz-rise { from { opacity: 0; transform: translateY(6px); } }
+
+@media (max-width: 640px) {
+  .qz-ans { display: block; }
+  .qz-note { margin: 0 0 14px 32px; padding: 4px 0 4px 14px; }
+  .qz-note::before { display: none; }
+}
+
+/* The end view's margin rows: the word in the margin — Right, After another try, Answer shown —
+   the question beside it, opening to the learner's own choices, the answer and the why. */
+.qz-row {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+}
+.qz-row > .qz-margin {
+  padding: 14px 20px 14px 0;
+  text-align: right;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--hue-ink, var(--muted-foreground));
+}
+.qz-row > .qz-body {
+  padding: 12px 0 14px 28px;
+  border-left: 2px solid var(--hue-mark, var(--border));
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .qz-row { grid-template-columns: 84px minmax(0, 1fr); }
+  .qz-row > .qz-margin { padding-right: 12px; }
+  .qz-row > .qz-body { padding-left: 14px; }
+}

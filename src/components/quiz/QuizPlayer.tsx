@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { createQuizClient, quizIdempotencyKey, type QuizClient } from "@/lib/quiz/client";
 import type { QuizAttemptDetailOut, QuizPublicQuestionOut, QuizShellOut } from "@/lib/quiz/types";
+import "./quiz-margin.css";
 
 /**
  * The Lesson quiz player (owner-approved FE-3L interaction design; transport `lesson-quiz-api/0`;
@@ -47,7 +48,7 @@ type Play =
              learner came from. Undefined on the playing phases. */
          reviewFrom?: "intro" | "summary";
          /** Signed-out tab-memory only: question_id → outcome. Never storage, never account progress, gone on reload. */
-         local: Record<string, { correct: boolean; choiceIds: string[]; explanation: string | null; feedbackByAnswer: Record<string, string>; revealedIds: string[] | null }>;
+         local: Record<string, { correct: boolean; choiceIds: string[]; explanation: string | null; feedbackByAnswer: Record<string, string>; revealedIds: string[] | null; wrongIds: string[]; settled: "first" | "again" | "shown" | null }>;
       };
 
 const SERIF = "font-[family-name:Iowan_Old_Style,Palatino_Linotype,Palatino,Book_Antiqua,Georgia,serif]";
@@ -69,6 +70,100 @@ function questionAt(shell: QuizShellOut, detail: QuizAttemptDetailOut | null, in
 
 function finalQuestions(shell: QuizShellOut, detail: QuizAttemptDetailOut | null): QuizPublicQuestionOut[] {
    return (detail?.questions ?? shell.questions).filter((q) => q.placement.kind === "final");
+}
+
+/*
+ * The end view (design record 04b): one row a question, its word in the margin — Right, After another
+ * try, Answer shown — opening to the learner's own choices, the answer and the why. The words name the
+ * outcome in plain language; colour only supports them. The score stays exactly as the owner ruled
+ * (30 Dec): "3 of 4 correct", the words beside it.
+ */
+function EndView(props: {
+   play: Extract<Play, { kind: "ready" }>;
+   signedIn: boolean;
+   lessonCompleted: boolean;
+   headingRef: React.RefObject<HTMLHeadingElement | null>;
+   onRetake: () => void;
+}) {
+   const { play, signedIn } = props;
+   const rows = finalQuestions(play.shell, play.detail).map((question) => {
+      let word: string;
+      let wrongIds: string[] = [];
+      let correctIds: string[] = [];
+      let explanation: string | null = null;
+      if (signedIn && play.detail) {
+         const state = play.detail.question_states.find((entry) => entry.question_id === question.question_id);
+         const review = [...(play.detail.reviews ?? []), ...(play.detail.reveals ?? [])].find((entry) => entry.question_id === question.question_id);
+         const questionAnswers = play.detail.answers.filter((entry) => entry.question_id === question.question_id);
+         const correctAnswer = questionAnswers.find((entry) => entry.correct);
+         word = state?.answer_revealed === true ? "Answer shown" : state?.first_submission_correct === true ? "Right" : "After another try";
+         wrongIds = questionAnswers.filter((entry) => !entry.correct).flatMap((entry) => entry.choice_ids);
+         correctIds = correctAnswer?.choice_ids ?? review?.correct_choice_ids ?? [];
+         explanation = correctAnswer?.explanation ?? review?.explanation ?? questionAnswers[questionAnswers.length - 1]?.explanation ?? null;
+      } else {
+         const local = play.local[question.question_id];
+         word = local?.settled === "shown" ? "Answer shown" : local?.settled === "first" ? "Right" : "After another try";
+         wrongIds = local?.wrongIds ?? [];
+         correctIds = local?.correct ? local.choiceIds : (local?.revealedIds ?? []);
+         explanation = local?.explanation ?? null;
+      }
+      const wrongTexts = [...new Set(wrongIds)].map((id) => question.candidate_answers.find((candidate) => candidate.id === id)?.text ?? "A choice no longer in the question");
+      const correctTexts = correctIds.map((id) => question.candidate_answers.find((candidate) => candidate.id === id)?.text ?? "");
+      const hue = word === "Right" ? "teal" : "coral";
+      return { question, word, wrongTexts, correctTexts, explanation, hue };
+   });
+   const correctCount = signedIn && play.detail ? play.detail.attempt.correct_final_question_count : rows.filter((row) => row.word !== "Answer shown").length;
+
+   return (
+      <div className="grid gap-3">
+         <h3 ref={props.headingRef} tabIndex={-1} className={`m-0 ${SERIF} text-title outline-none`} style={{ fontWeight: 500 }}>
+            Quiz finished
+         </h3>
+         <p className="m-0 text-body text-muted-foreground">
+            {correctCount} of {rows.length} correct.{props.lessonCompleted ? " This completes the Lesson." : ""}
+         </p>
+         {props.signedIn ? null : <p className="m-0 text-supporting text-muted-foreground">Signed-out attempts stay in this tab and never become account progress.</p>}
+         <div className="mt-2">
+            {rows.map((row) => (
+               <div key={row.question.question_id} className="qz-row qz-hue" data-hue={row.hue} data-quiz-end-row="">
+                  <div className="qz-margin">{row.word}</div>
+                  <div className="qz-body">
+                     <details className="group">
+                        <summary className="m-0 flex min-h-11 cursor-pointer list-none items-center gap-2 text-body outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                           {row.question.stem}
+                        </summary>
+                        <div className="grid gap-3 pb-4 pt-2 text-supporting text-muted-foreground">
+                           {row.wrongTexts.length > 0 ? (
+                              <div>
+                                 <b className="text-muted-foreground">You chose</b>
+                                 {row.wrongTexts.map((text, index) => (
+                                    <p key={index} className="m-0">{text}</p>
+                                 ))}
+                              </div>
+                           ) : null}
+                           <div>
+                              <b className="text-muted-foreground">Answer</b>
+                              <p className="m-0">{row.correctTexts.join("; ")}</p>
+                           </div>
+                           {row.explanation ? (
+                              <div>
+                                 <b className="text-muted-foreground">Why</b>
+                                 <p className="m-0">{row.explanation}</p>
+                              </div>
+                           ) : null}
+                        </div>
+                     </details>
+                  </div>
+               </div>
+            ))}
+         </div>
+         <div className="mt-4 flex flex-wrap gap-3 border-t border-border pt-5">
+            <button type="button" onClick={props.onRetake} className="flex min-h-11 items-center rounded-lg border border-border px-6 text-body font-semibold">
+               Take it again
+            </button>
+         </div>
+      </div>
+   );
 }
 
 export function QuizPlayer({ slug, apiUrl, getAccessToken }: QuizPlayerProps) {
@@ -182,7 +277,20 @@ export function QuizPlayer({ slug, apiUrl, getAccessToken }: QuizPlayerProps) {
          update({
             submitting: false,
             feedback: { correct: evaluation.correct, chosenIds: evaluation.choice_ids, feedbackByAnswer: evaluation.feedback_by_answer, explanation: evaluation.explanation, revealed: null },
-            local: { ...play.local, [question.question_id]: { correct: evaluation.correct, choiceIds: evaluation.choice_ids, explanation: evaluation.explanation, feedbackByAnswer: evaluation.feedback_by_answer, revealedIds: play.local[question.question_id]?.revealedIds ?? null } },
+            local: {
+               ...play.local,
+               [question.question_id]: {
+                  correct: evaluation.correct,
+                  choiceIds: evaluation.choice_ids,
+                  explanation: evaluation.explanation,
+                  feedbackByAnswer: evaluation.feedback_by_answer,
+                  revealedIds: play.local[question.question_id]?.revealedIds ?? null,
+                  // Every wrong pick is kept in order, so the end view's word — Right, After another try —
+                  // is as true stateless as attempt-backed, and the review can name the learner's own choices.
+                  wrongIds: evaluation.correct ? (play.local[question.question_id]?.wrongIds ?? []) : [...(play.local[question.question_id]?.wrongIds ?? []), ...evaluation.choice_ids],
+                  settled: evaluation.correct ? ((play.local[question.question_id]?.wrongIds ?? []).length > 0 ? "again" : "first") : (play.local[question.question_id]?.settled ?? null),
+               },
+            },
          });
       }
    }, [play, signedIn, client, slug, update]);
@@ -201,7 +309,18 @@ export function QuizPlayer({ slug, apiUrl, getAccessToken }: QuizPlayerProps) {
          if (revealed.status !== "ok") return;
          update({
             feedback: { ...play.feedback, revealed: revealed.data.reveal.correct_choice_ids, explanation: revealed.data.reveal.explanation ?? play.feedback.explanation, feedbackByAnswer: revealed.data.reveal.feedback_by_answer },
-            local: { ...play.local, [question.question_id]: { correct: play.local[question.question_id]?.correct ?? false, choiceIds: play.local[question.question_id]?.choiceIds ?? play.feedback.chosenIds, explanation: revealed.data.reveal.explanation ?? play.feedback.explanation, feedbackByAnswer: revealed.data.reveal.feedback_by_answer, revealedIds: revealed.data.reveal.correct_choice_ids } },
+            local: {
+               ...play.local,
+               [question.question_id]: {
+                  correct: play.local[question.question_id]?.correct ?? false,
+                  choiceIds: play.local[question.question_id]?.choiceIds ?? play.feedback.chosenIds,
+                  explanation: revealed.data.reveal.explanation ?? play.feedback.explanation,
+                  feedbackByAnswer: revealed.data.reveal.feedback_by_answer,
+                  revealedIds: revealed.data.reveal.correct_choice_ids,
+                  wrongIds: play.local[question.question_id]?.wrongIds ?? [],
+                  settled: "shown",
+               },
+            },
          });
       }
    }, [play, signedIn, client, slug, update]);
@@ -303,7 +422,7 @@ function ReadyPlayer({ play, update, start, submit, showAnswer, openReview, head
             ) : null}
             {latestCompleted ? (
                <p className="m-0 text-supporting text-muted-foreground">
-                  Best completed attempt: {latestCompleted.correct_final_question_count} of {latestCompleted.final_question_count} correct.{lessonCompleted ? " Lesson complete." : ""}
+                  Last completed attempt: {latestCompleted.correct_final_question_count} of {latestCompleted.final_question_count} correct.{lessonCompleted ? " Lesson complete." : ""}
                </p>
             ) : null}
             <div className="flex flex-wrap gap-3">
@@ -320,49 +439,8 @@ function ReadyPlayer({ play, update, start, submit, showAnswer, openReview, head
       );
    }
 
-   if (phase === "summary" && attempt) {
-      return (
-         <div className="grid gap-3">
-            <h3 ref={headingRef} tabIndex={-1} className={`m-0 ${SERIF} text-body font-semibold outline-none`}>
-               Quiz complete
-            </h3>
-            <p className="m-0 text-body">
-               {attempt.correct_final_question_count} of {attempt.final_question_count} correct.
-            </p>
-            {lessonCompleted ? <p className="m-0 text-supporting text-muted-foreground">This completes the Lesson.</p> : null}
-            <div className="flex flex-wrap gap-3">
-               <Button type="button" variant="outline" className="min-h-11" onClick={() => update({ phase: "review", reviewFrom: "summary" })}>
-                  Review the questions
-               </Button>
-               <Button type="button" variant="outline" className="min-h-11" onClick={() => void start()}>
-                  Retry the quiz
-               </Button>
-            </div>
-         </div>
-      );
-   }
-
-   if (phase === "summary" && !attempt) {
-      const correctCount = finals.filter((question) => play.local[question.question_id]?.correct === true).length;
-      return (
-         <div className="grid gap-3">
-            <h3 ref={headingRef} tabIndex={-1} className={`m-0 ${SERIF} text-body font-semibold outline-none`}>
-               Quiz complete
-            </h3>
-            <p className="m-0 text-body">
-               {correctCount} of {finals.length} correct.
-            </p>
-            <p className="m-0 text-supporting text-muted-foreground">Signed-out attempts stay in this tab and never become account progress.</p>
-            <div className="flex flex-wrap gap-3">
-               <Button type="button" variant="outline" className="min-h-11" onClick={() => update({ phase: "review", reviewFrom: "summary" })}>
-                  Review the questions
-               </Button>
-               <Button type="button" variant="outline" className="min-h-11" onClick={() => void start()}>
-                  Retry the quiz
-               </Button>
-            </div>
-         </div>
-      );
+   if (phase === "summary") {
+      return <EndView play={play} signedIn={signedIn} lessonCompleted={lessonCompleted} headingRef={headingRef} onRetake={() => void start()} />;
    }
 
    if (phase === "review") {
@@ -383,41 +461,52 @@ function ReadyPlayer({ play, update, start, submit, showAnswer, openReview, head
          <h3 ref={headingRef} tabIndex={-1} className={`m-0 ${SERIF} text-body font-semibold outline-none`}>
             {question.stem}
          </h3>
-         <fieldset className="m-0 grid gap-2 border-0 p-0" disabled={play.submitting || (feedback !== null && feedback.correct)}>
+         <fieldset className="m-0 border-0 p-0" disabled={play.submitting || (feedback !== null && feedback.correct)}>
             <legend className="sr-only">Choose one answer</legend>
-            {question.candidate_answers.map((candidate) => (
-               <label key={candidate.id} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-md border border-border p-3 has-checked:border-primary has-checked:bg-primary/5">
-                  <input
-                     type="radio"
-                     name={`quiz-${question.question_id}`}
-                     value={candidate.id}
-                     checked={play.selection.includes(candidate.id)}
-                     onChange={() => update({ selection: [candidate.id] })}
-                     className="mt-1 h-4 w-4"
-                  />
-                  <span className="text-body">{candidate.text}</span>
-               </label>
-            ))}
+            <ul className="m-0 grid list-none gap-0 p-0">
+               {question.candidate_answers.map((candidate) => {
+                  // The margin's rule: the feedback is written beside the answer it is about. A wrong pick
+                  // carries its reason next to itself; the right answer carries the explanation — and the
+                  // explanation is held back until the question is settled, because it can give the answer
+                  // away (design record 04b; the response still carries it, the screen holds it).
+                  const chosen = feedback?.chosenIds.includes(candidate.id) ?? false;
+                  const revealedHere = feedback?.revealed?.includes(candidate.id) ?? false;
+                  const rightHere = (feedback?.correct === true && chosen) || revealedHere;
+                  const wrongHere = feedback !== null && !feedback.correct && chosen && !rightHere;
+                  const settled = feedback?.correct === true || feedback?.revealed != null;
+                  const note = !feedback ? null : wrongHere ? (
+                     <div ref={settled ? undefined : feedbackRef} tabIndex={-1} role="status" className="qz-note qz-hue" data-hue="coral" data-quiz-note="">
+                        <b>Not quite</b>
+                        {feedback.feedbackByAnswer[candidate.id] ?? ""}
+                     </div>
+                  ) : rightHere && settled ? (
+                     <div ref={feedbackRef} tabIndex={-1} role="status" className="qz-note qz-hue" data-hue="teal" data-quiz-note="">
+                        <b>{feedback.revealed ? "The answer" : "Right"}</b>
+                        {feedback.explanation ?? feedback.feedbackByAnswer[candidate.id] ?? ""}
+                     </div>
+                  ) : null;
+                  return (
+                     <li key={candidate.id} className="qz-ans">
+                        <label className="flex min-h-13 cursor-pointer items-start gap-3 px-0 py-3.5 has-disabled:cursor-default">
+                           <input
+                              type="radio"
+                              name={`quiz-${question.question_id}`}
+                              value={candidate.id}
+                              checked={play.selection.includes(candidate.id)}
+                              onChange={() => update({ selection: [candidate.id] })}
+                              disabled={feedback !== null}
+                              className="mt-1 h-5 w-5 flex-none accent-[var(--primary)]"
+                           />
+                           <span className={`text-body ${rightHere && settled ? "qz-right-text qz-hue" : ""} ${wrongHere ? "qz-wrong-text qz-hue" : ""}`} data-hue={rightHere && settled ? "teal" : wrongHere ? "coral" : undefined}>
+                              {candidate.text}
+                           </span>
+                        </label>
+                        {note}
+                     </li>
+                  );
+               })}
+            </ul>
          </fieldset>
-
-         {feedback ? (
-            <div ref={feedbackRef} tabIndex={-1} role="status" className="grid gap-2 rounded-md border border-border bg-background p-3 outline-none">
-               <p className="m-0 text-body font-semibold">{feedback.correct ? "Correct." : "Not quite."}</p>
-               {feedback.chosenIds.map((id) => feedback.feedbackByAnswer[id]).filter(Boolean).map((text, index) => (
-                  <p key={index} className="m-0 text-body">{text}</p>
-               ))}
-               {feedback.explanation ? <p className="m-0 text-body text-muted-foreground">{feedback.explanation}</p> : null}
-               {feedback.revealed ? (
-                  <p className="m-0 text-body">
-                     The answer:{" "}
-                     {question.candidate_answers
-                        .filter((candidate) => feedback.revealed!.includes(candidate.id))
-                        .map((candidate) => candidate.text)
-                        .join("; ")}
-                  </p>
-               ) : null}
-            </div>
-         ) : null}
 
          <div className="flex flex-wrap gap-3">
             {!feedback ? (
