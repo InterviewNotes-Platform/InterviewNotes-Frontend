@@ -741,7 +741,7 @@ function preparationApi(req, res, path, body, query) {
          title: body.title.trim(),
          detail: typeof body.detail === "string" ? body.detail : "",
          topic_keys: topicKeys,
-         resource: null,
+         resource: body.resource && typeof body.resource === "object" ? body.resource : null,
          source_kind: typeof body.source_kind === "string" ? body.source_kind : "manual",
          status: active ? "active" : "resolved",
       };
@@ -765,10 +765,20 @@ function preparationApi(req, res, path, body, query) {
    }
 
    const mistakeMatch = route.match(/^\/mistakes\/([^/]+)$/);
+   if (mistakeMatch && req.method === "GET") {
+      const mistake = prepMistakeRows.find((row) => row.id === decodeURIComponent(mistakeMatch[1]));
+      if (!mistake) return respond(res, 404, { code: "not_found" });
+      return respond(res, 200, mistake);
+   }
    if (mistakeMatch && req.method === "PATCH") {
       const mistake = prepMistakeRows.find((row) => row.id === decodeURIComponent(mistakeMatch[1]));
       if (!mistake) return respond(res, 404, { code: "not_found" });
       if (typeof body?.version !== "number" || body.version !== mistake.version) return respond(res, 409, { code: "version_conflict", current_version: mistake.version });
+      if (typeof body.title === "string" && body.title.trim()) mistake.title = body.title.trim();
+      if (typeof body.detail === "string") mistake.detail = body.detail;
+      if (Array.isArray(body.topic_keys)) mistake.topic_keys = [...new Set(body.topic_keys.filter((topic) => typeof topic === "string").map((topic) => topic.trim().toLowerCase()).filter(Boolean))];
+      if ("resource" in body) mistake.resource = body.resource && typeof body.resource === "object" ? body.resource : null;
+      if (typeof body.source_kind === "string") mistake.source_kind = body.source_kind;
       if ("status" in body && body.status !== mistake.status) {
          mistake.status = body.status;
          if (body.status === "resolved") {
@@ -783,6 +793,16 @@ function preparationApi(req, res, path, body, query) {
       mistake.version += 1;
       mistake.updated_at = "2026-12-26T11:00:00Z";
       return respond(res, 200, mistake);
+   }
+   if (mistakeMatch && req.method === "DELETE") {
+      const index = prepMistakeRows.findIndex((row) => row.id === decodeURIComponent(mistakeMatch[1]));
+      if (index < 0) return respond(res, 404, { code: "not_found" });
+      const version = Number(query.get("version"));
+      if (!Number.isInteger(version) || version !== prepMistakeRows[index].version) return respond(res, 409, { code: "version_conflict", current_version: prepMistakeRows[index].version });
+      prepMistakeRows.splice(index, 1);
+      res.writeHead(204, CORS);
+      res.end();
+      return undefined;
    }
 
    const completionMatch = route.match(/^\/mistakes\/([^/]+)\/revision-completions$/);

@@ -45,11 +45,14 @@ test.describe("signed in", () => {
       await expect(page.locator("#progress-next-heading")).toBeFocused();
    });
 
-   test("the mistake notebook renders the real active mistake with its revision due", async ({ page }) => {
+   test("the mistake notebook renders the real active mistake as an expandable trail stop", async ({ page }) => {
       await page.goto("/progress/mistakes");
       const main = page.getByRole("main");
-      await expect(main.getByText("Harness mistake: capacity units confused").first()).toBeVisible();
-      await expect(main.getByText("Nothing resolved yet — resolved mistakes stay here as exportable history.")).toBeVisible();
+      const stop = main.getByRole("button", { name: /Harness mistake: capacity units confused/ });
+      await expect(stop).toBeVisible();
+      await stop.click();
+      await expect(main.getByText("Harness detail text.")).toBeVisible();
+      await expect(main.getByRole("button", { name: /Got it/ })).toBeVisible();
    });
 
    test("the Today trail renders the real goal events and revision stop with the approved confidence words", async ({ page }) => {
@@ -77,24 +80,37 @@ test.describe("signed in", () => {
       await expect(main.getByText(/of 12/).first()).toBeVisible();
    });
 
-   test("the mistake notebook saves a manual mistake, resolves it and records a revision outcome", async ({ page }) => {
+   test("the mistakes trail creates, edits, revisits, puts away and deletes one manual mistake", async ({ page }) => {
       await page.goto("/progress/mistakes");
       const main = page.getByRole("main");
       await main.getByRole("button", { name: "Record a mistake" }).click();
-      await main.getByLabel("Title").fill("Harness mistake: forgot backpressure");
-      await main.getByLabel(/Detail/).fill("Harness write detail.");
-      await main.getByLabel(/Topics/).fill("scaling, capacity");
+      await main.getByLabel(/What went wrong/).fill("Harness mistake: forgot backpressure");
+      await main.getByLabel(/Next time I will/).fill("Harness write detail.");
+      await main.getByLabel(/^Topics/).fill("scaling, capacity");
       await main.getByRole("button", { name: "Save mistake" }).click();
-      const written = main.locator('section[aria-labelledby="mistakes-active"] li', { hasText: "Harness mistake: forgot backpressure" }).first();
+
+      const written = main.getByRole("button", { name: /Harness mistake: forgot backpressure/ }).first();
       await expect(written).toBeVisible();
-      await expect(written.getByText("Topics: scaling, capacity")).toBeVisible();
+      await written.click();
+      await main.getByRole("button", { name: "Edit", exact: true }).click();
+      await main.getByLabel(/What went wrong/).fill("Harness mistake: edited backpressure");
+      await main.getByRole("button", { name: "Save", exact: true }).click();
 
-      await written.getByRole("button", { name: "Mark resolved" }).click();
-      await expect(main.locator("li", { hasText: "Harness mistake: forgot backpressure" }).getByRole("button", { name: "Make active again" }).first()).toBeVisible();
+      const edited = main.getByRole("button", { name: /Harness mistake: edited backpressure/ }).first();
+      await expect(edited).toBeVisible();
+      // Saving an edit returns to the same already-open stop; reopen it only when the heading button is collapsed.
+      if ((await edited.getAttribute("aria-expanded")) !== "true") await edited.click();
+      await main.getByRole("button", { name: /Not yet/ }).click();
+      await expect(main.getByRole("button", { name: /Not yet/ })).toHaveCount(0);
 
-      await main.getByLabel(/Confidence \(1–5, optional\)/).first().selectOption("5");
-      await main.getByRole("button", { name: /revision as remembered/ }).first().click();
-      await expect(main.getByText(/due 2027-01-02/).first()).toBeVisible();
+      await edited.click();
+      await main.getByRole("button", { name: "Put away" }).click();
+      await expect(main.getByRole("heading", { name: "Put away" })).toBeVisible();
+      await edited.click();
+      await main.getByRole("button", { name: "Edit", exact: true }).click();
+      await main.getByRole("button", { name: "Delete", exact: true }).click();
+      await main.getByRole("button", { name: "Delete for good?" }).click();
+      await expect(main.getByRole("button", { name: /Harness mistake: edited backpressure/ })).toHaveCount(0);
    });
 
 
@@ -155,7 +171,7 @@ test.describe("signed in", () => {
       await expect(main).toBeVisible();
       // No mistake rows exist; the harness mistake must not appear, and no number invents progress.
       await expect(main.getByText("Harness mistake: capacity units confused")).toHaveCount(0);
-      await expect(main.getByText(/No mistakes recorded/).first()).toBeVisible();
+      await expect(main.getByText(/No mistakes noted/).first()).toBeVisible();
    });
 
    test("a failed read shows the honest unavailable state in its own section, not fabricated data", async ({ page, traffic }) => {
