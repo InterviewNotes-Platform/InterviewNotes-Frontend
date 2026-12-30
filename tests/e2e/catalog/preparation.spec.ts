@@ -12,6 +12,8 @@ import { expect, B1_ORIGIN, ITEM_API_ORIGIN, READER_ORIGIN, test } from "./harne
 
 test.use({ baseURL: READER_ORIGIN });
 
+const preparationAuth = { authorization: "Bearer e2e-unentitled-access-token" };
+
 const mode = async (page: import("@playwright/test").Page, value: "ok" | "empty" | "unavailable") => {
    const response = await page.request.put(`${ITEM_API_ORIGIN}/__preparation?mode=${value}`);
    expect(response.ok()).toBe(true);
@@ -128,7 +130,11 @@ test.describe("signed in", () => {
       await expect(main.getByText(/of 12/).first()).toBeVisible();
    });
 
-   test("the mistakes trail creates, edits, revisits, puts away and deletes one manual mistake", async ({ page }) => {
+   test("the mistakes trail creates, edits, revisits, puts away and deletes one manual mistake", async ({ page, traffic }) => {
+      traffic.acknowledgeConsoleError({
+         reason: "the expected 404 when a composer first reads a missing mistake draft",
+         matches: (error) => error.includes("Failed to load resource: the server responded with a status of 404"),
+      });
       await page.goto("/progress/mistakes");
       const main = page.getByRole("main");
       await main.getByRole("button", { name: "Record a mistake" }).click();
@@ -138,13 +144,13 @@ test.describe("signed in", () => {
       await main.getByLabel(/^Topics/).fill("scaling, capacity");
       await createDraftPut;
       const createDraftPath = `${ITEM_API_ORIGIN}/me/prep/preparation/drafts/mistake%3Anew`;
-      expect((await page.request.get(createDraftPath)).status()).toBe(200);
+      expect((await page.request.get(createDraftPath, { headers: preparationAuth })).status()).toBe(200);
       await main.getByRole("button", { name: "Save mistake" }).click();
 
       const written = main.getByRole("button", { name: /Harness mistake: forgot backpressure/ }).first();
       await expect(written).toBeVisible();
-      expect((await page.request.get(createDraftPath)).status()).toBe(404);
-      const activeMistakes = (await (await page.request.get(`${ITEM_API_ORIGIN}/me/prep/preparation/mistakes?status=active&limit=100`)).json()) as { items: { title: string; id: string }[] };
+      expect((await page.request.get(createDraftPath, { headers: preparationAuth })).status()).toBe(404);
+      const activeMistakes = (await (await page.request.get(`${ITEM_API_ORIGIN}/me/prep/preparation/mistakes?status=active&limit=100`, { headers: preparationAuth })).json()) as { items: { title: string; id: string }[] };
       const mistakeId = activeMistakes.items.find((row) => row.title === "Harness mistake: forgot backpressure")?.id;
       expect(mistakeId).toBeTruthy();
       await written.click();
@@ -153,11 +159,11 @@ test.describe("signed in", () => {
       await main.getByLabel(/What went wrong/).fill("Harness mistake: edited backpressure");
       await editDraftPut;
       const editDraftPath = `${ITEM_API_ORIGIN}/me/prep/preparation/drafts/mistake%3A${mistakeId}`;
-      expect((await page.request.get(editDraftPath)).status()).toBe(200);
+      expect((await page.request.get(editDraftPath, { headers: preparationAuth })).status()).toBe(200);
       await main.getByRole("button", { name: "Save", exact: true }).click();
 
       const edited = main.getByRole("button", { name: /Harness mistake: edited backpressure/ }).first();
-      expect((await page.request.get(editDraftPath)).status()).toBe(404);
+      expect((await page.request.get(editDraftPath, { headers: preparationAuth })).status()).toBe(404);
       await expect(edited).toBeVisible();
       // Saving an edit returns to the same already-open stop; reopen it only when the heading button is collapsed.
       if ((await edited.getAttribute("aria-expanded")) !== "true") await edited.click();
