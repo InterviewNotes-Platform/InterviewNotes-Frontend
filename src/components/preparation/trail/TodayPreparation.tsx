@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { PreparationUnavailable } from "@/components/preparation/PreparationUnavailable";
@@ -74,6 +74,19 @@ function RevisionSection({ repository, refresh, onChanged }: { repository: Prepa
    const mistakes = usePreparationRead(repository, readActiveMistakes, attempt + refresh, true);
    const profile = usePreparationRead(repository, (repo) => repo.readProfile(), attempt + refresh, true);
    const [open, setOpen] = useState<string | null>(null);
+   const comeBackHeading = useRef<HTMLHeadingElement>(null);
+   const focusAfterRead = useRef(false);
+   useEffect(() => {
+      if (schedule.kind === "ready" && focusAfterRead.current) {
+         focusAfterRead.current = false;
+         comeBackHeading.current?.focus();
+      }
+   }, [schedule]);
+
+   function revisionChanged() {
+      focusAfterRead.current = true;
+      onChanged();
+   }
    if (schedule.kind === "loading") {
       return (
          <p role="status" className="mt-8 text-body text-muted-foreground">
@@ -105,7 +118,7 @@ function RevisionSection({ repository, refresh, onChanged }: { repository: Prepa
             dotted={ahead}
             onToggle={() => setOpen(expanded ? null : entry.mistake_id)}
          >
-            <RevisionAnswers entry={entry} detail={detail.get(entry.mistake_id) ?? ""} timezone={timezone} repository={repository} onCompleted={onChanged} />
+            <RevisionAnswers entry={entry} detail={detail.get(entry.mistake_id) ?? ""} timezone={timezone} repository={repository} onCompleted={revisionChanged} />
          </TrailStop>
       );
    };
@@ -113,7 +126,7 @@ function RevisionSection({ repository, refresh, onChanged }: { repository: Prepa
    return (
       <div className="mt-4 grid gap-x-9 lg:grid-cols-[1.35fr_1fr]">
          <section aria-labelledby="come-back-heading">
-            <h2 id="come-back-heading" className="m-0 mt-5 pl-[74px] font-[family-name:Iowan_Old_Style,Palatino_Linotype,Palatino,Book_Antiqua,Georgia,serif] text-xl font-semibold sm:pl-[86px]">
+            <h2 ref={comeBackHeading} tabIndex={-1} id="come-back-heading" className="m-0 mt-5 rounded-sm pl-[74px] focus:outline-2 focus:outline-ring font-[family-name:Iowan_Old_Style,Palatino_Linotype,Palatino,Book_Antiqua,Georgia,serif] text-xl font-semibold sm:pl-[86px]">
                Come back to
             </h2>
             {due.length ? <ul className="m-0 mt-2 list-none p-0">{due.map((entry, index) => stop(entry, index, due.length, false))}</ul> : <EmptyTodayStop />}
@@ -127,7 +140,7 @@ function RevisionSection({ repository, refresh, onChanged }: { repository: Prepa
             </section>
          ) : null}
          <div className="pl-[74px] sm:pl-[86px] lg:col-span-2">
-            <Link href="/progress/mistakes" prefetch={false} className="inline-flex min-h-11 items-center text-supporting font-semibold text-primary underline-offset-4 hover:underline">
+            <Link href="/progress/mistakes" prefetch={false} className="inline-flex min-h-11 items-center text-supporting font-semibold text-[var(--primary-text)] underline-offset-4 hover:underline">
                All mistakes
             </Link>
          </div>

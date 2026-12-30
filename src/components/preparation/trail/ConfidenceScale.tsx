@@ -19,7 +19,7 @@ export function ConfidenceScale({
    busyLevel?: number | null;
 }) {
    return (
-      <div role="group" aria-label={label} className="grid grid-cols-5 gap-1.5 sm:gap-2">
+      <div role="group" aria-label={label} className="grid grid-cols-3 gap-1.5 sm:grid-cols-5 sm:gap-2">
          {CONFIDENCE_WORDS.map((word, index) => {
             const level = (index + 1) as 1 | 2 | 3 | 4 | 5;
             const sub = subtitle?.(level);
@@ -28,9 +28,11 @@ export function ConfidenceScale({
                   key={word}
                   type="button"
                   aria-pressed={selected === level}
-                  disabled={disabled}
-                  onClick={() => onSelect(level)}
-                  className="flex min-h-[78px] min-w-0 flex-col items-center justify-start gap-1.5 rounded-xl border-[1.5px] border-transparent px-1 py-2 text-center text-supporting text-primary transition-micro hover:bg-primary/10 disabled:cursor-progress disabled:opacity-70 aria-pressed:border-primary aria-pressed:bg-primary/15 aria-pressed:font-semibold"
+                  aria-disabled={disabled}
+                  onClick={() => {
+                     if (!disabled) onSelect(level);
+                  }}
+                  className="flex min-h-[78px] min-w-0 flex-col items-center justify-start gap-1.5 rounded-xl border-[1.5px] border-transparent px-1 py-2 text-center text-supporting text-primary transition-micro hover:bg-primary/10 aria-disabled:cursor-progress aria-disabled:opacity-70 aria-pressed:border-primary aria-pressed:bg-primary/15 aria-pressed:font-semibold"
                >
                   <ConfidenceTone level={level} className={`max-w-full ${busyLevel === level ? "animate-pulse" : ""}`} />
                   <span className="text-foreground">{word}</span>

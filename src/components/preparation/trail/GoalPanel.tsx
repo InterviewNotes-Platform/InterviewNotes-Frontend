@@ -46,7 +46,7 @@ function GoalStones({ window }: { window: GoalWindow }) {
    const label = goal ? `${events.length} of ${goal} today` : `${events.length} today`;
    if (count === 0) return <p className="mt-3 mb-0 text-supporting text-muted-foreground">Nothing counted yet today.</p>;
    return (
-      <div role="img" aria-label={label} className={`relative mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 py-2 ${compact ? "" : "justify-around flex-nowrap overflow-x-auto"}`}>
+      <div role="img" aria-label={label} className={`relative mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 py-2 ${compact ? "" : "justify-around flex-nowrap"}`}>
          {!compact ? (
             <svg viewBox="0 0 400 76" preserveAspectRatio="none" aria-hidden="true" className="pointer-events-none absolute top-1 left-0 h-[76px] w-full text-[#a0714a] dark:text-[#b08865]">
                <path vectorEffect="non-scaling-stroke" d="M0 38C40 10 80 60 130 38S220 14 270 38s90 14 130 0" fill="none" stroke="currentColor" strokeWidth="2.5" />
@@ -58,11 +58,11 @@ function GoalStones({ window }: { window: GoalWindow }) {
                <span
                   key={index}
                   className={`relative grid place-items-center rounded-[47%_53%_55%_45%/55%_48%_52%_45%] border-2 ${
-                     compact ? "h-10 w-10" : "h-14 w-15"
+                     compact ? "h-10 w-10" : "h-11 w-11 sm:h-14 sm:w-15"
                   } ${event ? "border-[#6d7f90] bg-[#dfe5ea] text-primary dark:border-[#75879a] dark:bg-[#2b3035]" : "border-dashed border-input bg-background text-muted-foreground"}`}
                   style={{ transform: compact ? undefined : index % 2 ? "translateY(7px) rotate(3deg)" : "translateY(-7px) rotate(-4deg)" }}
                >
-                  {event ? <KindIcon kind={event.kind} size={compact ? 20 : 25} /> : null}
+                  {event ? <KindIcon kind={event.kind} size={compact ? 20 : 22} /> : null}
                </span>
             );
          })}
@@ -162,6 +162,7 @@ function GoalEditor({ profile, repository, onRefresh, onClose }: { profile: Prep
    }
 
    async function write(version = profile.version, storedTimezone = profile.timezone) {
+      if (state === "saving") return;
       setState("saving");
       try {
          await repository.updateProfile(patchFor(version, storedTimezone));
@@ -184,7 +185,7 @@ function GoalEditor({ profile, repository, onRefresh, onClose }: { profile: Prep
 
    return (
       <section aria-label="Your goal" className="mt-4 rounded-2xl border border-border bg-card p-5 shadow-sm">
-         <h2 ref={headingRef} tabIndex={-1} className="m-0 font-[family-name:Iowan_Old_Style,Palatino_Linotype,Palatino,Book_Antiqua,Georgia,serif] text-xl font-semibold outline-none">
+         <h2 ref={headingRef} tabIndex={-1} className="m-0 rounded-sm font-[family-name:Iowan_Old_Style,Palatino_Linotype,Palatino,Book_Antiqua,Georgia,serif] text-xl font-semibold focus:outline-2 focus:outline-ring">
             Your goal
          </h2>
          <div className="mt-2">
@@ -195,13 +196,20 @@ function GoalEditor({ profile, repository, onRefresh, onClose }: { profile: Prep
          <div className="mt-3 flex flex-wrap items-center gap-3">
             <button
                type="button"
-               disabled={state === "saving"}
+               aria-disabled={state === "saving"}
                onClick={() => void write()}
-               className="inline-flex min-h-11 items-center rounded-lg bg-primary px-5 text-[15px] font-semibold text-primary-foreground transition-micro disabled:cursor-progress disabled:opacity-70"
+               className="inline-flex min-h-11 items-center rounded-lg bg-primary px-5 text-[15px] font-semibold text-primary-foreground transition-micro aria-disabled:cursor-progress aria-disabled:opacity-70"
             >
                {state === "saving" ? "Saving…" : state === "saved" ? "Saved" : "Save goal"}
             </button>
-            <button type="button" disabled={state === "saving"} onClick={onClose} className="inline-flex min-h-11 items-center px-1 text-supporting font-semibold text-primary underline-offset-4 hover:underline disabled:opacity-60">
+            <button
+               type="button"
+               aria-disabled={state === "saving"}
+               onClick={() => {
+                  if (state !== "saving") onClose();
+               }}
+               className="inline-flex min-h-11 items-center px-1 text-supporting font-semibold text-[var(--primary-text)] underline-offset-4 hover:underline aria-disabled:opacity-60"
+            >
                Cancel
             </button>
          </div>
@@ -231,7 +239,19 @@ function GoalEditor({ profile, repository, onRefresh, onClose }: { profile: Prep
 
 export function GoalPanel({ profile, goals, repository, onRefresh }: { profile: PreparationProfile; goals: GoalProgress; repository: PreparationRepository; onRefresh: () => void }) {
    const [editing, setEditing] = useState(false);
+   const openButton = useRef<HTMLButtonElement>(null);
+   const restoreFocus = useRef(false);
    const hasGoal = profile.daily_goal_items !== null || profile.weekly_goal_items !== null;
+   useEffect(() => {
+      if (!editing && restoreFocus.current) {
+         restoreFocus.current = false;
+         openButton.current?.focus();
+      }
+   }, [editing]);
+   function closeEditor() {
+      restoreFocus.current = true;
+      setEditing(false);
+   }
    return (
       <>
          <section aria-labelledby="today-goal-heading" className="mt-5 rounded-2xl border border-border border-t-[3px] border-t-[#a0714a] bg-card p-4 shadow-sm sm:p-5 dark:border-t-[#b08865]">
@@ -240,7 +260,7 @@ export function GoalPanel({ profile, goals, repository, onRefresh }: { profile: 
                   {goals.day.goal_items ? `${goals.day.completed_items} of ${goals.day.goal_items} today` : hasGoal ? `${goals.day.completed_items} today` : "No goal yet"}
                </h2>
                {!editing ? (
-                  <button type="button" onClick={() => setEditing(true)} className="inline-flex min-h-11 items-center px-1 text-supporting font-semibold text-primary underline-offset-4 hover:underline">
+                  <button type="button" ref={openButton} onClick={() => setEditing(true)} className="inline-flex min-h-11 items-center px-1 text-supporting font-semibold text-[var(--primary-text)] underline-offset-4 hover:underline">
                      {hasGoal ? "Change goal" : "Set a goal"}
                   </button>
                ) : null}
@@ -249,7 +269,7 @@ export function GoalPanel({ profile, goals, repository, onRefresh }: { profile: 
             <WeekRow window={goals.week} />
             <p className="mt-3 mb-0 text-xs leading-5 text-muted-foreground">Times use {goals.timezone}. Goals count completed units, not reading time or streaks.</p>
          </section>
-         {editing ? <GoalEditor profile={profile} repository={repository} onRefresh={onRefresh} onClose={() => setEditing(false)} /> : null}
+         {editing ? <GoalEditor profile={profile} repository={repository} onRefresh={onRefresh} onClose={closeEditor} /> : null}
       </>
    );
 }

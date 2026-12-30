@@ -47,6 +47,7 @@ export function RevisionAnswers({
    const href = entry.resource ? preparationResourceHref(entry.resource) : null;
 
    async function complete(outcome: "not-yet" | "got-it", confidence: number | null) {
+      if (busy) return;
       if (!keyRef.current) keyRef.current = newPreparationWriteKey("rc");
       setPendingAction({ outcome, confidence });
       setState({ kind: "saving" });
@@ -68,6 +69,7 @@ export function RevisionAnswers({
    }
 
    async function putAway() {
+      if (busy) return;
       setAwayState("saving");
       try {
          await repository.patchMistake(entry.mistake_id, { status: "resolved", version: entry.version });
@@ -96,7 +98,7 @@ export function RevisionAnswers({
             <span>{entry.topic_keys.length ? `Topics: ${entry.topic_keys.join(", ")}` : topic.label}</span>
          </p>
          {state.kind === "saved" ? (
-            <p role="status" className="m-0 font-semibold text-primary">
+            <p role="status" className="m-0 font-semibold text-[var(--primary-text)]">
                Saved — back {state.next.toLowerCase()}.
             </p>
          ) : (
@@ -104,21 +106,23 @@ export function RevisionAnswers({
                <div className="grid grid-cols-2 gap-2.5">
                   <button
                      type="button"
-                     disabled={busy}
+                     aria-disabled={busy}
                      aria-pressed={state.kind === "saving" && pendingAction?.outcome === "not-yet"}
                      onClick={() => void complete("not-yet", null)}
-                     className="grid min-h-[62px] content-center justify-items-center rounded-xl border-[1.5px] border-input p-2 text-center font-semibold transition-micro hover:border-primary disabled:cursor-progress disabled:opacity-60 aria-pressed:border-primary aria-pressed:bg-primary/15"
+                     className="grid min-h-[62px] content-center justify-items-center rounded-xl border-[1.5px] border-input p-2 text-center font-semibold transition-micro hover:border-primary aria-disabled:cursor-progress aria-disabled:opacity-60 aria-pressed:border-primary aria-pressed:bg-primary/15"
                   >
                      Not yet
                      <small className="text-supporting font-normal text-muted-foreground">Back tomorrow</small>
                   </button>
                   <button
                      type="button"
-                     disabled={busy}
+                     aria-disabled={busy}
                      aria-expanded={choosing}
                      aria-pressed={choosing}
-                     onClick={() => setChoosing((open) => !open)}
-                     className="grid min-h-[62px] content-center justify-items-center rounded-xl border-[1.5px] border-input p-2 text-center font-semibold transition-micro hover:border-primary disabled:cursor-progress disabled:opacity-60 aria-pressed:border-primary aria-pressed:bg-primary/15"
+                     onClick={() => {
+                        if (!busy) setChoosing((open) => !open);
+                     }}
+                     className="grid min-h-[62px] content-center justify-items-center rounded-xl border-[1.5px] border-input p-2 text-center font-semibold transition-micro hover:border-primary aria-disabled:cursor-progress aria-disabled:opacity-60 aria-pressed:border-primary aria-pressed:bg-primary/15"
                   >
                      Got it
                      <small className="text-supporting font-normal text-muted-foreground">Choose how sure</small>
@@ -144,7 +148,7 @@ export function RevisionAnswers({
          )}
          {state.kind !== "saved" ? (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-               <button type="button" disabled={busy} onClick={() => void putAway()} className="inline-flex min-h-11 items-center px-1 text-supporting font-semibold text-primary underline-offset-4 hover:underline disabled:opacity-60">
+               <button type="button" aria-disabled={busy} onClick={() => void putAway()} className="inline-flex min-h-11 items-center px-1 text-supporting font-semibold text-[var(--primary-text)] underline-offset-4 hover:underline aria-disabled:opacity-60">
                   {awayState === "saving" ? "Putting away…" : "Put away"}
                </button>
             </div>

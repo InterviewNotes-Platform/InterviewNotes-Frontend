@@ -6,19 +6,17 @@ import type { TopicPresentation } from "./presentation";
 
 function TrailPath({ index, first, last, dotted }: { index: number; first: boolean; last: boolean; dotted: boolean }) {
    const x = index % 2 ? 46 : 30;
-   const previousX = (index - 1) % 2 ? 46 : 30;
-   const nextX = (index + 1) % 2 ? 46 : 30;
    const dash = dotted ? { strokeDasharray: "2 8", strokeWidth: 3 } : { strokeWidth: 2.5 };
    return (
       <span aria-hidden="true" className="pointer-events-none absolute top-0 bottom-0 left-0 w-[76px] text-[#a0714a] dark:text-[#b08865]">
          {!first ? (
             <svg viewBox="0 0 76 36" height="36" preserveAspectRatio="none" className="absolute top-0 left-0 w-[76px]" fill="none" stroke="currentColor" strokeLinecap="round">
-               <path vectorEffect="non-scaling-stroke" d={`M${previousX} 0C${previousX} 14 ${x} 18 ${x} 36`} {...dash} />
+               <path vectorEffect="non-scaling-stroke" d={`M38 0C38 14 ${x} 18 ${x} 36`} {...dash} />
             </svg>
          ) : null}
          {!last ? (
             <svg viewBox="0 0 76 100" preserveAspectRatio="none" className="absolute top-9 bottom-0 left-0 h-[calc(100%-36px)] w-[76px]" fill="none" stroke="currentColor" strokeLinecap="round">
-               <path vectorEffect="non-scaling-stroke" d={`M${x} 0C${x} 45 ${nextX} 55 ${nextX} 100`} {...dash} />
+               <path vectorEffect="non-scaling-stroke" d={`M${x} 0C${x} 45 38 55 38 100`} {...dash} />
             </svg>
          ) : null}
       </span>

@@ -48,6 +48,23 @@ describe("the Today trail", () => {
       expect(patches[0].timezone).toBeTruthy();
    });
 
+   it("returns focus to the goal trigger when the editor is cancelled", async () => {
+      render(<TodayPreparation repository={fixturePreparationRepository()} />);
+      const trigger = await screen.findByRole("button", { name: "Change goal" });
+      fireEvent.click(trigger);
+      expect(await screen.findByRole("heading", { name: "Your goal" })).toHaveFocus();
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Change goal" })).toHaveFocus());
+   });
+
+   it("moves focus to the revision section after an answer refreshes the schedule", async () => {
+      render(<TodayPreparation repository={fixturePreparationRepository()} />);
+      fireEvent.click(await screen.findByRole("button", { name: /Synthetic fixture mistake: cache invalidation/ }));
+      fireEvent.click(screen.getByRole("button", { name: /Got it/ }));
+      fireEvent.click(screen.getByRole("button", { name: /^Very/ }));
+      await waitFor(() => expect(screen.getByRole("heading", { name: "Come back to" })).toHaveFocus());
+   });
+
    it("does not replace a stored timezone on a later goal-only save", async () => {
       const repository = fixturePreparationRepository();
       const real = repository.updateProfile.bind(repository);
