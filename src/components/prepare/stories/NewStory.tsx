@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { PREPARE_STORIES_HREF, PREPARE_STORY_NEW_HREF, storyHref } from "@/app/prepare/stories/href";
 import { problem, SLOW_NOTICE, useSlow } from "@/app/prepare/data/messages";
 import { Button } from "@/components/ui/button";
+import { SkipToInput } from "@/components/layout/SkipLink";
 import type { FieldIssue } from "@/lib/prep/types";
 import { cn } from "@/lib/utils";
 import { BackLink, NOT_CONFIGURED, SignIn } from "./notices";
@@ -57,7 +58,8 @@ export function NewStory(props: StoryApiProps) {
    }
 
    return (
-      <form onSubmit={create} noValidate className="space-y-8">
+      <form id="story-new-form" onSubmit={create} noValidate className="space-y-8">
+         <SkipToInput target="story-new-form" label="Skip to the editor" />
          <div className="space-y-3">
             <BackLink />
             <h1 className="text-section text-foreground">New story</h1>

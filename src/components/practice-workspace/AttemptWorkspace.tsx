@@ -7,6 +7,7 @@ import { DiagramEditorLoader } from "@/components/practice-graph/DiagramEditorLo
 import { Button } from "@/components/ui/button";
 import { useLeaveGuard } from "@/components/prepare/editor/useLeaveGuard";
 import { SaveStatus } from "@/components/ui/save-status";
+import { SkipToInput } from "@/components/layout/SkipLink";
 import { suppressTabBar } from "@/lib/tabBarSuppression";
 import type { MlSubsection } from "@/lib/practice-workspace/stages";
 import { STAGE_COPY, isKnownPosition } from "@/lib/practice-workspace/stages";
@@ -141,7 +142,8 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
 
    return (
       <div data-practice-workspace="" className="mx-auto w-full max-w-[96rem] px-4 pb-10 md:px-6 lg:px-8 lg:pb-14">
-         <main className="grid min-w-0 gap-4">
+         <SkipToInput target="practice-writing" label="Skip to writing" />
+         <main id="practice-writing" className="grid min-w-0 gap-4">
             <header className="sticky top-0 z-30 -mx-4 grid grid-cols-[minmax(0,1fr)] gap-3 border-b border-border bg-background px-4 py-3 md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
                <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
                   <div className="flex min-w-0 items-center gap-3">

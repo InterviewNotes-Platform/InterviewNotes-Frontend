@@ -26,3 +26,26 @@ export function SkipLink({ target }: { target: string }) {
       </a>
    );
 }
+
+/**
+ * For screens whose chrome puts many tab stops before the first writing control: the link lands focus
+ * directly in the first text control inside the target, not on the container, so the next keystroke is input.
+ */
+export function SkipToInput({ target, label }: { target: string; label: string }) {
+   const skip = (event: MouseEvent<HTMLAnchorElement>) => {
+      const container = document.getElementById(target);
+      const control = container?.querySelector<HTMLElement>("textarea, input:not([type='hidden']), select, [contenteditable='true']");
+      if (!control) return;
+      event.preventDefault();
+      control.focus();
+   };
+   return (
+      <a
+         href={`#${target}`}
+         onClick={skip}
+         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-4 focus:z-[60] focus:rounded-md focus:border focus:bg-background focus:px-4 focus:py-2 focus:text-supporting focus:font-medium"
+      >
+         {label}
+      </a>
+   );
+}
