@@ -930,6 +930,81 @@ function itemStateApi(req, res, path, body, query) {
    return respond(res, 200, next);
 }
 
+
+/* Synthetic B1 compare fixture: no real learner data. It lets the private compare screen render in a browser. */
+const B1_EARLIER = "11111111-1111-4111-8111-111111111111";
+const B1_LATER = "22222222-2222-4222-8222-222222222222";
+const B1_FB1 = "44444444-4444-4444-8444-444444444444";
+const B1_FB2 = "55555555-5555-4555-8555-555555555555";
+const B1_ASSISTANCE = { authored_hints: 1, model_nudges: 0, interviewer_replies: 1, stage_checks: 0, clarification_reveals: 0, adaptive_followups: 0 };
+const B1_REASONING = {
+   states_choice: "present",
+   links_to_requirement_or_assumption: "present",
+   names_alternative: "partial",
+   states_trade_off_cost: "partial",
+   addresses_failure_or_operation: "not_applicable",
+   adapts_to_changed_constraint: "not_applicable",
+};
+const b1Evaluation = (feedbackId, comment) => ({
+   feedback_id: feedbackId,
+   generation: 1,
+   completeness: "complete",
+   rubric_version: "harness-rubric-1",
+   created_at: "2026-12-20T10:00:00Z",
+   superseded: false,
+   dimensions: [{ dimension_id: "rubric-architecture", display_label: "Splitting the harness system", dimension: "architecture", status: "assessed", level: "partly_shown", reasoning: B1_REASONING, evidence: [], support: "both", open_questions: [], comment }],
+   overall: { strengths: [], next_steps: [] },
+   ordered_next_steps: [],
+   level_counts: { clearly_shown: 0, partly_shown: 1, not_yet_shown: 0, ambiguous: 0, unassessable: 0 },
+   seniority_expectation: null,
+   read_next: [],
+   practice_next: [],
+   assistance: B1_ASSISTANCE,
+   evidence_provenance: { learner_sources: [], excluded_assistance_sources: [], excluded_non_evidence_sources: [], clarification_answers: [] },
+   finished_over_time: false,
+});
+const b1Context = (id, submitted, feedbackId) => ({
+   id,
+   content_id: "problem.catalog-e2e-interaction",
+   problem_title: "Harness problem: interaction fixture",
+   category: "system_design",
+   mode: "ai",
+   practice_format: "guided",
+   status: "evaluated",
+   created_at: submitted,
+   submitted_at: submitted,
+   finished_over_time: false,
+   final_evaluation: { feedback_id: feedbackId, generation: 1, completeness: "complete", created_at: submitted, assistance: B1_ASSISTANCE },
+   self_review_updated_at: submitted,
+});
+const B1_COMPARISON = {
+   schema: "in.practice-attempt-comparison/1",
+   target_seniority: "senior",
+   rubric_version: "harness-rubric-1",
+   earlier_attempt: b1Context(B1_EARLIER, "2026-12-09T09:20:00Z", B1_FB1),
+   later_attempt: b1Context(B1_LATER, "2026-12-21T09:20:00Z", B1_FB2),
+   prior_exposure_recorded: true,
+   skills: [{
+      skill_label: "architecture",
+      final_evaluation: { state: "not_comparable", reason: "evaluator_changed", counts: { stronger: 0, same: 0, weaker: 0, unclear: 0, not_comparable: 0 }, units: [{ dimension_id: "rubric-architecture", display_label: "Splitting the harness system", earlier: { status: "assessed", level: "partly_shown", support: "before_help" }, later: { status: "assessed", level: "clearly_shown", support: "both" }, transition: "not_comparable" }] },
+      self_review: { state: "stronger", reason: null, counts: { stronger: 1, same: 0, weaker: 0, unclear: 0, not_comparable: 0 }, units: [{ dimension_id: "rubric-architecture", display_label: "Splitting the harness system", earlier: { mark: "partly", present: true }, later: { mark: "met", present: true }, transition: "stronger" }] },
+   }],
+};
+const B1_ATTEMPT_LIST = {
+   items: [B1_COMPARISON.earlier_attempt, B1_COMPARISON.later_attempt].map((attempt) => ({ id: attempt.id, content_id: attempt.content_id, mode: attempt.mode, target_seniority: "senior", status: attempt.status, stages_done: 6, stages_total: 6, updated_at: attempt.submitted_at, submitted_at: attempt.submitted_at, rubric_version: "harness-rubric-1" })),
+   next_cursor: null,
+};
+function practiceApi(req, res, path) {
+   if (!identityOf(req)) return respond(res, 401, { detail: "Not authenticated", code: "unauthenticated" });
+   if (req.method === "GET" && path === "/me/practice/capability") return respond(res, 200, { practice_available: true, practice_ready: true, ai_available: true, voice_available: false, plan: "premium", consent: { practice_data: "accepted", practice_ai: "accepted" }, limits: null, seniorities: ["junior", "mid", "senior"] });
+   if (req.method === "GET" && path === "/me/practice/attempts") return respond(res, 200, B1_ATTEMPT_LIST);
+   if (req.method === "GET" && path === `/me/practice/attempts/${B1_EARLIER}/comparisons/${B1_LATER}`) return respond(res, 200, B1_COMPARISON);
+   if (req.method === "GET" && path === `/me/practice/attempts/${B1_LATER}/comparisons/${B1_EARLIER}`) return respond(res, 200, B1_COMPARISON);
+   if (req.method === "GET" && path === `/me/practice/attempts/${B1_EARLIER}/evaluations/${B1_FB1}`) return respond(res, 200, b1Evaluation(B1_FB1, "Earlier harness feedback comment."));
+   if (req.method === "GET" && path === `/me/practice/attempts/${B1_LATER}/evaluations/${B1_FB2}`) return respond(res, 200, b1Evaluation(B1_FB2, "Later harness feedback comment."));
+   return respond(res, 404, { detail: "Not found", code: "not_found" });
+}
+
 /**
  * Test double of payment-spec §6.1, §9.1 and §9.2 for `/me/billing`. `PUT /__billing?checkout=<mode>&status=a,b,c&scope=<identity>&dispute=open|lost&cancellation_pending=true`
  * scripts one fixture identity, so parallel purchase/billing specs do not reset each other: checkout modes ok | disabled | entitled |
@@ -1021,6 +1096,7 @@ const api = createServer((req, res) => {
       resetPreparationState();
       return respond(res, 200, { mode: preparationMode });
    }
+   if (path.startsWith("/me/practice/")) return practiceApi(req, res, path);
    if (path.startsWith("/me/prep/")) {
       let raw = "";
       req.on("data", (chunk) => (raw += chunk));

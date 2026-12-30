@@ -219,6 +219,10 @@ function ComparisonReady({ comparison, attempts, onChoose }: { comparison: Attem
       }
       return rows;
    }, [ownUnits]);
+   const choosePresentation = (next: "own" | "feedback") => {
+      setPresentation(next);
+      window.setTimeout(() => document.getElementById(next === "own" ? "compare-own-tab" : "compare-feedback-tab")?.focus(), 0);
+   };
    const title = comparison.later_attempt.problem_title ?? comparison.earlier_attempt.problem_title ?? "A Problem";
    const evaluatorCaution = comparison.skills.some((skill) => skill.final_evaluation?.reason === "evaluator_changed");
 
@@ -251,37 +255,36 @@ function ComparisonReady({ comparison, attempts, onChoose }: { comparison: Attem
             {attempts ? <AttemptMenu comparison={comparison} attempts={attempts} onChoose={onChoose} /> : null}
          </section>
          {evaluatorCaution ? <p role="note" className="mt-4 rounded-md border border-border bg-card p-3 text-body text-foreground">The way AI checks an attempt changed. Read each one on its own.</p> : null}
-         <div role="group" aria-label="Comparison presentation" className="mt-6 flex flex-wrap gap-2">
-            <button type="button" aria-pressed={presentation === "own"} onClick={() => setPresentation("own")} className={`min-h-11 rounded-full border px-4 text-sm font-medium ${presentation === "own" ? "border-foreground bg-foreground text-background" : "border-border bg-card text-foreground"}`}>Your review</button>
-            <button type="button" aria-pressed={presentation === "feedback"} onClick={() => setPresentation("feedback")} className={`min-h-11 rounded-full border px-4 text-sm font-medium ${presentation === "feedback" ? "border-foreground bg-foreground text-background" : "border-border bg-card text-foreground"}`}>Written feedback</button>
+         <div role="tablist" aria-label="Comparison presentation" className="mt-6 flex flex-wrap gap-2">
+            <button type="button" role="tab" id="compare-own-tab" aria-selected={presentation === "own"} aria-controls="compare-own-panel" onClick={() => setPresentation("own")} onKeyDown={(event) => { if (event.key === "ArrowRight") choosePresentation("feedback"); }} className={`min-h-11 rounded-full border px-4 text-sm font-medium ${presentation === "own" ? "border-foreground bg-foreground text-background" : "border-border bg-card text-foreground"}`}>Your review</button>
+            <button type="button" role="tab" id="compare-feedback-tab" aria-selected={presentation === "feedback"} aria-controls="compare-feedback-panel" onClick={() => setPresentation("feedback")} onKeyDown={(event) => { if (event.key === "ArrowLeft") choosePresentation("own"); }} className={`min-h-11 rounded-full border px-4 text-sm font-medium ${presentation === "feedback" ? "border-foreground bg-foreground text-background" : "border-border bg-card text-foreground"}`}>Written feedback</button>
          </div>
-         {presentation === "own" ? (
-            ownUnits.length === 0 ? (
+         <div role="tabpanel" id="compare-own-panel" aria-labelledby="compare-own-tab" hidden={presentation !== "own"}>
+         {ownUnits.length === 0 ? (
                <section className="mt-6 rounded-lg border border-border bg-card p-5">
                   <h2 className="m-0 text-lg font-semibold">No own-review rows can be compared</h2>
                   <p className="m-0 mt-2 text-body text-muted-foreground">Your own review is not available in either attempt for a shared skill.</p>
                </section>
-            ) : (
-               <>
-                  <OwnUnitGroup title="Changed" rows={grouped.changed} />
-                  <OwnUnitGroup title="Same" rows={grouped.same} />
-                  <OwnUnitGroup title="Can't tell" rows={grouped.unclear} />
-               </>
-            )
          ) : (
             <>
-               {comparison.skills.filter((skill) => skill.final_evaluation).length === 0 ? (
-                  <section className="mt-6 rounded-lg border border-border bg-card p-5">
-                     <h2 className="m-0 text-lg font-semibold">No written feedback can be compared</h2>
-                     <p className="m-0 mt-2 text-body text-muted-foreground">Written feedback is not available for either attempt.</p>
-                  </section>
-               ) : (
-                  <ul className="m-0 mt-6 grid list-none gap-3 p-0">
-                     {comparison.skills.filter((skill) => skill.final_evaluation).map((row) => <ComparisonRow key={row.skill_label} row={row} evaluations={evaluationPair} />)}
-                  </ul>
-               )}
+               <OwnUnitGroup title="Changed" rows={grouped.changed} />
+               <OwnUnitGroup title="Same" rows={grouped.same} />
+               <OwnUnitGroup title="Can't tell" rows={grouped.unclear} />
             </>
          )}
+         </div>
+         <div role="tabpanel" id="compare-feedback-panel" aria-labelledby="compare-feedback-tab" hidden={presentation !== "feedback"}>
+            {comparison.skills.filter((skill) => skill.final_evaluation).length === 0 ? (
+               <section className="mt-6 rounded-lg border border-border bg-card p-5">
+                  <h2 className="m-0 text-lg font-semibold">No written feedback can be compared</h2>
+                  <p className="m-0 mt-2 text-body text-muted-foreground">Written feedback is not available for either attempt.</p>
+               </section>
+            ) : (
+               <ul className="m-0 mt-6 grid list-none gap-3 p-0">
+                  {comparison.skills.filter((skill) => skill.final_evaluation).map((row) => <ComparisonRow key={row.skill_label} row={row} evaluations={evaluationPair} />)}
+               </ul>
+            )}
+         </div>
       </div>
    );
 }

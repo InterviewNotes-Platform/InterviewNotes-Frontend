@@ -123,7 +123,7 @@ describe("B1 compare attempts", () => {
       expect(screen.getAllByText("The way AI checks an attempt changed. Read each one on its own.").length).toBeGreaterThan(0);
       expect(screen.getAllByText("Prior exposure recorded").length).toBeGreaterThan(0);
       expect(screen.getAllByText("Changed").length).toBeGreaterThan(0);
-      fireEvent.click(screen.getByRole("button", { name: "Written feedback" }));
+      fireEvent.click(screen.getByRole("tab", { name: "Written feedback" }));
       expect(await screen.findByText("Earlier feedback comment.")).toBeTruthy();
       expect(screen.getByText("Later feedback comment.")).toBeTruthy();
       expect(document.body.textContent).not.toMatch(/stronger than|weaker than|readiness score|\d+%/i);
