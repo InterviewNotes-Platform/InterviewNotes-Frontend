@@ -256,6 +256,7 @@ describe("the after-attempt reflection", () => {
       fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
       expect(await screen.findByText(/The first save may already have finished/)).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Save mistake" })).toBeDisabled();
       expect(screen.getByRole("link", { name: "All mistakes" })).toBeInTheDocument();
    });
 
@@ -315,4 +316,85 @@ describe("the after-attempt reflection", () => {
       expect(creates).toHaveLength(1);
       expect(creates[0].source_draft_version).toBeTypeOf("number");
    }, 10_000);
+
+   it("disables the mistake form while the final save is in flight", async () => {
+      const repo = repository();
+      const realCreate = repo.createMistake.bind(repo);
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+         release = resolve;
+      });
+      repo.createMistake = async (input, options) => {
+         await gate;
+         return realCreate(input, options);
+      };
+      await renderAfter(repo);
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "In-flight save" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
+      await screen.findByRole("button", { name: "Saving…" });
+      expect(screen.getByLabelText(/What went wrong/)).toBeDisabled();
+      expect(screen.getByLabelText(/^Topics/)).toBeDisabled();
+      expect(screen.getByLabelText(/Next time I will/)).toBeDisabled();
+      expect(screen.getByRole("button", { name: /Tomorrow/ })).toBeDisabled();
+      expect(screen.getByRole("button", { name: /Just keep it/ })).toBeDisabled();
+      release();
+      await screen.findByText("Back tomorrow");
+   });
+
+   it("replays the exact create body and key on an uncertain retry", async () => {
+      const repo = repository();
+      const realCreate = repo.createMistake.bind(repo);
+      const keys: (string | undefined)[] = [];
+      const bodies: MistakeCreateInput[] = [];
+      let fail = true;
+      repo.createMistake = async (input, options) => {
+         keys.push(options?.idempotencyKey);
+         bodies.push(input);
+         if (fail) {
+            fail = false;
+            throw new PreparationReadError("network");
+         }
+         return realCreate(input, options);
+      };
+      await renderAfter(repo);
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Uncertain retry" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
+      expect(await screen.findByText(/Didn't save/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await screen.findByText("Back tomorrow");
+      expect(keys).toHaveLength(2);
+      expect(keys[0]).toBe(keys[1]);
+      expect(bodies).toHaveLength(2);
+      expect(bodies[1]).toEqual(bodies[0]);
+   });
+
+   it("offers start fresh for a restored draft and links the fresh note to this attempt", async () => {
+      const repo = repository();
+      await repo.putDraft("mistake:new", {
+         schema_version: "in.prep-mistake-draft/1",
+         payload: newMistakeDraftPayload({ title: "Earlier note", detail: "Old detail.", topic_keys: ["failures"], status: "active", resource: null, source_kind: "manual" }),
+         version: 0,
+      });
+      const creates: MistakeCreateInput[] = [];
+      const realCreate = repo.createMistake.bind(repo);
+      repo.createMistake = async (input, options) => {
+         creates.push(input);
+         return realCreate(input, options);
+      };
+      await renderAfter(repo);
+      expect(await screen.findByText(/Restored from an earlier note/)).toBeInTheDocument();
+      expect((screen.getByLabelText(/What went wrong/) as HTMLInputElement).value).toBe("Earlier note");
+      fireEvent.click(screen.getByRole("button", { name: "Start fresh" }));
+      await waitFor(() => expect(screen.queryByText(/Restored from an earlier note/)).toBeNull());
+      expect((screen.getByLabelText(/What went wrong/) as HTMLInputElement).value).toBe("");
+      await waitFor(async () => {
+         const draft = await repo.readDraft("mistake:new");
+         expect(draft.payload.resource).toMatchObject({ kind: "practice_attempt", id: "attempt-synthetic" });
+      });
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Fresh note" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
+      await screen.findByText("Back tomorrow");
+      expect(creates.at(-1)?.resource).toMatchObject({ kind: "practice_attempt", id: "attempt-synthetic" });
+      expect(creates.at(-1)?.source_kind).toBe("practice_attempt");
+   });
 });

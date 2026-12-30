@@ -59,7 +59,7 @@ function toggleTopic(text: string, key: string): string {
    return (keys.includes(key) ? keys.filter((topic) => topic !== key) : [...keys, key]).join(", ");
 }
 
-function TopicSuggestions({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+function TopicSuggestions({ value, onChange, disabled = false }: { value: string; onChange: (value: string) => void; disabled?: boolean }) {
    const selected = topicKeysFromText(value);
    return (
       <div>
@@ -73,6 +73,7 @@ function TopicSuggestions({ value, onChange }: { value: string; onChange: (value
                      type="button"
                      style={presentation.style}
                      aria-pressed={selected.includes(key)}
+                     disabled={disabled}
                      onClick={() => onChange(toggleTopic(value, key))}
                      className={`inline-flex min-h-11 items-center gap-2 rounded-full border-[1.5px] border-input px-3 text-sm font-semibold transition-micro hover:border-primary ${presentation.chip}`}
                   >
@@ -94,6 +95,7 @@ export function MistakeFields({
    onDetail,
    onTopics,
    titleRef,
+   disabled = false,
 }: {
    title: string;
    detail: string;
@@ -102,6 +104,7 @@ export function MistakeFields({
    onDetail: (value: string) => void;
    onTopics: (value: string) => void;
    titleRef?: React.Ref<HTMLInputElement>;
+   disabled?: boolean;
 }) {
    return (
       <div className="grid gap-4">
@@ -111,15 +114,17 @@ export function MistakeFields({
                ref={titleRef}
                value={title}
                maxLength={200}
+               disabled={disabled}
                onChange={(event) => onTitle(event.target.value)}
                className="mt-1.5 h-11 w-full rounded-lg border border-input bg-transparent px-3 text-sm font-normal outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
             />
          </label>
-         <TopicSuggestions value={topics} onChange={onTopics} />
+         <TopicSuggestions value={topics} onChange={onTopics} disabled={disabled} />
          <label className="block text-sm font-semibold text-foreground">
             Topics <span className="font-normal text-muted-foreground">(optional, separated by commas)</span>
             <input
                value={topics}
+               disabled={disabled}
                onChange={(event) => onTopics(event.target.value)}
                className="mt-1.5 h-11 w-full rounded-lg border border-input bg-transparent px-3 text-sm font-normal outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
             />
@@ -130,6 +135,7 @@ export function MistakeFields({
                value={detail}
                maxLength={20000}
                rows={4}
+               disabled={disabled}
                onChange={(event) => onDetail(event.target.value)}
                className="mt-1.5 w-full rounded-lg border border-input bg-transparent px-3 py-2 text-sm font-normal outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
             />

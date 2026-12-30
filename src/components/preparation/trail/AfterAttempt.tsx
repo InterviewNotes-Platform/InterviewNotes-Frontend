@@ -8,7 +8,7 @@ import { preparationRepository } from "@/lib/preparation/client";
 import { mistakeDraftPayload, newMistakeDraftPayload } from "@/lib/preparation/mistake-drafts";
 import { newPreparationWriteKey, PreparationReadError } from "@/lib/preparation/real-client";
 import type { PreparationRepository } from "@/lib/preparation/repository";
-import type { MistakeDraftPayload, PreparationConfidence, PrepMistake, PrepResourceRef } from "@/lib/preparation/types";
+import type { MistakeCreateInput, MistakeDraftPayload, PreparationConfidence, PrepMistake, PrepResourceRef } from "@/lib/preparation/types";
 import { ConfidenceScale } from "./ConfidenceScale";
 import { topicPresentation } from "./presentation";
 import { TrailStop } from "./Trail";
@@ -45,6 +45,14 @@ function draftBody(values: FormValues, context: DraftContext): MistakeDraftPaylo
    });
 }
 
+function sameResource(left: PrepResourceRef | null, right: PrepResourceRef | null): boolean {
+   return left?.kind === right?.kind && left?.id === right?.id && left?.schema_version === right?.schema_version;
+}
+
+function sameDraftContext(left: DraftContext, right: DraftContext): boolean {
+   return left.source_kind === right.source_kind && sameResource(left.resource, right.resource);
+}
+
 export function AfterAttemptPreparation({ attemptId, contentId, repository: injected }: { attemptId: string; contentId: string; repository?: PreparationRepository | null }) {
    const repository = injected === undefined ? preparationRepository() : injected;
    const resource: PrepResourceRef = useMemo(() => ({ kind: "practice_attempt", id: attemptId, schema_version: "in.prep-resource/1" }), [attemptId]);
@@ -67,6 +75,7 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
    const [bringBack, setBringBack] = useState(true);
    const [touched, setTouched] = useState(false);
    const [draftState, setDraftState] = useState<DraftState>("ready");
+   const [draftRestored, setDraftRestored] = useState(false);
    const [saveState, setSaveState] = useState<SaveState>("idle");
    const [formError, setFormError] = useState<string | null>(null);
    const [saved, setSaved] = useState<PrepMistake | null>(null);
@@ -78,6 +87,7 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
    const draftIdleRef = useRef<Promise<void>>(Promise.resolve());
    const draftReadyRef = useRef<Promise<void>>(Promise.resolve());
    const mistakeKeyRef = useRef<string | null>(null);
+   const pendingMistakeCreateRef = useRef<{ key: string; core: string; body: MistakeCreateInput } | null>(null);
    const mistakeBusyRef = useRef(false);
    const confidenceKeyRef = useRef<{ level: number; key: string } | null>(null);
 
@@ -113,6 +123,8 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
          if (payload?.base_version === null) {
             const restored = { title: payload.title ?? "", detail: payload.detail ?? "", topics: (payload.topic_keys ?? []).join(", "), bringBack: payload.status !== "resolved" };
             const context: DraftContext = { resource: payload.resource ?? null, source_kind: payload.source_kind ?? defaultDraftContext.source_kind };
+            const hasComposerState = Boolean(payload.title || payload.detail || payload.topic_keys?.length || payload.status === "resolved");
+            setDraftRestored(hasComposerState || !sameDraftContext(context, defaultDraftContext));
             setDraftContext(context);
             setTitle(restored.title);
             setDetail(restored.detail);
@@ -151,13 +163,13 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
    }, [repository, readConfidence, readDraft]);
 
    const writeDraft = useCallback(
-      async (values: FormValues, force = false): Promise<number | null> => {
+      async (values: FormValues, force = false, context: DraftContext = draftContext): Promise<number | null> => {
          await draftReadyRef.current;
          if (!repository || (draftSavingRef.current && !force)) return null;
          if (force) await draftIdleRef.current;
          if (draftSavingRef.current) return null;
          draftSavingRef.current = true;
-         draftFingerprintRef.current = draftFingerprint(values, draftContext);
+         draftFingerprintRef.current = draftFingerprint(values, context);
          let release = () => {};
          draftIdleRef.current = new Promise<void>((resolve) => {
             release = resolve;
@@ -166,10 +178,10 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
          try {
             let row;
             try {
-               row = await repository.putDraft("mistake:new", { schema_version: "in.prep-mistake-draft/1", payload: draftBody(values, draftContext), version: draftVersionRef.current });
+               row = await repository.putDraft("mistake:new", { schema_version: "in.prep-mistake-draft/1", payload: draftBody(values, context), version: draftVersionRef.current });
             } catch (error) {
                if (!(error instanceof PreparationReadError && error.status === 404 && draftVersionRef.current !== 0)) throw error;
-               row = await repository.putDraft("mistake:new", { schema_version: "in.prep-mistake-draft/1", payload: draftBody(values, draftContext), version: 0 });
+               row = await repository.putDraft("mistake:new", { schema_version: "in.prep-mistake-draft/1", payload: draftBody(values, context), version: 0 });
             }
             draftVersionRef.current = row.version;
             setDraftState("ready");
@@ -261,6 +273,22 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
       await writeDraft(formRef.current, true);
    }
 
+   async function startFresh() {
+      if (!repository || saveState === "saving" || mistakeBusyRef.current) return;
+      const fresh: FormValues = { title: "", detail: "", topics: "", bringBack: true };
+      formRef.current = fresh;
+      setTitle("");
+      setDetail("");
+      setTopics("");
+      setBringBack(true);
+      setTouched(false);
+      setDraftContext(defaultDraftContext);
+      setDraftRestored(false);
+      setFormError(null);
+      draftFingerprintRef.current = draftFingerprint(fresh, defaultDraftContext);
+      await writeDraft(fresh, true, defaultDraftContext);
+   }
+
    function validForm(): { values: FormValues; topicKeys: string[] } | null {
       const values = formRef.current;
       if (!values.title.trim()) {
@@ -277,34 +305,43 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
     }
 
    async function saveMistake() {
-      if (!repository || saveState === "saving" || mistakeBusyRef.current) return;
+      if (!repository || saveState === "saving" || saveState === "conflict" || mistakeBusyRef.current) return;
       const valid = validForm();
       if (!valid) return;
       mistakeBusyRef.current = true;
       setSaveState("saving");
       setFormError(null);
       if (!mistakeKeyRef.current) mistakeKeyRef.current = newPreparationWriteKey("mc");
+      const key = mistakeKeyRef.current;
+      const core: Omit<MistakeCreateInput, "source_draft_version"> = {
+         title: valid.values.title.trim(),
+         detail: valid.values.detail.trim(),
+         topic_keys: valid.topicKeys,
+         resource: draftContext.resource,
+         source_kind: draftContext.source_kind,
+         status: valid.values.bringBack ? "active" : "resolved",
+      };
+      const coreFingerprint = JSON.stringify(core);
       try {
-         const draftVersion = draftState === "unsupported" || draftState === "conflict" ? null : await writeDraft(valid.values, true);
-         const mistake = await repository.createMistake(
-            {
-               title: valid.values.title.trim(),
-               detail: valid.values.detail.trim(),
-               topic_keys: valid.topicKeys,
-               resource: draftContext.resource,
-               source_kind: draftContext.source_kind,
-               status: valid.values.bringBack ? "active" : "resolved",
-               ...(draftVersion ? { source_draft_version: draftVersion } : {}),
-            },
-            { idempotencyKey: mistakeKeyRef.current }
-         );
+         let body: MistakeCreateInput;
+         const pending = pendingMistakeCreateRef.current;
+         if (pending?.key === key && pending.core === coreFingerprint) {
+            body = pending.body;
+         } else {
+            const draftVersion = draftState === "unsupported" || draftState === "conflict" ? null : await writeDraft(valid.values, true);
+            body = { ...core, ...(draftVersion ? { source_draft_version: draftVersion } : {}) };
+            pendingMistakeCreateRef.current = { key, core: coreFingerprint, body };
+         }
+         const mistake = await repository.createMistake(body, { idempotencyKey: key });
          mistakeKeyRef.current = null;
+         pendingMistakeCreateRef.current = null;
          draftVersionRef.current = 0;
          setSaved(mistake);
          setSaveState("idle");
       } catch (error) {
          if (error instanceof PreparationReadError && error.code === "idempotency_conflict") {
             mistakeKeyRef.current = null;
+            pendingMistakeCreateRef.current = null;
             setSaveState("conflict");
          } else {
             setSaveState("failed");
@@ -345,7 +382,7 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
    return (
       <div className="grid gap-5">
          <ul className="m-0 list-none p-0">
-            <TrailStop index={0} count={saved ? 3 : 3} topic={topicPresentation(null)} title="How sure did you feel?" label="Your own note, never a score" expanded iconOverride={confidenceSelected ? <Check size={25} strokeWidth={1.9} aria-hidden="true" /> : null}>
+            <TrailStop index={0} count={3} topic={topicPresentation(null)} title="How sure did you feel?" label="Your own note, never a score" expanded iconOverride={confidenceSelected ? <Check size={25} strokeWidth={1.9} aria-hidden="true" /> : null}>
                {confidenceReadFailed ? (
                   <div role="alert" className="grid gap-2">
                      <p className="m-0 text-body text-muted-foreground">Your confidence could not be read. Nothing was changed.</p>
@@ -370,10 +407,21 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
                <>
                   <TrailStop index={1} count={3} topic={composerTopic} title="Note one thing to fix" label="Only your own words" expanded>
                      <div className="grid gap-4">
+                        {draftRestored ? (
+                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-border bg-card px-3 py-2 text-sm">
+                              <span>
+                                 <b>Restored from an earlier note.</b> Saving keeps its original link unless you start fresh.
+                              </span>
+                              <button type="button" onClick={() => void startFresh()} className="min-h-11 font-semibold text-[var(--primary-text)] underline underline-offset-4">
+                                 Start fresh
+                              </button>
+                           </div>
+                        ) : null}
                         <MistakeFields
                            title={title}
                            detail={detail}
                            topics={topics}
+                           disabled={saveState === "saving"}
                            onTitle={(value) => {
                               setTouched(true);
                               setTitle(value);
@@ -400,17 +448,17 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
                   <TrailStop index={2} count={3} topic={topicPresentation(null)} title="Bring it back?" label="Fixed revisits only" expanded iconOverride={<RotateCcw size={25} strokeWidth={1.9} aria-hidden="true" />}>
                      <div className="grid gap-4">
                         <div role="group" aria-label="Bring it back?" className="grid grid-cols-2 gap-2.5">
-                           <button type="button" aria-pressed={bringBack} onClick={() => {
+                           <button type="button" aria-pressed={bringBack} disabled={saveState === "saving"} onClick={() => {
                               setTouched(true);
                               setBringBack(true);
-                           }} className="grid min-h-[62px] content-center justify-items-center rounded-xl border-[1.5px] border-input p-2 text-center font-semibold transition-micro hover:border-primary aria-pressed:border-primary aria-pressed:bg-primary/15">
+                           }} className="grid min-h-[62px] content-center justify-items-center rounded-xl border-[1.5px] border-input p-2 text-center font-semibold transition-micro hover:border-primary disabled:cursor-progress disabled:opacity-70 aria-pressed:border-primary aria-pressed:bg-primary/15">
                               Tomorrow
                               <small className="text-supporting font-normal text-muted-foreground">First revisit</small>
                            </button>
-                           <button type="button" aria-pressed={!bringBack} onClick={() => {
+                           <button type="button" aria-pressed={!bringBack} disabled={saveState === "saving"} onClick={() => {
                               setTouched(true);
                               setBringBack(false);
-                           }} className="grid min-h-[62px] content-center justify-items-center rounded-xl border-[1.5px] border-input p-2 text-center font-semibold transition-micro hover:border-primary aria-pressed:border-primary aria-pressed:bg-primary/15">
+                           }} className="grid min-h-[62px] content-center justify-items-center rounded-xl border-[1.5px] border-input p-2 text-center font-semibold transition-micro hover:border-primary disabled:cursor-progress disabled:opacity-70 aria-pressed:border-primary aria-pressed:bg-primary/15">
                               Just keep it
                               <small className="text-supporting font-normal text-muted-foreground">No revisit</small>
                            </button>
@@ -426,7 +474,7 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
                            </div>
                         ) : null}
                         <div className="flex flex-wrap gap-3">
-                           <button type="button" aria-disabled={saveState === "saving"} onClick={() => void saveMistake()} className="inline-flex min-h-11 items-center rounded-lg bg-primary px-5 text-[15px] font-semibold text-primary-foreground aria-disabled:cursor-progress aria-disabled:opacity-70">
+                           <button type="button" disabled={saveState === "saving" || saveState === "conflict"} onClick={() => void saveMistake()} className="inline-flex min-h-11 items-center rounded-lg bg-primary px-5 text-[15px] font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-70">
                               {saveState === "saving" ? "Saving…" : "Save mistake"}
                            </button>
                         </div>
