@@ -243,8 +243,10 @@ describe("catalogItemMetadata", () => {
       expect(metadata.alternates).toEqual({ canonical: "https://interviewnotes.io/lessons/dynamic-batching" });
    });
 
-   it("falls back to the site default when metadata is unavailable", async () => {
+   it("never offers an indexable notice when metadata is unavailable", async () => {
+      // Same premise repair as the preview/production pins: the gate reversal makes the retry experience
+      // itself the crawler-facing page, so a failed lookup answers noindex rather than nothing.
       getCatalogItemMeta.mockResolvedValue({ status: "notFound" });
-      expect(await catalogItemMetadata("lesson", "x")).toEqual({});
+      expect(await catalogItemMetadata("lesson", "x")).toEqual({ robots: { index: false, follow: false } });
    });
 });
