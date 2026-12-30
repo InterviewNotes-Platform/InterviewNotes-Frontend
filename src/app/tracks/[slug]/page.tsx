@@ -30,7 +30,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
    const { slug } = await params;
    const result = await getCatalogTrack(slug);
    if (result.status === "retired") return { robots: { index: false, follow: false } };
-   if (result.status !== "ok") return withPreviewRobots({});
+   // A notice, never content, and the page a crawler now meets directly — out of the index, as the item pages.
+   if (result.status !== "ok") return { robots: { index: false, follow: false } };
    const { title, summary: description } = result.data;
    return withPreviewRobots(publicPageMetadata({ title: pageTitle(title), description, path: `/tracks/${slug}`, image: itemImage("track", slug, title) }));
 }

@@ -38,7 +38,9 @@ export async function catalogItemMetadata(type: CatalogItemType, slug: string): 
    const result = await getCatalogItemMeta(type, slug);
    // A withdrawn entry answers with a notice, not the entry: it must leave search results.
    if (result.status === "retired") return { robots: { index: false, follow: false } };
-   if (result.status !== "ok") return withPreviewRobots({});
+   // Anything but a readable entry answers with a notice, never content — since the gate reversal it is
+   // the page itself a crawler meets where the 503 interstitial stood before, so it stays out of the index.
+   if (result.status !== "ok") return { robots: { index: false, follow: false } };
    const path = catalogHref(`${type}.${slug}`);
    const { title, summary: description, access } = result.data;
    if (!path) return withPreviewRobots({ title: pageTitle(title), description });
