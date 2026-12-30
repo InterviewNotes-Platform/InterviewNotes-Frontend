@@ -407,7 +407,7 @@ const itemStateCallers = [];
 const continuityOff = new Set();
 const itemRows = new Map();
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, x-e2e-caller, idempotency-key", "access-control-allow-methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS" };
-const CONTENT_ID = /^(lesson|problem)\.[a-z0-9]+(-[a-z0-9]+)*$/;
+const CONTENT_ID = /^(knowledge|lesson|problem)\.[a-z0-9]+(-[a-z0-9]+)*$/;
 const respond = (res, status, body) => send(res, status, body, { ...CORS, "cache-control": PRIVATE });
 
 /**
@@ -467,11 +467,36 @@ const PREP_PROGRESS = {
    window: { days: 90, starts_at: "2026-09-27", ends_at: "2026-12-26" },
    activity: { catalog_item_completions: 3, completed_quiz_attempts: 1, submitted_practice_attempts: 1, completed_behavioral_sessions: 0, revision_completions: 0, external_submissions: 0 },
    categories: ["system_design", "ml_system_design", "low_level_design", "coding", "behavioral"].map(prepProgressRow),
-   skill_labels: [],
-   topic_keys: [],
+   skill_labels: [
+      {
+         label: "architecture",
+         state: "weak",
+         observation_count: 3,
+         positive_count: 1,
+         negative_count: 2,
+         unclear_count: 0,
+         inputs: [{ kind: "final_evaluation", observation_count: 3, positive_count: 1, negative_count: 2, unclear_count: 0, self_reported: false, server_execution: "not_applicable" }],
+         last_observed_at: "2026-12-24T10:00:00Z",
+      },
+   ],
+   topic_keys: [
+      {
+         topic_key: "capacity",
+         state: "weak",
+         observation_count: 2,
+         positive_count: 0,
+         negative_count: 2,
+         unclear_count: 0,
+         inputs: [
+            { kind: "mistake", observation_count: 1, positive_count: 0, negative_count: 1, unclear_count: 0, self_reported: true, server_execution: "not_applicable" },
+            { kind: "revision_completion", observation_count: 1, positive_count: 0, negative_count: 1, unclear_count: 0, self_reported: true, server_execution: "not_applicable" },
+         ],
+         last_observed_at: "2026-12-25T10:00:00Z",
+      },
+   ],
    missing_inputs: [],
 };
-const PREP_PROGRESS_EMPTY = { ...PREP_PROGRESS, activity: { catalog_item_completions: 0, completed_quiz_attempts: 0, submitted_practice_attempts: 0, completed_behavioral_sessions: 0, revision_completions: 0, external_submissions: 0 }, categories: ["system_design", "ml_system_design", "low_level_design", "coding", "behavioral"].map((category) => ({ category, evidence: { ...EVIDENCE_NONE }, activity: { ...ACTIVITY_ZERO }, mock_sessions: { ...MOCK_ZERO } })), missing_inputs: ["profile_target_role", "profile_interview_date", "profile_available_minutes"] };
+const PREP_PROGRESS_EMPTY = { ...PREP_PROGRESS, activity: { catalog_item_completions: 0, completed_quiz_attempts: 0, submitted_practice_attempts: 0, completed_behavioral_sessions: 0, revision_completions: 0, external_submissions: 0 }, categories: ["system_design", "ml_system_design", "low_level_design", "coding", "behavioral"].map((category) => ({ category, evidence: { ...EVIDENCE_NONE }, activity: { ...ACTIVITY_ZERO }, mock_sessions: { ...MOCK_ZERO } })), skill_labels: [], topic_keys: [], missing_inputs: ["profile_target_role", "profile_interview_date", "profile_available_minutes"] };
 const PREP_NEXT = {
    schema_version: "in.prep-next-problems/1",
    date: "2026-12-26",
@@ -507,8 +532,6 @@ const PREP_MISTAKES = {
    total: 1,
 };
 const PREP_MISTAKES_EMPTY = { items: [], total: 0 };
-const PREP_REVISION = { items: [{ mistake_id: "mistake-harness-1", title: "Harness mistake: capacity units confused", topic_keys: ["capacity"], resource: null, due_at: "2026-12-27T09:00:00Z", interval_days: 3, version: 1 }], total: 1 };
-const PREP_REVISION_EMPTY = { items: [], total: 0 };
 const PREP_EXTERNAL = { items: [{ id: "external-harness-1", url: "https://example.com/harness-problem", title: "Harness external problem", platform_label: "Example", topic_keys: ["graphs"], notes: "", status: "active", created_at: "2026-12-23T09:00:00Z", updated_at: "2026-12-23T09:00:00Z", version: 1 }], total: 1 };
 const PREP_EXTERNAL_EMPTY = { items: [], total: 0 };
 const PREP_MOCKS = {
@@ -525,6 +548,69 @@ const PREP_MOCKS = {
    ],
 };
 const PREP_MOCKS_EMPTY = { items: [], total: 0, options: PREP_MOCKS.options };
+
+/** Mutable preparation owner state for the write surface. It resets whenever a test scripts the mode. */
+let prepProfileState;
+let prepGoalState;
+let prepMistakeRows;
+let preparationWriteCounter = 0;
+let preparationWriteLedger = new Map();
+
+function clone(value) {
+   return JSON.parse(JSON.stringify(value));
+}
+
+function resetPreparationState() {
+   const empty = preparationMode === "empty";
+   prepProfileState = clone(empty ? PREP_PROFILE_EMPTY : PREP_PROFILE);
+   prepGoalState = clone(empty ? PREP_GOALS_EMPTY : PREP_GOALS);
+   prepMistakeRows = clone(empty ? PREP_MISTAKES_EMPTY.items : PREP_MISTAKES.items);
+   preparationWriteCounter = 0;
+   preparationWriteLedger = new Map();
+}
+resetPreparationState();
+
+function stableWrite(value) {
+   if (Array.isArray(value)) return `[${value.map(stableWrite).join(",")}]`;
+   if (value !== null && typeof value === "object") return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableWrite(value[key])}`).join(",")}}`;
+   return JSON.stringify(value);
+}
+
+function replayPreparationWrite(req, route, body) {
+   const key = req.headers["idempotency-key"];
+   const fingerprint = stableWrite({ route, body });
+   const ledgerKey = `${route}|${key}`;
+   const row = preparationWriteLedger.get(ledgerKey);
+   if (!row) return null;
+   if (row.fingerprint !== fingerprint) return { conflict: true };
+   return { status: 200, body: clone(row.body) };
+}
+
+function rememberPreparationWrite(req, route, body, responseBody) {
+   preparationWriteLedger.set(`${route}|${req.headers["idempotency-key"]}`, { fingerprint: stableWrite({ route, body }), body: clone(responseBody) });
+}
+
+function mistakeList(query) {
+   const status = query.get("status");
+   const limit = Math.min(Number(query.get("limit") ?? 25) || 25, 100);
+   const offset = Number(query.get("offset") ?? 0) || 0;
+   const filtered = status ? prepMistakeRows.filter((mistake) => mistake.status === status) : prepMistakeRows;
+   return { items: filtered.slice(offset, offset + limit), total: filtered.length };
+}
+
+function revisionList() {
+   const intervalDays = [1, 3, 7, 14, 30];
+   const items = prepMistakeRows
+      .filter((mistake) => mistake.status === "active" && mistake.next_revision_due_at !== null)
+      .map((mistake) => ({ mistake_id: mistake.id, title: mistake.title, topic_keys: mistake.topic_keys, resource: mistake.resource, due_at: mistake.next_revision_due_at, interval_days: intervalDays[mistake.revision_step] ?? 30, version: mistake.version }))
+      .sort((a, b) => (a.due_at === b.due_at ? a.mistake_id.localeCompare(b.mistake_id) : a.due_at < b.due_at ? -1 : 1));
+   return { items, total: items.length };
+}
+
+function validWriteKey(req) {
+   const key = req.headers["idempotency-key"];
+   return typeof key === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(key);
+}
 
 /** Harness flashcards: three cards over imaginary sections of a synthetic design — never pilot content. */
 const HARNESS_FLASHCARD_TEXTS = [
@@ -559,7 +645,7 @@ function flashcardDueDate(from, days) {
    return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
 }
 
-function preparationApi(req, res, path, body) {
+function preparationApi(req, res, path, body, query) {
    itemStateLog.push(`${req.method} ${path}`);
    itemStateCallers.push(req.headers["x-e2e-caller"] ?? "untagged");
    const user = identityOf(req)?.user.id;
@@ -571,7 +657,6 @@ function preparationApi(req, res, path, body) {
    // The flashcard surface (the expanded-preparation flashcards contract): harness cards over imaginary
    // sections, never pilot content; the fixed ladder 1, 3, 7, 14, 30 computed exactly as the contract rules.
    if (route === "/flashcards/due" && req.method === "GET") {
-      const query = new URLSearchParams((path.split("?")[1] ?? ""));
       const limit = Math.min(Number(query.get("limit") ?? 25) || 25, 100);
       const offset = Number(query.get("offset") ?? 0) || 0;
       const all = empty ? [] : HARNESS_FLASHCARD_TEXTS.slice(0, 2).map((text) => {
@@ -613,15 +698,104 @@ function preparationApi(req, res, path, body) {
       return undefined;
    }
 
+   if (route === "/profile" && req.method === "PATCH") {
+      if (typeof body?.version !== "number" || body.version !== prepProfileState.version) return respond(res, 409, { code: "version_conflict", current_version: prepProfileState.version });
+      for (const key of ["target_role", "interview_on", "timezone", "daily_goal_items", "weekly_goal_items", "available_minutes_per_day", "preferred_categories"]) {
+         if (key in body) prepProfileState[key] = body[key];
+      }
+      if ("daily_goal_items" in body) prepGoalState.day.goal_items = body.daily_goal_items;
+      if ("weekly_goal_items" in body) prepGoalState.week.goal_items = body.weekly_goal_items;
+      prepProfileState.version += 1;
+      return respond(res, 200, prepProfileState);
+   }
+
+   if (route === "/mistakes" && req.method === "POST") {
+      if (!validWriteKey(req)) return respond(res, 422, { code: "invalid_idempotency_key" });
+      if (typeof body?.title !== "string" || body.title.trim() === "") return respond(res, 400, { code: "bad_request" });
+      const topicKeys = Array.isArray(body.topic_keys) ? [...new Set(body.topic_keys.filter((topic) => typeof topic === "string").map((topic) => topic.trim().toLowerCase()).filter(Boolean))] : [];
+      const active = body.status !== "resolved";
+      const writeBody = {
+         title: body.title.trim(),
+         detail: typeof body.detail === "string" ? body.detail : "",
+         topic_keys: topicKeys,
+         resource: null,
+         source_kind: typeof body.source_kind === "string" ? body.source_kind : "manual",
+         status: active ? "active" : "resolved",
+      };
+      const replay = replayPreparationWrite(req, "POST /me/prep/preparation/mistakes", writeBody);
+      if (replay?.conflict) return respond(res, 409, { code: "idempotency_conflict" });
+      if (replay) return respond(res, replay.status, replay.body);
+      preparationWriteCounter += 1;
+      const mistake = {
+         id: `mistake-harness-write-${preparationWriteCounter}`,
+         ...writeBody,
+         revision_step: 0,
+         next_revision_due_at: active ? "2026-12-27T10:00:00Z" : null,
+         resolved_at: active ? null : "2026-12-26T10:00:00Z",
+         created_at: "2026-12-26T10:00:00Z",
+         updated_at: "2026-12-26T10:00:00Z",
+         version: 1,
+      };
+      prepMistakeRows.unshift(mistake);
+      rememberPreparationWrite(req, "POST /me/prep/preparation/mistakes", writeBody, mistake);
+      return respond(res, 201, mistake);
+   }
+
+   const mistakeMatch = route.match(/^\/mistakes\/([^/]+)$/);
+   if (mistakeMatch && req.method === "PATCH") {
+      const mistake = prepMistakeRows.find((row) => row.id === decodeURIComponent(mistakeMatch[1]));
+      if (!mistake) return respond(res, 404, { code: "not_found" });
+      if (typeof body?.version !== "number" || body.version !== mistake.version) return respond(res, 409, { code: "version_conflict", current_version: mistake.version });
+      if ("status" in body && body.status !== mistake.status) {
+         mistake.status = body.status;
+         if (body.status === "resolved") {
+            mistake.next_revision_due_at = null;
+            mistake.resolved_at = "2026-12-26T11:00:00Z";
+         } else {
+            mistake.revision_step = 0;
+            mistake.next_revision_due_at = "2026-12-27T11:00:00Z";
+            mistake.resolved_at = null;
+         }
+      }
+      mistake.version += 1;
+      mistake.updated_at = "2026-12-26T11:00:00Z";
+      return respond(res, 200, mistake);
+   }
+
+   const completionMatch = route.match(/^\/mistakes\/([^/]+)\/revision-completions$/);
+   if (completionMatch && req.method === "POST") {
+      if (!validWriteKey(req)) return respond(res, 422, { code: "invalid_idempotency_key" });
+      if (!["successful", "unsuccessful"].includes(body?.outcome)) return respond(res, 400, { code: "bad_request" });
+      if (body.confidence !== undefined && (!Number.isInteger(body.confidence) || body.confidence < 1 || body.confidence > 5)) return respond(res, 400, { code: "bad_request" });
+      const writeBody = { outcome: body.outcome, confidence: typeof body.confidence === "number" ? body.confidence : null };
+      const replay = replayPreparationWrite(req, `POST /me/prep/preparation/mistakes/${decodeURIComponent(completionMatch[1])}/revision-completions`, writeBody);
+      if (replay?.conflict) return respond(res, 409, { code: "idempotency_conflict" });
+      if (replay) return respond(res, replay.status, replay.body);
+      const mistake = prepMistakeRows.find((row) => row.id === decodeURIComponent(completionMatch[1]) && row.status === "active");
+      if (!mistake) return respond(res, 404, { code: "not_found" });
+      const confidence = writeBody.confidence;
+      const nextStep = body.outcome === "unsuccessful" || confidence === 1 || confidence === 2 ? 0 : confidence === 4 || confidence === 5 ? Math.min(mistake.revision_step + 1, 4) : mistake.revision_step;
+      const intervalDays = [1, 3, 7, 14, 30][nextStep];
+      const nextDue = nextStep === 0 ? "2026-12-27T12:00:00Z" : nextStep === 1 ? "2026-12-29T12:00:00Z" : nextStep === 2 ? "2027-01-02T12:00:00Z" : nextStep === 3 ? "2027-01-09T12:00:00Z" : "2027-01-25T12:00:00Z";
+      mistake.revision_step = nextStep;
+      mistake.next_revision_due_at = nextDue;
+      mistake.version += 1;
+      mistake.updated_at = "2026-12-26T12:00:00Z";
+      preparationWriteCounter += 1;
+      const completion = { id: `revision-harness-write-${preparationWriteCounter}`, mistake_id: mistake.id, outcome: body.outcome, confidence, completed_at: "2026-12-26T12:00:00Z", interval_days: intervalDays, next_revision_due_at: nextDue, mistake_version: mistake.version };
+      rememberPreparationWrite(req, `POST /me/prep/preparation/mistakes/${decodeURIComponent(completionMatch[1])}/revision-completions`, writeBody, completion);
+      return respond(res, 201, completion);
+   }
+
    const table = {
-      "/profile": empty ? PREP_PROFILE_EMPTY : PREP_PROFILE,
-      "/progress/goals": empty ? PREP_GOALS_EMPTY : PREP_GOALS,
+      "/profile": prepProfileState,
+      "/progress/goals": prepGoalState,
       "/progress": empty ? PREP_PROGRESS_EMPTY : PREP_PROGRESS,
       "/recommendations/next-problems": empty ? PREP_NEXT_EMPTY : PREP_NEXT,
       "/plan": empty ? PREP_PLAN_EMPTY : PREP_PLAN,
       "/recent-resources": empty ? PREP_RECENT_EMPTY : PREP_RECENT,
-      "/mistakes": empty ? PREP_MISTAKES_EMPTY : PREP_MISTAKES,
-      "/revision-schedule": empty ? PREP_REVISION_EMPTY : PREP_REVISION,
+      "/mistakes": mistakeList(query),
+      "/revision-schedule": revisionList(),
       "/external-coding/problems": empty ? PREP_EXTERNAL_EMPTY : PREP_EXTERNAL,
       "/mock-sessions": empty ? PREP_MOCKS_EMPTY : PREP_MOCKS,
    };
@@ -630,9 +804,9 @@ function preparationApi(req, res, path, body) {
 }
 
 /** Test double of api-contract §15.3, §15.4 and §15.9: version 0 for no row, 409 on a mismatch, a visit that never bumps the version. */
-function itemStateApi(req, res, path, body) {
+function itemStateApi(req, res, path, body, query) {
    const [head, contentId, tail] = path.slice("/me/prep/".length).split("/");
-   if (head === "preparation") return preparationApi(req, res, path, body);
+   if (head === "preparation") return preparationApi(req, res, path, body, query);
    itemStateLog.push(`${req.method} ${path}`);
    itemStateCallers.push(req.headers["x-e2e-caller"] ?? "untagged");
    // A browser call that skipped the tag (a page route that used `continue()`, say) would be missing from its test's log, so it is refused and the page fails loudly.
@@ -764,12 +938,13 @@ const api = createServer((req, res) => {
    if (path === "/__preparation" && req.method === "PUT") {
       preparationMode = ["ok", "empty", "unavailable"].includes(query.get("mode")) ? query.get("mode") : "ok";
       flashcardRows = {};
+      resetPreparationState();
       return respond(res, 200, { mode: preparationMode });
    }
    if (path.startsWith("/me/prep/")) {
       let raw = "";
       req.on("data", (chunk) => (raw += chunk));
-      return void req.on("end", () => itemStateApi(req, res, path, raw ? JSON.parse(raw) : {}));
+      return void req.on("end", () => itemStateApi(req, res, path, raw ? JSON.parse(raw) : {}, query));
    }
    if (path === "/__billing" && req.method === "PUT") {
       const key = billingControlKey(query);

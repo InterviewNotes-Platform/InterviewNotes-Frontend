@@ -500,7 +500,7 @@ function PracticeHandoff() {
          <p className={EYEBROW}>Study design</p>
          <p className="mt-2 mb-0 max-w-reading text-body text-pretty text-muted-foreground">
             Read the worked design here.
-            {practice ? " Practice starts from the card beside the title, in the separate interview workspace; its prompt stays free of hints and review material until you ask or submit." : ""}
+            {practice ? " Practice starts from this page's practice card, in the separate interview workspace; its prompt stays free of hints and review material until you ask or submit." : ""}
          </p>
       </section>
    );
