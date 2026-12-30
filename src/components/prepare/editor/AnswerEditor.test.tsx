@@ -714,3 +714,25 @@ describe("delete", () => {
       expect(screen.getByRole("status")).toHaveTextContent("this request deleted nothing");
    });
 });
+
+describe("Skip to the editor", () => {
+   beforeEach(() => {
+      Element.prototype.scrollIntoView = vi.fn();
+   });
+
+   it("lands focus in the first written field of a catalog answer, never the Status dropdown that precedes it", async () => {
+      const answer = await seed();
+      await open(answer);
+      const dropdown = screen.getByRole("combobox", { name: "Status" });
+      fireEvent.click(screen.getByRole("link", { name: "Skip to the editor" }));
+      expect(document.activeElement).toBe(field("Situation"));
+      expect(document.activeElement).not.toBe(dropdown);
+   });
+
+   it("lands focus in the free-form answer text when that is the writing format", async () => {
+      const answer = await seed({ framework: "free_form", body: "" });
+      await open(answer);
+      fireEvent.click(screen.getByRole("link", { name: "Skip to the editor" }));
+      expect(document.activeElement).toBe(field("Your answer"));
+   });
+});
