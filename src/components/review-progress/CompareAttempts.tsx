@@ -446,7 +446,7 @@ function OwnUnitGroup({ title, rows }: { title: string; rows: { key: string; ski
 
 function ComparisonRow({ row, evaluations }: { row: ComparisonSkillOut; evaluations: EvaluationPairLoad }) {
    const visual = skillVisual(row.skill_label);
-   const pairs = evaluations.kind === "ready" ? feedbackPairs(evaluations.earlier, evaluations.later, row.skill_label) : [];
+   const pairs = evaluations.kind === "ready" ? feedbackPairs(evaluations.earlier, evaluations.later, row) : [];
    return (
       <li style={skillInlineStyle(row.skill_label)} className="rounded-lg border border-border bg-card p-4">
          <div className="flex flex-wrap items-center gap-3">
@@ -484,11 +484,18 @@ function validDimensionLabel(dimension: EvaluationDimensionOut): string | null {
 
 /* Written comments are independent immutable artifacts. Pair them only by exact dimension_id, including when the
    comparison family is not comparable and therefore carries no transition units. */
-function feedbackPairs(earlierSide: EvaluationSideLoad, laterSide: EvaluationSideLoad, skillLabel: string): FeedbackPair[] {
+function feedbackPairs(earlierSide: EvaluationSideLoad, laterSide: EvaluationSideLoad, skill: ComparisonSkillOut): FeedbackPair[] {
    const pairs: FeedbackPair[] = [];
    const byId = new Map<string, FeedbackPair>();
+   const exactIds = new Set<string>([
+      ...(skill.final_evaluation?.units ?? []).map((unit) => unit.dimension_id),
+      ...(skill.self_review?.units ?? []).map((unit) => unit.dimension_id),
+   ]);
    const add = (dimension: EvaluationDimensionOut, side: "earlier" | "later") => {
-      if (dimension.dimension !== skillLabel) return;
+      // A transition unit's pinned dimension_id is stronger evidence than the evaluation's vocabulary label,
+      // which may be absent or may belong to an older evaluator. Without any pinned id, that label is all the
+      // row honestly has; if neither exists the part is omitted rather than inferred.
+      if (exactIds.size ? !exactIds.has(dimension.dimension_id) : dimension.dimension !== skill.skill_label) return;
       let pair = byId.get(dimension.dimension_id);
       if (!pair) {
          pair = { dimensionId: dimension.dimension_id, label: "", earlier: null, later: null };

@@ -35,7 +35,7 @@ const reasoning = {
    adapts_to_changed_constraint: "not_applicable" as const,
 };
 
-function evaluation(feedbackId: string, comment: string): EvaluationResultOut {
+function evaluation(feedbackId: string, comment: string, dimensionName = "architecture"): EvaluationResultOut {
    return {
       feedback_id: feedbackId,
       generation: 1,
@@ -44,7 +44,7 @@ function evaluation(feedbackId: string, comment: string): EvaluationResultOut {
       created_at: "2026-12-20T10:00:00Z",
       superseded: false,
       dimensions: [
-         { dimension_id: "rubric-architecture", display_label: "Splitting the system", dimension: "architecture", status: "assessed", level: "partly_shown", reasoning, evidence: [], support: "both", open_questions: [], comment },
+         { dimension_id: "rubric-architecture", display_label: "Splitting the system", dimension: dimensionName, status: "assessed", level: "partly_shown", reasoning, evidence: [], support: "both", open_questions: [], comment },
       ],
       overall: { strengths: [], next_steps: [] },
       ordered_next_steps: [],
@@ -93,7 +93,7 @@ function comparison(): AttemptComparisonOut {
    };
 }
 
-function setup(compareReply: unknown, compareStatus = 200) {
+function setup(compareReply: unknown, compareStatus = 200, dimensionName = "architecture") {
    const api = createFakePracticeApi();
    const token = api.signIn("ada");
    const client = createPracticeClient({ baseUrl: API, getAccessToken: async () => token, fetch: api.fetch });
@@ -113,7 +113,7 @@ function setup(compareReply: unknown, compareStatus = 200) {
       },
    }));
    api.script("get_attempt_comparison", () => ({ status: compareStatus, body: compareReply }));
-   api.script("get_evaluation_generation", (request) => ({ status: 200, body: evaluation(request.path.includes(FB1) ? FB1 : FB2, request.path.includes(FB1) ? "Earlier feedback comment." : "Later feedback comment.") }));
+   api.script("get_evaluation_generation", (request) => ({ status: 200, body: evaluation(request.path.includes(FB1) ? FB1 : FB2, request.path.includes(FB1) ? "Earlier feedback comment." : "Later feedback comment.", dimensionName) }));
    render(
       <PracticeSessionContext.Provider value={{ client, signal: new AbortController().signal, owner: "ada" }}>
          <CompareAttempts attemptId={EARLIER} otherAttemptId={LATER} />
@@ -134,6 +134,13 @@ describe("B1 compare attempts", () => {
       expect(await screen.findByText("Earlier feedback comment.")).toBeTruthy();
       expect(screen.getByText("Later feedback comment.")).toBeTruthy();
       expect(document.body.textContent).not.toMatch(/stronger than|weaker than|readiness score|\d+%/i);
+   });
+
+   it("pairs written feedback by the pinned dimension id when the evaluator vocabulary changed", async () => {
+      setup(comparison(), 200, "framing");
+      fireEvent.click(await screen.findByRole("tab", { name: "Written feedback" }));
+      expect(await screen.findByText("Earlier feedback comment.")).toBeTruthy();
+      expect(screen.getByText("Later feedback comment.")).toBeTruthy();
    });
 
    it("uses the exact No mark yet wording for a missing own-review side", async () => {
