@@ -321,25 +321,25 @@ function ComparisonReady({ comparison, attempts, onChoosePair }: { comparison: A
    );
 }
 
+type AttemptMenuItem = Pick<AttemptListItem, "id" | "content_id" | "mode" | "target_seniority" | "status" | "updated_at" | "submitted_at" | "rubric_version">;
+
 const SENIORITY_WORD: Record<string, string> = { junior: "Junior", mid: "Mid", senior: "Senior", staff: "Staff", principal: "Principal" };
 
-function asListItem(attempt: AttemptComparisonOut["earlier_attempt"], targetSeniority: AttemptListItem["target_seniority"], rubricVersion: string): AttemptListItem {
+function asListItem(attempt: AttemptComparisonOut["earlier_attempt"], targetSeniority: AttemptMenuItem["target_seniority"], rubricVersion: string): AttemptMenuItem {
    return {
       id: attempt.id,
       content_id: attempt.content_id,
       mode: attempt.mode,
       target_seniority: targetSeniority,
       status: attempt.status,
-      stages_done: 0,
-      stages_total: 0,
       updated_at: attempt.submitted_at ?? attempt.created_at,
       submitted_at: attempt.submitted_at,
       rubric_version: rubricVersion,
    };
 }
 
-function attemptMenuRows(comparison: AttemptComparisonOut, attempts: AttemptListItem[]): AttemptListItem[] {
-   const rows = attempts.filter((item) => item.content_id === comparison.later_attempt.content_id);
+function attemptMenuRows(comparison: AttemptComparisonOut, attempts: AttemptListItem[]): AttemptMenuItem[] {
+   const rows: AttemptMenuItem[] = attempts.filter((item) => item.content_id === comparison.later_attempt.content_id);
    const seen = new Set(rows.map((item) => item.id));
    for (const attempt of [comparison.earlier_attempt, comparison.later_attempt]) {
       if (!seen.has(attempt.id)) rows.push(asListItem(attempt, comparison.target_seniority, comparison.rubric_version));
@@ -374,8 +374,8 @@ function AttemptPairMenus({ comparison, attempts, onChoosePair }: { comparison: 
    );
 }
 
-function AttemptSelect({ side, currentId, otherId, targetSeniority, comparable, other, onChoose }: { side: "earlier" | "later"; currentId: string; otherId: string; targetSeniority: string; comparable: AttemptListItem[]; other: AttemptListItem[]; onChoose: (value: string) => void }) {
-   const option = (item: AttemptListItem) => {
+function AttemptSelect({ side, currentId, otherId, targetSeniority, comparable, other, onChoose }: { side: "earlier" | "later"; currentId: string; otherId: string; targetSeniority: string; comparable: AttemptMenuItem[]; other: AttemptMenuItem[]; onChoose: (value: string) => void }) {
+   const option = (item: AttemptMenuItem) => {
       const level = item.target_seniority !== targetSeniority ? ` · ${SENIORITY_WORD[item.target_seniority] ?? item.target_seniority}` : "";
       return <option key={item.id} value={item.id} disabled={item.id === otherId}>{shortDate(item.submitted_at ?? item.updated_at)}{level}</option>;
    };
