@@ -1,8 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useRef, useState, type ReactNode } from "react";
-import { ReactFlowProvider } from "@xyflow/react";
-import { DiagramEditorView } from "@/components/practice-graph/DiagramEditor";
 import { useGraphEditorMaybe } from "@/components/practice-graph/useGraphEditor";
 import { LIMITS } from "@/lib/practice-graph/vocabulary";
 import { Button } from "@/components/ui/button";
@@ -12,6 +11,17 @@ import type { MlSubsection } from "@/lib/practice-workspace/stages";
 import type { StageEngine } from "@/lib/practice-workspace/stageSave";
 import type { Position, ChallengeOut } from "@/lib/practice-workspace/types";
 import { MarginPanel } from "./MarginPanel";
+// The canvas is the one piece of the board that needs `@xyflow/react`: it stays in its own lazy chunk, so nothing from
+// React Flow is in the margin chrome's chunk — the graph model and the editor state load with the workspace, the drawing
+// library only when the canvas actually mounts.
+const LazyMarginCanvas = dynamic(() => import("./MarginCanvas").then((module) => module.MarginCanvas), {
+   ssr: false,
+   loading: () => (
+      <p role="status" className="py-12 text-center text-body text-muted-foreground">
+         Loading the drawing…
+      </p>
+   ),
+});
 import type { useStageGuide } from "./useStageGuide";
 
 export type MarginDiagram =
@@ -47,7 +57,7 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
       <div className={cn("flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-background", marginFolded ? "md:flex-row" : "lg:flex-row")} data-margin-board="">
          <div className="min-w-0 flex-1">
             {diagram.kind === "ready" && editor ? (
-               <DiagramEditorView editor={editor} refusal={diagram.refusal} variant="design" canvasOverlay={canvasOverlay} hideSide onNamingAdd={onNamingAdd} onOutlineRequest={() => openOutlineRef.current?.()} />
+               <LazyMarginCanvas editor={editor} refusal={diagram.refusal} variant="design" canvasOverlay={canvasOverlay} hideSide onNamingAdd={onNamingAdd} onOutlineRequest={() => openOutlineRef.current?.()} />
             ) : diagram.kind === "failed" ? (
                <div className="grid h-full place-items-center p-6">
                   <div role="alert" className="grid justify-items-center gap-3 rounded-lg bg-surface px-6 py-10 text-center">
@@ -99,8 +109,6 @@ export function MarginBoard({ diagram, readOnly, canvasOverlay, unfoldNonce, ...
       if (marginFolded) setMarginFolded(false);
    }
    return (
-      <ReactFlowProvider>
-         <Frame editor={editor} diagram={diagram} readOnly={readOnly} canvasOverlay={canvasOverlay} unfoldNonce={unfoldNonce} naming={naming} onNamingAdd={(id) => setNaming((n) => ({ nonce: n.nonce + 1, id }))} marginFolded={marginFolded} onFoldMargin={setMarginFolded} {...margin} />
-      </ReactFlowProvider>
+      <Frame editor={editor} diagram={diagram} readOnly={readOnly} canvasOverlay={canvasOverlay} unfoldNonce={unfoldNonce} naming={naming} onNamingAdd={(id) => setNaming((n) => ({ nonce: n.nonce + 1, id }))} marginFolded={marginFolded} onFoldMargin={setMarginFolded} {...margin} />
    );
 }
