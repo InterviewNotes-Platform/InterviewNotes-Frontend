@@ -155,7 +155,7 @@ function isReason(value: unknown, extra: string[]): boolean {
    if (!isObj(value) || !isStr(value.code)) return false;
    const known = [...RECOMMENDATION_REASONS, ...extra] as string[];
    if (!known.includes(value.code)) return false;
-   if (value.code === "weak_dimension_evidence" && !isStr(value.label)) return false;
+   if (value.code === "weak_dimension_evidence" && (!isStr(value.label) || value.label.length === 0)) return false;
    return (
       (value.label === undefined || isStr(value.label)) &&
       (value.topic_key === undefined || isStr(value.topic_key)) &&

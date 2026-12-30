@@ -85,6 +85,11 @@ describe("the wire guards", () => {
          items: [{ ...FIXTURE_NEXT_PROBLEMS.items[0], reasons: [{ code: "invented_reason" }] }],
       };
       expect(isNextProblems(bad)).toBe(false);
+      const emptyWeakLabel = {
+         ...FIXTURE_NEXT_PROBLEMS,
+         items: [{ ...FIXTURE_NEXT_PROBLEMS.items[0], reasons: [{ code: "weak_dimension_evidence", label: "" }] }],
+      };
+      expect(isNextProblems(emptyWeakLabel)).toBe(false);
       const badRef = {
          ...FIXTURE_NEXT_PROBLEMS,
          items: [{ ...FIXTURE_NEXT_PROBLEMS.items[0], resource: { kind: "catalog_item", id: "x", schema_version: "in.prep-resource/2" } }],
