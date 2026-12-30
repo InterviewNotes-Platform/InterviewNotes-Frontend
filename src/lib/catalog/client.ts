@@ -49,6 +49,24 @@ export function expireCatalogCache(): void {
    }
 }
 
+/*
+ * The framework refuses revalidateTag during a render — and every catalog read below answers inside one,
+ * foreground or refresh — so an expiry the read path owes is scheduled into the response's own after-work,
+ * the one render-adjacent context the framework accepts (verified end-to-end: an expiry scheduled there
+ * really invalidates; one attempted inline throws every time). Where there is no response at all the
+ * direct call is the same best effort it always was. Either way the copy retirement beside it never
+ * depends on the expiry: worst case is the cache window the read path already had before the tag existed.
+ */
+function expireShareableCatalogCache(): void {
+   try {
+      after(() => {
+         expireCatalogCache();
+      });
+   } catch {
+      expireCatalogCache();
+   }
+}
+
 /**
  * The server-side read budget (N8). A free-tier API sleeps and takes tens of seconds to wake; a host kills the
  * invocation at its own limit and serves its bare error page instead of the product. The budget is far below any
@@ -434,22 +452,22 @@ async function request<T>(
       // The access statuses are authoritative — and they retire the stored copy, so a withdrawn item or a
       // lapsed entitlement never comes back through the fallback on a later failure.
       if (response.status === 401) {
-         expireCatalogCache();
+         expireShareableCatalogCache();
          await snapshotStore().delete(key);
          return { status: "unauthenticated" };
       }
       if (response.status === 402) {
-         expireCatalogCache();
+         expireShareableCatalogCache();
          await snapshotStore().delete(key);
          return { status: "unentitled" };
       }
       if (response.status === 404) {
-         expireCatalogCache();
+         expireShareableCatalogCache();
          await snapshotStore().delete(key);
          return { status: "notFound" };
       }
       if (response.status === 410) {
-         expireCatalogCache();
+         expireShareableCatalogCache();
          await snapshotStore().delete(key);
          return { status: "retired" };
       }
@@ -459,7 +477,7 @@ async function request<T>(
          // the credential is missing, wrong or no longer valid — so every stored copy stands on a credential
          // that does not work, not only this one. The whole store is purged, or each entry would serve once
          // against the rotation that was meant to end them all; a spurious refusal costs re-reads, never more.
-         expireCatalogCache();
+         expireShareableCatalogCache();
          await purgeSnapshotStore();
          console.error(`catalog: ${path} returned 403`);
          return unavailable("upstream");
@@ -511,7 +529,7 @@ async function request<T>(
          // that were not before, or the answer is no longer verifiable as every visitor's. The copy written
          // under the old shape is exactly what the scan exists to keep out, so the rejection retires it like
          // a withdrawal: what the API no longer serves signed-out, the store must not either.
-         expireCatalogCache();
+         expireShareableCatalogCache();
          await snapshotStore().delete(key);
       }
       return { status: "ok", data: body };
