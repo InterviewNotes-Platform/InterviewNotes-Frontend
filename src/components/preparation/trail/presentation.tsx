@@ -66,7 +66,7 @@ export const TOPIC_PRESENTATIONS: Record<string, TopicPresentation> = {
 const FALLBACK_TOPIC: TopicPresentation = topic("Note", StickyNote, "#475d73", "#72879b", "#e8eaea", "#b0bfcc", "#7b8fa1", "#2b2f32");
 
 export function topicPresentation(topicKey: string | null | undefined): TopicPresentation {
-   return (topicKey && TOPIC_PRESENTATIONS[topicKey]) || FALLBACK_TOPIC;
+   return (topicKey && Object.prototype.hasOwnProperty.call(TOPIC_PRESENTATIONS, topicKey) ? TOPIC_PRESENTATIONS[topicKey] : null) || FALLBACK_TOPIC;
 }
 
 /** One drawn confidence mark: the same line becoming less tangled, never a number, score or colour judgement. */
