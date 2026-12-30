@@ -604,6 +604,10 @@ const PREP_MOCKS_EMPTY = { items: [], total: 0, options: PREP_MOCKS.options };
 let prepProfileState;
 let prepGoalState;
 let prepMistakeRows;
+let prepConfidenceRows;
+let prepDraftRows;
+let prepDraftClock;
+let preparationPre051 = false;
 let preparationWriteCounter = 0;
 let preparationWriteLedger = new Map();
 
@@ -616,6 +620,9 @@ function resetPreparationState() {
    prepProfileState = clone(empty ? PREP_PROFILE_EMPTY : PREP_PROFILE);
    prepGoalState = clone(empty ? PREP_GOALS_EMPTY : PREP_GOALS);
    prepMistakeRows = clone(empty ? PREP_MISTAKES_EMPTY.items : PREP_MISTAKES.items);
+   prepConfidenceRows = [];
+   prepDraftRows = new Map();
+   prepDraftClock = 0;
    preparationWriteCounter = 0;
    preparationWriteLedger = new Map();
 }
@@ -661,6 +668,15 @@ function revisionList() {
 function validWriteKey(req) {
    const key = req.headers["idempotency-key"];
    return typeof key === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(key);
+}
+
+function sameConfidenceTarget(row, input) {
+   if (input.topic_key !== undefined) return row.topic_key === String(input.topic_key).trim().toLowerCase();
+   return row.resource && input.resource && row.resource.kind === input.resource.kind && row.resource.id === input.resource.id;
+}
+
+function removeMatchingMistakeDraft(draftKey, sourceVersion) {
+   if (sourceVersion !== undefined && prepDraftRows.get(draftKey)?.version === sourceVersion) prepDraftRows.delete(draftKey);
 }
 
 /** Harness flashcards: three cards over imaginary sections of a synthetic design — never pilot content. */
@@ -776,6 +792,99 @@ function preparationApi(req, res, path, body, query) {
       return respond(res, 200, prepProfileState);
    }
 
+   if (route === "/confidence" && req.method === "GET") {
+      const topicKey = query.get("topic_key");
+      const resourceKind = query.get("resource_kind");
+      const resourceId = query.get("resource_id");
+      const filtered = prepConfidenceRows.filter((row) => {
+         if (topicKey !== null) return row.topic_key === topicKey.trim().toLowerCase();
+         if (resourceKind !== null && resourceId !== null) return row.resource?.kind === resourceKind && row.resource.id === resourceId;
+         return true;
+      });
+      const limit = Math.min(Number(query.get("limit") ?? 25) || 25, 100);
+      const offset = Number(query.get("offset") ?? 0) || 0;
+      return respond(res, 200, { items: filtered.slice(offset, offset + limit), total: filtered.length });
+   }
+   if (route === "/confidence" && req.method === "POST") {
+      if (!validWriteKey(req)) return respond(res, 422, { code: "invalid_idempotency_key" });
+      if (!Number.isInteger(body?.level) || body.level < 1 || body.level > 5) return respond(res, 422, { code: "validation_error", fields: [{ field: "level", reason: "invalid_value" }] });
+      const replay = replayPreparationWrite(req, "POST /me/prep/preparation/confidence", body);
+      if (replay?.conflict) return respond(res, 409, { code: "idempotency_conflict" });
+      if (replay) return respond(res, replay.status, replay.body);
+      const duplicate = prepConfidenceRows.find((row) => sameConfidenceTarget(row, body));
+      if (duplicate) return respond(res, 409, { code: "confidence_target_exists", confidence_id: duplicate.id, current_version: duplicate.version });
+      preparationWriteCounter += 1;
+      const row = {
+         id: `confidence-harness-write-${preparationWriteCounter}`,
+         topic_key: typeof body.topic_key === "string" ? body.topic_key.trim().toLowerCase() : null,
+         resource: body.resource && typeof body.resource === "object" ? body.resource : null,
+         level: body.level,
+         provenance: typeof body.provenance === "string" ? body.provenance : "manual",
+         note: typeof body.note === "string" ? body.note : null,
+         created_at: "2026-12-26T10:00:00Z",
+         updated_at: "2026-12-26T10:00:00Z",
+         version: 1,
+      };
+      prepConfidenceRows.push(row);
+      rememberPreparationWrite(req, "POST /me/prep/preparation/confidence", body, row);
+      return respond(res, 201, row);
+   }
+   const confidenceMatch = route.match(/^\/confidence\/([^/]+)$/);
+   if (confidenceMatch && req.method === "PATCH") {
+      const row = prepConfidenceRows.find((item) => item.id === decodeURIComponent(confidenceMatch[1]));
+      if (!row) return respond(res, 404, { code: "not_found" });
+      if (typeof body?.version !== "number" || body.version !== row.version) return respond(res, 409, { code: "version_conflict", current_version: row.version });
+      if (body.level !== undefined) {
+         if (!Number.isInteger(body.level) || body.level < 1 || body.level > 5) return respond(res, 422, { code: "validation_error", fields: [{ field: "level", reason: "invalid_value" }] });
+         row.level = body.level;
+      }
+      if ("note" in body) row.note = typeof body.note === "string" ? body.note : null;
+      row.version += 1;
+      row.updated_at = "2026-12-26T11:00:00Z";
+      return respond(res, 200, row);
+   }
+
+   const draftMatch = route.match(/^\/drafts\/([^/]+)$/);
+   if (draftMatch && req.method === "GET") {
+      const row = prepDraftRows.get(decodeURIComponent(draftMatch[1]));
+      if (!row) return respond(res, 404, { code: "not_found" });
+      return respond(res, 200, row);
+   }
+   if (draftMatch && req.method === "PUT") {
+      const key = decodeURIComponent(draftMatch[1]);
+      if (preparationPre051 && key.startsWith("mistake:")) return respond(res, 422, { detail: "Check the fields.", code: "validation_error", fields: [{ field: "draft_key", reason: "invalid_format" }] });
+      if (key !== "mistake:new" || body?.schema_version !== "in.prep-mistake-draft/1" || typeof body.version !== "number" || !body.payload || typeof body.payload !== "object" || !("base_version" in body.payload)) {
+         return respond(res, 422, { code: "validation_error", fields: [{ field: "payload", reason: "invalid_value" }] });
+      }
+      const existing = prepDraftRows.get(key);
+      if ((existing?.version ?? 0) !== body.version) return respond(res, existing ? 409 : 404, existing ? { code: "version_conflict", current_version: existing.version } : { code: "not_found" });
+      prepDraftClock += 1;
+      const row = {
+         draft_key: key,
+         schema_version: body.schema_version,
+         payload: clone(body.payload),
+         display_metadata: body.display_metadata ?? null,
+         recovery_metadata: body.recovery_metadata ?? null,
+         client_created_at: body.client_created_at ?? null,
+         client_updated_at: body.client_updated_at ?? null,
+         created_at: existing?.created_at ?? "2026-12-26T10:00:00Z",
+         updated_at: "2026-12-26T10:00:00Z",
+         expires_at: "2027-01-25T10:00:00Z",
+         version: 1000 + prepDraftClock,
+      };
+      prepDraftRows.set(key, row);
+      return respond(res, existing ? 200 : 201, row);
+   }
+   if (draftMatch && req.method === "DELETE") {
+      const key = decodeURIComponent(draftMatch[1]);
+      const version = Number(query.get("version"));
+      if (prepDraftRows.get(key)?.version !== version) return respond(res, 409, { code: "version_conflict" });
+      prepDraftRows.delete(key);
+      res.writeHead(204, CORS);
+      res.end();
+      return undefined;
+   }
+
    if (route === "/mistakes" && req.method === "POST") {
       if (!validWriteKey(req)) return respond(res, 422, { code: "invalid_idempotency_key" });
       if (typeof body?.title !== "string" || body.title.trim() === "") return respond(res, 400, { code: "bad_request" });
@@ -785,11 +894,12 @@ function preparationApi(req, res, path, body, query) {
          title: body.title.trim(),
          detail: typeof body.detail === "string" ? body.detail : "",
          topic_keys: topicKeys,
-         resource: null,
+         resource: body.resource && typeof body.resource === "object" ? body.resource : null,
          source_kind: typeof body.source_kind === "string" ? body.source_kind : "manual",
          status: active ? "active" : "resolved",
       };
-      const replay = replayPreparationWrite(req, "POST /me/prep/preparation/mistakes", writeBody);
+      const requestFingerprint = typeof body.source_draft_version === "number" ? { ...writeBody, source_draft_version: body.source_draft_version } : writeBody;
+      const replay = replayPreparationWrite(req, "POST /me/prep/preparation/mistakes", requestFingerprint);
       if (replay?.conflict) return respond(res, 409, { code: "idempotency_conflict" });
       if (replay) return respond(res, replay.status, replay.body);
       preparationWriteCounter += 1;
@@ -804,15 +914,26 @@ function preparationApi(req, res, path, body, query) {
          version: 1,
       };
       prepMistakeRows.unshift(mistake);
-      rememberPreparationWrite(req, "POST /me/prep/preparation/mistakes", writeBody, mistake);
+      removeMatchingMistakeDraft("mistake:new", body.source_draft_version);
+      rememberPreparationWrite(req, "POST /me/prep/preparation/mistakes", requestFingerprint, mistake);
       return respond(res, 201, mistake);
    }
 
    const mistakeMatch = route.match(/^\/mistakes\/([^/]+)$/);
+   if (mistakeMatch && req.method === "GET") {
+      const mistake = prepMistakeRows.find((row) => row.id === decodeURIComponent(mistakeMatch[1]));
+      if (!mistake) return respond(res, 404, { code: "not_found" });
+      return respond(res, 200, mistake);
+   }
    if (mistakeMatch && req.method === "PATCH") {
       const mistake = prepMistakeRows.find((row) => row.id === decodeURIComponent(mistakeMatch[1]));
       if (!mistake) return respond(res, 404, { code: "not_found" });
       if (typeof body?.version !== "number" || body.version !== mistake.version) return respond(res, 409, { code: "version_conflict", current_version: mistake.version });
+      if (typeof body.title === "string" && body.title.trim()) mistake.title = body.title.trim();
+      if (typeof body.detail === "string") mistake.detail = body.detail;
+      if (Array.isArray(body.topic_keys)) mistake.topic_keys = [...new Set(body.topic_keys.filter((topic) => typeof topic === "string").map((topic) => topic.trim().toLowerCase()).filter(Boolean))];
+      if ("resource" in body) mistake.resource = body.resource && typeof body.resource === "object" ? body.resource : null;
+      if (typeof body.source_kind === "string") mistake.source_kind = body.source_kind;
       if ("status" in body && body.status !== mistake.status) {
          mistake.status = body.status;
          if (body.status === "resolved") {
@@ -826,7 +947,18 @@ function preparationApi(req, res, path, body, query) {
       }
       mistake.version += 1;
       mistake.updated_at = "2026-12-26T11:00:00Z";
+      removeMatchingMistakeDraft(`mistake:${mistake.id}`, body.source_draft_version);
       return respond(res, 200, mistake);
+   }
+   if (mistakeMatch && req.method === "DELETE") {
+      const index = prepMistakeRows.findIndex((row) => row.id === decodeURIComponent(mistakeMatch[1]));
+      if (index < 0) return respond(res, 404, { code: "not_found" });
+      const version = Number(query.get("version"));
+      if (!Number.isInteger(version) || version !== prepMistakeRows[index].version) return respond(res, 409, { code: "version_conflict", current_version: prepMistakeRows[index].version });
+      prepMistakeRows.splice(index, 1);
+      res.writeHead(204, CORS);
+      res.end();
+      return undefined;
    }
 
    const completionMatch = route.match(/^\/mistakes\/([^/]+)\/revision-completions$/);
@@ -1004,9 +1136,10 @@ const api = createServer((req, res) => {
    }
    if (path === "/__preparation" && req.method === "PUT") {
       preparationMode = ["ok", "empty", "unavailable"].includes(query.get("mode")) ? query.get("mode") : "ok";
+      preparationPre051 = query.get("drafts") === "pre051";
       seedFlashcardRows();
       resetPreparationState();
-      return respond(res, 200, { mode: preparationMode });
+      return respond(res, 200, { mode: preparationMode, drafts: preparationPre051 ? "pre051" : "current" });
    }
    if (path.startsWith("/me/prep/")) {
       let raw = "";

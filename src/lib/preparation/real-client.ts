@@ -13,6 +13,9 @@ import {
    isMistakeList,
    isMockSessionList,
    isNextProblems,
+   isPreparationConfidence,
+   isPreparationConfidenceList,
+   isPreparationDraft,
    isPreparationPlan,
    isPreparationProfile,
    isPrepMistake,
@@ -42,11 +45,14 @@ export class PreparationReadError extends Error {
    readonly conflict: boolean;
    /** The contract error code when the server answered with one; absent for network and malformed failures. */
    readonly code: string | null;
-   constructor(message: string, options?: { unauthenticated?: boolean; conflict?: boolean; code?: string | null }) {
+   /** The HTTP status when the server answered; absent for network, abort and malformed-body failures. */
+   readonly status: number | null;
+   constructor(message: string, options?: { unauthenticated?: boolean; conflict?: boolean; code?: string | null; status?: number | null }) {
       super(message);
       this.unauthenticated = options?.unauthenticated === true;
       this.conflict = options?.conflict === true;
       this.code = options?.code ?? null;
+      this.status = options?.status ?? null;
    }
 }
 
@@ -70,7 +76,7 @@ export function createPreparationClient(config: PreparationClientConfig): Prepar
             headers: { authorization: `Bearer ${token}`, accept: "application/json" },
             signal: controller.signal,
          });
-         if (!response.ok) throw new PreparationReadError(`read failed: ${response.status}`, { unauthenticated: response.status === 401 });
+         if (!response.ok) throw new PreparationReadError(`read failed: ${response.status}`, { unauthenticated: response.status === 401, status: response.status });
          const body: unknown = await response.json();
          if (!validate(body)) throw new PreparationReadError("malformed answer");
          return body;
@@ -82,7 +88,7 @@ export function createPreparationClient(config: PreparationClientConfig): Prepar
       }
    }
 
-   async function write<T>(method: "POST" | "PATCH", path: string, body: unknown, validate: (body: unknown) => body is T, idempotencyKey?: string): Promise<T> {
+   async function write<T>(method: "POST" | "PATCH" | "PUT", path: string, body: unknown, validate: (body: unknown) => body is T, idempotencyKey?: string): Promise<T> {
       const token = await config.getAccessToken();
       if (!token) throw new PreparationReadError("not signed in", { unauthenticated: true });
       const url = `${base}/me/prep/preparation${path}`;
@@ -104,7 +110,7 @@ export function createPreparationClient(config: PreparationClientConfig): Prepar
             } catch {
                // A non-JSON failure remains only its status.
             }
-            throw new PreparationReadError(`write failed: ${response.status}`, { unauthenticated: response.status === 401, conflict: response.status === 409, code });
+            throw new PreparationReadError(`write failed: ${response.status}`, { unauthenticated: response.status === 401, conflict: response.status === 409, code, status: response.status });
          }
          const parsed: unknown = await response.json();
          if (!validate(parsed)) throw new PreparationReadError("malformed answer");
@@ -112,6 +118,36 @@ export function createPreparationClient(config: PreparationClientConfig): Prepar
       } catch (error) {
          if (error instanceof PreparationReadError) throw error;
          throw new PreparationReadError(error instanceof Error ? error.message : "write failed");
+      } finally {
+         clearTimeout(timer);
+      }
+   }
+
+   async function remove(path: string, query?: Record<string, string | number | undefined>): Promise<void> {
+      const token = await config.getAccessToken();
+      if (!token) throw new PreparationReadError("not signed in", { unauthenticated: true });
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(query ?? {})) {
+         if (value !== undefined) params.set(key, String(value));
+      }
+      const url = `${base}/me/prep/preparation${path}${params.size ? `?${params.toString()}` : ""}`;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+         const response = await fetcher(url, { method: "DELETE", headers: { authorization: `Bearer ${token}`, accept: "application/json" }, signal: controller.signal });
+         if (!response.ok) {
+            let code: string | null = null;
+            try {
+               const failure: unknown = await response.json();
+               if (failure && typeof failure === "object" && "code" in failure && typeof failure.code === "string") code = failure.code;
+            } catch {
+               // A non-JSON failure remains only its status.
+            }
+            throw new PreparationReadError(`delete failed: ${response.status}`, { unauthenticated: response.status === 401, conflict: response.status === 409, code, status: response.status });
+         }
+      } catch (error) {
+         if (error instanceof PreparationReadError) throw error;
+         throw new PreparationReadError(error instanceof Error ? error.message : "delete failed");
       } finally {
          clearTimeout(timer);
       }
@@ -127,8 +163,16 @@ export function createPreparationClient(config: PreparationClientConfig): Prepar
       readPlan: (options) => read("/plan", isPreparationPlan, { start_date: options?.startDate, days: options?.days }),
       readRecentResources: () => read("/recent-resources", isRecentResourceList),
       listMistakes: (options) => read("/mistakes", isMistakeList, { status: options?.status, limit: options?.limit, offset: options?.offset }),
+      readMistake: (mistakeId) => read(`/mistakes/${encodeURIComponent(mistakeId)}`, isPrepMistake),
       createMistake: (input, options) => write("POST", "/mistakes", input, isPrepMistake, options?.idempotencyKey ?? newPreparationWriteKey("mc")),
       patchMistake: (mistakeId, patch) => write("PATCH", `/mistakes/${encodeURIComponent(mistakeId)}`, patch, isPrepMistake),
+      deleteMistake: (mistakeId, version) => remove(`/mistakes/${encodeURIComponent(mistakeId)}`, { version }),
+      listConfidence: (options) => read("/confidence", isPreparationConfidenceList, { topic_key: options?.topicKey, resource_kind: options?.resourceKind, resource_id: options?.resourceId, limit: options?.limit, offset: options?.offset }),
+      createConfidence: (input, options) => write("POST", "/confidence", input, isPreparationConfidence, options?.idempotencyKey ?? newPreparationWriteKey("cf")),
+      patchConfidence: (confidenceId, patch) => write("PATCH", `/confidence/${encodeURIComponent(confidenceId)}`, patch, isPreparationConfidence),
+      readDraft: (draftKey) => read(`/drafts/${encodeURIComponent(draftKey)}`, isPreparationDraft),
+      putDraft: (draftKey, input) => write("PUT", `/drafts/${encodeURIComponent(draftKey)}`, input, isPreparationDraft),
+      deleteDraft: (draftKey, version) => remove(`/drafts/${encodeURIComponent(draftKey)}`, { version }),
       completeRevision: (mistakeId, input, options) =>
          write("POST", `/mistakes/${encodeURIComponent(mistakeId)}/revision-completions`, input, isRevisionCompletion, options?.idempotencyKey ?? newPreparationWriteKey("rc")),
       readRevisionSchedule: () => read("/revision-schedule", isRevisionScheduleList),
@@ -204,7 +248,7 @@ export function flashcardIdempotencyKey(itemId: string, cardId: string, expected
  * A fresh write key inside the backend's `^[A-Za-z0-9_-]{16,64}$` rule. The caller keeps one key for every retry
  * of the same user action, so an uncertain network answer can be retried without becoming a second record.
  */
-export function newPreparationWriteKey(prefix: "mc" | "rc"): string {
+export function newPreparationWriteKey(prefix: "mc" | "rc" | "cf"): string {
    const bytes = new Uint8Array(16);
    if (globalThis.crypto?.getRandomValues) {
       globalThis.crypto.getRandomValues(bytes);

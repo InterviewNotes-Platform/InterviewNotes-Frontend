@@ -6,7 +6,7 @@ vi.mock("@/lib/supabase/client", () => ({
 }));
 import { fixturePreparationRepository, FIXTURE_GOALS } from "@/lib/preparation/fixture";
 import { PreparationReadError } from "@/lib/preparation/real-client";
-import type { PreparationGoalPatch, RevisionCompletionInput } from "@/lib/preparation/types";
+import type { MistakePatchInput, PreparationGoalPatch, RevisionCompletionInput } from "@/lib/preparation/types";
 import { topicPresentation } from "./presentation";
 import { TodayPreparation } from "./TodayPreparation";
 
@@ -283,10 +283,29 @@ describe("the Today trail", () => {
       expect(screen.getByRole("heading", { name: "501 of 2 today" })).toBeInTheDocument();
    });
 
+   it("edits a mistake in place from the Today trail", async () => {
+      const repository = fixturePreparationRepository();
+      const real = repository.patchMistake.bind(repository);
+      const patches: MistakePatchInput[] = [];
+      repository.patchMistake = async (mistakeId, patch) => {
+         patches.push(patch);
+         return real(mistakeId, patch);
+      };
+      render(<TodayPreparation repository={repository} />);
+      fireEvent.click(await screen.findByRole("button", { name: /Synthetic fixture mistake: cache invalidation/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Synthetic today edit" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(patches).toHaveLength(1));
+      expect(patches[0]).toEqual({ title: "Synthetic today edit", version: 3 });
+      await waitFor(() => expect(screen.queryByLabelText(/What went wrong/)).toBeNull(), { timeout: 1500 });
+      expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+   });
+
    it("puts an active mistake away with the row version and removes it from the schedule", async () => {
       const repository = fixturePreparationRepository();
       const real = repository.patchMistake.bind(repository);
-      const patches: { status: string; version: number }[] = [];
+      const patches: MistakePatchInput[] = [];
       repository.patchMistake = async (mistakeId, patch) => {
          patches.push(patch);
          return real(mistakeId, patch);

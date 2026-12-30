@@ -9,6 +9,8 @@ import { STAGE_COPY, isKnownPosition, stageFields, withSavedFields } from "@/lib
 import type { AttemptDetailOut, AttemptStatus, Position, PromptCalloutBlock, PromptMarkdownBlock, ReferenceRubricOut } from "@/lib/practice-workspace/types";
 import { SENIORITY_NAME } from "./HistoryRoute";
 import { EvaluationPanel } from "./EvaluationPanel";
+import { AfterAttemptPreparation } from "@/components/preparation/trail/AfterAttempt";
+import { preparationExperienceEnabled } from "@/lib/preparation/flag";
 import { PastebackCardLoader } from "./PastebackCardLoader";
 import { AttemptDataControls } from "./PracticeDataControls";
 import { PromptBlocks } from "./PromptBlocks";
@@ -164,6 +166,11 @@ function BackToEvaluation({ controlId, done }: { controlId: string; done: () => 
    );
 }
 
+export function reviewStepIds(reviewable: boolean, rubric: readonly ReferenceRubricOut[], includeAfter: boolean): string[] {
+   const first = includeAfter ? ["after"] : [];
+   return reviewable ? [...first, "compare", ...rubric.map((d) => d.dimension_id), "summary"] : [...first, "compare", "summary"];
+}
+
 export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut; onChanged?: () => void }) {
    const session = usePracticeSession();
    const router = useRouter();
@@ -173,7 +180,9 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
    // save, never sends an old version (compare-and-set), and keeps the summary current.
    const reviews = useSelfReviews(detail.id, retry);
    const rubric: ReferenceRubricOut[] = load.kind === "ready" ? load.data.rubric : [];
-   const steps = reviewable ? ["compare", ...rubric.map((d) => d.dimension_id), "summary"] : ["compare", "summary"];
+   // The reflection is preparation experience: while that feature is off, the existing review starts exactly at compare.
+   const steps = reviewStepIds(reviewable, rubric, preparationExperienceEnabled());
+   const compareIndex = steps.indexOf("compare");
    const [jumpReturn, setJumpReturn] = useState<{ targetId: string; controlId: string } | null>(null);
    const [at, setAt] = useState(0);
    const step = steps[Math.min(at, steps.length - 1)];
@@ -231,7 +240,7 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
                   // Both resolved surfaces live in the compare view; the diagram sits above the stage sections there.
                   const targetId = locator.surface === "diagram" ? "review-diagram" : `review-stage-${locator.position}`;
                   setJumpReturn({ targetId, controlId });
-                  if (at === 0) {
+                  if (at === compareIndex) {
                      // Already in the compare view: nothing else moves focus, so the jump can take it directly.
                      requestAnimationFrame(() => {
                         const target = document.getElementById(targetId);
@@ -240,7 +249,7 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
                      });
                   } else {
                      pendingJump.current = targetId;
-                     go(0);
+                     go(compareIndex);
                   }
                }}
             />
@@ -250,7 +259,7 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
             <ol className="m-0 flex list-none gap-2 p-0">
                {steps.map((id, index) => {
                   const d = rubric.find((r) => r.dimension_id === id);
-                  const label = id === "compare" ? "Your work and the reference" : id === "summary" ? "Summary" : `Dimension ${index}`;
+                  const label = id === "after" ? "After the attempt" : id === "compare" ? "Your work and the reference" : id === "summary" ? "Summary" : `Dimension ${rubric.findIndex((r) => r.dimension_id === id) + 1}`;
                   return (
                      <li key={id}>
                         <button type="button" aria-current={index === at ? "step" : undefined} onClick={() => go(index)} className="min-h-11 rounded-full border border-border px-3 text-supporting whitespace-nowrap aria-[current=step]:border-primary aria-[current=step]:bg-primary/10 aria-[current=step]:font-semibold">
@@ -265,6 +274,16 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
          </nav>
 
          <main className="mt-6 grid gap-6">
+            {steps.includes("after") ? (
+               <div hidden={step !== "after"}>
+                  <h1 ref={step === "after" ? heading : null} tabIndex={-1} className={`m-0 ${SERIF} text-title outline-none`}>
+                     After this attempt
+                  </h1>
+                  <p className="m-0 max-w-reading text-body text-muted-foreground">Mark how sure you felt, then note one thing to fix. Nothing copies your answer or the reference.</p>
+                  <AfterAttemptPreparation key={detail.id} attemptId={detail.id} contentId={detail.content_id} />
+               </div>
+            ) : null}
+
             {step === "compare" ? (
                <>
                   <h1 ref={heading} tabIndex={-1} className={`m-0 ${SERIF} text-title outline-none`}>
@@ -295,7 +314,7 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
                <>
                   <div>
                      <p className="m-0 text-supporting text-muted-foreground">
-                        Dimension {at} of {rubric.length}
+                        Dimension {rubric.findIndex((d) => d.dimension_id === step) + 1} of {rubric.length}
                      </p>
                      <h1 ref={heading} tabIndex={-1} className={`m-0 mt-1 ${SERIF} text-title outline-none`}>
                         {dimension.title}
@@ -322,7 +341,7 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
                   <Card title={dimension.stage && isKnownPosition(dimension.stage) ? `Your work · ${STAGE_COPY[dimension.stage].label}` : "Your work"}>
                      {dimension.stage && isKnownPosition(dimension.stage) ? <StageText detail={detail} position={dimension.stage} /> : <p className="m-0 text-body text-muted-foreground">This dimension draws on your whole answer.</p>}
                      <p className="m-0 mt-3">
-                        <button type="button" className="min-h-11 text-supporting text-primary underline" onClick={() => go(0)}>
+                        <button type="button" className="min-h-11 text-supporting text-primary underline" onClick={() => go(compareIndex)}>
                            Compare your diagram and the reference
                         </button>
                      </p>
@@ -360,7 +379,7 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
                   <PastebackCardLoader
                      detail={detail}
                      onGoToStage={(position) => {
-                        go(0);
+                        go(compareIndex);
                         requestAnimationFrame(() => document.getElementById(`review-stage-${position}`)?.scrollIntoView());
                      }}
                   />

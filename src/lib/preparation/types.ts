@@ -303,18 +303,91 @@ export type PrepMistake = {
    version: number;
 };
 
-/** The manual mistake write the notebook supports in v1. Resource pickers are outside this slice. */
+export type PreparationConfidence = {
+   id: string;
+   topic_key: string | null;
+   resource: PrepResourceRef | null;
+   level: number;
+   provenance: string;
+   note: string | null;
+   created_at: string;
+   updated_at: string;
+   version: number;
+};
+
+export type PreparationConfidenceList = {
+   items: PreparationConfidence[];
+   total: number;
+};
+
+export type ConfidenceCreateInput = {
+   topic_key?: string;
+   resource?: PrepResourceRef;
+   level: 1 | 2 | 3 | 4 | 5;
+   provenance?: "manual";
+   note?: string | null;
+};
+
+export type ConfidencePatchInput = {
+   level?: 1 | 2 | 3 | 4 | 5;
+   note?: string | null;
+   version: number;
+};
+
+export type PreparationDraft = {
+   draft_key: string;
+   schema_version: string;
+   payload: Record<string, unknown>;
+   display_metadata: Record<string, unknown> | null;
+   recovery_metadata: Record<string, unknown> | null;
+   client_created_at: string | null;
+   client_updated_at: string | null;
+   created_at: string;
+   updated_at: string;
+   expires_at: string;
+   version: number;
+};
+
+export type PreparationDraftPutInput = {
+   schema_version: "in.prep-draft/1" | "in.prep-journal-draft/1" | "in.prep-conversation-plan-draft/1" | "in.prep-mistake-draft/1";
+   payload: Record<string, unknown>;
+   display_metadata?: Record<string, unknown> | null;
+   recovery_metadata?: Record<string, unknown> | null;
+   client_created_at?: string | null;
+   client_updated_at?: string | null;
+   version: number;
+};
+
+export type MistakeDraftPayload = {
+   base_version: number | null;
+   title?: string;
+   detail?: string;
+   topic_keys?: string[];
+   status?: "active" | "resolved";
+   resource?: PrepResourceRef | null;
+   source_kind?: MistakeSourceKind;
+};
+
+/** A mistake write. The resource is optional owner annotation context; the composer never copies hidden work into it. */
 export type MistakeCreateInput = {
    title: string;
    detail?: string;
    topic_keys?: string[];
+   resource?: PrepResourceRef | null;
    source_kind?: MistakeSourceKind;
    status?: "active" | "resolved";
+   source_draft_version?: number;
 };
 
-/** The status-only mistake patch the notebook supports. */
-export type MistakeStatusPatch = {
-   status: "active" | "resolved";
+/** The versioned mistake patch. Every field except `version` is optional, but at least one real change must be sent. */
+export type MistakePatchInput = {
+   title?: string;
+   detail?: string;
+   topic_keys?: string[];
+   resource?: PrepResourceRef | null;
+   source_kind?: MistakeSourceKind;
+   status?: "active" | "resolved";
+   source_draft_version?: number;
    version: number;
 };
 
