@@ -394,4 +394,17 @@ describe("the S7 start/resume sequence", () => {
       expect(routes).not.toContain("list_attempts");
       expect(routes).not.toContain("create_attempt");
    });
+
+   it("uses the existing unavailable state for a missing or withdrawn capability rather than a retryable check failure", async () => {
+      const { api, session } = rig();
+      api.script("capability", () => ({ status: 404, body: { detail: "missing", code: "not_found" } }));
+      api.requests.length = 0;
+      render(<StartPracticeControl contentId={CONTENT} title="Synthetic fixture problem: rate limiter" session={session} />);
+      fireEvent.click(screen.getByRole("button", { name: "Start practice: Synthetic fixture problem: rate limiter" }));
+      expect(await screen.findByText("Practice is not available right now.")).toBeTruthy();
+      const routes = api.requests.map((request) => request.route);
+      expect(routes).toContain("capability");
+      expect(routes).not.toContain("list_attempts");
+      expect(routes).not.toContain("create_attempt");
+   });
 });

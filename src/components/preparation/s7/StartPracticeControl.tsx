@@ -69,7 +69,7 @@ function StartPracticeInner({ contentId, title, prominence = "secondary", classN
       const capability = await client.capability(contentId, { signal: session.signal });
       if (session.signal.aborted) return;
       if (capability.status !== "ok") {
-         setCheck(capability.status === "unauthenticated" ? { kind: "session-ended" } : capability.status === "disabled" ? { kind: "unavailable" } : { kind: "failed" });
+         setCheck(capability.status === "unauthenticated" ? { kind: "session-ended" } : capability.status === "disabled" || capability.status === "notFound" ? { kind: "unavailable" } : { kind: "failed" });
          return;
       }
       const seniorities = (Array.isArray(capability.data.seniorities) ? capability.data.seniorities : []).filter((value): value is Seniority => KNOWN_SENIORITIES.includes(value));
@@ -77,7 +77,7 @@ function StartPracticeInner({ contentId, title, prominence = "secondary", classN
       const active = await client.listAttempts({ contentId, status: "active", limit: 1 }, { signal: session.signal });
       if (session.signal.aborted) return;
       if (active.status !== "ok") {
-         setCheck(active.status === "unauthenticated" ? { kind: "session-ended" } : active.status === "disabled" ? { kind: "unavailable" } : { kind: "failed" });
+         setCheck(active.status === "unauthenticated" ? { kind: "session-ended" } : active.status === "disabled" || active.status === "notFound" ? { kind: "unavailable" } : { kind: "failed" });
          return;
       }
       const open = active.data.items[0];
