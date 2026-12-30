@@ -139,14 +139,25 @@ function GoalStepper({ label, value, maximum, onChange }: { label: string; value
 }
 
 function GoalEditor({ profile, repository, onRefresh, onClose }: { profile: PreparationProfile; repository: PreparationRepository; onRefresh: () => void; onClose: () => void }) {
-   const [daily, setDaily] = useState(profile.daily_goal_items ?? 0);
+   const [daily, setDaily] = useState(profile.daily_goal_items ?? (profile.version === 0 ? 2 : 0));
    const [weekly, setWeekly] = useState(profile.weekly_goal_items ?? 0);
    const [state, setState] = useState<SaveState>("idle");
    const headingRef = useRef<HTMLHeadingElement>(null);
+   const onCloseRef = useRef(onClose);
 
    useEffect(() => {
       headingRef.current?.focus();
    }, []);
+
+   useEffect(() => {
+      onCloseRef.current = onClose;
+   }, [onClose]);
+
+   useEffect(() => {
+      if (state !== "saved") return;
+      const close = window.setTimeout(() => onCloseRef.current(), 700);
+      return () => window.clearTimeout(close);
+   }, [state]);
 
    function patchFor(version: number, storedTimezone: string | null): PreparationGoalPatch {
       const patch: PreparationGoalPatch = {

@@ -39,14 +39,14 @@ describe("the Today trail", () => {
       };
       render(<TodayPreparation repository={repository} />);
       fireEvent.click(await screen.findByRole("button", { name: "Set a goal" }));
-      fireEvent.click(screen.getByRole("button", { name: "More, each day" }));
-      fireEvent.click(screen.getByRole("button", { name: "More, each day" }));
       fireEvent.click(screen.getByRole("button", { name: "More, each week" }));
       fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
       await waitFor(() => expect(patches).toHaveLength(1));
       expect(patches[0]).toMatchObject({ daily_goal_items: 2, weekly_goal_items: 1, version: 0 });
       expect(typeof patches[0].timezone).toBe("string");
       expect(patches[0].timezone).toBeTruthy();
+      await waitFor(() => expect(screen.queryByRole("heading", { name: "Your goal" })).toBeNull(), { timeout: 1500 });
+      await waitFor(() => expect(screen.getByRole("button", { name: "Change goal" })).toHaveFocus());
    });
 
    it("returns focus to the goal trigger when the editor is cancelled", async () => {
