@@ -460,6 +460,19 @@ const prepProgressRow = (category) => ({
    activity: category === "system_design" ? { ...ACTIVITY_ZERO, catalog_item_completions: 3, submitted_practice_attempts: 1 } : { ...ACTIVITY_ZERO },
    mock_sessions: { ...MOCK_ZERO },
 });
+const prepSkillRow = (label, state, counts, inputs = []) => ({
+   label,
+   state,
+   observation_count: counts[0],
+   positive_count: counts[1],
+   negative_count: counts[2],
+   unclear_count: counts[3],
+   inputs,
+   last_observed_at: counts[0] ? "2026-12-24T10:00:00Z" : null,
+});
+const finalInput = (observations, positive, negative, unclear = 0) => ({ kind: "final_evaluation", observation_count: observations, positive_count: positive, negative_count: negative, unclear_count: unclear, self_reported: false, server_execution: "not_applicable" });
+const selfInput = (observations, positive, negative, unclear = 0) => ({ kind: "practice_self_review", observation_count: observations, positive_count: positive, negative_count: negative, unclear_count: unclear, self_reported: false, server_execution: "not_applicable" });
+
 const PREP_PROGRESS = {
    schema_version: "in.prep-progress/1",
    date: "2026-12-26",
@@ -478,6 +491,11 @@ const PREP_PROGRESS = {
          inputs: [{ kind: "final_evaluation", observation_count: 3, positive_count: 1, negative_count: 2, unclear_count: 0, self_reported: false, server_execution: "not_applicable" }],
          last_observed_at: "2026-12-24T10:00:00Z",
       },
+      prepSkillRow("estimation_and_scale", "weak", [3, 0, 2, 1], [finalInput(2, 0, 1, 1), selfInput(1, 0, 1)]),
+      prepSkillRow("problem_framing", "observed_no_weak_signal", [2, 2, 0, 0], [finalInput(2, 2, 0)]),
+      prepSkillRow("trade_off_reasoning", "not_enough_evidence", [1, 0, 0, 1], [selfInput(1, 0, 0, 1)]),
+      prepSkillRow("communication_and_structure", "observed_no_weak_signal", [3, 3, 0, 0], [finalInput(3, 3, 0)]),
+      prepSkillRow("data_and_storage", "not_enough_evidence", [0, 0, 0, 0], []),
    ],
    topic_keys: [
       {
@@ -500,12 +518,15 @@ const PREP_PROGRESS_EMPTY = { ...PREP_PROGRESS, activity: { catalog_item_complet
 const PREP_NEXT = {
    schema_version: "in.prep-next-problems/1",
    date: "2026-12-26",
-   evidence_state: "not_enough_evidence",
+   evidence_state: "evidence_based",
+   has_practice_attempt: true,
    items: [
-      { rank: 1, resource: { kind: "catalog_item", id: "problem.catalog-e2e-interaction", schema_version: "in.prep-resource/1" }, title: "Harness problem: interaction fixture", category: "system_design", difficulty: null, access: "free", reasons: [{ code: "unattempted_in_current_track" }], evidence_inputs: [] },
+      { rank: 1, resource: { kind: "catalog_item", id: "problem.catalog-e2e-interaction", schema_version: "in.prep-resource/1" }, title: "Harness problem: interaction fixture", category: "system_design", difficulty: null, access: "free", reasons: [{ code: "weak_dimension_evidence", label: "architecture" }, { code: "weak_dimension_evidence", label: "estimation_and_scale" }, { code: "mistake_revision_due" }, { code: "category_balance" }], evidence_inputs: [] },
+      { rank: 2, resource: { kind: "catalog_item", id: "problem.p2-t4-practice", schema_version: "in.prep-resource/1" }, title: "Harness problem: second practice fixture", category: "ml_system_design", difficulty: "hard", access: "premium", reasons: [{ code: "low_self_reported_confidence" }, { code: "interview_date_proximity" }], evidence_inputs: [] },
+      { rank: 3, resource: { kind: "catalog_item", id: "problem.p2-t5-premium-practice", schema_version: "in.prep-resource/1" }, title: "Harness problem: third practice fixture", category: "low_level_design", difficulty: "medium", access: "free", reasons: [{ code: "unattempted_in_current_track" }], evidence_inputs: [] },
    ],
 };
-const PREP_NEXT_EMPTY = { schema_version: "in.prep-next-problems/1", date: "2026-12-26", evidence_state: "not_enough_evidence", items: [] };
+const PREP_NEXT_EMPTY = { schema_version: "in.prep-next-problems/1", date: "2026-12-26", evidence_state: "not_enough_evidence", has_practice_attempt: false, items: [] };
 const PREP_PLAN = {
    schema_version: "in.prep-plan/1",
    start_date: "2026-12-26",

@@ -155,6 +155,7 @@ function isReason(value: unknown, extra: string[]): boolean {
    if (!isObj(value) || !isStr(value.code)) return false;
    const known = [...RECOMMENDATION_REASONS, ...extra] as string[];
    if (!known.includes(value.code)) return false;
+   if (value.code === "weak_dimension_evidence" && !isStr(value.label)) return false;
    return (
       (value.label === undefined || isStr(value.label)) &&
       (value.topic_key === undefined || isStr(value.topic_key)) &&
@@ -166,14 +167,14 @@ function isReason(value: unknown, extra: string[]): boolean {
 export function isNextProblems(value: unknown): value is NextProblems {
    if (!isObj(value) || value.schema_version !== "in.prep-next-problems/1") return false;
    if (value.evidence_state !== "evidence_based" && value.evidence_state !== "not_enough_evidence") return false;
-   if (!isStr(value.date) || !Array.isArray(value.items)) return false;
+   if (!isStr(value.date) || !isBool(value.has_practice_attempt) || !Array.isArray(value.items)) return false;
    return value.items.every(
-      (item) =>
+      (item, index) =>
          isObj(item) &&
-         isNum(item.rank) &&
+         item.rank === index + 1 &&
          isPrepResourceRef(item.resource) &&
          isStr(item.title) &&
-         (item.category === "system_design" || item.category === "ml_system_design" || item.category === "low_level_design") &&
+         isStr(item.category) &&
          isNullableStr(item.difficulty) &&
          isStr(item.access) &&
          Array.isArray(item.reasons) &&
