@@ -185,6 +185,15 @@ describe("the mistakes trail", () => {
       await waitFor(() => expect((screen.getByLabelText(/What went wrong/) as HTMLInputElement).value).toBe("Draft edit title"));
       expect((screen.getByLabelText(/Next time I will/) as HTMLTextAreaElement).value).toBe("Draft next step.");
       expect((screen.getByLabelText(/^Topics/) as HTMLInputElement).value).toBe("failures");
+      const patches: MistakePatchInput[] = [];
+      const realPatch = repository.patchMistake.bind(repository);
+      repository.patchMistake = async (mistakeId, patch) => {
+         patches.push(patch);
+         return realPatch(mistakeId, patch);
+      };
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(patches).toHaveLength(1));
+      expect(patches[0]).toMatchObject({ title: "Draft edit title", detail: "Draft next step.", topic_keys: ["failures"], version: 3 });
    });
 
    it("does not restore an edit draft whose base version is stale", async () => {
@@ -299,7 +308,9 @@ describe("the mistakes trail", () => {
       expect(await screen.findByText(/Changed on another device/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Load latest and save mine" }));
       await waitFor(() => expect(patches).toHaveLength(2));
-      expect(patches[1]).toEqual({ title: "Synthetic conflict edit", version: 4 });
+      expect(patches[1]).toMatchObject({ title: "Synthetic conflict edit", version: 4 });
+      expect(patches[1]).not.toHaveProperty("detail");
+      expect(patches[1]).not.toHaveProperty("topic_keys");
       expect((await repository.readMistake(mistakeId)).detail).toBe("Changed elsewhere.");
       expect((await repository.readMistake(mistakeId)).topic_keys).toEqual(["elsewhere"]);
    });
@@ -330,7 +341,9 @@ describe("the mistakes trail", () => {
       fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Synthetic corrected retry" } });
       fireEvent.click(screen.getByRole("button", { name: "Load latest and save mine" }));
       await waitFor(() => expect(patches).toHaveLength(2));
-      expect(patches[1]).toEqual({ title: "Synthetic corrected retry", version: 3 });
+      expect(patches[1]).toMatchObject({ title: "Synthetic corrected retry", version: 3 });
+      expect(patches[1]).not.toHaveProperty("detail");
+      expect(patches[1]).not.toHaveProperty("topic_keys");
    });
 
    it("does not save a conflict retry after the edit form is cancelled", async () => {
@@ -443,7 +456,7 @@ describe("the mistakes trail", () => {
       const save = screen.getByRole("button", { name: "Save mistake" });
       fireEvent.click(save);
       fireEvent.click(save);
-      expect(calls).toBe(1);
+      await waitFor(() => expect(calls).toBe(1));
       release();
       expect(await screen.findByRole("button", { name: /Synthetic double-submit note/ })).toBeInTheDocument();
       expect(calls).toBe(1);

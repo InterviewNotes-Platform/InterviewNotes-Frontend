@@ -253,7 +253,10 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
             draftVersionRef.current = row.version;
             const payload = mistakeDraftPayload(row);
             if (payload?.base_version === draftBase.version) {
-               const restored = { title: payload.title ?? "", detail: payload.detail ?? "", topics: (payload.topic_keys ?? []).join(", ") };
+               const restored = { title: payload.title ?? mistake.title, detail: payload.detail ?? mistake.detail, topics: payload.topic_keys ? payload.topic_keys.join(", ") : mistake.topic_keys.join(", ") };
+               if (payload.title !== undefined) dirtyFieldsRef.current.title = true;
+               if (payload.detail !== undefined) dirtyFieldsRef.current.detail = true;
+               if (payload.topic_keys !== undefined) dirtyFieldsRef.current.topics = true;
                setTitle(restored.title);
                setDetail(restored.detail);
                setTopics(restored.topics);
