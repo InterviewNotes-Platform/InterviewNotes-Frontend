@@ -279,7 +279,7 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
                      After this attempt
                   </h1>
                   <p className="m-0 max-w-reading text-body text-muted-foreground">Mark how sure you felt, then note one thing to fix. Nothing copies your answer or the reference.</p>
-                  <AfterAttemptPreparation attemptId={detail.id} contentId={detail.content_id} />
+                  <AfterAttemptPreparation key={detail.id} attemptId={detail.id} contentId={detail.content_id} />
                </>
             ) : null}
 
