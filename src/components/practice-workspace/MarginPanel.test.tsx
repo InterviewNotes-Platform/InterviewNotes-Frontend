@@ -263,6 +263,19 @@ describe("the margin of the approved screen-6 arrangement", () => {
       expect((again as HTMLTextAreaElement).value).toBe("Assuming 10k rps.");
    });
 
+   it("the strip's part icon answers with the notes view even when folded from the Outline", async () => {
+      const { editor } = await open();
+      fireEvent.click(within(margin()).getByRole("button", { name: "Outline" }));
+      expect(margin().querySelector(".pg-outline")).not.toBeNull();
+      // fold
+      fireEvent.click(within(margin()).getByRole("button", { name: /fold/i }));
+      const icon = await screen.findByRole("button", { name: "Loans service: open its note" });
+      fireEvent.click(icon);
+      // margin open again, in notes, with the part's note open — not the Outline it was folded from
+      expect(margin().querySelector(".pg-outline")).toBeNull();
+      expect(within(margin()).getByRole("textbox", { name: /explanation/i })).toBeInTheDocument();
+   });
+
    it("adding through the Outline's own form keeps the Outline open and focus inside it", async () => {
       const { editor } = await open();
       fireEvent.click(within(margin()).getByRole("button", { name: "Outline" }));

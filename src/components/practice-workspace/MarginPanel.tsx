@@ -210,6 +210,7 @@ export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly
                   className="flex min-h-11 min-w-11 items-center justify-center rounded-lg transition-micro hover:bg-surface"
                   onClick={() => {
                      onFold(false);
+                     setView("notes");
                      editor?.select({ kind: "node", id: node.id });
                   }}
                >
