@@ -7,7 +7,7 @@ import { after } from "next/server";
 import { timeRead } from "@/lib/perf/hotpath";
 import { createClient } from "@/lib/supabase/server";
 import { previewDelivery } from "./preview";
-import { SNAPSHOT_SERVE_ON_FAILURE_MS, passesItemSnapshotScan, passesSnapshotScan, purgeSnapshotStore, snapshotKey, snapshotStore, snapshotPurgeGeneration } from "./snapshot";
+import { SNAPSHOT_SERVE_ON_FAILURE_MS, liveSnapshotEntry, passesItemSnapshotScan, passesSnapshotScan, purgeSnapshotStore, snapshotKey, snapshotStore, snapshotPurgeGeneration } from "./snapshot";
 import type {
    CatalogLockedParts,
    CatalogBody,
@@ -398,16 +398,20 @@ async function request<T>(
    const timer = timeRead(path);
    const token = withSession ? await getAccessToken() : null;
    timer.session();
-   const noStore = withSession || Boolean(token) || !delivery.shareable;
-   // The snapshot this read may fall back to: only the whitelisted signed-out public paths, never a read that
-   // carried a learner credential. Preview deployments take part — the snapshot is server-side, inside the same
-   // privacy boundary the server already holds — while the framework cache above stays no-store exactly as before.
    const key = snapshotKey(base, path);
    const itemRead = copyableItemPath(path);
+   // A copyable read never uses the framework cache: the snapshot store is its cache (amendment 2026-12-30), and a
+   // cache hit is by age, not the backend's current answer — a copy written or renewed from one was never verified.
+   // Worse, the framework cache writes behind: an entry can land after the purge's expiry fired, and a hit on it
+   // would traverse the success path and rewrite the copy the purge just invalidated. No cache, no hit, no chain.
+   const noStore = withSession || Boolean(token) || !delivery.shareable || copyablePublicPath(path) || itemRead;
+   // The snapshot this read may fall back to: only the whitelisted signed-out public paths, never a read that
+   // carried a learner credential. Preview deployments take part — the snapshot is server-side, inside the same
+   // privacy boundary the server already holds.
    const eligible = (copyablePublicPath(path) || itemRead) && !token;
    const fallback = async (): Promise<{ status: "ok"; data: T } | null> => {
       if (!eligible) return null;
-      const held = await snapshotStore().read(key);
+      const held = liveSnapshotEntry(await snapshotStore().read(key));
       if (!held || Date.now() - held.storedAt > SNAPSHOT_SERVE_ON_FAILURE_MS) return null;
       return isValid(held.body) ? { status: "ok", data: held.body } : null;
    };
@@ -420,6 +424,11 @@ async function request<T>(
    // a visitor arrived — a by-product of real traffic, never a wake probe.
    const performFreshRead = async (bypassCache = false): Promise<CatalogResult<T>> => {
    const writeGeneration = snapshotPurgeGeneration();
+   // The moment this read began: the copy it may write answers only what the backend answered after this
+   // instant, and a purge after it invalidates exactly that — the entry carries the start so no write,
+   // however late it lands, recreates what a purge invalidated (the sibling race the generation alone
+   // cannot close on a network binding).
+   const readStartedAt = Date.now();
    let response: Response | null = null;
    let status = 0;
    const deadlineAt = Date.now() + CATALOG_READ_TIMEOUT_MS;
@@ -428,8 +437,9 @@ async function request<T>(
          response = await timed(
             fetch(`${base}${path}`, {
                headers: { ...delivery.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-               // Signed-in, preview and session-path (item body, /related) reads are never cached: a cached
-               // 200 would outlive a later 401/404/410 (F-1). Only public metadata and lists keep the 60 s cache.
+               // Signed-in, preview, session-path (item body, /related) and copyable reads are never cached:
+               // a cached 200 would outlive a later 401/404/410 (F-1), and a copyable path's cache is the
+               // snapshot store. Only the reads copies never cover — metadata lanes, filtered lists — keep 60 s.
                // The refresh behind a serve bypasses the edge cache always: it exists to learn the backend's
                // answer now — a withdrawal, a newly withheld section, a republished body — and a cache hit is
                // not that answer. Only then do negatives propagate in the one round trip the amendment rules.
@@ -517,7 +527,7 @@ async function request<T>(
          // …but only when no purge landed while the read was in flight: a purge invalidates exactly what this
          // answer was written from, and a write that arrives after it would resurrect the invalidated copy.
          if (snapshotPurgeGeneration() === writeGeneration) {
-            const writing = snapshotStore().write(key, { body, storedAt: Date.now() });
+            const writing = snapshotStore().write(key, { body, storedAt: Date.now(), verifiedAt: readStartedAt });
             // The foreground answer is already decided, so there the write stays fire-and-forget: a store that
             // is slow or retrying must not hold a catalog response back. The refresh behind a serve answers to
             // nobody — there the write is awaited, so the invocation the platform holds open lasts until the
@@ -539,7 +549,7 @@ async function request<T>(
    };
 
    if (eligible) {
-      const held = await snapshotStore().read(key);
+      const held = liveSnapshotEntry(await snapshotStore().read(key));
       if (held && Date.now() - held.storedAt <= SNAPSHOT_SERVE_ON_FAILURE_MS && isValid(held.body)) {
          const refresh = performFreshRead(true).catch(() => unavailable("transport"));
          try {

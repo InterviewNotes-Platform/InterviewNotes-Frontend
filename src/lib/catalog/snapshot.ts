@@ -32,6 +32,11 @@ const BODY_CONTENT_KEYS = ["body", "sections", "content", "markdown"];
 export interface SnapshotEntry {
    body: unknown;
    storedAt: number;
+   /** The moment the read that produced this copy started. A purge invalidates the answer every in-flight read
+       was written from, so a copy whose read began before the purge is not live whenever its write happened to
+       land — the one ordering the store alone cannot see (a network write completing after the clear). Entries
+       written before this field existed carry none and are live exactly as before: legacy, one serve bounded. */
+   verifiedAt?: number;
 }
 
 export interface SnapshotStore {
@@ -162,7 +167,22 @@ export function snapshotPurgeGeneration(): number {
 /** Empty the store and invalidate every in-flight read's write in one act: the bump lands before the emptying. */
 export async function purgeSnapshotStore(): Promise<void> {
    generationSlot.__catalogSnapshotPurgeGeneration = snapshotPurgeGeneration() + 1;
+   purgeTimeSlot.__catalogSnapshotLastPurgeAt = Date.now();
    await snapshotStore().clear();
+}
+
+// The purge's wall time, beside the generation: the generation guards the write's initiation, but a write on a
+// network binding lands whenever the network answers — the timestamp is what the entry itself can be judged by
+// on every later read. Entries carry their read's start, so the comparison is exact within one instance and
+// never false-drops another instance's post-purge copies: those carry post-purge starts, valid everywhere.
+const purgeTimeSlot = globalThis as { __catalogSnapshotLastPurgeAt?: number };
+
+/** A copy is not live when the read that produced it began before the last purge — whenever its write landed. */
+export function liveSnapshotEntry(entry: SnapshotEntry | undefined): SnapshotEntry | undefined {
+   if (!entry) return undefined;
+   const purgedAt = purgeTimeSlot.__catalogSnapshotLastPurgeAt ?? 0;
+   if (entry.verifiedAt !== undefined && entry.verifiedAt < purgedAt) return undefined;
+   return entry;
 }
 
 /**
