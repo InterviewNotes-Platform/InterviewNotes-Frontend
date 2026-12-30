@@ -19,9 +19,9 @@ function repositoryWith(profile: { target_role: string | null; interview_on: str
 }
 
 describe("the interview line under the Progress H1", () => {
-   it("role and date: both parts, the date like dateLabel ('Jan 15, 2027')", async () => {
+   it("role and date: both parts, the date day then month the platform's way ('15 Jan 2027')", async () => {
       render(<ProgressProfileLine repository={repositoryWith({ target_role: "ML platform engineering", interview_on: "2027-01-15" })} />);
-      await waitFor(() => expect(screen.getByText(/interview on Jan 15, 2027/)).toBeTruthy());
+      await waitFor(() => expect(screen.getByText(/interview on 15 Jan 2027/)).toBeTruthy());
       expect(screen.getByText(/ML platform engineering/)).toBeTruthy();
    });
 
@@ -33,7 +33,7 @@ describe("the interview line under the Progress H1", () => {
 
    it("date only: no role part", async () => {
       render(<ProgressProfileLine repository={repositoryWith({ target_role: null, interview_on: "2027-01-15" })} />);
-      await waitFor(() => expect(screen.getByText(/interview on Jan 15, 2027/)).toBeTruthy());
+      await waitFor(() => expect(screen.getByText(/interview on 15 Jan 2027/)).toBeTruthy());
       expect(screen.queryByText(/Preparing for/)).toBeNull();
    });
 
@@ -100,7 +100,7 @@ describe("the interview line under the Progress H1", () => {
       const roleSpan = screen.getByText((content) => content.includes("A".repeat(60)));
       expect(roleSpan.className).toContain("truncate");
       expect(roleSpan.className).toContain("min-w-0");
-      const dateSpan = screen.getByText(/interview on Jan 15, 2027/);
+      const dateSpan = screen.getByText(/interview on 15 Jan 2027/);
       expect(dateSpan.className).toContain("shrink-0");
    });
 });
