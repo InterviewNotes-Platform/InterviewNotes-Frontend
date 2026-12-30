@@ -167,11 +167,40 @@ describe("the mistakes trail", () => {
       render(<MistakeNotebook repository={repository} />);
       fireEvent.click(await screen.findByRole("button", { name: "Record a mistake" }));
       await waitFor(() => expect((screen.getByLabelText(/What went wrong/) as HTMLInputElement).value).toBe("Attempt draft title"));
+      expect(await screen.findByText(/Restored from an earlier note/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
       expect(await screen.findByRole("button", { name: /Attempt draft title/ })).toBeInTheDocument();
       expect(creates).toHaveLength(1);
       expect(creates[0].resource).toEqual(resource);
       expect(creates[0].source_kind).toBe("practice_attempt");
+   });
+
+   it("starts a restored linked draft fresh in the manual composer", async () => {
+      const repository = fixturePreparationRepository("new");
+      const resource = { kind: "practice_attempt" as const, id: "attempt-synthetic", schema_version: "in.prep-resource/1" as const };
+      await repository.putDraft("mistake:new", {
+         schema_version: "in.prep-mistake-draft/1",
+         payload: newMistakeDraftPayload({ title: "Attempt draft title", detail: "Attempt detail.", topic_keys: ["sizing"], status: "active", resource, source_kind: "practice_attempt" }),
+         version: 0,
+      });
+      const creates: Parameters<PreparationRepository["createMistake"]>[0][] = [];
+      const realCreate = repository.createMistake.bind(repository);
+      repository.createMistake = async (input, options) => {
+         creates.push(input);
+         return realCreate(input, options);
+      };
+      render(<MistakeNotebook repository={repository} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Record a mistake" }));
+      await waitFor(() => expect((screen.getByLabelText(/What went wrong/) as HTMLInputElement).value).toBe("Attempt draft title"));
+      fireEvent.click(screen.getByRole("button", { name: "Start fresh" }));
+      await waitFor(() => expect((screen.getByLabelText(/What went wrong/) as HTMLInputElement).value).toBe(""));
+      expect(screen.queryByText(/Restored from an earlier note/)).not.toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Fresh manual title" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
+      expect(await screen.findByRole("button", { name: /Fresh manual title/ })).toBeInTheDocument();
+      expect(creates).toHaveLength(1);
+      expect(creates[0].resource).toBeNull();
+      expect(creates[0].source_kind).toBe("manual");
    });
 
    it("ignores the old link on an empty shared draft in the manual composer", async () => {

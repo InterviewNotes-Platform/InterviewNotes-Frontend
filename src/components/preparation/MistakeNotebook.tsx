@@ -190,6 +190,12 @@ type CreateValues = EditValues & { bringBack: boolean };
 type CreateDraftContext = { resource: MistakeDraftPayload["resource"]; source_kind: NonNullable<MistakeDraftPayload["source_kind"]> };
 const MANUAL_CREATE_CONTEXT: CreateDraftContext = { resource: null, source_kind: "manual" };
 
+function sameCreateContext(left: CreateDraftContext, right: CreateDraftContext): boolean {
+   if (left.source_kind !== right.source_kind) return false;
+   if (!left.resource || !right.resource) return left.resource === right.resource;
+   return left.resource.kind === right.resource.kind && left.resource.id === right.resource.id && left.resource.schema_version === right.resource.schema_version;
+}
+
 function createDraftBody(values: CreateValues, context: CreateDraftContext): MistakeDraftPayload {
    return newMistakeDraftPayload({
       base_version: null,
@@ -674,6 +680,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
    const [draftState, setDraftState] = useState<EditDraftState>("ready");
    const [draftContext, setDraftContext] = useState<CreateDraftContext>(MANUAL_CREATE_CONTEXT);
    const [draftNotice, setDraftNotice] = useState<string | null>(null);
+   const [draftLinkRestored, setDraftLinkRestored] = useState(false);
    const keyRef = useRef<string | null>(null);
    const pendingCreateRef = useRef<{ key: string; core: string; body: MistakeCreateInput } | null>(null);
    const triggerRef = useRef<HTMLButtonElement>(null);
@@ -723,6 +730,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
                   const hasComposerState = Boolean(payload.title || payload.detail || payload.topic_keys?.length || payload.status === "resolved");
                   const context = hasComposerState ? storedContext : MANUAL_CREATE_CONTEXT;
                   setDraftContext(context);
+                  setDraftLinkRestored(!sameCreateContext(context, MANUAL_CREATE_CONTEXT));
                   setTitle(restored.title);
                   setDetail(restored.detail);
                   setTopics(restored.topics);
@@ -746,20 +754,20 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
    }, [open, repository]);
 
    const writeDraft = useCallback(
-      async (values: CreateValues, force = false): Promise<number | null> => {
+      async (values: CreateValues, force = false, context: CreateDraftContext = draftContext): Promise<number | null> => {
          await draftReadyRef.current;
          if ((draftSavingRef.current && !force) || draftState === "unsupported") return null;
          if (force) await draftIdleRef.current;
          if (draftSavingRef.current) return null;
          draftSavingRef.current = true;
-         draftFingerprintRef.current = createDraftFingerprint(values, draftContext);
+         draftFingerprintRef.current = createDraftFingerprint(values, context);
          let release = () => {};
          draftIdleRef.current = new Promise<void>((resolve) => {
             release = resolve;
          });
          setDraftState("saving");
          try {
-            const input = { schema_version: "in.prep-mistake-draft/1" as const, payload: createDraftBody(values, draftContext), version: draftVersionRef.current };
+            const input = { schema_version: "in.prep-mistake-draft/1" as const, payload: createDraftBody(values, context), version: draftVersionRef.current };
             let row;
             try {
                row = await repository.putDraft("mistake:new", input);
@@ -801,6 +809,23 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
          return;
       }
       await writeDraft(formRef.current, true);
+   }
+
+   async function startFresh() {
+      if (busyRef.current) return;
+      const fresh: CreateValues = { title: "", detail: "", topics: "", bringBack: true };
+      formRef.current = fresh;
+      setTitle("");
+      setDetail("");
+      setTopics("");
+      setBringBack(true);
+      setTouched(false);
+      setDraftContext(MANUAL_CREATE_CONTEXT);
+      setDraftLinkRestored(false);
+      setDraftNotice(null);
+      setError(null);
+      draftFingerprintRef.current = createDraftFingerprint(fresh, MANUAL_CREATE_CONTEXT);
+      await writeDraft(fresh, true, MANUAL_CREATE_CONTEXT);
    }
 
    function openForm() {
@@ -847,6 +872,8 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
          draftFingerprintRef.current = null;
          setDraftState("ready");
          setDraftContext(MANUAL_CREATE_CONTEXT);
+         setDraftLinkRestored(false);
+         setDraftNotice(null);
          setTouched(false);
          setTitle("");
          setDetail("");
@@ -895,6 +922,16 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
             <h2 className="m-0 text-lg font-semibold text-foreground">Record a mistake</h2>
             <p className="m-0 mt-1 text-supporting text-muted-foreground">A mistake is a note to revisit, not a judgment of you.</p>
          </div>
+         {draftLinkRestored ? (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-border bg-background px-3 py-2 text-sm">
+               <span>
+                  <b>Restored from an earlier note.</b> Saving keeps its original link unless you start fresh.
+               </span>
+               <button type="button" onClick={() => void startFresh()} className="min-h-11 font-semibold text-[var(--primary-text)] underline underline-offset-4">
+                  Start fresh
+               </button>
+            </div>
+         ) : null}
          <MistakeFields
             title={title}
             detail={detail}
