@@ -169,6 +169,16 @@ describe("the mistakes trail", () => {
       await waitFor(() => expect(screen.getByRole("button", { name: /Synthetic fixture mistake: index choice/ })).toBeInTheDocument());
    });
 
+   it("keeps the successful revision confirmation visible and re-enables the row", async () => {
+      render(<MistakeNotebook repository={fixturePreparationRepository()} />);
+      const stop = await expandMistake("Synthetic fixture mistake: cache invalidation");
+      fireEvent.click(screen.getByRole("button", { name: /Not yet/ }));
+      await waitFor(() => expect(screen.getAllByText(/^Saved — back /).some((element) => !element.closest("[hidden]"))).toBe(true));
+      expect(stop).toHaveAttribute("aria-expanded", "false");
+      fireEvent.click(stop);
+      expect(screen.getByRole("button", { name: /Not yet/ })).toHaveAttribute("aria-disabled", "false");
+   });
+
    it("puts an active mistake away from its open trail stop", async () => {
       const repository = fixturePreparationRepository();
       const real = repository.patchMistake.bind(repository);

@@ -377,6 +377,7 @@ function MistakeStop({
    onToggle,
    onChanged,
    onRevision,
+   revisionReset,
 }: {
    mistake: PrepMistake;
    timezone: string | null;
@@ -386,7 +387,8 @@ function MistakeStop({
    expanded: boolean;
    onToggle: () => void;
    onChanged: () => void;
-   onRevision: (reason?: RevisionChangeReason) => void;
+   onRevision: (mistakeId: string, reason?: RevisionChangeReason, message?: string) => void;
+   revisionReset: number;
 }) {
    const [editing, setEditing] = useState(false);
    const editButtonRef = useRef<HTMLButtonElement>(null);
@@ -420,9 +422,9 @@ function MistakeStop({
          {editing ? (
             <MistakeEditForm mistake={mistake} repository={repository} onCancel={() => closeEdit(false)} onDone={() => closeEdit(true)} />
          ) : mistake.status === "active" ? (
-            <RevisionAnswers entry={scheduleEntryFor(mistake)} detail={mistake.detail} timezone={timezone} repository={repository} onCompleted={onRevision} onEdit={() => setEditing(true)} editButtonRef={editButtonRef} />
+            <RevisionAnswers key={revisionReset} entry={scheduleEntryFor(mistake)} detail={mistake.detail} timezone={timezone} repository={repository} onCompleted={(reason, message) => onRevision(mistake.id, reason, message)} onEdit={() => setEditing(true)} editButtonRef={editButtonRef} />
          ) : (
-            <ResolvedActions mistake={mistake} repository={repository} onChanged={onRevision} onEdit={() => setEditing(true)} editButtonRef={editButtonRef} />
+            <ResolvedActions mistake={mistake} repository={repository} onChanged={(reason) => onRevision(mistake.id, reason)} onEdit={() => setEditing(true)} editButtonRef={editButtonRef} />
          )}
       </TrailStop>
    );
@@ -589,6 +591,8 @@ function NotebookLists({ repository, timezone, headingRef }: { repository: Prepa
    const [activeAttempt, retryActive] = useRetry();
    const [resolvedAttempt, retryResolved] = useRetry();
    const [open, setOpen] = useState<string | null>(null);
+   const [notice, setNotice] = useState<string | null>(null);
+   const [completionResets, setCompletionResets] = useState<Record<string, number>>({});
    const focusAfterRead = useRef(false);
    const onChanged = () => setRefresh((value) => value + 1);
    const active = usePreparationRead(repository, (repo) => readAllMistakes(repo, "active"), activeAttempt + refresh, true);
@@ -601,10 +605,14 @@ function NotebookLists({ repository, timezone, headingRef }: { repository: Prepa
       }
    }, [active, headingRef]);
 
-   function revisionChanged(reason?: RevisionChangeReason) {
-      if (reason !== "conflict") {
+   function revisionChanged(mistakeId: string, reason?: RevisionChangeReason, message?: string) {
+      if (reason === "conflict") {
+         setNotice(null);
+      } else {
          setOpen(null);
          focusAfterRead.current = true;
+         setNotice(message ?? null);
+         setCompletionResets((current) => ({ ...current, [mistakeId]: (current[mistakeId] ?? 0) + 1 }));
       }
       onChanged();
    }
@@ -616,6 +624,11 @@ function NotebookLists({ repository, timezone, headingRef }: { repository: Prepa
    return (
       <>
          <RecordMistake repository={repository} onRefresh={onChanged} />
+         {notice ? (
+            <p role="status" className="m-0 mt-3 text-supporting font-semibold text-[var(--primary-text)]">
+               {notice}
+            </p>
+         ) : null}
          {empty ? <EmptyNotebook /> : null}
          {active.kind === "loading" ? (
             <p role="status" className="mt-8 text-body text-muted-foreground">
@@ -638,6 +651,7 @@ function NotebookLists({ repository, timezone, headingRef }: { repository: Prepa
                      onToggle={() => setOpen(open === mistake.id ? null : mistake.id)}
                      onChanged={onChanged}
                      onRevision={revisionChanged}
+                     revisionReset={completionResets[mistake.id] ?? 0}
                   />
                ))}
             </ul>
@@ -661,6 +675,7 @@ function NotebookLists({ repository, timezone, headingRef }: { repository: Prepa
                         onToggle={() => setOpen(open === mistake.id ? null : mistake.id)}
                         onChanged={onChanged}
                         onRevision={revisionChanged}
+                        revisionReset={completionResets[mistake.id] ?? 0}
                      />
                   ))}
                </ul>
