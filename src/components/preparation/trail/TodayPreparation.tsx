@@ -188,11 +188,6 @@ function Shell({ children }: { children: React.ReactNode }) {
          <PageContainer as="main" className="py-8 md:py-12">
             <div className="mx-auto max-w-4xl">
                <header>
-                  <p className="m-0 text-supporting font-semibold tracking-[0.12em] text-muted-foreground uppercase">
-                     <Link href="/progress" prefetch={false} className="inline-flex min-h-11 items-center -my-3 underline-offset-4 hover:underline">
-                        Progress
-                     </Link>
-                  </p>
                   <h1 className="m-0 mt-2.5 font-[family-name:Iowan_Old_Style,Palatino_Linotype,Palatino,Book_Antiqua,Georgia,serif] text-title text-balance">Today</h1>
                   <p className="mt-2 mb-0 text-body text-muted-foreground">Your completion goal and the mistakes coming back, placed on one line.</p>
                </header>
