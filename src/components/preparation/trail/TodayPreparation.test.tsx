@@ -63,6 +63,7 @@ describe("the Today trail", () => {
       fireEvent.click(screen.getByRole("button", { name: /Got it/ }));
       fireEvent.click(screen.getByRole("button", { name: /^Very/ }));
       await waitFor(() => expect(screen.getByRole("heading", { name: "Come back to" })).toHaveFocus());
+      expect(screen.queryByRole("button", { name: /Got it/ })).toBeNull();
    });
 
    it("does not replace a stored timezone on a later goal-only save", async () => {

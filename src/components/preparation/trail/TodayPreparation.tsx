@@ -84,6 +84,7 @@ function RevisionSection({ repository, refresh, onChanged }: { repository: Prepa
    }, [schedule]);
 
    function revisionChanged() {
+      setOpen(null);
       focusAfterRead.current = true;
       onChanged();
    }
