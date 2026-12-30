@@ -32,6 +32,11 @@ const BODY_CONTENT_KEYS = ["body", "sections", "content", "markdown"];
 export interface SnapshotEntry {
    body: unknown;
    storedAt: number;
+   /** The moment the read that produced this copy started. A purge invalidates the answer every in-flight read
+       was written from, so a copy whose read began before the purge is not live whenever its write happened to
+       land — the one ordering the store alone cannot see (a network write completing after the clear). Entries
+       written before this field existed carry none and are live exactly as before: legacy, one serve bounded. */
+   verifiedAt?: number;
 }
 
 export interface SnapshotStore {
@@ -39,6 +44,26 @@ export interface SnapshotStore {
    write(key: string, entry: SnapshotEntry): Promise<void>;
    delete(key: string): Promise<void>;
    clear(): Promise<void>;
+   /** The last purge's wall time, or undefined when no purge ever landed. Throws when the read itself fails —
+       the caller must fail closed, because it cannot know whether what it holds predates a purge it cannot see. */
+   readPurgeTime(): Promise<number | undefined>;
+   /** Written after the emptying, in the purge's own act. Throws when the write fails: an invalidation the
+       operator believes in but the store cannot prove never happened. The write is monotonic — a marker never
+       moves backwards — because two purges can overlap, and an older cutoff stored last would acquit copies
+       the newer purge invalidated. */
+   writePurgeTime(at: number): Promise<void>;
+}
+
+/** The reserved marker key: no environment or digest segment, so no content key can ever collide with it. */
+export const SNAPSHOT_PURGE_MARKER_KEY = "snap:v1:purge-time";
+
+/** One read of entry and marker beside it, judged together: a copy whose read began before the last purge is
+    not live whenever its write landed, and a marker that cannot be read closes every copy — never a guess. */
+export async function readLiveSnapshot(store: SnapshotStore, key: string): Promise<SnapshotEntry | undefined> {
+   const [entry, purgeTime] = await Promise.all([store.read(key), store.readPurgeTime().catch(() => -1)]);
+   if (!entry || purgeTime === -1) return undefined;
+   if (purgeTime !== undefined && entry.verifiedAt !== undefined && entry.verifiedAt < purgeTime) return undefined;
+   return entry;
 }
 
 /** The deployment environment namespace (M4): preview, production and local entries never mix. */
@@ -104,8 +129,36 @@ export function passesItemSnapshotScan(body: unknown, depth = 0): boolean {
    return true;
 }
 
-class MemorySnapshotStore implements SnapshotStore {
-   private entries = new Map<string, SnapshotEntry>();
+/** The memory binding's backing, behind a constructor seam: tests stand two instances up over one backing,
+    exactly what two server instances over one hosted store are. */
+export interface MemoryBacking {
+   entries: Map<string, SnapshotEntry>;
+   purgeTime: number | undefined;
+}
+
+// Exported for the two-instances-one-store test seam only: production code reaches the one shared binding
+// through `snapshotStore()`, never a construction of its own.
+export class MemorySnapshotStore implements SnapshotStore {
+   private readonly backing: MemoryBacking;
+
+   constructor(backing?: MemoryBacking) {
+      this.backing = backing ?? { entries: new Map(), purgeTime: undefined };
+   }
+
+   private get entries() {
+      return this.backing.entries;
+   }
+
+   async readPurgeTime(): Promise<number | undefined> {
+      return this.backing.purgeTime;
+   }
+
+   async writePurgeTime(at: number): Promise<void> {
+      // Monotonic, and synchronously so: the marker may move forward, never back — an older purge's write
+      // landing after a newer one's must not acquit the copies the newer purge invalidated. The read and the
+      // write are one synchronous step, so within a process no interleaving can slip between them.
+      this.backing.purgeTime = Math.max(this.backing.purgeTime ?? 0, at);
+   }
 
    async read(key: string): Promise<SnapshotEntry | undefined> {
       return this.entries.get(key);
@@ -160,10 +213,34 @@ export function snapshotPurgeGeneration(): number {
 }
 
 /** Empty the store and invalidate every in-flight read's write in one act: the bump lands before the emptying. */
-export async function purgeSnapshotStore(): Promise<void> {
+export function purgeSnapshotStore(): Promise<void> {
    generationSlot.__catalogSnapshotPurgeGeneration = snapshotPurgeGeneration() + 1;
-   await snapshotStore().clear();
+   const purgedAt = Date.now();
+   // Purges are operator acts and rare, but two can still overlap — and an older cutoff stored last would
+   // acquit copies the newer purge invalidated. Within a process the store operations serialize on this chain
+   // in call order, so each purge's emptying and marker write complete before the next begins: ordering is
+   // exact by construction, and the binding's monotonic write covers what the chain cannot reach across
+   // instances. A purge's failure never breaks the chain behind it — the next purge must still run.
+   const running = purgeChainSlot.__catalogSnapshotPurgeChain ?? Promise.resolve();
+   const next = running.then(runStorePurge, runStorePurge);
+   purgeChainSlot.__catalogSnapshotPurgeChain = next.catch(() => {});
+   return next;
+
+   async function runStorePurge(): Promise<void> {
+      // The store's own marker, written after the emptying: the purge time is the store's fact, not one instance's
+      // memory — a second or a cold instance reads it beside every entry and judges the same. A failed marker
+      // write throws with the clear's own failure: the operator must never believe an invalidation that is not
+      // written down where the copies live.
+      await snapshotStore().clear();
+      await snapshotStore().writePurgeTime(purgedAt);
+   }
 }
+
+// The per-process serialization of the store acts of overlapping purges, shared across module graphs like
+// every piece of the store's coordinating state.
+const purgeChainSlot = globalThis as { __catalogSnapshotPurgeChain?: Promise<void> };
+
+
 
 /**
  * The active binding, decided once per instance by trying the hosted store itself rather than by guessing an

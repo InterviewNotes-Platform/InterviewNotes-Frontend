@@ -738,15 +738,17 @@ for (const colorScheme of ["light", "dark"] as const) {
    });
 }
 
-// P8 hot path, production mode: the Track list is slow on a cold Data Cache. The page stops waiting, but the read it started is not
-// wasted: it finishes after the response and fills the cache, so the page's own retry finds the answer and makes no further API read.
+// P8 hot path, production mode: the Track list is slow while nothing is derived yet. The page stops waiting, but the read it
+// started is not wasted: it finishes after the response and writes the verified copy, so the page's own retry serves it and makes
+// no further foreground read — only the one fresh read the amendment rules behind every serve. Copyable reads bypass the framework
+// cache entirely: the copy is their cache, so nothing here depends on a cache fill or a hit.
 // Limit: `next start` is a long-lived Node process, where a started fetch runs on after the response whether or not `after()` holds
-// the request. This test proves the cache fill and the retry's cache hit; it cannot prove the serverless keep-alive `after()` is for.
+// the request. This test proves the copy write and the retry's serve; it cannot prove the serverless keep-alive `after()` is for.
 // That is shown by the function log on the hosted deployment (a `late` line, then a `settled` line).
 test.describe("a slow Track list on a cold cache (production mode)", () => {
    test.use({ baseURL: COLD_ORIGIN });
 
-   test("the read the page stopped waiting for fills the cache, so the retry costs no further API read and the cards arrive without a reload", async ({ page, request }) => {
+   test("the read the page stopped waiting for writes the copy, so the retry costs no further foreground read and the cards arrive without a reload", async ({ page, request }) => {
       const reads = async () => ((await (await request.get(`${COLD_API_ORIGIN}/__catalog-log`)).json()) as { path: string }[]).filter((entry) => entry.path === "/catalog/tracks").length;
       expect(await reads(), "this deployment's API must be unread, or the cache is not cold").toBe(0);
       await request.put(`${COLD_API_ORIGIN}/__fault`, { params: { path: "/catalog/tracks", delayMs: 4000 } });
@@ -757,12 +759,12 @@ test.describe("a slow Track list on a cold cache (production mode)", () => {
          await expect(tracks(page).getByRole("status")).toHaveText("Loading Tracks.");
          await expect(trackCards(page).first()).toBeVisible({ timeout: 20_000 });
 
-         // The document render and the header link's prefetch of `/` each began a read before the cache was filled (the API logs a read when
-         // it answers, four seconds on). The retry that brought the cards in began none itself — but under the inverted read path its serve
-         // fires the one fresh read the amendment rules behind every serve, uncached so it learns the truth. Slow here, it answers four
-         // seconds on; once it has, nothing more may come at all: the page never polls.
+         // The document render and the header link's prefetch of `/` each began a read before the first answer landed (the API logs a read
+         // when it answers, four seconds on); nothing shares across renders now, so each is its own read. The retry that brought the cards
+         // in began none itself — it serves the copy — but under the inverted read path its serve fires the one fresh read the amendment
+         // rules behind every serve. Slow here, it answers four seconds on; once it has, nothing more may come at all: the page never polls.
          const afterArrival = await reads();
-         expect(afterArrival, "more API reads than the renders that started before the cache was filled").toBeLessThanOrEqual(2);
+         expect(afterArrival, "more API reads than the renders that started before the first answer landed").toBeLessThanOrEqual(2);
          await expect.poll(reads, { timeout: 15_000 }).toBe(afterArrival + 1);
          await page.waitForTimeout(3000);
          expect(await reads(), "the page went on reading after the Tracks arrived").toBe(afterArrival + 1);

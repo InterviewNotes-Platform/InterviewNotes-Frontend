@@ -25,11 +25,14 @@ const TRACK = { id: "track.t", slug: "t", title: "Synthetic Track", summary: "",
 const RELATED = { id: META.id, relations: {}, placements: [] };
 
 // Each read, what the API answers it with, and whether it carries the reader's session.
+// The last flag marks a copyable public path: the snapshot store is its cache, so it never touches the
+// framework cache — a hit there is by age, never the backend's current answer, and copies verify or renew
+// only from real answers. The meta lane, which copies never cover, alone keeps the tag and the window.
 const reads = [
-   ["item", () => getCatalogItem("lesson", "dynamic-batching"), LESSON, true],
-   ["meta", () => getCatalogItemMeta("lesson", "dynamic-batching"), META, false],
-   ["related", () => getCatalogRelated("lesson", "dynamic-batching"), RELATED, true],
-   ["track", () => getCatalogTrack("t"), TRACK, false],
+   ["item", () => getCatalogItem("lesson", "dynamic-batching"), LESSON, true, false],
+   ["meta", () => getCatalogItemMeta("lesson", "dynamic-batching"), META, false, false],
+   ["related", () => getCatalogRelated("lesson", "dynamic-batching"), RELATED, true, false],
+   ["track", () => getCatalogTrack("t"), TRACK, false, true],
 ] as const;
 
 const reply = (status: number, body: unknown = {}) => new Response(JSON.stringify(body), { status });
@@ -86,18 +89,18 @@ describe.each(reads)("%s read in a preview deployment", (_name, read, body, with
    });
 });
 
-describe.each(reads)("%s read in production", (_name, read, body, withSession) => {
+describe.each(reads)("%s read in production", (_name, read, body, withSession, copyable) => {
    beforeEach(() => {
       vi.stubEnv("CATALOG_PREVIEW_TOKEN", "");
       fetchMock.mockResolvedValue(reply(200, body));
    });
 
-   it("sends no preview header, in any casing, and caches only public metadata for 60 s (F-1)", async () => {
+   it("sends no preview header, in any casing, and caches only what no copy covers (F-1)", async () => {
       await read();
       const [, init] = fetchMock.mock.calls[0];
       expect(Object.keys(init.headers).map((name) => name.toLowerCase())).not.toContain("x-preview-token");
       expect(JSON.stringify(init)).not.toMatch(/preview/i);
-      if (withSession) {
+      if (withSession || copyable) {
          expect(init.cache).toBe("no-store");
          expect(init.next).toBeUndefined();
       } else {

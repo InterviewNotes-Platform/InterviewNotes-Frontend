@@ -2,7 +2,7 @@ import "server-only";
 
 import { getStore, type Store } from "@netlify/blobs";
 
-import type { SnapshotEntry, SnapshotStore } from "./snapshot";
+import { SNAPSHOT_PURGE_MARKER_KEY, type SnapshotEntry, type SnapshotStore } from "./snapshot";
 
 /**
  * The hosted binding of the snapshot store: Netlify Blobs, the owner's chosen store. One site-scoped store —
@@ -54,8 +54,27 @@ export class NetlifyBlobsSnapshotStore implements SnapshotStore {
 
    async clear(): Promise<void> {
       // The purge is the withdrawal invalidation the operator depends on: a failure must surface, never pass
-      // silently while copies still serve. It throws so the endpoint can answer honestly.
+      // silently while copies still serve. It throws so the endpoint can answer honestly. `deleteAll` takes
+      // the marker blob with it — which is correct: the purge writes its own marker immediately after.
       await this.blobs.deleteAll();
+   }
+
+   async readPurgeTime(): Promise<number | undefined> {
+      // Strong consistency, exactly like the entries: a weak read could miss the purge that just landed and
+      // acquit a pre-purge copy. Unlike the entries this read does not degrade quietly — the caller cannot
+      // tell a missing marker from an unread one, so a failure here must close every copy, never a guess.
+      const marker = await this.blobs.get(SNAPSHOT_PURGE_MARKER_KEY, { type: "json", consistency: "strong" });
+      return typeof marker === "number" ? marker : undefined;
+   }
+
+   async writePurgeTime(at: number): Promise<void> {
+      // Monotonic, as the interface contracts: an older purge's write must never overwrite a newer one's.
+      // Within a process the purge chain already serializes the writes in order; this read-modify-write covers
+      // what the chain cannot — two operator purges overlapping across instances. Its residue is one overlap
+      // inside a single read-write window, bounded and self-correcting: the store offers no compare-and-swap,
+      // and either purge's copies age out regardless.
+      const existing = await this.readPurgeTime().catch(() => undefined);
+      await this.blobs.setJSON(SNAPSHOT_PURGE_MARKER_KEY, Math.max(existing ?? 0, at));
    }
 }
 
