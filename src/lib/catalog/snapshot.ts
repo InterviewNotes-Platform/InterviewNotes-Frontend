@@ -44,6 +44,24 @@ export interface SnapshotStore {
    write(key: string, entry: SnapshotEntry): Promise<void>;
    delete(key: string): Promise<void>;
    clear(): Promise<void>;
+   /** The last purge's wall time, or undefined when no purge ever landed. Throws when the read itself fails —
+       the caller must fail closed, because it cannot know whether what it holds predates a purge it cannot see. */
+   readPurgeTime(): Promise<number | undefined>;
+   /** Written after the emptying, in the purge's own act. Throws when the write fails: an invalidation the
+       operator believes in but the store cannot prove never happened. */
+   writePurgeTime(at: number): Promise<void>;
+}
+
+/** The reserved marker key: no environment or digest segment, so no content key can ever collide with it. */
+export const SNAPSHOT_PURGE_MARKER_KEY = "snap:v1:purge-time";
+
+/** One read of entry and marker beside it, judged together: a copy whose read began before the last purge is
+    not live whenever its write landed, and a marker that cannot be read closes every copy — never a guess. */
+export async function readLiveSnapshot(store: SnapshotStore, key: string): Promise<SnapshotEntry | undefined> {
+   const [entry, purgeTime] = await Promise.all([store.read(key), store.readPurgeTime().catch(() => -1)]);
+   if (!entry || purgeTime === -1) return undefined;
+   if (purgeTime !== undefined && entry.verifiedAt !== undefined && entry.verifiedAt < purgeTime) return undefined;
+   return entry;
 }
 
 /** The deployment environment namespace (M4): preview, production and local entries never mix. */
@@ -109,8 +127,33 @@ export function passesItemSnapshotScan(body: unknown, depth = 0): boolean {
    return true;
 }
 
-class MemorySnapshotStore implements SnapshotStore {
-   private entries = new Map<string, SnapshotEntry>();
+/** The memory binding's backing, behind a constructor seam: tests stand two instances up over one backing,
+    exactly what two server instances over one hosted store are. */
+export interface MemoryBacking {
+   entries: Map<string, SnapshotEntry>;
+   purgeTime: number | undefined;
+}
+
+// Exported for the two-instances-one-store test seam only: production code reaches the one shared binding
+// through `snapshotStore()`, never a construction of its own.
+export class MemorySnapshotStore implements SnapshotStore {
+   private readonly backing: MemoryBacking;
+
+   constructor(backing?: MemoryBacking) {
+      this.backing = backing ?? { entries: new Map(), purgeTime: undefined };
+   }
+
+   private get entries() {
+      return this.backing.entries;
+   }
+
+   async readPurgeTime(): Promise<number | undefined> {
+      return this.backing.purgeTime;
+   }
+
+   async writePurgeTime(at: number): Promise<void> {
+      this.backing.purgeTime = at;
+   }
 
    async read(key: string): Promise<SnapshotEntry | undefined> {
       return this.entries.get(key);
@@ -167,8 +210,14 @@ export function snapshotPurgeGeneration(): number {
 /** Empty the store and invalidate every in-flight read's write in one act: the bump lands before the emptying. */
 export async function purgeSnapshotStore(): Promise<void> {
    generationSlot.__catalogSnapshotPurgeGeneration = snapshotPurgeGeneration() + 1;
-   purgeTimeSlot.__catalogSnapshotLastPurgeAt = Date.now();
+   const purgedAt = Date.now();
+   purgeTimeSlot.__catalogSnapshotLastPurgeAt = purgedAt;
+   // The store's own marker, written after the emptying: the purge time is the store's fact, not one instance's
+   // memory — a second or a cold instance reads it beside every entry and judges the same. A failed marker
+   // write throws with the clear's own failure: the operator must never believe an invalidation that is not
+   // written down where the copies live.
    await snapshotStore().clear();
+   await snapshotStore().writePurgeTime(purgedAt);
 }
 
 // The purge's wall time, beside the generation: the generation guards the write's initiation, but a write on a
@@ -177,13 +226,7 @@ export async function purgeSnapshotStore(): Promise<void> {
 // never false-drops another instance's post-purge copies: those carry post-purge starts, valid everywhere.
 const purgeTimeSlot = globalThis as { __catalogSnapshotLastPurgeAt?: number };
 
-/** A copy is not live when the read that produced it began before the last purge — whenever its write landed. */
-export function liveSnapshotEntry(entry: SnapshotEntry | undefined): SnapshotEntry | undefined {
-   if (!entry) return undefined;
-   const purgedAt = purgeTimeSlot.__catalogSnapshotLastPurgeAt ?? 0;
-   if (entry.verifiedAt !== undefined && entry.verifiedAt < purgedAt) return undefined;
-   return entry;
-}
+
 
 /**
  * The active binding, decided once per instance by trying the hosted store itself rather than by guessing an

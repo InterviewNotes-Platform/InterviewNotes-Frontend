@@ -7,7 +7,7 @@ import { after } from "next/server";
 import { timeRead } from "@/lib/perf/hotpath";
 import { createClient } from "@/lib/supabase/server";
 import { previewDelivery } from "./preview";
-import { SNAPSHOT_SERVE_ON_FAILURE_MS, liveSnapshotEntry, passesItemSnapshotScan, passesSnapshotScan, purgeSnapshotStore, snapshotKey, snapshotStore, snapshotPurgeGeneration } from "./snapshot";
+import { SNAPSHOT_SERVE_ON_FAILURE_MS, passesItemSnapshotScan, passesSnapshotScan, purgeSnapshotStore, readLiveSnapshot, snapshotKey, snapshotStore, snapshotPurgeGeneration } from "./snapshot";
 import type {
    CatalogLockedParts,
    CatalogBody,
@@ -411,7 +411,7 @@ async function request<T>(
    const eligible = (copyablePublicPath(path) || itemRead) && !token;
    const fallback = async (): Promise<{ status: "ok"; data: T } | null> => {
       if (!eligible) return null;
-      const held = liveSnapshotEntry(await snapshotStore().read(key));
+      const held = await readLiveSnapshot(snapshotStore(), key);
       if (!held || Date.now() - held.storedAt > SNAPSHOT_SERVE_ON_FAILURE_MS) return null;
       return isValid(held.body) ? { status: "ok", data: held.body } : null;
    };
@@ -549,7 +549,7 @@ async function request<T>(
    };
 
    if (eligible) {
-      const held = liveSnapshotEntry(await snapshotStore().read(key));
+      const held = await readLiveSnapshot(snapshotStore(), key);
       if (held && Date.now() - held.storedAt <= SNAPSHOT_SERVE_ON_FAILURE_MS && isValid(held.body)) {
          const refresh = performFreshRead(true).catch(() => unavailable("transport"));
          try {

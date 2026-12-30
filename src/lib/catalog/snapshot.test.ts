@@ -105,3 +105,42 @@ describe("the in-memory binding", () => {
       await store.clear();
    });
 });
+
+describe("the purge marker, shared by every instance over one store", () => {
+   it("a write from a pre-purge read landing late is dead on both instances; a post-purge copy is live on both", async () => {
+      const { MemorySnapshotStore, readLiveSnapshot } = await import("./snapshot");
+      const backing = { entries: new Map(), purgeTime: undefined };
+      const instanceA = new MemorySnapshotStore(backing);
+      const instanceB = new MemorySnapshotStore(backing);
+      const beforePurge = Date.now() - 1000;
+      // Instance A purges: the store is emptied and the marker is written into the store itself, not one
+      // instance's memory — exactly what the operator endpoint owes a second or a cold instance.
+      await instanceA.clear();
+      await instanceA.writePurgeTime(Date.now());
+      // The late write from a read that began before the purge lands through instance B — the network-binding
+      // race — and is dead on arrival on both, because both read the same marker beside the entry.
+      await instanceB.write("key-1", { body: { x: 1 }, storedAt: Date.now(), verifiedAt: beforePurge });
+      expect(await readLiveSnapshot(instanceA, "key-1")).toBeUndefined();
+      expect(await readLiveSnapshot(instanceB, "key-1")).toBeUndefined();
+      // A copy whose read began after the purge is as live as any other, on both.
+      await instanceB.write("key-2", { body: { x: 1 }, storedAt: Date.now(), verifiedAt: Date.now() });
+      expect((await readLiveSnapshot(instanceA, "key-2"))?.storedAt).toBeTypeOf("number");
+      expect((await readLiveSnapshot(instanceB, "key-2"))?.storedAt).toBeTypeOf("number");
+   });
+
+   it("fails closed when the marker cannot be read: no entry serves what it cannot judge", async () => {
+      const { MemorySnapshotStore, readLiveSnapshot } = await import("./snapshot");
+      const backing = { entries: new Map(), purgeTime: undefined };
+      const instance = new MemorySnapshotStore(backing);
+      await instance.write("key-1", { body: { x: 1 }, storedAt: Date.now(), verifiedAt: Date.now() });
+      const broken = {
+         read: (key: string) => instance.read(key),
+         write: () => Promise.resolve(),
+         delete: () => Promise.resolve(),
+         clear: () => Promise.resolve(),
+         readPurgeTime: () => Promise.reject(new Error("store unreachable")),
+         writePurgeTime: () => Promise.resolve(),
+      };
+      expect(await readLiveSnapshot(broken, "key-1")).toBeUndefined();
+   });
+});
