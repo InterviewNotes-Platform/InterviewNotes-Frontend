@@ -378,6 +378,23 @@ function timed<T>(work: Promise<T>, deadlineAt: number): Promise<T> {
    });
 }
 
+/** The longest a page waits for a stored copy to be retired. */
+const RETIRE_WAIT_MS = 4000;
+
+/** A withdrawal must land but not hold the page: wait briefly, then keep the invocation open for the rest. */
+async function retire(key: string): Promise<void> {
+   const deleting = snapshotStore().delete(key);
+   try {
+      await timed(deleting, Date.now() + RETIRE_WAIT_MS);
+   } catch {
+      try {
+         after(() => deleting);
+      } catch {
+         // outside a request the delete still runs to its end
+      }
+   }
+}
+
 async function request<T>(
    path: string,
    isValid: (body: unknown) => body is T,
@@ -463,22 +480,22 @@ async function request<T>(
       // lapsed entitlement never comes back through the fallback on a later failure.
       if (response.status === 401) {
          expireShareableCatalogCache();
-         await snapshotStore().delete(key);
+         await retire(key);
          return { status: "unauthenticated" };
       }
       if (response.status === 402) {
          expireShareableCatalogCache();
-         await snapshotStore().delete(key);
+         await retire(key);
          return { status: "unentitled" };
       }
       if (response.status === 404) {
          expireShareableCatalogCache();
-         await snapshotStore().delete(key);
+         await retire(key);
          return { status: "notFound" };
       }
       if (response.status === 410) {
          expireShareableCatalogCache();
-         await snapshotStore().delete(key);
+         await retire(key);
          return { status: "retired" };
       }
       if (response.status === 403) {
@@ -554,7 +571,7 @@ async function request<T>(
          // under the old shape is exactly what the scan exists to keep out, so the rejection retires it like
          // a withdrawal: what the API no longer serves signed-out, the store must not either.
          expireShareableCatalogCache();
-         await snapshotStore().delete(key);
+         await retire(key);
       }
       return { status: "ok", data: body };
    } finally {

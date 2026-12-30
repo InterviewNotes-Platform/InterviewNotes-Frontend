@@ -59,7 +59,7 @@ export class NetlifyBlobsSnapshotStore implements SnapshotStore {
 
    async delete(key: string): Promise<void> {
       try {
-         await bounded(this.blobs.delete(key), SNAPSHOT_CHANGE_TIMEOUT_MS);
+         await this.blobs.delete(key);
       } catch {
          // a lost delete is the withdrawal exposure the contract already bounds by age
       }
@@ -76,7 +76,11 @@ export class NetlifyBlobsSnapshotStore implements SnapshotStore {
       // Strong consistency, exactly like the entries: a weak read could miss the purge that just landed and
       // acquit a pre-purge copy. Unlike the entries this read does not degrade quietly — the caller cannot
       // tell a missing marker from an unread one, so a failure here must close every copy, never a guess.
-      const marker = await bounded(this.blobs.get(SNAPSHOT_PURGE_MARKER_KEY, { type: "json", consistency: "strong" }), SNAPSHOT_READ_TIMEOUT_MS);
+      return bounded(this.readMarker(), SNAPSHOT_READ_TIMEOUT_MS);
+   }
+
+   private async readMarker(): Promise<number | undefined> {
+      const marker = await this.blobs.get(SNAPSHOT_PURGE_MARKER_KEY, { type: "json", consistency: "strong" });
       return typeof marker === "number" ? marker : undefined;
    }
 
@@ -86,7 +90,7 @@ export class NetlifyBlobsSnapshotStore implements SnapshotStore {
       // what the chain cannot — two operator purges overlapping across instances. Its residue is one overlap
       // inside a single read-write window, bounded and self-correcting: the store offers no compare-and-swap,
       // and either purge's copies age out regardless.
-      const existing = await this.readPurgeTime().catch(() => undefined);
+      const existing = await this.readMarker().catch(() => undefined);
       await this.blobs.setJSON(SNAPSHOT_PURGE_MARKER_KEY, Math.max(existing ?? 0, at));
    }
 }
