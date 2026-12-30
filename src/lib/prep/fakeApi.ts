@@ -6,7 +6,8 @@
 import type { FieldIssue, ValidationReason } from "./types";
 
 type Row = Record<string, unknown> & { id: string; version: number; created_at: string; updated_at: string };
-type Store = { stories: Row[]; answers: Row[]; links: { answer_id: string; story_id: string; created_at: string }[]; preference: Row | null };
+type DraftRow = { draft_key: string; schema_version: string; payload: Record<string, unknown>; display_metadata: Record<string, unknown> | null; recovery_metadata: Record<string, unknown> | null; client_created_at: string | null; client_updated_at: string | null; created_at: string; updated_at: string; expires_at: string; version: number };
+type Store = { stories: Row[]; answers: Row[]; links: { answer_id: string; story_id: string; created_at: string }[]; preference: Row | null; drafts: Map<string, DraftRow> };
 type ItemRow = { content_id: string; completed_at: string | null; last_visited_at: string | null; bookmarked_at: string | null; note: string | null; version: number };
 type Failure = "network" | "timeout" | number;
 
@@ -38,7 +39,7 @@ export function createFakePrepApi(options: { enabled?: boolean; continuity?: boo
    const now = () => new Date(Date.UTC(2026, 0, 1, 0, 0, tick++)).toISOString();
    const newId = () => `00000000-0000-4000-8000-${String(++serial).padStart(12, "0")}`;
    const storeOf = (user: string): Store => {
-      if (!stores.has(user)) stores.set(user, { stories: [], answers: [], links: [], preference: null });
+      if (!stores.has(user)) stores.set(user, { stories: [], answers: [], links: [], preference: null, drafts: new Map() });
       return stores.get(user)!;
    };
 
@@ -119,7 +120,7 @@ export function createFakePrepApi(options: { enabled?: boolean; continuity?: boo
    }
 
    function create(store: Store, kind: "stories" | "answers", body: unknown): Response {
-      const allowed = kind === "stories" ? STORY_KEYS : [...ANSWER_KEYS, "source", "content_id", "question_id", "snapshot_fallback"];
+      const allowed = kind === "stories" ? [...STORY_KEYS, "source_draft_version"] : [...ANSWER_KEYS, "source", "content_id", "question_id", "snapshot_fallback"];
       const required = kind === "stories" ? ["title", "framework"] : ["source", "question_snapshot", "framework"];
       const issues = validate(body, allowed, required);
       const input = (body ?? {}) as Record<string, unknown>;
@@ -142,11 +143,15 @@ export function createFakePrepApi(options: { enabled?: boolean; continuity?: boo
          : { content_id: null, question_id: null, snapshot_fallback: false, body: null, status: "draft", fields: {}, tags: [] };
       const row = { ...defaults, ...content(input), id: newId(), version: 1, created_at: stamp, updated_at: stamp } as Row;
       store[kind].push(row);
+      if (kind === "stories") {
+         const draft = store.drafts.get("story:new");
+         if (draft && input.source_draft_version === draft.version) store.drafts.delete("story:new");
+      }
       return respond(201, withLinks(store, kind, row));
    }
 
    function update(store: Store, kind: "stories" | "answers", row: Row, body: unknown): Response {
-      const allowed = kind === "stories" ? STORY_KEYS : ANSWER_KEYS;
+      const allowed = kind === "stories" ? [...STORY_KEYS, "source_draft_version"] : ANSWER_KEYS;
       const issues = validate(body, allowed, ["version"]);
       const input = (body ?? {}) as Record<string, unknown>;
       if (!issues.length && typeof input.version !== "number") issues.push({ field: "version", reason: "invalid_value" });
@@ -155,6 +160,10 @@ export function createFakePrepApi(options: { enabled?: boolean; continuity?: boo
       if (issues.length) return failure(422, "validation_error", { fields: issues });
       if (input.version !== row.version) return failure(409, "version_conflict", { current_version: row.version });
       Object.assign(row, content(input), { version: row.version + 1, updated_at: now() });
+      if (kind === "stories") {
+         const draft = store.drafts.get(`story:${row.id}`);
+         if (draft && input.source_draft_version === draft.version) store.drafts.delete(`story:${row.id}`);
+      }
       return respond(200, withLinks(store, kind, row));
    }
 
@@ -236,6 +245,7 @@ export function createFakePrepApi(options: { enabled?: boolean; continuity?: boo
          if (method === "DELETE" && parts.length === 2) {
             store[kind].splice(store[kind].indexOf(row), 1);
             store.links = store.links.filter((l) => l.answer_id !== row.id && l.story_id !== row.id);
+            if (kind === "stories") store.drafts.delete(`story:${row.id}`);
             return respond(204);
          }
       }
@@ -267,9 +277,42 @@ export function createFakePrepApi(options: { enabled?: boolean; continuity?: boo
       if (head === "delete-all" && method === "POST") {
          if ((body as { confirm?: unknown } | null)?.confirm !== "delete-all") return failure(422, "validation_error", { fields: [{ field: "confirm", reason: "invalid_value" }] });
          const deleted = { stories: store.stories.length, answers: store.answers.length, links: store.links.length, preference: store.preference !== null };
-         stores.set(user, { stories: [], answers: [], links: [], preference: null });
+         stores.set(user, { stories: [], answers: [], links: [], preference: null, drafts: new Map() });
          items.delete(user);
          return respond(200, { deleted });
+      }
+      if (head === "preparation" && recordId === "drafts" && tail) {
+         const key = decodeURIComponent(tail);
+         const existing = store.drafts.get(key);
+         if (method === "GET") return existing ? respond(200, existing) : failure(404, "not_found");
+         if (method === "DELETE") {
+            if (!existing) return failure(404, "not_found");
+            if (Number(params.get("version")) !== existing.version) return failure(409, "version_conflict", { current_version: existing.version });
+            store.drafts.delete(key);
+            return respond(204);
+         }
+         if (method === "PUT") {
+            const input = (body ?? {}) as Record<string, unknown>;
+            if (typeof input.version !== "number") return failure(422, "validation_error", { fields: [{ field: "version", reason: "invalid_value" }] });
+            if (!existing && input.version !== 0) return failure(404, "not_found");
+            if (existing && input.version !== existing.version) return failure(409, "version_conflict", { current_version: existing.version });
+            const row: DraftRow = {
+               draft_key: key,
+               schema_version: String(input.schema_version ?? "in.prep-draft/1"),
+               payload: (input.payload ?? {}) as Record<string, unknown>,
+               display_metadata: (input.display_metadata ?? null) as Record<string, unknown> | null,
+               recovery_metadata: (input.recovery_metadata ?? null) as Record<string, unknown> | null,
+               client_created_at: (input.client_created_at ?? null) as string | null,
+               client_updated_at: (input.client_updated_at ?? null) as string | null,
+               created_at: existing?.created_at ?? now(),
+               updated_at: now(),
+               expires_at: new Date(Date.UTC(2026, 0, 31)).toISOString(),
+               version: (existing?.version ?? 0) + 1,
+            };
+            store.drafts.set(key, row);
+            return respond(existing ? 200 : 201, row);
+         }
+         return failure(404, "not_found");
       }
       return failure(404, "not_found");
    }

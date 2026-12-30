@@ -8,6 +8,7 @@ import {
    isLink,
    isPage,
    isPreference,
+   isPrepDraft,
    isRecord,
    isStory,
    readIssues,
@@ -26,6 +27,8 @@ import type {
    Page,
    Preference,
    PreferenceUpdate,
+   PrepDraft,
+   PrepDraftPut,
    PrepExport,
    PrepFeatures,
    PrepResult,
@@ -173,6 +176,12 @@ export function createPrepClient(config: PrepClientConfig) {
          call({ method: "DELETE", path: `/stories/${id(storyId)}` }, noContent),
       duplicateStory: (storyId: string): Promise<PrepResult<Story>> =>
          call({ method: "POST", path: `/stories/${id(storyId)}/duplicate` }, jsonReader(isStory)),
+      getDraft: (draftKey: string): Promise<PrepResult<PrepDraft>> =>
+         call({ method: "GET", path: `/preparation/drafts/${id(draftKey)}` }, jsonReader(isPrepDraft)),
+      putDraft: (draftKey: string, body: PrepDraftPut): Promise<PrepResult<PrepDraft>> =>
+         call({ method: "PUT", path: `/preparation/drafts/${id(draftKey)}`, body }, jsonReader(isPrepDraft)),
+      deleteDraft: (draftKey: string, version: number): Promise<PrepResult<void>> =>
+         call({ method: "DELETE", path: `/preparation/drafts/${id(draftKey)}?version=${version}` }, noContent),
 
       listAnswers: (params: AnswerListParams = {}): Promise<PrepResult<Page<Answer>>> =>
          call({ method: "GET", path: `/answers${query(params)}` }, jsonReader(answerPage)),
