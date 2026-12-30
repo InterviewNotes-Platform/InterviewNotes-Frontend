@@ -94,6 +94,18 @@ describe("buildFlowDiagramModel", () => {
       expect(new Set(model!.parts.b.neighbours)).toEqual(new Set(["a", "c"]));
    });
 
+   it("carries each scenario's served complete text rows with its steps", async () => {
+      const model = await buildFlowDiagramModel(
+         makeView({
+            text_equivalent: [
+               { scenario_id: "s1", step_id: "st1", title: "Request arrives", body: "The complete request row." },
+               { scenario_id: "s1", step_id: "st2", title: "Write", body: "The complete write row." },
+            ],
+         }),
+      );
+      expect(model!.howItWorks[0].textByStepId).toEqual({ st1: "The complete request row.", st2: "The complete write row." });
+   });
+
    it("caps exactly the lines whose bold width would cross the outline, every other line uncapped", async () => {
       const model = await buildFlowDiagramModel(
          makeView({

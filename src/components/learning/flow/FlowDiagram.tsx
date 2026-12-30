@@ -8,6 +8,7 @@ import { suppressTabBar } from "@/lib/tabBarSuppression";
 import type { FlowDiagramModel, FlowEdgeModel } from "@/lib/flow/model";
 import type { BuildupModel } from "@/lib/learning/buildup";
 import { chevronPath, cylinderPath, endDirection, orthogonalPath, pillPath, rectPath, splinePath, returnDirection } from "@/lib/flow/shapes";
+import { BuildupStepsDisclosure } from "./BuildupStepsDisclosure";
 
 /**
  * The flow diagram (RD-1 §6b). One client island, server-rendered for the first paint: every byte of
@@ -184,6 +185,7 @@ export function FlowDiagram({
    const frameScrollRef = useRef<HTMLDivElement>(null);
    const dialogScrollRef = useRef<HTMLDivElement>(null);
    const [moreRight, setMoreRight] = useState(false);
+   const [narrowFallback, setNarrowFallback] = useState(false);
    const fullscreenButtonRef = useRef<HTMLButtonElement>(null);
    const closeButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -225,6 +227,7 @@ export function FlowDiagram({
    const goStep = useCallback(
       (index: number) => {
          setPlaying(false);
+         if (stepCount < 1) return;
          setView({ kind: "step", index: Math.max(0, Math.min(stepCount - 1, index)) });
       },
       [stepCount],
@@ -281,7 +284,10 @@ export function FlowDiagram({
    useEffect(() => {
       const element = frameScrollRef.current;
       if (!element) return;
-      const update = () => setMoreRight(element.scrollWidth - element.clientWidth - element.scrollLeft > 4);
+      const update = () => {
+         setMoreRight(element.scrollWidth - element.clientWidth - element.scrollLeft > 4);
+         setNarrowFallback(element.clientWidth < 640);
+      };
       update();
       element.addEventListener("scroll", update, { passive: true });
       const observer = new ResizeObserver(update);
@@ -367,7 +373,7 @@ export function FlowDiagram({
    // still knows which step it belongs to.
    const [lastStepIndex, setLastStepIndex] = useState(0);
    if (view.kind === "step" && view.index !== lastStepIndex) setLastStepIndex(view.index);
-   const backToStep = () => ({ kind: "step", index: lastStepIndex }) as View;
+   const backToStep = useCallback(() => (stepCount < 1 ? ({ kind: "all" } as View) : ({ kind: "step", index: lastStepIndex }) as View), [lastStepIndex, stepCount]);
 
    const selectPart = useCallback(
       (nodeId: string) => {
@@ -380,7 +386,7 @@ export function FlowDiagram({
          setView(next);
          if (next.kind === "part") interaction?.pointAt({ ids: [nodeId], label: model.parts[nodeId]?.name ?? nodeId });
       },
-      [interaction, model, view, lastStepIndex],
+      [interaction, model, view, backToStep],
    );
 
    const selectDecision = useCallback((decisionId: string) => {
@@ -391,14 +397,14 @@ export function FlowDiagram({
          const decision = model.decisions.find((candidate) => candidate.decisionId === decisionId);
          if (decision) interaction?.pointAt({ ids: decision.litNodes, label: decision.title });
       }
-   }, [interaction, model, view, lastStepIndex]);
+   }, [interaction, model, view, backToStep]);
 
    // lastStepIndex is state now, so this callback can never close over the first render's copy the way the
    // ref allowed: the dependency is honest or the closing "Show all parts" always returns to step 1.
    const toggleAll = useCallback(() => {
       setPlaying(false);
       setView((current) => (current.kind === "all" ? backToStep() : { kind: "all" }));
-   }, [lastStepIndex]);
+   }, [backToStep]);
 
    // Arrow keys change step while focus is anywhere inside the diagram block — but never inside the
    // prediction textarea, whose own editing keys win (RD-1 §4 [KEYS]). Home is step 1, End shows all parts.
@@ -989,7 +995,7 @@ export function FlowDiagram({
    const litPartsList = (
       <div data-flow-narrow="">
          <p className="text-body-sm text-muted-foreground">{narrowEntries.sentence}</p>
-         <ol className="mt-2 list-decimal space-y-1 pl-5">
+         <ol className="mt-2 list-decimal space-y-1 pl-7">
             {narrowEntries.ids.map((nodeId) => (
                <li key={nodeId} className="text-body-sm font-medium" style={{ color: "var(--track-ink, var(--foreground))" }}>
                   {model.parts[nodeId]?.name ?? nodeId}
@@ -1007,6 +1013,7 @@ export function FlowDiagram({
          id={anchorId}
          tabIndex={-1}
          data-flow-root=""
+         data-flow-lane={lane}
          onKeyDown={onKeyDown}
          style={{ outline: "none" }}
       >
@@ -1033,7 +1040,7 @@ export function FlowDiagram({
                      onClick={() => {
                         setPlaying(false);
                         setLane("request");
-                        setView({ kind: "step", index: 0 });
+                        setView(activeSteps.length > 0 ? { kind: "step", index: 0 } : { kind: "all" });
                      }}
                      className={`h-11 px-4 text-body-sm font-medium ${lane === "request" ? "bg-accent shadow-sm" : "hover:bg-muted"}`}
                   >
@@ -1374,7 +1381,7 @@ export function FlowDiagram({
                   person or outside system
                </span>
             </div>
-            <span>Select any part to see what it does.</span>
+            {narrowFallback ? null : <span data-flow-select-hint="">Select any part to see what it does.</span>}
          </div>
 
          {/* What moves in this step (item 8): closed by default, one row per distinct pair. In the build-up
@@ -1452,6 +1459,31 @@ export function FlowDiagram({
                   ))}
                </div>
             </div>
+         ) : null}
+
+         {/* The request lane's own ordered text (FE-3R §5), reusing the same disclosure as the build-up
+             lane. It carries the served text-equivalent row for the selected normal-flow or drill step;
+             What if already carries its own answer on screen, so the ordered walkthrough is print-only there. */}
+         {!inBuildup && activeSteps.length > 0 ? (
+            (() => {
+               const requestText = (
+                  <BuildupStepsDisclosure>
+                     <ol role="list" className="m-0 list-none space-y-3 p-0">
+                        {activeSteps.map((stepEntry) => {
+                           const textBody = activeScenario?.textByStepId?.[stepEntry.stepId] ?? stepEntry.explanation;
+                           return (
+                              <li key={stepEntry.stepId} role="listitem" className="text-body-sm">
+                                 <span className="font-semibold">{stepEntry.title}.</span> <span className="text-muted-foreground">{textBody}</span>
+                              </li>
+                           );
+                        })}
+                     </ol>
+                  </BuildupStepsDisclosure>
+               );
+               // What if's own answer is the screen text for that mode; print still carries the complete
+               // ordered walkthrough with the rest of the static page.
+               return effectiveMode === "whatif" ? <div data-flow-print-request-text="">{requestText}</div> : requestText;
+            })()
          ) : null}
 
          {/* Full screen (item 5): zoom from 50 % to 200 % in 25 % steps plus Fit; focus starts on Close. */}

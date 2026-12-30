@@ -71,7 +71,7 @@ test.describe("flow diagram in the reader", () => {
       await gotoCore(page, route);
       await expect(page.getByText("Step 1 of 2", { exact: true })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Synthetic request admitted" })).toBeVisible();
-      await expect(page.getByText("The synthetic alpha client sends a request the beta admission accepts.")).toBeVisible();
+      await expect(page.locator("[aria-live=\"polite\"]").getByText("The synthetic alpha client sends a request the beta admission accepts.")).toBeVisible();
    });
 
    test("requirement rows carry highlight targets that toggle and keep their pressed state honest", async ({ page }) => {

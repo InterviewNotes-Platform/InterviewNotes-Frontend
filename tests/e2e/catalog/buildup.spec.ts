@@ -134,6 +134,49 @@ test("steps as text renders whole without JavaScript", async ({ browser }) => {
    await context.close();
 });
 
+test("steps as text follows the lane: build-up rows in Build it up, request rows in Follow a request", async ({ page }) => {
+   await page.goto(route);
+   const toggle = page.getByRole("button", { name: "Steps as text" });
+   await expect(toggle).toBeVisible();
+   await page.locator("[data-flow-lanes]").first().getByRole("button", { name: "Follow a request" }).click();
+   // The build-up derivation is hidden, and the same disclosure now carries the active request scenario.
+   await expect(page.locator("[data-flow-root] ~ [data-buildup-text]")).toBeHidden();
+   await expect(toggle).toBeVisible();
+   await toggle.click();
+   const body = page.locator("[data-flow-root] [data-buildup-text-body]").first();
+   await expect(body).toBeVisible();
+   await expect(body.getByText("Synthetic request admitted.")).toBeVisible();
+   await expect(body.getByText("The synthetic alpha client sends a request the beta admission accepts.")).toBeVisible();
+   await expect(body.getByText(/Why: Synthetic trace for FR-1\./)).toHaveCount(0);
+   await page.getByRole("group", { name: "Diagram views" }).getByRole("button", { name: "When something breaks" }).click();
+   await expect(body.getByText("The gamma store stops accepting synthetic writes.")).toBeVisible();
+   await expect(body.getByText("The synthetic alpha client sends a request the beta admission accepts.")).toHaveCount(0);
+   await page.locator("[data-flow-lanes]").first().getByRole("button", { name: "Build it up" }).click();
+   await expect(page.getByRole("button", { name: "Steps as text" })).toBeVisible();
+});
+
+test("print keeps the build-up and request ordered text after lane and What-if changes", async ({ page }) => {
+   await page.goto(route);
+   const external = page.locator("[data-flow-root] ~ [data-buildup-text]");
+   await page.locator("[data-flow-lanes]").first().getByRole("button", { name: "Follow a request" }).click();
+   await expect(external).toBeHidden();
+   const requestBody = page.locator("[data-flow-root] [data-buildup-text-body]").first();
+   await expect(requestBody).toBeHidden();
+   await page.emulateMedia({ media: "print" });
+   await expect(external).toBeVisible();
+   await expect(external.locator("[data-buildup-text-body]")).toBeVisible();
+   await expect(requestBody).toBeVisible();
+   await page.emulateMedia({ media: "screen" });
+
+   await page.getByRole("group", { name: "Diagram views" }).getByRole("button", { name: "What if…" }).click();
+   const printRequest = page.locator("[data-flow-print-request-text]");
+   await expect(printRequest).toBeHidden();
+   await page.emulateMedia({ media: "print" });
+   await expect(printRequest).toBeVisible();
+   await expect(printRequest.getByText("The synthetic alpha client sends a request the beta admission accepts.")).toBeVisible();
+   await page.emulateMedia({ media: "screen" });
+});
+
 test("selecting a part in the build-up lane keeps the step and highlights the part", async ({ page }) => {
    // Integrator review of the first head: the part view hid every line and lit nothing, because the lane
    // filled its visibility and lit sets only for step views. The kept step — visible parts, lines and
@@ -236,13 +279,22 @@ test("lines the build-up lane draws carry arrowheads, and the switch shows its s
    expect(await switchButton.locator("span").count(), "the switch carries its visible track and thumb").toBeGreaterThan(0);
 });
 
-test("phone below 640 compresses to the parts-so-far sentence and the marked list", async ({ page }) => {
+test("phone below 640 compresses to the parts-so-far sentence and the marked list without SVG instructions", async ({ page }) => {
    await page.setViewportSize({ width: 390, height: 844 });
    await page.goto(route);
    await expect(page.locator("[data-flow-lanes]").first()).toBeVisible();
    await expect(page.getByText(/\d+ of \d+ parts so far, \d+ new/).first()).toBeVisible();
    // New parts are marked in the ordered list.
    await expect(page.locator("[data-flow-narrow] li", { hasText: "— new" }).first()).toBeVisible();
+   // The list replaces the drawing here, so the SVG-only selection instruction is not shown.
+   await expect(page.getByText("Select any part to see what it does.")).toBeHidden();
+   await expect(page.locator("[data-flow-narrow] ol")).toHaveCSS("padding-left", "28px");
+});
+
+test("the SVG selection instruction remains on the wide diagram", async ({ page }) => {
+   await page.setViewportSize({ width: 1440, height: 900 });
+   await page.goto(route);
+   await expect(page.getByText("Select any part to see what it does.")).toBeVisible();
 });
 
 test("the extras mode never leaks into the build-up lane: transport, dots and count follow the build-up steps", async ({ page }) => {
