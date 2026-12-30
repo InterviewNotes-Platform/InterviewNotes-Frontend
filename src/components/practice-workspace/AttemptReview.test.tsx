@@ -18,6 +18,15 @@ vi.mock("@/components/practice-graph/DiagramEditorLoader", async () => {
    const { createElement } = await import("react");
    return { DiagramEditorLoader: (props: { readOnly: boolean }) => createElement("div", { "data-diagram-stub": "review", "data-readonly": String(props.readOnly) }) };
 });
+vi.mock("@/components/preparation/trail/AfterAttempt", async () => {
+   const { createElement, useState } = await import("react");
+   return {
+      AfterAttemptPreparation: function MockAfterAttempt() {
+         const [value, setValue] = useState("");
+         return createElement("label", {}, "What went wrong?", createElement("input", { value, onChange: (event: { target: { value: string } }) => setValue(event.target.value) }));
+      },
+   };
+});
 
 import { AttemptRoute } from "./AttemptRoute";
 import { AttemptReview, reviewStepIds } from "./AttemptReview";
@@ -94,6 +103,29 @@ describe("the review of an ended attempt (T15, Design B)", () => {
       expect(await screen.findByRole("heading", { level: 1, name: "After this attempt" })).toBeInTheDocument();
       expect(screen.getByText(/Nothing copies your answer or the reference/)).toBeInTheDocument();
       expect(screen.queryByRole("region", { name: "Your submitted work" })).toBeNull();
+   });
+
+   it("keeps reflection edits when leaving and returning before their draft autosave", async () => {
+      const api = createFakePracticeApi();
+      const store = installFakeAttempts(api, { consent: { requiredVersion: "v1", accepted: true } });
+      installFakeDiagram(api, store);
+      const token = api.signIn("ada");
+      const client = createPracticeClient({ baseUrl: API, getAccessToken: async () => token, fetch: api.fetch });
+      const created = await client.createAttempt({ content_id: SD, mode: "self", target_seniority: "senior" }, "review-key-reflectionaa");
+      if (created.status !== "ok") throw new Error("seed");
+      store.endAttempt(created.data.id, "submitted");
+      api.script("get_reference", ok());
+      render(
+         <PracticeGate apiUrl={API} owner="ada" getAccessToken={async () => token} fetch={api.fetch}>
+            <AttemptRoute attemptId={created.data.id} />
+         </PracticeGate>
+      );
+      const input = await screen.findByLabelText(/What went wrong/);
+      fireEvent.change(input, { target: { value: "Not yet autosaved" } });
+      fireEvent.click(screen.getByRole("button", { name: "Your work and the reference" }));
+      await screen.findByRole("heading", { level: 1, name: "Your work and the reference" });
+      fireEvent.click(screen.getByRole("button", { name: "After the attempt" }));
+      expect((await screen.findByLabelText(/What went wrong/) as HTMLInputElement).value).toBe("Not yet autosaved");
    });
 
    it("keeps comparison navigation at the first step when the preparation reflection is off", async () => {

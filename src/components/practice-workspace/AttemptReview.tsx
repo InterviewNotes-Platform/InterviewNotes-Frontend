@@ -274,14 +274,14 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
          </nav>
 
          <main className="mt-6 grid gap-6">
-            {step === "after" ? (
-               <>
-                  <h1 ref={heading} tabIndex={-1} className={`m-0 ${SERIF} text-title outline-none`}>
+            {steps.includes("after") ? (
+               <div hidden={step !== "after"}>
+                  <h1 ref={step === "after" ? heading : null} tabIndex={-1} className={`m-0 ${SERIF} text-title outline-none`}>
                      After this attempt
                   </h1>
                   <p className="m-0 max-w-reading text-body text-muted-foreground">Mark how sure you felt, then note one thing to fix. Nothing copies your answer or the reference.</p>
                   <AfterAttemptPreparation key={detail.id} attemptId={detail.id} contentId={detail.content_id} />
-               </>
+               </div>
             ) : null}
 
             {step === "compare" ? (
