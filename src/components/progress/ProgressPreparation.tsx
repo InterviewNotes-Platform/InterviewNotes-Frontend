@@ -458,7 +458,10 @@ function EvidenceBody({ progress }: { progress: PrepProgress }) {
          </ul>
          {progress.skill_labels.length > 0 ? (
             <div className="mt-6">
-               <h3 className="m-0 text-base font-semibold text-foreground">By evaluation skill</h3>
+               <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="m-0 text-base font-semibold text-foreground">By evaluation skill</h3>
+                  <Link href="/progress/skills" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-medium text-[var(--primary-text)] underline-offset-4 hover:underline">Skills over time</Link>
+               </div>
                <ul className="mt-3 list-none space-y-3 p-0">
                   {progress.skill_labels.map((row) => {
                      const label = row.label.replace(/_/g, " ");
