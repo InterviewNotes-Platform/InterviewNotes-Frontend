@@ -89,6 +89,18 @@ describe("Skip to writing with the real diagram chrome", () => {
       expect(document.activeElement).toBe(notesField());
    });
 
+   it("/ with a folded margin unfolds it into the Outline and focuses its search", async () => {
+      await open();
+      await vi.waitFor(() => expect(document.querySelector("[data-margin-panel]")).not.toBeNull());
+      fireEvent.click(screen.getByRole("button", { name: "Fold the margin" }));
+      expect(document.getElementById("practice-notes-panel")).toBeNull();
+
+      const pane = document.querySelector(".react-flow__pane") as HTMLElement;
+      expect(pane).not.toBeNull();
+      fireEvent.keyDown(pane, { key: "/" });
+      await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector("[data-margin-panel] input[type=search], [data-margin-panel] [role=searchbox]")));
+   });
+
    it("unfolds a folded margin first, then lands focus in the written field", async () => {
       await open();
       // The real diagram is lazy: the margin arrives with it.

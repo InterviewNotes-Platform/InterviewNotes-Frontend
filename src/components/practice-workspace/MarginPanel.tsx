@@ -165,6 +165,8 @@ export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly
    };
 
    const openOutline = () => {
+      // Unfold first: folded renders only the strip, so without this the view switch and the search focus land nowhere.
+      if (folded) onFold(false);
       setView("outline");
       requestAnimationFrame(() => searchRef.current?.focus());
    };
