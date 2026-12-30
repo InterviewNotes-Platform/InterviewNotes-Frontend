@@ -81,6 +81,8 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
    const [saved, setSaved] = useState<PrepMistake | null>(null);
    const [draftLoaded, setDraftLoaded] = useState(false);
    const formRef = useRef<FormValues>({ title: "", detail: "", topics: "", bringBack: true });
+   const draftContextRef = useRef<DraftContext>(defaultDraftContext);
+   const draftLifecycleRef = useRef<{ touched: boolean; draftState: DraftState; draftLoaded: boolean; saved: PrepMistake | null }>({ touched: false, draftState: "ready", draftLoaded: false, saved: null });
    const draftVersionRef = useRef(0);
    const draftFingerprintRef = useRef<string | null>(null);
    const draftSavingRef = useRef(false);
@@ -94,6 +96,12 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
    useEffect(() => {
       formRef.current = { title, detail, topics, bringBack };
    }, [title, detail, topics, bringBack]);
+   useEffect(() => {
+      draftContextRef.current = draftContext;
+   }, [draftContext]);
+   useEffect(() => {
+      draftLifecycleRef.current = { touched, draftState, draftLoaded, saved };
+   }, [touched, draftState, draftLoaded, saved]);
    useEffect(() => {
       confidenceRowRef.current = confidenceRow;
    }, [confidenceRow]);
@@ -201,6 +209,23 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
       },
       [repository, draftContext]
    );
+
+   const writeDraftRef = useRef(writeDraft);
+   useEffect(() => {
+      writeDraftRef.current = writeDraft;
+   }, [writeDraft]);
+
+   // A client navigation can happen inside the autosave debounce. Flush that pending composer state when the
+   // composer unmounts, but never race an in-flight final save: that save already performs its own forced flush.
+   useEffect(() => {
+      return () => {
+         const lifecycle = draftLifecycleRef.current;
+         if (!repository || mistakeBusyRef.current || !lifecycle.draftLoaded || lifecycle.saved || !lifecycle.touched || lifecycle.draftState === "unsupported" || lifecycle.draftState === "conflict") return;
+         const context = draftContextRef.current;
+         if (draftFingerprintRef.current === draftFingerprint(formRef.current, context)) return;
+         void writeDraftRef.current(formRef.current, true, context);
+      };
+   }, [repository]);
 
    // The draft is best-effort recovery, never a gate on typing or on the final save. On a server still before
    // migration 051 its PUT is refused as unsupported; the typed form stays exactly as it is and Save mistake still runs.
@@ -360,6 +385,7 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
       setBringBack(true);
       setTouched(false);
       setDraftContext(defaultDraftContext);
+      setDraftRestored(false);
       setSaveState("idle");
       setFormError(null);
       draftVersionRef.current = 0;

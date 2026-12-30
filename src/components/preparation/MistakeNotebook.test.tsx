@@ -255,6 +255,35 @@ describe("the mistakes trail", () => {
       expect(keys[0]).toMatch(/^rc[A-Za-z0-9_-]{14,62}$/);
    });
 
+   it("disables edit fields while a mistake save is in flight", async () => {
+      const repository = fixturePreparationRepository();
+      const realPatch = repository.patchMistake.bind(repository);
+      let calls = 0;
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+         release = resolve;
+      });
+      repository.patchMistake = async (mistakeId, patch) => {
+         calls += 1;
+         await gate;
+         return realPatch(mistakeId, patch);
+      };
+      render(<MistakeNotebook repository={repository} />);
+      await expandMistake("Synthetic fixture mistake: cache invalidation");
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Synthetic in-flight edit" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(calls).toBe(1));
+      expect(screen.getByLabelText(/What went wrong/)).toBeDisabled();
+      expect(screen.getByLabelText(/^Topics/)).toBeDisabled();
+      expect(screen.getByLabelText(/Next time I will/)).toBeDisabled();
+      release();
+      await screen.findByRole("button", { name: "Saved" });
+      expect(screen.getByLabelText(/What went wrong/)).toBeDisabled();
+      expect(await screen.findByRole("button", { name: /Synthetic in-flight edit/ })).toBeInTheDocument();
+      expect(calls).toBe(1);
+   });
+
    it("sends only one create when the mistake save control is activated twice", async () => {
       const repository = fixturePreparationRepository("new");
       const realCreate = repository.createMistake.bind(repository);

@@ -295,6 +295,7 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
                setTopics(value);
             }}
             titleRef={titleRef}
+            disabled={state === "saving" || state === "saved" || deleteState === "saving"}
          />
          {error ? (
             <p role="alert" className="m-0 text-sm text-destructive">

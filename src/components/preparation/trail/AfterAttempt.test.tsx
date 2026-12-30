@@ -150,6 +150,22 @@ describe("the after-attempt reflection", () => {
       await waitFor(() => expect(puts).toHaveLength(2), { timeout: 2000 });
    }, 10_000);
 
+   it("writes a pending draft when the composer unmounts inside the autosave delay", async () => {
+      const repo = repository();
+      const puts: PreparationDraftPutInput[] = [];
+      const realPut = repo.putDraft.bind(repo);
+      repo.putDraft = async (key, input) => {
+         puts.push(input);
+         return realPut(key, input);
+      };
+      const view = render(<AfterAttemptPreparation attemptId="attempt-synthetic" contentId="problem.synthetic" repository={repo} />);
+      await screen.findByLabelText(/What went wrong/);
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Reflection typed just before leaving" } });
+      view.unmount();
+      await waitFor(() => expect(puts).toHaveLength(1));
+      expect(puts[0].payload).toMatchObject({ title: "Reflection typed just before leaving", resource: { kind: "practice_attempt", id: "attempt-synthetic" } });
+   });
+
    it("can autosave a partial draft before the required title exists", async () => {
       const repo = repository();
       const puts: PreparationDraftPutInput[] = [];
@@ -388,6 +404,22 @@ describe("the after-attempt reflection", () => {
       await screen.findByText("Back tomorrow");
       expect(creates).toHaveLength(1);
       expect(creates[0].resource).toMatchObject({ kind: "practice_attempt", id: "attempt-synthetic" });
+   });
+
+   it("clears the restored-draft notice when adding another note", async () => {
+      const repo = repository();
+      await repo.putDraft("mistake:new", {
+         schema_version: "in.prep-mistake-draft/1",
+         payload: newMistakeDraftPayload({ title: "Earlier restored note", detail: "", topic_keys: [], status: "active", resource: null, source_kind: "manual" }),
+         version: 0,
+      });
+      await renderAfter(repo);
+      expect(await screen.findByText(/Restored from an earlier note/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
+      await screen.findByText("Back tomorrow");
+      fireEvent.click(screen.getByRole("button", { name: "Add another" }));
+      expect(screen.queryByText(/Restored from an earlier note/)).toBeNull();
+      expect((screen.getByLabelText(/What went wrong/) as HTMLInputElement).value).toBe("");
    });
 
    it("offers start fresh for a restored draft and links the fresh note to this attempt", async () => {
