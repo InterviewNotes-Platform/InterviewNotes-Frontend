@@ -9,6 +9,7 @@ beforeEach(() => {
 });
 import { FlowDiagram } from "./FlowDiagram";
 import type { FlowDiagramModel } from "@/lib/flow/model";
+import type { BuildupModel } from "@/lib/learning/buildup";
 
 /**
  * The interactive behaviour of the flow island (RD-1 §6b items 4-5), driven by a small synthetic model —
@@ -87,7 +88,7 @@ describe("FlowDiagram interaction", () => {
       render(<FlowDiagram model={makeModel()} />);
       expect(screen.getByText("Step 1 of 2")).toBeInTheDocument();
       expect(screen.getByRole("heading", { name: "Request arrives" })).toBeInTheDocument();
-      expect(screen.getByText("The client asks.")).toBeInTheDocument();
+      expect(within(screen.getByText("Step 1 of 2").parentElement!).getByText("The client asks.")).toBeInTheDocument();
    });
 
    it("steps forward and back with Previous and Next, aria-disabled at the ends but never disabled", () => {
@@ -540,4 +541,61 @@ describe("FlowDiagram — the §6c extras", () => {
       expect(container.querySelector("[data-flow-whatif-answer]")).toBeNull();
    });
 
+});
+
+describe("FlowDiagram narrow and empty-lane corrections", () => {
+   function buildupFixture(): BuildupModel {
+      return {
+         nodeCount: 3,
+         coveredElsewhere: 0,
+         steps: [
+            {
+               index: 0,
+               requirementId: "r1",
+               title: "Read your own writes",
+               sentence: "A reader sees their own write.",
+               traceNote: "Synthetic trace.",
+               newNodeIds: ["a", "b"],
+               visibleNodeIds: ["a", "b"],
+               alsoCovers: [],
+               connections: [],
+            },
+         ],
+      };
+   }
+
+   it("Follow a request never opens an empty Step 1 of 0 lane when no walkthrough is served", () => {
+      const model = { ...makeModel(), steps: [], howItWorks: [], breaks: [], stepCount: 0 };
+      const { container } = render(<FlowDiagram model={model} buildup={buildupFixture()} />);
+      fireEvent.click(screen.getByRole("button", { name: "Follow a request" }));
+      expect(screen.getByRole("heading", { name: "All 3 parts" })).toBeInTheDocument();
+      expect(container.textContent).not.toContain("Step 1 of 0");
+      expect(container.querySelector("[data-flow-root]")).toHaveAttribute("data-flow-lane", "request");
+      fireEvent.keyDown(container.querySelector("[data-flow-root]")!, { key: "Home" });
+      expect(container.textContent).not.toContain("Step 1 of 0");
+      fireEvent.click(screen.getByRole("button", { name: "Show all parts" }));
+      expect(container.textContent).not.toContain("Step 1 of 0");
+      expect(screen.getByRole("heading", { name: "All 3 parts" })).toBeInTheDocument();
+   });
+
+   it("marks the build-up lane for its lane-specific text alternative", () => {
+      const { container } = render(<FlowDiagram model={makeModel()} buildup={buildupFixture()} />);
+      expect(container.querySelector("[data-flow-root]")).toHaveAttribute("data-flow-lane", "buildup");
+   });
+
+   it("steps as text uses the complete authored row, not the shorter step explanation", () => {
+      const model = makeModel();
+      model.howItWorks = [{ scenarioId: "s", title: "Normal", kind: "normal_flow", steps: model.steps, textByStepId: { st1: "The complete authored request row." } }];
+      render(<FlowDiagram model={model} />);
+      fireEvent.click(screen.getByRole("button", { name: "Steps as text" }));
+      expect(screen.getByText("The complete authored request row.")).toBeInTheDocument();
+      const body = document.querySelector("[data-flow-root] [data-buildup-text-body]")!;
+      expect(body.querySelector("ol")).toHaveAttribute("role", "list");
+      expect(body.querySelector("ol li")).toHaveAttribute("role", "listitem");
+   });
+
+   it("leaves room for two-digit ordered-list markers in the narrow parts list", () => {
+      const { container } = render(<FlowDiagram model={makeModel()} />);
+      expect(container.querySelector("[data-flow-narrow] ol")).toHaveClass("pl-7");
+   });
 });
