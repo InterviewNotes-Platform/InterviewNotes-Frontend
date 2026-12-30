@@ -166,6 +166,59 @@ describe("the flashcard review", () => {
       await waitFor(() => expect(writes).toBeGreaterThan(before), { timeout: 2000 });
    });
 
+   it("a retry that succeeds clears the failure notice: it never outlives the write that answered it", async () => {
+      const inner = fixturePreparationRepository("active");
+      let writes = 0;
+      const repository = {
+         ...inner,
+         reviewFlashcard: (...args: Parameters<typeof inner.reviewFlashcard>) => {
+            writes += 1;
+            return writes === 1 ? Promise.reject(new Error("down")) : inner.reviewFlashcard(...args);
+         },
+      };
+      const view = render(<FlashcardReview itemId="lesson.catalog-e2e-free" repository={repository} />);
+      await waitFor(() => expect(view.container.querySelector("[data-flashcards-start]")).not.toBeNull());
+      act(() => (view.container.querySelector("[data-flashcards-start]") as HTMLButtonElement).click());
+      await waitFor(() => expect(view.container.querySelector("[data-flashcard-front]")).not.toBeNull());
+      act(() => screen.getByRole("button", { name: "Show answer" }).click());
+      act(() => screen.getByRole("button", { name: "Knew it" }).click());
+      await waitFor(() => expect(view.container.textContent).toContain("It will come back."), { timeout: 3000 });
+      // The retry succeeds: the notice is gone — on this card and on the done page — because it is no longer true.
+      act(() => screen.getByRole("button", { name: "Knew it" }).click());
+      await waitFor(() => expect(view.container.textContent).not.toContain("It will come back."), { timeout: 3000 });
+      await waitFor(() => expect(view.container.querySelector("[data-flashcard-pill]")).not.toBeNull(), { timeout: 3000 });
+   });
+
+   it("a card the fresh read no longer holds is no dead end: the sitting moves on without filing it", async () => {
+      const inner = fixturePreparationRepository("active");
+      const conflict = Object.assign(new Error("stale"), { conflict: true });
+      let writtenCard: string | null = null;
+      const repository = {
+         ...inner,
+         reviewFlashcard: (...args: Parameters<typeof inner.reviewFlashcard>) => {
+            writtenCard = args[1];
+            return Promise.reject(conflict);
+         },
+         // The fresh read holds the other cards but not the one the write was for — reviewed in another tab, or gone.
+         readFlashcardDeck: async (itemId: string) => {
+            const deck = await inner.readFlashcardDeck(itemId);
+            return { ...deck, items: deck.items.filter((item) => item.card_id !== writtenCard) };
+         },
+      };
+      const view = render(<FlashcardReview itemId="lesson.catalog-e2e-free" repository={repository} />);
+      await waitFor(() => expect(view.container.querySelector("[data-flashcards-start]")).not.toBeNull());
+      act(() => (view.container.querySelector("[data-flashcards-start]") as HTMLButtonElement).click());
+      await waitFor(() => expect(view.container.querySelector("[data-flashcard-front]")).not.toBeNull());
+      act(() => screen.getByRole("button", { name: "Show answer" }).click());
+      act(() => screen.getByRole("button", { name: "Knew it" }).click());
+      // No dead end: the sitting moves to the next card, nothing is filed for the gone one, no failure notice —
+      // and no pill, because nothing was written.
+      await waitFor(() => expect(view.container.textContent).toContain("Card 2 of 3"), { timeout: 4000 });
+      expect(view.container.textContent).not.toContain("It will come back.");
+      expect(view.container.querySelector("[data-flashcard-pill]")).toBeNull();
+      expect(view.container.querySelectorAll("[data-flashcard-log] .fc-was").length).toBe(0);
+   });
+
    it("signed out offers Sign in with the redirect back, a failed read offers Try again", async () => {
       const inner = fixturePreparationRepository("active");
       const signedOut = {

@@ -482,7 +482,7 @@ function ReadyPlayer({ play, update, start, submit, showAnswer, openReview, head
          <p className="m-0 text-supporting text-muted-foreground">
             Question {play.index + 1} of {finals.length} · {shell.title}
          </p>
-         <h3 ref={headingRef} tabIndex={-1} className={`m-0 ${SERIF} text-body font-semibold outline-none`}>
+         <h3 ref={headingRef} tabIndex={-1} className={`m-0 ${SERIF} text-[25px] font-semibold leading-[1.35] outline-none`}>
             {question.stem}
          </h3>
          <fieldset className="m-0 border-0 p-0" disabled={play.submitting || (feedback !== null && feedback.correct)}>

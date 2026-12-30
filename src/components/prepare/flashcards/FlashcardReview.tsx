@@ -151,6 +151,7 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
          // moves until the backend has the review. The outcome itself is never kept — the step is a
          // scheduling fact; what was pressed is gone the moment the write leaves.
          const file = () => {
+            setWriteFailed(false);
             setFiledSteps((steps) => {
                const next = [...steps];
                next[seat] = step;
@@ -174,6 +175,7 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
                   : repository.readFlashcardsDue().then((due) => due.items.map(flashcardFromDue));
                const freshCards = await reload.catch(() => null);
                let retried = false;
+               let gone = false;
                if ((error as { conflict?: boolean })?.conflict === true && freshCards) {
                   const fresh = freshCards.find((candidate) => candidate.item_id === card.item_id && candidate.card_id === card.card_id);
                   if (fresh) {
@@ -181,11 +183,19 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
                         () => true,
                         () => false
                      );
+                  } else {
+                     // The card is no longer in the read at all — reviewed in another tab or on another
+                     // device, or gone from the deck. Nothing can be filed for it and nothing should be:
+                     // the sitting moves on, or this press would fail the same way forever.
+                     gone = true;
                   }
                }
                setWriting(false);
                if (retried) file();
-               else setWriteFailed(true);
+               else if (gone) {
+                  setWriteFailed(false);
+                  advance();
+               } else setWriteFailed(true);
                if (freshCards) {
                   setRead((current) => {
                      if (current.status !== "ready") return current;
