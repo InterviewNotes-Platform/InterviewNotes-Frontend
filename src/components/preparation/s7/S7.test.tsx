@@ -375,6 +375,19 @@ describe("the S7 start/resume sequence", () => {
       expect(routes).not.toContain("create_attempt");
    });
 
+   it("returns focus to the Start control when the start flow is closed", async () => {
+      const { session } = rig();
+      render(<StartPracticeControl contentId={CONTENT} title="Synthetic fixture problem: rate limiter" session={session} />);
+      const trigger = screen.getByRole("button", { name: "Start practice: Synthetic fixture problem: rate limiter" });
+      trigger.focus();
+      fireEvent.click(trigger);
+      expect(await screen.findByRole("dialog")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      const closedTrigger = screen.getByRole("button", { name: "Start practice: Synthetic fixture problem: rate limiter" });
+      await waitFor(() => expect(document.activeElement).toBe(closedTrigger));
+   });
+
    it("resumes an active attempt without creating anything beside it", async () => {
       const { api, token, session } = rig();
       await seedActive(api, token);
