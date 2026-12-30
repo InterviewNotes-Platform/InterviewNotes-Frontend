@@ -135,7 +135,7 @@ function StartPracticeInner({ contentId, title, prominence = "secondary", classN
    return (
       <span className={cn("inline-flex max-w-full flex-wrap items-center gap-x-3 gap-y-1", prominence === "primary" && "max-md:w-full")}>
          {check.kind === "ready" ? (
-            <StartPracticeDialog contentId={contentId} seniorities={check.seniorities} aiAvailable={check.aiAvailable} client={session.client} signal={session.signal} initialOpen trigger={button} />
+            <StartPracticeDialog contentId={contentId} seniorities={check.seniorities} aiAvailable={check.aiAvailable} client={session.client} signal={session.signal} initialOpen trigger={button} onClosed={() => setCheck({ kind: "idle" })} />
          ) : (
             button
          )}

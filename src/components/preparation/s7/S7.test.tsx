@@ -333,6 +333,21 @@ describe("the S7 start/resume sequence", () => {
       expect(routes).not.toContain("create_attempt");
    });
 
+   it("rechecks capability and exact active attempts when the start flow is reopened after closing it", async () => {
+      const { api, session } = rig();
+      render(<StartPracticeControl contentId={CONTENT} title="Synthetic fixture problem: rate limiter" session={session} />);
+      fireEvent.click(screen.getByRole("button", { name: "Start practice: Synthetic fixture problem: rate limiter" }));
+      expect(await screen.findByRole("dialog")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      fireEvent.click(screen.getByRole("button", { name: "Start practice: Synthetic fixture problem: rate limiter" }));
+      expect(await screen.findByRole("dialog")).toBeTruthy();
+      const routes = api.requests.map((request) => request.route);
+      expect(routes.filter((route) => route === "capability")).toHaveLength(2);
+      expect(routes.filter((route) => route === "list_attempts")).toHaveLength(2);
+      expect(routes).not.toContain("create_attempt");
+   });
+
    it("resumes an active attempt without creating anything beside it", async () => {
       const { api, token, session } = rig();
       await seedActive(api, token);
