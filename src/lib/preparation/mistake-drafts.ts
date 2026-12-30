@@ -34,11 +34,11 @@ export function mistakeDraftPayload(draft: PreparationDraft): MistakeDraftPayloa
    return out;
 }
 
-/** The create composer's full recovery state. Empty text is real typed state, not a missing field. */
+/** The create composer's recovery state. An empty title is omitted because the final-write title bound rejects it. */
 export function newMistakeDraftPayload(input: { title: string; detail: string; topic_keys: string[]; status: "active" | "resolved"; resource: MistakeDraftPayload["resource"]; source_kind: MistakeDraftPayload["source_kind"] }): MistakeDraftPayload {
    return {
       base_version: null,
-      title: input.title,
+      ...(input.title ? { title: input.title } : {}),
       detail: input.detail,
       topic_keys: input.topic_keys,
       status: input.status,

@@ -110,6 +110,40 @@ describe("the after-attempt reflection", () => {
       expect((screen.getByLabelText(/^Topics/) as HTMLInputElement).value).toBe("failures");
    });
 
+   it("autosaves one draft version for unchanged text and again only after another edit", async () => {
+      const repo = repository();
+      const puts: PreparationDraftPutInput[] = [];
+      const realPut = repo.putDraft.bind(repo);
+      repo.putDraft = async (key, input) => {
+         if (key === "mistake:new") puts.push(input);
+         return realPut(key, input);
+      };
+      await renderAfter(repo);
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Missed a failure mode" } });
+      await waitFor(() => expect(puts).toHaveLength(1), { timeout: 2000 });
+      await act(async () => {
+         await new Promise((resolve) => setTimeout(resolve, 1000));
+      });
+      expect(puts).toHaveLength(1);
+      fireEvent.change(screen.getByLabelText(/Next time I will/), { target: { value: "Name what breaks first." } });
+      await waitFor(() => expect(puts).toHaveLength(2), { timeout: 2000 });
+   }, 10_000);
+
+   it("can autosave a partial draft before the required title exists", async () => {
+      const repo = repository();
+      const puts: PreparationDraftPutInput[] = [];
+      const realPut = repo.putDraft.bind(repo);
+      repo.putDraft = async (key, input) => {
+         if (key === "mistake:new") puts.push(input);
+         return realPut(key, input);
+      };
+      await renderAfter(repo);
+      fireEvent.change(screen.getByLabelText(/Next time I will/), { target: { value: "Only the next step so far." } });
+      await waitFor(() => expect(puts).toHaveLength(1), { timeout: 2000 });
+      expect(puts[0].payload.detail).toBe("Only the next step so far.");
+      expect(puts[0].payload).not.toHaveProperty("title");
+   }, 10_000);
+
    it("final save flushes the draft, links the attempt and sends source_draft_version", async () => {
       const repo = repository();
       const puts: PreparationDraftPutInput[] = [];

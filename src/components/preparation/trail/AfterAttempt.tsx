@@ -29,6 +29,10 @@ function sameResourceTarget(resource: PrepResourceRef) {
    return { resourceKind: resource.kind, resourceId: resource.id, limit: 1 };
 }
 
+function draftFingerprint(values: FormValues, resource: PrepResourceRef): string {
+   return JSON.stringify(draftBody(values, resource));
+}
+
 function draftBody(values: FormValues, resource: PrepResourceRef): MistakeDraftPayload {
    return newMistakeDraftPayload({
       title: values.title,
@@ -65,6 +69,7 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
    const [draftLoaded, setDraftLoaded] = useState(false);
    const formRef = useRef<FormValues>({ title: "", detail: "", topics: "", bringBack: true });
    const draftVersionRef = useRef(0);
+   const draftFingerprintRef = useRef<string | null>(null);
    const draftSavingRef = useRef(false);
    const draftIdleRef = useRef<Promise<void>>(Promise.resolve());
    const mistakeKeyRef = useRef<string | null>(null);
@@ -100,10 +105,12 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
          const payload = mistakeDraftPayload(draft);
          draftVersionRef.current = draft.version;
          if (payload?.base_version === null) {
-            setTitle(payload.title ?? "");
-            setDetail(payload.detail ?? "");
-            setTopics((payload.topic_keys ?? []).join(", "));
-            setBringBack(payload.status !== "resolved");
+            const restored = { title: payload.title ?? "", detail: payload.detail ?? "", topics: (payload.topic_keys ?? []).join(", "), bringBack: payload.status !== "resolved" };
+            setTitle(restored.title);
+            setDetail(restored.detail);
+            setTopics(restored.topics);
+            setBringBack(restored.bringBack);
+            draftFingerprintRef.current = draftFingerprint(restored, resource);
          }
          setDraftState("ready");
       } catch (error) {
@@ -118,7 +125,7 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
       } finally {
          setDraftLoaded(true);
       }
-   }, [repository]);
+   }, [repository, resource]);
 
    useEffect(() => {
       let current = true;
@@ -139,6 +146,7 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
          if (force) await draftIdleRef.current;
          if (draftSavingRef.current) return null;
          draftSavingRef.current = true;
+         draftFingerprintRef.current = draftFingerprint(values, resource);
          let release = () => {};
          draftIdleRef.current = new Promise<void>((resolve) => {
             release = resolve;
@@ -172,11 +180,12 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
    // migration 051 its PUT is refused as unsupported; the typed form stays exactly as it is and Save mistake still runs.
    // Merely restoring an old draft is not a fresh edit: it must not churn the draft version before the learner types.
    const dirty = touched && (title.trim() !== "" || detail.trim() !== "" || topics.trim() !== "" || !bringBack);
+   const fingerprint = draftFingerprint({ title, detail, topics, bringBack }, resource);
    useEffect(() => {
-      if (!repository || !draftLoaded || saved || !dirty || draftState === "unsupported" || draftState === "conflict") return;
+      if (!repository || !draftLoaded || saved || !dirty || draftState === "unsupported" || draftState === "conflict" || draftFingerprintRef.current === fingerprint) return;
       const timer = window.setTimeout(() => void writeDraft(formRef.current), 700);
       return () => window.clearTimeout(timer);
-   }, [repository, draftLoaded, saved, dirty, title, detail, topics, bringBack, draftState, writeDraft]);
+   }, [repository, draftLoaded, saved, dirty, fingerprint, title, detail, topics, bringBack, draftState, writeDraft]);
 
    async function writeConfidence(level: 1 | 2 | 3 | 4 | 5, row = confidenceRowRef.current): Promise<void> {
       if (!repository || confidenceWrite.kind === "saving") return;
@@ -299,6 +308,7 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
       setSaveState("idle");
       setFormError(null);
       draftVersionRef.current = 0;
+      draftFingerprintRef.current = null;
       setDraftState("ready");
    }
 
