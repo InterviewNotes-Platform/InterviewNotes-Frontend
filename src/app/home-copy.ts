@@ -156,7 +156,7 @@ export const KNOWLEDGE = {
 export const TESTIMONIALS_SECTION = {
    label: "Library facts",
    heading: "What the Library Contains",
-   lead: "Factual product information only: current library inventory and product behavior, not customer endorsements or outcome claims.",
+   lead: "Factual product information only: current editorial-library inventory and implemented product behavior, not customer endorsements or outcome claims.",
    cardLabel: "Product fact",
 };
 
