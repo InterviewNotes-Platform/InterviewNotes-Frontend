@@ -142,12 +142,24 @@ describe("the mistakes trail", () => {
          await readGate;
          return row;
       };
+      const puts: Parameters<PreparationRepository["putDraft"]>[1][] = [];
+      const realPutDraft = repository.putDraft.bind(repository);
+      repository.putDraft = async (key, input) => {
+         puts.push(input);
+         return realPutDraft(key, input);
+      };
       render(<MistakeNotebook repository={repository} />);
       fireEvent.click(await screen.findByRole("button", { name: "Record a mistake" }));
       fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Manual words typed first" } });
       releaseRead();
       expect(await screen.findByText(/not restored over the words already typed/)).toBeInTheDocument();
       expect((screen.getByLabelText(/What went wrong/) as HTMLInputElement).value).toBe("Manual words typed first");
+      expect(await screen.findByText(/The draft changed somewhere else/)).toBeInTheDocument();
+      await new Promise((resolve) => setTimeout(resolve, 750));
+      expect(puts).toHaveLength(0);
+      fireEvent.click(screen.getByRole("button", { name: "Save my words as the draft" }));
+      await waitFor(() => expect(puts).toHaveLength(1));
+      expect(puts[0].payload).toMatchObject({ title: "Manual words typed first" });
    });
 
    it("keeps a recovered create draft's original resource context in the manual composer", async () => {
@@ -380,6 +392,7 @@ describe("the mistakes trail", () => {
       releaseRead();
       expect(await screen.findByText(/not restored over the words already typed/)).toBeInTheDocument();
       expect((screen.getByLabelText(/What went wrong/) as HTMLInputElement).value).toBe("Typed before recovery");
+      expect(await screen.findByText(/The draft changed somewhere else/)).toBeInTheDocument();
    });
 
    it("does not restore an edit draft whose base version is stale", async () => {
