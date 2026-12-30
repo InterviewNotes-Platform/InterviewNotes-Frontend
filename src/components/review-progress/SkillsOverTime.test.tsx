@@ -28,6 +28,9 @@ describe("B1 skills over time", () => {
       expect(screen.getAllByText("You had written this before your first hint.").length).toBeGreaterThan(0);
       expect(screen.getAllByRole("link", { name: "Written feedback" })[0].getAttribute("href")).toBe("/practice/attempts/11111111-1111-4111-8111-111111111111");
       expect(screen.getAllByRole("link", { name: "Compare" })[0].getAttribute("href")).toBe("/practice/attempts/11111111-1111-4111-8111-111111111111/compare");
+      expect(row.textContent).toContain("They stay separate.");
+      expect(row.textContent).toContain("Your own review:");
+      expect(row.textContent).toContain("Written feedback:");
       expect(screen.queryByRole("heading", { name: /readiness/i })).toBeNull();
    });
 

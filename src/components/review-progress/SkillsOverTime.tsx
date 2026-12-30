@@ -182,12 +182,17 @@ function SkillRow({ skill, series, columns, open, onToggle }: { skill: SkillEvid
 function AttemptNode({ attempt }: { attempt: SkillEvidenceAttempt }) {
    const selfUnits = attempt.evidence.self_review?.units.filter((unit) => unit.present) ?? [];
    const finalUnits = attempt.evidence.ai_final_evaluation?.units ?? [];
-   const marks = selfUnits.length ? selfUnits.slice(0, 3).map((unit) => <OwnMark key={unit.dimension_id} mark={unit.mark} className="h-3 w-3 text-foreground" />) : finalUnits.slice(0, 3).map((unit) => <FeedbackStatusMark key={unit.dimension_id} status={unit.status} className="h-3 w-3 text-primary" />);
-   const selfText = selfUnits.length ? `Your newest own review: ${markWords(selfUnits[0]?.mark)}` : "No own review shown";
+   const ownMarks = selfUnits.slice(0, 2).map((unit) => <OwnMark key={unit.dimension_id} mark={unit.mark} className="h-3 w-3 text-foreground" />);
+   const feedbackMarks = finalUnits.slice(0, 2).map((unit) => <FeedbackStatusMark key={unit.dimension_id} status={unit.status} className="h-3 w-3 text-primary" />);
+   const selfText = selfUnits.length ? `Your own review: ${markWords(selfUnits[0]?.mark)}` : "No own review shown";
    const feedbackText = finalUnits.length ? `Written feedback: ${feedbackWords(finalUnits[0]?.status)}` : "No written feedback";
    return (
-      <span className="b1-node relative z-10 flex items-center gap-0.5 rounded-full border border-border bg-background px-1.5 py-1" title={`${selfText}. ${feedbackText}.`}>
-         {marks.length ? marks : <span aria-hidden="true" className="h-2 w-2 rounded-full bg-muted-foreground/40" />}
+      <span className="b1-node relative z-10 flex items-center gap-1 rounded-full border border-border bg-background px-1.5 py-1">
+         <span className="sr-only">{selfText}. {feedbackText}. They stay separate.</span>
+         {ownMarks.length ? <span aria-hidden="true" className="flex items-center gap-0.5">{ownMarks}</span> : null}
+         {ownMarks.length && feedbackMarks.length ? <span aria-hidden="true" className="h-3 w-px bg-border" /> : null}
+         {feedbackMarks.length ? <span aria-hidden="true" className="flex items-center gap-0.5">{feedbackMarks}</span> : null}
+         {!ownMarks.length && !feedbackMarks.length ? <span aria-hidden="true" className="h-2 w-2 rounded-full bg-muted-foreground/40" /> : null}
       </span>
    );
 }
