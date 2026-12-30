@@ -43,7 +43,7 @@ export type M1RouteId =
    | "post_consent"
    | "withdraw_consent";
 
-export type M2RouteId = "stage_check" | "get_transcript" | "get_evaluation" | "get_evaluation_budget" | "get_evaluation_result" | "list_evaluations" | "get_evaluation_generation" | "retry_evaluation" | "close_evaluation";
+export type M2RouteId = "stage_check" | "get_transcript" | "get_evaluation" | "get_evaluation_budget" | "get_evaluation_result" | "list_evaluations" | "get_evaluation_generation" | "retry_evaluation" | "close_evaluation" | "get_attempt_comparison";
 export type RouteId = M1RouteId | M2RouteId;
 
 export interface RouteDef {
@@ -104,6 +104,7 @@ export const M2_ROUTES: readonly RouteDef[] = [
    route("get_evaluation_generation", "GET", `${A}/evaluations/{feedback_id}`, null, "EvaluationResultOut"),
    route("retry_evaluation", "POST", `${A}/evaluation/retry`, null, "EvaluationOut", 202, true),
    route("close_evaluation", "POST", `${A}/evaluation/close`, null, "AttemptOut"),
+   route("get_attempt_comparison", "GET", `${A}/comparisons/{other_attempt_id}`, null, "AttemptComparisonOut"),
 ];
 
 /** M1's exact route map, kept frozen for `contract.test.ts`; clients use `ALL_ROUTES`. */
@@ -144,6 +145,8 @@ export const M2_ERROR_STATUS = {
    ai_busy: 429,
    ai_not_entitled: 403,
    retry_exhausted: 409,
+   comparison_disabled: 403,
+   practice_attempts_not_comparable: 409,
 } as const;
 
 export type PracticeErrorCode = keyof typeof ERROR_STATUS | keyof typeof M2_ERROR_STATUS;

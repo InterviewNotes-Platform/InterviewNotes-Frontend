@@ -9,7 +9,7 @@
 import { flashcardDueOn, flashcardIntervalDays, nextFlashcardStep, type FlashcardCardOut, type FlashcardDeck, type FlashcardDueItem, type FlashcardScheduling } from "./flashcards";
 import { PreparationReadError } from "./real-client";
 import type { PreparationRepository } from "./repository";
-import type { EvidenceSummary, ExternalProblemList, GoalProgress, MistakeList, MockSessionList, NextProblems, PreparationConfidence, PreparationDraft, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResourceList, RevisionCompletion, RevisionScheduleList, RevisionOutcome } from "./types";
+import type { EvidenceSummary, ExternalProblemList, GoalProgress, MistakeList, MockSessionList, NextProblems, PreparationConfidence, PreparationDraft, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResourceList, RevisionCompletion, RevisionScheduleList, RevisionOutcome, SkillEvidenceAttempt, SkillEvidenceRead, SkillEvidenceSkill } from "./types";
 
 const ref = (kind: "catalog_item" | "mistake" | "mock_session", id: string) => ({ kind, id, schema_version: "in.prep-resource/1" as const });
 
@@ -519,7 +519,191 @@ export const NEW_LEARNER = {
    } satisfies PreparationPlan,
 };
 
+
+/* ------------------------------------------------------------------ B1 skill evidence */
+
+const skillEvidenceHelp = { authored_hints: 1, model_nudges: 1, interviewer_replies: 1, stage_checks: 1, clarification_reveals: 0, adaptive_followups: 0 };
+
+function skillEvidenceAttempt(overrides: Partial<SkillEvidenceAttempt>) {
+   return {
+      attempt_id: "11111111-1111-4111-8111-111111111111",
+      content_id: "problem.synthetic-library-loan",
+      problem_title: "Synthetic fixture problem: library loan service",
+      written_feedback_id: "44444444-4444-4444-8444-444444444444",
+      rubric_version: "synthetic-rubric-1",
+      category: "system_design" as const,
+      mode: "ai" as const,
+      practice_format: "guided" as const,
+      created_at: "2026-12-20T09:00:00Z",
+      submitted_at: "2026-12-21T09:20:00Z",
+      evidence: { ai_final_evaluation: null, self_review: null },
+      ...overrides,
+   };
+}
+
+const SKILL_LABELS = [
+   "problem_framing",
+   "estimation_and_scale",
+   "architecture",
+   "data_and_storage",
+   "ml_formulation",
+   "evaluation_and_metrics",
+   "reliability_and_operations",
+   "trade_off_reasoning",
+   "communication_and_structure",
+   "object_modeling",
+   "interface_design",
+   "algorithmic_reasoning",
+   "correctness_reasoning",
+   "verification_reasoning",
+   "implementation_quality",
+] as const;
+
+export const FIXTURE_SKILL_EVIDENCE: SkillEvidenceRead = {
+   schema_version: "in.prep-skill-evidence/1",
+   attempts_per_skill_series: 3,
+   ai_evidence_state: "available",
+   ai_evidence_reason: null,
+   skills: SKILL_LABELS.map((label): SkillEvidenceSkill => {
+      if (label === "architecture") {
+         return {
+            skill_label: label,
+            state: "evidence",
+            series: [
+               {
+                  target_seniority: "senior",
+                  attempts: [
+                     skillEvidenceAttempt({
+                        attempt_id: "11111111-1111-4111-8111-111111111111",
+                        submitted_at: "2026-12-21T09:20:00Z",
+                        evidence: {
+                           ai_final_evaluation: {
+                              source: "ai_final_evaluation",
+                              feedback_id: "44444444-4444-4444-8444-444444444444",
+                              generation: 1,
+                              completeness: "complete",
+                              created_at: "2026-12-21T09:25:00Z",
+                              units: [
+                                 {
+                                    dimension_id: "rubric-architecture",
+                                    display_label: "Splitting the system",
+                                    evidence_stage: "design",
+                                    status: "assessed",
+                                    level: "partly_shown",
+                                    support: "both",
+                                    help_used: skillEvidenceHelp,
+                                    change_from_previous_visible: "same",
+                                    change_reason: null,
+                                 },
+                              ],
+                           },
+                           self_review: {
+                              source: "self_review",
+                              updated_at: "2026-12-21T10:00:00Z",
+                              units: [
+                                 {
+                                    dimension_id: "rubric-architecture",
+                                    display_label: "Splitting the system",
+                                    evidence_stage: "design",
+                                    mark: "partly",
+                                    present: true,
+                                    help_used: skillEvidenceHelp,
+                                    change_from_previous_visible: "same",
+                                    change_reason: null,
+                                 },
+                              ],
+                           },
+                        },
+                     }),
+                     skillEvidenceAttempt({
+                        attempt_id: "22222222-2222-4222-8222-222222222222",
+                        created_at: "2026-12-08T09:00:00Z",
+                        submitted_at: "2026-12-09T09:20:00Z",
+                        evidence: {
+                           ai_final_evaluation: {
+                              source: "ai_final_evaluation",
+                              feedback_id: "55555555-5555-4555-8555-555555555555",
+                              generation: 1,
+                              completeness: "complete",
+                              created_at: "2026-12-09T09:25:00Z",
+                              units: [
+                                 {
+                                    dimension_id: "rubric-architecture",
+                                    display_label: "Splitting the system",
+                                    evidence_stage: "design",
+                                    status: "assessed",
+                                    level: "not_yet_shown",
+                                    support: "before_help",
+                                    help_used: skillEvidenceHelp,
+                                    change_from_previous_visible: null,
+                                    change_reason: null,
+                                 },
+                              ],
+                           },
+                           self_review: {
+                              source: "self_review",
+                              updated_at: "2026-12-09T10:00:00Z",
+                              units: [
+                                 {
+                                    dimension_id: "rubric-architecture",
+                                    display_label: "Splitting the system",
+                                    evidence_stage: "design",
+                                    mark: "partly",
+                                    present: true,
+                                    help_used: null,
+                                    change_from_previous_visible: null,
+                                    change_reason: null,
+                                 },
+                              ],
+                           },
+                        },
+                     }),
+                  ],
+               },
+            ],
+         };
+      }
+      if (label === "problem_framing") {
+         return {
+            skill_label: label,
+            state: "evidence",
+            series: [
+               {
+                  target_seniority: "senior",
+                  attempts: [
+                     skillEvidenceAttempt({
+                        evidence: {
+                           ai_final_evaluation: null,
+                           self_review: {
+                              source: "self_review",
+                              updated_at: "2026-12-21T10:00:00Z",
+                              units: [
+                                 {
+                                    dimension_id: "rubric-framing",
+                                    display_label: "Scoping the ask",
+                                    evidence_stage: "frame",
+                                    mark: "met",
+                                    present: true,
+                                    help_used: null,
+                                    change_from_previous_visible: null,
+                                    change_reason: null,
+                                 },
+                              ],
+                           },
+                        },
+                     }),
+                  ],
+               },
+            ],
+         };
+      }
+      return { skill_label: label, state: "no_evidence_yet", series: [] };
+   }),
+   excluded_attempt_counts: { pinned_problem_unreadable: 0, no_readable_units: 0, outside_display_window: 0 },
+};
+
 /* ------------------------------------------------------------------ repository */
+
 
 /**
  * The fixture-backed repository, for tests and the harness only. `persona` picks the learner picture; the active
@@ -588,6 +772,7 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
       },
       readGoalProgress: async () => goals,
       readProgress: async () => (isNew ? NEW_LEARNER.progress : FIXTURE_PROGRESS),
+      readSkillEvidence: async () => (isNew ? { ...FIXTURE_SKILL_EVIDENCE, ai_evidence_state: "excluded" as const, ai_evidence_reason: "capability_off_or_not_accepted" as const, skills: FIXTURE_SKILL_EVIDENCE.skills.map((skill) => ({ ...skill, state: "no_evidence_yet" as const, series: [] })) } : FIXTURE_SKILL_EVIDENCE),
       readNextProblems: async (options) => {
          const source = isNew ? NEW_LEARNER.nextProblems : FIXTURE_NEXT_PROBLEMS;
          return { ...source, items: typeof options?.limit === "number" ? source.items.slice(0, options.limit) : source.items };

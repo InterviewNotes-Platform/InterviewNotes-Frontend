@@ -512,3 +512,111 @@ export type MockSessionList = {
    total: number;
    options: MockCategoryOption[];
 };
+
+
+/* B1 review-and-progress read 1 (`in.prep-skill-evidence/1`): server-derived evidence by the authored closed
+   skill label. It is drilldown evidence only — never a score, mastery state or merged family. */
+export type SkillEvidenceTransition = "stronger" | "same" | "weaker" | "unclear" | "not_comparable";
+export type SkillEvidenceChangeReason = "different_problem" | "rubric_version_missing" | "rubric_changed" | "evaluator_changed";
+export type SkillEvidenceSupport = "not_shown" | "no_help_used" | "before_help" | "after_help" | "both" | "not_known";
+export type SkillEvidenceStage =
+   | "frame"
+   | "requirements"
+   | "design"
+   | "ml_reasoning"
+   | "evaluate_and_scale"
+   | "depth_and_trade_offs"
+   | "follow_ups"
+   | "object_model"
+   | "interfaces_and_contracts"
+   | "behavior_and_state"
+   | "verification";
+
+export type SkillEvidenceHelp = {
+   authored_hints: number;
+   model_nudges: number;
+   interviewer_replies: number;
+   stage_checks: number;
+   clarification_reveals: number;
+   adaptive_followups: number;
+};
+
+export type SkillEvidenceFinalUnit = {
+   dimension_id: string;
+   display_label: string;
+   evidence_stage: SkillEvidenceStage | null;
+   status: "assessed" | "ambiguous" | "unassessable";
+   /** Wire metadata retained for clients of the underlying contract; B1 does not render AI levels while AI grading is off. */
+   level: "not_yet_shown" | "partly_shown" | "clearly_shown" | null;
+   support: SkillEvidenceSupport;
+   help_used: SkillEvidenceHelp | null;
+   change_from_previous_visible: SkillEvidenceTransition | null;
+   change_reason: SkillEvidenceChangeReason | null;
+};
+
+export type SkillEvidenceSelfReviewUnit = {
+   dimension_id: string;
+   display_label: string;
+   evidence_stage: SkillEvidenceStage | null;
+   mark: "met" | "partly" | "not_yet";
+   present: boolean;
+   help_used: SkillEvidenceHelp | null;
+   change_from_previous_visible: SkillEvidenceTransition | null;
+   change_reason: SkillEvidenceChangeReason | null;
+};
+
+export type SkillEvidenceFinalFamily = {
+   source: "ai_final_evaluation";
+   feedback_id: string;
+   generation: number;
+   completeness: "complete" | "partial";
+   created_at: string;
+   units: SkillEvidenceFinalUnit[];
+};
+
+export type SkillEvidenceSelfReviewFamily = {
+   source: "self_review";
+   updated_at: string;
+   units: SkillEvidenceSelfReviewUnit[];
+};
+
+export type SkillEvidenceAttempt = {
+   attempt_id: string;
+   content_id: string;
+   problem_title: string | null;
+   written_feedback_id: string | null;
+   rubric_version: string | null;
+   category: "system_design" | "ml_system_design" | "low_level_design";
+   mode: "self" | "ai";
+   practice_format: "guided" | "interview";
+   created_at: string;
+   submitted_at: string | null;
+   evidence: {
+      ai_final_evaluation: SkillEvidenceFinalFamily | null;
+      self_review: SkillEvidenceSelfReviewFamily | null;
+   };
+};
+
+export type SkillEvidenceSeries = {
+   target_seniority: "junior" | "mid" | "senior" | "staff" | "principal";
+   attempts: SkillEvidenceAttempt[];
+};
+
+export type SkillEvidenceSkill = {
+   skill_label: string;
+   state: "evidence" | "no_evidence_yet";
+   series: SkillEvidenceSeries[];
+};
+
+export type SkillEvidenceRead = {
+   schema_version: "in.prep-skill-evidence/1";
+   attempts_per_skill_series: 3;
+   ai_evidence_state: "available" | "excluded";
+   ai_evidence_reason: "capability_off_or_not_accepted" | null;
+   skills: SkillEvidenceSkill[];
+   excluded_attempt_counts: {
+      pinned_problem_unreadable: number;
+      no_readable_units: number;
+      outside_display_window: number;
+   };
+};

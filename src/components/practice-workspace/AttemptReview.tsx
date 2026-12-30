@@ -5,12 +5,14 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { DiagramEditorLoader } from "@/components/practice-graph/DiagramEditorLoader";
 import { Button } from "@/components/ui/button";
+import { useLeaveGuard } from "@/components/prepare/editor/useLeaveGuard";
 import { STAGE_COPY, isKnownPosition, stageFields, withSavedFields } from "@/lib/practice-workspace/stages";
 import type { AttemptDetailOut, AttemptStatus, Position, PromptCalloutBlock, PromptMarkdownBlock, ReferenceRubricOut } from "@/lib/practice-workspace/types";
 import { SENIORITY_NAME } from "./HistoryRoute";
 import { EvaluationPanel } from "./EvaluationPanel";
 import { AfterAttemptPreparation } from "@/components/preparation/trail/AfterAttempt";
 import { preparationExperienceEnabled } from "@/lib/preparation/flag";
+import { HelpUsedPanel } from "@/components/review-progress/HelpUsedPanel";
 import { PastebackCardLoader } from "./PastebackCardLoader";
 import { AttemptDataControls } from "./PracticeDataControls";
 import { PromptBlocks } from "./PromptBlocks";
@@ -195,6 +197,9 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
    const unsavedOf = (d: ReferenceRubricOut) => isUnsaved(reviews.entry(d));
    // Warn before the tab closes with a note or mark the server does not hold; nothing is sent on unload.
    const { anyUnsaved } = reviews;
+   // In-app exits are client navigations and never reach beforeunload. Self-review drafts cannot be settled
+   // automatically because a note without a mark is not a complete review, so the shared guard asks instead.
+   useLeaveGuard({ active: anyUnsaved, settle: async () => false });
    useEffect(() => {
       if (!anyUnsaved) return;
       const warn = (event: BeforeUnloadEvent) => event.preventDefault();
@@ -225,9 +230,10 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
       <div data-practice-review="" className="mx-auto w-full max-w-page px-4 pt-6 pb-24 md:px-6 lg:px-8">
          <header className="grid gap-2 border-b border-border pb-4">
             <p className={`m-0 ${SERIF} text-title`}>{detail.challenge?.title ?? "Practice attempt"}</p>
-            <p className="m-0 flex flex-wrap gap-2 text-supporting text-muted-foreground">
+            <p className="m-0 flex flex-wrap items-center gap-2 text-supporting text-muted-foreground">
                <span className="rounded-full border border-border px-2.5 py-0.5">{ENDING[detail.status] ?? detail.status}</span>
                <span className="rounded-full border border-border px-2.5 py-0.5">{seniority} bar</span>
+               {reviewable ? <Link href={`/practice/attempts/${detail.id}/compare`} prefetch={false} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline">Compare attempts</Link> : null}
             </p>
          </header>
 
@@ -254,6 +260,8 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
                }}
             />
          ) : null}
+
+         {REVIEWABLE.includes(detail.status) ? <HelpUsedPanel detail={detail} referenceLoad={load} /> : null}
 
          <nav aria-label="Review steps" className="relative mt-4 overflow-x-auto">
             <ol className="m-0 flex list-none gap-2 p-0">

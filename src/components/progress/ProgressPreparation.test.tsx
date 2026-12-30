@@ -45,6 +45,7 @@ describe("the merged progress home (design ruling 8104874391)", () => {
       await waitFor(() => expect(screen.getByText("Next activity · 10 min")).toBeTruthy());
       expect(screen.getAllByText(/Next activity ·/)).toHaveLength(1);
       expect(screen.getByRole("link", { name: "Synthetic fixture mistake: cache invalidation" }).getAttribute("href")).toBe("/progress/mistakes");
+      expect(screen.getByRole("link", { name: "Skills over time" }).getAttribute("href")).toBe("/progress/skills");
       expect(screen.getByRole("link", { name: "See next Problems for architecture" }).getAttribute("href")).toBe("/progress#progress-next-heading");
       expect(screen.getByRole("link", { name: "Open mistake notebook for caching" }).getAttribute("href")).toBe("/progress/mistakes");
       expect(screen.queryByRole("link", { name: "See next Problems for problem framing" })).toBeNull();

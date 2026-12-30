@@ -1605,3 +1605,38 @@ a:hover .lucide-arrow-right {
   visibility: hidden;
   font-weight: 700;
 }
+
+/* B1 skill marks: exact owner-approved fixed colours arrive as inline custom properties per row. */
+.skill-text { color: var(--skill-text-light); --skill-mark-current: var(--skill-mark-light); }
+.skill-stroke { border-color: var(--skill-mark-light); color: var(--skill-text-light); }
+.skill-fill { fill: color-mix(in srgb, var(--skill-mark-light) 38%, transparent); }
+.skill-tint { background-color: var(--skill-tint-light); }
+.skill-node { background-color: var(--skill-tint-light); border-color: var(--skill-mark-light); }
+.b1-feedback-node-text { color: color-mix(in srgb, var(--primary) 88%, black); }
+.skill-row-hover:hover { background-color: color-mix(in srgb, var(--skill-tint-light) 46%, transparent); }
+.dark .skill-text { color: var(--skill-text-dark); --skill-mark-current: var(--skill-mark-dark); }
+.dark .skill-stroke { border-color: var(--skill-mark-dark); color: var(--skill-text-dark); }
+.dark .skill-fill { fill: color-mix(in srgb, var(--skill-mark-dark) 38%, transparent); }
+.dark .skill-tint { background-color: var(--skill-tint-dark); }
+.dark .skill-node { background-color: var(--skill-tint-dark); border-color: var(--skill-mark-dark); }
+.dark .b1-feedback-node-text { color: var(--primary); }
+.dark .skill-row-hover:hover { background-color: color-mix(in srgb, var(--skill-tint-dark) 30%, transparent); }
+
+@keyframes b1-node-glow {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--skill-mark-light) 0%, transparent); }
+  45% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--skill-mark-light) 18%, transparent); }
+}
+.dark .b1-node { animation-name: b1-node-glow-dark; }
+@keyframes b1-node-glow-dark {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--skill-mark-dark) 0%, transparent); }
+  45% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--skill-mark-dark) 18%, transparent); }
+}
+@keyframes b1-lamp-glow {
+  0%, 100% { filter: drop-shadow(0 0 0 rgb(160 113 74 / 0)); transform: scale(1); }
+  45% { filter: drop-shadow(0 0 5px rgb(160 113 74 / 0.34)); transform: scale(1.04); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .b1-node { animation: b1-node-glow 700ms ease-out 2; }
+  .dark .b1-node { animation-name: b1-node-glow-dark; }
+  .b1-lamp { animation: b1-lamp-glow 700ms ease-out 2; transform-origin: center; }
+}

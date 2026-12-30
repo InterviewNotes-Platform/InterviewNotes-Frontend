@@ -7,7 +7,7 @@
  */
 
 import type { FlashcardDeck, FlashcardDueRead, FlashcardOutcome } from "./flashcards";
-import type { ConfidenceCreateInput, ConfidencePatchInput, ExternalProblemList, GoalProgress, MistakeCreateInput, MistakeList, MistakePatchInput, MockSessionList, NextProblems, PreparationConfidence, PreparationConfidenceList, PreparationDraft, PreparationDraftPutInput, PreparationGoalPatch, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResourceList, RevisionCompletion, RevisionCompletionInput, RevisionScheduleList } from "./types";
+import type { ConfidenceCreateInput, ConfidencePatchInput, ExternalProblemList, GoalProgress, MistakeCreateInput, MistakeList, MistakePatchInput, MockSessionList, NextProblems, PreparationConfidence, PreparationConfidenceList, PreparationDraft, PreparationDraftPutInput, PreparationGoalPatch, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResourceList, RevisionCompletion, RevisionCompletionInput, RevisionScheduleList, SkillEvidenceRead } from "./types";
 
 export type PreparationWriteOptions = {
    /** Supply the same key for every retry of one user action; a fresh one is generated when omitted. */
@@ -19,6 +19,8 @@ export type PreparationRepository = {
    updateProfile(patch: PreparationGoalPatch): Promise<PreparationProfile>;
    readGoalProgress(date?: string): Promise<GoalProgress>;
    readProgress(date?: string): Promise<PrepProgress>;
+   /** B1 read 1: immutable skill evidence drilldown; never a score or merged evidence family. */
+   readSkillEvidence(): Promise<SkillEvidenceRead>;
    readNextProblems(options?: { limit?: number; category?: "system_design" | "ml_system_design" | "low_level_design"; date?: string }): Promise<NextProblems>;
    readPlan(options?: { startDate?: string; days?: number }): Promise<PreparationPlan>;
    readRecentResources(): Promise<RecentResourceList>;

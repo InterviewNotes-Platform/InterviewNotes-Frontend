@@ -1,4 +1,4 @@
-import { expect, ITEM_API_ORIGIN, READER_ORIGIN, test } from "./harness";
+import { expect, B1_ORIGIN, ITEM_API_ORIGIN, READER_ORIGIN, test } from "./harness";
 
 /**
  * The preparation surfaces against the harness double of `/me/prep/preparation/*` — the same contract
@@ -43,6 +43,54 @@ test.describe("signed in", () => {
       await expect(main.getByRole("link", { name: "Mistake notebook", exact: true })).toHaveAttribute("href", "/progress/mistakes");
       await main.getByRole("link", { name: "See next Problems for architecture" }).click();
       await expect(page.locator("#progress-next-heading")).toBeFocused();
+   });
+
+   test("skills over time renders real evidence rows and exact support wording without practice-off destination links", async ({ page }) => {
+      await page.goto("/progress/skills");
+      const main = page.getByRole("main");
+      await expect(main.getByRole("heading", { level: 1, name: "Skills over time" })).toBeVisible();
+      await expect(main.getByRole("button", { name: /Architecture/ })).toBeVisible();
+      await expect(main.getByText("Splitting the harness system").first()).toBeVisible();
+      await expect(main.getByText("Part was there before your first hint. Part was written or changed after it.").first()).toBeVisible();
+      // The ordinary reader build deliberately has Practice off: the evidence remains readable, but the
+      // attempt destinations would be 404s and therefore are not links here.
+      await expect(main.getByText("Practice review is not available.").first()).toBeVisible();
+      await expect(main.getByRole("link", { name: "Written feedback is ready" })).toHaveCount(0);
+      await expect(main.getByRole("link", { name: "Compare" })).toHaveCount(0);
+      await expect(main.getByText("problem.catalog-e2e-interaction")).toHaveCount(0);
+      await expect(main.getByText(/\d+%|ready for interviews/i)).toHaveCount(0);
+   });
+
+
+   test.describe("on the practice-enabled build", () => {
+      test.use({ baseURL: B1_ORIGIN });
+
+      test("skills over time links attempt-specific review destinations", async ({ page }) => {
+         await page.goto("/progress/skills");
+         const main = page.getByRole("main");
+         await expect(main.getByRole("heading", { level: 1, name: "Skills over time" })).toBeVisible();
+         await expect(main.getByRole("link", { name: "Written feedback is ready" }).first()).toHaveAttribute("href", "/practice/attempts/11111111-1111-4111-8111-111111111111");
+         await expect(main.getByRole("link", { name: "Compare" }).first()).toHaveAttribute("href", "/practice/attempts/11111111-1111-4111-8111-111111111111/compare");
+      });
+
+      test("compare attempts renders own review first and immutable written feedback separately", async ({ page }) => {
+         await page.goto("/practice/attempts/11111111-1111-4111-8111-111111111111/compare/22222222-2222-4222-8222-222222222222");
+         const main = page.getByRole("main");
+         await expect(main.getByRole("heading", { level: 1, name: "Compare attempts" })).toBeVisible();
+         await expect(main.getByRole("tab", { name: "Your review" })).toHaveAttribute("aria-selected", "true");
+         await expect(main.getByText("Prior exposure recorded")).toBeVisible();
+         await expect(main.getByText("Met").first()).toBeVisible();
+         await expect(main.getByText(/stronger than|weaker than/i)).toHaveCount(0);
+         await main.getByRole("tab", { name: "Written feedback" }).click();
+         await expect(main.getByText("Earlier harness feedback comment.")).toBeVisible();
+         await expect(main.getByText("Later harness feedback comment.")).toBeVisible();
+         await expect(main.getByText("The way AI checks an attempt changed. Read each one on its own.").first()).toBeVisible();
+      });
+   });
+
+   test("the progress home carries the ordinary skills-over-time link", async ({ page }) => {
+      await page.goto("/progress");
+      await expect(page.getByRole("main").getByRole("link", { name: "Skills over time", exact: true })).toHaveAttribute("href", "/progress/skills");
    });
 
    test("the mistake notebook renders the real active mistake as an expandable trail stop", async ({ page }) => {
@@ -251,7 +299,7 @@ test.describe("signed in", () => {
    });
 
    test("the screens carry no indexing: the preparation surfaces are private", async ({ page }) => {
-      for (const path of ["/progress", "/progress/today", "/progress/mistakes", "/practice/mocks", "/practice/coding"]) {
+      for (const path of ["/progress", "/progress/today", "/progress/mistakes", "/progress/skills", "/practice/mocks", "/practice/coding"]) {
          await page.goto(path);
          await expect(page.locator("html meta[name='robots']")).toHaveAttribute("content", /noindex/);
       }
@@ -280,7 +328,7 @@ test.describe("signed in with Premium", () => {
 test.describe("signed out", () => {
    test("the screens show the sign-in state with a redirect back, never fabricated rows (integrator review point 3)", async ({ page }) => {
       await mode(page, "ok");
-      for (const path of ["/progress", "/progress/today", "/progress/mistakes", "/practice/mocks", "/practice/coding"]) {
+      for (const path of ["/progress", "/progress/today", "/progress/mistakes", "/progress/skills", "/practice/mocks", "/practice/coding"]) {
          await page.goto(path);
          const main = page.getByRole("main");
          await expect(main).toBeVisible();
