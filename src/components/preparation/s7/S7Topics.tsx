@@ -76,7 +76,7 @@ function S7TopicReads({ repository }: { repository: PreparationRepository }) {
          window.setTimeout(() => {
             if (firstHandoff) {
                handoffScrolled.current = true;
-               detailHeading.current?.scrollIntoView({ block: "start" });
+               detailHeading.current?.closest("[data-s7-topics]")?.scrollIntoView({ block: "start" });
             }
             detailHeading.current?.focus({ preventScroll: true });
          }, 0);

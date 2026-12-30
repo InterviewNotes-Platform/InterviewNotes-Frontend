@@ -165,14 +165,14 @@ describe("S7 Next up", () => {
 
 describe("S7 topic overview and one-topic views", () => {
    it("brings a Home handoff topic into view before focusing it", async () => {
-      const scroll = vi.fn();
+      const scroll = vi.fn(function scrollIntoView(this: Element) {});
       const original = Element.prototype.scrollIntoView;
       Element.prototype.scrollIntoView = scroll;
       try {
          window.sessionStorage.setItem(S7_HANDOFF_KEY, "architecture");
          render(<S7Topics repository={fixturePreparationRepository()} />);
          const heading = await screen.findByRole("heading", { name: "Architecture" });
-         await waitFor(() => expect(scroll).toHaveBeenCalledWith({ block: "start" }));
+         await waitFor(() => expect(scroll.mock.instances[0]).toBe(heading.closest("[data-s7-topics]")));
          expect(document.activeElement).toBe(heading);
       } finally {
          Element.prototype.scrollIntoView = original;
