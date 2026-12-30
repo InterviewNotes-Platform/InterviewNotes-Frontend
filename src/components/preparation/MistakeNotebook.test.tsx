@@ -152,9 +152,11 @@ describe("the mistakes trail", () => {
       const repository = fixturePreparationRepository("new");
       const real = repository.createMistake.bind(repository);
       const keys: (string | undefined)[] = [];
+      const bodies: Parameters<PreparationRepository["createMistake"]>[0][] = [];
       let fail = true;
       repository.createMistake = async (input, options) => {
          keys.push(options?.idempotencyKey);
+         bodies.push(input);
          if (fail) {
             fail = false;
             throw new Error("synthetic uncertain network failure");
@@ -173,6 +175,8 @@ describe("the mistakes trail", () => {
       expect(keys).toHaveLength(2);
       expect(keys[0]).toBe(keys[1]);
       expect(keys[0]).toMatch(/^mc[A-Za-z0-9_-]{14,62}$/);
+      expect(bodies).toHaveLength(2);
+      expect(bodies[1]).toEqual(bodies[0]);
    });
 
    it("edits title detail and topics with the row version", async () => {
@@ -508,6 +512,8 @@ describe("the mistakes trail", () => {
       fireEvent.click(save);
       fireEvent.click(save);
       await waitFor(() => expect(calls).toBe(1));
+      expect(screen.getByLabelText(/What went wrong/)).toBeDisabled();
+      expect(screen.getByRole("button", { name: /Tomorrow/ })).toBeDisabled();
       release();
       expect(await screen.findByRole("button", { name: /Synthetic double-submit note/ })).toBeInTheDocument();
       expect(calls).toBe(1);

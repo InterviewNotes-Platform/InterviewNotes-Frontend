@@ -12,7 +12,7 @@ import { mistakeDraftPayload, newMistakeDraftPayload } from "@/lib/preparation/m
 import { preparationResourceHref } from "@/lib/preparation/href";
 import { newPreparationWriteKey, PreparationReadError } from "@/lib/preparation/real-client";
 import type { PreparationRepository } from "@/lib/preparation/repository";
-import type { MistakeDraftPayload, MistakePatchInput, PrepMistake, RevisionScheduleEntry } from "@/lib/preparation/types";
+import type { MistakeCreateInput, MistakeDraftPayload, MistakePatchInput, PrepMistake, RevisionScheduleEntry } from "@/lib/preparation/types";
 import { PreparationUnavailable } from "./PreparationUnavailable";
 import { ListFooter, SectionFailed, SignInState, usePaginatedRead, usePreparationRead, useSignin } from "./reads";
 import { TOPIC_PRESENTATIONS, topicPresentation } from "./trail/presentation";
@@ -667,6 +667,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
    const [draftContext, setDraftContext] = useState<CreateDraftContext>(MANUAL_CREATE_CONTEXT);
    const [draftNotice, setDraftNotice] = useState<string | null>(null);
    const keyRef = useRef<string | null>(null);
+   const pendingCreateRef = useRef<{ key: string; core: string; body: MistakeCreateInput } | null>(null);
    const triggerRef = useRef<HTMLButtonElement>(null);
    const titleInputRef = useRef<HTMLInputElement>(null);
    const wasOpenRef = useRef(false);
@@ -812,16 +813,25 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
          return;
       }
       if (!keyRef.current) keyRef.current = newPreparationWriteKey("mc");
+      const key = keyRef.current;
+      const core: Omit<MistakeCreateInput, "source_draft_version"> = { title: trimmedTitle, detail: detail.trim(), topic_keys: topicKeys, resource: draftContext.resource, source_kind: draftContext.source_kind, status: bringBack ? "active" : "resolved" };
+      const coreFingerprint = JSON.stringify(core);
       busyRef.current = true;
       setBusy(true);
       setError(null);
       try {
-         const draftVersion = draftState === "unsupported" || draftState === "conflict" ? null : await writeDraft(formRef.current, true);
-         await repository.createMistake(
-            { title: trimmedTitle, detail: detail.trim(), topic_keys: topicKeys, resource: draftContext.resource, source_kind: draftContext.source_kind, status: bringBack ? "active" : "resolved", ...(draftVersion ? { source_draft_version: draftVersion } : {}) },
-            { idempotencyKey: keyRef.current }
-         );
+         let body: MistakeCreateInput;
+         const pending = pendingCreateRef.current;
+         if (pending?.key === key && pending.core === coreFingerprint) {
+            body = pending.body;
+         } else {
+            const draftVersion = draftState === "unsupported" || draftState === "conflict" ? null : await writeDraft(formRef.current, true);
+            body = { ...core, ...(draftVersion ? { source_draft_version: draftVersion } : {}) };
+            pendingCreateRef.current = { key, core: coreFingerprint, body };
+         }
+         await repository.createMistake(body, { idempotencyKey: key });
          keyRef.current = null;
+         pendingCreateRef.current = null;
          needsDraftLoadRef.current = true;
          draftVersionRef.current = 0;
          draftFingerprintRef.current = null;
@@ -838,6 +848,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
          if (write instanceof PreparationReadError && write.conflict) {
             onRefresh();
             keyRef.current = null;
+            pendingCreateRef.current = null;
             setError(write.code === "idempotency_conflict" ? "The earlier mistake may already be saved. The page has been read again; check it before trying once more." : writeError(write, "mistake"));
          } else {
             setError(writeError(write, "mistake"));
@@ -891,6 +902,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
                setTopics(value);
             }}
             titleRef={titleInputRef}
+            disabled={busy}
          />
          <div>
             <span className="block text-sm font-semibold text-foreground">Bring it back?</span>
@@ -898,11 +910,12 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
                <button
                   type="button"
                   aria-pressed={bringBack}
+                  disabled={busy}
                   onClick={() => {
                      setTouched(true);
                      setBringBack(true);
                   }}
-                  className="grid min-h-[62px] content-center justify-items-center rounded-xl border-[1.5px] border-input p-2 text-center font-semibold transition-micro hover:border-primary aria-pressed:border-primary aria-pressed:bg-primary/15"
+                  className="grid min-h-[62px] content-center justify-items-center rounded-xl border-[1.5px] border-input p-2 text-center font-semibold transition-micro hover:border-primary disabled:cursor-progress disabled:opacity-70 aria-pressed:border-primary aria-pressed:bg-primary/15"
                >
                   Tomorrow
                   <small className="text-supporting font-normal text-muted-foreground">First revisit</small>
@@ -910,11 +923,12 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
                <button
                   type="button"
                   aria-pressed={!bringBack}
+                  disabled={busy}
                   onClick={() => {
                      setTouched(true);
                      setBringBack(false);
                   }}
-                  className="grid min-h-[62px] content-center justify-items-center rounded-xl border-[1.5px] border-input p-2 text-center font-semibold transition-micro hover:border-primary aria-pressed:border-primary aria-pressed:bg-primary/15"
+                  className="grid min-h-[62px] content-center justify-items-center rounded-xl border-[1.5px] border-input p-2 text-center font-semibold transition-micro hover:border-primary disabled:cursor-progress disabled:opacity-70 aria-pressed:border-primary aria-pressed:bg-primary/15"
                >
                   Just keep it
                   <small className="text-supporting font-normal text-muted-foreground">No revisit</small>
