@@ -764,6 +764,9 @@ function preparationApi(req, res, path, body, query) {
    if (route === "/confidence" && req.method === "POST") {
       if (!validWriteKey(req)) return respond(res, 422, { code: "invalid_idempotency_key" });
       if (!Number.isInteger(body?.level) || body.level < 1 || body.level > 5) return respond(res, 422, { code: "validation_error", fields: [{ field: "level", reason: "invalid_value" }] });
+      const replay = replayPreparationWrite(req, "POST /me/prep/preparation/confidence", body);
+      if (replay?.conflict) return respond(res, 409, { code: "idempotency_conflict" });
+      if (replay) return respond(res, replay.status, replay.body);
       const duplicate = prepConfidenceRows.find((row) => sameConfidenceTarget(row, body));
       if (duplicate) return respond(res, 409, { code: "confidence_target_exists", confidence_id: duplicate.id, current_version: duplicate.version });
       preparationWriteCounter += 1;
@@ -779,6 +782,7 @@ function preparationApi(req, res, path, body, query) {
          version: 1,
       };
       prepConfidenceRows.push(row);
+      rememberPreparationWrite(req, "POST /me/prep/preparation/confidence", body, row);
       return respond(res, 201, row);
    }
    const confidenceMatch = route.match(/^\/confidence\/([^/]+)$/);
@@ -849,9 +853,9 @@ function preparationApi(req, res, path, body, query) {
          resource: body.resource && typeof body.resource === "object" ? body.resource : null,
          source_kind: typeof body.source_kind === "string" ? body.source_kind : "manual",
          status: active ? "active" : "resolved",
-         ...(typeof body.source_draft_version === "number" ? { source_draft_version: body.source_draft_version } : {}),
       };
-      const replay = replayPreparationWrite(req, "POST /me/prep/preparation/mistakes", writeBody);
+      const requestFingerprint = typeof body.source_draft_version === "number" ? { ...writeBody, source_draft_version: body.source_draft_version } : writeBody;
+      const replay = replayPreparationWrite(req, "POST /me/prep/preparation/mistakes", requestFingerprint);
       if (replay?.conflict) return respond(res, 409, { code: "idempotency_conflict" });
       if (replay) return respond(res, replay.status, replay.body);
       preparationWriteCounter += 1;
@@ -867,7 +871,7 @@ function preparationApi(req, res, path, body, query) {
       };
       prepMistakeRows.unshift(mistake);
       removeMatchingMistakeDraft("mistake:new", body.source_draft_version);
-      rememberPreparationWrite(req, "POST /me/prep/preparation/mistakes", writeBody, mistake);
+      rememberPreparationWrite(req, "POST /me/prep/preparation/mistakes", requestFingerprint, mistake);
       return respond(res, 201, mistake);
    }
 
