@@ -165,12 +165,17 @@ function Chooser({ attemptId, attempts, attemptsFailed, onRetry }: { attemptId: 
                   ))}
                </ul>
             </>
-         ) : (
+         ) : current && attempts.filter((item) => item.content_id === current.content_id).length === 1 ? (
             <div className="mt-6 grid justify-items-center rounded-lg border border-border bg-card px-6 py-8 text-center">
                <ProblemPicture className="h-16 w-16 text-muted-foreground" />
                <h2 className="m-0 mt-3 text-xl font-semibold">One attempt so far</h2>
                <p className="mb-0 mt-2 max-w-md text-body text-muted-foreground">Practice this Problem again to see the two together.</p>
                <Link href="/practice" prefetch={false} className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-[var(--gold)] px-5 text-sm font-semibold text-[var(--gold-foreground)] transition-opacity hover:opacity-90">Practice again</Link>
+            </div>
+         ) : (
+            <div className="mt-6 rounded-lg border border-border bg-card p-5">
+               <h2 className="m-0 text-lg font-semibold">No other attempt of this Problem is visible here</h2>
+               <p className="mb-0 mt-2 text-body text-muted-foreground">The visible attempts are not enough to compare. Nothing is inferred.</p>
             </div>
          )}
       </div>
