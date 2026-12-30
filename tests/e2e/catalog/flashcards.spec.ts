@@ -181,8 +181,23 @@ test.describe("the flashcard review", () => {
       // The serif reaches the card outside the reader scope.
       const family = await front.locator("p").first().evaluate((el) => getComputedStyle(el).fontFamily);
       expect(family, "the serif applies outside the reader scope").toMatch(/Iowan|Palatino|serif/);
-      // Both faces share one height: the answer is longer than the question and nothing spills.
+      // Both faces share one height: the answer is longer than the question and nothing spills. Measure only
+      // after the turn's end state; a mid-transition bounding box is a moving projection, not the layout.
+      const ring = page.locator("[data-flashcard-flip]");
+      type TurnEndElement = HTMLElement & { turnEnd?: Promise<void> };
+      await ring.evaluate((el) => {
+         (el as TurnEndElement).turnEnd = new Promise<void>((resolve) => {
+            el.addEventListener(
+               "transitionend",
+               (event) => {
+                  if ((event as TransitionEvent).propertyName === "transform") resolve();
+               },
+               { once: true },
+            );
+         });
+      });
       await page.getByRole("button", { name: "Show answer" }).click();
+      await ring.evaluate((el) => (el as TurnEndElement).turnEnd);
       const back = page.locator("[data-flashcard-back]");
       const frontBox = await front.boundingBox();
       const backBox = await back.boundingBox();
