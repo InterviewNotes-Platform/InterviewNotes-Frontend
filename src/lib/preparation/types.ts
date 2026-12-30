@@ -36,6 +36,8 @@ export type PreparationProfile = {
 export type PreparationGoalPatch = {
    daily_goal_items?: number | null;
    weekly_goal_items?: number | null;
+   /** Included on the first goal save when the browser can supply an IANA timezone; never replaces a stored one. */
+   timezone?: string;
    version: number;
 };
 
@@ -46,12 +48,22 @@ export type CompletionKind = (typeof COMPLETION_KINDS)[number];
 /** The goal breakdown: one fixed object, every kind present (the backend defaults a kind to zero). */
 export type GoalBreakdown = Record<CompletionKind, number>;
 
+/** One counted completion in a goal window: the ordered display fact, never a score or streak. */
+export type GoalCompletionEvent = {
+   kind: CompletionKind;
+   completed_at: string;
+};
+
 /** One day or week window of `GET /me/prep/preparation/progress/goals`. */
 export type GoalWindow = {
    /** Null when the learner has set no goal — the screen invites setting one, never "of null". */
    goal_items: number | null;
    completed_items: number;
    breakdown: GoalBreakdown;
+   /** The newest at most 500 counted units in ascending time order, with the fixed kind order breaking ties. */
+   completion_events: GoalCompletionEvent[];
+   completion_events_total: number;
+   completion_events_truncated: boolean;
    starts_at: string;
    ends_at: string;
 };

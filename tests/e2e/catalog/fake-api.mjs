@@ -442,14 +442,37 @@ const BREAKDOWN_ZERO = { catalog_item_completion: 0, quiz_attempt: 0, practice_a
 const PREP_GOALS = {
    date: "2026-12-26",
    timezone: "Europe/Berlin",
-   day: { goal_items: 3, completed_items: 1, breakdown: { ...BREAKDOWN_ZERO, catalog_item_completion: 1 }, starts_at: "2026-12-26T00:00:00+01:00", ends_at: "2026-12-27T00:00:00+01:00" },
-   week: { goal_items: 15, completed_items: 4, breakdown: { ...BREAKDOWN_ZERO, catalog_item_completion: 3, practice_attempt: 1 }, starts_at: "2026-12-21T00:00:00+01:00", ends_at: "2026-12-28T00:00:00+01:00" },
+   day: {
+      goal_items: 3,
+      completed_items: 1,
+      breakdown: { ...BREAKDOWN_ZERO, catalog_item_completion: 1 },
+      completion_events: [{ kind: "catalog_item_completion", completed_at: "2026-12-26T08:15:00+01:00" }],
+      completion_events_total: 1,
+      completion_events_truncated: false,
+      starts_at: "2026-12-26T00:00:00+01:00",
+      ends_at: "2026-12-27T00:00:00+01:00",
+   },
+   week: {
+      goal_items: 15,
+      completed_items: 4,
+      breakdown: { ...BREAKDOWN_ZERO, catalog_item_completion: 3, practice_attempt: 1 },
+      completion_events: [
+         { kind: "catalog_item_completion", completed_at: "2026-12-22T08:15:00+01:00" },
+         { kind: "practice_attempt", completed_at: "2026-12-23T09:20:00+01:00" },
+         { kind: "catalog_item_completion", completed_at: "2026-12-24T10:05:00+01:00" },
+         { kind: "catalog_item_completion", completed_at: "2026-12-26T08:15:00+01:00" },
+      ],
+      completion_events_total: 4,
+      completion_events_truncated: false,
+      starts_at: "2026-12-21T00:00:00+01:00",
+      ends_at: "2026-12-28T00:00:00+01:00",
+   },
 };
 const PREP_GOALS_EMPTY = {
    date: "2026-12-26",
    timezone: "Europe/Berlin",
-   day: { goal_items: null, completed_items: 0, breakdown: { ...BREAKDOWN_ZERO }, starts_at: "2026-12-26T00:00:00+01:00", ends_at: "2026-12-27T00:00:00+01:00" },
-   week: { goal_items: null, completed_items: 0, breakdown: { ...BREAKDOWN_ZERO }, starts_at: "2026-12-21T00:00:00+01:00", ends_at: "2026-12-28T00:00:00+01:00" },
+   day: { goal_items: null, completed_items: 0, breakdown: { ...BREAKDOWN_ZERO }, completion_events: [], completion_events_total: 0, completion_events_truncated: false, starts_at: "2026-12-26T00:00:00+01:00", ends_at: "2026-12-27T00:00:00+01:00" },
+   week: { goal_items: null, completed_items: 0, breakdown: { ...BREAKDOWN_ZERO }, completion_events: [], completion_events_total: 0, completion_events_truncated: false, starts_at: "2026-12-21T00:00:00+01:00", ends_at: "2026-12-28T00:00:00+01:00" },
 };
 const EVIDENCE_NONE = { state: "not_enough_evidence", observation_count: 0, positive_count: 0, negative_count: 0, unclear_count: 0, inputs: [] };
 const ACTIVITY_ZERO = { catalog_item_completions: 0, submitted_practice_attempts: 0, completed_behavioral_sessions: 0, external_submissions: 0 };

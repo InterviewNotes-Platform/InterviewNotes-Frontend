@@ -75,6 +75,10 @@ function isGoalWindow(value: unknown): value is GoalWindow {
       isNum(value.completed_items) &&
       isObj(value.breakdown) &&
       COMPLETION_KINDS.every((kind) => isNum(value.breakdown ? (value.breakdown as Record<string, unknown>)[kind] : undefined)) &&
+      Array.isArray(value.completion_events) &&
+      value.completion_events.every((event) => isObj(event) && COMPLETION_KINDS.includes(event.kind as never) && isStr(event.completed_at)) &&
+      isNum(value.completion_events_total) &&
+      isBool(value.completion_events_truncated) &&
       isStr(value.starts_at) &&
       isStr(value.ends_at)
    );

@@ -74,7 +74,7 @@ function countPhrase(count: number, singular: string, plural?: string): string {
    return `${count} ${count === 1 ? singular : (plural ?? `${singular}s`)}`;
 }
 
-export function ProgressPreparation({ repository: injected }: { repository?: PreparationRepository }) {
+export function ProgressPreparation({ repository: injected, titles }: { repository?: PreparationRepository; titles?: Readonly<Record<string, string>> | null }) {
    // The seam is read here, never passed through a server page — an object with methods does not
    // serialize across the server-to-client boundary. A test injects its fixture-backed repository.
    const repository = injected ?? preparationRepository();
@@ -93,10 +93,10 @@ export function ProgressPreparation({ repository: injected }: { repository?: Pre
       // the card is the only sign-in on the page; the old duplicate block is gone).
       return null;
    }
-   return <Sections repository={repository} />;
+   return <Sections repository={repository} titles={titles} />;
 }
 
-function Sections({ repository }: { repository: PreparationRepository }) {
+function Sections({ repository, titles }: { repository: PreparationRepository; titles?: Readonly<Record<string, string>> | null }) {
    return (
       <>
          <div className="mt-8 flex flex-col gap-10">
@@ -116,7 +116,7 @@ function Sections({ repository }: { repository: PreparationRepository }) {
             <PlanSection repository={repository} />
             <EvidenceSection repository={repository} />
             <NextSection repository={repository} />
-            <RecentSection repository={repository} />
+            <RecentSection repository={repository} titles={titles} />
          </div>
       </>
    );
@@ -554,7 +554,7 @@ function NextItems({ next }: { next: NextProblems }) {
    );
 }
 
-function RecentSection({ repository }: { repository: PreparationRepository }) {
+function RecentSection({ repository, titles }: { repository: PreparationRepository; titles?: Readonly<Record<string, string>> | null }) {
    const [attempt, retry] = useRetry();
    const state = usePreparationRead(repository, (repo) => repo.readRecentResources(), attempt);
    return (
@@ -568,7 +568,7 @@ function RecentSection({ repository }: { repository: PreparationRepository }) {
             </p>
          ) : null}
          {state.kind === "failed" ? <SectionFailed label="Your recently viewed" onRetry={retry} /> : null}
-         {state.kind === "ready" ? <RecentItems recent={state.value} /> : null}
+         {state.kind === "ready" ? <RecentItems recent={state.value} titles={titles} /> : null}
       </section>
    );
 }
@@ -582,7 +582,7 @@ export function recentKindLabel(id: string): string | null {
    return null;
 }
 
-function RecentItems({ recent }: { recent: RecentResourceList }) {
+function RecentItems({ recent, titles }: { recent: RecentResourceList; titles?: Readonly<Record<string, string>> | null }) {
    if (recent.items.length === 0) {
       return <p className="mt-4 text-body text-muted-foreground">Nothing viewed yet.</p>;
    }
@@ -590,7 +590,10 @@ function RecentItems({ recent }: { recent: RecentResourceList }) {
       <ul className="m-0 mt-4 flex list-none flex-col gap-3 p-0">
          {recent.items.map((row, index) => (
             <li key={index} className="rounded-2xl border border-border/60 bg-background p-5">
-               <ResourceTitle resource={row.resource} title={row.display_label ?? referenceLabel(row.resource.id)} className="m-0 text-body font-medium text-foreground" />
+               {/* The owner's label first; then the catalog's title for the item, exactly the way Prepare
+                   Continuity names its rows — Lessons and Problems carry no display_label of their own, and
+                   the id-derived tail was never a name. The tail stays only as the last resort. */}
+               <ResourceTitle resource={row.resource} title={row.display_label ?? titles?.[row.resource.id] ?? referenceLabel(row.resource.id)} className="m-0 text-body font-medium text-foreground" />
                {recentKindLabel(row.resource.id) ? <p className="m-0 mt-1.5 text-supporting text-muted-foreground">{recentKindLabel(row.resource.id)}</p> : null}
             </li>
          ))}

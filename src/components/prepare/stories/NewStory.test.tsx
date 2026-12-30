@@ -102,6 +102,7 @@ describe("New story", () => {
 
    it("shows a server error as not saved, and a second Create sends again", async () => {
       show();
+      await act(async () => {});
       type("Title", "T");
       api.failNext(500);
       create();
@@ -113,6 +114,7 @@ describe("New story", () => {
 
    it("does not claim success or allow a second create after a create of unknown outcome", async () => {
       show();
+      await act(async () => {});
       type("Title", "T");
       api.failNext("network");
       create();
