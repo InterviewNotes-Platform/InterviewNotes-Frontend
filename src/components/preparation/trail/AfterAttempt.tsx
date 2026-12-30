@@ -24,23 +24,24 @@ type DraftState = "ready" | "saving" | "conflict" | "unsupported" | "failed";
 type SaveState = "idle" | "saving" | "failed" | "conflict";
 
 type FormValues = { title: string; detail: string; topics: string; bringBack: boolean };
+type DraftContext = { resource: PrepResourceRef | null; source_kind: NonNullable<MistakeDraftPayload["source_kind"]> };
 
 function sameResourceTarget(resource: PrepResourceRef) {
    return { resourceKind: resource.kind, resourceId: resource.id, limit: 1 };
 }
 
-function draftFingerprint(values: FormValues, resource: PrepResourceRef): string {
-   return JSON.stringify(draftBody(values, resource));
+function draftFingerprint(values: FormValues, context: DraftContext): string {
+   return JSON.stringify(draftBody(values, context));
 }
 
-function draftBody(values: FormValues, resource: PrepResourceRef): MistakeDraftPayload {
+function draftBody(values: FormValues, context: DraftContext): MistakeDraftPayload {
    return newMistakeDraftPayload({
       title: values.title,
       detail: values.detail,
       topic_keys: topicKeysFromText(values.topics),
       status: values.bringBack ? "active" : "resolved",
-      resource,
-      source_kind: "practice_attempt",
+      resource: context.resource,
+      source_kind: context.source_kind,
    });
 }
 
@@ -48,6 +49,9 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
    const repository = injected === undefined ? preparationRepository() : injected;
    const resource: PrepResourceRef = useMemo(() => ({ kind: "practice_attempt", id: attemptId, schema_version: "in.prep-resource/1" }), [attemptId]);
    const problemResource: PrepResourceRef = useMemo(() => ({ kind: "catalog_item", id: contentId, schema_version: "in.prep-resource/1" }), [contentId]);
+
+   const defaultDraftContext: DraftContext = useMemo(() => ({ resource, source_kind: "practice_attempt" }), [resource]);
+   const [draftContext, setDraftContext] = useState<DraftContext>(defaultDraftContext);
 
    const [boot, setBoot] = useState<Boot>("loading");
    const [confidenceRow, setConfidenceRow] = useState<PreparationConfidence | null>(null);
@@ -107,11 +111,13 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
          draftVersionRef.current = draft.version;
          if (payload?.base_version === null) {
             const restored = { title: payload.title ?? "", detail: payload.detail ?? "", topics: (payload.topic_keys ?? []).join(", "), bringBack: payload.status !== "resolved" };
+            const context: DraftContext = { resource: payload.resource ?? null, source_kind: payload.source_kind ?? defaultDraftContext.source_kind };
+            setDraftContext(context);
             setTitle(restored.title);
             setDetail(restored.detail);
             setTopics(restored.topics);
             setBringBack(restored.bringBack);
-            draftFingerprintRef.current = draftFingerprint(restored, resource);
+            draftFingerprintRef.current = draftFingerprint(restored, context);
          }
          setDraftState("ready");
       } catch (error) {
@@ -126,7 +132,7 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
       } finally {
          setDraftLoaded(true);
       }
-   }, [repository, resource]);
+   }, [repository, defaultDraftContext]);
 
    useEffect(() => {
       let current = true;
@@ -150,7 +156,7 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
          if (force) await draftIdleRef.current;
          if (draftSavingRef.current) return null;
          draftSavingRef.current = true;
-         draftFingerprintRef.current = draftFingerprint(values, resource);
+         draftFingerprintRef.current = draftFingerprint(values, draftContext);
          let release = () => {};
          draftIdleRef.current = new Promise<void>((resolve) => {
             release = resolve;
@@ -159,10 +165,10 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
          try {
             let row;
             try {
-               row = await repository.putDraft("mistake:new", { schema_version: "in.prep-mistake-draft/1", payload: draftBody(values, resource), version: draftVersionRef.current });
+               row = await repository.putDraft("mistake:new", { schema_version: "in.prep-mistake-draft/1", payload: draftBody(values, draftContext), version: draftVersionRef.current });
             } catch (error) {
                if (!(error instanceof PreparationReadError && error.status === 404 && draftVersionRef.current !== 0)) throw error;
-               row = await repository.putDraft("mistake:new", { schema_version: "in.prep-mistake-draft/1", payload: draftBody(values, resource), version: 0 });
+               row = await repository.putDraft("mistake:new", { schema_version: "in.prep-mistake-draft/1", payload: draftBody(values, draftContext), version: 0 });
             }
             draftVersionRef.current = row.version;
             setDraftState("ready");
@@ -177,14 +183,14 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
             release();
          }
       },
-      [repository, resource]
+      [repository, draftContext]
    );
 
    // The draft is best-effort recovery, never a gate on typing or on the final save. On a server still before
    // migration 051 its PUT is refused as unsupported; the typed form stays exactly as it is and Save mistake still runs.
    // Merely restoring an old draft is not a fresh edit: it must not churn the draft version before the learner types.
    const dirty = touched;
-   const fingerprint = draftFingerprint({ title, detail, topics, bringBack }, resource);
+   const fingerprint = draftFingerprint({ title, detail, topics, bringBack }, draftContext);
    useEffect(() => {
       if (!repository || !draftLoaded || saved || !dirty || draftState === "unsupported" || draftState === "conflict" || draftFingerprintRef.current === fingerprint) return;
       const timer = window.setTimeout(() => void writeDraft(formRef.current), 700);
@@ -281,8 +287,8 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
                title: valid.values.title.trim(),
                detail: valid.values.detail.trim(),
                topic_keys: valid.topicKeys,
-               resource,
-               source_kind: "practice_attempt",
+               resource: draftContext.resource,
+               source_kind: draftContext.source_kind,
                status: valid.values.bringBack ? "active" : "resolved",
                ...(draftVersion ? { source_draft_version: draftVersion } : {}),
             },
@@ -309,6 +315,7 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
       setTopics("");
       setBringBack(true);
       setTouched(false);
+      setDraftContext(defaultDraftContext);
       setSaveState("idle");
       setFormError(null);
       draftVersionRef.current = 0;

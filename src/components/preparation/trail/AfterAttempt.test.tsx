@@ -110,6 +110,27 @@ describe("the after-attempt reflection", () => {
       expect((screen.getByLabelText(/^Topics/) as HTMLInputElement).value).toBe("failures");
    });
 
+   it("keeps the recovered draft's original resource context instead of attaching it to this attempt", async () => {
+      const repo = repository();
+      await repo.putDraft("mistake:new", {
+         schema_version: "in.prep-mistake-draft/1",
+         payload: newMistakeDraftPayload({ title: "Manual note", detail: "", topic_keys: [], status: "active", resource: null, source_kind: "manual" }),
+         version: 0,
+      });
+      const creates: MistakeCreateInput[] = [];
+      const realCreate = repo.createMistake.bind(repo);
+      repo.createMistake = async (input, options) => {
+         creates.push(input);
+         return realCreate(input, options);
+      };
+      await renderAfter(repo);
+      fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
+      await screen.findByText("Back tomorrow");
+      expect(creates).toHaveLength(1);
+      expect(creates[0].resource).toBeNull();
+      expect(creates[0].source_kind).toBe("manual");
+   });
+
    it("autosaves one draft version for unchanged text and again only after another edit", async () => {
       const repo = repository();
       const puts: PreparationDraftPutInput[] = [];
