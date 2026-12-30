@@ -247,6 +247,22 @@ describe("the margin of the approved screen-6 arrangement", () => {
       expect(document.querySelector(`[data-margin-note="${node.id}"]`)).not.toBeNull();
    });
 
+   it("typed-but-unrecorded assumption text survives the accordion closing the guide entry", async () => {
+      const { editor } = await open();
+      // reveal the guide (it sits in the accordion as its own entry)
+      const guideBtn = within(margin()).getByRole("button", { name: /hints and guidance/i });
+      fireEvent.click(guideBtn);
+      fireEvent.click(await within(margin()).findByRole("button", { name: "Skip my questions" }));
+      const area = await within(margin()).findByLabelText(/proceed with an assumption/i);
+      fireEvent.change(area, { target: { value: "Assuming 10k rps." } });
+      // closing the guide's accordion entry unmounts it — the typed text must survive
+      fireEvent.click(guideBtn);
+      expect(within(margin()).queryByLabelText(/proceed with an assumption/i)).toBeNull();
+      fireEvent.click(guideBtn);
+      const again = within(margin()).getByLabelText(/proceed with an assumption/i);
+      expect((again as HTMLTextAreaElement).value).toBe("Assuming 10k rps.");
+   });
+
    it("adding through the Outline's own form keeps the Outline open and focus inside it", async () => {
       const { editor } = await open();
       fireEvent.click(within(margin()).getByRole("button", { name: "Outline" }));
