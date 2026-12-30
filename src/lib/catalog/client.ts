@@ -1,10 +1,13 @@
 import "server-only";
 
 
+import { revalidateTag } from "next/cache";
+import { after } from "next/server";
+
 import { timeRead } from "@/lib/perf/hotpath";
 import { createClient } from "@/lib/supabase/server";
 import { previewDelivery } from "./preview";
-import { SNAPSHOT_SERVE_ON_FAILURE_MS, passesItemSnapshotScan, passesSnapshotScan, snapshotKey, snapshotStore } from "./snapshot";
+import { SNAPSHOT_SERVE_ON_FAILURE_MS, passesItemSnapshotScan, passesSnapshotScan, purgeSnapshotStore, snapshotKey, snapshotStore, snapshotPurgeGeneration } from "./snapshot";
 import type {
    CatalogLockedParts,
    CatalogBody,
@@ -28,6 +31,41 @@ import type {
 
 /** How long a signed-out (or metadata) response may be cached at the edge. */
 const REVALIDATE_SECONDS = 60;
+
+/** The cache tag every shareable public catalog read carries, so a withdrawal, a scan rejection or the operator
+ * purge can expire the framework cache on demand rather than inside its 60-second window. */
+export const CATALOG_CACHE_TAG = "catalog-shareable-public";
+
+/**
+ * Expire every tagged catalog read at once: immediate expiry — the next read is a blocking miss, never a stale
+ * serve. Outside a request's action/handler context the framework may refuse the call; the copy retirement
+ * around it never depends on it, so the refusal costs nothing but the cache window the read path already had.
+ */
+export function expireCatalogCache(): void {
+   try {
+      revalidateTag(CATALOG_CACHE_TAG, { expire: 0 });
+   } catch {
+      // best-effort outside a route handler or action; the snapshot retirement stands either way
+   }
+}
+
+/*
+ * The framework refuses revalidateTag during a render — and every catalog read below answers inside one,
+ * foreground or refresh — so an expiry the read path owes is scheduled into the response's own after-work,
+ * the one render-adjacent context the framework accepts (verified end-to-end: an expiry scheduled there
+ * really invalidates; one attempted inline throws every time). Where there is no response at all the
+ * direct call is the same best effort it always was. Either way the copy retirement beside it never
+ * depends on the expiry: worst case is the cache window the read path already had before the tag existed.
+ */
+function expireShareableCatalogCache(): void {
+   try {
+      after(() => {
+         expireCatalogCache();
+      });
+   } catch {
+      expireCatalogCache();
+   }
+}
 
 /**
  * The server-side read budget (N8). A free-tier API sleeps and takes tens of seconds to wake; a host kills the
@@ -373,6 +411,15 @@ async function request<T>(
       if (!held || Date.now() - held.storedAt > SNAPSHOT_SERVE_ON_FAILURE_MS) return null;
       return isValid(held.body) ? { status: "ok", data: held.body } : null;
    };
+
+   // Serve-first (amendment 2026-12-30 §3): a verified copy of this read renders now, and the fresh read runs
+   // behind it — never before it, never instead of it. The refresh is the ordinary read pipeline unchanged,
+   // so its outcome carries the contract exactly: a success rewrites the copy, an authoritative negative
+   // deletes it, a scan rejection retires it, and an unreachable backend changes nothing the visitor saw.
+   // The result is discarded; the refresh exists for the copy, not for this visitor. It fires only because
+   // a visitor arrived — a by-product of real traffic, never a wake probe.
+   const performFreshRead = async (bypassCache = false): Promise<CatalogResult<T>> => {
+   const writeGeneration = snapshotPurgeGeneration();
    let response: Response | null = null;
    let status = 0;
    const deadlineAt = Date.now() + CATALOG_READ_TIMEOUT_MS;
@@ -383,7 +430,10 @@ async function request<T>(
                headers: { ...delivery.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
                // Signed-in, preview and session-path (item body, /related) reads are never cached: a cached
                // 200 would outlive a later 401/404/410 (F-1). Only public metadata and lists keep the 60 s cache.
-               ...(noStore ? { cache: "no-store" as const } : { next: { revalidate: REVALIDATE_SECONDS } }),
+               // The refresh behind a serve bypasses the edge cache always: it exists to learn the backend's
+               // answer now — a withdrawal, a newly withheld section, a republished body — and a cache hit is
+               // not that answer. Only then do negatives propagate in the one round trip the amendment rules.
+               ...(noStore || bypassCache ? { cache: "no-store" as const } : { next: { revalidate: REVALIDATE_SECONDS, tags: [CATALOG_CACHE_TAG] } }),
             }),
             deadlineAt
          );
@@ -402,26 +452,33 @@ async function request<T>(
       // The access statuses are authoritative — and they retire the stored copy, so a withdrawn item or a
       // lapsed entitlement never comes back through the fallback on a later failure.
       if (response.status === 401) {
+         expireShareableCatalogCache();
          await snapshotStore().delete(key);
          return { status: "unauthenticated" };
       }
       if (response.status === 402) {
+         expireShareableCatalogCache();
          await snapshotStore().delete(key);
          return { status: "unentitled" };
       }
       if (response.status === 404) {
+         expireShareableCatalogCache();
          await snapshotStore().delete(key);
          return { status: "notFound" };
       }
       if (response.status === 410) {
+         expireShareableCatalogCache();
          await snapshotStore().delete(key);
          return { status: "retired" };
       }
       if (response.status === 403) {
-         // A refusal is authoritative in the same way: the API platform denies this server the catalog
-         // itself — on a preview the boundary answers exactly this when the credential is missing, wrong or
-         // no longer valid — so no stored copy may stand in for the denial, and the copy is retired with it.
-         await snapshotStore().delete(key);
+         // A refusal is authoritative in the same way — and it is deployment-wide, not this entry's: the API
+         // platform denies this server the catalog itself — on a preview the boundary answers exactly this when
+         // the credential is missing, wrong or no longer valid — so every stored copy stands on a credential
+         // that does not work, not only this one. The whole store is purged, or each entry would serve once
+         // against the rotation that was meant to end them all; a spurious refusal costs re-reads, never more.
+         expireShareableCatalogCache();
+         await purgeSnapshotStore();
          console.error(`catalog: ${path} returned 403`);
          return unavailable("upstream");
       }
@@ -457,18 +514,46 @@ async function request<T>(
          // here, and a store that is slow or retrying must not hold the catalog response back with it. The
          // write never rejects (the binding degrades internally), so the unawaited promise is safe; a copy
          // lost to a frozen instance is rewritten by the next successful read either way.
-         void snapshotStore().write(key, { body, storedAt: Date.now() });
+         // …but only when no purge landed while the read was in flight: a purge invalidates exactly what this
+         // answer was written from, and a write that arrives after it would resurrect the invalidated copy.
+         if (snapshotPurgeGeneration() === writeGeneration) {
+            const writing = snapshotStore().write(key, { body, storedAt: Date.now() });
+            // The foreground answer is already decided, so there the write stays fire-and-forget: a store that
+            // is slow or retrying must not hold a catalog response back. The refresh behind a serve answers to
+            // nobody — there the write is awaited, so the invocation the platform holds open lasts until the
+            // copy really persists, not just until the read resolves.
+            if (bypassCache) await writing; else void writing;
+         }
       } else if (eligible) {
          // A scan rejection on a successful answer means the public shape changed — sections are withheld now
          // that were not before, or the answer is no longer verifiable as every visitor's. The copy written
          // under the old shape is exactly what the scan exists to keep out, so the rejection retires it like
          // a withdrawal: what the API no longer serves signed-out, the store must not either.
+         expireShareableCatalogCache();
          await snapshotStore().delete(key);
       }
       return { status: "ok", data: body };
    } finally {
       timer.end(status);
    }
+   };
+
+   if (eligible) {
+      const held = await snapshotStore().read(key);
+      if (held && Date.now() - held.storedAt <= SNAPSHOT_SERVE_ON_FAILURE_MS && isValid(held.body)) {
+         const refresh = performFreshRead(true).catch(() => unavailable("transport"));
+         try {
+            after(async () => {
+               // The platform holds the invocation open for the refresh; what it resolves to never matters here.
+               await refresh;
+            });
+         } catch {
+            // `after` is unavailable outside a request; the refresh still runs best-effort.
+         }
+         return { status: "ok", data: held.body };
+      }
+   }
+   return performFreshRead();
 }
 
 function itemPath(type: CatalogItemType, slug: string): string {

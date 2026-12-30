@@ -132,9 +132,38 @@ class MemorySnapshotStore implements SnapshotStore {
    }
 }
 
-const memory: SnapshotStore = new MemorySnapshotStore();
+// The memory binding lives on globalThis for the same reason the purge generation does: the framework may load
+// this module once per server bundle, and a page render and a route handler are not one module graph. A store in
+// module memory is per-bundle, not per-instance — the purge endpoint would empty a store the renders never read,
+// which is exactly how the invalidation would silently do nothing. The hosted binding needs none of this: the
+// blobs are shared by construction.
+const memorySlot = globalThis as { __catalogSnapshotMemoryStore?: SnapshotStore };
+const memory: SnapshotStore = memorySlot.__catalogSnapshotMemoryStore ?? new MemorySnapshotStore();
+memorySlot.__catalogSnapshotMemoryStore = memory;
 
+// The resolution decision stays module memory: every bundle resolves once and reaches the same binding — the
+// shared memory store above or the shared blobs — so duplication here costs a probe, never consistency.
 let resolved: SnapshotStore | undefined;
+
+// The purge generation, per instance: every purge bumps it before the store is emptied. A write produced by a
+// read that started before the bump is stale the moment it lands — an in-flight refresh must not resurrect what
+// the purge just invalidated, or the operator's withdrawal would stand defeated by whichever reads happened to be
+// in the air. What one instance cannot see is another's in-flight read; on the shared store that residue is one
+// serve wide at most, and the refresh behind it retires it again — bounded, never silent.
+// It lives on globalThis because the framework may load this module once per server bundle — a page render and a
+// route handler are not one module graph — and the guard is worth exactly the shared memory it is written in.
+const generationSlot = globalThis as { __catalogSnapshotPurgeGeneration?: number };
+
+/** The generation of the last purge on this instance; a read captures it at its start and writes only if it stands. */
+export function snapshotPurgeGeneration(): number {
+   return generationSlot.__catalogSnapshotPurgeGeneration ?? 0;
+}
+
+/** Empty the store and invalidate every in-flight read's write in one act: the bump lands before the emptying. */
+export async function purgeSnapshotStore(): Promise<void> {
+   generationSlot.__catalogSnapshotPurgeGeneration = snapshotPurgeGeneration() + 1;
+   await snapshotStore().clear();
+}
 
 /**
  * The active binding, decided once per instance by trying the hosted store itself rather than by guessing an

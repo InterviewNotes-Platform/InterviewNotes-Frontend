@@ -11,6 +11,9 @@ import {
     FAULT_API_ORIGIN,
     FAULT_API_PORT,
     FAULT_ORIGIN,
+    INVALIDATION_API_ORIGIN,
+    INVALIDATION_API_PORT,
+    INVALIDATION_PORT,
     FAULT_PORT,
     FAKE_API_ORIGIN,
     FAKE_API_PORT,
@@ -34,6 +37,7 @@ import {
     LESSON_PREVIEW_PORT,
     LESSON_PREVIEW_TOKEN,
     PREVIEW_API_ORIGIN,
+    PURGE_SECRET,
     PREVIEW_API_PORT,
     PREVIEW_DIST,
     PREVIEW_ORIGIN,
@@ -101,6 +105,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -121,6 +126,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -140,6 +146,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -161,6 +168,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -181,6 +189,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -203,6 +212,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -217,6 +227,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -231,6 +242,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -250,6 +262,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -264,6 +277,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -301,6 +315,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -323,6 +338,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -352,6 +368,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -376,6 +393,29 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
+            },
+        },
+        {
+            // A private fault-injectable double for the cache-invalidation pins: no other test reads it, so its
+            // Data Cache, its copies and its faults belong to cacheInvalidation.spec.ts alone.
+            command: `node tests/e2e/catalog/fake-api.mjs ${INVALIDATION_API_PORT}`,
+            url: `${INVALIDATION_API_ORIGIN}/health`,
+            reuseExistingServer: !process.env.CI,
+        },
+        {
+            // The production build above, served again with `API_URL` at that double. Production, not preview:
+            // the shareable reads are cached exactly as the live site caches them.
+            command: `npx next start -p ${INVALIDATION_PORT}`,
+            url: `http://localhost:${INVALIDATION_PORT}/login`,
+            reuseExistingServer: !process.env.CI,
+            env: {
+                API_URL: INVALIDATION_API_ORIGIN,
+                CATALOG_PREVIEW_TOKEN: "",
+                NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
+                NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
+                NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
     ],

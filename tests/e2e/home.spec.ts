@@ -758,11 +758,14 @@ test.describe("a slow Track list on a cold cache (production mode)", () => {
          await expect(trackCards(page).first()).toBeVisible({ timeout: 20_000 });
 
          // The document render and the header link's prefetch of `/` each began a read before the cache was filled (the API logs a read when
-         // it answers, four seconds on); the retry that brought the cards in began none. Waiting on shows nothing else is polling.
+         // it answers, four seconds on). The retry that brought the cards in began none itself — but under the inverted read path its serve
+         // fires the one fresh read the amendment rules behind every serve, uncached so it learns the truth. Slow here, it answers four
+         // seconds on; once it has, nothing more may come at all: the page never polls.
          const afterArrival = await reads();
          expect(afterArrival, "more API reads than the renders that started before the cache was filled").toBeLessThanOrEqual(2);
+         await expect.poll(reads, { timeout: 15_000 }).toBe(afterArrival + 1);
          await page.waitForTimeout(3000);
-         expect(await reads(), "the page went on reading after the Tracks arrived").toBe(afterArrival);
+         expect(await reads(), "the page went on reading after the Tracks arrived").toBe(afterArrival + 1);
          await expect(tracks(page).locator("[data-tracks-pending]")).toHaveCount(0);
       } finally {
          await request.delete(`${COLD_API_ORIGIN}/__fault`, { params: { path: "/catalog/tracks" } });

@@ -26,7 +26,10 @@ afterEach(async () => {
       // A file that mocks the client wholesale may not define the seam; nothing is stored there anyway.
       const mod: unknown = await import("@/lib/catalog/client");
       if (mod && typeof (mod as Record<string, unknown>).forgetLastGoodPublicCopies === "function") {
-         ((mod as Record<string, unknown>).forgetLastGoodPublicCopies as () => void)();
+         // Awaited inside the try: the seam reads the snapshot store, and a file that mocks the snapshot module
+         // partially lets the import above succeed — the seam exists — while the store underneath it does not.
+         // Unawaited, that rejection lands outside every test and fails the run for nothing stored.
+         await ((mod as Record<string, unknown>).forgetLastGoodPublicCopies as () => Promise<void>)();
       }
    } catch {
       // No seam, nothing to forget.

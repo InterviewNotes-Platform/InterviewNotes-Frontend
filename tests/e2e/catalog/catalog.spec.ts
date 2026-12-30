@@ -14,6 +14,7 @@ import {
    tracksOf,
    type Identity,
    type Traffic,
+   purgeSnapshots,
 } from "./harness";
 
 const FREE_LESSON = item("lesson.catalog-e2e-free");
@@ -410,11 +411,11 @@ test.describe("failing reads", () => {
 
    test("a failed read keeps the state notice, not the error boundary, and recovers on reload", async ({ page, request }) => {
       // The premise is the cold instance: this server holds no snapshot of the read. The pending-line tests
-      // read this item's page successfully through this server, so a copy is held — and serving it on a failure
-      // is the feature working, not the failure state. An authoritative 404 deletes the copy by contract, so
-      // one faulted read first puts this server back in the cold state the test is about.
-      await inject(request, "/catalog/items/knowledge/catalog-e2e-sections/page", { status: 404 });
-      await page.goto(canonical(SECTIONED.id));
+      // read this item's page successfully through this server, so a copy is held — and under the inverted read
+      // path (amendment 2026-12-30 §3) a held copy serves first whatever the backend would answer, so the
+      // failure state never appears. The operator purge empties the store deterministically: the one round
+      // trip the old authoritative-404 dance needed behind the serve made the premise a race.
+      await purgeSnapshots(request, FAULT_ORIGIN);
       await inject(request, "/catalog/items/knowledge/catalog-e2e-sections/page", { status: 500 });
       await page.goto(canonical(SECTIONED.id));
       await expect(page.getByRole("status")).toHaveText(UNAVAILABLE);
@@ -430,9 +431,8 @@ test.describe("failing reads", () => {
       const lesson = item("lesson.p3-seq-one");
       const sidebar = page.getByRole("navigation", { name: "Track contents" });
       // The cold-instance premise, exactly as above: any earlier successful read of this outline through
-      // this server leaves a copy the injected failure would honestly serve. One authoritative 404 first.
-      await inject(request, "/catalog/tracks/p3-sequence", { status: 404 });
-      await page.goto(canonical(lesson.id));
+      // this server leaves a copy that now serves first, whatever the injected failure. The purge first.
+      await purgeSnapshots(request, FAULT_ORIGIN);
       await inject(request, "/catalog/tracks/p3-sequence", { status: 500 });
       await page.goto(canonical(lesson.id));
       await expect(title(page)).toHaveText(lesson.title);
@@ -474,6 +474,7 @@ test.describe("a slow Track list on the homepage", () => {
       });
 
    test("shows the hero and the primary action at once, says the Tracks are loading with no card, then shows them without a reload", async ({ page, request }) => {
+      await purgeSnapshots(request, FAULT_ORIGIN);
       await slow(request);
       const started = Date.now();
       await page.goto("/");
@@ -500,6 +501,7 @@ test.describe("a slow Track list on the homepage", () => {
    });
 
    test("explains a long wait in text, keeps the whole page usable meanwhile, and acknowledges a click on a link whose destination is also slow", async ({ page, request, traffic }) => {
+      await purgeSnapshots(request, FAULT_ORIGIN);
       await slow(request);
       await page.goto("/");
       await expect(tracksRegion(page).getByRole("status")).toContainText("The server may be starting", { timeout: 10_000 });
@@ -517,7 +519,8 @@ test.describe("a slow Track list on the homepage", () => {
       const context = await browser.newContext({ javaScriptEnabled: false, baseURL: FAULT_ORIGIN });
       const page = await context.newPage();
       try {
-         await slow(request);
+         await purgeSnapshots(request, FAULT_ORIGIN);
+      await slow(request);
          const response = await page.goto("/");
          expect(response?.status()).toBe(200);
          await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -542,7 +545,8 @@ test.describe("a slow Track list on the homepage", () => {
       const context = await browser.newContext({ javaScriptEnabled: false, baseURL: FAULT_ORIGIN });
       const page = await context.newPage();
       try {
-         await slow(request);
+         await purgeSnapshots(request, FAULT_ORIGIN);
+      await slow(request);
          await page.goto("/");
          const link = tracksRegion(page).getByRole("link", { name: "Browse Tracks" });
          await expect(link).toBeVisible();
@@ -559,6 +563,7 @@ test.describe("a slow Track list on the homepage", () => {
       const context = await browser.newContext({ userAgent: "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", baseURL: FAULT_ORIGIN });
       const page = await context.newPage();
       try {
+         await purgeSnapshots(request, FAULT_ORIGIN);
          await request.put(`${FAULT_API_ORIGIN}/__fault`, { params: { path: "/catalog/tracks", delayMs: 3000 } });
          await page.goto("/");
          await expect(trackLinks(page).first()).toBeVisible();
@@ -570,11 +575,9 @@ test.describe("a slow Track list on the homepage", () => {
 
    test("a failed Track list says so, offers Try again and Knowledge, and recovers on Try again; the cards are never made up", async ({ page, request }) => {
       // The premise is the cold instance: this server holds no snapshot of the list. The earlier slow-read
-      // tests end with the list successfully read, so a copy is held now — and serving it on a failure is the
-      // feature working, not the failure state. An authoritative 404 deletes the copy by contract, so one
-      // faulted read first puts this server back in the cold state the test is about.
-      await request.put(`${FAULT_API_ORIGIN}/__fault`, { params: { path: "/catalog/tracks", status: 404 } });
-      await page.goto("/");
+      // tests end with the list successfully read, so a copy is held now — and under the inverted read path it
+      // serves first whatever the backend answers, so the failure state never appears. The purge first.
+      await purgeSnapshots(request, FAULT_ORIGIN);
       await request.put(`${FAULT_API_ORIGIN}/__fault`, { params: { path: "/catalog/tracks", status: 500 } });
       const response = await page.goto("/");
       expect(response?.status()).toBe(200);
@@ -590,6 +593,7 @@ test.describe("a slow Track list on the homepage", () => {
 
    test("honours reduced motion: the skeleton does not animate", async ({ page, request, traffic }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
+      await purgeSnapshots(request, FAULT_ORIGIN);
       await slow(request);
       acknowledgeSlowPageData(traffic);
       await page.goto("/");
@@ -664,7 +668,8 @@ test.describe("a slow Track list on the homepage", () => {
          test(`the pending state has no WCAG A or AA violation and no horizontal overflow at ${width}px${motion === "reduced" ? " with reduced motion" : ""}`, async ({ page, request, traffic }) => {
             if (motion === "reduced") await page.emulateMedia({ reducedMotion: "reduce" });
             await page.setViewportSize({ width, height: 900 });
-            await slow(request);
+            await purgeSnapshots(request, FAULT_ORIGIN);
+      await slow(request);
             acknowledgeSlowPageData(traffic);
             await page.goto("/");
             await expect(tracksRegion(page).getByRole("status")).toBeVisible();
@@ -676,7 +681,8 @@ test.describe("a slow Track list on the homepage", () => {
 
       test(`the hero's entrance keeps readable text opaque and sharp, with no WCAG A or AA violation at any instant, at ${width}px`, async ({ page, request, traffic }) => {
          await page.setViewportSize({ width, height: 900 });
-         await slow(request);
+         await purgeSnapshots(request, FAULT_ORIGIN);
+      await slow(request);
          acknowledgeSlowPageData(traffic);
          await holdEntrance(page);
          await page.goto("/");
