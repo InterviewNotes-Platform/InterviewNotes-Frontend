@@ -54,11 +54,13 @@ const statsBand = () => screen.getByText(STATS_DISCLOSURE.text).nextElementSibli
 
 beforeEach(() => {
     linkStatus.pending = false;
+    vi.stubEnv("NEXT_PUBLIC_PRACTICE_ENABLED", "true");
     stubMotion(false);
 });
 afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
 });
 
 describe("structure", () => {
@@ -579,6 +581,16 @@ describe("testimonials", () => {
             expect(figures[i]).toHaveTextContent(`${name}${role} · ${company}`);
         });
         expect(testimonials().textContent).not.toMatch(/Priya S\.|Marcus T\.|Ananya R\.|Jake L\.|Sarah K\.|Ravi M\.|Emily C\.|David W\.|Google|Meta|Amazon|Netflix|Microsoft|Apple/);
+    });
+
+    it("omits the Practice card when the practice switch is off", () => {
+        vi.stubEnv("NEXT_PUBLIC_PRACTICE_ENABLED", "false");
+        renderHome();
+        const rows = within(testimonials()).getAllByRole("list");
+        expect(rows.map((row) => within(row).getAllByRole("figure").length)).toEqual([4, 3]);
+        const figures = within(testimonials()).getAllByRole("figure");
+        expect(figures).toHaveLength(TESTIMONIALS.length - 1);
+        expect(figures.map((figure) => figure.textContent).join("\n")).not.toContain("Practice includes a diagram workspace");
     });
 
     it("keeps the detailed inventory claims exact and free of efficacy claims", () => {

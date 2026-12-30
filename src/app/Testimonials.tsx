@@ -3,16 +3,12 @@
 import { useState } from "react";
 import { Pause, Play, Quote } from "lucide-react";
 import { PageContainer } from "@/components/layout/PageContainer";
+import { practiceEnabled } from "@/lib/practice-flag";
 import { Button } from "@/components/ui/button";
 import { SectionIntro } from "./SectionIntro";
 import { TESTIMONIALS, TESTIMONIALS_SECTION } from "./home-copy";
 
 type Testimonial = (typeof TESTIMONIALS)[number];
-
-const ROWS = [
-   { track: "testimonial-scroll-left", items: TESTIMONIALS.slice(0, 4), label: "Library facts, first row" },
-   { track: "testimonial-scroll-right", items: TESTIMONIALS.slice(4), label: "Library facts, second row" },
-] as const;
 
 function Card({ t, copy }: { t: Testimonial; copy?: boolean }) {
    return (
@@ -42,6 +38,11 @@ function Card({ t, copy }: { t: Testimonial; copy?: boolean }) {
 /** Two rows of factual product cards that drift in opposite directions; hover, focus or the button pauses them, and reduced motion stops them. */
 export function Testimonials() {
    const [paused, setPaused] = useState(false);
+   const items = TESTIMONIALS.filter((t) => t.name !== "Practice" || practiceEnabled());
+   const rows = [
+      { track: "testimonial-scroll-left", items: items.slice(0, 4), label: "Library facts, first row" },
+      { track: "testimonial-scroll-right", items: items.slice(4), label: "Library facts, second row" },
+   ] as const;
 
    return (
       <section data-nosnippet aria-labelledby="home-testimonials-heading" data-paused={paused} className="overflow-hidden border-t border-border/50 py-20 md:py-28">
@@ -54,7 +55,7 @@ export function Testimonials() {
                </Button>
             </div>
          </PageContainer>
-         {ROWS.map(({ track, items, label }, row) => (
+         {rows.map(({ track, items, label }, row) => (
             <div key={track} className={`relative overflow-hidden motion-reduce:overflow-x-auto ${row === 0 ? "mb-5" : ""}`}>
                <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 z-10 w-24 bg-gradient-to-r from-background to-transparent" />
                <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 z-10 w-24 bg-gradient-to-l from-background to-transparent" />
