@@ -60,7 +60,9 @@ describe("listCatalogTracks", () => {
       expect(getSession).not.toHaveBeenCalled();
       const [, init] = fetchMock.mock.calls[0];
       expect(init.headers).toEqual({});
-      expect(init.next).toEqual({ revalidate: 60, tags: ["catalog-shareable-public"] });
+      // The list is copyable public reading: the snapshot store is its cache, never the framework cache.
+      expect(init.cache).toBe("no-store");
+      expect(init.next).toBeUndefined();
    });
 
    it("returns an empty list as ok, leaving the empty state to the page", async () => {
@@ -286,11 +288,12 @@ describe.each([
 });
 
 describe("listing in production", () => {
-   it("sends no preview header and keeps its shareable cache", async () => {
+   it("sends no preview header and bypasses the framework cache like every copyable read", async () => {
       fetchMock.mockResolvedValue(reply(200, { tracks: [] }));
       await listCatalogTracks();
       const [, init] = fetchMock.mock.calls[0];
       expect(Object.keys(init.headers).map((name) => name.toLowerCase())).not.toContain("x-preview-token");
-      expect(init.next).toEqual({ revalidate: 60, tags: ["catalog-shareable-public"] });
+      expect(init.cache).toBe("no-store");
+      expect(init.next).toBeUndefined();
    });
 });
