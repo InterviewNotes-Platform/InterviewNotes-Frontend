@@ -99,7 +99,6 @@ describe("practice foundations", () => {
             "lib/practice-workspace/stages.ts",
             "lib/practice-workspace/types.ts",
             "components/practice-graph/CanvasView.tsx",
-            "components/practice-graph/ConnectPicker.tsx",
             "components/practice-graph/CurvedEdge.tsx",
             "components/practice-graph/DiagramEditor.tsx",
             "components/practice-graph/DiagramEditorLoader.tsx",
@@ -185,7 +184,7 @@ describe("practice foundations", () => {
          "components/practice-graph/shapes.tsx",
          "components/practice-workspace/MarginBoard.tsx",
       ]);
-      const editorModules = /from "@\/components\/practice-graph\/(DiagramEditor|CanvasView|CurvedEdge|shapes|Inspector|Outline|ElementFields|ConnectPicker|DiagramTrouble|useGraphEditor)"/;
+      const editorModules = /from "@\/components\/practice-graph\/(DiagramEditor|CanvasView|CurvedEdge|shapes|Inspector|Outline|ElementFields|DiagramTrouble|useGraphEditor)"/;
       // The margin cluster composes the editor surface; it is part of the lazy chunk because only MarginBoardLoader reaches it,
       // and the loader is a dynamic import. Nothing else may import the editor modules or the cluster.
       const MARGIN_CLUSTER = ["components/practice-workspace/MarginBoard.tsx", "components/practice-workspace/MarginPanel.tsx"];

@@ -5,7 +5,7 @@ import { createPracticeClient } from "@/lib/practice-workspace/client";
 import { createFakePracticeApi } from "@/lib/practice-workspace/fakeApi";
 import { installFakeAttempts } from "@/lib/practice-workspace/fakeAttempts";
 import { installFakeDiagram } from "@/lib/practice-graph/fakeDiagram";
-import { addNode } from "@/lib/practice-graph/model";
+import { addEdge, addNode } from "@/lib/practice-graph/model";
 import type { GraphEditor } from "@/components/practice-graph/useGraphEditor";
 
 vi.mock("next/link", async () => {
@@ -299,5 +299,47 @@ describe("the margin of the approved screen-6 arrangement", () => {
       const node = editor().draft.graph.nodes.find((n) => n.label === "Loans service")!;
       act(() => editor().select({ kind: "node", id: node.id }));
       expect(screen.queryByRole("button", { name: "Fold the margin" })).not.toBeInTheDocument();
+   });
+
+   it("the part's note lists its arrows and adds one from a list of parts, the phone and keyboard way", async () => {
+      const { editor } = await open();
+      const service = editor().draft.graph.nodes.find((n) => n.label === "Loans service")!;
+      const database = editor().draft.graph.nodes.find((n) => n.label === "Loans database")!;
+      // Open the service's note and add the arrow entirely from the margin, no canvas gesture.
+      fireEvent.click(within(margin()).getByRole("button", { name: /^Loans service/ }));
+      const note = document.querySelector(`[data-margin-note="${service.id}"]`)!;
+      fireEvent.click(within(note as HTMLElement).getByRole("button", { name: "Add an arrow" }));
+      fireEvent.click(within(note as HTMLElement).getByRole("button", { name: /^Loans database$/ }));
+      expect(editor().draft.graph.edges).toHaveLength(1);
+      expect(editor().draft.graph.edges[0]).toMatchObject({ from: service.id, to: database.id });
+      // The note lists the arrow, and a part already connected is no longer offered (a third part still is).
+      expect(within(note as HTMLElement).getByText("Arrows go to")).toBeInTheDocument();
+      act(() => editor().apply((draft) => addNode(draft, "cache", { label: "Loans cache", at: { x: 400, y: 100 } })));
+      fireEvent.click(within(note as HTMLElement).getByRole("button", { name: "Add an arrow" }));
+      expect(within(note as HTMLElement).queryByRole("button", { name: /^Loans database$/ })).not.toBeInTheDocument();
+      expect(within(note as HTMLElement).getByRole("button", { name: /^Loans cache$/ })).toBeInTheDocument();
+      // The target's name opens its note.
+      fireEvent.click(within(note as HTMLElement).getByRole("button", { name: "Loans database: open its note" }));
+      expect(editor().selection).toEqual({ kind: "node", id: database.id });
+   });
+
+   it("removing an arrow from a note acts on the note's own part, never a part picked afterwards", async () => {
+      const { editor } = await open();
+      const service = editor().draft.graph.nodes.find((n) => n.label === "Loans service")!;
+      const database = editor().draft.graph.nodes.find((n) => n.label === "Loans database")!;
+      act(() => editor().apply((draft) => addEdge(draft, service.id, database.id)));
+      act(() => editor().apply((draft) => addEdge(draft, database.id, service.id)));
+      expect(editor().draft.graph.edges).toHaveLength(2);
+      // Pick the database afterwards, then remove through the service's note: the service's own arrow goes, the database's stays.
+      act(() => editor().select({ kind: "node", id: database.id }));
+      // Two buttons carry the name now — the database's open note links its arrow's target — the entry is the one with aria-expanded.
+      const entry = within(margin())
+         .getAllByRole("button", { name: /^Loans service/ })
+         .find((button) => button.hasAttribute("aria-expanded"))!;
+      fireEvent.click(entry);
+      const note = document.querySelector(`[data-margin-note="${service.id}"]`)!;
+      fireEvent.click(within(note as HTMLElement).getByRole("button", { name: "Remove the arrow to Loans database" }));
+      expect(editor().draft.graph.edges).toHaveLength(1);
+      expect(editor().draft.graph.edges[0]).toMatchObject({ from: database.id, to: service.id });
    });
 });

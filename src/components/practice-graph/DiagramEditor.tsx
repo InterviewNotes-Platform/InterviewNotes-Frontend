@@ -13,7 +13,6 @@ import type { NodeType } from "@/lib/practice-workspace/types";
 import { cn } from "@/lib/utils";
 import { CanvasView } from "./CanvasView";
 import { Silhouette } from "./shapes";
-import { ConnectPicker } from "./ConnectPicker";
 import { DiagramTrouble } from "./DiagramTrouble";
 import { Inspector } from "./Inspector";
 import { Outline } from "./Outline";
@@ -64,7 +63,8 @@ function Editor({ editor, refusal, variant, canvasOverlay, hideSide, onNamingAdd
    const narrow = useNarrow();
    const [panel, setPanel] = useState<"inspector" | "outline">("inspector");
    const [phoneView, setPhoneView] = useState<"canvas" | "outline">("canvas");
-   const [picker, setPicker] = useState<string | null>(null);
+   // The connect gesture (contract §5.2): null = no gesture; source null asks where the arrow starts; a source id asks where it goes.
+   const [connect, setConnect] = useState<{ source: string | null } | null>(null);
    const [focus, setFocus] = useState<Focus>(null);
    const canvasRef = useRef<HTMLElement>(null);
    const sideRef = useRef<HTMLDivElement>(null);
@@ -113,7 +113,7 @@ function Editor({ editor, refusal, variant, canvasOverlay, hideSide, onNamingAdd
             if (added) onNamingAdd?.(added);
          }
       },
-      [editor, flow, onNamingAdd],
+      [editor, flow, hideSide, onNamingAdd],
    );
 
    const removeSelection = useCallback(() => {
@@ -129,20 +129,55 @@ function Editor({ editor, refusal, variant, canvasOverlay, hideSide, onNamingAdd
       else editor.apply((d) => deleteBoundary(d, selection.id), { select: () => null, announce: `Deleted the boundary ${name}. Undo brings it back.` });
    }, [confirmLargeDelete, editor, selection]);
 
-   const pick = (target: string) => {
-      const source = picker!;
-      setPicker(null);
-      const result = editor.apply((d) => addEdge(d, source, target), {
-         select: (r) => ({ kind: "edge", id: r.id }),
-         announce: (r) => (r.existing ? `${editor.describe("node", source)} already connects to ${editor.describe("node", target)}.` : `Connected ${editor.describe("node", source)} to ${editor.describe("node", target)}. Request, not yet explained.`),
-      });
-      if (result.ok) setFocus({ kind: "edge", id: result.id });
-   };
+   // Completes the gesture: the connection exists only once both ends attach to nodes (contract §5.2).
+   const completeConnect = useCallback(
+      (source: string, target: string) => {
+         setConnect(null);
+         const result = editor.apply((d) => addEdge(d, source, target), {
+            select: (r) => ({ kind: "edge", id: r.id }),
+            announce: (r) => (r.existing ? `${editor.describe("node", source)} already connects to ${editor.describe("node", target)}.` : `Connected ${editor.describe("node", source)} to ${editor.describe("node", target)}. Request, not yet explained.`),
+         });
+         if (result.ok) setFocus({ kind: "edge", id: result.id });
+      },
+      [editor],
+   );
+
+   // Connect is never greyed out (contract §5.2): with a part picked the gesture starts there, otherwise it asks where the arrow starts.
+   const startConnect = useCallback(() => {
+      if (locked || narrow) return;
+      if (connect) {
+         setConnect(null);
+         return;
+      }
+      setConnect({ source: selection?.kind === "node" ? selection.id : null });
+   }, [connect, locked, narrow, selection]);
+
+   // The connect gesture advances on any node selection, wherever it comes from — a canvas tap, Enter on a focused
+   // part, or its note in the margin (contract §5.2). A re-selection of the same part is not an answer.
+   const prevSelection = useRef(selection);
+   useEffect(() => {
+      const prev = prevSelection.current;
+      prevSelection.current = selection;
+      if (!connect || selection?.kind !== "node") return;
+      if (prev?.kind === "node" && prev.id === selection.id) return;
+      /* eslint-disable react-hooks/set-state-in-effect -- the gesture state machine advances in reply to the external selection
+         store's change: the documented subscribe-and-setState pattern, which this rule cannot recognize because the subscription
+         is the hook's useSyncExternalStore rather than a literal subscription in this effect */
+      if (connect.source === null) {
+         setConnect({ source: selection.id });
+         editor.announce(`The arrow starts at ${editor.describe("node", selection.id)}. Now pick where it goes.`);
+      } else if (selection.id !== connect.source) {
+         completeConnect(connect.source, selection.id);
+      }
+      /* eslint-enable react-hooks/set-state-in-effect */
+   }, [connect, completeConnect, editor, selection]);
+
 
    // Canvas shortcuts (contract §10): only while focus is inside the canvas, never while typing; single keys can be turned off.
    const onCanvasKeyDown = (event: KeyboardEvent<HTMLElement>) => {
       const target = event.target as Element;
-      if (isTyping(target) || picker) return;
+      if (isTyping(target)) return;
+      if (connect && event.key !== "Escape") return;
       const mod = event.metaKey || event.ctrlKey;
       const key = event.key.toLowerCase();
       if (mod && key === "z") {
@@ -160,6 +195,11 @@ function Editor({ editor, refusal, variant, canvasOverlay, hideSide, onNamingAdd
       }
       if (mod || event.altKey) return;
       if (event.key === "Escape") {
+         if (connect) {
+            event.preventDefault();
+            setConnect(null);
+            return;
+         }
          if (selection) {
             event.preventDefault();
             editor.select(null);
@@ -178,8 +218,7 @@ function Editor({ editor, refusal, variant, canvasOverlay, hideSide, onNamingAdd
       if (key === "c") {
          event.preventDefault();
          if (locked || narrow) return;
-         if (selection?.kind === "node") setPicker(selection.id);
-         else editor.announce("Select a component, then press C to connect it.");
+         startConnect();
          return;
       }
       if (event.key === "/") {
@@ -232,8 +271,8 @@ function Editor({ editor, refusal, variant, canvasOverlay, hideSide, onNamingAdd
                   <button
                      type="button"
                      className="pg-tool"
-                     disabled={selection?.kind !== "node"}
-                     onClick={() => selection?.kind === "node" && setPicker(selection.id)}
+                     aria-pressed={!!connect}
+                     onClick={startConnect}
                      aria-keyshortcuts={editor.shortcuts ? "C" : undefined}
                   >
                      <Link2 aria-hidden="true" className="size-4" />
@@ -297,7 +336,18 @@ function Editor({ editor, refusal, variant, canvasOverlay, hideSide, onNamingAdd
                      : "Tab moves through components and connections. Enter selects. Arrow keys move a selected component. C connects, slash opens the Outline search, Delete removes, Command or Control Z undoes."}
                </p>
                <CanvasView editor={editor} viewOnly={narrow} />
-               {picker ? <ConnectPicker editor={editor} source={picker} onPick={pick} onClose={() => (setPicker(null), setFocus({ kind: "node", id: picker }))} /> : null}
+               {connect ? (
+                  <p className="pg-connect-status" role="status">
+                     {connect.source === null ? "Pick where the arrow starts." : "Now pick where it goes."}{" "}
+                     <button type="button" className="pg-connect-cancel" onClick={() => setConnect(null)}>
+                        Cancel
+                     </button>
+                  </p>
+               ) : selection?.kind === "node" && editor.draft.graph.edges.length === 0 && editable ? (
+                  <p className="pg-connect-tip" role="note">
+                     Drag the handle on the part&rsquo;s right edge onto another part — or press Connect, then pick the other part.
+                  </p>
+               ) : null}
             </section>
             {!hideSide ? (
                <div ref={sideRef} tabIndex={0} className={cn("pg-side", sheet && "is-sheet")} hidden={narrow && !showOutline && !sheet}>
