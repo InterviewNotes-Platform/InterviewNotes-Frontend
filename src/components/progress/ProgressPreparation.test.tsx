@@ -47,8 +47,8 @@ describe("the merged progress home (design ruling 8104874391)", () => {
 
    it("keeps the Skills over time link reachable when there are no evaluation-skill rows yet", async () => {
       render(<ProgressPreparation repository={fixturePreparationRepository("new")} />);
-      await waitFor(() => expect(screen.getByText("Progress, as evidence")).toBeTruthy());
-      expect(screen.getByRole("link", { name: "Skills over time" }).getAttribute("href")).toBe("/progress/skills");
+      const link = await screen.findByRole("link", { name: "Skills over time" });
+      expect(link.getAttribute("href")).toBe("/progress/skills");
       expect(screen.queryByRole("link", { name: /See next Problems for / })).toBeNull();
    });
 
