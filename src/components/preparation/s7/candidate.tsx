@@ -1,5 +1,5 @@
 import { BookmarkPlus, CalendarDays, CircleDot, RotateCcw, Sparkles, UserRound, type LucideIcon } from "lucide-react";
-import type { NextProblemItem, RecommendationReason, SkillLabelRow } from "@/lib/preparation/types";
+import type { NextProblemItem, RecommendationReason } from "@/lib/preparation/types";
 import { S7_CATEGORY_TEXT, S7_REASON_TEXT, hueStyle, skillDisplayLabel, skillIcon } from "./presentation";
 import { cn } from "@/lib/utils";
 import type { CSSProperties } from "react";
@@ -46,10 +46,6 @@ function displayable(reason: RecommendationReason): boolean {
    return reason.code in S7_REASON_TEXT;
 }
 
-export function hasOnlyNoEvidenceReasons(item: NextProblemItem): boolean {
-   return item.reasons.every((reason) => reason.code === "not_enough_evidence");
-}
-
 export function noReasonFallback(hasPracticeAttempt: boolean): string {
    return hasPracticeAttempt ? "Not enough evidence yet, so any start is good." : "No practice yet, so any start is good.";
 }
@@ -68,7 +64,7 @@ export function ReasonChips({ item, onOpenSkill, rows = "chips" }: { item: NextP
                if (!weak) {
                   return (
                      <span key={`${reason.code}-${reason.label ?? "none"}-${index}`} className="inline-flex items-center gap-1">
-                        <Icon aria-hidden="true" className="size-4" />
+                        <Icon aria-hidden="true" className="size-4 text-[var(--primary-text)]" />
                         {label}
                      </span>
                   );
@@ -106,7 +102,7 @@ export function ReasonChips({ item, onOpenSkill, rows = "chips" }: { item: NextP
                         </button>
                      ) : (
                         <span className="flex min-h-11 items-center gap-2.5 px-1 py-2 text-[15px] font-semibold text-foreground">
-                           <Icon aria-hidden="true" className="size-5 text-muted-foreground" />
+                           <Icon aria-hidden="true" className="size-5 text-[var(--primary-text)]" />
                            {label}
                         </span>
                      )}
@@ -136,8 +132,4 @@ export function ReasonChips({ item, onOpenSkill, rows = "chips" }: { item: NextP
          })}
       </ul>
    );
-}
-
-export function stateOfSkill(rows: SkillLabelRow[], label: string): SkillLabelRow | null {
-   return rows.find((row) => row.label === label) ?? null;
 }

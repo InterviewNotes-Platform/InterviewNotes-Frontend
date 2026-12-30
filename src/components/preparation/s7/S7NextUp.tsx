@@ -12,7 +12,7 @@ import { candidateContentId, CandidateMeta, noReasonFallback, ReasonChips, weakS
 import { SkillLeaf } from "./Leaf";
 import { SkillPlate } from "./SkillPlate";
 import { StartPracticeControl } from "./StartPracticeControl";
-import { S7_HANDOFF_KEY } from "./presentation";
+import { S7_HANDOFF_KEY, S7_HEADING_STYLE } from "./presentation";
 import { useState } from "react";
 
 function useRetry(): [number, () => void] {
@@ -46,7 +46,7 @@ function NextUpReads({ repository }: { repository: PreparationRepository }) {
 
    return (
       <section aria-labelledby="s7-next-up-heading" className="mx-auto mt-10 w-[calc(100%-2rem)] max-w-5xl rounded-[24px] border border-border/70 bg-background px-5 py-6 shadow-sm md:px-8 md:py-8" data-s7-next-up>
-         <h2 id="s7-next-up-heading" className="m-0 font-home-heading text-3xl font-semibold tracking-tight">
+         <h2 style={S7_HEADING_STYLE} id="s7-next-up-heading" className="m-0 text-3xl font-semibold tracking-tight">
             Next up
          </h2>
          {progress.kind === "failed" ? (
@@ -73,7 +73,7 @@ function NextUpReads({ repository }: { repository: PreparationRepository }) {
 function NextFailed({ onRetry }: { onRetry: () => void }) {
    return (
       <div className="mt-5 grid justify-items-center rounded-2xl border border-border/70 bg-card px-6 py-8 text-center">
-         <h3 className="m-0 text-xl font-semibold">Couldn’t load this</h3>
+         <h3 style={S7_HEADING_STYLE} className="m-0 text-xl font-semibold">Couldn’t load this</h3>
          <p className="m-0 mt-2 text-sm text-muted-foreground">Your work is safe.</p>
          <button type="button" onClick={onRetry} className="mt-4 inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90">
             Try again
@@ -87,7 +87,7 @@ function NextUpBody({ next, onOpenSkill }: { next: NextProblems; onOpenSkill: (l
    if (!first) {
       return (
          <div className="mt-5 grid justify-items-center rounded-2xl border border-border/70 bg-card px-6 py-8 text-center">
-            <h3 className="m-0 text-xl font-semibold">Nothing to suggest now</h3>
+            <h3 style={S7_HEADING_STYLE} className="m-0 text-xl font-semibold">Nothing to suggest now</h3>
             <p className="m-0 mt-2 max-w-[42ch] text-sm text-muted-foreground">You can still pick any Problem.</p>
             <Link href="/problems" prefetch={false} className="mt-4 inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90">
                Browse practice
@@ -105,19 +105,19 @@ function NextUpBody({ next, onOpenSkill }: { next: NextProblems; onOpenSkill: (l
          <div className="mt-5 grid gap-7 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-center">
             <SkillPlate entries={plateEntries} onOpenSkill={onOpenSkill} />
             <div className="min-w-0">
-               <h3 className="m-0 font-home-heading text-2xl font-semibold tracking-tight">{first.title}</h3>
+               <h3 style={S7_HEADING_STYLE} className="m-0 text-2xl font-semibold tracking-tight">{first.title}</h3>
                <CandidateMeta item={first} className="mt-1" />
                {reasons.length > 0 ? <ReasonChips item={first} onOpenSkill={onOpenSkill} rows="list" /> : <p className="m-0 mt-4 text-sm text-muted-foreground">{noReasonFallback(next.has_practice_attempt)}</p>}
                {firstContentId ? (
                   <div className="mt-5">
-                     <StartPracticeControl contentId={firstContentId} title={first.title} prominence="primary" />
+                     <StartPracticeControl contentId={firstContentId} title={first.title} prominence="primary" large />
                   </div>
                ) : null}
             </div>
          </div>
          {rest.length > 0 ? (
             <section aria-labelledby="s7-or-try" className="mt-8">
-               <h3 id="s7-or-try" className="m-0 text-lg font-semibold">
+               <h3 style={S7_HEADING_STYLE} id="s7-or-try" className="m-0 text-lg font-semibold">
                   Or try
                </h3>
                <ul className="m-0 mt-2 list-none border-y border-border/70 p-0">

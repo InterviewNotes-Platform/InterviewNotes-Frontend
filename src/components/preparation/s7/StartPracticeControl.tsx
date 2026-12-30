@@ -25,8 +25,9 @@ type Check =
 export type StartPracticeControlProps = {
    contentId: string;
    title: string;
-   /** Small secondary action in the Or-try and practise-it rows; large for the first Next-up candidate. */
+   /** Filled primary or outlined secondary action; `large` is only the first Home Next-up action's mobile-full size. */
    prominence?: "primary" | "secondary";
+   large?: boolean;
    className?: string;
    /** Test/harness injection. Production callers omit it and the control binds the signed-in session itself. */
    session?: PracticeSession | null;
@@ -57,7 +58,7 @@ function BoundStartPracticeSession({ ownerPending = false, ...props }: StartPrac
    return <StartPracticeInner {...props} session={session} />;
 }
 
-function StartPracticeInner({ contentId, title, prominence = "secondary", className, session }: StartPracticeControlProps & { session: PracticeSession | null }) {
+function StartPracticeInner({ contentId, title, prominence = "secondary", large = false, className, session }: StartPracticeControlProps & { session: PracticeSession | null }) {
    const router = useRouter();
    const [check, setCheck] = useState<Check>({ kind: "idle" });
    if (!session) return null;
@@ -123,7 +124,7 @@ function StartPracticeInner({ contentId, title, prominence = "secondary", classN
       <Button
          type="button"
          variant={prominence === "primary" ? "default" : "outline"}
-         className={cn("min-h-11", prominence === "primary" && "min-h-13 px-6 text-base max-md:w-full", className)}
+         className={cn("min-h-11", prominence === "primary" && "px-5", large && "min-h-13 px-6 text-base max-md:w-full", className)}
          aria-label={aria}
          aria-disabled={check.kind === "checking" || check.kind === "opening" || check.kind === "not-ready" || check.kind === "unavailable" || check.kind === "session-ended" || undefined}
          onClick={() => void run()}
@@ -133,7 +134,7 @@ function StartPracticeInner({ contentId, title, prominence = "secondary", classN
    );
 
    return (
-      <span className={cn("inline-flex max-w-full flex-wrap items-center gap-x-3 gap-y-1", prominence === "primary" && "max-md:w-full")}>
+      <span className={cn("inline-flex max-w-full flex-wrap items-center gap-x-3 gap-y-1", large && "max-md:w-full")}>
          {check.kind === "ready" ? (
             <StartPracticeDialog contentId={contentId} seniorities={check.seniorities} aiAvailable={check.aiAvailable} client={session.client} signal={session.signal} initialOpen trigger={button} onClosed={() => setCheck({ kind: "idle" })} />
          ) : (

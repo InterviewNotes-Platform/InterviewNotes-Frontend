@@ -12,7 +12,7 @@ import { candidateContentId, CandidateMeta, noReasonFallback, weakSkillLabels } 
 import { SkillLeaf } from "./Leaf";
 import { SkillPlate } from "./SkillPlate";
 import { StartPracticeControl } from "./StartPracticeControl";
-import { S7_HANDOFF_KEY, SKILL_STATE_TEXT, hueStyle, skillDisplayLabel } from "./presentation";
+import { S7_HANDOFF_KEY, S7_HEADING_STYLE, SKILL_STATE_TEXT, hueStyle, skillDisplayLabel } from "./presentation";
 import { cn } from "@/lib/utils";
 
 function useRetry(): [number, () => void] {
@@ -119,7 +119,7 @@ function TopicOverview({
             <ArrowLeft aria-hidden="true" className="size-4" />
             Home
          </Link>
-         <h2 id="s7-topics-heading" ref={headingRef} tabIndex={-1} className="m-0 mt-2 scroll-mt-20 font-home-heading text-2xl font-semibold tracking-tight outline-none">
+         <h2 style={S7_HEADING_STYLE} id="s7-topics-heading" ref={headingRef} tabIndex={-1} className="m-0 mt-2 scroll-mt-20 text-2xl font-semibold tracking-tight outline-none">
             Topics
          </h2>
          {progress.kind === "loading" ? (
@@ -164,7 +164,7 @@ function firstStartable(next: NextProblems) {
 function OverviewNext({ next, retryNext }: { next: ReturnType<typeof usePreparationRead<NextProblems>>; retryNext: () => void }) {
    return (
       <section aria-labelledby="s7-overview-next" className="border-t-2 border-[#a0714a]/70 pt-4 dark:border-[#b08865]/70">
-         <h3 id="s7-overview-next" className="m-0 text-lg font-semibold">
+         <h3 style={S7_HEADING_STYLE} id="s7-overview-next" className="m-0 text-lg font-semibold">
             Next up
          </h3>
          {next.kind === "loading" ? (
@@ -206,7 +206,7 @@ export function NextSummary({ next, compact = false }: { next: NextProblems; com
          {item.reasons.filter((reason) => reason.code !== "not_enough_evidence" && reason.code !== "in_progress").length === 0 ? <p className="m-0 mt-2 text-sm text-muted-foreground">{noReasonFallback(next.has_practice_attempt)}</p> : null}
          {contentId ? (
             <div className="mt-3">
-               <StartPracticeControl contentId={contentId} title={item.title} prominence="secondary" />
+               <StartPracticeControl contentId={contentId} title={item.title} prominence="primary" />
             </div>
          ) : null}
       </div>
@@ -220,7 +220,7 @@ function EmptyTopics({ next, retryNext }: { next: ReturnType<typeof usePreparati
          <span aria-hidden="true" className="block w-28">
             <SkillLeaf label={null} state="not_enough_evidence" compact />
          </span>
-         <h3 className="m-0 mt-3 text-xl font-semibold">No topics yet</h3>
+         <h3 style={S7_HEADING_STYLE} className="m-0 mt-3 text-xl font-semibold">No topics yet</h3>
          <p className="m-0 mt-2 max-w-[42ch] text-sm text-muted-foreground">They appear after you practise.</p>
          {next.kind === "failed" ? (
             <div className="mt-4">
@@ -245,7 +245,7 @@ function EmptyTopics({ next, retryNext }: { next: ReturnType<typeof usePreparati
 function OwnNotes({ rows, onOpenOwn }: { rows: TopicKeyRow[]; onOpenOwn: (key: string) => void }) {
    return (
       <section aria-labelledby="s7-own-notes">
-         <h3 id="s7-own-notes" className="m-0 text-lg font-semibold">
+         <h3 style={S7_HEADING_STYLE} id="s7-own-notes" className="m-0 text-lg font-semibold">
             From your own notes
          </h3>
          <ul className="m-0 mt-3 flex list-none flex-wrap gap-2.5 p-0">
@@ -254,7 +254,7 @@ function OwnNotes({ rows, onOpenOwn }: { rows: TopicKeyRow[]; onOpenOwn: (key: s
                   <button type="button" onClick={() => onOpenOwn(row.topic_key)} className="flex min-h-13 items-center gap-2.5 rounded-md border border-dashed border-input bg-card px-3 py-2 text-left transition-micro hover:border-primary hover:bg-muted/50">
                      <FileText aria-hidden="true" className="size-5 text-muted-foreground" />
                      <span>
-                        <span className="block font-home-heading text-[17px] font-semibold text-foreground">{row.topic_key}</span>
+                        <span style={S7_HEADING_STYLE} className="block text-[17px] font-semibold text-foreground">{row.topic_key}</span>
                         <span className="block text-sm text-muted-foreground">{SKILL_STATE_TEXT[row.state]}</span>
                      </span>
                   </button>
@@ -298,7 +298,7 @@ function MissingTopic({ headingRef, onBack, label }: { headingRef: React.RefObje
    return (
       <>
          <BackButton onBack={onBack} />
-         <h2 ref={headingRef} tabIndex={-1} className="m-0 mt-2 font-home-heading text-2xl font-semibold tracking-tight outline-none">
+         <h2 style={S7_HEADING_STYLE} ref={headingRef} tabIndex={-1} className="m-0 mt-2 text-2xl font-semibold tracking-tight outline-none">
             {skillDisplayLabel(label)}
          </h2>
          <p className="mt-4 text-body text-muted-foreground">This topic is not in the current progress read.</p>
@@ -330,12 +330,12 @@ function SkillTopicBody({ headingRef, repository, progressDate, row, onBack }: {
                </div>
             </div>
             <div style={hueStyle(row.label) as CSSProperties}>
-               <h2 ref={headingRef} tabIndex={-1} className="m-0 scroll-mt-20 font-home-heading text-3xl font-semibold tracking-tight outline-none">
+               <h2 style={S7_HEADING_STYLE} ref={headingRef} tabIndex={-1} className="m-0 scroll-mt-20 text-3xl font-semibold tracking-tight outline-none">
                   {title}
                </h2>
                <p className={cn("m-0 mt-1 text-sm text-muted-foreground", row.state === "weak" && "font-semibold text-(--s7-ink) dark:text-(--s7-dark-ink)")}>{stateText}</p>
                <section aria-labelledby="s7-skill-evidence" className="mt-5" data-s7-skill-evidence>
-                  <h3 id="s7-skill-evidence" className="m-0 text-lg font-semibold">
+                  <h3 style={S7_HEADING_STYLE} id="s7-skill-evidence" className="m-0 text-lg font-semibold">
                      {row.state === "weak" ? "Where it showed" : "So far"}
                   </h3>
                   <div className="mt-2">
@@ -378,7 +378,7 @@ function PracticeForSkillReady({ skillKey, next }: { skillKey: string; next: Nex
    if (matches.length === 0) {
       return (
          <>
-            <h3 id="s7-practise-it" className="m-0 text-lg font-semibold">
+            <h3 style={S7_HEADING_STYLE} id="s7-practise-it" className="m-0 text-lg font-semibold">
                No Problem to suggest yet
             </h3>
             <p className="m-0 mt-2 max-w-2xl text-sm text-muted-foreground">Suggestions here come only from your own next-Problems list; the catalogue may still have useful practice.</p>
@@ -390,12 +390,12 @@ function PracticeForSkillReady({ skillKey, next }: { skillKey: string; next: Nex
    }
    return (
       <>
-         <h3 id="s7-practise-it" className="m-0 text-lg font-semibold">
+         <h3 style={S7_HEADING_STYLE} id="s7-practise-it" className="m-0 text-lg font-semibold">
             Practise it
          </h3>
          <p className="m-0 mt-1 max-w-2xl text-sm text-muted-foreground">This list is filtered from your own next Problems, not a complete catalogue search.</p>
          <ul className="m-0 mt-3 list-none border-y border-border/70 p-0">
-            {matches.map((item) => {
+            {matches.map((item, index) => {
                const contentId = candidateContentId(item);
                return (
                   <li key={item.rank} className="flex flex-wrap items-center gap-3 border-t border-border/70 py-3 first:border-t-0">
@@ -403,7 +403,7 @@ function PracticeForSkillReady({ skillKey, next }: { skillKey: string; next: Nex
                         <b className="block font-semibold text-foreground">{item.title}</b>
                         <CandidateMeta item={item} className="mt-1" />
                      </span>
-                     {contentId ? <StartPracticeControl contentId={contentId} title={item.title} prominence="secondary" /> : null}
+                     {contentId ? <StartPracticeControl contentId={contentId} title={item.title} prominence={index === 0 ? "primary" : "secondary"} /> : null}
                   </li>
                );
             })}
@@ -423,7 +423,7 @@ function OwnTopic({ headingRef, progress, topicKey, onBack }: { headingRef: Reac
                <FileText aria-hidden="true" className="size-5" />
                Your own note
             </p>
-            <h2 ref={headingRef} tabIndex={-1} className="m-0 mt-2 scroll-mt-20 font-home-heading text-3xl font-semibold tracking-tight outline-none">
+            <h2 style={S7_HEADING_STYLE} ref={headingRef} tabIndex={-1} className="m-0 mt-2 scroll-mt-20 text-3xl font-semibold tracking-tight outline-none">
                {row.topic_key}
             </h2>
             <p className="m-0 mt-1 text-sm text-muted-foreground">{SKILL_STATE_TEXT[row.state]}</p>

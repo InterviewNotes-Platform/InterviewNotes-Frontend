@@ -120,3 +120,10 @@ export function skillDisplayLabel(label: string): string {
 }
 
 export const S7_HANDOFF_KEY = "in.s7-topic-handoff";
+
+/**
+ * The approved specimen's system serif, applied directly to S7 headings because the homepage typography token
+ * is scoped to the homepage and the shared Progress typography stays unchanged.
+ */
+const S7_HEADING_FONT = '"Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif';
+export const S7_HEADING_STYLE = { fontFamily: S7_HEADING_FONT } as const;
