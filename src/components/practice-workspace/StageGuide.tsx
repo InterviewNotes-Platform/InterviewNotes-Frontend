@@ -36,9 +36,11 @@ const HEADING = "m-0 text-supporting font-semibold tracking-wide text-muted-fore
  * is written here. No interviewer or model appears in self-guided practice.
  */
 export function StageGuide({ position, challenge, guide, readOnly, ownQuestionsSaved }: Props) {
-   const [skipped, setSkipped] = useState(false);
+   const skipped = guide.assumptionSkipped.has(position);
+   const setSkipped = () => guide.skipAssumptionQuestions(position);
    const [open, setOpen] = useState(false);
-   const [assumption, setAssumption] = useState("");
+   const assumption = guide.assumptionDrafts.get(position) ?? "";
+   const setAssumption = (text: string) => guide.setAssumptionDraft(position, text);
 
    const stage = challenge?.stages.find((entry) => entry.position === position);
    const shown = guide.hints.filter((hint) => hint.position === position);
@@ -129,7 +131,7 @@ export function StageGuide({ position, challenge, guide, readOnly, ownQuestionsS
                         {clarifications.length === 1 ? "1 question" : `${clarifications.length} questions`} from a strong candidate, with their answers, are ready. Write your own clarifying questions first; once one is saved, you can compare.
                      </p>
                      <div className="mt-2">
-                        <Button type="button" variant="ghost" className="min-h-11" onClick={() => setSkipped(true)}>
+                        <Button type="button" variant="ghost" className="min-h-11" onClick={() => setSkipped()}>
                            Skip my questions
                         </Button>
                      </div>

@@ -117,7 +117,7 @@ export function Outline({ editor, searchRef, confirmLargeDelete }: Props) {
          </div>
 
          <Field label="Find in the outline" className="mt-2">
-            <Input ref={searchRef} type="search" value={query} onChange={(e) => setQuery(e.target.value)} className="h-11" />
+            <Input ref={searchRef} type="search" aria-label="Search the outline" value={query} onChange={(e) => setQuery(e.target.value)} className="h-11" />
          </Field>
 
          <form className="pg-form" onSubmit={addComponent} aria-labelledby={`${ids}-add`}>

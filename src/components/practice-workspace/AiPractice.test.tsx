@@ -15,11 +15,18 @@ vi.mock("next/link", async () => {
    const { createElement } = await import("react");
    return { default: ({ prefetch, ...props }: ComponentProps<"a"> & { prefetch?: boolean }) => createElement("a", { "data-prefetch": String(prefetch), ...props }) };
 });
-vi.mock("@/components/practice-graph/DiagramEditorLoader", async () => {
+// The canvas view (React Flow) is stubbed at the editor module; the margin under it is the production one,
+// and the loader is swapped for the synchronous board because next/dynamic never resolves outside the Next runtime.
+vi.mock("@/components/practice-graph/DiagramEditor", async () => {
    const { createElement } = await import("react");
    return {
-      DiagramEditorLoader: (props: { canvasOverlay?: ReactNode }) => createElement("div", null, props.canvasOverlay, createElement("div", { "data-diagram-stub": "true" })),
+      DiagramEditorView: (props: { canvasOverlay?: ReactNode }) => createElement("div", null, props.canvasOverlay, createElement("div", { "data-diagram-stub": "true" })),
+      default: () => null,
    };
+});
+vi.mock("@/components/practice-workspace/MarginBoardLoader", async () => {
+   const { MarginBoard } = await import("@/components/practice-workspace/MarginBoard");
+   return { MarginBoardLoader: MarginBoard };
 });
 
 import { AttemptRoute } from "./AttemptRoute";

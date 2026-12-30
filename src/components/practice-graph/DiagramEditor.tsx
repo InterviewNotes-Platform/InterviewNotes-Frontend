@@ -17,7 +17,7 @@ import { ConnectPicker } from "./ConnectPicker";
 import { DiagramTrouble } from "./DiagramTrouble";
 import { Inspector } from "./Inspector";
 import { Outline } from "./Outline";
-import { useGraphEditor } from "./useGraphEditor";
+import { useGraphEditor, type GraphEditor } from "./useGraphEditor";
 
 export interface DiagramEditorProps {
    engine: DiagramEngine;
@@ -47,9 +47,19 @@ const isTyping = (el: Element | null) => !!el && (el.matches("input, textarea, s
 
 type Focus = { kind: "node" | "edge"; id: string } | { kind: "field"; name: "label" | "explanation" } | { kind: "canvas" } | null;
 
-function Editor({ engine, readOnly, refusal, variant, canvasOverlay }: DiagramEditorProps) {
+export interface DiagramEditorViewProps extends Omit<DiagramEditorProps, "engine" | "readOnly"> {
+   /** The shared editor state, hoisted by the caller so the margin and the canvas never diverge. */
+   editor: GraphEditor;
+   /** The margin owns every writing surface: no Inspector or Outline panel inside the editor. */
+   hideSide?: boolean;
+   /** A toolbar or keyboard add asks for naming in the margin (contract §5.2): the board unfolds and shows its note. */
+   onNamingAdd?: (id: string) => void;
+   /** In margin arrangements the Outline lives in the margin, not this editor: "/" delegates there. */
+   onOutlineRequest?: () => void;
+}
+
+function Editor({ editor, refusal, variant, canvasOverlay, hideSide, onNamingAdd, onOutlineRequest }: DiagramEditorViewProps) {
    const ids = useId();
-   const editor = useGraphEditor(engine, readOnly);
    const flow = useReactFlow();
    const narrow = useNarrow();
    const [panel, setPanel] = useState<"inspector" | "outline">("inspector");
@@ -70,7 +80,10 @@ function Editor({ engine, readOnly, refusal, variant, canvasOverlay }: DiagramEd
       const attempt = () => {
          let el: HTMLElement | null = null;
          if (focus.kind === "canvas") el = canvasRef.current;
-         else if (focus.kind === "field") el = sideRef.current?.querySelector<HTMLElement>(`[data-fields] [name="${focus.name}"]`) ?? null;
+         else if (focus.kind === "field")
+            el = hideSide
+               ? document.querySelector<HTMLElement>(`[data-margin-note] [name="${focus.name}"]`) ?? null
+               : sideRef.current?.querySelector<HTMLElement>(`[data-fields] [name="${focus.name}"]`) ?? null;
          else el = canvasRef.current?.querySelector<HTMLElement>(`.react-flow__${focus.kind}[data-id="${CSS.escape(focus.id)}"]`) ?? null;
          if (el) {
             el.focus();
@@ -80,7 +93,7 @@ function Editor({ engine, readOnly, refusal, variant, canvasOverlay }: DiagramEd
       };
       raf = requestAnimationFrame(attempt);
       return () => cancelAnimationFrame(raf);
-   }, [focus]);
+   }, [focus, hideSide]);
 
    const confirmLargeDelete = useCallback(
       (count: number) => window.confirm(`Deleting this component also deletes ${count - 1} connections. That is more than the ${LIMITS.max_tombstoned_elements} elements the server can keep for restoring, so once it is saved it cannot be undone. Delete it?`),
@@ -92,13 +105,15 @@ function Editor({ engine, readOnly, refusal, variant, canvasOverlay }: DiagramEd
          const rect = canvasRef.current?.getBoundingClientRect();
          const center = rect ? flow.screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }) : { x: 0, y: 0 };
          const at = freeSpot(framesOf(editor.draft).values(), center, NODE_TYPE[type]);
-         const result = editor.apply((d) => addNode(d, type, { at }), { select: (r) => ({ kind: "node", id: r.id }), announce: `Added ${withArticle(type)}. Name it in the Inspector.` });
+         const result = editor.apply((d) => addNode(d, type, { at }), { select: (r) => ({ kind: "node", id: r.id }), announce: `Added ${withArticle(type)}. Name it in the ${hideSide ? "margin" : "Inspector"}.` });
          if (result.ok) {
             setPanel("inspector");
             setFocus({ kind: "field", name: "label" });
+            const added = (result as { id?: string }).id;
+            if (added) onNamingAdd?.(added);
          }
       },
-      [editor, flow],
+      [editor, flow, onNamingAdd],
    );
 
    const removeSelection = useCallback(() => {
@@ -169,6 +184,12 @@ function Editor({ engine, readOnly, refusal, variant, canvasOverlay }: DiagramEd
       }
       if (event.key === "/") {
          event.preventDefault();
+         if (hideSide) {
+            // The Outline lives in the margin here; the search focus is the margin's own work. Never touch the side panel's
+            // state: it is not mounted, and on a phone hiding the canvas for it strands the learner with no way back.
+            onOutlineRequest?.();
+            return;
+         }
          if (narrow) setPhoneView("outline");
          else setPanel("outline");
          requestAnimationFrame(() => searchRef.current?.focus());
@@ -240,7 +261,7 @@ function Editor({ engine, readOnly, refusal, variant, canvasOverlay }: DiagramEd
                      </label>
                   </div>
                </details>
-               {!narrow ? (
+               {!narrow && !hideSide ? (
                   <div className="pg-tabs" role="group" aria-label="Side panel">
                      <button type="button" aria-pressed={panel === "inspector"} onClick={() => setPanel("inspector")}>
                         Inspector
@@ -278,16 +299,18 @@ function Editor({ engine, readOnly, refusal, variant, canvasOverlay }: DiagramEd
                <CanvasView editor={editor} viewOnly={narrow} />
                {picker ? <ConnectPicker editor={editor} source={picker} onPick={pick} onClose={() => (setPicker(null), setFocus({ kind: "node", id: picker }))} /> : null}
             </section>
-            <div ref={sideRef} tabIndex={0} className={cn("pg-side", sheet && "is-sheet")} hidden={narrow && !showOutline && !sheet}>
-               {showOutline ? (
-                  <Outline editor={editor} searchRef={searchRef} confirmLargeDelete={confirmLargeDelete} />
-               ) : (
-                  <Inspector editor={editor} onEscape={backToCanvas} confirmLargeDelete={confirmLargeDelete} headingId={`${ids}-inspector`} onClose={narrow ? () => editor.select(null) : undefined} />
-               )}
-            </div>
+            {!hideSide ? (
+               <div ref={sideRef} tabIndex={0} className={cn("pg-side", sheet && "is-sheet")} hidden={narrow && !showOutline && !sheet}>
+                  {showOutline ? (
+                     <Outline editor={editor} searchRef={searchRef} confirmLargeDelete={confirmLargeDelete} />
+                  ) : (
+                     <Inspector editor={editor} onEscape={backToCanvas} confirmLargeDelete={confirmLargeDelete} headingId={`${ids}-inspector`} onClose={narrow ? () => editor.select(null) : undefined} />
+                  )}
+               </div>
+            ) : null}
          </div>
 
-         {narrow ? (
+         {narrow && !hideSide ? (
             <div className="pg-switch" role="group" aria-label="Diagram view">
                <button type="button" aria-pressed={phoneView === "canvas"} onClick={() => setPhoneView("canvas")}>
                   Canvas
@@ -305,11 +328,24 @@ function Editor({ engine, readOnly, refusal, variant, canvasOverlay }: DiagramEd
    );
 }
 
+function Hoisted(props: DiagramEditorProps) {
+   const editor = useGraphEditor(props.engine, props.readOnly);
+   return <Editor editor={editor} refusal={props.refusal} variant={props.variant} canvasOverlay={props.canvasOverlay} />;
+}
+
 /** The diagram editor (`P9-T14`). Loaded only through `DiagramEditorLoader`, so React Flow ships only with the attempt route. */
 export default function DiagramEditor(props: DiagramEditorProps) {
    return (
       <ReactFlowProvider>
-         <Editor {...props} />
+         <Hoisted {...props} />
       </ReactFlowProvider>
    );
+}
+
+/**
+ * The controlled editor view for the margin workspace: the caller hoists `useGraphEditor` and the `ReactFlowProvider`,
+ * so the canvas and the margin's notes share one selection, one draft and one undo history.
+ */
+export function DiagramEditorView(props: DiagramEditorViewProps) {
+   return <Editor {...props} />;
 }
