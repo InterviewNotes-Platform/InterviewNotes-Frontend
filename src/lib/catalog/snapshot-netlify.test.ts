@@ -11,7 +11,7 @@ vi.mock("@netlify/blobs", () => ({
    getStore: (name: string) => getStoreMock(name),
 }));
 
-import { NetlifyBlobsSnapshotStore, netlifyBlobsSnapshotStore } from "./snapshot-netlify";
+import { NetlifyBlobsSnapshotStore, SNAPSHOT_CHANGE_TIMEOUT_MS, netlifyBlobsSnapshotStore } from "./snapshot-netlify";
 
 const ENTRY = { body: { tracks: [] }, storedAt: 1000 };
 
@@ -23,10 +23,36 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+   vi.useRealTimers();
    vi.clearAllMocks();
 });
 
 describe("the Netlify Blobs binding", () => {
+   it("gives up on a store that never answers, so a page never waits on it", async () => {
+      vi.useFakeTimers();
+      const stuck = () => new Promise<never>(() => {});
+      getMock.mockImplementation(stuck);
+      setJSONMock.mockImplementation(stuck);
+      const store = new NetlifyBlobsSnapshotStore();
+      const read = store.read("k");
+      // An unread purge marker must still close every copy, so this one rejects.
+      const marker = store.readPurgeTime().then(() => "answered", () => "closed");
+      const write = store.write("k", ENTRY);
+      await vi.advanceTimersByTimeAsync(SNAPSHOT_CHANGE_TIMEOUT_MS);
+      expect(await read).toBeUndefined();
+      expect(await marker).toBe("closed");
+      await expect(write).resolves.toBeUndefined();
+   });
+
+   it("waits for a slow purge marker before writing, so a newer purge is never undone", async () => {
+      vi.useFakeTimers();
+      getMock.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(2000), 3000)));
+      const writing = new NetlifyBlobsSnapshotStore().writePurgeTime(1000);
+      await vi.advanceTimersByTimeAsync(3000);
+      await writing;
+      expect(setJSONMock).toHaveBeenCalledWith("snap:v1:purge-time", 2000);
+   });
+
    it("round-trips one entry whole, key untouched", async () => {
       const store = new NetlifyBlobsSnapshotStore();
       expect(getStoreMock).toHaveBeenCalledWith("catalog-snapshots");

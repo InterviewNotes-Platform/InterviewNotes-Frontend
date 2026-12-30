@@ -1,4 +1,4 @@
-import { expect, ITEM_API_ORIGIN, READER_ORIGIN, test } from "./harness";
+import { expect, B1_ORIGIN, ITEM_API_ORIGIN, READER_ORIGIN, test } from "./harness";
 
 /**
  * The preparation surfaces against the harness double of `/me/prep/preparation/*` — the same contract
@@ -45,11 +45,62 @@ test.describe("signed in", () => {
       await expect(page.locator("#progress-next-heading")).toBeFocused();
    });
 
-   test("the mistake notebook renders the real active mistake with its revision due", async ({ page }) => {
+   test("skills over time renders real evidence rows and exact support wording without practice-off destination links", async ({ page }) => {
+      await page.goto("/progress/skills");
+      const main = page.getByRole("main");
+      await expect(main.getByRole("heading", { level: 1, name: "Skills over time" })).toBeVisible();
+      await expect(main.getByRole("button", { name: /Architecture/ })).toBeVisible();
+      await expect(main.getByText("Splitting the harness system").first()).toBeVisible();
+      await expect(main.getByText("Part was there before your first hint. Part was written or changed after it.").first()).toBeVisible();
+      // The ordinary reader build deliberately has Practice off: the evidence remains readable, but the
+      // attempt destinations would be 404s and therefore are not links here.
+      await expect(main.getByText("Practice review is not available.").first()).toBeVisible();
+      await expect(main.getByRole("link", { name: "Written feedback is ready" })).toHaveCount(0);
+      await expect(main.getByRole("link", { name: "Compare" })).toHaveCount(0);
+      await expect(main.getByText("problem.catalog-e2e-interaction")).toHaveCount(0);
+      await expect(main.getByText(/\d+%|ready for interviews/i)).toHaveCount(0);
+   });
+
+
+   test.describe("on the practice-enabled build", () => {
+      test.use({ baseURL: B1_ORIGIN });
+
+      test("skills over time links attempt-specific review destinations", async ({ page }) => {
+         await page.goto("/progress/skills");
+         const main = page.getByRole("main");
+         await expect(main.getByRole("heading", { level: 1, name: "Skills over time" })).toBeVisible();
+         await expect(main.getByRole("link", { name: "Written feedback is ready" }).first()).toHaveAttribute("href", "/practice/attempts/11111111-1111-4111-8111-111111111111");
+         await expect(main.getByRole("link", { name: "Compare" }).first()).toHaveAttribute("href", "/practice/attempts/11111111-1111-4111-8111-111111111111/compare");
+      });
+
+      test("compare attempts renders own review first and immutable written feedback separately", async ({ page }) => {
+         await page.goto("/practice/attempts/11111111-1111-4111-8111-111111111111/compare/22222222-2222-4222-8222-222222222222");
+         const main = page.getByRole("main");
+         await expect(main.getByRole("heading", { level: 1, name: "Compare attempts" })).toBeVisible();
+         await expect(main.getByRole("tab", { name: "Your review" })).toHaveAttribute("aria-selected", "true");
+         await expect(main.getByText("Prior exposure recorded")).toBeVisible();
+         await expect(main.getByText("Met").first()).toBeVisible();
+         await expect(main.getByText(/stronger than|weaker than/i)).toHaveCount(0);
+         await main.getByRole("tab", { name: "Written feedback" }).click();
+         await expect(main.getByText("Earlier harness feedback comment.")).toBeVisible();
+         await expect(main.getByText("Later harness feedback comment.")).toBeVisible();
+         await expect(main.getByText("The way AI checks an attempt changed. Read each one on its own.").first()).toBeVisible();
+      });
+   });
+
+   test("the progress home carries the ordinary skills-over-time link", async ({ page }) => {
+      await page.goto("/progress");
+      await expect(page.getByRole("main").getByRole("link", { name: "Skills over time", exact: true })).toHaveAttribute("href", "/progress/skills");
+   });
+
+   test("the mistake notebook renders the real active mistake as an expandable trail stop", async ({ page }) => {
       await page.goto("/progress/mistakes");
       const main = page.getByRole("main");
-      await expect(main.getByText("Harness mistake: capacity units confused").first()).toBeVisible();
-      await expect(main.getByText("Nothing resolved yet — resolved mistakes stay here as exportable history.")).toBeVisible();
+      const stop = main.getByRole("button", { name: /Harness mistake: capacity units confused/ });
+      await expect(stop).toBeVisible();
+      await stop.click();
+      await expect(main.getByText("Harness detail text.")).toBeVisible();
+      await expect(main.getByRole("button", { name: /Got it/ })).toBeVisible();
    });
 
    test("the Today trail renders the real goal events and revision stop with the approved confidence words", async ({ page }) => {
@@ -77,24 +128,37 @@ test.describe("signed in", () => {
       await expect(main.getByText(/of 12/).first()).toBeVisible();
    });
 
-   test("the mistake notebook saves a manual mistake, resolves it and records a revision outcome", async ({ page }) => {
+   test("the mistakes trail creates, edits, revisits, puts away and deletes one manual mistake", async ({ page }) => {
       await page.goto("/progress/mistakes");
       const main = page.getByRole("main");
       await main.getByRole("button", { name: "Record a mistake" }).click();
-      await main.getByLabel("Title").fill("Harness mistake: forgot backpressure");
-      await main.getByLabel(/Detail/).fill("Harness write detail.");
-      await main.getByLabel(/Topics/).fill("scaling, capacity");
+      await main.getByLabel(/What went wrong/).fill("Harness mistake: forgot backpressure");
+      await main.getByLabel(/Next time I will/).fill("Harness write detail.");
+      await main.getByLabel(/^Topics/).fill("scaling, capacity");
       await main.getByRole("button", { name: "Save mistake" }).click();
-      const written = main.locator('section[aria-labelledby="mistakes-active"] li', { hasText: "Harness mistake: forgot backpressure" }).first();
+
+      const written = main.getByRole("button", { name: /Harness mistake: forgot backpressure/ }).first();
       await expect(written).toBeVisible();
-      await expect(written.getByText("Topics: scaling, capacity")).toBeVisible();
+      await written.click();
+      await main.getByRole("button", { name: "Edit", exact: true }).click();
+      await main.getByLabel(/What went wrong/).fill("Harness mistake: edited backpressure");
+      await main.getByRole("button", { name: "Save", exact: true }).click();
 
-      await written.getByRole("button", { name: "Mark resolved" }).click();
-      await expect(main.locator("li", { hasText: "Harness mistake: forgot backpressure" }).getByRole("button", { name: "Make active again" }).first()).toBeVisible();
+      const edited = main.getByRole("button", { name: /Harness mistake: edited backpressure/ }).first();
+      await expect(edited).toBeVisible();
+      // Saving an edit returns to the same already-open stop; reopen it only when the heading button is collapsed.
+      if ((await edited.getAttribute("aria-expanded")) !== "true") await edited.click();
+      await main.getByRole("button", { name: /Not yet/ }).click();
+      await expect(main.getByRole("button", { name: /Not yet/ })).toHaveCount(0);
 
-      await main.getByLabel(/Confidence \(1–5, optional\)/).first().selectOption("5");
-      await main.getByRole("button", { name: /revision as remembered/ }).first().click();
-      await expect(main.getByText(/due 2027-01-02/).first()).toBeVisible();
+      await edited.click();
+      await main.getByRole("button", { name: "Put away" }).click();
+      await expect(main.getByRole("heading", { name: "Put away" })).toBeVisible();
+      await edited.click();
+      await main.getByRole("button", { name: "Edit", exact: true }).click();
+      await main.getByRole("button", { name: "Delete", exact: true }).click();
+      await main.getByRole("button", { name: "Delete for good?" }).click();
+      await expect(main.getByRole("button", { name: /Harness mistake: edited backpressure/ })).toHaveCount(0);
    });
 
 
@@ -215,7 +279,7 @@ test.describe("signed in", () => {
       await expect(main).toBeVisible();
       // No mistake rows exist; the harness mistake must not appear, and no number invents progress.
       await expect(main.getByText("Harness mistake: capacity units confused")).toHaveCount(0);
-      await expect(main.getByText(/No mistakes recorded/).first()).toBeVisible();
+      await expect(main.getByText(/No mistakes noted/).first()).toBeVisible();
    });
 
    test("a failed read shows the honest unavailable state in its own section, not fabricated data", async ({ page, traffic }) => {
@@ -235,7 +299,7 @@ test.describe("signed in", () => {
    });
 
    test("the screens carry no indexing: the preparation surfaces are private", async ({ page }) => {
-      for (const path of ["/progress", "/progress/today", "/progress/mistakes", "/practice/mocks", "/practice/coding"]) {
+      for (const path of ["/progress", "/progress/today", "/progress/mistakes", "/progress/skills", "/practice/mocks", "/practice/coding"]) {
          await page.goto(path);
          await expect(page.locator("html meta[name='robots']")).toHaveAttribute("content", /noindex/);
       }
@@ -264,7 +328,7 @@ test.describe("signed in with Premium", () => {
 test.describe("signed out", () => {
    test("the screens show the sign-in state with a redirect back, never fabricated rows (integrator review point 3)", async ({ page }) => {
       await mode(page, "ok");
-      for (const path of ["/progress", "/progress/today", "/progress/mistakes", "/practice/mocks", "/practice/coding"]) {
+      for (const path of ["/progress", "/progress/today", "/progress/mistakes", "/progress/skills", "/practice/mocks", "/practice/coding"]) {
          await page.goto(path);
          const main = page.getByRole("main");
          await expect(main).toBeVisible();

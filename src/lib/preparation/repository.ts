@@ -7,7 +7,7 @@
  */
 
 import type { FlashcardDeck, FlashcardDueRead, FlashcardOutcome } from "./flashcards";
-import type { ExternalProblemList, GoalProgress, MistakeCreateInput, MistakeList, MistakeStatusPatch, MockSessionList, NextProblems, PreparationGoalPatch, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResourceList, RevisionCompletion, RevisionCompletionInput, RevisionScheduleList } from "./types";
+import type { ConfidenceCreateInput, ConfidencePatchInput, ExternalProblemList, GoalProgress, MistakeCreateInput, MistakeList, MistakePatchInput, MockSessionList, NextProblems, PreparationConfidence, PreparationConfidenceList, PreparationDraft, PreparationDraftPutInput, PreparationGoalPatch, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResourceList, RevisionCompletion, RevisionCompletionInput, RevisionScheduleList, SkillEvidenceRead } from "./types";
 
 export type PreparationWriteOptions = {
    /** Supply the same key for every retry of one user action; a fresh one is generated when omitted. */
@@ -19,12 +19,22 @@ export type PreparationRepository = {
    updateProfile(patch: PreparationGoalPatch): Promise<PreparationProfile>;
    readGoalProgress(date?: string): Promise<GoalProgress>;
    readProgress(date?: string): Promise<PrepProgress>;
+   /** B1 read 1: immutable skill evidence drilldown; never a score or merged evidence family. */
+   readSkillEvidence(): Promise<SkillEvidenceRead>;
    readNextProblems(options?: { limit?: number; category?: "system_design" | "ml_system_design" | "low_level_design"; date?: string }): Promise<NextProblems>;
    readPlan(options?: { startDate?: string; days?: number }): Promise<PreparationPlan>;
    readRecentResources(): Promise<RecentResourceList>;
    listMistakes(options?: { status?: "active" | "resolved"; limit?: number; offset?: number }): Promise<MistakeList>;
+   readMistake(mistakeId: string): Promise<PrepMistake>;
    createMistake(input: MistakeCreateInput, options?: PreparationWriteOptions): Promise<PrepMistake>;
-   patchMistake(mistakeId: string, patch: MistakeStatusPatch): Promise<PrepMistake>;
+   patchMistake(mistakeId: string, patch: MistakePatchInput): Promise<PrepMistake>;
+   deleteMistake(mistakeId: string, version: number): Promise<void>;
+   listConfidence(options?: { topicKey?: string; resourceKind?: string; resourceId?: string; limit?: number; offset?: number }): Promise<PreparationConfidenceList>;
+   createConfidence(input: ConfidenceCreateInput, options?: PreparationWriteOptions): Promise<PreparationConfidence>;
+   patchConfidence(confidenceId: string, patch: ConfidencePatchInput): Promise<PreparationConfidence>;
+   readDraft(draftKey: string): Promise<PreparationDraft>;
+   putDraft(draftKey: string, input: PreparationDraftPutInput): Promise<PreparationDraft>;
+   deleteDraft(draftKey: string, version: number): Promise<void>;
    completeRevision(mistakeId: string, input: RevisionCompletionInput, options?: PreparationWriteOptions): Promise<RevisionCompletion>;
    readRevisionSchedule(): Promise<RevisionScheduleList>;
    listExternalProblems(options?: { limit?: number; offset?: number }): Promise<ExternalProblemList>;

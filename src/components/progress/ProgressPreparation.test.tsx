@@ -2,6 +2,12 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 const session = vi.hoisted(() => ({ signedIn: true }));
+// The catalog titles' seam: which rows the public search index carries, per test.
+const indexRows = vi.hoisted(() => ({ items: [] as { content_id: string; title: string }[] }));
+vi.mock("@/lib/search/indexClient", () => ({
+   loadSearchIndex: async () => ({ items: indexRows.items, tracks: [] }),
+   forgetSearchIndex: () => {},
+}));
 vi.mock("@/lib/supabase/client", () => ({
    createClient: () => ({ auth: { getSession: () => Promise.resolve({ data: { session: session.signedIn ? { user: { id: "tester" } } : null }, error: null }) } }),
 }));
@@ -39,9 +45,17 @@ describe("the merged progress home (design ruling 8104874391)", () => {
       await waitFor(() => expect(screen.getByText("Next activity · 10 min")).toBeTruthy());
       expect(screen.getAllByText(/Next activity ·/)).toHaveLength(1);
       expect(screen.getByRole("link", { name: "Synthetic fixture mistake: cache invalidation" }).getAttribute("href")).toBe("/progress/mistakes");
+      expect(screen.getByRole("link", { name: "Skills over time" }).getAttribute("href")).toBe("/progress/skills");
       expect(screen.getByRole("link", { name: "See next Problems for architecture" }).getAttribute("href")).toBe("/progress#progress-next-heading");
       expect(screen.getByRole("link", { name: "Open mistake notebook for caching" }).getAttribute("href")).toBe("/progress/mistakes");
       expect(screen.queryByRole("link", { name: "See next Problems for problem framing" })).toBeNull();
+   });
+
+   it("keeps the Skills over time link reachable when there are no evaluation-skill rows yet", async () => {
+      render(<ProgressPreparation repository={fixturePreparationRepository("new")} />);
+      const link = await screen.findByRole("link", { name: "Skills over time" });
+      expect(link.getAttribute("href")).toBe("/progress/skills");
+      expect(screen.queryByRole("link", { name: /See next Problems for / })).toBeNull();
    });
 
    it("moves keyboard focus to the Next Problems heading after following a weak-skill action", async () => {
@@ -149,14 +163,17 @@ describe("the merged progress home (design ruling 8104874391)", () => {
 
    it("a recently viewed row without a display label carries the catalog title, never the id's readable tail", async () => {
       // The fixture's lesson row carries no display_label of its own — exactly the production shape for
-      // Lessons and Problems. With the catalog titles the row is the item's real name; without them the
-      // tail is the honest last resort, and a row's own label always wins.
-      const withTitles = render(<ProgressPreparation repository={fixturePreparationRepository()} titles={{ "lesson.synthetic-caching-intro": "How caching actually works" }} />);
+      // Lessons and Problems. The title is read at runtime from the public search index — never baked into
+      // any build — so a title published after the deploy names its row all the same; the tail is the
+      // honest last resort when the index does not carry the item, and a row's own label always wins.
+      indexRows.items = [{ content_id: "lesson.synthetic-caching-intro", title: "How caching actually works" }];
+      const withTitles = render(<ProgressPreparation repository={fixturePreparationRepository()} />);
       await waitFor(() => expect(withTitles.container.textContent).toContain("How caching actually works"));
       expect(withTitles.container.textContent).not.toContain("synthetic caching intro");
       // The owner's own display label still wins over the catalog.
       expect(withTitles.container.textContent).toContain("Synthetic fixture problem: rate limiter");
       withTitles.unmount();
+      indexRows.items = [];
       const without = render(<ProgressPreparation repository={fixturePreparationRepository()} />);
       // The heading shows while the rows are still being read, so wait for a row.
       await waitFor(() => expect(without.container.textContent).toContain("Synthetic fixture problem: rate limiter"));

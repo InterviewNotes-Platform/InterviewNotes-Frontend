@@ -40,6 +40,7 @@ const CALLS: Record<RouteId, (client: PracticeClient) => Promise<unknown>> = {
    get_evaluation_generation: (c) => c.getEvaluationGeneration(ID, "fb-1"),
    retry_evaluation: (c) => c.retryEvaluation(ID, KEY),
    close_evaluation: (c) => c.closeEvaluation(ID),
+   get_attempt_comparison: (c) => c.getAttemptComparison(ID, "3f2c9d5e-0000-4000-8000-000000000002"),
    submit_attempt: (c) => c.submitAttempt(ID, { diagram_version: 1, stage_versions: { frame: 1 } }, KEY),
    reveal_attempt: (c) => c.revealAttempt(ID, { confirm: true }),
    abandon_attempt: (c) => c.abandonAttempt(ID),

@@ -4,31 +4,22 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { PageContainer } from "@/components/layout/PageContainer";
+import { MistakeEditForm } from "@/components/preparation/MistakeNotebook";
 import { PreparationUnavailable } from "@/components/preparation/PreparationUnavailable";
 import { SectionFailed, SignInState, usePreparationRead, useSignin } from "@/components/preparation/reads";
 import { preparationRepository } from "@/lib/preparation/client";
+import { readAllMistakes } from "@/lib/preparation/mistakes";
 import type { PreparationRepository } from "@/lib/preparation/repository";
 import type { PrepMistake, RevisionScheduleEntry } from "@/lib/preparation/types";
 import { GoalPanel } from "./GoalPanel";
 import { topicPresentation } from "./presentation";
-import { RevisionAnswers } from "./RevisionAnswers";
+import { RevisionAnswers, type RevisionChangeReason } from "./RevisionAnswers";
 import { revisitWhen } from "./revision";
 import { TrailStop } from "./Trail";
 
 function useRetry(): [number, () => void] {
    const [attempt, setAttempt] = useState(0);
    return [attempt, () => setAttempt((value) => value + 1)];
-}
-
-async function readActiveMistakes(repository: PreparationRepository): Promise<PrepMistake[]> {
-   const items: PrepMistake[] = [];
-   let offset = 0;
-   for (;;) {
-      const page = await repository.listMistakes({ status: "active", limit: 100, offset });
-      items.push(...page.items);
-      offset += page.items.length;
-      if (offset >= page.total || page.items.length === 0) return items;
-   }
 }
 
 function GoalSection({ repository, refresh }: { repository: PreparationRepository; refresh: number }) {
@@ -68,12 +59,79 @@ function EmptyTodayStop() {
    );
 }
 
+function TodayRevisionStop({
+   entry,
+   mistake,
+   timezone,
+   index,
+   count,
+   ahead,
+   repository,
+   expanded,
+   onToggle,
+   onChanged,
+   onRevision,
+   revisionReset,
+}: {
+   entry: RevisionScheduleEntry;
+   mistake: PrepMistake | undefined;
+   timezone: string | null;
+   index: number;
+   count: number;
+   ahead: boolean;
+   repository: PreparationRepository;
+   expanded: boolean;
+   onToggle: () => void;
+   onChanged: () => void;
+   onRevision: (mistakeId: string, reason?: RevisionChangeReason, message?: string) => void;
+   revisionReset: number;
+}) {
+   const [editing, setEditing] = useState(false);
+   const editButtonRef = useRef<HTMLButtonElement>(null);
+   const restoreFocus = useRef(false);
+
+   useEffect(() => {
+      if (!editing && restoreFocus.current) {
+         restoreFocus.current = false;
+         editButtonRef.current?.focus();
+      }
+   }, [editing]);
+
+   function closeEdit(saved: boolean, refresh = false) {
+      restoreFocus.current = true;
+      setEditing(false);
+      if (saved || refresh) onChanged();
+   }
+
+   return (
+      <TrailStop
+         index={index}
+         count={count}
+         topic={topicPresentation(entry.topic_keys[0])}
+         title={entry.title}
+         label={revisitWhen(entry.due_at, timezone)}
+         expanded={expanded}
+         dotted={ahead}
+         onToggle={onToggle}
+      >
+         {mistake ? (
+            <div hidden={editing}>
+               <RevisionAnswers key={revisionReset} entry={entry} detail={mistake.detail} timezone={timezone} repository={repository} onCompleted={(reason, message) => onRevision(entry.mistake_id, reason, message)} onEdit={() => setEditing(true)} editButtonRef={editButtonRef} />
+            </div>
+         ) : (
+            <RevisionAnswers key={revisionReset} entry={entry} detail="" timezone={timezone} repository={repository} onCompleted={(reason, message) => onRevision(entry.mistake_id, reason, message)} editButtonRef={editButtonRef} />
+         )}
+         {editing && mistake ? <MistakeEditForm mistake={mistake} repository={repository} onCancel={(conflicted) => closeEdit(false, conflicted)} onDone={() => closeEdit(true)} /> : null}
+      </TrailStop>
+   );
+}
+
 function RevisionSection({ repository, refresh, onChanged }: { repository: PreparationRepository; refresh: number; onChanged: () => void }) {
    const [attempt, retry] = useRetry();
    const [notice, setNotice] = useState<string | null>(null);
    const [completionResets, setCompletionResets] = useState<Record<string, number>>({});
    const schedule = usePreparationRead(repository, (repo) => repo.readRevisionSchedule(), attempt + refresh, true);
-   const mistakes = usePreparationRead(repository, readActiveMistakes, attempt + refresh, true);
+   const mistakes = usePreparationRead(repository, (repo) => readAllMistakes(repo, "active"), attempt + refresh, true);
    const profile = usePreparationRead(repository, (repo) => repo.readProfile(), attempt + refresh, true);
    const [open, setOpen] = useState<string | null>(null);
    const comeBackHeading = useRef<HTMLHeadingElement>(null);
@@ -85,7 +143,7 @@ function RevisionSection({ repository, refresh, onChanged }: { repository: Prepa
       }
    }, [schedule]);
 
-   function revisionChanged(mistakeId: string, reason?: "success" | "conflict", message?: string) {
+   function revisionChanged(mistakeId: string, reason?: RevisionChangeReason, message?: string) {
       if (reason === "conflict") {
          setNotice(message ?? "Not saved — the mistake changed elsewhere. The schedule has been read again.");
       } else {
@@ -107,28 +165,29 @@ function RevisionSection({ repository, refresh, onChanged }: { repository: Prepa
    if (schedule.kind === "unauthenticated") return <SignInState path="/progress/today" holds="Your revision schedule is part of your preparation." />;
 
    const now = new Date();
-   const detail = new Map((mistakes.kind === "ready" ? mistakes.value : []).map((mistake) => [mistake.id, mistake.detail]));
+   const byId = new Map((mistakes.kind === "ready" ? mistakes.value : []).map((mistake) => [mistake.id, mistake]));
    const entries = schedule.value.items;
    const due = entries.filter((entry) => Date.parse(entry.due_at) <= now.getTime());
    const later = entries.filter((entry) => Date.parse(entry.due_at) > now.getTime()).slice(0, 3);
    const timezone = profile.kind === "ready" ? profile.value.timezone : null;
    const stop = (entry: RevisionScheduleEntry, index: number, count: number, ahead: boolean) => {
-      const topic = topicPresentation(entry.topic_keys[0]);
       const expanded = open === entry.mistake_id;
       return (
-         <TrailStop
+         <TodayRevisionStop
             key={entry.mistake_id}
+            entry={entry}
+            mistake={byId.get(entry.mistake_id)}
+            timezone={timezone}
             index={index}
             count={count}
-            topic={topic}
-            title={entry.title}
-            label={revisitWhen(entry.due_at, timezone, now)}
+            ahead={ahead}
+            repository={repository}
             expanded={expanded}
-            dotted={ahead}
             onToggle={() => setOpen(expanded ? null : entry.mistake_id)}
-         >
-            <RevisionAnswers key={`${entry.mistake_id}:${completionResets[entry.mistake_id] ?? 0}`} entry={entry} detail={detail.get(entry.mistake_id) ?? ""} timezone={timezone} repository={repository} onCompleted={(reason, message) => revisionChanged(entry.mistake_id, reason, message)} />
-         </TrailStop>
+            onChanged={onChanged}
+            onRevision={revisionChanged}
+            revisionReset={completionResets[entry.mistake_id] ?? 0}
+         />
       );
    };
 

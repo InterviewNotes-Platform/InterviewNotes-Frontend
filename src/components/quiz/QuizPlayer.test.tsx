@@ -283,8 +283,9 @@ describe("QuizPlayer", () => {
       fireEvent.click(screen.getByRole("button", { name: "Continue" }));
       await settle();
       expect(screen.getByText("Quiz finished")).toBeTruthy();
-      // The words sit beside the score: one row a question, the margin naming how it settled.
-      expect(screen.getByText("1 of 2 correct.")).toBeTruthy();
+      // The words sit beside the score: one row a question, the margin naming how it settled. The final
+      // response's fresh lesson_completed is what puts the completion line here — the shell never said it.
+      expect(screen.getByText(/1 of 2 correct\. This completes the Lesson\./)).toBeTruthy();
       expect(screen.getByText("Right")).toBeTruthy();
       expect(screen.getByText("Answer shown")).toBeTruthy();
       expect(screen.getByRole("button", { name: "Take it again" })).toBeTruthy();
@@ -415,6 +416,83 @@ describe("QuizPlayer", () => {
       expect(screen.getAllByText("First choice").length).toBeGreaterThanOrEqual(1);
       // And the intro's start button never shows here: the end view is where the quiz leaves the learner.
       expect(screen.queryByRole("button", { name: "Start the quiz" })).toBeNull();
+   });
+
+   it("a failed check says what happened, and the write that answers it clears the notice", async () => {
+      let checks = 0;
+      const api = fakeApi({
+         "GET /quiz": () => ({ status: 200, body: shell() }),
+         "POST /evaluations": () => {
+            checks += 1;
+            if (checks === 1) return { status: 500, body: { detail: "down" } };
+            return { status: 200, body: { contract_version: "lesson-quiz-api/0", evaluation: { question_id: "q1", choice_ids: ["a"], correct: true, feedback_by_answer: {}, explanation: null }, progress_recorded: false } };
+         },
+      });
+      vi.stubGlobal("fetch", api);
+      render(<QuizPlayer slug="demo" apiUrl="http://api" getAccessToken={async () => null} />);
+      await settle();
+      fireEvent.click(screen.getByRole("button", { name: "Start the quiz" }));
+      await settle();
+      fireEvent.click(screen.getByLabelText("First choice"));
+      fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
+      // Never a silent button: the failure is said aloud, claiming only what is known — a lost answer can
+      // mean a landed write, and a signed-out check writes nothing, so the line says neither.
+      await waitFor(() => expect(screen.getByText(/didn.t go through\. Try again/)).toBeTruthy());
+      expect(screen.queryByText("Right")).toBeNull();
+      // The write that answers it clears the notice.
+      fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
+      await settle();
+      expect(screen.queryByText(/didn.t go through\. Try again/)).toBeNull();
+      expect(screen.getByText("Right")).toBeTruthy();
+   });
+
+   it("a retried check clears the line when the write starts — never only when it answers", async () => {
+      let checks = 0;
+      const api = fakeApi({
+         "GET /quiz": () => ({ status: 200, body: shell() }),
+         "POST /evaluations": () => {
+            checks += 1;
+            if (checks === 1) return { status: 500, body: { detail: "down" } };
+            return { status: 200, body: { contract_version: "lesson-quiz-api/0", evaluation: { question_id: "q1", choice_ids: ["a"], correct: true, feedback_by_answer: {}, explanation: null }, progress_recorded: false } };
+         },
+      });
+      vi.stubGlobal("fetch", api);
+      render(<QuizPlayer slug="demo" apiUrl="http://api" getAccessToken={async () => null} />);
+      await settle();
+      fireEvent.click(screen.getByRole("button", { name: "Start the quiz" }));
+      await settle();
+      fireEvent.click(screen.getByLabelText("First choice"));
+      fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
+      await waitFor(() => expect(screen.getByText(/didn.t go through\. Try again/)).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
+      // The line is gone in the same instant the retry leaves — the write it described was the first one,
+      // and a new one is in flight. No answer has had time to arrive: this clearing is the attempt's, not
+      // the success's (which the first pin covers).
+      expect(screen.queryByText(/didn.t go through\. Try again/)).toBeNull();
+      await settle();
+      expect(screen.getByText("Right")).toBeTruthy();
+   });
+
+   it("a failed reveal says what happened instead of doing nothing", async () => {
+      const api = fakeApi({
+         "GET /quiz": () => ({ status: 200, body: shell() }),
+         "POST /evaluations": () => ({
+            status: 200,
+            body: { contract_version: "lesson-quiz-api/0", evaluation: { question_id: "q1", choice_ids: ["b"], correct: false, feedback_by_answer: {}, explanation: "Why." }, progress_recorded: false },
+         }),
+         "POST /reveals": () => ({ status: 500, body: { detail: "down" } }),
+      });
+      vi.stubGlobal("fetch", api);
+      render(<QuizPlayer slug="demo" apiUrl="http://api" getAccessToken={async () => null} />);
+      await settle();
+      fireEvent.click(screen.getByRole("button", { name: "Start the quiz" }));
+      await settle();
+      fireEvent.click(screen.getByLabelText("Second choice"));
+      fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
+      await settle();
+      fireEvent.click(screen.getByRole("button", { name: "Show the answer" }));
+      await waitFor(() => expect(screen.getByText(/didn.t go through\. Try again/)).toBeTruthy());
+      expect(screen.queryByText("The answer")).toBeNull();
    });
 
    it("the end view offers the cards only when the Lesson really has them", async () => {

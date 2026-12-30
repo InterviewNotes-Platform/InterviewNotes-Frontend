@@ -538,6 +538,85 @@ const PREP_PROGRESS = {
    missing_inputs: [],
 };
 const PREP_PROGRESS_EMPTY = { ...PREP_PROGRESS, activity: { catalog_item_completions: 0, completed_quiz_attempts: 0, submitted_practice_attempts: 0, completed_behavioral_sessions: 0, revision_completions: 0, external_submissions: 0 }, categories: ["system_design", "ml_system_design", "low_level_design", "coding", "behavioral"].map((category) => ({ category, evidence: { ...EVIDENCE_NONE }, activity: { ...ACTIVITY_ZERO }, mock_sessions: { ...MOCK_ZERO } })), skill_labels: [], topic_keys: [], missing_inputs: ["profile_target_role", "profile_interview_date", "profile_available_minutes"] };
+const SKILL_HELP = { authored_hints: 1, model_nudges: 1, interviewer_replies: 0, stage_checks: 0, clarification_reveals: 0, adaptive_followups: 0 };
+const skillUnit = (overrides) => ({
+   dimension_id: "rubric-architecture",
+   display_label: "Splitting the harness system",
+   evidence_stage: "design",
+   status: "assessed",
+   level: "partly_shown",
+   support: "both",
+   help_used: SKILL_HELP,
+   change_from_previous_visible: "same",
+   change_reason: null,
+   ...overrides,
+});
+const skillAttempt = (id, feedbackId, submittedAt, mark) => ({
+   attempt_id: id,
+   content_id: "problem.catalog-e2e-interaction",
+   problem_title: "Harness problem: interaction fixture",
+   written_feedback_id: feedbackId,
+   rubric_version: "harness-rubric-1",
+   category: "system_design",
+   mode: "ai",
+   practice_format: "guided",
+   created_at: submittedAt,
+   submitted_at: submittedAt,
+   evidence: {
+      ai_final_evaluation: {
+         source: "ai_final_evaluation",
+         feedback_id: feedbackId,
+         generation: 1,
+         completeness: "complete",
+         created_at: submittedAt,
+         units: [skillUnit({})],
+      },
+      self_review: {
+         source: "self_review",
+         updated_at: submittedAt,
+         units: [
+            {
+               dimension_id: "rubric-architecture",
+               display_label: "Splitting the harness system",
+               evidence_stage: "design",
+               mark,
+               present: true,
+               help_used: SKILL_HELP,
+               change_from_previous_visible: "same",
+               change_reason: null,
+            },
+         ],
+      },
+   },
+});
+const PREP_SKILL_EVIDENCE = {
+   schema_version: "in.prep-skill-evidence/1",
+   attempts_per_skill_series: 3,
+   ai_evidence_state: "available",
+   ai_evidence_reason: null,
+   skills: [
+      {
+         skill_label: "architecture",
+         state: "evidence",
+         series: [
+            {
+               target_seniority: "senior",
+               attempts: [
+                  skillAttempt("11111111-1111-4111-8111-111111111111", "44444444-4444-4444-8444-444444444444", "2026-12-21T09:20:00Z", "partly"),
+                  skillAttempt("22222222-2222-4222-8222-222222222222", "55555555-5555-4555-8555-555555555555", "2026-12-09T09:20:00Z", "not_yet"),
+               ],
+            },
+         ],
+      },
+   ],
+   excluded_attempt_counts: { pinned_problem_unreadable: 0, no_readable_units: 0, outside_display_window: 0 },
+};
+const PREP_SKILL_EVIDENCE_EMPTY = {
+   ...PREP_SKILL_EVIDENCE,
+   ai_evidence_state: "excluded",
+   ai_evidence_reason: "capability_off_or_not_accepted",
+   skills: [{ skill_label: "architecture", state: "no_evidence_yet", series: [] }],
+};
 const PREP_NEXT = {
    schema_version: "in.prep-next-problems/1",
    date: "2026-12-26",
@@ -604,6 +683,10 @@ const PREP_MOCKS_EMPTY = { items: [], total: 0, options: PREP_MOCKS.options };
 let prepProfileState;
 let prepGoalState;
 let prepMistakeRows;
+let prepConfidenceRows;
+let prepDraftRows;
+let prepDraftClock;
+let preparationPre051 = false;
 let preparationWriteCounter = 0;
 let preparationWriteLedger = new Map();
 
@@ -616,6 +699,9 @@ function resetPreparationState() {
    prepProfileState = clone(empty ? PREP_PROFILE_EMPTY : PREP_PROFILE);
    prepGoalState = clone(empty ? PREP_GOALS_EMPTY : PREP_GOALS);
    prepMistakeRows = clone(empty ? PREP_MISTAKES_EMPTY.items : PREP_MISTAKES.items);
+   prepConfidenceRows = [];
+   prepDraftRows = new Map();
+   prepDraftClock = 0;
    preparationWriteCounter = 0;
    preparationWriteLedger = new Map();
 }
@@ -661,6 +747,15 @@ function revisionList() {
 function validWriteKey(req) {
    const key = req.headers["idempotency-key"];
    return typeof key === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(key);
+}
+
+function sameConfidenceTarget(row, input) {
+   if (input.topic_key !== undefined) return row.topic_key === String(input.topic_key).trim().toLowerCase();
+   return row.resource && input.resource && row.resource.kind === input.resource.kind && row.resource.id === input.resource.id;
+}
+
+function removeMatchingMistakeDraft(draftKey, sourceVersion) {
+   if (sourceVersion !== undefined && prepDraftRows.get(draftKey)?.version === sourceVersion) prepDraftRows.delete(draftKey);
 }
 
 /** Harness flashcards: three cards over imaginary sections of a synthetic design — never pilot content. */
@@ -776,6 +871,99 @@ function preparationApi(req, res, path, body, query) {
       return respond(res, 200, prepProfileState);
    }
 
+   if (route === "/confidence" && req.method === "GET") {
+      const topicKey = query.get("topic_key");
+      const resourceKind = query.get("resource_kind");
+      const resourceId = query.get("resource_id");
+      const filtered = prepConfidenceRows.filter((row) => {
+         if (topicKey !== null) return row.topic_key === topicKey.trim().toLowerCase();
+         if (resourceKind !== null && resourceId !== null) return row.resource?.kind === resourceKind && row.resource.id === resourceId;
+         return true;
+      });
+      const limit = Math.min(Number(query.get("limit") ?? 25) || 25, 100);
+      const offset = Number(query.get("offset") ?? 0) || 0;
+      return respond(res, 200, { items: filtered.slice(offset, offset + limit), total: filtered.length });
+   }
+   if (route === "/confidence" && req.method === "POST") {
+      if (!validWriteKey(req)) return respond(res, 422, { code: "invalid_idempotency_key" });
+      if (!Number.isInteger(body?.level) || body.level < 1 || body.level > 5) return respond(res, 422, { code: "validation_error", fields: [{ field: "level", reason: "invalid_value" }] });
+      const replay = replayPreparationWrite(req, "POST /me/prep/preparation/confidence", body);
+      if (replay?.conflict) return respond(res, 409, { code: "idempotency_conflict" });
+      if (replay) return respond(res, replay.status, replay.body);
+      const duplicate = prepConfidenceRows.find((row) => sameConfidenceTarget(row, body));
+      if (duplicate) return respond(res, 409, { code: "confidence_target_exists", confidence_id: duplicate.id, current_version: duplicate.version });
+      preparationWriteCounter += 1;
+      const row = {
+         id: `confidence-harness-write-${preparationWriteCounter}`,
+         topic_key: typeof body.topic_key === "string" ? body.topic_key.trim().toLowerCase() : null,
+         resource: body.resource && typeof body.resource === "object" ? body.resource : null,
+         level: body.level,
+         provenance: typeof body.provenance === "string" ? body.provenance : "manual",
+         note: typeof body.note === "string" ? body.note : null,
+         created_at: "2026-12-26T10:00:00Z",
+         updated_at: "2026-12-26T10:00:00Z",
+         version: 1,
+      };
+      prepConfidenceRows.push(row);
+      rememberPreparationWrite(req, "POST /me/prep/preparation/confidence", body, row);
+      return respond(res, 201, row);
+   }
+   const confidenceMatch = route.match(/^\/confidence\/([^/]+)$/);
+   if (confidenceMatch && req.method === "PATCH") {
+      const row = prepConfidenceRows.find((item) => item.id === decodeURIComponent(confidenceMatch[1]));
+      if (!row) return respond(res, 404, { code: "not_found" });
+      if (typeof body?.version !== "number" || body.version !== row.version) return respond(res, 409, { code: "version_conflict", current_version: row.version });
+      if (body.level !== undefined) {
+         if (!Number.isInteger(body.level) || body.level < 1 || body.level > 5) return respond(res, 422, { code: "validation_error", fields: [{ field: "level", reason: "invalid_value" }] });
+         row.level = body.level;
+      }
+      if ("note" in body) row.note = typeof body.note === "string" ? body.note : null;
+      row.version += 1;
+      row.updated_at = "2026-12-26T11:00:00Z";
+      return respond(res, 200, row);
+   }
+
+   const draftMatch = route.match(/^\/drafts\/([^/]+)$/);
+   if (draftMatch && req.method === "GET") {
+      const row = prepDraftRows.get(decodeURIComponent(draftMatch[1]));
+      if (!row) return respond(res, 404, { code: "not_found" });
+      return respond(res, 200, row);
+   }
+   if (draftMatch && req.method === "PUT") {
+      const key = decodeURIComponent(draftMatch[1]);
+      if (preparationPre051 && key.startsWith("mistake:")) return respond(res, 422, { detail: "Check the fields.", code: "validation_error", fields: [{ field: "draft_key", reason: "invalid_format" }] });
+      if (key !== "mistake:new" || body?.schema_version !== "in.prep-mistake-draft/1" || typeof body.version !== "number" || !body.payload || typeof body.payload !== "object" || !("base_version" in body.payload)) {
+         return respond(res, 422, { code: "validation_error", fields: [{ field: "payload", reason: "invalid_value" }] });
+      }
+      const existing = prepDraftRows.get(key);
+      if ((existing?.version ?? 0) !== body.version) return respond(res, existing ? 409 : 404, existing ? { code: "version_conflict", current_version: existing.version } : { code: "not_found" });
+      prepDraftClock += 1;
+      const row = {
+         draft_key: key,
+         schema_version: body.schema_version,
+         payload: clone(body.payload),
+         display_metadata: body.display_metadata ?? null,
+         recovery_metadata: body.recovery_metadata ?? null,
+         client_created_at: body.client_created_at ?? null,
+         client_updated_at: body.client_updated_at ?? null,
+         created_at: existing?.created_at ?? "2026-12-26T10:00:00Z",
+         updated_at: "2026-12-26T10:00:00Z",
+         expires_at: "2027-01-25T10:00:00Z",
+         version: 1000 + prepDraftClock,
+      };
+      prepDraftRows.set(key, row);
+      return respond(res, existing ? 200 : 201, row);
+   }
+   if (draftMatch && req.method === "DELETE") {
+      const key = decodeURIComponent(draftMatch[1]);
+      const version = Number(query.get("version"));
+      if (prepDraftRows.get(key)?.version !== version) return respond(res, 409, { code: "version_conflict" });
+      prepDraftRows.delete(key);
+      res.writeHead(204, CORS);
+      res.end();
+      return undefined;
+   }
+
    if (route === "/mistakes" && req.method === "POST") {
       if (!validWriteKey(req)) return respond(res, 422, { code: "invalid_idempotency_key" });
       if (typeof body?.title !== "string" || body.title.trim() === "") return respond(res, 400, { code: "bad_request" });
@@ -785,11 +973,12 @@ function preparationApi(req, res, path, body, query) {
          title: body.title.trim(),
          detail: typeof body.detail === "string" ? body.detail : "",
          topic_keys: topicKeys,
-         resource: null,
+         resource: body.resource && typeof body.resource === "object" ? body.resource : null,
          source_kind: typeof body.source_kind === "string" ? body.source_kind : "manual",
          status: active ? "active" : "resolved",
       };
-      const replay = replayPreparationWrite(req, "POST /me/prep/preparation/mistakes", writeBody);
+      const requestFingerprint = typeof body.source_draft_version === "number" ? { ...writeBody, source_draft_version: body.source_draft_version } : writeBody;
+      const replay = replayPreparationWrite(req, "POST /me/prep/preparation/mistakes", requestFingerprint);
       if (replay?.conflict) return respond(res, 409, { code: "idempotency_conflict" });
       if (replay) return respond(res, replay.status, replay.body);
       preparationWriteCounter += 1;
@@ -804,15 +993,26 @@ function preparationApi(req, res, path, body, query) {
          version: 1,
       };
       prepMistakeRows.unshift(mistake);
-      rememberPreparationWrite(req, "POST /me/prep/preparation/mistakes", writeBody, mistake);
+      removeMatchingMistakeDraft("mistake:new", body.source_draft_version);
+      rememberPreparationWrite(req, "POST /me/prep/preparation/mistakes", requestFingerprint, mistake);
       return respond(res, 201, mistake);
    }
 
    const mistakeMatch = route.match(/^\/mistakes\/([^/]+)$/);
+   if (mistakeMatch && req.method === "GET") {
+      const mistake = prepMistakeRows.find((row) => row.id === decodeURIComponent(mistakeMatch[1]));
+      if (!mistake) return respond(res, 404, { code: "not_found" });
+      return respond(res, 200, mistake);
+   }
    if (mistakeMatch && req.method === "PATCH") {
       const mistake = prepMistakeRows.find((row) => row.id === decodeURIComponent(mistakeMatch[1]));
       if (!mistake) return respond(res, 404, { code: "not_found" });
       if (typeof body?.version !== "number" || body.version !== mistake.version) return respond(res, 409, { code: "version_conflict", current_version: mistake.version });
+      if (typeof body.title === "string" && body.title.trim()) mistake.title = body.title.trim();
+      if (typeof body.detail === "string") mistake.detail = body.detail;
+      if (Array.isArray(body.topic_keys)) mistake.topic_keys = [...new Set(body.topic_keys.filter((topic) => typeof topic === "string").map((topic) => topic.trim().toLowerCase()).filter(Boolean))];
+      if ("resource" in body) mistake.resource = body.resource && typeof body.resource === "object" ? body.resource : null;
+      if (typeof body.source_kind === "string") mistake.source_kind = body.source_kind;
       if ("status" in body && body.status !== mistake.status) {
          mistake.status = body.status;
          if (body.status === "resolved") {
@@ -826,7 +1026,18 @@ function preparationApi(req, res, path, body, query) {
       }
       mistake.version += 1;
       mistake.updated_at = "2026-12-26T11:00:00Z";
+      removeMatchingMistakeDraft(`mistake:${mistake.id}`, body.source_draft_version);
       return respond(res, 200, mistake);
+   }
+   if (mistakeMatch && req.method === "DELETE") {
+      const index = prepMistakeRows.findIndex((row) => row.id === decodeURIComponent(mistakeMatch[1]));
+      if (index < 0) return respond(res, 404, { code: "not_found" });
+      const version = Number(query.get("version"));
+      if (!Number.isInteger(version) || version !== prepMistakeRows[index].version) return respond(res, 409, { code: "version_conflict", current_version: prepMistakeRows[index].version });
+      prepMistakeRows.splice(index, 1);
+      res.writeHead(204, CORS);
+      res.end();
+      return undefined;
    }
 
    const completionMatch = route.match(/^\/mistakes\/([^/]+)\/revision-completions$/);
@@ -858,6 +1069,7 @@ function preparationApi(req, res, path, body, query) {
       "/profile": prepProfileState,
       "/progress/goals": prepGoalState,
       "/progress": empty ? PREP_PROGRESS_EMPTY : PREP_PROGRESS,
+      "/progress/skill-evidence": empty ? PREP_SKILL_EVIDENCE_EMPTY : PREP_SKILL_EVIDENCE,
       "/recommendations/next-problems": prepNextFor(identityOf(req), empty),
       "/plan": empty ? PREP_PLAN_EMPTY : PREP_PLAN,
       "/recent-resources": empty ? PREP_RECENT_EMPTY : PREP_RECENT,
@@ -915,6 +1127,128 @@ function itemStateApi(req, res, path, body, query) {
    if (body.note !== undefined) next.note = body.note;
    itemRows.set(key, next);
    return respond(res, 200, next);
+}
+
+
+/* Synthetic B1 compare fixture: no real learner data. It lets the private compare screen render in a browser. */
+const B1_EARLIER = "11111111-1111-4111-8111-111111111111";
+const B1_LATER = "22222222-2222-4222-8222-222222222222";
+const B1_FB1 = "44444444-4444-4444-8444-444444444444";
+const B1_FB2 = "55555555-5555-4555-8555-555555555555";
+const B1_ASSISTANCE = { authored_hints: 1, model_nudges: 0, interviewer_replies: 1, stage_checks: 0, clarification_reveals: 0, adaptive_followups: 0 };
+const B1_REASONING = {
+   states_choice: "present",
+   links_to_requirement_or_assumption: "present",
+   names_alternative: "partial",
+   states_trade_off_cost: "partial",
+   addresses_failure_or_operation: "not_applicable",
+   adapts_to_changed_constraint: "not_applicable",
+};
+const b1Evaluation = (feedbackId, comment) => ({
+   feedback_id: feedbackId,
+   generation: 1,
+   completeness: "complete",
+   rubric_version: "harness-rubric-1",
+   created_at: "2026-12-20T10:00:00Z",
+   superseded: false,
+   dimensions: [{ dimension_id: "rubric-architecture", display_label: "Splitting the harness system", dimension: "architecture", status: "assessed", level: "partly_shown", reasoning: B1_REASONING, evidence: [], support: "both", open_questions: [], comment }],
+   overall: { strengths: [], next_steps: [] },
+   ordered_next_steps: [],
+   level_counts: { clearly_shown: 0, partly_shown: 1, not_yet_shown: 0, ambiguous: 0, unassessable: 0 },
+   seniority_expectation: null,
+   read_next: [],
+   practice_next: [],
+   assistance: B1_ASSISTANCE,
+   evidence_provenance: { learner_sources: [], excluded_assistance_sources: [], excluded_non_evidence_sources: [], clarification_answers: [] },
+   finished_over_time: false,
+});
+const b1Context = (id, submitted, feedbackId) => ({
+   id,
+   content_id: "problem.catalog-e2e-interaction",
+   problem_title: "Harness problem: interaction fixture",
+   category: "system_design",
+   mode: "ai",
+   practice_format: "guided",
+   status: "evaluated",
+   created_at: submitted,
+   submitted_at: submitted,
+   finished_over_time: false,
+   final_evaluation: { feedback_id: feedbackId, generation: 1, completeness: "complete", created_at: submitted, assistance: B1_ASSISTANCE },
+   self_review_updated_at: submitted,
+});
+const B1_COMPARISON = {
+   schema: "in.practice-attempt-comparison/1",
+   target_seniority: "senior",
+   rubric_version: "harness-rubric-1",
+   earlier_attempt: b1Context(B1_EARLIER, "2026-12-09T09:20:00Z", B1_FB1),
+   later_attempt: b1Context(B1_LATER, "2026-12-21T09:20:00Z", B1_FB2),
+   prior_exposure_recorded: true,
+   skills: [{
+      skill_label: "architecture",
+      final_evaluation: { state: "not_comparable", reason: "evaluator_changed", counts: { stronger: 0, same: 0, weaker: 0, unclear: 0, not_comparable: 0 }, units: [] },
+      self_review: { state: "stronger", reason: null, counts: { stronger: 1, same: 0, weaker: 0, unclear: 0, not_comparable: 0 }, units: [{ dimension_id: "rubric-architecture", display_label: "Splitting the harness system", earlier: { mark: "partly", present: true }, later: { mark: "met", present: true }, transition: "stronger" }] },
+   }],
+};
+const B1_ATTEMPT_LIST = {
+   items: [B1_COMPARISON.earlier_attempt, B1_COMPARISON.later_attempt].map((attempt) => ({ id: attempt.id, content_id: attempt.content_id, mode: attempt.mode, target_seniority: "senior", status: attempt.status, stages_done: 6, stages_total: 6, updated_at: attempt.submitted_at, submitted_at: attempt.submitted_at, rubric_version: "harness-rubric-1" })),
+   next_cursor: null,
+};
+const B1_EVALUATION_RESULT = b1Evaluation(B1_FB2, "Later harness feedback comment.");
+const b1AttemptDetail = (id, submitted, feedbackId) => ({
+   id,
+   content_id: "problem.catalog-e2e-interaction",
+   category: "system_design",
+   mode: "ai",
+   target_seniority: "senior",
+   status: "evaluated",
+   spine: [],
+   stages: [],
+   diagram_version: 1,
+   counters: { turns_used: 1, checks_used: 0, nudges_used: 0 },
+   limits: { ai_attempts_remaining: null, window: null, resets_at: null, checks_max: null, turns_max: null, nudges_max: null },
+   newer_content_available: false,
+   evaluation: { state: "completed", completeness: "complete", feedback_id: feedbackId, error_code: null, retry: { allowed: false, remaining: 0 }, poll_after_seconds: null, updated_at: submitted },
+   evaluation_waived: false,
+   version: 4,
+   created_at: submitted,
+   updated_at: submitted,
+   submitted_at: submitted,
+   stage_work: [],
+   challenge: null,
+   revealed_clarifications: [],
+   history: [{ event_id: "66666666-6666-4666-8666-666666666666", seq: 1, position: "design", kind: "hint_authored", text: "Synthetic authored hint", created_at: "2026-12-21T09:10:00Z" }],
+   history_total: 1,
+});
+const B1_EARLIER_DETAIL = b1AttemptDetail(B1_EARLIER, "2026-12-09T09:20:00Z", B1_FB1);
+const B1_LATER_DETAIL = b1AttemptDetail(B1_LATER, "2026-12-21T09:20:00Z", B1_FB2);
+const B1_REFERENCE = {
+   sections: [],
+   plan: "premium",
+   rubric: [{
+      dimension_id: "rubric-architecture",
+      title: "Splitting the harness system",
+      stage: "design",
+      bar: [],
+      strong_evidence: [],
+      weak_evidence: [],
+      self_review: { dimension_id: "rubric-architecture", mark: "met", note: null, version: 1 },
+   }],
+};
+const B1_DIAGRAM = { version: 1, graph: { schema: "in.arch-graph/1", nodes: [], edges: [], boundaries: [] }, layout: null, graph_hash: "synthetic-graph", topology_hash: "synthetic-topology", structure_findings: [], tombstones: [] };
+function practiceApi(req, res, path) {
+   if (!identityOf(req)) return respond(res, 401, { detail: "Not authenticated", code: "unauthenticated" });
+   if (req.method === "GET" && path === "/me/practice/capability") return respond(res, 200, { practice_available: true, practice_ready: true, ai_available: true, voice_available: false, plan: "premium", consent: { practice_data: "accepted", practice_ai: "accepted" }, limits: null, seniorities: ["junior", "mid", "senior"] });
+   if (req.method === "GET" && path === "/me/practice/attempts") return respond(res, 200, B1_ATTEMPT_LIST);
+   if (req.method === "GET" && path === `/me/practice/attempts/${B1_EARLIER}`) return respond(res, 200, B1_EARLIER_DETAIL);
+   if (req.method === "GET" && path === `/me/practice/attempts/${B1_LATER}`) return respond(res, 200, B1_LATER_DETAIL);
+   if (req.method === "GET" && path === `/me/practice/attempts/${B1_LATER}/reference`) return respond(res, 200, B1_REFERENCE);
+   if (req.method === "GET" && path === `/me/practice/attempts/${B1_LATER}/evaluation/result`) return respond(res, 200, B1_EVALUATION_RESULT);
+   if (req.method === "GET" && path === `/me/practice/attempts/${B1_LATER}/diagram`) return respond(res, 200, B1_DIAGRAM);
+   if (req.method === "GET" && path === `/me/practice/attempts/${B1_EARLIER}/comparisons/${B1_LATER}`) return respond(res, 200, B1_COMPARISON);
+   if (req.method === "GET" && path === `/me/practice/attempts/${B1_LATER}/comparisons/${B1_EARLIER}`) return respond(res, 200, B1_COMPARISON);
+   if (req.method === "GET" && path === `/me/practice/attempts/${B1_EARLIER}/evaluations/${B1_FB1}`) return respond(res, 200, b1Evaluation(B1_FB1, "Earlier harness feedback comment."));
+   if (req.method === "GET" && path === `/me/practice/attempts/${B1_LATER}/evaluations/${B1_FB2}`) return respond(res, 200, b1Evaluation(B1_FB2, "Later harness feedback comment."));
+   return respond(res, 404, { detail: "Not found", code: "not_found" });
 }
 
 /**
@@ -1004,10 +1338,12 @@ const api = createServer((req, res) => {
    }
    if (path === "/__preparation" && req.method === "PUT") {
       preparationMode = ["ok", "empty", "unavailable"].includes(query.get("mode")) ? query.get("mode") : "ok";
+      preparationPre051 = query.get("drafts") === "pre051";
       seedFlashcardRows();
       resetPreparationState();
-      return respond(res, 200, { mode: preparationMode });
+      return respond(res, 200, { mode: preparationMode, drafts: preparationPre051 ? "pre051" : "current" });
    }
+   if (path.startsWith("/me/practice/")) return practiceApi(req, res, path);
    if (path.startsWith("/me/prep/")) {
       let raw = "";
       req.on("data", (chunk) => (raw += chunk));

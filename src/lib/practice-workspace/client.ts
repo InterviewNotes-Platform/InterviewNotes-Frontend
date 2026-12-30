@@ -14,9 +14,10 @@ import {
    type RouteDef,
    type RouteId,
 } from "./contract";
-import { isAssumption, isAttempt, isAttemptDetail, isAttemptListPage, isCheck, isClarificationReveal, isConsentOut, isConsentStatus, isDiagram, isEvaluation, isEvaluationBudget, isEvaluationHistory, isEvaluationResult, isHint, isNudge, isReference, isSelfReview, isStageWork, isSubmit, isTranscript, isTurn } from "./guards";
+import { isAssumption, isAttempt, isAttemptComparison, isAttemptDetail, isAttemptListPage, isCheck, isClarificationReveal, isConsentOut, isConsentStatus, isDiagram, isEvaluation, isEvaluationBudget, isEvaluationHistory, isEvaluationResult, isHint, isNudge, isReference, isSelfReview, isStageWork, isSubmit, isTranscript, isTurn } from "./guards";
 import type {AssumptionIn,
    AssumptionOut,
+   AttemptComparisonOut,
    AttemptDetailOut,
    AttemptListPage,
    AttemptOut,
@@ -82,6 +83,8 @@ export type PracticeFailure = {
    fields?: { field: string; reason: string }[];
    /** 422 `graph_invalid`: machine rules and element IDs only, never learner text. */
    reasons?: { rule: string; elementId?: string }[];
+   /** 409 `practice_attempts_not_comparable`: closed machine-readable refusal reasons only. */
+   comparisonReasons?: string[];
 };
 
 /**
@@ -266,6 +269,19 @@ export function createPracticeClient(config: PracticeClientConfig) {
    }
 
    const attempt = (attemptId: string, extra: Record<string, string> = {}) => ({ attempt_id: attemptId, ...extra });
+   const evaluationResultReads: { id: string; signal: AbortSignal | undefined; promise: Promise<PracticeResult<EvaluationResultOut>> | null }[] = [];
+   function sharedEvaluationResult(id: string, options: RequestOptions): Promise<PracticeResult<EvaluationResultOut>> {
+      const existing = evaluationResultReads.find((read) => read.id === id && read.signal === options.signal);
+      if (existing?.promise) return existing.promise;
+      const entry = { id, signal: options.signal, promise: null as Promise<PracticeResult<EvaluationResultOut>> | null };
+      const promise = call<EvaluationResultOut>({ route: "get_evaluation_result", params: attempt(id), read: guarded(isEvaluationResult), ...options }).finally(() => {
+         const index = evaluationResultReads.indexOf(entry);
+         if (index >= 0) evaluationResultReads.splice(index, 1);
+      });
+      entry.promise = promise;
+      evaluationResultReads.push(entry);
+      return promise;
+   }
 
    return {
       capability: (contentId?: string, options: RequestOptions = {}) => call<CapabilityOut>({ route: "capability", query: { content_id: contentId }, read: capabilityReader, ...options }),
@@ -294,10 +310,12 @@ export function createPracticeClient(config: PracticeClientConfig) {
          call<TranscriptOut>({ route: "get_transcript", params: attempt(id), query: { after_seq: params.afterSeq, limit: params.limit }, read: guarded(isTranscript), ...options }),
       getEvaluation: (id: string, options: RequestOptions = {}) => call<EvaluationOut>({ route: "get_evaluation", params: attempt(id), read: guarded(isEvaluation), ...options }),
       getEvaluationBudget: (id: string, options: RequestOptions = {}) => call<EvaluationBudgetOut>({ route: "get_evaluation_budget", params: attempt(id), read: guarded(isEvaluationBudget), ...options }),
-      getEvaluationResult: (id: string, options: RequestOptions = {}) => call<EvaluationResultOut>({ route: "get_evaluation_result", params: attempt(id), read: guarded(isEvaluationResult), ...options }),
+      getEvaluationResult: (id: string, options: RequestOptions = {}) => sharedEvaluationResult(id, options),
       listEvaluations: (id: string, options: RequestOptions = {}) => call<EvaluationHistoryOut>({ route: "list_evaluations", params: attempt(id), read: guarded(isEvaluationHistory), ...options }),
       getEvaluationGeneration: (id: string, feedbackId: string, options: RequestOptions = {}) =>
          call<EvaluationResultOut>({ route: "get_evaluation_generation", params: attempt(id, { feedback_id: feedbackId }), read: guarded(isEvaluationResult), ...options }),
+      getAttemptComparison: (id: string, otherId: string, options: RequestOptions = {}) =>
+         call<AttemptComparisonOut>({ route: "get_attempt_comparison", params: attempt(id, { other_attempt_id: otherId }), read: guarded(isAttemptComparison), ...options }),
       retryEvaluation: (id: string, key: string, options: RequestOptions = {}) => call<EvaluationOut>({ route: "retry_evaluation", params: attempt(id), key, read: guarded(isEvaluation), ...options }),
       closeEvaluation: (id: string, options: RequestOptions = {}) => call<AttemptOut>({ route: "close_evaluation", params: attempt(id), read: guarded(isAttempt), ...options }),
 
@@ -357,6 +375,7 @@ async function readEnvelope(response: Response): Promise<{ code: string; failure
          .filter((item): item is { field: string; reason: string } => typeof item === "object" && item !== null && typeof (item as { field?: unknown }).field === "string" && typeof (item as { reason?: unknown }).reason === "string")
          .map(({ field, reason }) => ({ field, reason }));
    }
+   if (Array.isArray(value.reasons) && value.reasons.every((reason) => typeof reason === "string")) failure.comparisonReasons = value.reasons as string[];
    if (Array.isArray(value.reasons)) {
       failure.reasons = value.reasons
          .filter((item): item is { rule: string; element_id?: unknown } => typeof item === "object" && item !== null && typeof (item as { rule?: unknown }).rule === "string")
