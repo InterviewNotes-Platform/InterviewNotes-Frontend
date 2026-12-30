@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
    const { slug, moduleKey } = await params;
    const result = await getCatalogTrack(slug);
    const found = result.status === "ok" ? result.data.modules.find(({ key }) => key === moduleKey) : undefined;
-   if (result.status !== "ok" || !found) return withPreviewRobots({});
+   if (result.status !== "ok" || !found) return { robots: { index: false, follow: false } };
    const title = pageTitle(`${found.title} | ${result.data.title}`);
    // A Module has no summary of its own, so its description names it rather than repeating the Track's.
    const description = `${found.title}, a module of the ${result.data.title} track: ${result.data.summary}`;
