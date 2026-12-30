@@ -8,7 +8,7 @@ vi.mock("@/lib/supabase/server", () => ({
 const revalidateTag = vi.hoisted(() => vi.fn());
 vi.mock("next/cache", () => ({ revalidateTag }));
 
-import { CATALOG_READ_TIMEOUT_MS, forgetLastGoodPublicCopies, getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack, listCatalogItems } from "./client";
+import { CATALOG_READ_TIMEOUT_MS, forgetLastGoodPublicCopies, getCatalogItem, getCatalogItemMeta, getCatalogRelated, getCatalogTrack, listCatalogItems, listCatalogTracks } from "./client";
 import { snapshotStore } from "./snapshot";
 
 const META = {
@@ -714,12 +714,34 @@ describe("the server read budget and the last good public copy (N8)", () => {
       expect(revalidateTag).toHaveBeenCalledWith("catalog-shareable-public", { expire: 0 });
    });
 
-   it("carries the cache tag on shareable reads and no-store elsewhere", async () => {
+   it("a copyable read never touches the framework cache: no hit can write or renew a copy", async () => {
+      // The copy's promise is the backend's own answer. A framework cache hit is a hit by age, and the cache
+      // writes behind — an entry landing after the purge's expiry would rewrite what the purge invalidated.
+      // So exactly the copyable paths answer no-store: the snapshot store is their cache. Track outline here,
+      // the list and the items page below — and the meta lane, which copies never cover, keeps tag and window.
       fetchMock.mockResolvedValueOnce(reply(200, TRACK));
       await getCatalogTrack("llm-platform");
       const init = fetchMock.mock.calls[0][1] as { next?: { tags?: string[] }; cache?: string };
+      expect(init.cache).toBe("no-store");
+      expect(init.next?.tags).toBeUndefined();
+   });
+
+   it("the metadata lane, which no copy covers, keeps the cache tag and the window", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, META));
+      await getCatalogItemMeta("lesson", "llm-platform");
+      const init = fetchMock.mock.calls[0][1] as { next?: { tags?: string[]; revalidate?: number }; cache?: string };
       expect(init.next?.tags).toEqual(["catalog-shareable-public"]);
+      expect(init.next?.revalidate).toBe(60);
       expect(init.cache).toBeUndefined();
+   });
+
+   it("the tracks list and the unfiltered items page, both copyable, are no-store like the outline", async () => {
+      fetchMock.mockResolvedValueOnce(reply(200, { tracks: [] }));
+      await listCatalogTracks();
+      expect((fetchMock.mock.calls[0][1] as { cache?: string }).cache).toBe("no-store");
+      fetchMock.mockResolvedValueOnce(reply(200, { items: [], total: 0 }));
+      await listCatalogItems();
+      expect((fetchMock.mock.calls[1][1] as { cache?: string }).cache).toBe("no-store");
    });
 
    it("a 403 purges the whole store, not one entry: a dead credential ends every copy at once", async () => {
@@ -756,6 +778,23 @@ describe("the server read budget and the last good public copy (N8)", () => {
       await settle();
       fetchMock.mockRejectedValueOnce(new Error("timeout"));
       expect(await getCatalogTrack("llm-platform")).toEqual({ status: "unavailable", cause: "transport" });
+   });
+
+   it("a write that lands after the purge from a read that began before it never serves: the entry carries its read's start", async () => {
+      // The generation guard covers the write's initiation, but on a network binding the write completes
+      // whenever the network answers — potentially after the purge's clear. The entry therefore carries the
+      // read's start, and a copy whose read began before the purge is dead on arrival, whenever it landed.
+      const { purgeSnapshotStore, snapshotStore, snapshotKey } = await import("./snapshot");
+      const startedBeforePurge = Date.now() - 1000;
+      await purgeSnapshotStore();
+      const key = snapshotKey("https://api.test", "/catalog/tracks/llm-platform");
+      await snapshotStore().write(key, { body: TRACK, storedAt: Date.now(), verifiedAt: startedBeforePurge });
+      fetchMock.mockRejectedValueOnce(new Error("timeout"));
+      expect(await getCatalogTrack("llm-platform")).toEqual({ status: "unavailable", cause: "transport" });
+      // …while a copy whose read began after the purge is as live as any other.
+      await snapshotStore().write(key, { body: TRACK, storedAt: Date.now(), verifiedAt: Date.now() });
+      fetchMock.mockRejectedValueOnce(new Error("timeout"));
+      expect((await getCatalogTrack("llm-platform")).status).toBe("ok");
    });
 
    it("a read that starts after the purge writes again: the guard invalidates only what the purge predates", async () => {
