@@ -191,6 +191,97 @@ describe("restoring an existing story's draft", () => {
       expect(screen.queryByText(/this story was saved elsewhere after the draft was written/)).not.toBeInTheDocument();
    });
 
+   it("a successful create never writes the just-saved text back while the form is still leaving", async () => {
+      render(<NewStory apiUrl={API} getAccessToken={async () => token} fetch={api.fetch} />);
+      await screen.findByRole("button", { name: "Create story" });
+      await advance(100);
+      fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: "Saved at create" } });
+      await advance(1600);
+      expect(draftPuts().length).toBeGreaterThan(0);
+
+      api.requests.length = 0;
+      fireEvent.click(screen.getByRole("button", { name: "Create story" }));
+      // The navigation is mocked, so the form stays mounted exactly as a slow route change leaves it.
+      await advance(2600);
+      expect(draftPuts().length).toBe(0);
+      expect((await clientFor(token).getDraft("story:new")).status).toBe("notFound");
+   });
+
+   it("saving while the moved-on choice is showing consumes nothing and keeps the held draft", async () => {
+      const story = await seed();
+      await putDraft(`story:${story.id}`, draftPayload(story.version, "Held draft"));
+      await clientFor(token).updateStory(story.id, { version: story.version, title: "Saved elsewhere" });
+
+      render(<StoryEditor apiUrl={API} storyId={story.id} getAccessToken={async () => token} fetch={api.fetch} />);
+      await screen.findByText(/this story was saved elsewhere after the draft was written/);
+
+      // The learner types and saves without choosing: the undecided draft must survive the save untouched.
+      fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: "Typed over the saved record" } });
+      await advance(1700);
+      fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+      await screen.findByText((_, el) => el?.getAttribute("data-slot") === "save-status" && /Saved/.test(el.textContent ?? ""), {}, { timeout: 3000 });
+      const patch = api.requests.find(({ method }) => method === "PATCH");
+      expect((patch?.body as { source_draft_version?: number }).source_draft_version).toBeUndefined();
+      const held = await clientFor(token).getDraft(`story:${story.id}`);
+      expect(held.status).toBe("ok");
+      if (held.status === "ok") expect(held.data.payload.title).toBe("Held draft");
+   });
+
+   it("save first, then load the saved story: the held draft is deleted and never offered again", async () => {
+      const story = await seed();
+      await putDraft(`story:${story.id}`, draftPayload(story.version, "Held draft"));
+      await clientFor(token).updateStory(story.id, { version: story.version, title: "Saved elsewhere" });
+      const { unmount } = render(<StoryEditor apiUrl={API} storyId={story.id} getAccessToken={async () => token} fetch={api.fetch} />);
+      await screen.findByText(/this story was saved elsewhere after the draft was written/);
+
+      fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: "Typed over the saved record" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+      await screen.findByText((_, el) => el?.getAttribute("data-slot") === "save-status" && /Saved/.test(el.textContent ?? ""), {}, { timeout: 3000 });
+
+      fireEvent.click(screen.getByRole("button", { name: "Load the saved story" }));
+      await advance(1);
+      expect((await clientFor(token).getDraft(`story:${story.id}`)).status).toBe("notFound");
+
+      unmount();
+      render(<StoryEditor apiUrl={API} storyId={story.id} getAccessToken={async () => token} fetch={api.fetch} />);
+      expect(await screen.findByLabelText(/^Title/)).toHaveValue("Typed over the saved record");
+      expect(screen.queryByText(/this story was saved elsewhere after the draft was written/)).not.toBeInTheDocument();
+   });
+
+   it("save first, then keep the draft: the held text writes forward without a false conflict", async () => {
+      const story = await seed();
+      await putDraft(`story:${story.id}`, draftPayload(story.version, "Held draft"));
+      await clientFor(token).updateStory(story.id, { version: story.version, title: "Saved elsewhere" });
+      render(<StoryEditor apiUrl={API} storyId={story.id} getAccessToken={async () => token} fetch={api.fetch} />);
+      await screen.findByText(/this story was saved elsewhere after the draft was written/);
+
+      fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: "Typed over the saved record" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+      await screen.findByText((_, el) => el?.getAttribute("data-slot") === "save-status" && /Saved/.test(el.textContent ?? ""), {}, { timeout: 3000 });
+
+      api.requests.length = 0;
+      fireEvent.click(screen.getByRole("button", { name: "Keep the draft" }));
+      expect(await screen.findByLabelText(/^Title/)).toHaveValue("Held draft");
+      await advance(1700);
+      // The held text writes forward at the draft's real version: accepted, never a phantom two-tab conflict.
+      expect(screen.queryByText(/being written somewhere else/)).not.toBeInTheDocument();
+      expect(draftPuts().length).toBeGreaterThan(0);
+      const written = await clientFor(token).getDraft(`story:${story.id}`);
+      expect(written.status).toBe("ok");
+      if (written.status === "ok") expect(written.data.payload.title).toBe("Held draft");
+   });
+
+   it("the restored notice clears after the save that consumes the draft", async () => {
+      const story = await seed();
+      await putDraft(`story:${story.id}`, draftPayload(story.version, "Restored title"));
+      render(<StoryEditor apiUrl={API} storyId={story.id} getAccessToken={async () => token} fetch={api.fetch} />);
+      await screen.findByText("An unsaved draft was restored.");
+
+      fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+      await screen.findByText((_, el) => el?.getAttribute("data-slot") === "save-status" && /Saved/.test(el.textContent ?? ""), {}, { timeout: 3000 });
+      expect(screen.queryByText("An unsaved draft was restored.")).not.toBeInTheDocument();
+   });
+
    it("a draft whose base_version the story moved past produces the choice, discarding nothing silently", async () => {
       const story = await seed();
       const draft = await putDraft(`story:${story.id}`, draftPayload(story.version, "Draft title"));

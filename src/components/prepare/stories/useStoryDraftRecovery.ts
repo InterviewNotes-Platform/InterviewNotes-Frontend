@@ -315,17 +315,29 @@ export function useStoryDraftRecovery({ client, draftKey, form, baseline, baseVe
       clearTimeout(timerRef.current);
       timerRef.current = undefined;
       if (flightRef.current) await flightRef.current.catch(() => undefined);
+      // While the moved-on or two-tab choice is undecided the draft is not the writer of this text: the save
+      // must not consume a draft the learner has not chosen about. The held version stays, so resolving the
+      // choice afterwards still writes forward at it.
+      if (recoveryRef.current.phase === "moved" || recoveryRef.current.phase === "conflict") return null;
       return versionRef.current === 0 ? null : versionRef.current;
    }, []);
 
-   /** The save succeeded carrying that token: the server consumed the draft, so the editor starts its draft state over. */
+   /**
+    * The save succeeded carrying that token: the server consumed the draft, so the editor starts its draft
+    * state over. The writer stays sealed — a form whose save navigates away must never write the just-saved
+    * text back while the route changes — and a form that stays mounted releases the seal itself afterwards.
+    */
    const draftConsumed = useCallback(() => {
-      versionRef.current = 0;
-      writtenRef.current = null;
+      // While the moved-on or two-tab choice is undecided the save carried no token, so nothing was consumed:
+      // the held version and content stay exactly as they are, and the choice afterwards still resolves
+      // against them — load-saved deletes the draft at its real version, keep-mine writes forward at it.
+      if (recoveryRef.current.phase !== "moved" && recoveryRef.current.phase !== "conflict") {
+         versionRef.current = 0;
+         writtenRef.current = null;
+      }
       transientRef.current = false;
-      sealedRef.current = false;
-      setSealed(false);
-   }, []);
+      if (recoveryRef.current.phase === "restored") commit({ phase: "idle" });
+   }, [commit]);
 
    /** The save did not happen (refused, failed or of unknown outcome): the draft is whatever it was and writes resume. */
    const releaseDraft = useCallback(() => {

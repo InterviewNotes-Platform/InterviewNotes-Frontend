@@ -175,7 +175,9 @@ function StoryForm({ initial, client }: { initial: Story; client: PrepClient }) 
       const result = await client.updateStory(saved.id, { version, ...body, source_draft_version: sourceDraftVersion ?? undefined });
       switch (result.status) {
          case "ok":
+            // The editor stays mounted: the draft state starts over and the writer resumes.
             recovery.draftConsumed();
+            recovery.releaseDraft();
             setSaved(result.data);
             setDraft(draftOf(result.data));
             setWrite({ phase: "saved" });
