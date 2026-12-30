@@ -47,10 +47,13 @@ describe("practice foundations", () => {
             "components/practice-workspace/AttemptReview.tsx",
             "components/practice-workspace/AttemptRoute.tsx",
             "components/practice-workspace/AttemptWorkspace.tsx",
-            "components/practice-workspace/BriefDialog.tsx",
+            "components/practice-workspace/BriefSection.tsx",
             "components/practice-workspace/ConfirmDialog.tsx",
             "components/practice-workspace/EvaluationPanel.tsx",
             "components/practice-workspace/FinishDialog.tsx",
+            "components/practice-workspace/MarginBoard.tsx",
+            "components/practice-workspace/MarginBoardLoader.tsx",
+            "components/practice-workspace/MarginPanel.tsx",
             "components/practice-workspace/PracticeDataControls.tsx",
             "components/practice-workspace/PracticeDataPrivacyControls.tsx",
             "components/practice-workspace/SelfReviewStep.tsx",
@@ -67,7 +70,6 @@ describe("practice foundations", () => {
             "components/practice-workspace/PastebackShowcase.tsx",
             "components/practice-workspace/PromptBlocks.tsx",
             "components/practice-workspace/SaveTrouble.tsx",
-            "components/practice-workspace/StageEditor.tsx",
             "components/practice-workspace/StageGuide.tsx",
             "components/practice-workspace/StageNav.tsx",
             "components/practice-workspace/StartPracticeDialog.tsx",
@@ -176,10 +178,34 @@ describe("practice foundations", () => {
          .filter((path) => /from "@xyflow\/|import\("@xyflow\/|@xyflow\/react\/dist/.test(text(path)))
          .map(name)
          .sort();
-      expect(importers).toEqual(["components/practice-graph/CanvasView.tsx", "components/practice-graph/CurvedEdge.tsx", "components/practice-graph/DiagramEditor.tsx", "components/practice-graph/shapes.tsx"]);
+      expect(importers).toEqual([
+         "components/practice-graph/CanvasView.tsx",
+         "components/practice-graph/CurvedEdge.tsx",
+         "components/practice-graph/DiagramEditor.tsx",
+         "components/practice-graph/shapes.tsx",
+         "components/practice-workspace/MarginBoard.tsx",
+      ]);
       const editorModules = /from "@\/components\/practice-graph\/(DiagramEditor|CanvasView|CurvedEdge|shapes|Inspector|Outline|ElementFields|ConnectPicker|DiagramTrouble|useGraphEditor)"/;
-      const outside = walk(SRC).filter((path) => /\.(ts|tsx)$/.test(path) && !path.includes("/practice-graph/") && !/\.test\.(ts|tsx)$/.test(path) && editorModules.test(text(path)));
+      // The margin cluster composes the editor surface; it is part of the lazy chunk because only MarginBoardLoader reaches it,
+      // and the loader is a dynamic import. Nothing else may import the editor modules or the cluster.
+      const MARGIN_CLUSTER = ["components/practice-workspace/MarginBoard.tsx", "components/practice-workspace/MarginPanel.tsx"];
+      const outside = walk(SRC).filter(
+         (path) => /\.(ts|tsx)$/.test(path) && !path.includes("/practice-graph/") && !MARGIN_CLUSTER.includes(name(path)) && !/\.test\.(ts|tsx)$/.test(path) && editorModules.test(text(path)),
+      );
       expect(outside.map(name)).toEqual([]);
+      const clusterImporter = /from "\.\/(MarginBoard|MarginPanel)"|practice-workspace\/(MarginBoard|MarginPanel)"/;
+      const clusterOutside = walk(SRC).filter(
+         (path) =>
+            /\.(ts|tsx)$/.test(path) &&
+            !MARGIN_CLUSTER.includes(name(path)) &&
+            name(path) !== "components/practice-workspace/MarginBoardLoader.tsx" &&
+            !/\.test\.(ts|tsx)$/.test(path) &&
+            clusterImporter.test(text(path)),
+      );
+      expect(clusterOutside.map(name)).toEqual([]);
+      const marginLoader = text(join(SRC, "components/practice-workspace/MarginBoardLoader.tsx"));
+      expect(marginLoader).toContain('dynamic(() => import("./MarginBoard")');
+      expect(marginLoader).not.toMatch(/^import (?!type)[^;]*"\.\/MarginBoard"/m);
       const loader = text(join(SRC, "components/practice-graph/DiagramEditorLoader.tsx"));
       expect(loader).toContain('dynamic(() => import("./DiagramEditor")');
       expect(loader).not.toMatch(/^import (?!type)[^;]*"\.\/DiagramEditor"/m);

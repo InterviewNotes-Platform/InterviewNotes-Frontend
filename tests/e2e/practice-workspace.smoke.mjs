@@ -217,13 +217,15 @@ async function audit(page, label, viewport) {
    check(`${label}: no horizontal page overflow`, !(await overflows(page)));
    const violations = await axeScan(page);
    check(`${label}: axe finds no WCAG A/AA violation`, violations.length === 0, violations.join(", "));
-   // Touch targets: every visible practice control is at least 44 px tall. Links flowing inline in prose are excepted
+   // Touch targets: every visible practice control is at least 44 px tall. Visually-hidden-until-focused skip links
+   // (the sr-only clip) are not touch targets at all in that state — excluded by their clip, their focused size is what
+   // the learner meets. Links flowing inline in prose are excepted
    // (the WCAG inline-text exception); the contract names 44 px targets in the Outline, not every prose link. React Flow's
    // library chrome (zoom buttons, the licence-required attribution link) is not a practice control — the same exclusion
    // practice-graph.smoke.mjs already measures by.
    const small = await page.evaluate(() =>
       [...document.querySelectorAll("[data-practice-workspace] :is(button, select, a[href], summary), [data-practice-card] :is(button, a[href]), [role=dialog] :is(button, a[href], label)")]
-         .filter((el) => el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== "hidden" && !(el.tagName === "A" && el.closest("p") && getComputedStyle(el).display === "inline") && !el.closest("header[class*=sticky]")?.hasAttribute("data-site-header") && !el.closest("[data-site-nav], nav[aria-label=Primary], footer") && !el.closest(".react-flow__controls, .react-flow__attribution"))
+         .filter((el) => el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== "hidden" && getComputedStyle(el).clip === "auto" && getComputedStyle(el).clipPath === "none" && !(el.tagName === "A" && el.closest("p") && getComputedStyle(el).display === "inline") && !el.closest("header[class*=sticky]")?.hasAttribute("data-site-header") && !el.closest("[data-site-nav], nav[aria-label=Primary], footer") && !el.closest(".react-flow__controls, .react-flow__attribution"))
          .map((el) => ({ name: (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 30), h: Math.round(el.getBoundingClientRect().height) }))
          .filter((item) => item.h < 44)
    );
@@ -273,6 +275,17 @@ async function entryFlow(browser, fakes, viewport, scheme) {
 }
 
 // --- scenario 2: the workspace at one width ---
+// In the strip range of 768 to 1279 px the margin starts folded (contract §5.1) on every fresh load: open it as the learner would.
+// The board is a lazy chunk — wait for the margin aside itself before judging the fold state, otherwise the
+// strip does not exist yet and the open click never happens.
+async function openTheMargin(page) {
+   await page.locator("aside[aria-label='Notes in the margin']").first().waitFor({ timeout: 30000 });
+   const opener = page.getByRole("button", { name: "Open the margin" });
+   if ((await opener.count()) === 0) return false;
+   await opener.first().click();
+   return true;
+}
+
 async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
    const label = `workspace ${viewport.width} ${scheme}`;
    const { server, context, page, problems } = await newPage(browser, fakes, viewport, scheme, { consent: { requiredVersion: fakes.PRACTICE_TERMS_VERSION, accepted: true } });
@@ -282,6 +295,11 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
    check(`${label}: the attempt page is private and not stored`, /no-store/.test(response.headers()["cache-control"] ?? ""), response.headers()["cache-control"]);
    await page.getByRole("heading", { level: 1, name: "Frame" }).waitFor({ timeout: 60000 });
    check(`${label}: the page really is ${scheme}`, (await page.evaluate(() => document.documentElement.classList.contains("dark"))) === (scheme === "dark"));
+
+   // In the strip range the margin starts folded (contract §5.1): open it once, as the learner would.
+   if (await openTheMargin(page)) {
+      check(`${label}: the folded margin opens and keeps its strip open state`, (await page.getByRole("button", { name: "Fold the margin" }).count()) === 1);
+   }
 
    // Typing saves and the status says so only afterwards.
    const restate = page.getByRole("textbox", { name: "Restate the task" });
@@ -302,24 +320,32 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
    check(`${label}: any stage opens at any time and the heading takes focus`, await page.getByRole("heading", { level: 1, name: "Design" }).evaluate((el) => el === document.activeElement));
    await audit(page, `${label} (Design)`, viewport);
 
-   // The brief, from this stage.
-   await page.getByRole("button", { name: "Brief" }).click();
-   const brief = page.getByRole("dialog");
+   // The brief, from this stage: a folding section of the page, not a dialog.
+   const briefToggle = page.getByRole("button", { name: /^The brief/ });
+   await briefToggle.click();
+   const brief = page.getByRole("region", { name: "The brief" });
    await brief.waitFor();
+   check(`${label}: the brief opens as a folding section`, (await briefToggle.getAttribute("aria-expanded")) === "true");
    await audit(page, `${label} (Brief)`, viewport);
-   await page.keyboard.press("Escape");
-   await brief.waitFor({ state: "detached" });
-   await page.waitForTimeout(200);
-   check(`${label}: Escape closes the brief and focus returns to it`, await page.getByRole("button", { name: "Brief" }).evaluate((el) => el === document.activeElement));
+   await briefToggle.click();
+   check(`${label}: the brief folds again and the toggle keeps focus`, (await briefToggle.getAttribute("aria-expanded")) === "false" && (await briefToggle.evaluate((el) => el === document.activeElement)));
 
    if (deep) {
       // Keyboard: Tab reaches the stage navigation and the fields in a sensible order, with a visible focus ring.
       await page.goto(`${APP}/practice/attempts/${sd}`);
       await page.getByRole("heading", { level: 1 }).waitFor();
+      await openTheMargin(page);
+      // Start the walk from the document top: clicking the margin opener leaves the browser's sequential
+      // focus navigation point inside the margin, where tabbing would resume. Focus the first focusable
+      // element instead, then walk forward — what a keyboard user who starts at the page top meets.
+      await page.evaluate(() => {
+         const first = [...document.querySelectorAll("button, a[href], input, select, textarea, summary, [tabindex]")].find((el) => !el.matches("[tabindex='-1']") && el.getBoundingClientRect().width >= 0 && getComputedStyle(el).visibility !== "hidden");
+         first?.focus();
+      });
       const order = [];
       const ringless = [];
       let controlsFocused = 0;
-      for (let i = 0; i < 30; i++) {
+      for (let i = 0; i < 64; i++) {
          await page.keyboard.press("Tab");
          const focused = await page.evaluate(() => {
             const el = document.activeElement;
@@ -339,16 +365,18 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
          }
       }
       // The shared header has different numbers of visible controls at mobile and desktop widths. Keep the order assertion
-      // independent of that count: the brief control comes before the stage navigation, which comes before the first field.
-      const briefIndex = order.findIndex((name) => /Brief/.test(name));
+      // independent of that count. In the approved margin arrangement the stage navigation comes before the folding brief
+      // section, which comes before the first field's entry in the margin.
+      const briefIndex = order.findIndex((name) => /brief/i.test(name));
       const stageIndex = order.findIndex((name) => /Frame|Requirements|Design/.test(name));
       const fieldIndex = order.findIndex((name) => /batch pipeline/i.test(name));
-      check(`${label}: Tab walks the header, stage navigation and fields`, briefIndex >= 0 && stageIndex > briefIndex && fieldIndex > stageIndex, order.join(" > "));
+      check(`${label}: Tab walks the header, stage navigation and fields`, briefIndex >= 0 && stageIndex >= 0 && stageIndex < briefIndex && fieldIndex > briefIndex, order.join(" > "));
       check(`${label}: every focused control shows a focus ring`, controlsFocused >= 3 && ringless.length === 0, ringless.join(" | "));
 
       // ML Reasoning right after Design for an ML Problem.
       await page.goto(`${APP}/practice/attempts/${ml}`);
       await page.getByRole("heading", { level: 1, name: "Frame" }).waitFor();
+      await openTheMargin(page);
       const narrow = viewport.width < 768;
       const stages = narrow
          ? await page.locator("#practice-stage-select option").evaluateAll((options) => options.map((option) => option.textContent.replace(/^\d+ of \d+ · /, "").replace(/ \(.*$/, "")))
@@ -365,6 +393,8 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
       // Hints and clarifications in Frame.
       await page.goto(`${APP}/practice/attempts/${sd}`);
       await page.getByRole("heading", { level: 1, name: "Frame" }).waitFor();
+      await openTheMargin(page);
+      await page.getByRole("button", { name: /^Hints and guidance/ }).click();
       await page.getByRole("button", { name: "Show a hint" }).click();
       await page.getByText("Synthetic hint 1: what is the unit of work?").waitFor();
       check(`${label}: a hint appears only on request and the next one stays hidden`, (await page.getByText("Synthetic hint 2").count()) === 0);
@@ -372,6 +402,7 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
 
       // A conflict, offline and the ended attempt.
       server.store.writeElsewhere(sd, "frame", { restate_task: "Another device wrote this." });
+      await page.getByRole("button", { name: /^Restate the task/ }).click();
       await page.getByRole("textbox", { name: "Restate the task" }).fill("The learner's own version.");
       const conflict = page.getByRole("group", { name: "This stage was changed somewhere else" });
       await conflict.waitFor({ timeout: 10000 });
@@ -383,6 +414,8 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
       check(`${label}: Combine kept both versions on the server`, /^The learner's own version\.\n\nAnother device wrote this\./.test(server.store.stage(sd, "frame").fields.restate_task));
 
       server.state.offline = true;
+      // The margin keeps one entry open at a time: open the field's entry before writing in it.
+      await page.getByRole("button", { name: /^Assumptions/ }).click();
       await page.getByRole("textbox", { name: "Assumptions" }).fill("Ten thousand listings an hour.");
       await page.locator("[data-slot=save-status]").getByText(/Not saved/).waitFor({ timeout: 8000 });
       check(`${label}: offline the text stays and the status says Not saved`, (await page.getByRole("textbox", { name: "Assumptions" }).inputValue()) === "Ten thousand listings an hour." && (await page.getByRole("button", { name: "Retry saving" }).count()) === 1);
@@ -401,6 +434,7 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
       await audit(page, `${label} (history)`, viewport);
       await page.getByRole("link", { name: /Resume/ }).click();
       await page.getByRole("heading", { level: 1 }).waitFor();
+      await openTheMargin(page);
       check(`${label}: Resume opens the saved attempt with its saved text`, (await page.getByRole("textbox", { name: "Restate the task" }).inputValue()).includes("The learner's own version."));
 
       // An ended attempt opens read-only.

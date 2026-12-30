@@ -15,14 +15,22 @@ vi.mock("next/link", async () => {
 const replace = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace }) }));
 const shown: { engine: { hasPendingWork: boolean }; readOnly: boolean; variant: string }[] = [];
-vi.mock("@/components/practice-graph/DiagramEditorLoader", async () => {
+vi.mock("@/components/practice-graph/DiagramEditor", async () => {
    const { createElement } = await import("react");
    return {
-      DiagramEditorLoader: (props: { engine: { hasPendingWork: boolean }; variant: string; readOnly: boolean }) => {
+      DiagramEditorView: (props: { editor: { engine: { hasPendingWork: boolean } }; readOnly: boolean }) => {
+         shown.push({ engine: props.editor.engine, variant: "design", readOnly: props.readOnly });
+         return createElement("div", { "data-diagram-stub": "design", "data-readonly": String(props.readOnly) });
+      },
+      default: (props: { engine: { hasPendingWork: boolean }; variant: string; readOnly: boolean }) => {
          shown.push(props);
          return createElement("div", { "data-diagram-stub": props.variant, "data-readonly": String(props.readOnly) });
       },
    };
+});
+vi.mock("@/components/practice-workspace/MarginBoardLoader", async () => {
+   const { MarginBoard } = await import("@/components/practice-workspace/MarginBoard");
+   return { MarginBoardLoader: MarginBoard };
 });
 
 import { AttemptRoute } from "./AttemptRoute";
