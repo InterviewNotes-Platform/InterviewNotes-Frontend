@@ -97,8 +97,15 @@ function StartPracticeInner({ contentId, title, prominence = "secondary", classN
       setCheck({ kind: "ready", seniorities, aiAvailable: capability.data.ai_available });
    }
 
-   const label = check.kind === "opening" ? "Opening" : check.kind === "checking" ? "Checking…" : "Start";
-   const aria = `${check.kind === "opening" ? "Resume" : "Start"} practice: ${title}`;
+   const label = check.kind === "opening" ? "Opening" : check.kind === "checking" ? "Checking…" : check.kind === "failed" ? "Try again" : "Start";
+   const aria =
+      check.kind === "opening"
+         ? `Opening attempt: ${title}`
+         : check.kind === "checking"
+           ? `Checking practice state: ${title}`
+           : check.kind === "failed"
+             ? `Try again: start practice for ${title}`
+             : `Start practice: ${title}`;
    const message =
       check.kind === "opening"
          ? "Opening your open attempt…"

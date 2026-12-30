@@ -17,7 +17,8 @@ export function SkillPlate({ entries, onOpenSkill, compact = false }: { entries:
    if (entries.length === 0) {
       return (
          <div className="relative rounded-xl border border-border/70 bg-card p-4">
-            <div className="grid grid-cols-2 gap-x-2">
+            <div aria-hidden="true" className="absolute top-4 bottom-4 left-1/2 border-l-2 border-[#a0714a]/70 dark:border-[#b08865]/70" />
+            <div className="relative grid grid-cols-2 gap-x-2">
                <SkillLeaf label={null} state="not_enough_evidence" compact={compact} />
                <SkillLeaf label={null} state="not_enough_evidence" flip compact={compact} />
             </div>
@@ -32,7 +33,7 @@ export function SkillPlate({ entries, onOpenSkill, compact = false }: { entries:
                const content = (
                   <>
                      <SkillLeaf label={entry.label} state={entry.state} flip={index % 2 === 1} compact={compact} />
-                     <span className={cn("grid px-3 pt-0.5 text-left text-[15px]/5 font-semibold text-foreground", index % 2 === 1 && "pl-8")}> 
+                     <span className={cn("grid px-3 pt-0.5 text-left text-[15px]/5 font-semibold text-foreground", index % 2 === 1 && "pl-8")}>
                         {skillDisplayLabel(entry.label)}
                         <span className={cn("text-sm font-normal text-muted-foreground", entry.state === "weak" && "font-semibold text-foreground")}>{SKILL_STATE_TEXT[entry.state]}</span>
                      </span>

@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import type { EvidenceState } from "@/lib/preparation/types";
-import { hueStyle, skillHue } from "./presentation";
+import { hueStyleForHue, skillHue } from "./presentation";
 import { cn } from "@/lib/utils";
 
 const HALF_TOP = "M118 48C92 10 48 2 14 22Q66 26 118 48z";
@@ -22,7 +22,7 @@ export function SkillLeaf({ label, state, flip = false, compact = false, fine = 
    return (
       <svg
          data-hue={hue}
-         style={hueStyle(label ?? "__neutral") as CSSProperties}
+         style={hueStyleForHue(hue) as CSSProperties}
          className={cn("block h-auto w-full [--s7-current-ink:var(--s7-ink)] [--s7-current-mark:var(--s7-mark)] dark:[--s7-current-ink:var(--s7-dark-ink)] dark:[--s7-current-mark:var(--s7-dark-mark)]", className)}
          viewBox={compact ? "8 4 114 58" : "0 0 150 66"}
          fill="none"

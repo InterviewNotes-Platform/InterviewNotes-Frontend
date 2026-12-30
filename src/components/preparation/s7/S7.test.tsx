@@ -377,5 +377,21 @@ describe("the S7 start/resume sequence", () => {
       expect(await screen.findByText("The practice state could not be checked. Try again.")).toBeTruthy();
       expect(screen.queryByRole("dialog")).toBeNull();
       expect(api.requests.map((request) => request.route)).not.toContain("create_attempt");
+      fireEvent.click(screen.getByRole("button", { name: "Try again: start practice for Synthetic fixture problem: rate limiter" }));
+      expect(await screen.findByRole("dialog")).toBeTruthy();
+      expect(api.requests.map((request) => request.route)).not.toContain("create_attempt");
+   });
+
+   it("fails closed without reading attempts or creating when the capability read itself fails", async () => {
+      const { api, session } = rig();
+      api.script("capability", () => ({ status: 500, body: { detail: "synthetic failure" } }));
+      api.requests.length = 0;
+      render(<StartPracticeControl contentId={CONTENT} title="Synthetic fixture problem: rate limiter" session={session} />);
+      fireEvent.click(screen.getByRole("button", { name: "Start practice: Synthetic fixture problem: rate limiter" }));
+      expect(await screen.findByText("The practice state could not be checked. Try again.")).toBeTruthy();
+      const routes = api.requests.map((request) => request.route);
+      expect(routes).toContain("capability");
+      expect(routes).not.toContain("list_attempts");
+      expect(routes).not.toContain("create_attempt");
    });
 });

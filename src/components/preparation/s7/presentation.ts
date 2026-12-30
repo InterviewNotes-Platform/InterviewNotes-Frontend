@@ -53,16 +53,30 @@ const HUE_VARS: Record<SkillHue, { light: [string, string, string]; dark: [strin
    teal: { light: ["#525f36", "#7e8b5b", "#eaebda"], dark: ["#b7c195", "#828f63", "#2b2e20"] },
 };
 
-/** A stable visual identity for the 15 current skill rows. Unknown future labels use the neutral slate grammar and keep their exact machine key. */
+/** A stable visual identity for the 15 current skill rows. The overlapping specimen rows keep their approved colours; unknown future labels use neutral slate and keep their exact machine key. */
+const KNOWN_HUES: Record<string, SkillHue> = {
+   problem_framing: "rose",
+   estimation_and_scale: "slate",
+   architecture: "blue",
+   data_and_storage: "coral",
+   ml_formulation: "violet",
+   evaluation_and_metrics: "teal",
+   reliability_and_operations: "coral",
+   trade_off_reasoning: "violet",
+   communication_and_structure: "teal",
+   object_modeling: "blue",
+   interface_design: "slate",
+   algorithmic_reasoning: "coral",
+   correctness_reasoning: "rose",
+   verification_reasoning: "teal",
+   implementation_quality: "blue",
+};
+
 export function skillHue(label: string): SkillHue {
-   const known = Object.keys(SKILL_LABELS);
-   const index = known.indexOf(label);
-   if (index >= 0) return HUES[index % HUES.length];
-   return "slate";
+   return KNOWN_HUES[label] ?? "slate";
 }
 
-export function hueStyle(label: string): Record<string, string> {
-   const hue = skillHue(label);
+export function hueStyleForHue(hue: SkillHue): Record<string, string> {
    const [ink, mark, tint] = HUE_VARS[hue].light;
    const [darkInk, darkMark, darkTint] = HUE_VARS[hue].dark;
    return {
@@ -73,6 +87,10 @@ export function hueStyle(label: string): Record<string, string> {
       "--s7-dark-mark": darkMark,
       "--s7-dark-tint": darkTint,
    };
+}
+
+export function hueStyle(label: string): Record<string, string> {
+   return hueStyleForHue(skillHue(label));
 }
 
 export const SKILL_ICONS: Record<string, LucideIcon> = {
