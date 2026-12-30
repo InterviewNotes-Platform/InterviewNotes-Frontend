@@ -164,6 +164,21 @@ describe("S7 Next up", () => {
 });
 
 describe("S7 topic overview and one-topic views", () => {
+   it("brings a Home handoff topic into view before focusing it", async () => {
+      const scroll = vi.fn();
+      const original = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = scroll;
+      try {
+         window.sessionStorage.setItem(S7_HANDOFF_KEY, "architecture");
+         render(<S7Topics repository={fixturePreparationRepository()} />);
+         const heading = await screen.findByRole("heading", { name: "Architecture" });
+         await waitFor(() => expect(scroll).toHaveBeenCalledWith({ block: "start" }));
+         expect(document.activeElement).toBe(heading);
+      } finally {
+         Element.prototype.scrollIntoView = original;
+      }
+   });
+
    it("renders exactly the returned skill rows in order with approved labels and exact state wording", async () => {
       const repository = fixturePreparationRepository();
       const progress = cloneProgress();
