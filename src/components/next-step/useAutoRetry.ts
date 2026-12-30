@@ -15,7 +15,14 @@ export const AUTO_RETRY_DELAYS = [15, 15, 20, 30];
 
 export type AutoRetryPhase = "failed" | "ok" | "other";
 
-export function useAutoRetry(phase: AutoRetryPhase, retry: (() => void) | undefined): string | null {
+export type AutoRetryState = {
+   /** The one polite status line, null unless the read is failed. */
+   line: string | null;
+   /** Whether another automatic retry is still scheduled. */
+   waiting: boolean;
+};
+
+export function useAutoRetryState(phase: AutoRetryPhase, retry: (() => void) | undefined): AutoRetryState {
    const [tries, setTries] = useState(0);
    const retryRef = useRef(retry);
    useEffect(() => {
@@ -55,7 +62,14 @@ export function useAutoRetry(phase: AutoRetryPhase, retry: (() => void) | undefi
 
    // The one polite status line is derived, never stored: the countdown for the wait in progress, the honest
    // stop after the last delay.
-   if (phase !== "failed") return null;
-   if (tries >= AUTO_RETRY_DELAYS.length) return "This is taking longer than usual. Try again, or come back later.";
-   return `Trying again automatically in ${AUTO_RETRY_DELAYS[tries]} seconds.`;
+   if (phase !== "failed") return { line: null, waiting: false };
+   const waiting = tries < AUTO_RETRY_DELAYS.length;
+   return {
+      line: waiting ? `Trying again automatically in ${AUTO_RETRY_DELAYS[tries]} seconds.` : "This is taking longer than usual. Try again, or come back later.",
+      waiting,
+   };
+}
+
+export function useAutoRetry(phase: AutoRetryPhase, retry: (() => void) | undefined): string | null {
+   return useAutoRetryState(phase, retry).line;
 }
