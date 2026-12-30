@@ -88,7 +88,7 @@ describe("FlowDiagram interaction", () => {
       render(<FlowDiagram model={makeModel()} />);
       expect(screen.getByText("Step 1 of 2")).toBeInTheDocument();
       expect(screen.getByRole("heading", { name: "Request arrives" })).toBeInTheDocument();
-      expect(screen.getAllByText("The client asks.").length).toBeGreaterThan(0);
+      expect(within(screen.getByText("Step 1 of 2").parentElement!).getByText("The client asks.")).toBeInTheDocument();
    });
 
    it("steps forward and back with Previous and Next, aria-disabled at the ends but never disabled", () => {
