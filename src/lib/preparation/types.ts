@@ -181,7 +181,8 @@ export type NextProblemItem = {
    rank: number;
    resource: PrepResourceRef;
    title: string;
-   category: "system_design" | "ml_system_design" | "low_level_design";
+   /** The three current product categories; additive future values remain exact machine text. */
+   category: "system_design" | "ml_system_design" | "low_level_design" | (string & {});
    difficulty: string | null;
    access: string;
    reasons: RecommendationReason[];
@@ -195,6 +196,8 @@ export type NextProblems = {
    date: string;
    /** `evidence_based` when at least one row carries weak-dimension or mistake-revision evidence, else exactly this. */
    evidence_state: "evidence_based" | "not_enough_evidence";
+   /** Whether this learner has any practice attempt at all; presentation-only, never evidence or ranking. */
+   has_practice_attempt: boolean;
    items: NextProblemItem[];
 };
 

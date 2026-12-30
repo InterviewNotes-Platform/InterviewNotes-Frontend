@@ -159,6 +159,7 @@ export const FIXTURE_NEXT_PROBLEMS: NextProblems = {
    schema_version: "in.prep-next-problems/1",
    date: "2026-12-25",
    evidence_state: "evidence_based",
+   has_practice_attempt: true,
    items: [
       {
          rank: 1,
@@ -485,7 +486,7 @@ export const NEW_LEARNER = {
    externalProblems: EMPTY_EXTERNAL_LIST,
    mockSessions: { items: [], total: 0, options: FIXTURE_MOCK_LIST.options } satisfies MockSessionList,
    progress: EMPTY_PROGRESS,
-   nextProblems: { schema_version: "in.prep-next-problems/1", date: "2026-12-25", evidence_state: "not_enough_evidence", items: [] } satisfies NextProblems,
+   nextProblems: { schema_version: "in.prep-next-problems/1", date: "2026-12-25", evidence_state: "not_enough_evidence", has_practice_attempt: false, items: [] } satisfies NextProblems,
    plan: {
       schema_version: "in.prep-plan/1",
       start_date: "2026-12-25",
@@ -748,7 +749,10 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
       readGoalProgress: async () => goals,
       readProgress: async () => (isNew ? NEW_LEARNER.progress : FIXTURE_PROGRESS),
       readSkillEvidence: async () => (isNew ? { ...FIXTURE_SKILL_EVIDENCE, ai_evidence_state: "excluded" as const, ai_evidence_reason: "capability_off_or_not_accepted" as const, skills: FIXTURE_SKILL_EVIDENCE.skills.map((skill) => ({ ...skill, state: "no_evidence_yet" as const, series: [] })) } : FIXTURE_SKILL_EVIDENCE),
-      readNextProblems: async () => (isNew ? NEW_LEARNER.nextProblems : FIXTURE_NEXT_PROBLEMS),
+      readNextProblems: async (options) => {
+         const source = isNew ? NEW_LEARNER.nextProblems : FIXTURE_NEXT_PROBLEMS;
+         return { ...source, items: typeof options?.limit === "number" ? source.items.slice(0, options.limit) : source.items };
+      },
       readPlan: async () => (isNew ? NEW_LEARNER.plan : FIXTURE_PLAN),
       readRecentResources: async () => (isNew ? NEW_LEARNER.recent : FIXTURE_RECENT),
       listMistakes: async (options) => {

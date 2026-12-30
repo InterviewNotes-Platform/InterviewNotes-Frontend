@@ -219,6 +219,7 @@ describe("editing", () => {
       current = "expired-token";
       save();
       await screen.findByText(/Your session has ended/);
+      expect(screen.getByRole("alert")).toHaveTextContent("Your text is still here; copy it if you want to keep it.");
       expect(screen.getByLabelText(/^Title/)).toHaveValue("Cutover");
    });
 });

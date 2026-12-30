@@ -460,6 +460,19 @@ const prepProgressRow = (category) => ({
    activity: category === "system_design" ? { ...ACTIVITY_ZERO, catalog_item_completions: 3, submitted_practice_attempts: 1 } : { ...ACTIVITY_ZERO },
    mock_sessions: { ...MOCK_ZERO },
 });
+const prepSkillRow = (label, state, counts, inputs = []) => ({
+   label,
+   state,
+   observation_count: counts[0],
+   positive_count: counts[1],
+   negative_count: counts[2],
+   unclear_count: counts[3],
+   inputs,
+   last_observed_at: counts[0] ? "2026-12-24T10:00:00Z" : null,
+});
+const finalInput = (observations, positive, negative, unclear = 0) => ({ kind: "final_evaluation", observation_count: observations, positive_count: positive, negative_count: negative, unclear_count: unclear, self_reported: false, server_execution: "not_applicable" });
+const selfInput = (observations, positive, negative, unclear = 0) => ({ kind: "practice_self_review", observation_count: observations, positive_count: positive, negative_count: negative, unclear_count: unclear, self_reported: false, server_execution: "not_applicable" });
+
 const PREP_PROGRESS = {
    schema_version: "in.prep-progress/1",
    date: "2026-12-26",
@@ -478,6 +491,11 @@ const PREP_PROGRESS = {
          inputs: [{ kind: "final_evaluation", observation_count: 3, positive_count: 1, negative_count: 2, unclear_count: 0, self_reported: false, server_execution: "not_applicable" }],
          last_observed_at: "2026-12-24T10:00:00Z",
       },
+      prepSkillRow("estimation_and_scale", "weak", [3, 0, 2, 1], [finalInput(2, 0, 1, 1), selfInput(1, 0, 1)]),
+      prepSkillRow("problem_framing", "observed_no_weak_signal", [2, 2, 0, 0], [finalInput(2, 2, 0)]),
+      prepSkillRow("trade_off_reasoning", "not_enough_evidence", [1, 0, 0, 1], [selfInput(1, 0, 0, 1)]),
+      prepSkillRow("communication_and_structure", "observed_no_weak_signal", [3, 3, 0, 0], [finalInput(3, 3, 0)]),
+      prepSkillRow("data_and_storage", "not_enough_evidence", [0, 0, 0, 0], []),
    ],
    topic_keys: [
       {
@@ -579,12 +597,22 @@ const PREP_SKILL_EVIDENCE_EMPTY = {
 const PREP_NEXT = {
    schema_version: "in.prep-next-problems/1",
    date: "2026-12-26",
-   evidence_state: "not_enough_evidence",
+   evidence_state: "evidence_based",
+   has_practice_attempt: true,
    items: [
-      { rank: 1, resource: { kind: "catalog_item", id: "problem.catalog-e2e-interaction", schema_version: "in.prep-resource/1" }, title: "Harness problem: interaction fixture", category: "system_design", difficulty: null, access: "free", reasons: [{ code: "unattempted_in_current_track" }], evidence_inputs: [] },
+      { rank: 1, resource: { kind: "catalog_item", id: "problem.catalog-e2e-interaction", schema_version: "in.prep-resource/1" }, title: "Harness problem: interaction fixture", category: "system_design", difficulty: null, access: "free", reasons: [{ code: "weak_dimension_evidence", label: "architecture" }, { code: "weak_dimension_evidence", label: "estimation_and_scale" }, { code: "mistake_revision_due" }, { code: "category_balance" }], evidence_inputs: ["final_evaluation", "mistake", "practice_self_review"] },
+      { rank: 2, resource: { kind: "catalog_item", id: "problem.p2-t4-practice", schema_version: "in.prep-resource/1" }, title: "Harness problem: second practice fixture", category: "ml_system_design", difficulty: "hard", access: "premium", reasons: [{ code: "low_self_reported_confidence" }, { code: "interview_date_proximity" }], evidence_inputs: ["practice_self_review"] },
+      { rank: 3, resource: { kind: "catalog_item", id: "problem.p2-t5-premium-practice", schema_version: "in.prep-resource/1" }, title: "Harness problem: third practice fixture", category: "low_level_design", difficulty: "medium", access: "free", reasons: [{ code: "unattempted_in_current_track" }], evidence_inputs: [] },
    ],
 };
-const PREP_NEXT_EMPTY = { schema_version: "in.prep-next-problems/1", date: "2026-12-26", evidence_state: "not_enough_evidence", items: [] };
+const PREP_NEXT_EMPTY = { schema_version: "in.prep-next-problems/1", date: "2026-12-26", evidence_state: "not_enough_evidence", has_practice_attempt: false, items: [] };
+
+/** The server leaves Premium candidates out for a Free learner and keeps the remaining ranks contiguous. */
+function prepNextFor(identity, empty) {
+   const source = empty ? PREP_NEXT_EMPTY : PREP_NEXT;
+   if (empty || identity?.entitled === true) return source;
+   return { ...source, items: source.items.filter((item) => item.access !== "premium").map((item, index) => ({ ...item, rank: index + 1 })) };
+}
 const PREP_PLAN = {
    schema_version: "in.prep-plan/1",
    start_date: "2026-12-26",
@@ -719,6 +747,19 @@ const HARNESS_FLASHCARD_TEXTS = [
 /** The double's owner scheduling rows, in memory only and reset with the mode: owner state is never browser data. */
 let flashcardRows = {};
 
+/** The ok mode's seed, exactly the production shape: two harness cards carry a row as if reviewed once before
+    (version 1, step 1, due since yesterday), so the due sitting has what only a row can give it, and the third
+    stays row-less — the fresh-card path the deck alone can start. */
+function seedFlashcardRows() {
+   flashcardRows = {};
+   if (preparationMode !== "ok") return;
+   const today = new Date().toISOString().slice(0, 10);
+   const yesterday = flashcardDueDate(today, -1);
+   for (const text of HARNESS_FLASHCARD_TEXTS.slice(0, 2)) {
+      flashcardRows[`knowledge.harness-flashcards/${text.card_id}`] = { step: 1, due_on: yesterday, version: 1 };
+   }
+}
+
 function flashcardDueDate(from, days) {
    const [year, month, day] = from.split("-").map(Number);
    return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
@@ -738,12 +779,15 @@ function preparationApi(req, res, path, body, query) {
    if (route === "/flashcards/due" && req.method === "GET") {
       const limit = Math.min(Number(query.get("limit") ?? 25) || 25, 100);
       const offset = Number(query.get("offset") ?? 0) || 0;
-      const all = empty ? [] : HARNESS_FLASHCARD_TEXTS.slice(0, 2).map((text) => {
+      // Production consistency: a scheduling row is the only way a card is ever due — a fresh card enters
+      // rotation through the deck, never the due read — and the read honours the requested date, due first.
+      const target = query.get("date") ?? new Date().toISOString().slice(0, 10);
+      const all = empty ? [] : HARNESS_FLASHCARD_TEXTS.map((text) => {
          const key = `knowledge.harness-flashcards/${text.card_id}`;
          const row = flashcardRows[key];
-         const scheduling = row ? { step: row.step, due_on: row.due_on, version: row.version } : { step: 1, due_on: "2026-12-26", version: 1 };
-         return { item_id: "knowledge.harness-flashcards", ...text, ...scheduling };
-      });
+         if (!row || row.due_on > target) return null;
+         return { item_id: "knowledge.harness-flashcards", ...text, step: row.step, due_on: row.due_on, version: row.version };
+      }).filter(Boolean).sort((a, b) => (a.due_on === b.due_on ? a.card_id.localeCompare(b.card_id) : a.due_on < b.due_on ? -1 : 1));
       return respond(res, 200, { schema_version: "in.prep-flashcard-due/1", items: all.slice(offset, offset + limit), total: all.length });
    }
    const deckMatch = route.match(/^\/flashcards\/items\/(.+)$/);
@@ -871,7 +915,7 @@ function preparationApi(req, res, path, body, query) {
       "/progress/goals": prepGoalState,
       "/progress": empty ? PREP_PROGRESS_EMPTY : PREP_PROGRESS,
       "/progress/skill-evidence": empty ? PREP_SKILL_EVIDENCE_EMPTY : PREP_SKILL_EVIDENCE,
-      "/recommendations/next-problems": empty ? PREP_NEXT_EMPTY : PREP_NEXT,
+      "/recommendations/next-problems": prepNextFor(identityOf(req), empty),
       "/plan": empty ? PREP_PLAN_EMPTY : PREP_PLAN,
       "/recent-resources": empty ? PREP_RECENT_EMPTY : PREP_RECENT,
       "/mistakes": mistakeList(query),
@@ -1139,7 +1183,7 @@ const api = createServer((req, res) => {
    }
    if (path === "/__preparation" && req.method === "PUT") {
       preparationMode = ["ok", "empty", "unavailable"].includes(query.get("mode")) ? query.get("mode") : "ok";
-      flashcardRows = {};
+      seedFlashcardRows();
       resetPreparationState();
       return respond(res, 200, { mode: preparationMode });
    }
@@ -1232,5 +1276,7 @@ const auth = createServer((req, res) => {
    return send(res, 200, identity.user, cors);
 });
 
+// Startup seeds the same rows the mode reset does, so a harness never depends on a PUT to be production-shaped.
+seedFlashcardRows();
 api.listen(apiPort, HOST);
 if (authPort) auth.listen(authPort, HOST);

@@ -17,6 +17,8 @@ import { prepApiUrl, prepEnabled } from "@/lib/prep-flag";
 import { publicPageMetadata } from "@/lib/seo";
 import { siteSchema } from "@/lib/structured-data";
 import { ContinueCard } from "@/components/home/ContinueCard";
+import { S7NextUp } from "@/components/preparation/s7/S7NextUp";
+import { preparationExperienceEnabled } from "@/lib/preparation/flag";
 import { JsonLd, PreviewMarker, withPreviewRobots } from "./_catalog/PreviewMarker";
 import { HomeContent } from "./HomeContent";
 import { HOME_METADATA } from "./home-copy";
@@ -76,6 +78,7 @@ export default async function HomePage() {
          <HomeContent
             tracks={tracks}
             continueCard={prepUrl ? <ContinueCard apiUrl={prepUrl} /> : null}
+            nextUp={preparationExperienceEnabled() ? <S7NextUp /> : null}
             freeChapterHref={freeAnswer.settled ? freeChapterHref(freeAnswer.value) : null}
             freeChapterPending={!freeAnswer.settled}
             roles={rolesAnswer.settled ? homeRoles(rolesAnswer.value) : []}

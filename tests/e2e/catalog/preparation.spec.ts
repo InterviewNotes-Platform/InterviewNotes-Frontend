@@ -171,6 +171,66 @@ test.describe("signed in", () => {
       await expect(main.locator('a[href="/practice/coding"]').first()).toBeVisible();
    });
 
+   test("the signed-in home carries the S7 Next-up island before Tracks with the harness reasons in server order", async ({ page }) => {
+      await page.goto("/");
+      const main = page.getByRole("main");
+      const nextUp = main.locator('[data-s7-next-up]');
+      await expect(nextUp.getByRole("heading", { name: "Next up", exact: true })).toBeVisible();
+      await expect(nextUp.getByText("Harness problem: interaction fixture")).toBeVisible();
+      await expect(nextUp.getByText("Mistake to revisit")).toBeVisible();
+      await expect(nextUp.getByText("Less practised kind")).toBeVisible();
+      await expect(nextUp.getByText("Or try")).toBeVisible();
+      await expect(nextUp.getByText("Harness problem: second practice fixture")).toHaveCount(0);
+      await expect(nextUp.getByText("Premium")).toHaveCount(0);
+      const reasonText = await nextUp.locator('ul[aria-label="Why this one"]').first().innerText();
+      for (const [left, right] of [
+         ["Architecture", "Sizing"],
+         ["Sizing", "Mistake to revisit"],
+         ["Mistake to revisit", "Less practised kind"],
+      ]) expect(reasonText.indexOf(left)).toBeLessThan(reasonText.indexOf(right));
+      const islandText = await nextUp.innerText();
+      expect(islandText.indexOf("Harness problem: interaction fixture")).toBeLessThan(islandText.indexOf("Harness problem: third practice fixture"));
+      // The private island precedes the public Tracks; the signed-out test below proves the public page is unchanged.
+      const positions = await main.evaluate((node) => {
+         const island = node.querySelector('[data-s7-next-up]');
+         const tracks = node.querySelector('[data-home-tracks], #tracks');
+         return island && tracks ? island.compareDocumentPosition(tracks) : null;
+      });
+      expect(positions).not.toBeNull();
+      expect(positions! & 4).toBeTruthy(); // Node.DOCUMENT_POSITION_FOLLOWING
+   });
+
+   test("the S7 topic overview and exact skill-topic view use the harness rows and filter only matching weak labels", async ({ page }) => {
+      await page.goto("/progress");
+      const main = page.getByRole("main");
+      const topics = main.locator('[data-s7-topics]');
+      await expect(topics.getByRole("heading", { name: "Topics", exact: true })).toBeVisible();
+      await expect(topics.getByText("Architecture").first()).toBeVisible();
+      await expect(topics.getByText("Needs work").first()).toBeVisible();
+      await expect(topics.getByText("From your own notes")).toBeVisible();
+      await expect(topics.getByText("capacity").first()).toBeVisible();
+
+      await topics.getByRole("button", { name: /Architecture: Needs work/ }).first().click();
+      await expect(topics.getByRole("heading", { name: "Architecture", exact: true })).toBeVisible();
+      await expect(topics.locator('[data-s7-skill-evidence]').getByText("AI review")).toBeVisible();
+      await expect(topics.locator('[data-s7-skill-evidence]').getByText("Flagged in 2 practices")).toBeVisible();
+      await expect(topics.locator('[data-s7-practise-it]').getByText("Harness problem: interaction fixture")).toBeVisible();
+      await expect(topics.locator('[data-s7-practise-it]').getByText("Harness problem: second practice fixture")).toHaveCount(0);
+   });
+
+   test("the S7 own-topic view stays separate from skill evidence and Problem suggestions", async ({ page }) => {
+      await page.goto("/progress");
+      const main = page.getByRole("main");
+      const topics = main.locator('[data-s7-topics]');
+      await topics.getByRole("button", { name: /capacity/ }).first().click();
+      await expect(topics.getByText("Your own note")).toBeVisible();
+      await expect(topics.getByRole("heading", { name: "capacity", exact: true })).toBeVisible();
+      await expect(topics.getByText("Mistakes for this note are in your mistake notebook.")).toBeVisible();
+      await expect(topics.getByText("AI review")).toHaveCount(0);
+      await expect(topics.getByText("Practise it")).toHaveCount(0);
+      await expect(topics.getByRole("link", { name: "See your mistakes" })).toHaveAttribute("href", "/progress/mistakes");
+   });
+
    test("the empty truth renders zeroes and nulls, never invented numbers or rows", async ({ page }) => {
       await mode(page, "empty");
       await page.goto("/progress/mistakes");
@@ -205,6 +265,25 @@ test.describe("signed in", () => {
    });
 });
 
+test.describe("signed in with Premium", () => {
+   test.use({ identity: "entitled" });
+
+   test.beforeEach(async ({ page }) => {
+      await mode(page, "ok");
+   });
+
+   test("the S7 Next-up island shows an entitled Premium candidate with only the small tag", async ({ page }) => {
+      await page.goto("/");
+      const nextUp = page.getByRole("main").locator('[data-s7-next-up]');
+      await expect(nextUp.getByText("Harness problem: interaction fixture")).toBeVisible();
+      await expect(nextUp.getByText("Harness problem: second practice fixture")).toBeVisible();
+      await expect(nextUp.getByText("Premium")).toBeVisible();
+      const islandText = await nextUp.innerText();
+      expect(islandText.indexOf("Harness problem: interaction fixture")).toBeLessThan(islandText.indexOf("Harness problem: second practice fixture"));
+      expect(islandText.indexOf("Harness problem: second practice fixture")).toBeLessThan(islandText.indexOf("Harness problem: third practice fixture"));
+   });
+});
+
 test.describe("signed out", () => {
    test("the screens show the sign-in state with a redirect back, never fabricated rows (integrator review point 3)", async ({ page }) => {
       await mode(page, "ok");
@@ -217,5 +296,12 @@ test.describe("signed out", () => {
          // …and the answer is sign-in with a redirect back to exactly this path — not a retry that cannot help.
          await expect(main.getByRole("link", { name: "Sign in" }).first()).toHaveAttribute("href", `/login?redirect=${encodeURIComponent(path)}`);
       }
+   });
+
+   test("the signed-out public homepage has no S7 private island or harness preparation data", async ({ page }) => {
+      await mode(page, "ok");
+      await page.goto("/");
+      await expect(page.locator('[data-s7-next-up]')).toHaveCount(0);
+      await expect(page.getByText("Harness problem: interaction fixture")).toHaveCount(0);
    });
 });
