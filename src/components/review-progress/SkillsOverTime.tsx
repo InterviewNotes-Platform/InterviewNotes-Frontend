@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { preparationRepository } from "@/lib/preparation/client";
 import type { PreparationRepository } from "@/lib/preparation/repository";
 import type { SkillEvidenceAttempt, SkillEvidenceChangeReason, SkillEvidenceRead, SkillEvidenceSeries, SkillEvidenceSkill, SkillEvidenceSupport } from "@/lib/preparation/types";
@@ -92,7 +92,7 @@ function SkillsReady({ value }: { value: SkillEvidenceRead }) {
          {seniorities.length > 1 ? (
             <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Aiming for">
                {seniorities.map((item) => (
-                  <button key={item} type="button" aria-pressed={item === seniority} onClick={() => setChosenSeniority(item)} className={`min-h-11 rounded-full border px-4 text-sm font-medium ${item === seniority ? "border-foreground bg-foreground text-background" : "border-border bg-background text-foreground"}`}>
+                  <button key={item} type="button" aria-pressed={item === seniority} onClick={() => { setChosenSeniority(item); setOpened(undefined); }} className={`min-h-11 rounded-full border px-4 text-sm font-medium ${item === seniority ? "border-foreground bg-foreground text-background" : "border-border bg-background text-foreground"}`}>
                      {SENIORITY_WORD[item] ?? item}
                   </button>
                ))}
@@ -167,6 +167,15 @@ function newestOwnMarks(series: SkillEvidenceSeries | null): { mark: "met" | "pa
 }
 
 function SkillRow({ skill, series, columns, open, onToggle }: { skill: SkillEvidenceSkill; series: SkillEvidenceSeries | null; columns: SkillEvidenceAttempt[]; open: boolean; onToggle: () => void }) {
+   const detailRef = useRef<HTMLDivElement>(null);
+   const wasOpen = useRef(open);
+   useEffect(() => {
+      if (open && !wasOpen.current) {
+         const reduce = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+         detailRef.current?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+      }
+      wasOpen.current = open;
+   }, [open]);
    const visual = skillVisual(skill.skill_label);
    const byId = new Map((series?.attempts ?? []).map((attempt) => [attempt.attempt_id, attempt]));
    const ownNewest = newestOwnMarks(series);
@@ -210,7 +219,7 @@ function SkillRow({ skill, series, columns, open, onToggle }: { skill: SkillEvid
                </span>
             </span>
          </button>
-         {open && series ? <SkillDetail skill={skill} series={series} /> : null}
+         <div ref={detailRef}>{open && series ? <SkillDetail skill={skill} series={series} /> : null}</div>
       </li>
    );
 }
