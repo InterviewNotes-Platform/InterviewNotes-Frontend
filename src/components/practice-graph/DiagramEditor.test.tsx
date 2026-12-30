@@ -86,6 +86,31 @@ describe("the margin arrangement (hideSide)", () => {
       await vi.waitFor(() => expect(screen.getByRole("textbox", { name: "Margin note name" })).toHaveFocus());
       expect(document.querySelector("[data-pg-announcer]")!.textContent).toContain("Name it in the margin.");
    });
+
+   it("a toolbar or keyboard add fires the naming signal with the new part's id", async () => {
+      const api = createFakePracticeApi();
+      const token = api.signIn("ada");
+      const attempts = installFakeAttempts(api, { consent: { requiredVersion: "v1", accepted: true } });
+      installFakeDiagram(api, attempts);
+      const client = createPracticeClient({ baseUrl: API, getAccessToken: async () => token, fetch: api.fetch });
+      const created = await client.createAttempt({ content_id: "problem.llm-attribute-extraction-pipeline", mode: "self", target_seniority: "senior" }, "key-aaaaaaaaaaaaaaaa");
+      if (created.status !== "ok") throw new Error("setup");
+      const read = await client.getDiagram(created.data.id);
+      if (read.status !== "ok") throw new Error("setup");
+      const engine: DiagramEngine = createDiagramEngine(client, created.data.id, read.data, () => undefined);
+      const { DiagramEditorView } = await import("./DiagramEditor");
+      const { useGraphEditor } = await import("./useGraphEditor");
+      const { createElement } = await import("react");
+      const fired: string[] = [];
+      function Harness() {
+         const editor = useGraphEditor(engine, false);
+         return createElement(DiagramEditorView, { editor, refusal: null, variant: "design", hideSide: true, onNamingAdd: (id: string) => fired.push(id) });
+      }
+      render(createElement(Harness));
+      fireEvent.keyDown(canvas(), { key: "1" });
+      expect(fired.length).toBe(1);
+      expect(engine.getSnapshot().draft.graph.nodes.some((n) => n.id === fired[0])).toBe(true);
+   });
 });
 
 describe("palette and shape vocabulary", () => {

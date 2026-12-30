@@ -11,7 +11,7 @@ import type { DiagramEngine, Refusal } from "@/lib/practice-graph/diagramSave";
 import type { MlSubsection } from "@/lib/practice-workspace/stages";
 import type { StageEngine } from "@/lib/practice-workspace/stageSave";
 import type { Position, ChallengeOut } from "@/lib/practice-workspace/types";
-import { MarginPanel, useFreshlyAddedNode } from "./MarginPanel";
+import { MarginPanel } from "./MarginPanel";
 import type { useStageGuide } from "./useStageGuide";
 
 export type MarginDiagram =
@@ -37,7 +37,7 @@ interface Props {
    onGo: (position: Position) => void;
 }
 
-function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, stageEngine, mlSubsections, guide, challenge, ownQuestionsSaved, marginFolded, onFoldMargin, previous, next, onGo }: Omit<Props, "diagram" | "unfoldNonce"> & { marginFolded: boolean; onFoldMargin: (folded: boolean) => void; editor: import("@/components/practice-graph/useGraphEditor").GraphEditor | null; diagram: MarginDiagram }) {
+function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, stageEngine, mlSubsections, guide, challenge, ownQuestionsSaved, marginFolded, onFoldMargin, naming, onNamingAdd, previous, next, onGo }: Omit<Props, "diagram" | "unfoldNonce"> & { marginFolded: boolean; onFoldMargin: (folded: boolean) => void; naming: { nonce: number; id: string | null }; onNamingAdd: (id: string) => void; editor: import("@/components/practice-graph/useGraphEditor").GraphEditor | null; diagram: MarginDiagram }) {
    const confirmLargeDelete = useCallback(
       (count: number) => window.confirm(`Deleting this component also deletes ${count - 1} connections. That is more than the ${LIMITS.max_tombstoned_elements} elements the server can keep for restoring, so once it is saved it cannot be undone. Delete it?`),
       [],
@@ -46,7 +46,7 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
       <div className={cn("flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-background", marginFolded ? "md:flex-row" : "lg:flex-row")} data-margin-board="">
          <div className="min-w-0 flex-1">
             {diagram.kind === "ready" && editor ? (
-               <DiagramEditorView editor={editor} refusal={diagram.refusal} variant="design" canvasOverlay={canvasOverlay} hideSide />
+               <DiagramEditorView editor={editor} refusal={diagram.refusal} variant="design" canvasOverlay={canvasOverlay} hideSide onNamingAdd={onNamingAdd} />
             ) : diagram.kind === "failed" ? (
                <div className="grid h-full place-items-center p-6">
                   <div role="alert" className="grid justify-items-center gap-3 rounded-lg bg-surface px-6 py-10 text-center">
@@ -64,7 +64,7 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
                </div>
             )}
          </div>
-         <MarginPanel editor={editor} readOnly={readOnly} confirmLargeDelete={confirmLargeDelete} attemptId={attemptId} position={position} stageEngine={stageEngine} mlSubsections={mlSubsections} guide={guide} challenge={challenge} ownQuestionsSaved={ownQuestionsSaved} folded={marginFolded} onFold={onFoldMargin} previous={previous} next={next} onGo={onGo} />
+         <MarginPanel editor={editor} readOnly={readOnly} confirmLargeDelete={confirmLargeDelete} attemptId={attemptId} position={position} stageEngine={stageEngine} mlSubsections={mlSubsections} guide={guide} challenge={challenge} ownQuestionsSaved={ownQuestionsSaved} folded={marginFolded} onFold={onFoldMargin} namingNonce={naming.nonce} namingId={naming.id} previous={previous} next={next} onGo={onGo} />
       </div>
    );
 }
@@ -88,11 +88,18 @@ export function MarginBoard({ diagram, readOnly, canvasOverlay, unfoldNonce, ...
       setSeenNonce(unfoldNonce);
       if (marginFolded) setMarginFolded(false);
    }
-   const freshlyAdded = useFreshlyAddedNode(editor);
-   if (freshlyAdded && marginFolded) setMarginFolded(false);
+   // A toolbar or keyboard add asks for naming in the margin — an explicit signal from the editor, never inference from
+   // selection: an add through the Outline's own form keeps the learner where they are (contract §5.4). The board's half of
+   // the answer is unfolding; the margin's half (the notes view and the open entry) is its own state.
+   const [naming, setNaming] = useState<{ nonce: number; id: string | null }>({ nonce: 0, id: null });
+   const [seenNaming, setSeenNaming] = useState(naming.nonce);
+   if (seenNaming !== naming.nonce) {
+      setSeenNaming(naming.nonce);
+      if (marginFolded) setMarginFolded(false);
+   }
    return (
       <ReactFlowProvider>
-         <Frame editor={editor} diagram={diagram} readOnly={readOnly} canvasOverlay={canvasOverlay} marginFolded={marginFolded} onFoldMargin={setMarginFolded} {...margin} />
+         <Frame editor={editor} diagram={diagram} readOnly={readOnly} canvasOverlay={canvasOverlay} naming={naming} onNamingAdd={(id) => setNaming((n) => ({ nonce: n.nonce + 1, id }))} marginFolded={marginFolded} onFoldMargin={setMarginFolded} {...margin} />
       </ReactFlowProvider>
    );
 }

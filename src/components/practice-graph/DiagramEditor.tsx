@@ -52,9 +52,11 @@ export interface DiagramEditorViewProps extends Omit<DiagramEditorProps, "engine
    editor: GraphEditor;
    /** The margin owns every writing surface: no Inspector or Outline panel inside the editor. */
    hideSide?: boolean;
+   /** A toolbar or keyboard add asks for naming in the margin (contract §5.2): the board unfolds and shows its note. */
+   onNamingAdd?: (id: string) => void;
 }
 
-function Editor({ editor, refusal, variant, canvasOverlay, hideSide }: DiagramEditorViewProps) {
+function Editor({ editor, refusal, variant, canvasOverlay, hideSide, onNamingAdd }: DiagramEditorViewProps) {
    const ids = useId();
    const flow = useReactFlow();
    const narrow = useNarrow();
@@ -105,9 +107,11 @@ function Editor({ editor, refusal, variant, canvasOverlay, hideSide }: DiagramEd
          if (result.ok) {
             setPanel("inspector");
             setFocus({ kind: "field", name: "label" });
+            const added = (result as { id?: string }).id;
+            if (added) onNamingAdd?.(added);
          }
       },
-      [editor, flow],
+      [editor, flow, onNamingAdd],
    );
 
    const removeSelection = useCallback(() => {

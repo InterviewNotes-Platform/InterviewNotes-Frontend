@@ -16,11 +16,13 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 // The canvas view (React Flow) is stubbed; the editor state object is captured so a test can drive selection
 // exactly as picking on the canvas would. The margin itself is the production composition.
 const editors: GraphEditor[] = [];
+const namingAdds: (((id: string) => void) | null)[] = [];
 vi.mock("@/components/practice-graph/DiagramEditor", async () => {
    const { createElement } = await import("react");
    return {
-      DiagramEditorView: (props: { editor: GraphEditor; canvasOverlay?: ReactNode }) => {
+      DiagramEditorView: (props: { editor: GraphEditor; canvasOverlay?: ReactNode; onNamingAdd?: (id: string) => void }) => {
          editors.push(props.editor);
+         namingAdds.push(props.onNamingAdd ?? null);
          return createElement("div", null, props.canvasOverlay, createElement("div", { "data-diagram-stub": "design" }));
       },
       default: () => null,
@@ -59,7 +61,7 @@ async function open() {
    const editor = editors.at(-1)!;
    act(() => editor.apply((draft) => addNode(draft, "service", { label: "Loans service", at: { x: 100, y: 100 } })));
    act(() => editor.apply((draft) => addNode(draft, "database", { label: "Loans database", at: { x: 100, y: 260 } })));
-   return { api, store, id: created.data.id, editor: () => editors.at(-1)! };
+   return { api, store, id: created.data.id, editor: () => editors.at(-1)!, namingAdd: () => namingAdds.at(-1)! };
 }
 
 const margin = () => screen.getByRole("complementary", { name: "Notes in the margin" });
@@ -107,7 +109,7 @@ describe("the margin of the approved screen-6 arrangement", () => {
    });
 
    it("folds to a strip of part icons, and a part icon unfolds the margin with that note open", async () => {
-      const { editor } = await open();
+      const { editor, namingAdd } = await open();
       fireEvent.click(screen.getByRole("button", { name: "Fold the margin" }));
       expect(screen.queryByRole("button", { name: "Fold the margin" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /^Restate the task/ })).not.toBeInTheDocument();
@@ -219,10 +221,13 @@ describe("the margin of the approved screen-6 arrangement", () => {
    });
 
    it("adding a part unfolds the folded margin straight onto its note, so the naming focus has somewhere to land", async () => {
-      const { editor } = await open();
+      const { editor, namingAdd } = await open();
       fireEvent.click(screen.getByRole("button", { name: "Fold the margin" }));
       expect(within(margin()).queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument();
-      act(() => editor().apply((draft) => addNode(draft, "service", { label: "Inventory service", at: { x: 300, y: 100 } }), { select: (r) => ({ kind: "node", id: r.id }) }));
+      act(() => {
+         const result = editor().apply((draft) => addNode(draft, "service", { label: "Inventory service", at: { x: 300, y: 100 } }), { select: (r) => ({ kind: "node", id: r.id }) });
+         if (result.ok) namingAdd()((result as { id: string }).id);
+      });
       // The margin unfolds by itself and the new part's note is open.
       await vi.waitFor(() => expect(screen.getByRole("button", { name: "Fold the margin" })).toBeInTheDocument());
       const node = editor().draft.graph.nodes.find((n) => n.label === "Inventory service")!;
@@ -230,17 +235,36 @@ describe("the margin of the approved screen-6 arrangement", () => {
    });
 
    it("adding a part with the Outline view open switches to the notes and opens its note", async () => {
-      const { editor } = await open();
+      const { editor, namingAdd } = await open();
       fireEvent.click(within(margin()).getByRole("button", { name: "Outline" }));
       expect(within(margin()).getByRole("searchbox", { name: "Search the outline" })).toBeInTheDocument();
-      act(() => editor().apply((draft) => addNode(draft, "service", { label: "Billing service", at: { x: 300, y: 100 } }), { select: (r) => ({ kind: "node", id: r.id }) }));
+      act(() => {
+         const result = editor().apply((draft) => addNode(draft, "service", { label: "Billing service", at: { x: 300, y: 100 } }), { select: (r) => ({ kind: "node", id: r.id }) });
+         if (result.ok) namingAdd()((result as { id: string }).id);
+      });
       await vi.waitFor(() => expect(within(margin()).queryByRole("searchbox", { name: "Search the outline" })).not.toBeInTheDocument());
       const node = editor().draft.graph.nodes.find((n) => n.label === "Billing service")!;
       expect(document.querySelector(`[data-margin-note="${node.id}"]`)).not.toBeNull();
    });
 
-   it("the diagram's first population never unfolds a folded margin", async () => {
+   it("adding through the Outline's own form keeps the Outline open and focus inside it", async () => {
       const { editor } = await open();
+      fireEvent.click(within(margin()).getByRole("button", { name: "Outline" }));
+      const outline = margin().querySelector(".pg-outline")!;
+      const name = within(outline as HTMLElement).getByLabelText("Name", { exact: true });
+      fireEvent.change(name, { target: { value: "Payments service" } });
+      const submit = within(outline as HTMLElement).getByRole("button", { name: "Add component" });
+      submit.focus();
+      fireEvent.submit(submit.closest("form")!);
+      expect(editor().draft.graph.nodes.some((n) => n.label === "Payments service")).toBe(true);
+      // The learner stays in the Outline: no switch to the notes, focus never leaves it.
+      expect(within(margin()).getByRole("searchbox", { name: "Search the outline" })).toBeInTheDocument();
+      expect((outline as HTMLElement).contains(document.activeElement)).toBe(true);
+      expect(document.querySelector("[data-margin-note]")).toBeNull();
+   });
+
+   it("the diagram's first population never unfolds a folded margin", async () => {
+      const { editor, namingAdd } = await open();
       fireEvent.click(screen.getByRole("button", { name: "Fold the margin" }));
       // Restoring a part through undo does not select it — the margin stays folded.
       const node = editor().draft.graph.nodes.find((n) => n.label === "Loans service")!;

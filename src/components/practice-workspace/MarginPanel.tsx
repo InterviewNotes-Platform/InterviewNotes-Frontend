@@ -32,6 +32,9 @@ interface Props {
    /** Starts open on wide screens; the fold state is the workspace's so the strip survives stage switches. */
    folded: boolean;
    onFold: (folded: boolean) => void;
+   /** A toolbar or keyboard add asking for naming in the margin: the nonce changes per add, the id is the new part. */
+   namingNonce?: number;
+   namingId?: string | null;
    previous: Position | null;
    next: Position | null;
    onGo: (position: Position) => void;
@@ -96,31 +99,12 @@ function StageFieldEntry({
 }
 
 /**
- * The id of a part that was just added and picked — every adding path selects what it adds — or null. The diagram's first
- * population never counts (nothing arrives selected), nor does undoing a delete (the restore is not selected). Derived at
- * render time from the editor's own state history, so callers can adjust their own state during render.
- */
-export function useFreshlyAddedNode(editor: GraphEditor | null): string | null {
-   const nodes = editor?.draft.graph.nodes ?? [];
-   const selection = editor?.selection ?? null;
-   const [seen, setSeen] = useState<Set<string> | null>(null);
-   if (seen === null) {
-      setSeen(new Set(nodes.map((n) => n.id)));
-      return null;
-   }
-   const fresh = selection?.kind === "node" && !seen.has(selection.id) && nodes.some((n) => n.id === selection.id) ? selection.id : null;
-   const next = new Set(nodes.map((n) => n.id));
-   if (next.size !== seen.size || [...next].some((id) => !seen.has(id))) setSeen(next);
-   return fresh;
-}
-
-/**
  * The margin of the approved screen-6 design: every writing surface beside the drawing — one entry per part of the diagram,
  * one per written field of the active stage, and the stage guide. Picking a part on the canvas opens its entry; opening an
  * entry picks the part. The Outline (the contract's keyboard and phone editing surface, §5.4) is the margin's second view.
  * Folding hands the room to the drawing and never loses text.
  */
-export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly, mlSubsections, guide, challenge, ownQuestionsSaved, confirmLargeDelete, folded, onFold, previous, next, onGo }: Props) {
+export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly, mlSubsections, guide, challenge, ownQuestionsSaved, confirmLargeDelete, folded, onFold, namingNonce, namingId, previous, next, onGo }: Props) {
    const [view, setView] = useState<"notes" | "outline">("notes");
    const effectiveView = editor ? view : "notes";
    const [openEntry, setOpenEntry] = useState<string | null>(() => `field:${withSavedFields(stageFields(position, mlSubsections), stageEngine.getSnapshot().saved.fields)[0]?.key}`);
@@ -142,7 +126,9 @@ export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly
       setPrevPosition(position);
       setOpenEntry(`field:${fields[0]?.key}`);
    }
-   const freshlyAdded = useFreshlyAddedNode(editor);
+   // An add that asks for naming in the margin (the toolbar or keyboard path — never an Outline add, which names in its
+   // own form) switches to the notes and opens the part's entry, so the naming focus has somewhere to land.
+   const [seenNaming, setSeenNaming] = useState(namingNonce ?? 0);
    const [prevSelection, setPrevSelection] = useState(selection);
    if (selection !== prevSelection) {
       setPrevSelection(selection);
@@ -152,7 +138,11 @@ export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly
    // Adding a part asks for its name in the margin, so the note must exist: the Outline view yields to the notes when one is
    // added. (A folded margin unfolds the same way — that half lives in MarginBoard, which owns the fold.) The detection is a
    // render-time adjustment of the margin's own state; the editor's naming focus retries across frames until the note exists.
-   if (freshlyAdded && view !== "notes") setView("notes");
+   if ((namingNonce ?? 0) !== seenNaming) {
+      setSeenNaming(namingNonce ?? 0);
+      if (view !== "notes") setView("notes");
+      if (namingId) setOpenEntry(`node:${namingId}`);
+   }
 
    const toggle = (key: string, select?: { kind: "node" | "edge" | "boundary"; id: string }) => {
       const opening = openEntry !== key;
