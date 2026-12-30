@@ -243,10 +243,27 @@ describe("catalogItemMetadata", () => {
       expect(metadata.alternates).toEqual({ canonical: "https://interviewnotes.io/lessons/dynamic-batching" });
    });
 
-   it("never offers an indexable notice when metadata is unavailable", async () => {
+   it("never offers an indexable notice when no read answers", async () => {
       // Same premise repair as the preview/production pins: the gate reversal makes the retry experience
-      // itself the crawler-facing page, so a failed lookup answers noindex rather than nothing.
+      // itself the crawler-facing page, so a failed lookup answers noindex rather than nothing. A missing
+      // entry is the definitive negative and never even reaches for the copy.
       getCatalogItemMeta.mockResolvedValue({ status: "notFound" });
       expect(await catalogItemMetadata("lesson", "x")).toEqual({ robots: { index: false, follow: false } });
+      getCatalogItemMeta.mockResolvedValue({ status: "unavailable", cause: "upstream" });
+      getCatalogItem.mockResolvedValue({ status: "unavailable", cause: "transport" });
+      expect(await catalogItemMetadata("lesson", "x")).toEqual({ robots: { index: false, follow: false } });
+   });
+
+   it("a page that renders from a saved copy keeps its title, description and canonical — never noindex", async () => {
+      // The meta read is not snapshot-covered; the read the page renders is. With the backend asleep the
+      // copy answers the body read, and the page is real content: the metadata derives from that same read.
+      getCatalogItemMeta.mockResolvedValue({ status: "unavailable", cause: "transport" });
+      getCatalogItem.mockResolvedValue({ status: "ok", data: { ...LESSON, access: "free" } });
+      const metadata = await catalogItemMetadata("lesson", "dynamic-batching");
+      expect(getCatalogItem).toHaveBeenCalledWith("lesson", "dynamic-batching", { includeRelated: true });
+      expect(metadata.robots).toBeUndefined();
+      expect(metadata.title).toBe("Synthetic Lesson | InterviewNotes");
+      expect(metadata.description).toBe("Synthetic summary");
+      expect(metadata.alternates).toEqual({ canonical: "https://interviewnotes.io/lessons/dynamic-batching" });
    });
 });

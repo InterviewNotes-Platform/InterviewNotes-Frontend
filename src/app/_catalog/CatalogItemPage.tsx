@@ -36,13 +36,21 @@ import { ProblemPage } from "./ProblemPage";
 
 export async function catalogItemMetadata(type: CatalogItemType, slug: string): Promise<Metadata> {
    const result = await getCatalogItemMeta(type, slug);
-   // A withdrawn entry answers with a notice, not the entry: it must leave search results.
-   if (result.status === "retired") return { robots: { index: false, follow: false } };
-   // Anything but a readable entry answers with a notice, never content — since the gate reversal it is
-   // the page itself a crawler meets where the 503 interstitial stood before, so it stays out of the index.
-   if (result.status !== "ok") return { robots: { index: false, follow: false } };
+   // A withdrawn or missing entry answers with a notice, not the entry: it must leave search results.
+   if (result.status === "retired" || result.status === "notFound") return { robots: { index: false, follow: false } };
+   let data = result.status === "ok" ? result.data : null;
+   if (!data) {
+      // The meta read is not snapshot-covered, but the read the page itself renders is: with the backend
+      // asleep a warmed page renders whole from its verified copy while the meta read fails. That page is
+      // real content, so its metadata derives from the same read — title, description and canonical intact,
+      // never noindex. Only when neither read answers is what a crawler meets the bare retry notice, and
+      // the notice is not content: noindex, exactly where the gate's 503 stood before the reversal.
+      const item = await getCatalogItem(type, slug, { includeRelated: true });
+      if (item.status === "ok") data = item.data;
+   }
+   if (!data) return { robots: { index: false, follow: false } };
    const path = catalogHref(`${type}.${slug}`);
-   const { title, summary: description, access } = result.data;
+   const { title, summary: description, access } = data;
    if (!path) return withPreviewRobots({ title: pageTitle(title), description });
    const metadata = publicPageMetadata({ title: pageTitle(title), description, path, image: itemImage(type, slug, title) });
    // A locked page offers a crawler only the teaser, so it does not enter the index as a thin stub.

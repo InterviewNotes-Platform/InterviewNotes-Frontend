@@ -56,13 +56,18 @@ test.describe("a catalog item or Track page while the API is starting (productio
       // The copy: one ordinary read while the API answers.
       expect((await page.goto(PAGES[0].href))?.status()).toBe(200);
       await expect(page.getByRole("heading", { level: 1, name: LESSON.title })).toBeVisible();
-      // The backend now hangs far beyond any read budget. The verified copy renders — the amendment's core rule.
-      await hang(request, `/catalog/items/lesson/${LESSON.slug}*`);
+      // The backend now hangs far beyond any read budget — every catalog read, metadata included. The verified
+      // copy renders: the amendment's core rule. And because the page is real content, not a notice, it keeps
+      // its own title and never says noindex: a crawler meets the page, exactly as if the backend were awake.
+      await hang(request, "/catalog*");
       const started = Date.now();
       await page.reload();
       await expect(page.getByRole("heading", { level: 1, name: LESSON.title })).toBeVisible({ timeout: 15_000 });
       expect(Date.now() - started, "the page waited on the hanging backend instead of rendering its copy").toBeLessThan(10_000);
       await expect(page.getByText(UNAVAILABLE)).toHaveCount(0);
+      // The title takes the meta read's timeout first — the copy answer comes after it, inside one render.
+      await expect(page).toHaveTitle(`${LESSON.title} | InterviewNotes`, { timeout: 20_000 });
+      await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
    });
 
    test("a withdrawn copy serves once more and never again: the refresh behind the serve retires it in one round trip", async ({ page, request }) => {
