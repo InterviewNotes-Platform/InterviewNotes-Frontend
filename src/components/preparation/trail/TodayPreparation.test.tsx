@@ -80,6 +80,12 @@ describe("the Today trail", () => {
       fireEvent.keyDown(stop, { key: "Escape" });
       expect(stop).toHaveAttribute("aria-expanded", "false");
       expect(stop).toHaveFocus();
+      fireEvent.click(stop);
+      const linked = screen.getByRole("link", { name: "Open the linked page" });
+      linked.focus();
+      fireEvent.keyDown(linked, { key: "Escape" });
+      expect(stop).toHaveAttribute("aria-expanded", "false");
+      expect(stop).toHaveFocus();
    });
 
    it("retries the current goal form values with the reloaded version after a conflict", async () => {

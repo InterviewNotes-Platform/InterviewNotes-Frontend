@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
+import { useRef } from "react";
 import type React from "react";
 import type { TopicPresentation } from "./presentation";
 
@@ -48,7 +49,13 @@ export function TrailStop({
    iconOverride?: React.ReactNode;
 }) {
    const x = index % 2 ? 46 : 30;
+   const toggleRef = useRef<HTMLButtonElement>(null);
    const Icon = topic.Icon;
+   function collapse() {
+      if (!expanded || !onToggle) return;
+      toggleRef.current?.focus();
+      onToggle();
+   }
    const node = (
       <span
          style={{ ...topic.style, left: `calc(${x}px - 22px)` }}
@@ -67,10 +74,11 @@ export function TrailStop({
                   type="button"
                   aria-expanded={expanded}
                   onClick={onToggle}
+                  ref={toggleRef}
                   onKeyDown={(event) => {
                      if (event.key === "Escape" && expanded) {
                         event.stopPropagation();
-                        onToggle();
+                        collapse();
                      }
                   }}
                   className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl pr-1 text-left font-semibold text-foreground transition-micro hover:bg-primary/5"
@@ -88,7 +96,16 @@ export function TrailStop({
                </div>
             )}
             {expanded && children ? (
-               <div style={topic.style} className={`mt-1.5 rounded-xl border border-border border-t-[3px] bg-card p-4 shadow-sm ${topic.panel}`}>
+               <div
+                  style={topic.style}
+                  onKeyDown={(event) => {
+                     if (event.key === "Escape") {
+                        event.stopPropagation();
+                        collapse();
+                     }
+                  }}
+                  className={`mt-1.5 rounded-xl border border-border border-t-[3px] bg-card p-4 shadow-sm ${topic.panel}`}
+               >
                   {children}
                </div>
             ) : null}
