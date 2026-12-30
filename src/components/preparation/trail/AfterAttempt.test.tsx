@@ -390,6 +390,22 @@ describe("the after-attempt reflection", () => {
       expect(creates[0].resource).toMatchObject({ kind: "practice_attempt", id: "attempt-synthetic" });
    });
 
+   it("clears the restored-draft notice when adding another note", async () => {
+      const repo = repository();
+      await repo.putDraft("mistake:new", {
+         schema_version: "in.prep-mistake-draft/1",
+         payload: newMistakeDraftPayload({ title: "Earlier restored note", detail: "", topic_keys: [], status: "active", resource: null, source_kind: "manual" }),
+         version: 0,
+      });
+      await renderAfter(repo);
+      expect(await screen.findByText(/Restored from an earlier note/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
+      await screen.findByText("Back tomorrow");
+      fireEvent.click(screen.getByRole("button", { name: "Add another" }));
+      expect(screen.queryByText(/Restored from an earlier note/)).toBeNull();
+      expect((screen.getByLabelText(/What went wrong/) as HTMLInputElement).value).toBe("");
+   });
+
    it("offers start fresh for a restored draft and links the fresh note to this attempt", async () => {
       const repo = repository();
       await repo.putDraft("mistake:new", {

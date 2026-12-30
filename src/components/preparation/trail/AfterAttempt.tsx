@@ -360,6 +360,7 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
       setBringBack(true);
       setTouched(false);
       setDraftContext(defaultDraftContext);
+      setDraftRestored(false);
       setSaveState("idle");
       setFormError(null);
       draftVersionRef.current = 0;
