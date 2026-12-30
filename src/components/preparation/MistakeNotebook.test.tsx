@@ -233,6 +233,34 @@ describe("the mistakes trail", () => {
       expect(creates[0].source_kind).toBe("manual");
    });
 
+   it("reloads the manual draft when the composer is closed during its first read", async () => {
+      const repository = fixturePreparationRepository("new");
+      await repository.putDraft("mistake:new", {
+         schema_version: "in.prep-mistake-draft/1",
+         payload: newMistakeDraftPayload({ title: "Draft read after reopening", detail: "", topic_keys: [], status: "active", resource: null, source_kind: "manual" }),
+         version: 0,
+      });
+      const realReadDraft = repository.readDraft.bind(repository);
+      let reads = 0;
+      let releaseRead!: () => void;
+      const readGate = new Promise<void>((resolve) => {
+         releaseRead = resolve;
+      });
+      repository.readDraft = async (key) => {
+         reads += 1;
+         const row = await realReadDraft(key);
+         if (reads === 1) await readGate;
+         return row;
+      };
+      render(<MistakeNotebook repository={repository} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Record a mistake" }));
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      releaseRead();
+      fireEvent.click(await screen.findByRole("button", { name: "Record a mistake" }));
+      await waitFor(() => expect((screen.getByLabelText(/What went wrong/) as HTMLInputElement).value).toBe("Draft read after reopening"));
+      expect(reads).toBeGreaterThanOrEqual(2);
+   });
+
    it("reuses one write key when a retained mistake draft is reopened after an uncertain failure", async () => {
       const repository = fixturePreparationRepository("new");
       const real = repository.createMistake.bind(repository);

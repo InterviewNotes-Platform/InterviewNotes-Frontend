@@ -712,6 +712,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
       if (!open || !needsDraftLoadRef.current) return;
       needsDraftLoadRef.current = false;
       let live = true;
+      let applied = false;
       const load = (async () => {
          setDraftState("loading");
          try {
@@ -740,16 +741,21 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
             } else {
                setDraftNotice("A saved draft could not be read, so it was not restored.");
             }
-            if (live) setDraftState("ready");
+            if (live) {
+               setDraftState("ready");
+               applied = true;
+            }
          } catch (read) {
             if (!live) return;
             if (read instanceof PreparationReadError && read.status === 404) setDraftState("ready");
             else setDraftState("failed");
+            applied = true;
          }
       })();
       draftReadyRef.current = load;
       return () => {
          live = false;
+         if (!applied) needsDraftLoadRef.current = true;
       };
    }, [open, repository]);
 
