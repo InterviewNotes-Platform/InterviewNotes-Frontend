@@ -528,11 +528,25 @@ async function request<T>(
          // answer was written from, and a write that arrives after it would resurrect the invalidated copy.
          if (snapshotPurgeGeneration() === writeGeneration) {
             const writing = snapshotStore().write(key, { body, storedAt: Date.now(), verifiedAt: readStartedAt });
-            // The foreground answer is already decided, so there the write stays fire-and-forget: a store that
-            // is slow or retrying must not hold a catalog response back. The refresh behind a serve answers to
-            // nobody — there the write is awaited, so the invocation the platform holds open lasts until the
-            // copy really persists, not just until the read resolves.
-            if (bypassCache) await writing; else void writing;
+            if (bypassCache) {
+               // The refresh behind a serve answers to nobody — there the write is awaited, so the invocation
+               // the platform holds open lasts until the copy really persists, not just until the read resolves.
+               await writing;
+            } else {
+               // The foreground answer is already decided, so the write never holds the catalog response back —
+               // but it is the copyable read's only persistence now, and a fire-and-forget promise races the
+               // freeze a serverless host applies once the response ends. The write is therefore registered
+               // with the response's own after() work, exactly like the cache expiry: the answer still flies,
+               // and the invocation the platform holds open lasts until the copy really lands. Outside a
+               // request there is no freeze to race, and the write runs best-effort as before.
+               try {
+                  after(async () => {
+                     await writing;
+                  });
+               } catch {
+                  void writing;
+               }
+            }
          }
       } else if (eligible) {
          // A scan rejection on a successful answer means the public shape changed — sections are withheld now
