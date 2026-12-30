@@ -68,21 +68,32 @@ export function CompareAttempts({ attemptId, otherAttemptId }: { attemptId: stri
       };
    }, [client, signal, attemptId, otherAttemptId, loadKey]);
 
+   const settledComparison = settledLoad?.key === loadKey ? settledLoad.state : null;
+   const comparisonContentId = otherAttemptId && settledComparison?.kind === "ready" ? settledComparison.comparison.later_attempt.content_id : null;
+
    useEffect(() => {
+      if (otherAttemptId && !comparisonContentId) return;
       let current = true;
       const readList = async () => {
-         const detail = await client.getAttempt(attemptId, { signal });
-         if (!current || signal.aborted) return;
-         const filtered = detail.status === "ok";
-         const base = filtered ? { contentId: detail.data.content_id, limit: 50 } : { limit: 50 };
+         let contentId = comparisonContentId;
+         if (!otherAttemptId) {
+            const detail = await client.getAttempt(attemptId, { signal });
+            if (!current || signal.aborted) return;
+            if (detail.status !== "ok") {
+               setSettledAttempts({ key: loadKey, items: null, failed: true, complete: false });
+               return;
+            }
+            contentId = detail.data.content_id;
+         }
+         if (!contentId) return;
          const items: AttemptListItem[] = [];
          let cursor: string | undefined;
-         let complete = filtered;
+         let complete = true;
          let failed = false;
          // With the Problem filter the list is normally one short page. Pages are followed so the approved
          // one-attempt empty state is never drawn while a later page may hold another attempt of that Problem.
          for (let page = 0; page < 20; page += 1) {
-            const result = await client.listAttempts(cursor ? { ...base, cursor } : base, { signal });
+            const result = await client.listAttempts(cursor ? { contentId, cursor, limit: 50 } : { contentId, limit: 50 }, { signal });
             if (!current || signal.aborted) return;
             if (result.status !== "ok") {
                failed = true;
@@ -94,7 +105,6 @@ export function CompareAttempts({ attemptId, otherAttemptId }: { attemptId: stri
                break;
             }
             cursor = result.data.next_cursor;
-            if (!filtered) break;
          }
          if (cursor) complete = false;
          setSettledAttempts({ key: loadKey, items: failed ? null : items, failed, complete });
@@ -103,9 +113,9 @@ export function CompareAttempts({ attemptId, otherAttemptId }: { attemptId: stri
       return () => {
          current = false;
       };
-   }, [client, signal, attemptId, loadKey]);
+   }, [client, signal, attemptId, otherAttemptId, comparisonContentId, loadKey]);
 
-   const load: Load = !otherAttemptId ? { kind: "missing" } : settledLoad?.key === loadKey ? settledLoad.state : { kind: "loading" };
+   const load: Load = !otherAttemptId ? { kind: "missing" } : settledComparison ?? { kind: "loading" };
    const attempts = settledAttempts?.key === loadKey ? settledAttempts.items : null;
    const attemptsFailed = settledAttempts?.key === loadKey && settledAttempts.failed;
    const attemptsComplete = settledAttempts?.key === loadKey && settledAttempts.complete;
