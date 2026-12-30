@@ -136,6 +136,63 @@ describe("the mistakes trail", () => {
       expect(await screen.findByRole("button", { name: /Synthetic conflict edit/ })).toBeInTheDocument();
    });
 
+   it("retries only edited fields after a conflict so newer untouched fields survive", async () => {
+      const repository = fixturePreparationRepository();
+      const mistakeId = "5f9a0a2e-0000-4000-8000-000000000001";
+      const realPatch = repository.patchMistake.bind(repository);
+      const patches: MistakePatchInput[] = [];
+      render(<MistakeNotebook repository={repository} />);
+      await expandMistake("Synthetic fixture mistake: cache invalidation");
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      await realPatch(mistakeId, { detail: "Changed elsewhere.", topic_keys: ["elsewhere"], version: 3 });
+      let conflict = true;
+      repository.patchMistake = async (id, patch) => {
+         patches.push(patch);
+         if (conflict) {
+            conflict = false;
+            throw new PreparationReadError("version_conflict", { conflict: true, code: "version_conflict" });
+         }
+         return realPatch(id, patch);
+      };
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Synthetic conflict edit" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByText(/Changed on another device/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Load latest and save mine" }));
+      await waitFor(() => expect(patches).toHaveLength(2));
+      expect(patches[1]).toEqual({ title: "Synthetic conflict edit", version: 4 });
+      expect((await repository.readMistake(mistakeId)).detail).toBe("Changed elsewhere.");
+      expect((await repository.readMistake(mistakeId)).topic_keys).toEqual(["elsewhere"]);
+   });
+
+   it("keeps a conflict retry editable when the current title is invalid", async () => {
+      const repository = fixturePreparationRepository();
+      const realPatch = repository.patchMistake.bind(repository);
+      const patches: MistakePatchInput[] = [];
+      let conflict = true;
+      repository.patchMistake = async (id, patch) => {
+         patches.push(patch);
+         if (conflict) {
+            conflict = false;
+            throw new PreparationReadError("version_conflict", { conflict: true, code: "version_conflict" });
+         }
+         return realPatch(id, patch);
+      };
+      render(<MistakeNotebook repository={repository} />);
+      await expandMistake("Synthetic fixture mistake: cache invalidation");
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Synthetic invalid retry" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByText(/Changed on another device/)).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "" } });
+      fireEvent.click(screen.getByRole("button", { name: "Load latest and save mine" }));
+      expect(await screen.findByText("Give the mistake a short title.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Save" })).toHaveAttribute("aria-disabled", "false");
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Synthetic corrected retry" } });
+      fireEvent.click(screen.getByRole("button", { name: "Load latest and save mine" }));
+      await waitFor(() => expect(patches).toHaveLength(2));
+      expect(patches[1]).toEqual({ title: "Synthetic corrected retry", version: 3 });
+   });
+
    it("requires a second deliberate tap before deleting a mistake", async () => {
       const repository = fixturePreparationRepository();
       const deleted: [string, number][] = [];

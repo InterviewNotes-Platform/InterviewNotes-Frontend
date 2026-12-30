@@ -159,6 +159,7 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
    const [title, setTitle] = useState(mistake.title);
    const [detail, setDetail] = useState(mistake.detail);
    const [topics, setTopics] = useState(mistake.topic_keys.join(", "));
+   const dirtyFieldsRef = useRef({ title: false, detail: false, topics: false });
    const [state, setState] = useState<EditState>("idle");
    const [error, setError] = useState<string | null>(null);
    const [confirmDelete, setConfirmDelete] = useState(false);
@@ -181,22 +182,37 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
    }, [state]);
 
    function patchFor(version: number): MistakePatchInput | null {
-      const trimmedTitle = title.trim();
-      if (!trimmedTitle) {
-         setError("Give the mistake a short title.");
-         return null;
+      const dirty = dirtyFieldsRef.current;
+      const patch: MistakePatchInput = { version };
+      if (dirty.title) {
+         const trimmedTitle = title.trim();
+         if (!trimmedTitle) {
+            setError("Give the mistake a short title.");
+            return null;
+         }
+         patch.title = trimmedTitle;
       }
-      const topicKeys = topicKeysFromText(topics);
-      const topicError = validateTopics(topicKeys);
-      if (topicError) {
-         setError(topicError);
-         return null;
+      if (dirty.detail) patch.detail = detail.trim();
+      if (dirty.topics) {
+         const topicKeys = topicKeysFromText(topics);
+         const topicError = validateTopics(topicKeys);
+         if (topicError) {
+            setError(topicError);
+            return null;
+         }
+         patch.topic_keys = topicKeys;
       }
-      return { title: trimmedTitle, detail: detail.trim(), topic_keys: topicKeys, version };
+      if (patch.title === undefined && patch.detail === undefined && patch.topic_keys === undefined) return null;
+      return patch;
    }
 
    async function save(version = mistake.version, force = false) {
       if (!force && state === "saving") return;
+      const dirty = dirtyFieldsRef.current;
+      if (!dirty.title && !dirty.detail && !dirty.topics) {
+         setState("saved");
+         return;
+      }
       const patch = patchFor(version);
       if (!patch) return;
       setState("saving");
@@ -210,7 +226,6 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
    }
 
    async function loadLatestAndSaveMine() {
-      setState("saving");
       try {
          const latest = await repository.readMistake(mistake.id);
          await save(latest.version, true);
@@ -248,7 +263,24 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
             }
          }}
       >
-         <MistakeFields title={title} detail={detail} topics={topics} onTitle={setTitle} onDetail={setDetail} onTopics={setTopics} titleRef={titleRef} />
+         <MistakeFields
+            title={title}
+            detail={detail}
+            topics={topics}
+            onTitle={(value) => {
+               dirtyFieldsRef.current.title = true;
+               setTitle(value);
+            }}
+            onDetail={(value) => {
+               dirtyFieldsRef.current.detail = true;
+               setDetail(value);
+            }}
+            onTopics={(value) => {
+               dirtyFieldsRef.current.topics = true;
+               setTopics(value);
+            }}
+            titleRef={titleRef}
+         />
          {error ? (
             <p role="alert" className="m-0 text-sm text-destructive">
                {error}
