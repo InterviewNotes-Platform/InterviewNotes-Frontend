@@ -164,6 +164,21 @@ describe("S7 Next up", () => {
 });
 
 describe("S7 topic overview and one-topic views", () => {
+   it("brings a Home handoff topic into view before focusing it", async () => {
+      const scroll = vi.fn();
+      const original = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = scroll;
+      try {
+         window.sessionStorage.setItem(S7_HANDOFF_KEY, "architecture");
+         render(<S7Topics repository={fixturePreparationRepository()} />);
+         const heading = await screen.findByRole("heading", { name: "Architecture" });
+         await waitFor(() => expect(scroll).toHaveBeenCalledWith({ block: "start" }));
+         expect(document.activeElement).toBe(heading);
+      } finally {
+         Element.prototype.scrollIntoView = original;
+      }
+   });
+
    it("renders exactly the returned skill rows in order with approved labels and exact state wording", async () => {
       const repository = fixturePreparationRepository();
       const progress = cloneProgress();
@@ -358,6 +373,19 @@ describe("the S7 start/resume sequence", () => {
       expect(routes.filter((route) => route === "capability")).toHaveLength(2);
       expect(routes.filter((route) => route === "list_attempts")).toHaveLength(2);
       expect(routes).not.toContain("create_attempt");
+   });
+
+   it("returns focus to the Start control when the start flow is closed", async () => {
+      const { session } = rig();
+      render(<StartPracticeControl contentId={CONTENT} title="Synthetic fixture problem: rate limiter" session={session} />);
+      const trigger = screen.getByRole("button", { name: "Start practice: Synthetic fixture problem: rate limiter" });
+      trigger.focus();
+      fireEvent.click(trigger);
+      expect(await screen.findByRole("dialog")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      const closedTrigger = screen.getByRole("button", { name: "Start practice: Synthetic fixture problem: rate limiter" });
+      await waitFor(() => expect(document.activeElement).toBe(closedTrigger));
    });
 
    it("resumes an active attempt without creating anything beside it", async () => {

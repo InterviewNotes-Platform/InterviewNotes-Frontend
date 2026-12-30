@@ -63,6 +63,8 @@ function S7TopicReads({ repository }: { repository: PreparationRepository }) {
    const handedView: TopicView | null = handoff && progress.kind === "ready" && progress.value.skill_labels.some((row) => row.label === handoff) ? { kind: "skill", key: handoff } : null;
    const shownView: TopicView = view ?? handedView ?? { kind: "overview" };
    const shownKind = shownView.kind;
+   const handoffDestination = view === null && handedView !== null;
+   const handoffScrolled = useRef(false);
 
    useEffect(() => {
       if (shownKind === "overview") {
@@ -70,9 +72,16 @@ function S7TopicReads({ repository }: { repository: PreparationRepository }) {
          hadDetail.current = false;
       } else {
          hadDetail.current = true;
-         window.setTimeout(() => detailHeading.current?.focus({ preventScroll: true }), 0);
+         const firstHandoff = handoffDestination && !handoffScrolled.current;
+         window.setTimeout(() => {
+            if (firstHandoff) {
+               handoffScrolled.current = true;
+               detailHeading.current?.scrollIntoView({ block: "start" });
+            }
+            detailHeading.current?.focus({ preventScroll: true });
+         }, 0);
       }
-   }, [shownKind]);
+   }, [shownKind, handoffDestination]);
 
    const openSkill = (key: string) => setView({ kind: "skill", key });
    const openOwn = (key: string) => setView({ kind: "own", key });

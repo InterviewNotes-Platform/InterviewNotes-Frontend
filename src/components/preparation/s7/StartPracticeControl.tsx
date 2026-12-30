@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { practiceEnabled } from "@/lib/practice-flag";
@@ -62,6 +62,14 @@ function BoundStartPracticeSession({ ownerPending = false, ...props }: StartPrac
 function StartPracticeInner({ contentId, title, prominence = "secondary", large = false, className, session, forceUnavailable = false }: StartPracticeControlProps & { session: PracticeSession | null; forceUnavailable?: boolean }) {
    const router = useRouter();
    const [check, setCheck] = useState<Check>(forceUnavailable ? { kind: "unavailable" } : { kind: "idle" });
+   const buttonRef = useRef<HTMLButtonElement>(null);
+   const restoreFocus = useRef(false);
+
+   useEffect(() => {
+      if (check.kind !== "idle" || !restoreFocus.current) return;
+      restoreFocus.current = false;
+      buttonRef.current?.focus();
+   }, [check.kind]);
    if (!session && !forceUnavailable) return null;
 
    async function run() {
@@ -128,6 +136,7 @@ function StartPracticeInner({ contentId, title, prominence = "secondary", large 
          className={cn("min-h-11", prominence === "primary" && "px-5 hover:bg-primary", large && "min-h-13 px-6 text-base max-md:w-full", className)}
          aria-label={aria}
          aria-disabled={check.kind === "checking" || check.kind === "opening" || check.kind === "not-ready" || check.kind === "unavailable" || check.kind === "session-ended" || undefined}
+         ref={buttonRef}
          onClick={() => void run()}
       >
          <span className="inline-flex items-center gap-2">{label}{check.kind === "idle" ? <ArrowRight aria-hidden="true" className="size-4" /> : null}</span>
@@ -137,7 +146,10 @@ function StartPracticeInner({ contentId, title, prominence = "secondary", large 
    return (
       <span className={cn("inline-flex max-w-full flex-wrap items-center gap-x-3 gap-y-1", large && "max-md:w-full")}>
          {check.kind === "ready" && session ? (
-            <StartPracticeDialog contentId={contentId} seniorities={check.seniorities} aiAvailable={check.aiAvailable} client={session.client} signal={session.signal} initialOpen trigger={button} onClosed={() => setCheck({ kind: "idle" })} />
+            <StartPracticeDialog contentId={contentId} seniorities={check.seniorities} aiAvailable={check.aiAvailable} client={session.client} signal={session.signal} initialOpen trigger={button} onClosed={() => {
+               restoreFocus.current = true;
+               setCheck({ kind: "idle" });
+            }} />
          ) : (
             button
          )}
