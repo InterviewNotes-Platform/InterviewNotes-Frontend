@@ -55,6 +55,39 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+describe("the margin arrangement (hideSide)", () => {
+   it("mounts no hidden Inspector, names the margin in the announcement, and sends the naming focus to the part's margin note", async () => {
+      const api = createFakePracticeApi();
+      const token = api.signIn("ada");
+      const attempts = installFakeAttempts(api, { consent: { requiredVersion: "v1", accepted: true } });
+      installFakeDiagram(api, attempts);
+      const client = createPracticeClient({ baseUrl: API, getAccessToken: async () => token, fetch: api.fetch });
+      const created = await client.createAttempt({ content_id: "problem.llm-attribute-extraction-pipeline", mode: "self", target_seniority: "senior" }, "key-aaaaaaaaaaaaaaaa");
+      if (created.status !== "ok") throw new Error("setup");
+      const read = await client.getDiagram(created.data.id);
+      if (read.status !== "ok") throw new Error("setup");
+      const engine: DiagramEngine = createDiagramEngine(client, created.data.id, read.data, () => undefined);
+      const { DiagramEditorView } = await import("./DiagramEditor");
+      const { useGraphEditor } = await import("./useGraphEditor");
+      const { createElement } = await import("react");
+      // The margin is the production composition elsewhere; here a stand-in carries the part's note the way the margin does.
+      function Harness() {
+         const editor = useGraphEditor(engine, false);
+         return createElement(
+            "div",
+            null,
+            createElement(DiagramEditorView, { editor, refusal: null, variant: "design", hideSide: true }),
+            createElement("div", { "data-margin-note": "stand-in" }, createElement("textarea", { name: "label", "aria-label": "Margin note name" })),
+         );
+      }
+      render(createElement(Harness));
+      expect(document.querySelector("[data-fields]")).toBeNull();
+      fireEvent.keyDown(canvas(), { key: "1" });
+      await vi.waitFor(() => expect(screen.getByRole("textbox", { name: "Margin note name" })).toHaveFocus());
+      expect(document.querySelector("[data-pg-announcer]")!.textContent).toContain("Name it in the margin.");
+   });
+});
+
 describe("palette and shape vocabulary", () => {
    it("offers every contract type once, with its own single key, and no decorative or free-form tool", async () => {
       await setup();

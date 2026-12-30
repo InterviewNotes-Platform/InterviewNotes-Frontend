@@ -3,9 +3,10 @@
 import { useCallback, type ReactNode } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
 import { DiagramEditorView } from "@/components/practice-graph/DiagramEditor";
-import { useGraphEditor } from "@/components/practice-graph/useGraphEditor";
+import { useGraphEditorMaybe } from "@/components/practice-graph/useGraphEditor";
 import { LIMITS } from "@/lib/practice-graph/vocabulary";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import type { DiagramEngine, Refusal } from "@/lib/practice-graph/diagramSave";
 import type { MlSubsection } from "@/lib/practice-workspace/stages";
 import type { StageEngine } from "@/lib/practice-workspace/stageSave";
@@ -36,18 +37,13 @@ interface Props {
    onGo: (position: Position) => void;
 }
 
-function Board({ diagram, readOnly, canvasOverlay, ...margin }: Props & { diagram: Extract<MarginDiagram, { kind: "ready" }> }) {
-   const editor = useGraphEditor(diagram.engine, readOnly);
-   return <Frame editor={editor} diagram={diagram} readOnly={readOnly} canvasOverlay={canvasOverlay} {...margin} />;
-}
-
-function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, stageEngine, mlSubsections, guide, challenge, ownQuestionsSaved, marginFolded, onFoldMargin, previous, next, onGo }: Omit<Props, "diagram"> & { editor: ReturnType<typeof useGraphEditor> | null; diagram: MarginDiagram }) {
+function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, stageEngine, mlSubsections, guide, challenge, ownQuestionsSaved, marginFolded, onFoldMargin, previous, next, onGo }: Omit<Props, "diagram"> & { editor: import("@/components/practice-graph/useGraphEditor").GraphEditor | null; diagram: MarginDiagram }) {
    const confirmLargeDelete = useCallback(
       (count: number) => window.confirm(`Deleting this component also deletes ${count - 1} connections. That is more than the ${LIMITS.max_tombstoned_elements} elements the server can keep for restoring, so once it is saved it cannot be undone. Delete it?`),
       [],
    );
    return (
-      <div className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-background lg:flex-row" data-margin-board="">
+      <div className={cn("flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-background", marginFolded ? "md:flex-row" : "lg:flex-row")} data-margin-board="">
          <div className="min-w-0 flex-1">
             {diagram.kind === "ready" && editor ? (
                <DiagramEditorView editor={editor} refusal={diagram.refusal} variant="design" canvasOverlay={canvasOverlay} hideSide />
@@ -78,14 +74,13 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
  * beside it — under it at full width on a phone. The editor state is hoisted here, so the canvas, the margin's notes and the
  * Outline share one draft, one selection and one undo history, and React Flow stays inside the attempt route's own chunk.
  */
-export function MarginBoard(props: Props) {
-   // The written work never waits on the diagram read: loading and failed states keep the margin, with the notice in the canvas's place.
-   if (props.diagram.kind !== "ready") {
-      return <Frame editor={null} {...props} />;
-   }
+export function MarginBoard({ diagram, readOnly, canvasOverlay, ...margin }: Props) {
+   // The tree is stable across the diagram read: the hook runs behind an inert engine until the real one exists, so the margin
+   // never remounts — text typed while the diagram loads keeps its focus, the open entry and the Notes/Outline view.
+   const editor = useGraphEditorMaybe(diagram.kind === "ready" ? diagram.engine : null, readOnly);
    return (
       <ReactFlowProvider>
-         <Board {...props} diagram={props.diagram} />
+         <Frame editor={editor} diagram={diagram} readOnly={readOnly} canvasOverlay={canvasOverlay} {...margin} />
       </ReactFlowProvider>
    );
 }

@@ -2,6 +2,10 @@
 
 import { useCallback, useMemo, useReducer, useState, useSyncExternalStore } from "react";
 import type { DiagramEngine } from "@/lib/practice-graph/diagramSave";
+import { AutosaveEngine } from "@/lib/practice-workspace/autosave";
+import { draftOfDiagram } from "@/lib/practice-graph/model";
+import type { DiagramPatch } from "@/lib/practice-graph/diagramSave";
+import type { DiagramOut } from "@/lib/practice-workspace/types";
 import { GraphHistory } from "@/lib/practice-graph/history";
 import type { DiagramDraft, Op } from "@/lib/practice-graph/model";
 import { boundaryName, EDGE_KIND_LABEL, nodeName } from "@/lib/practice-graph/vocabulary";
@@ -15,11 +19,25 @@ export interface ApplyOptions<T> {
    select?: (result: { draft: DiagramDraft } & T) => Selection;
 }
 
+// A never-saved engine behind the null-tolerant hook: it exists only so the hook order is stable while the diagram read is in the
+// air or failed. Nothing renders the editor then, so its resource never answers and its draft is never shown.
+const INERT_ENGINE: DiagramEngine = new AutosaveEngine<DiagramDraft, DiagramOut, DiagramPatch>({
+   resource: {
+      draftOf: draftOfDiagram,
+      diff: () => null,
+      keepMine: (mine) => mine,
+      send: () => new Promise(() => {}),
+      load: () => new Promise(() => {}),
+      combine: (mine) => ({ draft: mine }),
+   },
+   initial: { version: 0, graph: { schema: "in.arch-graph/1", nodes: [], edges: [], boundaries: [] }, layout: null, graph_hash: "", topology_hash: "", structure_findings: [], tombstones: [] },
+});
+
 /**
  * The editor's single source of truth: the draft is the autosave engine's, so the canvas, the Inspector and the Outline can never hold
  * diverging copies. Selection is shared UI state (never saved). History is per engine, so a new session or attempt starts with none.
  */
-export function useGraphEditor(engine: DiagramEngine, readOnly: boolean) {
+function useGraphEditorCore(engine: DiagramEngine, readOnly: boolean) {
    const snapshot = useSyncExternalStore(engine.subscribe, engine.getSnapshot, engine.getSnapshot);
    // eslint-disable-next-line react-hooks/exhaustive-deps -- one history per engine: a new engine (session, attempt) starts empty
    const history = useMemo(() => new GraphHistory(), [engine]);
@@ -122,6 +140,20 @@ export function useGraphEditor(engine: DiagramEngine, readOnly: boolean) {
       markers,
       setMarkers,
    };
+}
+
+export function useGraphEditor(engine: DiagramEngine, readOnly: boolean) {
+   return useGraphEditorCore(engine, readOnly);
+}
+
+/**
+ * The same editor where the diagram may still be loading or unreadable: the hook order never depends on the read, so the tree
+ * holding the margin survives the read finishing — text typed into the margin while the diagram loads keeps its focus and state.
+ * Null means there is no diagram editor yet (or at all); callers already null-gate every use.
+ */
+export function useGraphEditorMaybe(engine: DiagramEngine | null, readOnly: boolean): GraphEditor | null {
+   const editor = useGraphEditorCore(engine ?? INERT_ENGINE, readOnly);
+   return engine ? editor : null;
 }
 
 export type GraphEditor = ReturnType<typeof useGraphEditor>;

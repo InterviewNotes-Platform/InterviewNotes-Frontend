@@ -76,7 +76,10 @@ function Editor({ editor, refusal, variant, canvasOverlay, hideSide }: DiagramEd
       const attempt = () => {
          let el: HTMLElement | null = null;
          if (focus.kind === "canvas") el = canvasRef.current;
-         else if (focus.kind === "field") el = sideRef.current?.querySelector<HTMLElement>(`[data-fields] [name="${focus.name}"]`) ?? null;
+         else if (focus.kind === "field")
+            el = hideSide
+               ? document.querySelector<HTMLElement>(`[data-margin-note] [name="${focus.name}"]`) ?? null
+               : sideRef.current?.querySelector<HTMLElement>(`[data-fields] [name="${focus.name}"]`) ?? null;
          else el = canvasRef.current?.querySelector<HTMLElement>(`.react-flow__${focus.kind}[data-id="${CSS.escape(focus.id)}"]`) ?? null;
          if (el) {
             el.focus();
@@ -86,7 +89,7 @@ function Editor({ editor, refusal, variant, canvasOverlay, hideSide }: DiagramEd
       };
       raf = requestAnimationFrame(attempt);
       return () => cancelAnimationFrame(raf);
-   }, [focus]);
+   }, [focus, hideSide]);
 
    const confirmLargeDelete = useCallback(
       (count: number) => window.confirm(`Deleting this component also deletes ${count - 1} connections. That is more than the ${LIMITS.max_tombstoned_elements} elements the server can keep for restoring, so once it is saved it cannot be undone. Delete it?`),
@@ -98,7 +101,7 @@ function Editor({ editor, refusal, variant, canvasOverlay, hideSide }: DiagramEd
          const rect = canvasRef.current?.getBoundingClientRect();
          const center = rect ? flow.screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }) : { x: 0, y: 0 };
          const at = freeSpot(framesOf(editor.draft).values(), center, NODE_TYPE[type]);
-         const result = editor.apply((d) => addNode(d, type, { at }), { select: (r) => ({ kind: "node", id: r.id }), announce: `Added ${withArticle(type)}. Name it in the Inspector.` });
+         const result = editor.apply((d) => addNode(d, type, { at }), { select: (r) => ({ kind: "node", id: r.id }), announce: `Added ${withArticle(type)}. Name it in the ${hideSide ? "margin" : "Inspector"}.` });
          if (result.ok) {
             setPanel("inspector");
             setFocus({ kind: "field", name: "label" });
@@ -284,13 +287,15 @@ function Editor({ editor, refusal, variant, canvasOverlay, hideSide }: DiagramEd
                <CanvasView editor={editor} viewOnly={narrow} />
                {picker ? <ConnectPicker editor={editor} source={picker} onPick={pick} onClose={() => (setPicker(null), setFocus({ kind: "node", id: picker }))} /> : null}
             </section>
-            <div ref={sideRef} tabIndex={0} className={cn("pg-side", sheet && "is-sheet")} hidden={hideSide || (narrow && !showOutline && !sheet)}>
-               {showOutline ? (
-                  <Outline editor={editor} searchRef={searchRef} confirmLargeDelete={confirmLargeDelete} />
-               ) : (
-                  <Inspector editor={editor} onEscape={backToCanvas} confirmLargeDelete={confirmLargeDelete} headingId={`${ids}-inspector`} onClose={narrow ? () => editor.select(null) : undefined} />
-               )}
-            </div>
+            {!hideSide ? (
+               <div ref={sideRef} tabIndex={0} className={cn("pg-side", sheet && "is-sheet")} hidden={narrow && !showOutline && !sheet}>
+                  {showOutline ? (
+                     <Outline editor={editor} searchRef={searchRef} confirmLargeDelete={confirmLargeDelete} />
+                  ) : (
+                     <Inspector editor={editor} onEscape={backToCanvas} confirmLargeDelete={confirmLargeDelete} headingId={`${ids}-inspector`} onClose={narrow ? () => editor.select(null) : undefined} />
+                  )}
+               </div>
+            ) : null}
          </div>
 
          {narrow && !hideSide ? (

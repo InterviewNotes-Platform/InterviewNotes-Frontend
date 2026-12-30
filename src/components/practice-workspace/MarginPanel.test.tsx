@@ -139,4 +139,73 @@ describe("the margin of the approved screen-6 arrangement", () => {
       fireEvent.change(screen.getByRole("textbox", { name: "Core entities" }), { target: { value: "still writable" } });
       expect(screen.getByRole("textbox", { name: "Core entities" })).toHaveValue("still writable");
    });
+
+   it("never remounts the margin when the diagram read finishes: focus, the open entry and the view survive", async () => {
+      const api = createFakePracticeApi();
+      const store = installFakeAttempts(api, { consent: { requiredVersion: "v1", accepted: true } });
+      installFakeDiagram(api, store);
+      const token = api.signIn("ada");
+      const client = createPracticeClient({ baseUrl: API, getAccessToken: async () => token, fetch: api.fetch });
+      const created = await client.createAttempt({ content_id: SD, mode: "self", target_seniority: "senior" }, "seed-key-aaaaaaaaaaaa");
+      if (created.status !== "ok") throw new Error("seed failed");
+      // The diagram read hangs until the test releases it, so the margin is in use while the diagram is still loading.
+      let release!: (value: never) => void;
+      const gate = new Promise((resolve) => {
+         release = resolve;
+      });
+      const realFetch = api.fetch;
+      const delayedFetch: typeof realFetch = async (input, init) => {
+         if (String(input).includes("/diagram")) await gate;
+         return realFetch(input, init);
+      };
+      render(
+         <PracticeGate apiUrl={API} owner="ada" getAccessToken={async () => token} fetch={delayedFetch}>
+            <AttemptRoute attemptId={created.data.id} />
+         </PracticeGate>,
+      );
+      await screen.findByText(/Loading your diagram/);
+      fireEvent.change(await screen.findByRole("textbox", { name: "Restate the task" }), { target: { value: "typed while loading" } });
+      fireEvent.click(within(screen.getByRole("complementary", { name: "Notes in the margin" })).getByRole("button", { name: /^Clarifying questions/ }));
+      const field = screen.getByRole("textbox", { name: "Clarifying questions" });
+      field.focus();
+      expect(document.activeElement).toBe(field);
+      // The read finishes: the margin is the same tree, so the textarea keeps focus and the view is untouched.
+      act(() => release(undefined as never));
+      await screen.findByText("", { selector: "[data-diagram-stub=design]" });
+      expect(document.activeElement).toBe(field);
+      expect(screen.getByRole("textbox", { name: "Clarifying questions" })).toBeInTheDocument();
+      fireEvent.click(within(screen.getByRole("complementary", { name: "Notes in the margin" })).getByRole("button", { name: /^Restate the task/ }));
+      expect(screen.getByRole("textbox", { name: "Restate the task" })).toHaveValue("typed while loading");
+   });
+
+   it("keeps the status, save trouble and stage navigation in reach in the Outline view", async () => {
+      await open();
+      fireEvent.click(within(margin()).getByRole("button", { name: "Outline" }));
+      expect(within(margin()).getByTestId("stage-status")).toBeInTheDocument();
+      expect(within(margin()).getByRole("button", { name: /Continue to/ })).toBeInTheDocument();
+      expect(within(margin()).getByRole("button", { name: "Mark this stage done" })).toBeInTheDocument();
+   });
+
+   it("switching stage with a part's note open starts the new stage's first written field open", async () => {
+      const { editor } = await open();
+      const node = editor().draft.graph.nodes.find((n) => n.label === "Loans service")!;
+      act(() => editor().select({ kind: "node", id: node.id }));
+      expect(within(margin()).getByRole("button", { name: /^Loans service/ })).toHaveAttribute("aria-expanded", "true");
+      fireEvent.click(within(screen.getByRole("navigation", { name: "Interview stages" })).getByRole("button", { name: /^Design/ }));
+      await screen.findByRole("textbox", { name: "Core entities" });
+      expect(within(margin()).getByRole("button", { name: /^Core entities/ })).toHaveAttribute("aria-expanded", "true");
+   });
+
+   it("the folded strip shows a save problem and opens the margin to resolve it", async () => {
+      const { api } = await open();
+      fireEvent.change(screen.getByRole("textbox", { name: "Restate the task" }), { target: { value: "unsaved words" } });
+      api.script("patch_stage", () => ({ status: 500, body: { error: "internal_error" } }));
+      // Let the autosave fire and fail.
+      await vi.waitFor(() => expect(within(margin()).queryByRole("group", { name: "Save problem" })).toBeInTheDocument(), { timeout: 8000 });
+      fireEvent.click(screen.getByRole("button", { name: "Fold the margin" }));
+      expect(within(margin()).queryByRole("group", { name: "Save problem" })).not.toBeInTheDocument();
+      const alertButton = screen.getByRole("button", { name: /There is a save problem/ });
+      fireEvent.click(alertButton);
+      expect(within(margin()).getByRole("group", { name: "Save problem" })).toBeInTheDocument();
+   });
 });

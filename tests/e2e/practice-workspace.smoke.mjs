@@ -275,7 +275,7 @@ async function entryFlow(browser, fakes, viewport, scheme) {
 }
 
 // --- scenario 2: the workspace at one width ---
-// Below 1280 px the margin starts folded (contract §5.1) on every fresh load: open it as the learner would.
+// In the strip range of 768 to 1279 px the margin starts folded (contract §5.1) on every fresh load: open it as the learner would.
 // The board is a lazy chunk — wait for the margin aside itself before judging the fold state, otherwise the
 // strip does not exist yet and the open click never happens.
 async function openTheMargin(page) {
@@ -296,7 +296,7 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
    await page.getByRole("heading", { level: 1, name: "Frame" }).waitFor({ timeout: 60000 });
    check(`${label}: the page really is ${scheme}`, (await page.evaluate(() => document.documentElement.classList.contains("dark"))) === (scheme === "dark"));
 
-   // Below 1280 px the margin starts folded (contract §5.1): open it once, as the learner would.
+   // In the strip range the margin starts folded (contract §5.1): open it once, as the learner would.
    if (await openTheMargin(page)) {
       check(`${label}: the folded margin opens and keeps its strip open state`, (await page.getByRole("button", { name: "Fold the margin" }).count()) === 1);
    }

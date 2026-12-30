@@ -76,7 +76,9 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
    // Editorial Canvas: the board stays visible as the primary work surface; the written sheet and AI are collapsible companions.
    // The margin starts open only where the drawing keeps its room with it open (1280 px and more, contract §5.1):
    // narrower windows start with the strip, and folding never loses text.
-   const [marginFolded, setMarginFolded] = useState(() => typeof window !== "undefined" && window.innerWidth < 1280);
+   // The strip exists only in the contract's folding range (768 to 1279 px, §5.1): wider starts open beside the drawing, and a
+   // phone starts open under it, folding to a full-width "Your notes" block rather than a column.
+   const [marginFolded, setMarginFolded] = useState(() => typeof window !== "undefined" && window.innerWidth >= 768 && window.innerWidth < 1280);
    // The skip link unfolds the margin synchronously so the stage's written field exists to focus (flushSync:
    // the focus lookup in the same click task must see the open panel).
    const openNotesForSkip = useCallback(() => {

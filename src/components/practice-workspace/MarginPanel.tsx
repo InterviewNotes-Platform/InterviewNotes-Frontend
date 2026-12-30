@@ -7,7 +7,7 @@ import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { MAX_FIELD_CHARS, STAGE_COPY, STATUS_LABEL, stageFields, withSavedFields, type MlSubsection } from "@/lib/practice-workspace/stages";
-import type { StageEngine, StageDraft } from "@/lib/practice-workspace/stageSave";
+import { diffStage, type StageEngine, type StageDraft } from "@/lib/practice-workspace/stageSave";
 import type { Position, StageStatus } from "@/lib/practice-workspace/types";
 import { nodeName, NODE_TYPE } from "@/lib/practice-graph/vocabulary";
 import { NodeFields, EdgeFields, BoundaryFields } from "@/components/practice-graph/ElementFields";
@@ -121,7 +121,7 @@ export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly
    const [prevPosition, setPrevPosition] = useState(position);
    if (prevPosition !== position) {
       setPrevPosition(position);
-      setOpenEntry((current) => (current && current.startsWith("node:") ? current : `field:${fields[0]?.key}`));
+      setOpenEntry(`field:${fields[0]?.key}`);
    }
    const [prevSelection, setPrevSelection] = useState(selection);
    if (selection !== prevSelection) {
@@ -141,11 +141,22 @@ export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly
    };
 
    if (folded) {
+      // Two presentations of one state: the strip (768 to 1279 px, the contract's folding range, §5.1) is a vertical column beside
+      // the drawing; on a phone it is a full-width "Your notes" block under it. Either way a save problem stays visible and one
+      // press opens the margin to resolve it.
+      const trouble = stage.phase !== "idle" && stage.phase !== "saving" && (stage.phase !== "terminal" || Object.keys(diffStage(stage.draft, stage.saved)?.set_fields ?? {}).length > 0 || !!stage.note);
       return (
-         <aside aria-label="Notes in the margin" className="flex w-12 shrink-0 flex-col items-center gap-1 border-l border-border py-2">
-            <button type="button" aria-label="Open the margin" aria-expanded="false" onClick={() => onFold(false)} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-muted-foreground transition-micro hover:bg-surface hover:text-foreground">
-               <ChevronsLeft aria-hidden="true" className="size-4" />
+         <aside aria-label="Notes in the margin" className="flex w-full flex-row flex-wrap items-center gap-1 border-t border-border px-2 py-2 md:w-12 md:shrink-0 md:flex-col md:flex-nowrap md:border-t-0 md:border-l md:px-0">
+            <h2 className="m-0 w-full px-1 text-supporting font-semibold tracking-wide text-muted-foreground uppercase md:sr-only">Your notes</h2>
+            <button type="button" aria-label="Open the margin" aria-expanded="false" onClick={() => onFold(false)} className="flex min-h-11 items-center justify-center gap-1 rounded-lg px-2 text-muted-foreground transition-micro hover:bg-surface hover:text-foreground md:min-w-11 md:px-0">
+               <ChevronsLeft aria-hidden="true" className="size-4 max-md:rotate-90" />
+               <span className="md:sr-only">Show all</span>
             </button>
+            {trouble ? (
+               <button type="button" aria-label="There is a save problem. Open the margin to resolve it." onClick={() => onFold(false)} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-destructive transition-micro hover:bg-surface">
+                  <span aria-hidden="true" className="text-lg leading-none">!</span>
+               </button>
+            ) : null}
             {nodes.map((node) => (
                <button
                   key={node.id}
@@ -274,49 +285,52 @@ export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly
                   </li>
                </ul>
 
-               <div className="grid gap-3 border-t border-border px-3 py-3">
-                  <p className="m-0 px-1 text-supporting">
-                     <span className="text-muted-foreground">Status: </span>
-                     <span data-testid="stage-status" className="font-semibold">
-                        {STATUS_LABEL[stage.draft.status]}
-                     </span>
-                  </p>
-                  <SaveTrouble engine={stageEngine} snapshot={stage} fields={fields} attemptId={attemptId} />
-                  <div role="group" aria-label="Stage status" className="flex flex-wrap items-center gap-2">
-                     {stage.draft.status === "done" || stage.draft.status === "skipped" ? (
-                        <Button type="button" variant="outline" className="min-h-11" disabled={locked} onClick={() => stageEngine.edit((current) => ({ ...current, status: "in_progress" }))}>
-                           Reopen this stage
-                        </Button>
-                     ) : (
-                        <>
-                           <Button type="button" variant="outline" className="min-h-11" disabled={locked} onClick={() => stageEngine.edit((current) => ({ ...current, status: "done" }))}>
-                              Mark this stage done
-                           </Button>
-                           <Button type="button" variant="outline" className="min-h-11" disabled={locked} onClick={() => stageEngine.edit((current) => ({ ...current, status: "skipped" }))}>
-                              Skip this stage
-                           </Button>
-                        </>
-                     )}
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-                     {previous ? (
-                        <Button type="button" variant="outline" className="min-h-11 gap-1" onClick={() => onGo(previous)}>
-                           <ChevronLeft aria-hidden="true" className="size-4" />
-                           {STAGE_COPY[previous].label}
-                        </Button>
-                     ) : (
-                        <span />
-                     )}
-                     {next ? (
-                        <Button type="button" variant="outline" className="min-h-11 gap-1" onClick={() => onGo(next)}>
-                           Continue to {STAGE_COPY[next].label}
-                           <ChevronRight aria-hidden="true" className="size-4" />
-                        </Button>
-                     ) : null}
-                  </div>
-               </div>
             </div>
          )}
+
+         {/* Below the entries and outside either view: a save conflict must be resolvable from every margin state, and the stage's
+             status and navigation never depend on which view is showing. */}
+         <div className="grid shrink-0 gap-3 border-t border-border px-3 py-3">
+            <p className="m-0 px-1 text-supporting">
+               <span className="text-muted-foreground">Status: </span>
+               <span data-testid="stage-status" className="font-semibold">
+                  {STATUS_LABEL[stage.draft.status]}
+               </span>
+            </p>
+            <SaveTrouble engine={stageEngine} snapshot={stage} fields={fields} attemptId={attemptId} />
+            <div role="group" aria-label="Stage status" className="flex flex-wrap items-center gap-2">
+               {stage.draft.status === "done" || stage.draft.status === "skipped" ? (
+                  <Button type="button" variant="outline" className="min-h-11" disabled={locked} onClick={() => stageEngine.edit((current) => ({ ...current, status: "in_progress" }))}>
+                     Reopen this stage
+                  </Button>
+               ) : (
+                  <>
+                     <Button type="button" variant="outline" className="min-h-11" disabled={locked} onClick={() => stageEngine.edit((current) => ({ ...current, status: "done" }))}>
+                        Mark this stage done
+                     </Button>
+                     <Button type="button" variant="outline" className="min-h-11" disabled={locked} onClick={() => stageEngine.edit((current) => ({ ...current, status: "skipped" }))}>
+                        Skip this stage
+                     </Button>
+                  </>
+               )}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+               {previous ? (
+                  <Button type="button" variant="outline" className="min-h-11 gap-1" onClick={() => onGo(previous)}>
+                     <ChevronLeft aria-hidden="true" className="size-4" />
+                     {STAGE_COPY[previous].label}
+                  </Button>
+               ) : (
+                  <span />
+               )}
+               {next ? (
+                  <Button type="button" variant="outline" className="min-h-11 gap-1" onClick={() => onGo(next)}>
+                     Continue to {STAGE_COPY[next].label}
+                     <ChevronRight aria-hidden="true" className="size-4" />
+                  </Button>
+               ) : null}
+            </div>
+         </div>
       </aside>
    );
 }
