@@ -1,10 +1,12 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fixturePreparationRepository, FIXTURE_SKILL_EVIDENCE } from "@/lib/preparation/fixture";
 import { PreparationReadError } from "@/lib/preparation/real-client";
 import type { SkillEvidenceRead } from "@/lib/preparation/types";
 
 const session = vi.hoisted(() => ({ signedIn: true, userId: "tester", listeners: [] as ((event: string, value: { user: { id: string } } | null) => void)[] }));
+const practice = vi.hoisted(() => ({ enabled: true }));
+vi.mock("@/lib/practice-flag", () => ({ practiceEnabled: () => practice.enabled }));
 vi.mock("@/lib/supabase/client", () => ({
    createClient: () => ({
       auth: {
@@ -23,6 +25,11 @@ vi.mock("next/link", async () => {
 });
 
 import { SkillsOverTime, supportSentence } from "./SkillsOverTime";
+
+afterEach(() => {
+   practice.enabled = true;
+   session.userId = "tester";
+});
 
 function clone<T>(value: T): T {
    return JSON.parse(JSON.stringify(value)) as T;
@@ -117,6 +124,17 @@ describe("B1 skills over time", () => {
       expect(text.indexOf("Dec 21")).toBeLessThan(text.indexOf("Dec 9"));
       expect(text).toContain("Dec 7");
       expect(text).not.toContain("Dec 3");
+   });
+
+   it("does not link to practice destinations while the practice flag is off", async () => {
+      practice.enabled = false;
+      render(<SkillsOverTime repository={fixturePreparationRepository()} />);
+      const row = await screen.findByRole("button", { name: /Architecture/ });
+      fireEvent.click(row);
+      expect((await screen.findAllByText("Practice review is not available.")).length).toBeGreaterThan(0);
+      expect(screen.queryByRole("link", { name: "Compare" })).toBeNull();
+      expect(screen.queryByRole("link", { name: "Written feedback is ready" })).toBeNull();
+      practice.enabled = true;
    });
 
    it("uses the contract's exact support sentences and omits not-known timing", () => {

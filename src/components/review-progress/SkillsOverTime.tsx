@@ -7,6 +7,7 @@ import type { PreparationRepository } from "@/lib/preparation/repository";
 import type { SkillEvidenceAttempt, SkillEvidenceChangeReason, SkillEvidenceRead, SkillEvidenceSeries, SkillEvidenceSkill, SkillEvidenceSupport } from "@/lib/preparation/types";
 import { usePreparationRead, useSignin, SectionFailed, SignInState } from "@/components/preparation/reads";
 import { useSessionOwner } from "@/hooks/use-session-owner";
+import { practiceEnabled } from "@/lib/practice-flag";
 import { PreparationUnavailable } from "@/components/preparation/PreparationUnavailable";
 import { FeedbackStatusMark, OwnMark, feedbackWords, markWords } from "./marks";
 import { ProblemPicture, SkillMark, skillInlineStyle, skillVisual } from "./skillVisuals";
@@ -315,8 +316,12 @@ function SkillDetail({ skill, series }: { skill: SkillEvidenceSkill; series: Ski
                         {!attempt.problem_title ? <p className="m-0 mt-1 text-sm text-muted-foreground">The Problem title is not available.</p> : null}
                      </div>
                      <div className="flex flex-wrap gap-2 text-sm">
-                        <Link href={`/practice/attempts/${attempt.attempt_id}/compare`} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline">Compare</Link>
-                        {feedbackHref ? <Link href={feedbackHref} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline">Written feedback is ready</Link> : <span className="inline-flex min-h-11 items-center text-muted-foreground">Written feedback unavailable</span>}
+                        {practiceEnabled() ? (
+                           <>
+                              <Link href={`/practice/attempts/${attempt.attempt_id}/compare`} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline">Compare</Link>
+                              {feedbackHref ? <Link href={feedbackHref} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline">Written feedback is ready</Link> : <span className="inline-flex min-h-11 items-center text-muted-foreground">Written feedback unavailable</span>}
+                           </>
+                        ) : <span className="inline-flex min-h-11 items-center text-muted-foreground">Practice review is not available.</span>}
                      </div>
                   </div>
                   <div className="mt-4 grid gap-4 md:grid-cols-2">
