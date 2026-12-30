@@ -278,6 +278,8 @@ describe("the mistakes trail", () => {
       expect(screen.getByLabelText(/^Topics/)).toBeDisabled();
       expect(screen.getByLabelText(/Next time I will/)).toBeDisabled();
       release();
+      await screen.findByRole("button", { name: "Saved" });
+      expect(screen.getByLabelText(/What went wrong/)).toBeDisabled();
       expect(await screen.findByRole("button", { name: /Synthetic in-flight edit/ })).toBeInTheDocument();
       expect(calls).toBe(1);
    });
