@@ -52,7 +52,7 @@ test.describe("signed in", () => {
       await expect(main.getByRole("button", { name: /Architecture/ })).toBeVisible();
       await expect(main.getByText("Splitting the harness system").first()).toBeVisible();
       await expect(main.getByText("Part was there before your first hint. Part was written or changed after it.").first()).toBeVisible();
-      await expect(main.getByRole("link", { name: "Written feedback" }).first()).toHaveAttribute("href", "/practice/attempts/11111111-1111-4111-8111-111111111111");
+      await expect(main.getByRole("link", { name: "Written feedback is ready" }).first()).toHaveAttribute("href", "/practice/attempts/11111111-1111-4111-8111-111111111111");
       await expect(main.getByRole("link", { name: "Compare" }).first()).toHaveAttribute("href", "/practice/attempts/11111111-1111-4111-8111-111111111111/compare");
       await expect(main.getByText("problem.catalog-e2e-interaction")).toHaveCount(0);
       await expect(main.getByText(/\d+%|ready for interviews/i)).toHaveCount(0);

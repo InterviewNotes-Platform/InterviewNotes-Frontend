@@ -23,17 +23,19 @@ describe("B1 skills over time", () => {
    it("keeps own review and written feedback separate, with exact support wording and attempt links", async () => {
       render(<SkillsOverTime repository={fixturePreparationRepository()} />);
       const row = await screen.findByRole("button", { name: /Architecture/ });
+      expect(screen.getByText("Scoping the ask")).toBeTruthy();
       fireEvent.click(row);
       await waitFor(() => expect(screen.getAllByText("Splitting the system").length).toBeGreaterThan(0));
       expect(screen.getAllByText("Part was there before your first hint. Part was written or changed after it.").length).toBeGreaterThan(0);
       expect(screen.getAllByText("You had written this before your first hint.").length).toBeGreaterThan(0);
-      expect(screen.getAllByRole("link", { name: "Written feedback" })[0].getAttribute("href")).toBe("/practice/attempts/11111111-1111-4111-8111-111111111111");
+      expect(screen.getAllByRole("link", { name: "Written feedback is ready" })[0].getAttribute("href")).toBe("/practice/attempts/11111111-1111-4111-8111-111111111111");
       expect(screen.getAllByRole("link", { name: "Compare" })[0].getAttribute("href")).toBe("/practice/attempts/11111111-1111-4111-8111-111111111111/compare");
       expect(row.textContent).toContain("Partly");
       expect(row.textContent).toContain("They stay separate.");
       expect(row.textContent).toContain("Your own review:");
       expect(row.textContent).toContain("Written feedback:");
       expect(screen.queryByRole("heading", { name: /readiness/i })).toBeNull();
+      expect(screen.getByText("13 skills with nothing recorded yet")).toBeTruthy();
    });
 
    it("treats the skill-evidence feature refusal as feature-off, not empty evidence", async () => {
@@ -57,9 +59,12 @@ describe("B1 skills over time", () => {
    it("shows no visible evidence as absence, never failure or zero ability", async () => {
       const repository = fixturePreparationRepository("new");
       render(<SkillsOverTime repository={repository} />);
-      await screen.findByText("No visible skill evidence yet");
-      expect(screen.getByText(/not zero ability, failure or readiness/i)).toBeTruthy();
+      await screen.findByText("Your map starts here");
+      expect(screen.getByText("Finish one attempt and mark your own review.")).toBeTruthy();
+      expect(screen.getByRole("link", { name: "Start practice" }).getAttribute("href")).toBe("/practice");
+      expect(screen.getByText(/Nothing here is zero ability, failure or readiness/i)).toBeTruthy();
       expect(screen.getByText("AI feedback is hidden because AI practice is off or its terms need your OK.")).toBeTruthy();
+      expect(screen.queryByText(/skills with nothing recorded yet/)).toBeNull();
    });
 
    it("shows the newest four map columns and no more, ordered by submission time", async () => {

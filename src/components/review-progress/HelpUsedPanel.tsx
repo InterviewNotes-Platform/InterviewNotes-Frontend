@@ -99,6 +99,14 @@ export function HelpUsedPanel({ detail, referenceLoad, onReferenceRetry }: { det
          dimension: dimensions.find((row) => row.dimension_id === id) ?? null,
       })).sort((a, b) => supportRank(a.dimension?.support) - supportRank(b.dimension?.support));
    }, [referenceLoad, evaluation]);
+   const rowGroups = useMemo(() => [
+      { key: "before_help", title: "Before", note: "Already written", rows: rows.filter((row) => row.dimension?.support === "before_help") },
+      { key: "both", title: "Part before, part after", note: null, rows: rows.filter((row) => row.dimension?.support === "both") },
+      { key: "after_help", title: "After", note: "Written or changed", rows: rows.filter((row) => row.dimension?.support === "after_help") },
+      { key: "no_help_used", title: "No hint recorded", note: null, rows: rows.filter((row) => row.dimension?.support === "no_help_used") },
+      { key: "unknown", title: "Also in feedback", note: null, rows: rows.filter((row) => row.dimension && (!row.dimension.support || row.dimension.support === "not_known" || row.dimension.support === "not_shown")) },
+      { key: "no_feedback", title: "No written feedback", note: null, rows: rows.filter((row) => !row.dimension) },
+   ].filter((group) => group.rows.length), [rows]);
 
    if (evaluation.kind === "failed") {
       return (
@@ -162,39 +170,44 @@ export function HelpUsedPanel({ detail, referenceLoad, onReferenceRetry }: { det
          {rows.length ? (
             <section aria-labelledby="help-feedback-list" className="mt-5">
                <h3 id="help-feedback-list" className="m-0 text-base font-semibold text-primary">Written feedback</h3>
-               <ul className="m-0 mt-3 grid list-none gap-3 p-0">
-                  {rows.map(({ rubric, dimension }, index) => {
-                     const resolvedFeedbackLabel = dimension?.display_label && dimension.display_label !== dimension.dimension_id ? dimension.display_label : null;
-                     const label = resolvedFeedbackLabel ?? rubric?.title ?? null;
-                     if (!label) return null;
-                     const support = supportSentence(dimension?.support);
-                     return (
-                        <li key={dimension?.dimension_id ?? rubric?.dimension_id ?? index} className="rounded-md border border-border bg-background p-3">
-                           <div className="flex flex-wrap items-start justify-between gap-3">
-                              <div className="flex min-w-0 items-center gap-3">
-                                 <PartPicture />
-                                 <div>
-                                    <h4 className="m-0 text-base font-medium text-foreground">{label}</h4>
-                                    {dimension ? <p className="m-0 mt-1 inline-flex items-center gap-1.5 text-sm text-primary"><FeedbackStatusMark status={dimension.status} className="h-3.5 w-3.5" /> {feedbackWords(dimension.status)}</p> : <p className="m-0 mt-1 text-sm text-muted-foreground">No written feedback on this part.</p>}
+               {rowGroups.map((group) => (
+                  <section key={group.key} aria-label={group.title} className="mt-4 first:mt-3">
+                     <h4 className="m-0 text-sm font-semibold text-foreground">{group.title}{group.note ? <span className="ml-2 text-xs font-normal text-muted-foreground">{group.note}</span> : null}</h4>
+                     <ul className="m-0 mt-3 grid list-none gap-3 p-0">
+                        {group.rows.map(({ rubric, dimension }, index) => {
+                           const resolvedFeedbackLabel = dimension?.display_label && dimension.display_label !== dimension.dimension_id ? dimension.display_label : null;
+                           const label = resolvedFeedbackLabel ?? rubric?.title ?? null;
+                           if (!label) return null;
+                           const support = supportSentence(dimension?.support);
+                           return (
+                              <li key={dimension?.dimension_id ?? rubric?.dimension_id ?? index} className="rounded-md border border-border bg-background p-3">
+                                 <div className="flex flex-wrap items-start justify-between gap-3">
+                                    <div className="flex min-w-0 items-center gap-3">
+                                       <PartPicture />
+                                       <div>
+                                          <h4 className="m-0 text-base font-medium text-foreground">{label}</h4>
+                                          {dimension ? <p className="m-0 mt-1 inline-flex items-center gap-1.5 text-sm text-primary"><FeedbackStatusMark status={dimension.status} className="h-3.5 w-3.5" /> {feedbackWords(dimension.status)}</p> : <p className="m-0 mt-1 text-sm text-muted-foreground">No written feedback on this part.</p>}
+                                       </div>
+                                    </div>
                                  </div>
-                              </div>
-                           </div>
-                           {support ? <p className="m-0 mt-2 text-sm text-muted-foreground">{support}</p> : null}
-                           {dimension?.comment ? <p className="m-0 mt-2 text-sm text-foreground">{dimension.comment}</p> : null}
-                           {dimension?.evidence.length ? (
-                              <div className="mt-2">
-                                 <p className="m-0 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Evidence in this attempt</p>
-                                 <ul className="m-0 mt-1 grid list-none gap-1 p-0">
-                                    {dimension.evidence.slice(0, 3).map((item, evidenceIndex) => (
-                                       <li key={`${item.source_id}-${evidenceIndex}`} className="border-l-2 border-border pl-2 text-sm text-muted-foreground"><q>{item.quote}</q></li>
-                                    ))}
-                                 </ul>
-                              </div>
-                           ) : null}
-                        </li>
-                     );
-                  })}
-               </ul>
+                                 {support ? <p className="m-0 mt-2 text-sm text-muted-foreground">{support}</p> : null}
+                                 {dimension?.comment ? <p className="m-0 mt-2 text-sm text-foreground">{dimension.comment}</p> : null}
+                                 {dimension?.evidence.length ? (
+                                    <div className="mt-2">
+                                       <p className="m-0 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Evidence in this attempt</p>
+                                       <ul className="m-0 mt-1 grid list-none gap-1 p-0">
+                                          {dimension.evidence.slice(0, 3).map((item, evidenceIndex) => (
+                                             <li key={`${item.source_id}-${evidenceIndex}`} className="border-l-2 border-border pl-2 text-sm text-muted-foreground"><q>{item.quote}</q></li>
+                                          ))}
+                                       </ul>
+                                    </div>
+                                 ) : null}
+                              </li>
+                           );
+                        })}
+                     </ul>
+                  </section>
+               ))}
             </section>
          ) : null}
          <section aria-labelledby="help-own-list" className="mt-6 border-t border-border pt-4">

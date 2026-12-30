@@ -106,7 +106,7 @@ export function CompareAttempts({ attemptId, otherAttemptId }: { attemptId: stri
          <div className="mx-auto max-w-reading py-8">
             <h1 className="text-2xl font-bold tracking-tight text-foreground">Compare attempts</h1>
             <div role="status" className="mt-6 rounded-lg border border-border bg-card p-5">
-               <h2 className="m-0 text-lg font-semibold">These attempts are not compared side by side</h2>
+               <h2 className="m-0 text-lg font-semibold">These two can&apos;t be compared</h2>
                {(load.reasons.length ? load.reasons : ["not_comparable"]).map((reason) => (
                   <p key={reason} className="mb-0 mt-2 text-body text-foreground">{REFUSAL_TEXT[reason] ?? "These attempts aren't compared side by side."}</p>
                ))}
@@ -127,7 +127,13 @@ export function CompareAttempts({ attemptId, otherAttemptId }: { attemptId: stri
          </div>
       );
    }
-   return <ComparisonReady comparison={load.comparison} attempts={attempts} onChoose={(other) => router.push(`/practice/attempts/${attemptId}/compare/${other}`)} />;
+   return (
+      <ComparisonReady
+         comparison={load.comparison}
+         attempts={attempts}
+         onChoosePair={(earlier, later) => router.push(`/practice/attempts/${earlier}/compare/${later}`)}
+      />
+   );
 }
 
 function Chooser({ attemptId, attempts, attemptsFailed, onRetry }: { attemptId: string; attempts: AttemptListItem[] | null; attemptsFailed: boolean; onRetry: () => void }) {
@@ -160,9 +166,11 @@ function Chooser({ attemptId, attempts, attemptsFailed, onRetry }: { attemptId: 
                </ul>
             </>
          ) : (
-            <div className="mt-6 rounded-lg border border-border bg-card p-5">
-               <h2 className="m-0 text-lg font-semibold">Only one attempt can be seen</h2>
-               <p className="mb-0 mt-2 text-body text-muted-foreground">Nothing is compared yet.</p>
+            <div className="mt-6 grid justify-items-center rounded-lg border border-border bg-card px-6 py-8 text-center">
+               <ProblemPicture className="h-16 w-16 text-muted-foreground" />
+               <h2 className="m-0 mt-3 text-xl font-semibold">One attempt so far</h2>
+               <p className="mb-0 mt-2 max-w-md text-body text-muted-foreground">Practice this Problem again to see the two together.</p>
+               <Link href="/practice" prefetch={false} className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-[var(--gold)] px-5 text-sm font-semibold text-[var(--gold-foreground)] transition-opacity hover:opacity-90">Practice again</Link>
             </div>
          )}
       </div>
@@ -181,7 +189,7 @@ function State({ title, body, back }: { title: string; body: string; back: strin
    );
 }
 
-function ComparisonReady({ comparison, attempts, onChoose }: { comparison: AttemptComparisonOut; attempts: AttemptListItem[] | null; onChoose: (other: string) => void }) {
+function ComparisonReady({ comparison, attempts, onChoosePair }: { comparison: AttemptComparisonOut; attempts: AttemptListItem[] | null; onChoosePair: (earlier: string, later: string) => void }) {
    const { client, signal } = usePracticeSession();
    const [evaluations, setEvaluations] = useState<EvaluationPairLoad>({ kind: "idle" });
    useEffect(() => {
@@ -253,7 +261,7 @@ function ComparisonReady({ comparison, attempts, onChoose }: { comparison: Attem
             ) : (
                <p className="m-0 mt-4 text-sm text-muted-foreground">No prior exposure recorded</p>
             )}
-            {attempts ? <AttemptMenu comparison={comparison} attempts={attempts} onChoose={onChoose} /> : null}
+            {attempts ? <AttemptPairMenus comparison={comparison} attempts={attempts} onChoosePair={onChoosePair} /> : null}
          </section>
          <div role="tablist" aria-label="Comparison presentation" className="mt-6 flex flex-wrap gap-2">
             <button type="button" role="tab" id="compare-own-tab" aria-selected={presentation === "own"} aria-controls="compare-own-panel" onClick={() => setPresentation("own")} onKeyDown={(event) => { if (event.key === "ArrowRight") { event.preventDefault(); choosePresentation("feedback"); } }} className={`min-h-11 rounded-full border px-4 text-sm font-medium ${presentation === "own" ? "border-foreground bg-foreground text-background" : "border-border bg-card text-foreground"}`}>Your review</button>
@@ -289,27 +297,71 @@ function ComparisonReady({ comparison, attempts, onChoose }: { comparison: Attem
    );
 }
 
-function AttemptMenu({ comparison, attempts, onChoose }: { comparison: AttemptComparisonOut; attempts: AttemptListItem[]; onChoose: (other: string) => void }) {
-   const ids = new Set([comparison.earlier_attempt.id, comparison.later_attempt.id]);
-   const candidates = attempts.filter((item) => !ids.has(item.id) && item.content_id === comparison.later_attempt.content_id);
-   if (!candidates.length) return null;
-   const comparable = candidates.filter((item) => item.target_seniority === comparison.target_seniority && item.rubric_version === comparison.rubric_version);
-   const other = candidates.filter((item) => !comparable.includes(item));
+const SENIORITY_WORD: Record<string, string> = { junior: "Junior", mid: "Mid", senior: "Senior", staff: "Staff", principal: "Principal" };
+
+function asListItem(attempt: AttemptComparisonOut["earlier_attempt"], targetSeniority: AttemptListItem["target_seniority"], rubricVersion: string): AttemptListItem {
+   return {
+      id: attempt.id,
+      content_id: attempt.content_id,
+      mode: attempt.mode,
+      target_seniority: targetSeniority,
+      status: attempt.status,
+      stages_done: 0,
+      stages_total: 0,
+      updated_at: attempt.submitted_at ?? attempt.created_at,
+      submitted_at: attempt.submitted_at,
+      rubric_version: rubricVersion,
+   };
+}
+
+function attemptMenuRows(comparison: AttemptComparisonOut, attempts: AttemptListItem[]): AttemptListItem[] {
+   const rows = attempts.filter((item) => item.content_id === comparison.later_attempt.content_id);
+   const seen = new Set(rows.map((item) => item.id));
+   for (const attempt of [comparison.earlier_attempt, comparison.later_attempt]) {
+      if (!seen.has(attempt.id)) rows.push(asListItem(attempt, comparison.target_seniority, comparison.rubric_version));
+   }
+   return rows;
+}
+
+function AttemptPairMenus({ comparison, attempts, onChoosePair }: { comparison: AttemptComparisonOut; attempts: AttemptListItem[]; onChoosePair: (earlier: string, later: string) => void }) {
+   const rows = attemptMenuRows(comparison, attempts);
+   const comparable = rows.filter((item) => item.target_seniority === comparison.target_seniority && item.rubric_version === comparison.rubric_version);
+   const other = rows.filter((item) => !comparable.some((row) => row.id === item.id));
+   const choose = (side: "earlier" | "later", value: string) => {
+      const earlier = side === "earlier" ? value : comparison.earlier_attempt.id;
+      const later = side === "later" ? value : comparison.later_attempt.id;
+      onChoosePair(earlier, later);
+   };
    return (
-      <label className="mt-4 block text-sm font-medium">
-         Compare with a different attempt
-         <select className="mt-1 min-h-11 w-full rounded-md border border-border bg-background px-3 text-sm" defaultValue="" onChange={(event) => event.target.value && onChoose(event.target.value)}>
-            <option value="" disabled>Choose…</option>
-            {comparable.length ? (
-               <optgroup label="Same level and rubric">
-                  {comparable.map((item) => <option key={item.id} value={item.id}>{shortDate(item.submitted_at ?? item.updated_at)}</option>)}
-               </optgroup>
-            ) : null}
-            {other.length ? (
-               <optgroup label="Other level or rubric">
-                  {other.map((item) => <option key={item.id} value={item.id}>{shortDate(item.submitted_at ?? item.updated_at)}</option>)}
-               </optgroup>
-            ) : null}
+      <div className="mt-4 grid gap-3 md:grid-cols-2">
+         {(["earlier", "later"] as const).map((side) => (
+            <AttemptSelect
+               key={side}
+               side={side}
+               currentId={side === "earlier" ? comparison.earlier_attempt.id : comparison.later_attempt.id}
+               otherId={side === "earlier" ? comparison.later_attempt.id : comparison.earlier_attempt.id}
+               targetSeniority={comparison.target_seniority}
+               comparable={comparable}
+               other={other}
+               onChoose={(value) => choose(side, value)}
+            />
+         ))}
+      </div>
+   );
+}
+
+function AttemptSelect({ side, currentId, otherId, targetSeniority, comparable, other, onChoose }: { side: "earlier" | "later"; currentId: string; otherId: string; targetSeniority: string; comparable: AttemptListItem[]; other: AttemptListItem[]; onChoose: (value: string) => void }) {
+   const option = (item: AttemptListItem) => {
+      const level = item.target_seniority !== targetSeniority ? ` · ${SENIORITY_WORD[item.target_seniority] ?? item.target_seniority}` : "";
+      return <option key={item.id} value={item.id} disabled={item.id === otherId}>{shortDate(item.submitted_at ?? item.updated_at)}{level}</option>;
+   };
+   const label = side === "earlier" ? "Earlier attempt" : "Later attempt";
+   return (
+      <label className="block text-sm font-medium">
+         {label}
+         <select aria-label={label} value={currentId} onChange={(event) => onChoose(event.target.value)} className="mt-1 min-h-11 w-full rounded-md border border-border bg-background px-3 text-sm font-normal">
+            {comparable.length ? <optgroup label="Can be compared">{comparable.map(option)}</optgroup> : null}
+            {other.length ? <optgroup label="Other level or rubric">{other.map(option)}</optgroup> : null}
          </select>
       </label>
    );

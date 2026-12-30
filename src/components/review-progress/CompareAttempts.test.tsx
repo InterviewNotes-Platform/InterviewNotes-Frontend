@@ -18,6 +18,7 @@ const API = "https://api.example.test";
 const EARLIER = "11111111-1111-4111-8111-111111111111";
 const LATER = "22222222-2222-4222-8222-222222222222";
 const OTHER = "33333333-3333-4333-8333-333333333333";
+const MID = "66666666-6666-4666-8666-666666666666";
 const FB1 = "44444444-4444-4444-8444-444444444444";
 const FB2 = "55555555-5555-4555-8555-555555555555";
 
@@ -101,6 +102,7 @@ function setup(compareReply: unknown, compareStatus = 200) {
             { id: EARLIER, content_id: "problem.synthetic-library-loan", mode: "ai", target_seniority: "senior", status: "evaluated", stages_done: 6, stages_total: 6, updated_at: "2026-12-09T09:20:00Z", submitted_at: "2026-12-09T09:20:00Z", rubric_version: "synthetic-rubric-1" },
             { id: LATER, content_id: "problem.synthetic-library-loan", mode: "ai", target_seniority: "senior", status: "evaluated", stages_done: 6, stages_total: 6, updated_at: "2026-12-21T09:20:00Z", submitted_at: "2026-12-21T09:20:00Z", rubric_version: "synthetic-rubric-1" },
             { id: OTHER, content_id: "problem.synthetic-library-loan", mode: "ai", target_seniority: "senior", status: "evaluated", stages_done: 6, stages_total: 6, updated_at: "2026-12-15T09:20:00Z", submitted_at: "2026-12-15T09:20:00Z", rubric_version: "synthetic-rubric-1" },
+            { id: MID, content_id: "problem.synthetic-library-loan", mode: "ai", target_seniority: "mid", status: "evaluated", stages_done: 6, stages_total: 6, updated_at: "2026-12-12T09:20:00Z", submitted_at: "2026-12-12T09:20:00Z", rubric_version: "synthetic-rubric-1" },
          ],
          next_cursor: null,
       },
@@ -127,6 +129,35 @@ describe("B1 compare attempts", () => {
       expect(await screen.findByText("Earlier feedback comment.")).toBeTruthy();
       expect(screen.getByText("Later feedback comment.")).toBeTruthy();
       expect(document.body.textContent).not.toMatch(/stronger than|weaker than|readiness score|\d+%/i);
+   });
+
+   it("uses two grouped attempt menus and routes either side's replacement", async () => {
+      router.push.mockClear();
+      setup(comparison());
+      const earlier = await screen.findByLabelText("Earlier attempt");
+      const later = await screen.findByLabelText("Later attempt");
+      expect(document.querySelectorAll('optgroup[label="Can be compared"]')).toHaveLength(2);
+      expect(document.querySelectorAll('optgroup[label="Other level or rubric"]')).toHaveLength(2);
+      fireEvent.change(later, { target: { value: OTHER } });
+      expect(router.push).toHaveBeenLastCalledWith(`/practice/attempts/${EARLIER}/compare/${OTHER}`);
+      fireEvent.change(earlier, { target: { value: OTHER } });
+      expect(router.push).toHaveBeenLastCalledWith(`/practice/attempts/${OTHER}/compare/${LATER}`);
+   });
+
+   it("uses the approved one-attempt empty state", async () => {
+      const api = createFakePracticeApi();
+      const token = api.signIn("ada");
+      const client = createPracticeClient({ baseUrl: API, getAccessToken: async () => token, fetch: api.fetch });
+      api.script("get_attempt", () => failure("not_found", 404));
+      api.script("list_attempts", () => ({ status: 200, body: { items: [{ id: EARLIER, content_id: "problem.synthetic-library-loan", mode: "ai", target_seniority: "senior", status: "evaluated", stages_done: 6, stages_total: 6, updated_at: "2026-12-09T09:20:00Z", submitted_at: "2026-12-09T09:20:00Z", rubric_version: "synthetic-rubric-1" }], next_cursor: null } }));
+      render(
+         <PracticeSessionContext.Provider value={{ client, signal: new AbortController().signal, owner: "ada" }}>
+            <CompareAttempts attemptId={EARLIER} />
+         </PracticeSessionContext.Provider>
+      );
+      expect(await screen.findByText("One attempt so far")).toBeTruthy();
+      expect(screen.getByText("Practice this Problem again to see the two together.")).toBeTruthy();
+      expect(screen.getByRole("link", { name: "Practice again" }).getAttribute("href")).toBe("/practice");
    });
 
    it("shows exact refusal wording and does not arrange comments for a refused pair", async () => {

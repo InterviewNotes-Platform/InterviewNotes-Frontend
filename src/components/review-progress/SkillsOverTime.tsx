@@ -90,7 +90,7 @@ function SkillsReady({ value }: { value: SkillEvidenceRead }) {
             This is evidence over time. Your own review stays dark; written feedback stays blue. They are never combined, and nothing here is a readiness score.
          </p>
          {seniorities.length > 1 ? (
-            <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Target level">
+            <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Aiming for">
                {seniorities.map((item) => (
                   <button key={item} type="button" aria-pressed={item === seniority} onClick={() => setChosenSeniority(item)} className={`min-h-11 rounded-full border px-4 text-sm font-medium ${item === seniority ? "border-foreground bg-foreground text-background" : "border-border bg-background text-foreground"}`}>
                      {SENIORITY_WORD[item] ?? item}
@@ -101,9 +101,12 @@ function SkillsReady({ value }: { value: SkillEvidenceRead }) {
 
          {value.ai_evidence_state === "excluded" ? <p className="m-0 mt-2 text-body text-muted-foreground">AI feedback is hidden because AI practice is off or its terms need your OK.</p> : null}
          {evidenceRows.length === 0 ? (
-            <section aria-labelledby="skill-evidence-empty" className="mt-8 rounded-lg border border-border bg-card p-5">
-               <h2 id="skill-evidence-empty" className="m-0 text-lg font-semibold">No visible skill evidence yet</h2>
-               <p className="m-0 mt-2 text-body text-muted-foreground">No submitted practice attempt currently contributes visible evidence. This is not zero ability, failure or readiness.</p>
+            <section aria-labelledby="skill-evidence-empty" className="mt-8 grid justify-items-center rounded-lg border border-border bg-card px-6 py-8 text-center">
+               <ProblemPicture className="h-16 w-16 text-muted-foreground" />
+               <h2 id="skill-evidence-empty" className="m-0 mt-3 text-xl font-semibold">Your map starts here</h2>
+               <p className="m-0 mt-2 max-w-md text-body text-muted-foreground">Finish one attempt and mark your own review.</p>
+               <Link href="/practice" prefetch={false} className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-[var(--gold)] px-5 text-sm font-semibold text-[var(--gold-foreground)] transition-opacity hover:opacity-90">Start practice</Link>
+               <p className="m-0 mt-4 max-w-md text-sm text-muted-foreground">Nothing here is zero ability, failure or readiness.</p>
             </section>
          ) : (
             <section aria-labelledby="skill-map-heading" className="mt-8">
@@ -128,26 +131,31 @@ function SkillsReady({ value }: { value: SkillEvidenceRead }) {
                            <SkillRow key={skill.skill_label} skill={skill} series={seriesFor(skill, seniority)} columns={columns} open={openSkill === skill.skill_label} onToggle={() => setOpened(openSkill === skill.skill_label ? null : skill.skill_label)} />
                         ))}
                      </ul>
+                     <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+                        <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-px w-8 bg-border" /> Joined: same Problem</span>
+                        <span className="inline-flex items-center gap-1.5"><OwnMark mark="partly" className="h-3 w-3" /> Your own review</span>
+                        <span className="inline-flex items-center gap-1.5"><FeedbackStatusMark status="assessed" className="h-3 w-3 text-primary" /> AI feedback</span>
+                     </div>
                   </div>
                </div>
             </section>
          )}
 
-         {noEvidenceRows.length ? (
-            <section aria-labelledby="no-evidence-skills-heading" className="mt-10">
-               <h2 id="no-evidence-skills-heading" className="m-0 text-base font-semibold">No visible evidence yet</h2>
-               <ul className="m-0 mt-3 grid list-none gap-2 p-0 sm:grid-cols-2 lg:grid-cols-3">
+         {evidenceRows.length > 0 && noEvidenceRows.length ? (
+            <details className="mt-6 rounded-lg border border-border bg-card px-4 py-3">
+               <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium text-foreground">{noEvidenceRows.length} skills with nothing recorded yet</summary>
+               <ul className="m-0 mt-2 flex list-none flex-wrap gap-2 p-0 pb-2">
                   {noEvidenceRows.map((skill) => {
                      const visual = skillVisual(skill.skill_label);
                      return (
-                        <li key={skill.skill_label} style={skillInlineStyle(skill.skill_label)} className="flex min-h-11 items-center gap-2 rounded-md border border-border px-3 text-sm text-muted-foreground">
+                        <li key={skill.skill_label} style={skillInlineStyle(skill.skill_label)} className="inline-flex min-h-9 items-center gap-2 rounded-full border border-border px-3 text-sm text-muted-foreground">
                            <span className="skill-text"><SkillMark label={skill.skill_label} className="h-4 w-4" /></span>
                            <span>{visual.label}</span>
                         </li>
                      );
                   })}
                </ul>
-            </section>
+            </details>
          ) : null}
       </div>
    );
@@ -176,22 +184,32 @@ function SkillRow({ skill, series, columns, open, onToggle }: { skill: SkillEvid
                   </span>
                </span>
             </span>
-            <span className="mt-2 grid grid-cols-4 gap-x-1 md:mt-0 md:gap-x-2">
-            {columns.map((column, columnIndex) => {
-               const attempt = byId.get(column.attempt_id);
-               const compatible = (other: SkillEvidenceAttempt | undefined) =>
-                  Boolean(attempt && other && attempt.content_id === other.content_id && attempt.rubric_version !== null && attempt.rubric_version === other.rubric_version);
-               const left = compatible(byId.get(columns[columnIndex - 1]?.attempt_id ?? ""));
-               const right = compatible(byId.get(columns[columnIndex + 1]?.attempt_id ?? ""));
-               return (
-                  <span key={column.attempt_id} className="relative flex h-16 items-start justify-center">
-                     {left ? <span aria-hidden="true" className="absolute left-0 right-1/2 top-5 h-px bg-border/70" /> : null}
-                     {right ? <span aria-hidden="true" className="absolute left-1/2 right-0 top-5 h-px bg-border/70" /> : null}
-                     {attempt ? <AttemptNode attempt={attempt} /> : null}
-                  </span>
-               );
-            })}
+            <span className="relative mt-2 grid grid-cols-4 gap-x-1 md:mt-0 md:gap-x-2">
+               {columns.map((column) => {
+                  const attempt = byId.get(column.attempt_id);
+                  return (
+                     <span key={column.attempt_id} className="relative flex h-16 items-start justify-center">
+                        {attempt ? <AttemptNode attempt={attempt} /> : null}
+                     </span>
+                  );
+               })}
                {Array.from({ length: Math.max(0, 4 - columns.length) }, (_, index) => <span key={`empty-${index}`} />)}
+               <span aria-hidden="true" className="pointer-events-none absolute inset-0 top-5">
+                  {columns.flatMap((column, columnIndex) => {
+                     const attempt = byId.get(column.attempt_id);
+                     if (!attempt) return [];
+                     const nextIndex = columns.findIndex((candidate, index) => {
+                        if (index <= columnIndex) return false;
+                        const next = byId.get(candidate.attempt_id);
+                        return Boolean(next);
+                     });
+                     const next = nextIndex >= 0 ? byId.get(columns[nextIndex].attempt_id) : undefined;
+                     if (!next || attempt.content_id !== next.content_id || attempt.rubric_version === null || attempt.rubric_version !== next.rubric_version) return [];
+                     const width = columns.length ? (nextIndex - columnIndex) * (100 / columns.length) : 0;
+                     const left = columns.length ? (columnIndex + 0.5) * (100 / columns.length) : 0;
+                     return [<span key={`${column.attempt_id}-join`} className="absolute h-px bg-border/70" style={{ left: `${left}%`, width: `${width}%` }} />];
+                  })}
+               </span>
             </span>
          </button>
          {open && series ? <SkillDetail skill={skill} series={series} /> : null}
@@ -282,7 +300,7 @@ function SkillDetail({ skill, series }: { skill: SkillEvidenceSkill; series: Ski
                      </div>
                      <div className="flex flex-wrap gap-2 text-sm">
                         <Link href={`/practice/attempts/${attempt.attempt_id}/compare`} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline">Compare</Link>
-                        {feedbackHref ? <Link href={feedbackHref} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline">Written feedback</Link> : <span className="inline-flex min-h-11 items-center text-muted-foreground">Written feedback unavailable</span>}
+                        {feedbackHref ? <Link href={feedbackHref} prefetch={false} className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline">Written feedback is ready</Link> : <span className="inline-flex min-h-11 items-center text-muted-foreground">Written feedback unavailable</span>}
                      </div>
                   </div>
                   <div className="mt-4 grid gap-4 md:grid-cols-2">
