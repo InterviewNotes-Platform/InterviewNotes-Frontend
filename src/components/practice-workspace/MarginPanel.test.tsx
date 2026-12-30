@@ -5,7 +5,7 @@ import { createPracticeClient } from "@/lib/practice-workspace/client";
 import { createFakePracticeApi } from "@/lib/practice-workspace/fakeApi";
 import { installFakeAttempts } from "@/lib/practice-workspace/fakeAttempts";
 import { installFakeDiagram } from "@/lib/practice-graph/fakeDiagram";
-import { addEdge, addNode } from "@/lib/practice-graph/model";
+import { addEdge, addNode, updateEdge } from "@/lib/practice-graph/model";
 import type { GraphEditor } from "@/components/practice-graph/useGraphEditor";
 
 vi.mock("next/link", async () => {
@@ -319,7 +319,7 @@ describe("the margin of the approved screen-6 arrangement", () => {
       expect(within(note as HTMLElement).queryByRole("button", { name: /^Loans database$/ })).not.toBeInTheDocument();
       expect(within(note as HTMLElement).getByRole("button", { name: /^Loans cache$/ })).toBeInTheDocument();
       // The target's name opens its note.
-      fireEvent.click(within(note as HTMLElement).getByRole("button", { name: "Loans database: open its note" }));
+      fireEvent.click(within(note as HTMLElement).getByRole("button", { name: "Loans database, request arrow: open its note" }));
       expect(editor().selection).toEqual({ kind: "node", id: database.id });
    });
 
@@ -338,8 +338,34 @@ describe("the margin of the approved screen-6 arrangement", () => {
          .find((button) => button.hasAttribute("aria-expanded"))!;
       fireEvent.click(entry);
       const note = document.querySelector(`[data-margin-note="${service.id}"]`)!;
-      fireEvent.click(within(note as HTMLElement).getByRole("button", { name: "Remove the arrow to Loans database" }));
+      fireEvent.click(within(note as HTMLElement).getByRole("button", { name: "Remove the request arrow to Loans database" }));
       expect(editor().draft.graph.edges).toHaveLength(1);
       expect(editor().draft.graph.edges[0]).toMatchObject({ from: database.id, to: service.id });
+   });
+
+   it("two arrows to the same part are told apart by their kind and tag, in the row and in the removal control", async () => {
+      const { editor } = await open();
+      const service = editor().draft.graph.nodes.find((n) => n.label === "Loans service")!;
+      const database = editor().draft.graph.nodes.find((n) => n.label === "Loans database")!;
+      let firstId = "";
+      act(() => {
+         firstId = (editor().apply((draft) => addEdge(draft, service.id, database.id, "request")) as { id: string }).id;
+      });
+      act(() => editor().apply((draft) => updateEdge(draft, firstId, { tag: "loan writes" })));
+      act(() => editor().apply((draft) => addEdge(draft, service.id, database.id, "read")));
+      expect(editor().draft.graph.edges).toHaveLength(2);
+      const entry = within(margin())
+         .getAllByRole("button", { name: /^Loans service/ })
+         .find((button) => button.hasAttribute("aria-expanded"))!;
+      fireEvent.click(entry);
+      const note = document.querySelector(`[data-margin-note="${service.id}"]`)!;
+      // Each removal control names its own arrow: kind first, then the tag — no two labels are alike.
+      const first = within(note as HTMLElement).getByRole("button", { name: "Remove the request arrow · loan writes to Loans database" });
+      within(note as HTMLElement).getByRole("button", { name: "Remove the read arrow to Loans database" });
+      fireEvent.click(first);
+      expect(editor().draft.graph.edges).toHaveLength(1);
+      expect(editor().draft.graph.edges[0]).toMatchObject({ kind: "read" });
+      fireEvent.click(within(note as HTMLElement).getByRole("button", { name: "Remove the read arrow to Loans database" }));
+      expect(editor().draft.graph.edges).toHaveLength(0);
    });
 });

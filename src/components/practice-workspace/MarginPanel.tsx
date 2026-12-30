@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { MAX_FIELD_CHARS, STAGE_COPY, STATUS_LABEL, stageFields, withSavedFields, type MlSubsection } from "@/lib/practice-workspace/stages";
 import { diffStage, type StageEngine, type StageDraft } from "@/lib/practice-workspace/stageSave";
 import type { Position, StageStatus } from "@/lib/practice-workspace/types";
-import { nodeName, NODE_TYPE } from "@/lib/practice-graph/vocabulary";
+import { EDGE_KIND_LABEL, nodeName, NODE_TYPE } from "@/lib/practice-graph/vocabulary";
 import { addEdge, deleteEdge, type DNode } from "@/lib/practice-graph/model";
 import { NodeFields, EdgeFields, BoundaryFields } from "@/components/practice-graph/ElementFields";
 import { Outline } from "@/components/practice-graph/Outline";
@@ -114,8 +114,8 @@ function NoteArrows({ editor, node, locked }: { editor: GraphEditor; node: DNode
    const outgoing = editor.draft.graph.edges.filter((edge) => edge.from === node.id);
    const targets = new Set(outgoing.map((edge) => edge.to));
    const candidates = editor.draft.graph.nodes.filter((other) => other.id !== node.id && !targets.has(other.id));
-   const remove = (id: string, name: string) =>
-      editor.apply((d) => deleteEdge(d, id), { announce: `Removed the arrow to ${name}. Undo brings it back.` });
+   const remove = (id: string, name: string, detail: string) =>
+      editor.apply((d) => deleteEdge(d, id), { announce: `Removed the ${detail} to ${name}. Undo brings it back.` });
    const add = (target: DNode) => {
       setPicking(false);
       // No selection: picking the arrow would close the note through the selection sync, and this is the phone and keyboard
@@ -133,16 +133,19 @@ function NoteArrows({ editor, node, locked }: { editor: GraphEditor; node: DNode
                   const target = editor.draft.graph.nodes.find((other) => other.id === edge.to);
                   if (!target) return null;
                   const name = nodeName(target.label, target.type);
+                  // Two arrows can reach the same part with a different kind or tag: each row names its own arrow — by kind, then
+                  // tag — so neither the row nor its removal control is ever indistinguishable from the other's.
+                  const detail = `${EDGE_KIND_LABEL[edge.kind].toLowerCase()} arrow${edge.tag ? ` · ${edge.tag}` : ""}`;
                   return (
                      <li key={edge.id} className="flex items-center gap-1.5">
                         <svg className="size-4 shrink-0 text-muted-foreground" viewBox={`-2 -2 ${NODE_TYPE[target.type].w + 4} ${NODE_TYPE[target.type].h + 4}`} aria-hidden="true" focusable="false">
                            <Silhouette type={target.type} w={NODE_TYPE[target.type].w} h={NODE_TYPE[target.type].h} />
                         </svg>
-                        <button type="button" aria-label={`${name}: open its note`} title={name} onClick={() => editor.select({ kind: "node", id: target.id })} className="min-w-0 flex-1 truncate rounded px-1 py-2 text-left text-body text-foreground transition-micro hover:bg-surface">
-                           {name}
+                        <button type="button" aria-label={`${name}, ${detail}: open its note`} title={`${name} — ${detail}`} onClick={() => editor.select({ kind: "node", id: target.id })} className="min-w-0 flex-1 truncate rounded px-1 py-2 text-left text-body text-foreground transition-micro hover:bg-surface">
+                           {name} <span className="text-supporting text-muted-foreground">({detail})</span>
                         </button>
                         {!locked ? (
-                           <button type="button" aria-label={`Remove the arrow to ${name}`} onClick={() => remove(edge.id, name)} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-muted-foreground transition-micro hover:bg-surface hover:text-foreground">
+                           <button type="button" aria-label={`Remove the ${detail} to ${name}`} onClick={() => remove(edge.id, name, detail)} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-muted-foreground transition-micro hover:bg-surface hover:text-foreground">
                               ×
                            </button>
                         ) : null}
