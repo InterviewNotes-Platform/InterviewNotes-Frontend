@@ -87,7 +87,7 @@ function RevisionSection({ repository, refresh, onChanged }: { repository: Prepa
 
    function revisionChanged(mistakeId: string, reason?: "success" | "conflict", message?: string) {
       if (reason === "conflict") {
-         setNotice(null);
+         setNotice(message ?? "Not saved — the mistake changed elsewhere. The schedule has been read again.");
       } else {
          setOpen(null);
          focusAfterRead.current = true;

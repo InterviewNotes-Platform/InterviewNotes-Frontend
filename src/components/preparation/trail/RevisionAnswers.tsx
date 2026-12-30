@@ -66,7 +66,7 @@ export function RevisionAnswers({
          if (error instanceof PreparationReadError && error.conflict) {
             keyRef.current = null;
             setState({ kind: "conflict" });
-            onCompleted("conflict");
+            onCompleted("conflict", "Your answer was not saved — the mistake changed elsewhere. The schedule has been read again.");
          } else {
             setState({ kind: "failed" });
          }
@@ -81,7 +81,7 @@ export function RevisionAnswers({
          onCompleted("success", "Put away.");
       } catch (error) {
          setAwayState(error instanceof PreparationReadError && error.conflict ? "conflict" : "failed");
-         if (error instanceof PreparationReadError && error.conflict) onCompleted("conflict");
+         if (error instanceof PreparationReadError && error.conflict) onCompleted("conflict", "Put-away was not saved — the mistake changed elsewhere. The schedule has been read again.");
       }
    }
 

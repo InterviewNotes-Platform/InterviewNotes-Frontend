@@ -191,6 +191,29 @@ describe("the Today trail", () => {
       expect(screen.getByRole("heading", { name: "Come back to" })).not.toHaveFocus();
    });
 
+   it("keeps a conflict notice when the re-read drops the answered item", async () => {
+      const repository = fixturePreparationRepository();
+      const first = await repository.readRevisionSchedule();
+      let conflicted = false;
+      repository.completeRevision = async () => {
+         conflicted = true;
+         throw new PreparationReadError("version_conflict", { conflict: true, code: "version_conflict" });
+      };
+      repository.readRevisionSchedule = async () => {
+         if (!conflicted) return first;
+         const items = first.items.filter((entry) => !entry.title.includes("cache invalidation"));
+         return { items, total: items.length };
+      };
+      render(<TodayPreparation repository={repository} />);
+      const stop = await screen.findByRole("button", { name: /Synthetic fixture mistake: cache invalidation/ });
+      fireEvent.click(stop);
+      fireEvent.click(screen.getByRole("button", { name: /Not yet/ }));
+      expect(await screen.findByText(/Your answer was not saved/)).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole("button", { name: /Synthetic fixture mistake: cache invalidation/ })).toBeNull());
+      expect(screen.getByText(/Your answer was not saved/)).toBeInTheDocument();
+      expect(screen.getByText(/The schedule has been read again/)).toBeInTheDocument();
+   });
+
    it("keeps a put-away conflict visible instead of closing the stop", async () => {
       const repository = fixturePreparationRepository();
       repository.patchMistake = async () => {
