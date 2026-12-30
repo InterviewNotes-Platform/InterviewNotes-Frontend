@@ -292,7 +292,7 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
    );
 }
 
-function ResolvedActions({ mistake, repository, onChanged, onEdit, editButtonRef }: { mistake: PrepMistake; repository: PreparationRepository; onChanged: (reason?: RevisionChangeReason) => void; onEdit: () => void; editButtonRef: React.Ref<HTMLButtonElement> }) {
+function ResolvedActions({ mistake, repository, onChanged, onEdit, editButtonRef }: { mistake: PrepMistake; repository: PreparationRepository; onChanged: (reason?: RevisionChangeReason, message?: string) => void; onEdit: () => void; editButtonRef: React.Ref<HTMLButtonElement> }) {
    const [state, setState] = useState<"idle" | "saving" | "failed" | "conflict">("idle");
 
    async function bringBack() {
@@ -303,7 +303,7 @@ function ResolvedActions({ mistake, repository, onChanged, onEdit, editButtonRef
          onChanged("success");
       } catch (write) {
          setState(write instanceof PreparationReadError && write.conflict ? "conflict" : "failed");
-         if (write instanceof PreparationReadError && write.conflict) onChanged("conflict");
+         if (write instanceof PreparationReadError && write.conflict) onChanged("conflict", "Bring-back was not saved — the mistake changed elsewhere. The notebook has been read again.");
       }
    }
 
@@ -607,7 +607,7 @@ function NotebookLists({ repository, timezone, headingRef }: { repository: Prepa
 
    function revisionChanged(mistakeId: string, reason?: RevisionChangeReason, message?: string) {
       if (reason === "conflict") {
-         setNotice(null);
+         setNotice(message ?? "Not saved — the mistake changed elsewhere. The notebook has been read again.");
       } else {
          setOpen(null);
          focusAfterRead.current = true;

@@ -179,6 +179,29 @@ describe("the mistakes trail", () => {
       expect(screen.getByRole("button", { name: /Not yet/ })).toHaveAttribute("aria-disabled", "false");
    });
 
+   it("keeps a conflict notice when the re-read drops the answered item", async () => {
+      const repository = fixturePreparationRepository();
+      let conflicted = false;
+      repository.completeRevision = async () => {
+         conflicted = true;
+         throw new PreparationReadError("version_conflict", { conflict: true, code: "version_conflict" });
+      };
+      const realList = repository.listMistakes.bind(repository);
+      repository.listMistakes = async (options) => {
+         const page = await realList(options);
+         if (!conflicted || options?.status !== "active") return page;
+         const items = page.items.filter((mistake) => mistake.id !== "5f9a0a2e-0000-4000-8000-000000000001");
+         return { items, total: items.length };
+      };
+      render(<MistakeNotebook repository={repository} />);
+      await expandMistake("Synthetic fixture mistake: cache invalidation");
+      fireEvent.click(screen.getByRole("button", { name: /Not yet/ }));
+      expect(await screen.findByText(/Your answer was not saved/)).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole("button", { name: /Synthetic fixture mistake: cache invalidation/ })).toBeNull());
+      expect(screen.getByText(/Your answer was not saved/)).toBeInTheDocument();
+      expect(screen.getByText(/The schedule has been read again/)).toBeInTheDocument();
+   });
+
    it("puts an active mistake away from its open trail stop", async () => {
       const repository = fixturePreparationRepository();
       const real = repository.patchMistake.bind(repository);
