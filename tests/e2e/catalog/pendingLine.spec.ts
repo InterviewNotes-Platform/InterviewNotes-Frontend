@@ -1,4 +1,4 @@
-import { expect, test, FAULT_ORIGIN, FAULT_API_ORIGIN, canonical } from "./harness";
+import { expect, test, FAULT_ORIGIN, FAULT_API_ORIGIN, canonical, purgeSnapshots } from "./harness";
 
 /*
  * The pending navigation line and the page-change settle (MO-1 v1.1 §6): the launch rows of the acceptance
@@ -24,6 +24,9 @@ const SECTIONS = canonical("knowledge.catalog-e2e-sections");
 test("a navigation pending past 400 ms shows the line once, announces once, and ends at the commit", async ({ page, request }) => {
    await page.goto("/knowledge");
    await expect(enter(page)).toHaveCount(0);
+   // The slow read must actually reach the backend: under the inverted read path a held copy of this item —
+   // written by any earlier successful read through this deployment — serves first, and no copy is slow.
+   await purgeSnapshots(request, FAULT_ORIGIN);
    await inject(request, SLOW_PATH, { delayMs: 2400 });
    const target = page.getByRole("link", { name: /mixed access knowledge/i }).first();
    await target.click();

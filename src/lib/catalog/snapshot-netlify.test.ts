@@ -51,11 +51,14 @@ describe("the Netlify Blobs binding", () => {
       getMock.mockRejectedValue(new Error("blobs down"));
       setJSONMock.mockRejectedValue(new Error("blobs down"));
       deleteMock.mockRejectedValue(new Error("blobs down"));
-      deleteAllMock.mockRejectedValue(new Error("blobs down"));
+      deleteAllMock.mockRejectedValueOnce(new Error("blobs down"));
       expect(await store.read("k")).toBeUndefined();
       await expect(store.write("k", ENTRY)).resolves.toBeUndefined();
       await expect(store.delete("k")).resolves.toBeUndefined();
-      await expect(store.clear()).resolves.toBeUndefined();
+      // The purge is the exception, deliberately: read, write and delete run inside a visitor's catalog read,
+      // but clear runs at the operator endpoint, where a swallowed failure would dress an invalidation that
+      // never happened as done. It throws so the endpoint answers 500.
+      await expect(store.clear()).rejects.toThrow("blobs down");
    });
 
    it("clears through the store's own deleteAll", async () => {

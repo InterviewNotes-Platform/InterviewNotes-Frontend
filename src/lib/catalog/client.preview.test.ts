@@ -102,7 +102,7 @@ describe.each(reads)("%s read in production", (_name, read, body, withSession) =
          expect(init.next).toBeUndefined();
       } else {
          expect(init.cache).toBeUndefined();
-         expect(init.next).toEqual({ revalidate: 60 });
+         expect(init.next).toEqual({ revalidate: 60, tags: ["catalog-shareable-public"] });
       }
    });
 });
