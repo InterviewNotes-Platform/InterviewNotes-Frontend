@@ -180,7 +180,7 @@ test.describe("signed in", () => {
       const revisionBody = { outcome: "successful", confidence: 5 };
       const revisionKey = "rc0123456789abcdef";
       const revisionHeaders = { authorization: `Bearer ${token}`, "idempotency-key": revisionKey };
-      const revisionPath = `${ITEM_API_ORIGIN}/me/prep/preparation/mistakes/mistake-harness-1/revision-completions`;
+      const revisionPath = `${ITEM_API_ORIGIN}/me/prep/preparation/mistakes/5f9a0a2e-0000-4000-8000-00000000e2e1/revision-completions`;
       const firstRevision = await page.request.post(revisionPath, { headers: revisionHeaders, data: revisionBody });
       expect(firstRevision.status()).toBe(201);
       const replayedRevision = await page.request.post(revisionPath, { headers: revisionHeaders, data: revisionBody });
