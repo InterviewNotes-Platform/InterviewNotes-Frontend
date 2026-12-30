@@ -368,6 +368,28 @@ describe("the after-attempt reflection", () => {
       expect(bodies[1]).toEqual(bodies[0]);
    });
 
+   it("ignores the old link on an empty restored draft", async () => {
+      const repo = repository();
+      await repo.putDraft("mistake:new", {
+         schema_version: "in.prep-mistake-draft/1",
+         payload: newMistakeDraftPayload({ title: "", detail: "", topic_keys: [], status: "active", resource: { kind: "practice_attempt", id: "attempt-earlier", schema_version: "in.prep-resource/1" }, source_kind: "practice_attempt" }),
+         version: 0,
+      });
+      const creates: MistakeCreateInput[] = [];
+      const realCreate = repo.createMistake.bind(repo);
+      repo.createMistake = async (input, options) => {
+         creates.push(input);
+         return realCreate(input, options);
+      };
+      await renderAfter(repo);
+      expect(screen.queryByText(/Restored from an earlier note/)).toBeNull();
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Fresh words after an empty draft" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
+      await screen.findByText("Back tomorrow");
+      expect(creates).toHaveLength(1);
+      expect(creates[0].resource).toMatchObject({ kind: "practice_attempt", id: "attempt-synthetic" });
+   });
+
    it("offers start fresh for a restored draft and links the fresh note to this attempt", async () => {
       const repo = repository();
       await repo.putDraft("mistake:new", {

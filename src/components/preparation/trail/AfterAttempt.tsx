@@ -122,8 +122,9 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
          draftVersionRef.current = draft.version;
          if (payload?.base_version === null) {
             const restored = { title: payload.title ?? "", detail: payload.detail ?? "", topics: (payload.topic_keys ?? []).join(", "), bringBack: payload.status !== "resolved" };
-            const context: DraftContext = { resource: payload.resource ?? null, source_kind: payload.source_kind ?? defaultDraftContext.source_kind };
+            const storedContext: DraftContext = { resource: payload.resource ?? null, source_kind: payload.source_kind ?? defaultDraftContext.source_kind };
             const hasComposerState = Boolean(payload.title || payload.detail || payload.topic_keys?.length || payload.status === "resolved");
+            const context = hasComposerState ? storedContext : defaultDraftContext;
             setDraftRestored(hasComposerState || !sameDraftContext(context, defaultDraftContext));
             setDraftContext(context);
             setTitle(restored.title);
