@@ -45,15 +45,18 @@ test.describe("signed in", () => {
       await expect(page.locator("#progress-next-heading")).toBeFocused();
    });
 
-   test("skills over time renders real evidence rows, exact support wording and attempt-specific links", async ({ page }) => {
+   test("skills over time renders real evidence rows and exact support wording without practice-off destination links", async ({ page }) => {
       await page.goto("/progress/skills");
       const main = page.getByRole("main");
       await expect(main.getByRole("heading", { level: 1, name: "Skills over time" })).toBeVisible();
       await expect(main.getByRole("button", { name: /Architecture/ })).toBeVisible();
       await expect(main.getByText("Splitting the harness system").first()).toBeVisible();
       await expect(main.getByText("Part was there before your first hint. Part was written or changed after it.").first()).toBeVisible();
-      await expect(main.getByRole("link", { name: "Written feedback is ready" }).first()).toHaveAttribute("href", "/practice/attempts/11111111-1111-4111-8111-111111111111");
-      await expect(main.getByRole("link", { name: "Compare" }).first()).toHaveAttribute("href", "/practice/attempts/11111111-1111-4111-8111-111111111111/compare");
+      // The ordinary reader build deliberately has Practice off: the evidence remains readable, but the
+      // attempt destinations would be 404s and therefore are not links here.
+      await expect(main.getByText("Practice review is not available.").first()).toBeVisible();
+      await expect(main.getByRole("link", { name: "Written feedback is ready" })).toHaveCount(0);
+      await expect(main.getByRole("link", { name: "Compare" })).toHaveCount(0);
       await expect(main.getByText("problem.catalog-e2e-interaction")).toHaveCount(0);
       await expect(main.getByText(/\d+%|ready for interviews/i)).toHaveCount(0);
    });
@@ -61,6 +64,14 @@ test.describe("signed in", () => {
 
    test.describe("on the practice-enabled build", () => {
       test.use({ baseURL: B1_ORIGIN });
+
+      test("skills over time links attempt-specific review destinations", async ({ page }) => {
+         await page.goto("/progress/skills");
+         const main = page.getByRole("main");
+         await expect(main.getByRole("heading", { level: 1, name: "Skills over time" })).toBeVisible();
+         await expect(main.getByRole("link", { name: "Written feedback is ready" }).first()).toHaveAttribute("href", "/practice/attempts/11111111-1111-4111-8111-111111111111");
+         await expect(main.getByRole("link", { name: "Compare" }).first()).toHaveAttribute("href", "/practice/attempts/11111111-1111-4111-8111-111111111111/compare");
+      });
 
       test("compare attempts renders own review first and immutable written feedback separately", async ({ page }) => {
          await page.goto("/practice/attempts/11111111-1111-4111-8111-111111111111/compare/22222222-2222-4222-8222-222222222222");
