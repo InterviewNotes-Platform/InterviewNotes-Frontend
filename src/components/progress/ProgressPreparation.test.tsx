@@ -45,6 +45,13 @@ describe("the merged progress home (design ruling 8104874391)", () => {
       expect(screen.queryByRole("link", { name: "See next Problems for problem framing" })).toBeNull();
    });
 
+   it("keeps the Skills over time link reachable when there are no evaluation-skill rows yet", async () => {
+      render(<ProgressPreparation repository={fixturePreparationRepository("new")} />);
+      await waitFor(() => expect(screen.getByText("Progress, as evidence")).toBeTruthy());
+      expect(screen.getByRole("link", { name: "Skills over time" }).getAttribute("href")).toBe("/progress/skills");
+      expect(screen.queryByRole("link", { name: /See next Problems for / })).toBeNull();
+   });
+
    it("moves keyboard focus to the Next Problems heading after following a weak-skill action", async () => {
       render(<ProgressPreparation repository={fixturePreparationRepository()} />);
       const action = await screen.findByRole("link", { name: "See next Problems for architecture" });
