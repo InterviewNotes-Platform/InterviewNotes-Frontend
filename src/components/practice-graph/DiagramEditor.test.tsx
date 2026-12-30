@@ -263,6 +263,28 @@ describe("keyboard shortcut scope (AC-13.4)", () => {
       expect(screen.queryByText("Now pick where it goes.")).toBeNull();
       expect(screen.queryByText("Pick where the arrow starts.")).toBeNull();
    });
+
+   it("adding a part mid-gesture never answers it: the new part is selected for naming, not as the arrow's end", async () => {
+      const { engine } = await setup();
+      fireEvent.keyDown(canvas(), { key: "1" });
+      fireEvent.keyDown(canvas(), { key: "2" });
+      fireEvent.keyDown(canvas(), { key: "Escape" });
+      // Start the gesture at the first part, then add a third part from the palette mid-gesture.
+      fireEvent.click(screen.getByRole("button", { name: /Connect/ }));
+      fireEvent.click(screen.getAllByRole("button").find((b) => b.dataset.canvasNode === graph(engine).nodes[0].id)!);
+      expect(screen.getByText("Now pick where it goes.")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /^Add queue/ }));
+      // No arrow to the fresh part: its selection is the naming selection, not the learner's answer — the gesture still waits.
+      expect(graph(engine).edges).toHaveLength(0);
+      expect(screen.getByText("Now pick where it goes.")).toBeInTheDocument();
+      // And the same holds when the add comes before any pick: the fresh part is not the arrow's start either.
+      fireEvent.keyDown(canvas(), { key: "Escape" });
+      fireEvent.keyDown(canvas(), { key: "Escape" });
+      fireEvent.click(screen.getByRole("button", { name: /Connect/ }));
+      fireEvent.click(screen.getByRole("button", { name: /^Add cache/ }));
+      expect(screen.getByText("Pick where the arrow starts.")).toBeInTheDocument();
+      expect(graph(engine).edges).toHaveLength(0);
+   });
 });
 
 describe("empty-canvas inspector", () => {

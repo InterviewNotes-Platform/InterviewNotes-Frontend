@@ -153,13 +153,19 @@ function Editor({ editor, refusal, variant, canvasOverlay, hideSide, onNamingAdd
    }, [connect, locked, narrow, selection]);
 
    // The connect gesture advances on any node selection, wherever it comes from — a canvas tap, Enter on a focused
-   // part, or its note in the margin (contract §5.2). A re-selection of the same part is not an answer.
+   // part, or its note in the margin (contract §5.2). A re-selection of the same part is not an answer, and neither is the
+   // selection of a part that did not exist before this render: adding or duplicating selects the new part so the learner can
+   // name it — that selection is the creation's side effect, not the learner picking where the arrow goes.
    const prevSelection = useRef(selection);
+   const knownNodeIds = useRef<ReadonlySet<string>>(new Set(editor.draft.graph.nodes.map((node) => node.id)));
    useEffect(() => {
       const prev = prevSelection.current;
+      const known = knownNodeIds.current;
       prevSelection.current = selection;
+      knownNodeIds.current = new Set(editor.draft.graph.nodes.map((node) => node.id));
       if (!connect || selection?.kind !== "node") return;
       if (prev?.kind === "node" && prev.id === selection.id) return;
+      if (!known.has(selection.id)) return;
       /* eslint-disable react-hooks/set-state-in-effect -- the gesture state machine advances in reply to the external selection
          store's change: the documented subscribe-and-setState pattern, which this rule cannot recognize because the subscription
          is the hook's useSyncExternalStore rather than a literal subscription in this effect */
