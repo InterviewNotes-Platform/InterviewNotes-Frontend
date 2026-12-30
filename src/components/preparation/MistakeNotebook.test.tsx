@@ -219,6 +219,31 @@ describe("the mistakes trail", () => {
       expect(keys[0]).toMatch(/^rc[A-Za-z0-9_-]{14,62}$/);
    });
 
+   it("sends only one create when the mistake save control is activated twice", async () => {
+      const repository = fixturePreparationRepository("new");
+      const realCreate = repository.createMistake.bind(repository);
+      let calls = 0;
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+         release = resolve;
+      });
+      repository.createMistake = async (input, options) => {
+         calls += 1;
+         await gate;
+         return realCreate(input, options);
+      };
+      render(<MistakeNotebook repository={repository} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Record a mistake" }));
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Synthetic double-submit note" } });
+      const save = screen.getByRole("button", { name: "Save mistake" });
+      fireEvent.click(save);
+      fireEvent.click(save);
+      expect(calls).toBe(1);
+      release();
+      expect(await screen.findByRole("button", { name: /Synthetic double-submit note/ })).toBeInTheDocument();
+      expect(calls).toBe(1);
+   });
+
    it("requires a second deliberate tap before deleting a mistake", async () => {
       const repository = fixturePreparationRepository();
       const deleted: [string, number][] = [];

@@ -470,6 +470,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
    const [topics, setTopics] = useState("");
    const [bringBack, setBringBack] = useState(true);
    const [busy, setBusy] = useState(false);
+   const busyRef = useRef(false);
    const [error, setError] = useState<string | null>(null);
    const keyRef = useRef<string | null>(null);
    const triggerRef = useRef<HTMLButtonElement>(null);
@@ -493,6 +494,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
    }
 
    async function save() {
+      if (busyRef.current) return;
       const trimmedTitle = title.trim();
       if (!trimmedTitle) {
          setError("Give the mistake a short title.");
@@ -505,6 +507,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
          return;
       }
       if (!keyRef.current) keyRef.current = newPreparationWriteKey("mc");
+      busyRef.current = true;
       setBusy(true);
       setError(null);
       try {
@@ -528,6 +531,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
             setError(writeError(write, "mistake"));
          }
       } finally {
+         busyRef.current = false;
          setBusy(false);
       }
    }
