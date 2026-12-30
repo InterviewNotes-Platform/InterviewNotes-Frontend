@@ -61,6 +61,12 @@ function storedRecord(overrides: Partial<PastebackStorageRecord> = {}): Pastebac
    };
 }
 
+// A pasted review renders only after the parse, the storage write and the render commit have all settled —
+// an event-based chain a fixed millisecond sleep can only guess at, and under a busy machine the guess loses
+// exactly when the whole suite runs beside it. Wait for the visible outcome instead: polling returns the
+// moment it is true, so a quiet machine pays nothing and every assertion keeps its strength.
+const settle = (text: string | RegExp) => screen.findByText(text, undefined, { timeout: 10_000 });
+
 async function renderReady(p: PastebackShowcaseProps) {
    const { container } = render(<Stateful {...p} />);
    // Readiness is asynchronous (catalog re-verification, storage): the component renders nothing while loading,
@@ -119,9 +125,7 @@ describe("PastebackShowcase", () => {
       await renderReady(props());
       fireEvent.change(screen.getByLabelText("Paste the reply from your chat"), { target: { value: STRICT_REPLY } });
       fireEvent.click(screen.getByRole("button", { name: "Show my review" }));
-      await act(async () => {
-         await new Promise((resolve) => setTimeout(resolve, 20));
-      });
+      await settle("clear decomposition");
       // Replace the saved review: the compose box starts empty because the shown paste was consumed
       // into the record — an unsubmitted draft, by contrast, is never cleared by this path.
       fireEvent.click(screen.getByRole("button", { name: /paste a different reply|Replace/i }));
@@ -142,10 +146,7 @@ describe("PastebackShowcase", () => {
       Object.assign(navigator, { clipboard: { writeText: vi.fn().mockRejectedValue(new Error("denied")) } });
       await renderReady(props());
       fireEvent.click(screen.getAllByRole("button", { name: "Copy the review prompt" }).at(-1)!);
-      await act(async () => {
-         await new Promise((resolve) => setTimeout(resolve, 30));
-      });
-      const area = screen.getByLabelText("The full review prompt") as HTMLTextAreaElement;
+      const area = (await screen.findByLabelText("The full review prompt", undefined, { timeout: 10_000 })) as HTMLTextAreaElement;
       expect(area.value).toContain("[INTERVIEWNOTES_SYSTEM_DESIGN_PROMPT_V1]");
    });
 
@@ -153,10 +154,7 @@ describe("PastebackShowcase", () => {
       await renderReady(props());
       fireEvent.change(screen.getByLabelText("Paste the reply from your chat"), { target: { value: STRICT_REPLY } });
       fireEvent.click(screen.getByRole("button", { name: "Show my review" }));
-      await act(async () => {
-         await new Promise((resolve) => setTimeout(resolve, 20));
-      });
-      expect(screen.getByText("clear decomposition")).toBeTruthy();
+      await settle("clear decomposition");
       expect(screen.getByText(/Not checked by InterviewNotes/)).toBeTruthy();
       const stored = await loadPastebackRecord("user-a", "attempt-1");
       expect(stored?.parse_status).toBe("strict");
@@ -169,10 +167,7 @@ describe("PastebackShowcase", () => {
       vi.stubGlobal("indexedDB", undefined);
       fireEvent.change(screen.getByLabelText("Paste the reply from your chat"), { target: { value: STRICT_REPLY } });
       fireEvent.click(screen.getByRole("button", { name: "Show my review" }));
-      await act(async () => {
-         await new Promise((resolve) => setTimeout(resolve, 20));
-      });
-      expect(screen.getByText("clear decomposition")).toBeTruthy();
+      await settle("clear decomposition");
       for (const box of screen.getAllByRole("checkbox")) expect(box).toBeDisabled();
       // The reason is stated in one line, and the rows no longer invite a click.
       expect(screen.getByText(/You can’t tick steps while this browser isn’t saving reviews/)).toBeTruthy();
@@ -214,10 +209,7 @@ describe("PastebackShowcase", () => {
       await renderReady(props());
       fireEvent.change(screen.getByLabelText("Paste the reply from your chat"), { target: { value: "some other prose\n\nStrengths\n- clear decomposition" } });
       fireEvent.click(screen.getByRole("button", { name: "Show my review" }));
-      await act(async () => {
-         await new Promise((resolve) => setTimeout(resolve, 20));
-      });
-      expect(screen.getByText("clear decomposition")).toBeTruthy();
+      await settle("clear decomposition");
       expect(screen.getByText("No gaps section in this reply")).toBeTruthy();
       expect(screen.getByText("No next steps section in this reply")).toBeTruthy();
       expect(screen.getByText(/wasn't in the exact format/)).toBeTruthy();
@@ -231,11 +223,8 @@ describe("PastebackShowcase", () => {
       const evil = STRICT_REPLY.replace("clear decomposition", "<img src=x onerror=alert(1)>decomposition");
       fireEvent.change(screen.getByLabelText("Paste the reply from your chat"), { target: { value: evil } });
       fireEvent.click(screen.getByRole("button", { name: "Show my review" }));
-      await act(async () => {
-         await new Promise((resolve) => setTimeout(resolve, 20));
-      });
+      await settle("<img src=x onerror=alert(1)>decomposition");
       expect(document.querySelector("img")).toBeNull();
-      expect(screen.getByText("<img src=x onerror=alert(1)>decomposition")).toBeTruthy();
    });
 
    it("renders a gap stage tag as a jump button", async () => {
@@ -243,9 +232,7 @@ describe("PastebackShowcase", () => {
       await renderReady(props({ onGoToStage }));
       fireEvent.change(screen.getByLabelText("Paste the reply from your chat"), { target: { value: STRICT_REPLY } });
       fireEvent.click(screen.getByRole("button", { name: "Show my review" }));
-      await act(async () => {
-         await new Promise((resolve) => setTimeout(resolve, 20));
-      });
+      await settle("clear decomposition");
       fireEvent.click(screen.getByRole("button", { name: "Your stage 3 answer" }));
       expect(onGoToStage).toHaveBeenCalledWith("design");
    });
@@ -254,10 +241,9 @@ describe("PastebackShowcase", () => {
       await renderReady(props());
       fireEvent.change(screen.getByLabelText("Paste the reply from your chat"), { target: { value: STRICT_REPLY } });
       fireEvent.click(screen.getByRole("button", { name: "Show my review" }));
-      await act(async () => {
-         await new Promise((resolve) => setTimeout(resolve, 20));
-      });
-      const links = screen.getAllByRole("link", { name: "Lesson: Caching basics" });
+      // The token links render only after the live-catalog verification resolves — a second chain behind the
+      // review render itself — so the wait is for the links, the outcome this test is about.
+      const links = await screen.findAllByRole("link", { name: "Lesson: Caching basics" }, { timeout: 10_000 });
       expect(links.length).toBeGreaterThan(0);
       expect((links[0] as HTMLAnchorElement).getAttribute("href")).toBe("/lessons/caching");
    });
@@ -289,9 +275,7 @@ describe("PastebackShowcase", () => {
       await renderReady(props());
       fireEvent.change(screen.getByLabelText("Paste the reply from your chat"), { target: { value: withSummary } });
       fireEvent.click(screen.getByRole("button", { name: "Show my review" }));
-      await act(async () => {
-         await new Promise((resolve) => setTimeout(resolve, 20));
-      });
+      await settle("clear decomposition");
       expect(document.querySelector("[data-reply-summary]")?.textContent).toBe("A solid answer overall.");
       const stored = await loadPastebackRecord("user-a", "attempt-1");
       expect(stored?.prompt_version).toBe("interviewnotes.system-design.copy-prompt.v3");
@@ -311,11 +295,7 @@ describe("PastebackShowcase", () => {
       await savePastebackRecord("user-a", "attempt-1", storedRecord());
       await renderReady(props());
       fireEvent.click(screen.getByText("add back-of-envelope numbers"));
-      await act(async () => {
-         await new Promise((resolve) => setTimeout(resolve, 20));
-      });
-      const stored = await loadPastebackRecord("user-a", "attempt-1");
-      expect(stored?.next_steps_done).toEqual([1]);
+      await waitFor(async () => expect((await loadPastebackRecord("user-a", "attempt-1"))?.next_steps_done).toEqual([1]), { timeout: 10_000 });
    });
 
    it("replace flow asks for confirmation then returns to compose", async () => {
@@ -333,10 +313,7 @@ describe("PastebackShowcase", () => {
       fireEvent.click(screen.getByRole("button", { name: "Remove from this browser" }));
       expect(screen.getByRole("group")).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Remove from this browser" }));
-      await act(async () => {
-         await new Promise((resolve) => setTimeout(resolve, 20));
-      });
-      expect(await loadPastebackRecord("user-a", "attempt-1")).toBeNull();
+      await waitFor(async () => expect(await loadPastebackRecord("user-a", "attempt-1")).toBeNull(), { timeout: 10_000 });
       expect(screen.getByLabelText("Paste the reply from your chat")).toBeTruthy();
    });
 
@@ -392,15 +369,10 @@ describe("PastebackShowcase", () => {
       await renderReady(props());
       fireEvent.change(screen.getByLabelText("Paste the reply from your chat"), { target: { value: STRICT_REPLY } });
       fireEvent.click(screen.getByRole("button", { name: "Show my review" }));
-      await act(async () => {
-         await new Promise((resolve) => setTimeout(resolve, 30));
-      });
-      expect(screen.getByText("Review added. Saved in this browser.")).toBeTruthy();
-      // The message is transient (approved design: about four seconds, then removed): the timer is real.
-      await act(async () => {
-         await new Promise((resolve) => setTimeout(resolve, 4300));
-      });
-      expect(screen.queryByText("Review added. Saved in this browser.")).toBeNull();
+      await settle("Review added. Saved in this browser.");
+      // The message is transient (approved design: about four seconds, then removed): the timer is real, and
+      // polling for its absence both honors it and never guesses at machine time.
+      await waitFor(() => expect(screen.queryByText("Review added. Saved in this browser.")).toBeNull(), { timeout: 10_000 });
    });
 
 });

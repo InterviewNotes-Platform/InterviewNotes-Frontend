@@ -52,7 +52,11 @@ describe("Behavioral AI assists over the in-browser fake (no network, no provide
       await click(boxes[2]);
       await click(within(panel).getByRole("button", { name: "Save 2 selected as unconfirmed" }));
       expect(await screen.findByText(/2 AI suggestions saved as unconfirmed/)).toBeInTheDocument();
-      await waitFor(() => expect(screen.getByRole("button", { name: "Suggest facts with AI" })).toHaveFocus());
+      // The focus is product-scheduled a macrotask after the save settles; the assertion already polls for
+      // it, but the library's one-second default ceiling is calibrated to a quiet machine — under the full
+      // suite the task can be starved past it. The ceiling is generous, the poll still ends the moment the
+      // focus lands, and the assertion itself is unchanged.
+      await waitFor(() => expect(screen.getByRole("button", { name: "Suggest facts with AI" })).toHaveFocus(), { timeout: 10_000 });
       const saved = api.snapshot().claims;
       expect(saved).toHaveLength(2);
       expect(saved.every((c) => c.status === "suggested" && c.provenance === "ai_capture" && c.source_excerpt === c.text)).toBe(true);

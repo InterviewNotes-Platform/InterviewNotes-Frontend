@@ -105,6 +105,16 @@ describe("structure", () => {
         expect(within(tracks()).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(CARDS.map(({ href }) => href));
     });
 
+    it("places the signed-in next-practice island immediately after the hero, before the continue card and Tracks", () => {
+        renderHome({ nextUp: <div data-testid="s7-next-up" />, continueCard: <div data-testid="continue-card" /> });
+        const hero = screen.getByRole("region", { name: new RegExp(HERO.tail) });
+        const nextUp = screen.getByTestId("s7-next-up");
+        const continueCard = screen.getByTestId("continue-card");
+        expect(hero.nextElementSibling).toBe(nextUp);
+        expect(nextUp.nextElementSibling).toBe(continueCard);
+        expect(continueCard.nextElementSibling).toBe(tracks());
+    });
+
     it("marks the page for the pre-P0 palette scope", () => {
         renderHome();
         expect(screen.getByRole("main")).toHaveAttribute("data-home");
