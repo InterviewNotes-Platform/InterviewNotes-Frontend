@@ -171,8 +171,10 @@ function SkillsReady({ value }: { value: SkillEvidenceRead }) {
 }
 
 function newestOwnMarks(series: SkillEvidenceSeries | null): { mark: "met" | "partly" | "not_yet" | null; key: string }[] {
-   const newest = [...(series?.attempts ?? [])].sort((a, b) => Date.parse(dateOf(b)) - Date.parse(dateOf(a)) || a.attempt_id.localeCompare(b.attempt_id))[0];
-   const units = newest?.evidence.self_review?.units.filter((unit) => unit.present) ?? [];
+   const newestWithOwnReview = [...(series?.attempts ?? [])]
+      .sort((a, b) => Date.parse(dateOf(b)) - Date.parse(dateOf(a)) || a.attempt_id.localeCompare(b.attempt_id))
+      .find((attempt) => (attempt.evidence.self_review?.units.some((unit) => unit.present) ?? false));
+   const units = newestWithOwnReview?.evidence.self_review?.units.filter((unit) => unit.present) ?? [];
    return units.length ? units.map((unit) => ({ mark: unit.mark, key: unit.dimension_id })) : [{ mark: null, key: "missing" }];
 }
 
@@ -198,7 +200,7 @@ function SkillRow({ skill, series, columns, open, onToggle }: { skill: SkillEvid
                   <span className="block truncate text-sm font-medium text-foreground">{visual.label}</span>
                   <span className="mt-0.5 flex items-center gap-1 text-xs font-normal text-muted-foreground">
                      {ownNewest.map((unit) => <OwnMark key={unit.key} mark={unit.mark} className="h-3 w-3 shrink-0" />)}
-                     <span>{ownNewest.map((unit) => unit.mark ? markWords(unit.mark) : "No own review").join(" · ")}</span>
+                     <span data-own-newest="">{ownNewest.map((unit) => unit.mark ? markWords(unit.mark) : "No own review").join(" · ")}</span>
                   </span>
                </span>
             </span>

@@ -126,6 +126,19 @@ describe("B1 skills over time", () => {
       expect(text).not.toContain("Dec 3");
    });
 
+   it("uses the newest attempt that has an own mark when a newer attempt has none", async () => {
+      const value: SkillEvidenceRead = clone(FIXTURE_SKILL_EVIDENCE);
+      const series = value.skills.find((row) => row.skill_label === "architecture")!.series[0];
+      series.attempts[0].evidence.self_review = null;
+      series.attempts[1].evidence.self_review!.units[0].mark = "met";
+      const repository = { ...fixturePreparationRepository(), readSkillEvidence: async () => value };
+      render(<SkillsOverTime repository={repository} />);
+      const row = await screen.findByRole("button", { name: /Architecture/ });
+      const primary = row.querySelector("[data-own-newest]");
+      expect(primary?.textContent).toContain("Met");
+      expect(primary?.textContent).not.toContain("No own review");
+   });
+
    it("does not link to practice destinations while the practice flag is off", async () => {
       practice.enabled = false;
       render(<SkillsOverTime repository={fixturePreparationRepository()} />);
