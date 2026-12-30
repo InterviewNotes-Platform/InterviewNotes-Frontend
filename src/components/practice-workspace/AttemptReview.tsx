@@ -10,6 +10,7 @@ import type { AttemptDetailOut, AttemptStatus, Position, PromptCalloutBlock, Pro
 import { SENIORITY_NAME } from "./HistoryRoute";
 import { EvaluationPanel } from "./EvaluationPanel";
 import { AfterAttemptPreparation } from "@/components/preparation/trail/AfterAttempt";
+import { preparationExperienceEnabled } from "@/lib/preparation/flag";
 import { PastebackCardLoader } from "./PastebackCardLoader";
 import { AttemptDataControls } from "./PracticeDataControls";
 import { PromptBlocks } from "./PromptBlocks";
@@ -165,6 +166,11 @@ function BackToEvaluation({ controlId, done }: { controlId: string; done: () => 
    );
 }
 
+export function reviewStepIds(reviewable: boolean, rubric: readonly ReferenceRubricOut[], includeAfter: boolean): string[] {
+   const first = includeAfter ? ["after"] : [];
+   return reviewable ? [...first, "compare", ...rubric.map((d) => d.dimension_id), "summary"] : [...first, "compare", "summary"];
+}
+
 export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut; onChanged?: () => void }) {
    const session = usePracticeSession();
    const router = useRouter();
@@ -174,7 +180,8 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
    // save, never sends an old version (compare-and-set), and keeps the summary current.
    const reviews = useSelfReviews(detail.id, retry);
    const rubric: ReferenceRubricOut[] = load.kind === "ready" ? load.data.rubric : [];
-   const steps = reviewable ? ["after", "compare", ...rubric.map((d) => d.dimension_id), "summary"] : ["after", "compare", "summary"];
+   // The reflection is preparation experience: while that feature is off, the existing review starts exactly at compare.
+   const steps = reviewStepIds(reviewable, rubric, preparationExperienceEnabled());
    const [jumpReturn, setJumpReturn] = useState<{ targetId: string; controlId: string } | null>(null);
    const [at, setAt] = useState(0);
    const step = steps[Math.min(at, steps.length - 1)];

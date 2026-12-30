@@ -12,13 +12,14 @@ vi.mock("next/link", async () => {
    return { default: ({ prefetch, ...props }: ComponentProps<"a"> & { prefetch?: boolean }) => createElement("a", { "data-prefetch": String(prefetch), ...props }) };
 });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+vi.mock("@/lib/preparation/flag", () => ({ preparationExperienceEnabled: () => true }));
 vi.mock("@/components/practice-graph/DiagramEditorLoader", async () => {
    const { createElement } = await import("react");
    return { DiagramEditorLoader: (props: { readOnly: boolean }) => createElement("div", { "data-diagram-stub": "review", "data-readonly": String(props.readOnly) }) };
 });
 
 import { AttemptRoute } from "./AttemptRoute";
-import { AttemptReview } from "./AttemptReview";
+import { AttemptReview, reviewStepIds } from "./AttemptReview";
 import { PracticeGate } from "./PracticeGate";
 import { PracticeSessionContext } from "./practiceSession";
 
@@ -313,5 +314,10 @@ describe("the review of an ended attempt (T15, Design B)", () => {
          expect(note().value).toBe("");
          expect(document.body.textContent).not.toContain("ada's private note");
       });
+   });
+
+   it("keeps the review steps unchanged when the preparation experience is off", () => {
+      expect(reviewStepIds(true, [DIM({ dimension_id: "rubric-one" })], false)).toEqual(["compare", "rubric-one", "summary"]);
+      expect(reviewStepIds(true, [DIM({ dimension_id: "rubric-one" })], true)).toEqual(["after", "compare", "rubric-one", "summary"]);
    });
 });
