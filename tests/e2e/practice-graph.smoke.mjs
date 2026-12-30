@@ -829,7 +829,7 @@ async function bundle(browser, fakes) {
    // classified directly: React Flow and the editor's components may be in none of them.
    const initialUrls = await page.evaluate(() =>
       [
-         ...document.querySelectorAll("script[src], link[rel='modulepreload'][href], link[rel='preload'][href]"),
+         ...document.querySelectorAll("script[src], link[rel='modulepreload'][href], link[rel='preload'][href], link[rel='stylesheet'][href]"),
       ].map((el) => el.src || el.href).filter((url) => url.includes("/_next/")),
    );
    const initialClassified = [];
