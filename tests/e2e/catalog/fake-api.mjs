@@ -521,8 +521,8 @@ const PREP_NEXT = {
    evidence_state: "evidence_based",
    has_practice_attempt: true,
    items: [
-      { rank: 1, resource: { kind: "catalog_item", id: "problem.catalog-e2e-interaction", schema_version: "in.prep-resource/1" }, title: "Harness problem: interaction fixture", category: "system_design", difficulty: null, access: "free", reasons: [{ code: "weak_dimension_evidence", label: "architecture" }, { code: "weak_dimension_evidence", label: "estimation_and_scale" }, { code: "mistake_revision_due" }, { code: "category_balance" }], evidence_inputs: [] },
-      { rank: 2, resource: { kind: "catalog_item", id: "problem.p2-t4-practice", schema_version: "in.prep-resource/1" }, title: "Harness problem: second practice fixture", category: "ml_system_design", difficulty: "hard", access: "premium", reasons: [{ code: "low_self_reported_confidence" }, { code: "interview_date_proximity" }], evidence_inputs: [] },
+      { rank: 1, resource: { kind: "catalog_item", id: "problem.catalog-e2e-interaction", schema_version: "in.prep-resource/1" }, title: "Harness problem: interaction fixture", category: "system_design", difficulty: null, access: "free", reasons: [{ code: "weak_dimension_evidence", label: "architecture" }, { code: "weak_dimension_evidence", label: "estimation_and_scale" }, { code: "mistake_revision_due" }, { code: "category_balance" }], evidence_inputs: ["final_evaluation", "mistake", "practice_self_review"] },
+      { rank: 2, resource: { kind: "catalog_item", id: "problem.p2-t4-practice", schema_version: "in.prep-resource/1" }, title: "Harness problem: second practice fixture", category: "ml_system_design", difficulty: "hard", access: "premium", reasons: [{ code: "low_self_reported_confidence" }, { code: "interview_date_proximity" }], evidence_inputs: ["practice_self_review"] },
       { rank: 3, resource: { kind: "catalog_item", id: "problem.p2-t5-premium-practice", schema_version: "in.prep-resource/1" }, title: "Harness problem: third practice fixture", category: "low_level_design", difficulty: "medium", access: "free", reasons: [{ code: "unattempted_in_current_track" }], evidence_inputs: [] },
    ],
 };
